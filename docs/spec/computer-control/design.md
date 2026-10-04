@@ -1,37 +1,40 @@
 # Yam computer control and access — design
 
-Status: proposed, reviewed. Implements [requirements](requirements.md); starts from the [assessment](assessment.md). Interfaces below are targets unless labelled *existing*. File references are to `e5cd7c2`.
+Status: proposed, revised after review. Implements [requirements](requirements.md); starts from the [assessment](assessment.md); the [review](review.md) records what changed and why. Interfaces below are targets unless labelled *existing*. File references are to `e5cd7c2`. The words *permission*, *OS permission*, *capability*, *principal*, *person channel* and *person view* are used as [the requirements](requirements.md) define them.
 
-## 1. Two rules, before any mechanism
+## 1. Four rules, before any mechanism
 
-1. **The broker decides.** Every operation reaches one decision point inside `@svatah/yam-surface-control` before it reaches an adapter or a driver. A transport may ask the same question earlier to answer faster; it is never the only place it is asked.
-2. **The person's view is the authority.** What an agent may do is what the Access screen says it may do. Anything that changes that — a grant, an approval, a revocation, a stop — comes from a person's connection and is shown and logged.
+1. **The broker decides.** Every surface and access operation reaches one decision point inside `@svatah/yam-surface-control` before it reaches an adapter or a driver, and project operations that run elsewhere ask it. A transport may ask the same question earlier to answer faster; it is never the only place it is asked.
+2. **The person is proven, never assumed.** A connection is the person only on a person channel. Everything Yam cannot attribute is *unattributed*, and unattributed is never the person.
+3. **The person's view is the authority.** What an agent may do is what the Access screen says it may do. Anything that raises it — a grant, an approval, a resume, a confirmation, a share — comes from a person channel and is shown and logged.
+4. **Nothing runs unseen.** The screen, the pointer, the keyboard and the clipboard are used only while a person view is live, unless a person said in advance that this display runs unattended, and for how long.
 
-Today neither holds. The only policy is four command-line flags checked inside `packages/mcp/src/server.ts` (`launchRefusal`, lines 216–272); the broker's `dispatchConnect` (`packages/surface-control/src/dispatcher.ts:209`) launches whatever it is asked, and the command line, the service, the SDK and any process that reads `broker.json` reach it without the flags. The assessment's [access inventory](assessment.md#access-control-today) has the full list.
+Today none of the four holds. The only policy is four command-line flags checked inside `packages/mcp/src/server.ts` (`launchRefusal`, lines 216–272); the broker's `dispatchConnect` (`packages/surface-control/src/dispatcher.ts:209`) launches whatever it is asked, and the command line, the service, the SDK and any process that reads `broker.json` reach it without the flags. The assessment's [access inventory](assessment.md#access-control-today) has the full list.
 
 ## 2. Architecture
 
 ```mermaid
 flowchart TB
   subgraph Clients
-    MCP["MCP server (stdio, HTTP)<br/>agent connections"]
-    CLI["yam CLI<br/>person, or attributed agent"]
-    SVC["Local service<br/>app · cockpit · SDK"]
+    MCP["MCP server (stdio, HTTP)<br/>agents"]
+    CLI["yam CLI<br/>proven person, agent, or unattributed"]
+    SVC["Local service<br/>app (person channel) · cockpit · SDK"]
   end
   subgraph Broker["Broker (one per user, @svatah/yam-surface-control)"]
-    HELLO["Connection handshake<br/>principal binding"]
-    PDP["Decision point<br/>catalogue · grants · exclusions · stop"]
-    ASK["Request queue<br/>ask · approve · deny"]
-    STOP["Stop state"]
-    DISP["Dispatcher<br/>existing gates: refs · forms · capability · lease"]
-    AUD["Audit log<br/>hash-chained, owner-only"]
-    BUS["Broker event stream"]
+    HELLO["Handshake<br/>verification · attribution"]
+    PDP["Decision point<br/>catalogue · grants · exclusions · attendance · stop"]
+    ASK["Request queue"]
+    STOP["Stop state<br/>written by every trigger"]
+    DISP["Dispatcher<br/>refs · forms · capability · lease by target"]
+    AUD["Audit log<br/>hash-chained, head kept apart"]
+    BUS["Event stream<br/>person channels only"]
   end
   subgraph Targets
     ADP["Adapters<br/>playwright · bidi · appium · ax · uia · atspi · http · process"]
-    SCR["screen adapter"]
-    DRV["Platform driver helper<br/>x11 · macos · windows · portal"]
+    DSP["display adapter"]
+    DRV["Driver helper<br/>x11 · macos · windows · portal"]
   end
+  REG[("Per-user broker registry<br/>and helper registry")]
   MCP --> HELLO
   CLI --> HELLO
   SVC --> HELLO
@@ -41,92 +44,136 @@ flowchart TB
   ASK -->|approved| DISP
   STOP --> PDP
   DISP --> ADP
-  DISP --> SCR --> DRV
+  DISP --> DSP --> DRV
   PDP --> AUD
   DISP --> AUD
   ASK --> BUS
   STOP --> BUS
   BUS --> SVC
+  CLI -. "yam stop: writes stop, signals helpers" .-> REG
+  REG -.-> DRV
 ```
 
-New code lives where the boundaries already allow it:
+New code lives where the boundaries already allow it, and two boundaries move first:
 
-| Piece | Package | Why there |
+| Piece | Package | Notes |
 |---|---|---|
-| Capability catalogue, principal and grant schemas, the `access` operations, the `computer` tool map | `@svatah/yam-contract` | One source for CLI, MCP and service (`SF-03`); the fingerprint covers them. |
-| Handshake, decision point, policy store, request queue, stop, audit, broker event stream | `@svatah/yam-surface-control` | The broker is the one process every client reaches. |
-| `screen` adapter: frames, scaling, masking, PNG codec, batch runner, guard data | new `@svatah/yam-adapter-screen` | An adapter like the others, registered by name; no dependency on the compiler or the service. |
-| Platform helpers and their bridges | inside `@svatah/yam-adapter-screen` (`src/drivers/*`) | One interface, injectable, so everything above a helper is testable with recorded answers — the arrangement `adapter-ax` and `adapter-uia` already use. |
+| Permission catalogue; principal, grant and request schemas; `ACCESS_OPERATIONS`; the `computer` tool map; exclusion and sensitive tables | `@svatah/yam-contract` | A list **beside** `OPERATIONS`, not in it: `OPERATIONS` is held to fourteen `surface_*` tools by `catalogue.test.ts`, `transport-parity.test.ts:22`, the `yam surface` lookup (`packages/cli/src/commands/surface-control.ts:117`, `:472`) and `surfaceRoutes`, and `catalogueFingerprint` reads `op.mcp.toolName` unconditionally (`catalogue.ts:861-876`). The fingerprint covers both lists. `PATCH` joins `service.method`. |
+| Handshake, decision point, policy store, request queue, stop, audit, broker event stream, broker registry | `@svatah/yam-surface-control` | The broker is the one process every client reaches. |
+| `display` adapter: frames, scaling, masking, PNG codec, batch runner, guard data, platform helpers and their bridges | new `@svatah/yam-adapter-display` | Registered by name in `registerAllAdapters` and probed by `probes.ts`; added to HLD §12's layout and `layout.test.ts`'s count. Helpers live in `src/drivers/*` behind one injectable interface, so everything above a helper is testable with recorded answers — the arrangement `adapter-ax` and `adapter-uia` already use. |
+| Optional `input`, frame-carrying `screenshot` and launched-process reporting on `AgentSurface`; an `AbortSignal` on `act`, `snapshot`, `read` and `check` | `@svatah/yam-surface` | Today only `pick` and `observe` take a signal (`packages/surface/src/surface.ts:78`, `:85`); stop and cancellation need it everywhere an agent can wait. |
 | Access screen state and actions | `@svatah/yam-screens` | Both renderers draw one model (`TV-01`). |
-| `yam access`, `yam stop` | `@svatah/yam` (CLI) | Generated from the catalogue like `yam surface`. |
-| Tray, global stop chord, overlay window | `apps/desktop` main process | No change to the frozen preload bridge (`apps/desktop/test/security.test.ts:116-149`): the main process already holds the service URL and token. |
+| `yam access`, `yam stop` | `@svatah/yam` (CLI) | Generated from `ACCESS_OPERATIONS` like `yam surface` from `OPERATIONS`. |
+| Agent and broker data the service shows | the CLI-injected `ServiceApi` (`packages/service/src/api.ts`) | The service may not import `surface-control` once that package is on the boundary list — `SERVICE_MAY_NOT_IMPORT` is every listed package except `schema` and `service` (`eslint.config.js:156`) — so `GET /agents/clients` (today a direct `readClients` import, `packages/service/src/server.ts:34`) and the broker event subscription move behind the injected API first, as the surface routes already are (`packages/cli/src/surface-routes.ts:4`). |
+| Tray, global stop chord, residency, overlay window, notifications, the app's person secret | `apps/desktop` main process | No change to the frozen preload bridge's shape (`apps/desktop/test/security.test.ts:116-149`). |
 
-`eslint.config.js`'s package list gains `adapter-screen` with the same constraints as the other adapters (no gateway, no compiler, no service). The list currently omits `surface-control`, `contract` and `mcp`, which is how `packages/service/src/server.ts:34` imports `readClients` unchecked; wave 1 adds them so the new imports are checked rather than tolerated.
+Boundary changes, in this order: move the service's two direct uses behind `ServiceApi`; then add `contract`, `surface-control` and `mcp` to `ALL_PACKAGES`; then add `adapter-display` with the adapters' constraints. Two rules are added because nothing enforces them today: adapters may not import the service, and `surface-control` and `adapter-display` join `MODEL_FREE_CONSUMERS` (`eslint.config.js:104`), which is what makes CC-19 a check rather than a sentence.
 
 ## 3. Principals
 
-### 3.1 What a principal is
+### 3.1 Three kinds
 
 ```ts
 interface Principal {
-  id: string;                 // "p_…": stable for a paired agent, per connection otherwise
-  kind: "person" | "agent";
-  label: string;              // what every view shows: "Claude Code (MCP)", "You (Yam desktop)"
+  id: string;                 // "p_…", one per connection, unguessable
+  kind: "person" | "agent" | "unattributed";
+  channel?: "app" | "terminal";            // for a person: which person channel proved it
+  label: string;              // "Claude Code (MCP) · ~/proj", "You (Yam)", "Unattributed CLI · pid 4121"
   transport: "stdio" | "http" | "cli" | "service";
-  client?: { name: string; version?: string };   // declared by the client; a label, never trusted
-  host?: {                    // the program that started this client
-    executable: string;       // e.g. /Applications/Claude.app/Contents/MacOS/Claude
-    signer?: string;          // code-signing identity, where the OS reports one
+  client?: { name: string; version?: string };   // declared; a label, never trusted
+  process?: {
     pid: number;
-    verified: boolean;        // the broker confirmed the connecting process is this pid
+    executable: string;       // read from the OS
+    parent: number;           // read from the OS
+    session?: number;         // POSIX session id
+    verified: boolean;        // the broker confirmed this pid owns the connecting socket
   };
+  host?: { pid: number; executable: string; signer?: string };  // for an agent: the program that started its server
   agent?: string;             // a paired agent record (PA-16)
-  attributedFrom?: string;    // set when a CLI was attributed to an agent (PA-02)
+  attributedFrom?: string;    // why an unattributed-looking client is this agent
 }
 ```
 
-### 3.2 The handshake
+### 3.2 The handshake and verification
 
 Today every client sends the one bearer token from `broker.json` and a free `holder` string per call (`dispatcher.ts:87`, `:108`). That token stays: it is what proves a caller is this user's process at all. On top of it:
 
-1. A client calls `POST /hello` with `{kind, transport, client, pid, ppid, executable}` and gets a **connection token** valid for its process lifetime. Every `/op` carries both.
-2. The broker verifies the pid owns the connecting socket where it can: on Linux by matching the peer's port to a socket inode in `/proc/net/tcp` and the inode to `/proc/<pid>/fd`; on macOS with `lsof -nP -iTCP@127.0.0.1:<port> -Fp`; on Windows with `Get-NetTCPConnection`. It is done once per connection. When it cannot be done, `verified: false`, and the Access screen says "unverified".
-3. **Attribution.** A program an agent's session starts receives `YAM_PRINCIPAL=<opaque token>` in its environment (the process adapter already builds that environment, `packages/adapter-process/src/surface.ts:721-739`). A CLI that finds it connects as that agent. Because an environment variable can be removed, the broker also records the pids it launched for each principal and walks a new connection's parent chain (verified pid upward) looking for one. Either match makes the connection that agent's.
-4. `kind: "person"` is accepted only from the service, the cockpit and a CLI that matched no attribution. An MCP server is always `agent`.
-5. For an agent connection the `holder` argument is ignored and the holder is the principal's label. `force` is refused (as MCP already refuses it, `packages/mcp/test/server.test.ts:719-732`).
+1. A client calls `POST /hello` with `{kind, transport, client, pid}` and gets a connection token bound to that pid. Every `/op` carries both.
+2. The broker verifies, **on every new TCP connection** rather than once, that the declared pid owns the connecting socket — on Linux by matching the peer's port to a socket inode in `/proc/net/tcp` and the inode to `/proc/<pid>/fd`; on macOS with `/usr/sbin/lsof -nP -iTCP@127.0.0.1:<port> -Fp`; on Windows with `Get-NetTCPConnection` once CA-D03 lands. A connection token used from another process fails this. The parent, executable and session are read from the OS (`/proc/<pid>/stat` and `exe`, `ps`, the process table), never taken from the declaration.
+3. A connection that cannot be verified is `verified: false`. It may be an agent or unattributed; it is never a person.
 
-The service is a single client of the broker serving several views. It authenticates its own clients as today and forwards the view's identity (`app`, `cockpit`, `sdk`) as a sub-label; its HTTP clients are attributed the same way, so an SDK script started from an agent's shell is that agent.
+### 3.3 Person channels
 
-### 3.3 What this does not protect against
+**The app.** At launch the app's main process creates a random per-launch secret and hands it to the service it spawns over an inherited pipe — not an argument, not the environment, not a file. The main process adds it as a header to the renderer's requests to the service (`session.webRequest.onBeforeSendHeaders`), so the renderer's code never holds it and the bridge's shape does not change. The service forwards the app's operations to the broker as the person, channel `app`. The service's ordinary token — the one in its lock file and the SDK's environment — is not a person credential.
 
-Every process running as the user can read the broker's token, the policy file and the audit log, and can impersonate any principal. Identity here exists to stop an **agent that was talked into something** from acting as the person — through a tool, through a shell it was given, through the person's own windows — not to contain malware. The design says so in [the threat model](#17-threat-model), and the Access screen says so where it matters: next to a grant of a shell, a terminal or an interpreter, which is a grant of everything the person can do.
+**A terminal that proves itself.** The CLI, the cockpit and `yam access watch` are the person, channel `terminal`, only when all of these hold:
 
-## 4. The capability catalogue
+- the process is verified;
+- standard input and output are a terminal, the process has a controlling terminal and is in its foreground process group;
+- no attribution matches (§3.4);
+- the broker is not among its ancestors;
+- no agent holds `input.keyboard` on the application that hosts the terminal.
 
-Every operation names the capabilities it needs, and every capability is a row in one table published by the contract package. The views render the `sentence` column; nothing restates it.
+On Windows, until CA-D03 can verify a process, the app is the only person channel. A terminal that fails any check runs as unattributed, and `yam access` says which check failed.
 
-| Capability | Scope | Default for agents | What it allows (the sentence the views show) |
-|---|---|---|---|
-| `web.open` | URL pattern | `allow` http, https, about; `deny` the rest | Open and navigate pages at these addresses. |
-| `web.attach` | endpoint | `allow` loopback; `deny` the rest | Join a browser that is already running. |
-| `web.script` | origin | `ask` | Run its own script inside these pages. |
-| `program.start` | program | `ask` | Start these programs as you. |
-| `app.drive` | application | `ask` | Use these applications through their accessibility interface. |
-| `file.upload` | path prefix | `ask` | Put files from these folders into a page. |
-| `http.request` | host pattern | `allow`, except link-local (existing rule) | Send HTTP requests to these hosts. |
-| `session.observe` | principal | `deny` | See sessions another agent or you opened. |
-| `screen.capture` | display or applications | `ask` | See these windows on your screen. |
-| `input.pointer` | applications | `ask` | Move and click the pointer in these applications. |
-| `input.keyboard` | applications | `ask` | Type and press keys in these applications. |
-| `clipboard.read` | — | `ask` | Read what you last copied. |
-| `clipboard.write` | — | `ask` | Replace what is on your clipboard. |
-| `window.manage` | applications | `ask` | Move, resize, minimise and close these windows. |
+### 3.4 Attribution
 
-`ask` falls back to `deny` when no person can be asked (§7). That fallback is what keeps today's refusals byte-for-byte: with nobody watching, an unlisted program is refused with the message `launchRefusal` gives now, followed by one sentence saying how to approve it.
+A connection belongs to an agent when any of these match, checked in order:
 
-**Application scopes** name an application the way a person sees it, or by platform identity: `TextEdit`, `bundle:com.apple.TextEdit`, `exe:C:\Windows\notepad.exe`, `class:firefox` (X11 `WM_CLASS`). `*` means every application except the sensitive set and the hard exclusions (§10.2).
+1. it carries `YAM_PRINCIPAL`, which every program Yam starts for an agent receives, set **after** any environment the agent supplied so the agent cannot overwrite it;
+2. one of its verified ancestors is a program the broker launched for that agent;
+3. one of its verified ancestors is the **host** of a connected agent — the program that started that agent's MCP server, read from the OS when the server handshakes. That covers the host's own shell tool (Claude Code's or Cursor's Bash), which runs beside the MCP server rather than under it;
+4. its POSIX session belongs to a session that matched 1–3 while it was alive, which survives a parent exiting.
 
-**Which operations need which.** The existing fourteen operations map onto `web.*`, `program.start`, `app.drive`, `file.upload`, `http.request` and `session.observe` exactly where `launchRefusal` and the upload check apply today, plus `web.script` for `act evaluate` and `session.observe` for reads of another principal's session. The new operations: `capture` → `screen.capture`; `input` → `input.pointer` and/or `input.keyboard` by event kind; `clipboard` → `clipboard.read`/`write`; `window` → `window.manage`; `point` → `screen.capture`.
+What escapes: a program that calls `setsid`, so it has a new session and no controlling terminal, and then allocates a pseudo-terminal of its own to pass §3.3. That takes an agent writing such a program on purpose, through a shell it was given. The requirements and the Access screen say so: a grant of a shell is a grant of everything.
+
+### 3.5 What each kind gets
+
+| Kind | Existing fourteen operations | Computer control | Raising access | Lowering access (deny, revoke, stop) |
+|---|---|---|---|---|
+| person | as today, recorded | as today, recorded; refused during a stop except on the app channel | yes | yes |
+| agent | as granted | as granted, attended unless `unattended` | never | its own grants only |
+| unattributed | as today (scripts keep working) | only where a grant names `unattributed` | never | its own only |
+
+For agent and unattributed connections the `holder` argument is ignored, and holds and leases are keyed on the principal's id and the target — today `held.holder === me` compares strings (`dispatcher.ts:163`) and keys `${session}:target` (`dispatcher.ts:107`, `:158`, `:837`), so two connections that call themselves "Claude Code", or two sessions on one window, pass each other. `force` is refused, as MCP already refuses it (`packages/mcp/test/server.test.ts:719-732`).
+
+**Over HTTP** the process that connects to the broker is the HTTP MCP server, which a person started; the agents are its MCP sessions. Each MCP session handshakes separately through the server, carrying the client's declared name, and is unverified unless it presents a paired agent's credential (PA-16).
+
+**Nested servers.** An MCP server started from inside an agent's process tree is attributed to that agent, and the launch grants it forwards are capped at what that agent holds.
+
+## 4. The permission catalogue
+
+Every operation names the permissions it needs, and every permission is a row in one table published by the contract package. The views render the `sentence` column; nothing restates it.
+
+| Permission | Scope | Default for agents | Risk | What it allows (the sentence the views show) |
+|---|---|---|---|---|
+| `web.open` | URL pattern | `allow` http, https, about; `deny` the rest | low | Open and navigate pages at these addresses. |
+| `web.attach` | loopback endpoint not owned by Yam | `allow` loopback; `deny` the rest | medium | Join a browser that is already running, with its signed-in sessions. |
+| `web.script` | origin | `ask` | high | Run its own script inside these pages, as you. |
+| `program.start` | program, with an argument pattern | `ask` | high | Start these programs as you. A program that runs other programs runs anything. |
+| `app.drive` | application | `ask` | medium | Use these applications through their accessibility interface. |
+| `file.upload` | path prefix | `ask` | high | Put files from these folders into a page. |
+| `http.request` | host pattern | `allow`, except link-local (existing rule) | medium | Send HTTP requests to these hosts. |
+| `session.observe` | principal | `deny` | medium | See sessions another agent or you opened. |
+| `project.run` | project | a server started with the project holds it; otherwise `ask` | high | Run, record and heal this project's flows, which runs its code. |
+| `project.edit` | project | as `project.run` | medium | Change this project's flows and data. |
+| `screen.view` | display or applications | `ask` | high | See these windows on your screen. |
+| `input.pointer` | applications | `ask` | high | Move and click your pointer in these applications. |
+| `input.keyboard` | applications | `ask` | high | Type and press keys in these applications. |
+| `input.system` | — | `ask` | high | Press shortcuts your operating system keeps for itself, such as opening a launcher. |
+| `clipboard.read` | — | `ask` | high | Read or paste what you last copied. |
+| `clipboard.write` | — | `ask` | medium | Copy into or replace what is on your clipboard. |
+| `window.manage` | applications | `ask` | medium | Move, resize, minimise and close these windows. |
+
+**The default rule.** With no person view live, `ask` resolves to `deny`, and every existing permission produces today's code and **today's message, byte for byte**; how to approve travels in `error.next` (§7.3), never in `message`. With a person view live, what today refuses is asked instead. The launch-refusal fixture therefore runs with an isolated state directory and no person view; the new ask path is listed in §18.
+
+**Application scopes** name an application the way a person sees it, or by platform identity: `TextEdit`, `bundle:com.apple.TextEdit`, `exe:C:\Windows\notepad.exe`. The application of a window is always the process the operating system says owns it — the X server's client resource (X Resource extension), the window server's owner pid on macOS, `GetWindowThreadProcessId` on Windows — never a class or pid a client writes onto its own window. `*` means every application except the sensitive set and the hard exclusions (§10.2); its sentence says so, lists the sensitive categories by name, and adds: *any application that can save files or open addresses can still be used to change what runs on your computer.*
+
+**`program.start` is the program and its arguments.** A scope names the program and an argument pattern (`bash` with any arguments; `git` with `status`). The program is resolved with the broker's own `PATH`, not the agent's. The environment an agent may supply is an allowlist of names; `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `GIT_*`, `PAGER`, `EDITOR`, `PYTHON*`, `NODE_OPTIONS`, `DISPLAY`, `XAUTHORITY` and `YAM_*` are refused, because each turns an allowed program into another one (`packages/adapter-process/src/surface.ts:223-231` spreads the caller's environment over the base today).
+
+**The approval bundle.** People think in applications, not permissions. **Use *application*** is `screen.view` + `input.pointer` + `input.keyboard` scoped to that application and the system panels it opens (§12.4); it is what a request offers first and what `access_request` asks for by default. Finer grants are under *More*.
+
+**Which operations need which.** The existing fourteen operations map onto `web.*`, `program.start`, `app.drive`, `file.upload`, `http.request` and `session.observe` exactly where `launchRefusal` and the upload check apply today, plus `web.script` for `act evaluate` and `session.observe` for reads of another principal's session. Project operations — the service's `/run`, `/record`, `/capture`, `/heal`, `PUT /flows/*` and `/surface/:session/snapshot`, and MCP's `yam_*` tools (`packages/service/src/server.ts:163`, `:211`, `:601`, `:733`, `:753`; `packages/mcp/src/server.ts:621`) — need `project.run` or `project.edit` and ask the broker through `POST /decide`, which records the decision; the caller enforces it. The new surface operations: `screenshot` of a display session → `screen.view`; `input` → `input.pointer` and/or `input.keyboard` by event kind, `input.system` for reserved chords, `clipboard.*` for clipboard chords; `clipboard` → `clipboard.read`/`write`; `window` → `window.manage`; `point` → `screen.view`.
 
 ## 5. Grants and evaluation
 
@@ -134,40 +181,49 @@ Every operation names the capabilities it needs, and every capability is a row i
 
 ```ts
 interface Grant {
-  id: string;                      // "g_…"
-  principal: string | "agent:*";   // a principal or paired agent id, or any agent
-  capability: Capability;
+  id: string;                      // "g_…", unguessable
+  principal: string;               // a paired agent, a connection, "unattributed", or "agent:*"
+  permission: Permission;
   scope: string[];                 // matchers; ["*"] for any
   effect: "allow" | "ask" | "deny";
-  lifetime: { kind: "once" | "session" | "until"; until?: string } | { kind: "always" };
-  origin: "policy" | "launch" | "approval" | "default";
+  lifetime: { kind: "once"; batch: string } | { kind: "disconnect" } | { kind: "until"; until: string } | { kind: "always" };
+  attendance: "attended" | { unattended: { display: string; until: string } };
+  origin: "policy" | "approval" | "launch" | "default";
   createdBy: string;               // a person principal, or "configuration"
   createdAt: string;
   reason?: string;
 }
 ```
 
+*Always* exists only for paired agents. *Once* carries the hash of the batch it approves — `{principal, session, frame, events}` — and approves nothing else.
+
 ### 5.2 Evaluation
 
 ```
-decide(principal, capability, target):
+decide(principal, permission, target):
+  if stopped(globally or for principal) and permission is computer-control or program.start
+     and not (principal.kind == "person" and principal.channel == "app"):
+                                            return refuse ACCESS_STOPPED
   if principal.kind == "person":            return allow            # recorded all the same
-  if stopped(globally or for principal):    return refuse ACCESS_STOPPED
   if hardExcluded(target):                  return refuse PERMISSION_REQUIRED (kind "excluded")
-  candidates = grants matching (principal or agent:* or paired agent) × capability × target
-               that are live (lifetime) and not suspended
-  if target in sensitiveSet and no candidate names target explicitly:
-                                            candidates = candidates minus those whose scope is "*"
-  order candidates: deny before ask before allow;
-                    named principal before agent:*; narrower scope before wider
-  effect = first(candidates)?.effect ?? catalogue.default(capability, target)
-  if effect == ask and no person channel:   effect = deny (with the ask sentence)
+  candidates = live, unsuspended grants matching
+               (principal | its paired agent | "unattributed" if unattributed | "agent:*" if agent)
+               × permission × target
+  if target in sensitiveSet:                drop candidates whose scope contains any wildcard
+  if any candidate.effect == deny:          return refuse
+  grant = most specific candidate          # narrower scope first; ties: ask before allow,
+                                           # then approval/policy before launch before default
+  effect = grant?.effect ?? catalogue.default(permission, target, principal.kind)
+  if effect == allow and permission is computer-control
+     and grant.attendance == "attended" and no live person view:
+                                            return refuse PERMISSION_REQUIRED (kind "unattended")
+  if effect == ask and no live person view: effect = deny            # today's message; next = tell-person
   return effect
 ```
 
-A person is never refused by policy, so the desktop and an unattributed CLI behave as today; their operations still pass through `decide` so they are logged the same way.
+Ordering by specificity rather than by effect is deliberate: a broad, unconfirmed `ask` from a configuration must not override a person's narrower `allow`, or every call re-asks and teaches the person to click *Allow* without reading. `decide` runs before the dispatcher's idempotency replay (`dispatcher.ts:536-556`), so a replayed key never skips it.
 
-### 5.3 Layers
+### 5.3 Layers and confirmations
 
 | Layer | Source | Persists | Who can change it |
 |---|---|---|---|
@@ -175,33 +231,42 @@ A person is never refused by policy, so the desktop and an unattributed CLI beha
 | Policy | `<state>/access/policy.json` | yes | a person |
 | Launch grants | MCP flags of one server process | for that process | the person who wrote the configuration |
 | Approvals | answers to requests | per lifetime chosen | a person |
-| Stop | `<state>/access/stop.json` | yes, until resumed | a person, or any client for its own principal's stop |
+| Stop | `<state>/access/stop.json` | yes, until resumed | anyone may stop, because a stop only lowers access; only a person resumes |
 
-Launch grants for computer-control capabilities are held as `ask` until confirmed (PA-06). A confirmation is recorded against the **configuration fingerprint**: the hash of the server's flags, its host executable and, for a paired agent, its agent id. A changed flag, a different host or a different agent is a different configuration. CI provisions confirmations as part of runner setup (`yam access grant … --for agent:*`), which is the runner owner's decision rather than the agent's.
+Launch grants for computer-control permissions are held as `ask` until confirmed (PA-06). A confirmation is recorded against the **configuration fingerprint**: the hash of the server's flags, the environment it was started with, its working directory, and the chain of executables that started it with interpreters (`node`, `npx`, `npm`, `python`) skipped — because for an `npx` server the parent is `node`, which identifies nothing. A changed flag, environment, directory or host is a different configuration.
 
-## 6. Policy storage
+CI makes `unattended` grants as part of runner setup, bound to a display and a time: `yam access grant input.pointer '*' --agent '*' --unattended --display :99 --until 2h`. That is the runner owner's decision rather than the agent's, and a self-hosted runner does not end up with a standing grant.
 
-`<state>` is `brokerStateDir()` (existing, `packages/surface-control/src/broker.ts:26-54`). New files, all `0600` in `0700` directories, written by temporary file and rename, each with a `schemaVersion`:
+## 6. Storage
+
+`<state>` is `brokerStateDir()` (existing, `packages/surface-control/src/broker.ts:26-54`). New files, all `0600` in `0700` directories owned by the user, written by temporary file and rename, each with a `schemaVersion`:
 
 ```
-<state>/access/policy.json        persistent grants, paired agents, settings (retention, chord)
+<state>/access/policy.json        persistent grants, paired agents, settings
 <state>/access/confirmations.json launch-configuration confirmations
-<state>/access/stop.json          present while stopped: { by, at, scope }
+<state>/access/stop.json          { global: boolean, agents: string[], by, at }
 <state>/access/requests/          pending requests, so a broker restart does not lose one
+<state>/access/views/             heartbeats of live person views
+<state>/helpers/<pid>.json        live driver helpers, so a stop can reach them directly
 <state>/audit/YYYY-MM-DD.jsonl    the audit log (§9)
-<state>/captures/<frame>.png      retained captures (§11.5)
+<state>/audit/head                the latest hash, kept apart from the chain
+<state>/screenshots/<frame>.png   screenshots, kept only if the person opts in (§11.5)
 ```
 
-The broker refuses to load `policy.json` or `stop.json` when either is readable or writable by anyone but the owner, with a message naming `chmod 600` (or the ACL on Windows). A refused policy means defaults plus "policy unreadable" on the Access screen — never "allow everything".
+Every file and directory is checked for owner and mode on read. A policy or confirmation file wider than the owner's is refused and the defaults apply, with "policy unreadable" on the Access screen — never "allow everything". A stop file that exists and cannot be read means **stopped**.
+
+**One registry, whatever the state directory.** `YAM_BROKER_STATE_DIR` and `XDG_STATE_HOME` move the state directory (`broker.ts:48`), which the test suites need and an agent configuration's `env` can also set. So every broker, wherever its state lives, registers itself in `~/.local/state/yam/brokers/` (macOS `~/Library/Application Support/yam/brokers/`, Windows `%APPDATA%\yam\brokers\`), with the home directory taken from the operating system's account record rather than the environment. The Access screen lists every registered broker, marks the non-canonical ones, and `yam stop` stops them all. The broker is started with an allowlisted environment: `HOME`, `USER`, `LANG` and the locale, `TMPDIR`, `DISPLAY`, `WAYLAND_DISPLAY`, `XAUTHORITY`, `XDG_RUNTIME_DIR`, Yam's own variables, and a `PATH` built from fixed system directories.
 
 ## 7. Asking
+
+### 7.1 Requests
 
 ```mermaid
 stateDiagram-v2
   [*] --> pending: decide = ask
   pending --> approved: person approves
   pending --> denied: person denies
-  pending --> expired: no answer by expiry
+  pending --> expired: no answer within 10 minutes
   pending --> cancelled: agent disconnects
   approved --> [*]
   denied --> [*]
@@ -209,29 +274,64 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-A request is `{id: "ar_…", principal, capability, target, operation (one line: "click at Save in TextEdit"), risk, reason: {text, by: "agent"}, createdAt, expiresAt}`. The agent's `intent`, when it gave one, is the reason — shown in quotation marks under the agent's name, never as Yam's words.
+A request is `{id: "ar_…" (random), principal, asks: [{permission, scope}], batch?: hash, preview: [...], risk, reason: {text, by: "agent"}, createdAt, expiresAt}`. For `input`, the whole batch is resolved against its frame before any event runs (§12.1), and the request lists every application the batch would touch and the text it would type, so the person approves what will happen rather than a one-line summary.
 
-**Person channels.** The app and the cockpit register as *watchers* the way MCP clients register today (`packages/surface-control/src/clients.ts`: a heartbeat file the reader drops after 30 s). A request is shown in every watcher and listed by `yam access requests`.
+Every string an agent or a page controls — its reason, its declared name, page titles, element names — is cleaned of control and bidirectional-override characters, capped at 200 characters, and shown as quoted text under a label saying where it came from ("in its words", "on the screen"). The agent's verified or paired state is shown beside its name.
 
-**The waiting call.** If at least one watcher is live, the broker holds the call up to 25 s. The MCP server sends `notifications/progress` every 5 s when the client gave a progress token. If the request is approved in time, the operation runs and its result carries `access: {request, decision}`. Otherwise the call returns:
+**Person views.** The app, the cockpit and `yam access watch` register as live views — on a person channel only (§3.3) — the way MCP clients register today (`packages/surface-control/src/clients.ts`: a heartbeat the reader drops after 30 s), under `<state>/access/views/`. A request appears in every live view within a second, as an OS notification when no Yam window has focus, and in `yam access requests`. `yam access watch` is the smallest view there is — a terminal that lists requests as they arrive, answers them with a keypress, shows who is controlling what, and stops everything on `^x` — so a person who never opens the app still has one.
+
+### 7.2 The person's answer
+
+The panel offers three buttons and a menu:
+
+- **Allow until *Claude Code* disconnects** — the default bundle (*Use TextEdit*) for this connection.
+- **Allow once** — only the batch that is waiting, bound to it by hash.
+- **Deny.**
+- *More* — durations, *always* (paired agents only), *deny always*, and the per-permission split.
+
+*Always* writes a policy grant; everything else lives in memory and the audit.
+
+### 7.3 What the agent is told
+
+While a person view is live, the broker holds the call up to 25 s, and the MCP server sends `notifications/progress` every 5 s when the client gave a progress token. Approved in time, the operation runs and its result carries `access: {request, decision}`. Otherwise the call returns a refusal with a structured next step — the `nextAction` the surface-first design promised (`docs/spec/surface-first/design.md:86`) and the contract never carried:
 
 ```json
 { "status": "refused",
-  "error": { "code": "PERMISSION_REQUIRED", "retryable": false,
-             "message": "Yam asked the person to allow Claude Code to click in Terminal (request ar_12). Nothing was done. Call again after they answer.",
-             "details": { "kind": "grant", "capability": "input.pointer", "target": "Terminal",
-                          "accessRequest": { "id": "ar_12", "status": "pending", "expiresAt": "…" } } } }
+  "error": { "code": "PERMISSION_REQUIRED", "retryable": true,
+             "message": "Yam asked the person to let Claude Code use Terminal (request ar_7f3c9e2a). Nothing was done.",
+             "next": { "kind": "wait-for-person", "request": "ar_7f3c9e2a", "checkWith": "access_status" },
+             "details": { "kind": "grant", "permissions": ["input.pointer"],
+                          "accessRequest": { "id": "ar_7f3c9e2a", "status": "pending", "expiresAt": "…" } } } }
 ```
 
-With no live watcher the same refusal comes back at once, with the request kept pending for its expiry so a person can answer from a terminal.
+With no person view the refusal is immediate, the message is today's where one exists, and `next` carries a sentence the agent can pass on as it is:
 
-**Approval lifetimes.** *Once* runs the waiting operation only. *This session* lasts while the agent's connection lives. *For an hour* (any duration the person picks). *Always* writes a policy grant — offered only for a paired agent or a verified host, because "always" for a name any client can claim is nobody's grant. Denial is *once* or *always*.
+```json
+"next": { "kind": "tell-person",
+          "sentence": "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again." }
+```
 
-**Spam.** At most three pending requests per principal; identical ones merge; a request denied *always* is refused without a prompt; a principal whose requests are denied three times in five minutes is refused without a prompt for the next five, and the Access screen shows that it was.
+| `next.kind` | Meaning | `retryable` |
+|---|---|---|
+| `screenshot` | The screen changed under your point, or you have not looked yet; take a screenshot and aim again. | true |
+| `wait-for-person` | A person was asked; call `access_status` or call again later. | true |
+| `tell-person` | Nobody can be asked; pass `sentence` to your person. | true |
+| `wait-for-release` | Someone holds the target; it is theirs to hand over. | true |
+| `do-not-retry` | Denied, excluded or stopped; the same call will not succeed. | false |
 
-**MCP's own mechanisms (PA-18).** The pinned protocol is 2025-11-25 (`packages/mcp/src/http.ts:68`). Its URL-mode elicitation can show the person a link to Yam's approval — Yam decides, the client only carries the link. Form-mode elicitation is never used for consent, because the client could answer it. The 2026-07-28 revision replaces server-initiated requests with multi-round-trip requests (`resultType: "input_required"` with `inputRequests` and `requestState`); when the pin moves, the waiting call becomes that, and the `requestState` Yam issues is signed, bound to the principal and the operation, and expires.
+`retryable` is true exactly when nothing was dispatched and an answer could change the outcome. Nothing is ever retried *for* the agent (`SF-14`). A refusal names an application only when it is not in the sensitive set or the exclusions; otherwise it says "a window you may not use", so refusals cannot be used to learn what else is open. The request the person sees names it.
 
-## 8. Stop
+The MCP server's `instructions` gain three sentences: what is refused by default, that `access_request` asks once for a task with a reason, and that a `tell-person` sentence is meant to be repeated to the person.
+
+### 7.4 Spam
+
+At most three pending requests per agent configuration (§5.3), so reconnecting resets nothing; ten new requests a minute across all agents; identical ones merge; a request denied *always* is refused without a prompt; an agent whose requests are denied three times in five minutes is refused without a prompt for the next five, and the Access screen shows that it was.
+
+### 7.5 MCP's own mechanisms (PA-18)
+
+The pinned protocol is 2025-11-25 (`packages/mcp/src/http.ts:68`); the SDK in the workspace (1.30.0) offers `elicitInput` with URL parameters. URL-mode elicitation can show the person a link that opens Yam's approval in the app — Yam decides, the client only carries the link, and the link carries no authority. Form-mode elicitation is never used for consent, because the client could answer it. The 2026-07-28 revision replaces server-initiated requests with multi-round-trip requests (`resultType: "input_required"` with `inputRequests` and `requestState`); when the pin moves, the waiting call becomes that, and the `requestState` Yam issues is signed, bound to the principal and the operation, and expires.
+
+## 8. Stop, and being seen
 
 ```mermaid
 stateDiagram-v2
@@ -240,20 +340,24 @@ stateDiagram-v2
   stopped --> running: a person resumes
 ```
 
-**Triggers.** The app's top-bar Stop and tray item; a global chord the app's main process registers with Electron's `globalShortcut` (default `Ctrl+Alt+Shift+Esc` on every platform, configurable; if registration fails the Access screen says so); the cockpit; `yam stop`; the Access screen; and `SIGUSR2` to the broker on POSIX for scripts and service managers.
+**Triggers.** The app's top-bar Stop and tray item; a global chord the app's main process registers with Electron's `globalShortcut`; the same chord registered by the driver helper itself where the OS allows it without another OS permission (`XGrabKey` on X11, `RegisterHotKey` on Windows), so a stop works with the app closed; the cockpit's `^x`; `yam access watch`'s `^x`; `yam stop`; the Access screen; and `SIGUSR2` to the broker on POSIX. The default chord is `Ctrl+Alt+Shift+Esc`; registration is checked and a failure is shown on the Access screen, because `Ctrl+Shift+Esc` (Windows Task Manager) and `Ctrl+Alt+Esc` (KDE's kill-window) show how crowded that corner of the keyboard is. A chord cannot fire while another X client holds a keyboard grab, or reliably while the agent holds extra modifiers; the other triggers remain, and CC-16 adds physical input as one.
 
-**What stopping does, in order, inside 200 ms:**
+**Every trigger acts without the broker first.** It writes `stop.json` itself, then signals every helper in `<state>/helpers/` directly, then tells the broker. A helper checks for a stop between events and at least every 10 ms during a wait or a hold. This is what keeps the 200 ms budget when the broker is busy: today the broker's event loop can block for up to 30 s in `spawnSync` (`packages/surface-control/src/probes.ts:62`, `packages/surface/src/lifecycle.ts:90`), and those calls become asynchronous in wave 1b.
 
-1. The stop state is set in memory and written to `stop.json`. From here `decide` refuses every agent operation `ACCESS_STOPPED`.
-2. Every driver helper is sent `stop`. A helper checks for it between events, abandons its batch, releases every key and button in its pressed set, and answers with what it released.
-3. Running agent operations are cancelled at their next cancellation point (`AbortSignal`, which adapters already accept on long waits). An adapter call that cannot be interrupted finishes, and its outcome is recorded `unknown` if it lands after the stop.
-4. Temporary grants (`once`, `session`, durations) of the stopped principals are revoked; persistent ones are suspended until resume.
+**What stopping does, in order:**
+
+1. The stop state — a global flag and a set of stopped agents, so a narrower stop never replaces a wider one — is on disk. From here `decide` refuses every agent operation that would touch the display or start a program, `ACCESS_STOPPED`.
+2. Each helper abandons its batch, releases every key and button in its pressed set, and answers with what it released.
+3. Running agent operations are cancelled at their next cancellation point (`AbortSignal`, which `act`, `snapshot`, `read` and `check` gain in this work). An adapter call that cannot be interrupted finishes, and its outcome is recorded `unknown` if it lands after the stop.
+4. Temporary grants of the stopped principals are revoked; persistent ones are suspended until resume.
 5. Agents' holds are released, so the person can take any target.
 6. `access.stopped` is logged and broadcast.
 
-**Never stuck.** The broker mirrors each helper's pressed set. A helper releases its set and exits when its standard input closes, so a broker that dies does not leave keys down. A helper that dies is replaced, and the replacement is told to release the mirror; X11 in particular keeps XTEST presses down after the client that made them disconnects. CC-05's fault-injection tests are the proof.
+**Never stuck.** The broker records each event in its mirror of the helper's pressed set *before* the helper injects it. A helper releases its set and exits when its standard input closes. A helper that stops answering is killed by the broker's watchdog after 2 s. On X11 the server releases a client's XTEST presses when the client disconnects — measured on Xvfb during the review: a held `Shift_L` and button 1 stayed down while the helper was stopped with `SIGSTOP` and were released when it was killed — so killing a hung helper releases its keys. macOS and Windows keep a synthetic press down until a release arrives, so there the broker starts a replacement helper and has it release the mirror. When an agent's connection ends, its batches are cancelled, its presses released and its display session closed. Fault injection therefore hangs the helper (`SIGSTOP`) rather than only killing it, because on X11 a kill passes even with no release logic at all.
 
-**A person's hand (CC-16).** Each driver reports physical input where the platform can distinguish it: on macOS by a listen-only event tap that checks the `kCGEventSourceUserData` field Yam stamps on its own events (needs Input Monitoring); on Windows by low-level hooks reading the `LLMHF_INJECTED`/`LLKHF_INJECTED` flags; on X11 by XInput2 raw events whose source is not the XTEST device. Physical input pauses agent input for a grace period (default 3 s after the last physical event) and refuses agent events with `CONTROL_BUSY` naming the person.
+**Being seen (PA-09).** An attended computer-control grant is usable only while a person view is live (§5.2). The app stays resident while any such grant exists: in the tray or menu bar, and as a small window where the desktop has no tray (stock GNOME). Today the app quits when its last window closes on Linux and Windows (`apps/desktop/src/main/index.ts:597-600`); that behaviour holds only while no attended grant exists.
+
+**A person's hand (CC-16).** Each driver reports physical input where the platform can distinguish it: on macOS by a listen-only event tap that checks the `kCGEventSourceUserData` field Yam stamps on its own events (needs Input Monitoring); on Windows by low-level hooks reading the `LLMHF_INJECTED`/`LLKHF_INJECTED` flags; on X11 by XInput2 raw events whose source is not the XTEST device, which arrive even under another client's grab. Physical input pauses agent input for a grace period (default 3 s after the last physical event), releases any modifier the agent holds, and refuses agent events with `CONTROL_BUSY`, `next: wait-for-release`, naming the person.
 
 ## 9. Audit
 
@@ -261,48 +365,61 @@ One JSON line per entry, in `<state>/audit/YYYY-MM-DD.jsonl`:
 
 ```json
 {"seq":1042,"at":"2026-10-04T22:41:07.512Z","prev":"sha256:9f1…","hash":"sha256:4c0…",
- "kind":"input","principal":{"id":"p_7","label":"Claude Code (MCP)","verified":true},
- "decision":{"effect":"allow","source":"g_31","capability":"input.keyboard","target":"TextEdit"},
- "operation":{"name":"input","session":"s_19","request":"req_88","frame":"f_203"},
- "events":[{"type":"click","at":[412,288],"app":"TextEdit","window":"Untitled","element":{"role":"textbox","name":"Body"}},
+ "kind":"input","principal":{"id":"p_7c1e","label":"Claude Code (MCP) · ~/proj","verified":true,"paired":"a_claude"},
+ "decision":{"effect":"allow","source":"g_31d0","permission":"input.keyboard","target":"TextEdit"},
+ "operation":{"name":"input","session":"s_19","requestId":"req_88","frame":"f_203"},
+ "events":[{"type":"click","at":[412,288],"app":"TextEdit","element":{"role":"textbox","name":"Body"}},
            {"type":"type","length":14,"secret":false}],
  "outcome":"succeeded"}
 ```
 
-`hash = sha256(prev ‖ canonical(entry without hash))`, the first entry of a day's file chains to the last of the previous one, and a file removed by retention leaves a `retention-cut` entry naming the hash it cut from. `yam access log --verify` walks the chain. The chain detects corruption and careless edits; it does not stop the user's own processes from rewriting the whole file, and says so.
+`requestId` is the operation's own id (`req_…`, as every envelope carries today); access requests are `ar_…`. `hash = sha256(prev ‖ canonical(entry without hash))`, the first entry of a day's file chains to the last of the previous one, and a file removed by retention leaves a `retention-cut` entry naming the hash it cut from. The latest hash is also written to `<state>/audit/head`, so a truncated tail is detected as well as an edited, removed or reordered entry. `yam access log --verify` walks the chain. The chain detects corruption and careless edits; it does not stop the user's own processes from rewriting the chain and the head together, and says so.
 
-Retention: 30 days and 100 MB by default, the first limit reached. Typed text is recorded as its length, unless the person turns on `audit.typedText`, and then never for a value in `secrets` or a field the platform marks secure. Keys and chords are recorded by name. Reads by the person are not recorded; every agent read is.
+Retention: 30 days and 100 MB by default, the first limit reached. Typed text and printable keys are recorded as their length — a secret typed key by key would otherwise be recorded one key at a time — unless the person turns on `audit.typedText`, and then never for a value in `secrets` or a field the platform marks secure. Named non-printable keys and chords (`Return`, `ctrl+s`) are recorded by name. Window titles are recorded only if the person turns on `audit.titles`. Reads by the person are not recorded; every agent read is.
 
 The broker's in-memory event store (`packages/surface-control/src/events.ts`) stays as the per-session view; the audit is what outlives it.
 
-## 10. The `screen` surface
+## 10. The `display` surface
 
 ### 10.1 Session and snapshot
 
-`SurfaceKind` gains `screen`. `connect {screen: "primary" | "<display id>"}` opens a session on the `screen` adapter; `targetIdFor` keys it `screen:<display>` so one hold covers the display however many sessions name it.
+`SurfaceKind` gains `display` (not *screen*, which already names the screen model's screens). `connect {display: "primary" | "<display id>"}` opens a session on the `display` adapter; `targetIdFor` keys it `display:<id>`, and holds and leases are keyed by that target (§3.5), so one hold covers the display however many sessions name it. Keying by target also tightens `app:` and `attach:` sessions, which today hold per session; that is listed in §18.
 
 ```
-screen "Primary display" [ref=s0]
-  display "Built-in Retina Display" 1512x982 @2x origin 0,0 [ref=s1]
+display "Primary display" [ref=s0]
+  monitor "Built-in Retina Display" 1512x982 @2x origin 0,0 [ref=s1]
     window "Untitled — TextEdit" app=TextEdit box=412,120,640,480 focused [ref=s2]
-    window "Yam" app=Yam box=0,25,1280,800 excluded [ref=s3]
-    window (masked) app=1Password [ref=s4]
+    window (not shared) [ref=s3]
+    window (not shared) [ref=s4]
 ```
 
-A window node carries `native: { app, pid, windowId, bundle?, exe?, class? }`. Window names and boxes of applications outside `screen.capture` scope are withheld: the node says only that a window is there and masked, so the snapshot cannot be used to read titles the capture would hide.
+A window node in scope carries `native: { app, pid, windowId, bundle?, exe? }`. A window outside `screen.view` scope, excluded, sensitive and unnamed, belonging to another principal's session, or unattributable is listed only as *not shared* — no application, no title, no box — so the snapshot cannot be used to learn what else is open.
 
 ### 10.2 Exclusions and the sensitive set
 
-Hard exclusions, per platform, resolved by process identity rather than by title:
+Hard exclusions, resolved by process identity in **every** adapter, not only the display — the AX and UIA adapters' keyboard and `click at` fallbacks (`packages/adapter-ax/src/surface.ts:886-890`, `bridge.ts:1180-1191`) are guarded by the same focus check — and no grant covers them:
 
 | Platform | Never driven |
 |---|---|
-| all | Yam's own windows (the app's process and its helpers) |
+| all | Yam's own windows and processes; a `web.attach` endpoint owned by a Yam process (its renderer's debugging port); the terminal that hosts a live cockpit or `yam access watch`, where ancestry identifies it |
 | macOS | `SecurityAgent`, `coreautha`, `UserNotificationCenter` permission prompts, `loginwindow`, any window while Secure Event Input is on |
 | Windows | `consent.exe` and the secure desktop (unreachable anyway), `CredentialUIBroker.exe`, `LogonUI.exe` |
 | Linux | polkit authentication agents, `gcr-prompter`, screen lockers |
 
-The sensitive set, covered only by a grant that names the application: terminals (Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, Windows Terminal, `cmd.exe`, PowerShell, GNOME Terminal, Konsole, xterm), password managers (1Password, Bitwarden, KeePassXC, Dashlane, LastPass), credential stores (Keychain Access, Passwords), and system settings (System Settings, Settings, Control Panel). The lists are data in the contract package, and an addition is a reviewed change.
+The sensitive set, covered only by a grant that names the application:
+
+| Category | Examples |
+|---|---|
+| Terminals | Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, Windows Terminal, `cmd.exe`, PowerShell, GNOME Terminal, Konsole, xterm |
+| Runs code | IDEs and editors with terminals (Visual Studio Code, Cursor, JetBrains IDEs, Xcode, Zed); Script Editor, Automator, Shortcuts, PowerShell ISE; file managers that open programs (Finder, File Explorer, Files, Dolphin) |
+| Browsers | Safari, Chrome, Edge, Firefox, Arc — an address bar opens local files and `javascript:` addresses, and a drop puts a file into a page, outside `web.*` and `file.upload` |
+| Credentials | 1Password, Bitwarden, KeePassXC, Dashlane, LastPass, Keychain Access, Passwords |
+| System settings | System Settings, Settings, Control Panel |
+| OS shell | Spotlight, Alfred, Raycast, Dock, Start menu, taskbar, Windows Search and Run, GNOME Shell's overview and `alt+F2` dialog, KRunner |
+
+OS-reserved shortcuts — `super+r`, `super` alone, `ctrl+alt+t`, `cmd+space`, `alt+F2` — need `input.system`, because the operating system or window manager consumes them and the focused application the guard checks never sees them. The lists are data in the contract package, and an addition is a reviewed change.
+
+**Yam itself.** Yam is excluded from every agent permission — `app.drive` and `web.attach` included — unless a person names it, and no wildcard covers it. A packaged Yam refuses `--remote-debugging-port` and the inspector switches unless a person turned on a developer setting; `yam eval self` (`packages/cli/src/commands/eval-self.ts:369`) runs with that setting on a person channel. The self-test suite (`evals/self/yam-on-yam/drivers.mjs:173`, which passes `--allow-app '*'` today) names Yam. While any agent may drive Yam, the app's decision controls — approve, grant, resume, confirm, share — are inert and say "An agent can use Yam right now; answer from a terminal: `yam access approve ar_…`". The cockpit's decision keys are disabled while any agent may type into a terminal whose ancestry does not prove it is not the cockpit's; a grant naming a terminal application says that it covers any cockpit running in it.
 
 ## 11. Frames and coordinates
 
@@ -310,27 +427,29 @@ The sensitive set, covered only by a grant that names the application: terminals
 
 | Space | Unit | Origin | Used by |
 |---|---|---|---|
-| Display | the OS's logical points (macOS points, Windows physical pixels after per-monitor DPI awareness, X11 pixels) | the primary display's top-left; others may be negative | drivers |
+| Display | the OS's logical points (macOS points, Windows physical pixels after per-monitor DPI awareness, X11 pixels) | the primary monitor's top-left; others may be negative | drivers |
 | Frame | pixels of the image the agent was given | the frame's top-left | agents, by default |
 | Viewport | CSS pixels | the page's top-left | web sessions (CC-12) |
 
-A frame records `origin` (display space) and `scale` (display units per frame pixel). `toDisplay(p) = origin + p × scale`, rounded to the nearest display unit; `toFrame` is its inverse. Frames are immutable and expire after 120 s by default.
+A frame records `origin` (display space) and `scale` (display units per frame pixel). `toDisplay(p) = origin + p × scale`, rounded to the nearest display unit; `toFrame` is its inverse. Frames are immutable; they are invalidated by a change of display configuration and otherwise kept for ten minutes, because staleness is decided by what is under the point (§11.3), not by a clock. A point given before any frame exists is refused with `next: screenshot`.
 
 ### 11.2 Scaling to what agents can read
 
-`capture` takes `maxLongEdge` and `maxPixels`. The `computer` profile defaults them to 1568 and 1,150,000, the limits of most models agents run on today; newer models accept 2576 and about 3.75 megapixels, and a profile option raises them. Scaling is area-averaging over raw pixels, in TypeScript, so all three drivers share it.
+`screenshot` takes `maxLongEdge` and `maxPixels`. The `computer` profile defaults them to 1568 and 1,150,000 — the limits Anthropic's computer-use documentation gives for most models, which also recommends scaling a screenshot and scaling coordinates back rather than sending a full-resolution display; newer models accept 2576 and about 3.75 megapixels, and a profile option raises them. Scaling is area-averaging over raw pixels, in TypeScript, so all three drivers share it.
 
 ### 11.3 Staleness (CC-08)
 
-Before dispatching a pointer event addressed to a frame, the driver resolves the window under the display point and compares it with the frame's window table: the same application passes by default, the same window id in strict mode. A changed display configuration (resolution, scale, arrangement) invalidates every frame of that display. A refusal names what changed and offers a capture.
+Before dispatching a pointer event addressed to a frame, the driver resolves the window under the display point and compares it with the frame's window table: the same application passes by default, the same window id in strict mode. A changed display configuration (resolution, scale, arrangement) invalidates every frame of that display. A refusal names what changed and carries `next: screenshot`.
 
 ### 11.4 Masking (CC-09)
 
-From the frame's window table, in stacking order, the visible region of every window whose application is outside the capture scope, excluded, or sensitive and unnamed is painted opaque before encoding; regions where the platform reports a secure text field are painted too. The frame lists each region with its reason. Masking happens on raw pixels before anything is written, so an unmasked image never reaches the disk.
+Masking starts from nothing rather than from everything. The image begins opaque; from the window table, in stacking order, the visible region of each window that is in the `screen.view` scope, attributable, not excluded, not sensitive-and-unnamed and not another principal's session is revealed from the display grab. A window above it that is out of scope, unattributable or translucent keeps its region opaque. Notifications, override-redirect menus of other applications and compositor-drawn surfaces are unattributable or out of scope, so they stay opaque by default rather than by a rule someone has to remember. The window table is read before and after the grab; if it changed, the screenshot is taken again, up to three times, and then refused. Secure text fields inside revealed windows are painted where the platform says where they are. The overlay (PA-19) is skipped by its window id.
+
+The frame and the MCP result say which regions were masked and why — "not shared", "secure field", "changed during capture" — without naming what was there. Masking happens on raw pixels before anything is kept. Where the platform's capture tool can only write a file (`screencapture` on macOS), the file is written into an owner-only directory, masked, and deleted at once; the signed macOS helper (§13.3) would capture into memory.
 
 ### 11.5 Where images go
 
-Under `<state>/captures/`, `0600`, named by frame id, deleted after 24 hours by default (configurable from 0 to 30 days). The MCP tool returns the image inline when it is under 5 MB, as `surface_screenshot` does now. A caller can never name a path: the existing broker route that writes to `input.path` (`dispatcher.ts:1018`) is closed in wave 1, and `surface_screenshot`'s own directory under the system temporary folder (`packages/mcp/src/server.ts:1286-1288`), never cleaned today, moves under retention.
+The broker writes every screenshot into its own store and returns the path; it never writes to a caller's path. `yam surface screenshot --path` copies the stored file to the path the person named; the service's preview route (`packages/service/src/server.ts:968-1012`) reads the stored file instead of passing a temporary path; `AgentSurface.screenshot(path)` keeps its signature, and the broker is the only caller that chooses the path. The same rule closes `act screenshot`, whose `args.path` every adapter honours today (`packages/adapter-playwright/src/surface.ts:1380-1383`). Stored screenshots are deleted as soon as they have been returned, unless the person turns on retention (0 to 30 days), because a screenshot holds whatever was typed on it. The MCP tool returns the image inline when it is under 5 MB, as `surface_screenshot` does now, and `surface_screenshot`'s own directory under the system temporary folder (`packages/mcp/src/server.ts:1286-1288`), never cleaned today, moves into the store.
 
 ## 12. Input
 
@@ -341,6 +460,7 @@ interface InputRequest {
   session: string;
   frame?: string;                 // default space for every point in the batch
   events: InputEvent[];           // 1..50
+  screenshot?: boolean;           // return a fresh frame after the batch settles
   secrets?: string[];             // as for act
   idempotencyKey?: string;
   intent?: string;
@@ -354,65 +474,90 @@ type InputEvent =
   | { type: "drag"; from: Point; to: Point; button?: "left"; modifiers?: Mod[] }
   | { type: "scroll"; at?: Point; direction: "up" | "down" | "left" | "right"; amount: number; modifiers?: Mod[] }
   | { type: "type"; text: string }
-  | { type: "key"; keys: string; repeat?: number }            // "ctrl+s", "Return", "alt+Tab"
+  | { type: "key"; keys: string; repeat?: number }            // "ctrl+s", "Return", "ctrl+a Delete"
   | { type: "keyDown" | "keyUp"; key: string }
-  | { type: "hold"; keys: string; durationMs: number }        // ≤ 10 000 by default
-  | { type: "wait"; durationMs: number };                     // ≤ 10 000 by default
+  | { type: "hold"; keys: string; durationMs: number }
+  | { type: "wait"; durationMs: number };
 ```
 
-The result lists one outcome per event — `succeeded`, `failed`, `refused`, `not-run` — with the application and window that received it, the element where hit-testing found one, and the cursor position after the batch in the batch's frame space. The envelope's status is the first non-success, as in the computer-use batch convention: run in order, stop at the first failure, answer every event. `verified` is false: dispatch is not proof of an outcome (`SF-11`).
+**Resolved first, then run.** Before any event is injected, the broker resolves the whole batch against its frame: the application under every point, the focused application for key events that come before any click, the permissions each event needs (pointer, keyboard, `input.system` for reserved chords, `clipboard.*` for copy, cut and paste chords and the X11 middle click), and the text it would type. If anything would need a person, one request covers the batch (§7.1), and *Allow once* approves that batch by hash; nothing is asked halfway through. Then the events run in order, each checked again at the moment of injection (§12.4), because the screen can change between resolution and injection.
+
+The result lists one outcome per event — `succeeded`, `failed`, `refused`, `not-run` — with the application that received it, the element where hit-testing found one, progress for a `type` that stopped part-way, and the cursor position after the batch in the batch's frame space. The envelope's status is the first non-success, as in the computer-use batch convention: run in order, stop at the first failure, answer every event. `verified` is false: dispatch is not proof of an outcome (`SF-11`).
+
+**Limits**, each configurable per grant: 50 events per call, 50 events per second, `hold` and `wait` at most 10 s (the computer-use vocabulary allows 300 s; a longer hold is a request for a person, not a default), typing paced at 8 ms per character.
+
+**Drags are checked at both ends.** The application under the end point is resolved with the batch. If a drag is refused or stopped after the button went down, the helper presses Escape and releases the button at the drag's origin, so a refusal never becomes a drop onto the window it was refused for.
+
+**One agent, one queue.** Today a second mutation on a target with a lease in flight is refused `CONTROL_BUSY` naming the holder, even when the holder is the caller itself (`packages/surface-control/src/coordination.ts:142-147`). MCP hosts issue tool calls in parallel, so an agent would be refused by its own previous call. Calls from one principal to one target therefore wait for each other, in arrival order, within the first call's deadline; calls from *different* principals keep today's refusal.
 
 ### 12.2 Key names
 
-`super` is the Windows key, Command on macOS, and Super on Linux; `cmd` and `meta` are accepted as `super`, and `option` as `alt`. Key names follow X keysyms (`Return`, `Tab`, `Escape`, `BackSpace`, `Page_Up`, `F1`…), which is what agents trained on computer use emit, mapped per platform by one table in the screen adapter. An unknown name is refused before anything is dispatched.
+Key names follow X keysyms (`Return`, `Tab`, `Escape`, `BackSpace`, `Page_Up`, `F1`…), which is what agents trained on computer use emit, mapped per platform by one table in the display adapter. The table also accepts the aliases agents send — `Enter`, `Esc`, `Del`, `ArrowUp`/`Up`, `PgDn`, `cmd`/`command`/`meta`/`win` as `super`, `option` as `alt`, `control` as `ctrl` — and space-separated sequences (`ctrl+a Delete`). `super` is the Windows key, Command on macOS, and Super on Linux. An unknown name is refused before anything is dispatched, with `details.suggestions` naming the closest known keys.
 
 ### 12.3 Typing
 
-Text is typed as Unicode where the platform can (macOS `CGEventKeyboardSetUnicodeString`, Windows `KEYEVENTF_UNICODE`); on X11 by keysym, temporarily remapping a spare keycode for a character the layout lacks and restoring it afterwards. Pacing defaults to 8 ms between characters; some applications drop faster input. A character that cannot be produced refuses its event before the first character of it is sent.
+Text is typed as Unicode where the platform can (macOS `CGEventKeyboardSetUnicodeString`, Windows `KEYEVENTF_UNICODE`); on X11 by keysym, temporarily remapping a spare keycode for a character the layout lacks and restoring it afterwards. A character that cannot be produced refuses its event before the first character of it is sent. Focus is checked before every character and again after it (§12.4), so a string cannot follow focus into another application; a refusal says how many characters were typed.
 
 ### 12.4 The guard, next to the injection (CC-06)
 
-The broker resolves the grant into a guard set before dispatch — the applications the principal may point at, the ones it may type into, the hard exclusions, and the frame's window table — and sends it with the batch. The helper checks each event against it immediately before injecting: hit-test for pointer events, focused window for key events. A miss refuses that event and stops the batch. The window between the check and the injection is microseconds, not a round trip; the design says so rather than calling it closed.
+The broker resolves the grant into a guard set before dispatch — the applications the principal may point at, the ones it may type into, the hard exclusions, the reserved chords and clipboard chords it may or may not press, and the frame's window table — and sends it with the batch. The helper checks each event against it immediately before injecting: hit-test for pointer events, the focused element's owning process for each key event and each typed character — taken from the system-wide accessibility focus on macOS, because a non-activating panel such as a launcher takes keys while the frontmost application stays the same.
 
-A menu, a tooltip or a drop-down is a window of its own, and on X11 often an override-redirect one that no window list publishes. The guard attributes such a window to the application that owns it — `WM_TRANSIENT_FOR`, or the X Resource extension's client id when `_NET_WM_PID` is absent; the owning window on Windows; the owning process on macOS — because [the spike](spikes/x11-xtest.md) found a context menu silently swallowing a click and eighteen keystrokes that were aimed elsewhere. Without that attribution a granted application's menu would be refused and another application's menu could be driven.
+How close the check sits to the injection depends on the platform, and the design says which rather than claiming it is closed:
+
+| Platform | Check and inject | What remains |
+|---|---|---|
+| X11 | Inside `XGrabServer`/`XUngrabServer`, so no other client changes the window tree between them | Nothing between check and inject; the grab is held for one event |
+| macOS | Keys are posted to the granted process with `CGEventPostToPid`, so a change of focus cannot redirect them; pointer events go through the HID tap after a hit-test | A window that moves under the pointer between hit-test and routing |
+| Windows | Hit-test or foreground check, `SendInput`, then the foreground and the window under the point are read again; a change stops the batch and is reported | One event can land before the change is seen |
+
+A menu, a tooltip, a drop-down or a system panel is a window of its own — on X11 often an override-redirect one that no window list publishes, on macOS sometimes another process entirely (the open and save panel of a sandboxed application is a remote view service). The guard attributes such a window to the application that owns it — the X Resource extension's client id, then `WM_TRANSIENT_FOR`; the owning window on Windows; the requesting process on macOS — and refuses a window it cannot attribute. [The spike](spikes/x11-xtest.md) found a context menu silently swallowing a click and eighteen keystrokes that were aimed elsewhere; without attribution a granted application's menu would be refused and another application's menu could be driven.
+
+### 12.5 Settling and looking again
+
+`computer_*` input tools, and `input` with `screenshot: true`, wait for the screen to settle — no change between two cheap captures 100 ms apart, bounded by 1 s — and return a fresh frame with the result. That is how an agent stays in the frame it is pointing into without a separate call, and why most staleness refusals never happen.
 
 ## 13. Drivers
 
 ### 13.1 The interface
 
 ```ts
-interface ScreenDriver {
+interface DisplayDriver {
   readiness(): Promise<DriverReadiness>;               // OS permissions, holder, session type, tools
-  displays(): Promise<Display[]>;
-  windows(): Promise<WindowInfo[]>;                    // stacking order, app identity, bounds, flags
-  capture(display: string, region?: Box): Promise<RawImage>;
+  monitors(): Promise<Monitor[]>;
+  windows(): Promise<WindowInfo[]>;                    // stacking order, owning process, owner window, bounds, opacity
+  capture(monitor: string, region?: Box): Promise<RawImage>;
   run(batch: DriverBatch, signal: AbortSignal): Promise<DriverOutcome[]>;   // guard inside
   release(): Promise<Released>;                        // everything in the pressed set
   focused(): Promise<WindowInfo | undefined>;
-  hitTest(point: DisplayPoint): Promise<HitTest>;      // window, app, element where possible
+  hitTest(point: DisplayPoint): Promise<HitTest>;      // window, owning process, element where possible
+  grabStop?(chord: string, onStop: () => void): Promise<boolean>;   // where the OS allows it
   clipboard?(op: ClipboardOp): Promise<ClipboardResult>;
   watchPhysical?(handler: (e: PhysicalInput) => void, signal: AbortSignal): Promise<void>;
 }
 ```
 
-Every driver is a long-lived helper speaking JSON lines on standard input and output, so a batch costs one write, not one process. The bridge rule already in the repository holds — no native module, nothing compiled on install, a program the platform ships (`packages/adapter-uia/src/bridge.ts:12-23`) — with one decision left to a spike on macOS (§13.3).
+Every driver is a long-lived helper speaking JSON lines on standard input and output, so a batch costs one write, not one process; it registers in `<state>/helpers/` so a stop can reach it without the broker (§8). Helpers are started by absolute path from a fixed list of system locations, with the interpreter's isolated mode (`python3 -I`, which ignores `PYTHONPATH` and the user's site directory), so neither the broker's starter nor an agent's environment chooses the program the guard runs in. The bridge rule already in the repository holds — no native module, nothing compiled on install, a program the platform ships (`packages/adapter-uia/src/bridge.ts:12-23`) — with one decision left to a spike on macOS (§13.3).
 
 ### 13.2 Linux X11
 
-Python 3 with `ctypes` over `libX11` and `libXtst`: `XTestFakeMotionEvent`, `XTestFakeButtonEvent` (buttons 4–7 scroll), `XTestFakeKeyEvent`; `XQueryPointer`; window list from `_NET_CLIENT_LIST_STACKING` and `_NET_WM_PID`, or the root's children when no window manager publishes them; `XGetImage` for capture, raw pixels handed to TypeScript. Python 3 is already required by the AT-SPI bridge and the terminal's pty fallback. Window ownership for the guard follows §12.4, including override-redirect menus. [The spike](spikes/x11-xtest.md) drove a headed Chromium under Xvfb with this approach: clicks landed on the exact pixel, double click, right click, wheel, an 18-character string, a chord and release-all all arrived as trusted events, at 4–31 ms per step.
+Python 3 with `ctypes` over `libX11`, `libXtst` and `libXRes`: `XTestFakeMotionEvent`, `XTestFakeButtonEvent` (buttons 4–7 scroll), `XTestFakeKeyEvent`; `XQueryPointer`; the window table from `XQueryTree` on the root, so override-redirect windows are in it, with owners from `XResQueryClientIds` — a pid the X server knows, not one a client wrote — and `WM_TRANSIENT_FOR` for transients; `XGrabServer` around each check and injection; `XGetImage` for capture, raw pixels handed to TypeScript; `XGrabKey` for the stop chord. The X Resource extension is a readiness row: the spike's own container lacks `libXRes`, and without it every window the X server cannot attribute is refused and masked rather than trusted. Python 3 is already required by the AT-SPI bridge and the terminal's pty fallback. [The spike](spikes/x11-xtest.md) drove a headed Chromium under Xvfb with this approach: clicks landed on the exact pixel, double click, right click, wheel, an 18-character string, a chord and release-all all arrived as trusted events, at 5–31 ms per pointer action.
+
+On X11 any program with access to the display can use XTEST itself, without Yam; the design states that rather than implying the guard contains it.
 
 ### 13.3 macOS
 
 Two candidates, decided by the first macOS task's spike:
 
-- **A long-lived `osascript -l JavaScript` helper**, the machinery `packages/adapter-ax/src/bridge.ts` already uses, calling CoreGraphics through the Objective-C bridge: `CGEventCreateMouseEvent`, `CGEventCreateKeyboardEvent`, `CGEventKeyboardSetUnicodeString`, `CGEventPost`, `CGWindowListCopyWindowInfo`, and `AXUIElementCopyElementAtPosition` for hit-testing; capture with `screencapture -x` per region. Nothing to ship.
-- **A small Swift helper inside Yam.app**, signed with the app, using ScreenCaptureKit and the same CoreGraphics calls. Better capture and a stable TCC identity; a binary to build, sign and ship, and nothing for an npm-only install.
+- **A long-lived `osascript -l JavaScript` helper**, the machinery `packages/adapter-ax/src/bridge.ts` already uses, calling CoreGraphics through the Objective-C bridge: `CGEventCreateMouseEvent`, `CGEventCreateKeyboardEvent`, `CGEventKeyboardSetUnicodeString`, `CGEventPost`, `CGEventPostToPid`, `CGWindowListCopyWindowInfo`, and `AXUIElementCopyElementAtPosition` and the system-wide focused element for hit-testing; capture with `screencapture -x` per region into an owner-only directory. Nothing to ship.
+- **A small Swift helper inside Yam.app**, signed with the app, using ScreenCaptureKit and the same CoreGraphics calls. Captures into memory, filters windows in the OS rather than after the fact, and has a stable OS-permission identity; a binary to build, sign and ship, and nothing for an npm-only install.
 
-The spike answers: can the JXA bridge pass a `UniChar` buffer to `CGEventKeyboardSetUnicodeString`; what one event costs; which TCC service each call checks (`kTCCServicePostEvent` and Accessibility appear under the same setting); what `screencapture` triggers on current macOS; and whether hit-testing through AX is fast enough per event. Whichever wins, the TCC rule is the one the assessment found (`D6`): the grant belongs to the *responsible process* of the broker. With the broker started by Yam.app, that is Yam; started from a terminal by an MCP host, it is the terminal. The Access screen says which, and offers to restart the broker under the app when no session is open.
+The spike answers: can the JXA bridge pass a `UniChar` buffer to `CGEventKeyboardSetUnicodeString`; does `CGEventPostToPid` deliver keys to common applications; what one event costs; which TCC service each call checks (`kTCCServicePostEvent` and Accessibility appear under the same setting); what `screencapture` triggers on current macOS; whether hit-testing through AX is fast enough per event; and whether the helper can register the stop chord without asking for Input Monitoring.
+
+Whichever wins, the TCC rule is the one the assessment found (`D6`): the OS permission belongs to the *responsible process* of the broker. With the broker started by Yam.app, that is Yam; started from a terminal by an MCP host, it is the terminal — and a terminal or an agent host holding Accessibility and Screen Recording lends them to every shell beneath it, the agent's own included, which can then inject and capture without Yam. So on macOS computer control runs only when the responsible process is Yam; otherwise every input and display screenshot is refused with `kind: "os"`, and the Access screen offers to move the broker under the app when no session is open (`yam access adopt-broker`). *Request* is offered only when the holder would be Yam.
 
 ### 13.4 Windows
 
-A long-lived Windows PowerShell 5.1 helper (not `pwsh`, as the UIA adapter requires) with `Add-Type` P/Invoke: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` first; `SendInput` with `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK` and `KEYEVENTF_UNICODE`; `WindowFromPoint`, `GetAncestor`, `GetWindowThreadProcessId` and `QueryFullProcessImageName` for the guard; `EnumWindows` with the DWM cloaked check for the window list; `BitBlt` of the virtual screen for capture. User Interface Privilege Isolation silently drops input to a window of higher integrity, so the helper compares integrity levels and refuses with that reason instead of reporting success — the failure mode the native audit found three times.
+A long-lived Windows PowerShell 5.1 helper (not `pwsh`, as the UIA adapter requires) with `Add-Type` P/Invoke: `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` first; `SendInput` with `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK` and `KEYEVENTF_UNICODE`; `WindowFromPoint`, `GetAncestor`, `GetWindowThreadProcessId` and `QueryFullProcessImageName` for the guard; `EnumWindows` with the DWM cloaked check for the window table; `BitBlt` of the virtual screen for capture; `RegisterHotKey` for the stop chord. User Interface Privilege Isolation silently drops input to a window of higher integrity, so the helper compares integrity levels and refuses with that reason instead of reporting success — the failure mode the native audit found three times. The same task brings Windows process verification to the handshake (§3.2).
 
 ### 13.5 Wayland (CC-20)
 
@@ -422,50 +567,61 @@ A long-lived Windows PowerShell 5.1 helper (not `pwsh`, as the UIA adapter requi
 
 | Platform | Rows |
 |---|---|
-| macOS | Accessibility (event posting), Screen Recording, Input Monitoring (optional, for CC-16), the program that holds them, Secure Event Input state |
+| macOS | Accessibility (event posting), Screen Recording, Input Monitoring (optional, for CC-16), the program that holds them and whether it is Yam, Secure Event Input state |
 | Windows | integrity level and what is above it, the session (console or remote), DPI awareness |
-| Linux X11 | display reachable, XTEST present, `python3` with `ctypes`, window manager publishing the client list |
+| Linux X11 | display reachable, XTEST present, X Resource extension present, `python3` with `ctypes` at a fixed path |
 | Linux Wayland | portal service present, RemoteDesktop version, restore token present |
 
 The rows extend `yam surface doctor` (`packages/cli/src/commands/surface-doctor.ts`) and `probeAdapter` (`packages/surface-control/src/probes.ts`) rather than adding a third reporter, which `D7` warned against.
 
 ## 14. Catalogue, transports and the `computer` profile
 
-### 14.1 New operations
+### 14.1 Operations
 
-| Operation | CLI | MCP | Service | Capability |
+Surface operations join `OPERATIONS`; access operations live in `ACCESS_OPERATIONS` (§2).
+
+| Operation | CLI | MCP | Service | Permission |
 |---|---|---|---|---|
-| Capture | `yam surface capture` | `surface_capture` | `POST /sessions/:session/capture` | `screen.capture` |
-| Input | `yam surface input` | `surface_input` | `POST /sessions/:session/input` | `input.pointer`, `input.keyboard` |
+| Screenshot (gains frames) | `yam surface screenshot` | `surface_screenshot` | `POST /sessions/:session/screenshot` | `screen.view` on a display session |
+| Input | `yam surface input` | `surface_input` | `POST /sessions/:session/input` | `input.*`, `clipboard.*` for clipboard chords |
 | Clipboard (P1) | `yam surface clipboard` | `surface_clipboard` | `POST /sessions/:session/clipboard` | `clipboard.*` |
 | Window (P1) | `yam surface window` | `surface_window` | `POST /sessions/:session/window` | `window.manage` |
-| Point (P1) | `yam surface point` | `surface_point` | `POST /sessions/:session/point` | `screen.capture` |
+| Point (P1) | `yam surface point` | `surface_point` | `POST /sessions/:session/point` | `screen.view` |
 | Access status | `yam access status` | `access_status` | `GET /access` | — |
 | Access request | — | `access_request` | `POST /access/requests` | — |
+| Decide | — | — | `POST /decide` (project operations) | — |
+| Watch | `yam access watch` | — | event stream | person |
 | Requests | `yam access requests` | — | `GET /access/requests` | person |
-| Decide | `yam access approve`, `deny` | — | `POST /access/requests/:id` | person |
-| Grants | `yam access grants`, `grant`, `revoke` | — | `GET`, `POST /access/grants`, `DELETE /access/grants/:id` | person |
-| Stop, resume | `yam stop`, `yam access resume` | — | `POST /access/stop`, `POST /access/resume` | person (an agent may stop itself) |
-| Log | `yam access log` | — | `GET /access/log` | person |
-| OS permissions | `yam access os` | — | `GET /access/os`, `POST /access/os/:permission` | person |
-| Agents | `yam access agents` | — | `GET /access/agents`, `PATCH`, `DELETE` | person |
+| Approve, deny | `yam access approve`, `deny` | — | `POST /access/requests/:id` | person (deny: also the agent, for its own) |
+| Grants | `yam access grants`, `grant`, `revoke` | — | `GET`, `POST /access/grants`, `DELETE /access/grants/:id` | person (revoke: also the agent, for its own) |
+| Share a session | `yam access share` | — | `POST /access/shares` | person |
+| Confirm a configuration | `yam access confirm` | — | `POST /access/confirmations` | person |
+| Stop, resume | `yam stop`, `yam access resume` | — | `POST /access/stop`, `POST /access/resume` | stop: anyone; resume: person |
+| Log | `yam access log` (`--verify`, `--export`) | — | `GET /access/log` | person |
+| OS permissions | `yam access os` (`--request`, `--open`) | — | `GET /access/os`, `POST /access/os/:permission` | person |
+| Agents | `yam access agents` (`--rename`, `--forget`) | — | `GET /access/agents`, `PATCH`, `DELETE` | person |
+| Adopt the broker | `yam access adopt-broker` | — | `POST /access/broker/adopt` | person |
 
-`OperationDescriptor.mcp` becomes optional: a person-only operation has no tool, so an agent cannot even list one. `access_status` answers an agent about itself only — its grants, its pending requests, whether it is stopped — so an agent can ask for what it needs before it fails. `access_request` lets it ask in advance, with its reason.
+Flags are consistent across the family: `--until <duration|disconnect|always>` for lifetimes, `--agent <id or *>` for principals, `--unattended --display <id>` for attendance.
 
-Errors gain `ACCESS_STOPPED` (CLI exit 24, after confirming no flow exit code uses it: they end at 12, then 20–23, 64, 75). `PERMISSION_REQUIRED` gains `details.kind` — `grant`, `os` or `excluded` — so a view offers the right fix. Frame staleness uses `STALE_REFERENCE` with `details.kind: "frame"`, because the recovery is the same as for a stale reference: look again.
+`screenshot` keeps its name and its existing result fields and gains `frame`, `maxLongEdge`, `maxPixels`, `region` and `display`; the word *capture* is not reused, because in Yam it already means recording a flow from what a person does (`POST /capture`, the `capture.*` actions and events). Its `--path` flag stays, with the copy semantics of §11.5.
+
+`OperationDescriptor.mcp` becomes optional for access operations: a person-only operation has no tool, so an agent cannot even list one. `access_status` answers an agent about itself only — its grants, its pending requests, whether it is stopped, whether anyone is watching — so an agent can ask for what it needs before it fails. `access_request` takes `{asks: [{permission, scope}], until?, reason}` and defaults to the *Use application* bundle when given only an application.
+
+Errors gain `ACCESS_STOPPED` (CLI exit 24, after confirming no flow exit code uses it: they end at 12, then 20–23, 64, 75) and the `error.next` object of §7.3. `PERMISSION_REQUIRED` gains `details.kind` — `grant`, `os`, `excluded` or `unattended` — so a view offers the right fix. Frame staleness uses `STALE_REFERENCE` with `details.kind: "frame"` and `next: screenshot`, because the recovery is the same as for a stale reference: look again.
 
 ### 14.2 Profiles (CC-14)
 
-`--profile` takes a comma-separated list. `surface` (the default) is today's fourteen tools plus `access_status` and `access_request`; `computer` adds `surface_capture`, `surface_input`, the P1 operations and the seventeen tools below; `automation` adds the `yam_*` tools when a project is given (today they appear whenever a project is given, and that stays true for compatibility). Tools are registered per profile, so a client sees only what its profile includes.
+`--profile` takes a comma-separated list, and tools are registered per profile, so a client sees only what its profile includes. `surface` (the default) is today's fourteen tools plus `access_status` and `access_request`. `computer` adds `surface_input`, the P1 operations and the seventeen tools below. `automation` adds the `yam_*` tools for the project the server was started with; with no `--profile` at all and a project given, `automation` is included, which is today's behaviour.
 
 ### 14.3 The seventeen
 
-Each is a thin mapping onto `capture` or `input` on one screen session per MCP connection, opened on first use (and so subject to `screen.capture` and the input grants like any other connect). The parameter names are the computer-use vocabulary's, so an agent's training applies; the map is a table in the contract package that the MCP server generates the tools from.
+Each is a thin mapping onto `screenshot` or `input` on one display session per MCP connection, opened on first use (and so subject to the same grants as any other connect). The parameter names are the computer-use vocabulary's, so an agent's training applies; the map is a table in the contract package that the MCP server generates the tools from.
 
 | Tool | Parameters | Maps to |
 |---|---|---|
-| `computer_screenshot` | — | `capture` of the bound display at the profile's limits; becomes the default frame |
-| `computer_zoom` | `region: [x0, y0, x1, y1]` | `capture` of that region at full resolution scaled to the screenshot's size; coordinates stay in the last full screenshot's space |
+| `computer_screenshot` | — | `screenshot` of the bound display at the profile's limits; becomes the default frame |
+| `computer_zoom` | `region: [x0, y0, x1, y1]` | `screenshot` of that region at full resolution scaled to the screenshot's size; coordinates stay in the last full screenshot's space |
 | `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | `coordinate?: [x, y]`, `text?`: modifiers | `input` `click` |
 | `computer_left_click_drag` | `start_coordinate`, `coordinate`, `text?` | `input` `drag` |
 | `computer_mouse_move` | `coordinate` | `input` `move` |
@@ -474,113 +630,156 @@ Each is a thin mapping onto `capture` or `input` on one screen session per MCP c
 | `computer_scroll` | `scroll_direction`, `scroll_amount`, `coordinate?`, `text?` | `input` `scroll` |
 | `computer_type` | `text` | `input` `type` |
 | `computer_key` | `text`, `repeat?` (1–100) | `input` `key` |
-| `computer_hold_key` | `text`, `duration` (seconds) | `input` `hold`, capped by the grant's maximum |
+| `computer_hold_key` | `text`, `duration` (seconds) | `input` `hold`, capped by the grant |
 | `computer_wait` | `duration` (seconds) | `input` `wait`, capped |
 
-Every input tool is annotated `destructiveHint: true, openWorldHint: true`; `computer_screenshot`, `computer_zoom` and `computer_cursor_position` are read-only. A host that implements a model provider's own computer-use tool can forward each call to the matching tool unchanged; [Yam and MCP](../../mcp.md) gains that recipe when CC-14 ships.
+Coordinates are in the last full screenshot's space; a coordinate given before any screenshot is refused with `next: screenshot`. Every input tool returns a fresh screenshot after the screen settles (§12.5) unless called with `screenshot: false`, and lists masked regions in text beside it. Every input tool is annotated `destructiveHint: true, openWorldHint: true`; `computer_screenshot`, `computer_zoom` and `computer_cursor_position` are read-only. A host that implements a model provider's own computer-use tool can forward each call to the matching tool unchanged; [Yam and MCP](../../mcp.md) gains that recipe when CC-14 ships.
 
-## 15. Recording and promotion (CC-13)
+## 15. Recording and promotion
 
-`input` emits one session event per event it dispatched, with the frame, the display point, and the hit-test: application, window and — where `AXUIElementCopyElementAtPosition`, UI Automation's `ElementFromPoint`, AT-SPI's `getAccessibleAtPoint` or the page's `elementFromPoint` found one — the element's role, name and description. Promotion (`packages/surface-control/src/promotion.ts`) turns each into a step the way it turns `act`: with an element, the sentence for that element's role and name and an **unverified** binding built from its description; without one, an unbound line with a note saying it was a pixel action on an unlabelled region. The proposal schema has no field a coordinate could go in, and a repository check asserts that no proposal fixture contains one.
+**CC-13 (P0): no coordinate in a flow.** `input` emits one session event per event it dispatched, with the frame, the display point, and the hit-test: application, window and — where `AXUIElementCopyElementAtPosition`, UI Automation's `ElementFromPoint`, AT-SPI's `getAccessibleAtPoint` or the page's `elementFromPoint` found one — the element's role, name and description. The proposal schema has no field a coordinate could go in, and a repository check asserts that no proposal or plan fixture contains one.
+
+**CC-21 (P1): pixels become steps.** Promotion (`packages/surface-control/src/promotion.ts`) turns each pointer event into a step the way it turns `act`: with an element, the sentence for that element's role and name and an **unverified** binding built from its description; without one, an unbound line with a note saying it was a pixel action on an unlabelled region. The trajectory's `call` vocabulary (`packages/trajectory/src/capture.ts:37`) and the compiler's reading of it gain `input`.
 
 ## 16. The views
 
 ### 16.1 The model
 
-`SCREEN_IDS` gains `access`, in the Settings section beside `settings` (`packages/screens/src/index.ts:193-198`); the rail keeps four destinations.
+`SCREEN_IDS` (`packages/screens/src/types.ts:37-49`) gains `access`, placed first in the Settings section (`SECTIONS`, `packages/screens/src/index.ts:193-198`) because it needs no project and is the one a person goes to under pressure; the rail keeps four destinations.
 
 ```ts
 interface AccessState extends ScreenStateBase {
   screen: "access";
-  stop: { state: "running" | "stopped"; by?: string; at?: string; scope?: string;
+  stop: { global: boolean; agents: string[]; by?: string; at?: string;
           chord?: { keys: string; registered: boolean; reason?: string } };
+  you: { channel: "app" | "terminal" | "none"; reason?: string };   // why this view can or cannot decide
+  views: { app: boolean; cockpit: number; watch: number };
+  brokers: Array<{ pid: number; stateDir: string; canonical: boolean }>;
   agents: Array<{ id: string; label: string; connected: boolean; transport: string;
-                  host?: { program: string; verified: boolean }; paired: boolean;
-                  since?: string; holds: string[]; grants: number; pending: number; pill: Pill }>;
-  requests: Array<{ id: string; agent: string; capability: string; target: string; operation: string;
+                  verified: boolean; paired: boolean; since?: string; holds: string[];
+                  grants: number; pending: number; lastInputAt?: string; pill: Pill }>;
+  requests: Array<{ id: string; agent: string; asks: string[]; preview: string[];
                     risk: "low" | "medium" | "high"; reason?: string; expiresAt: string }>;
-  grants: Array<{ id: string; agent: string; capability: string; scope: string[]; effect: string;
-                  lifetime: string; origin: "policy" | "launch" | "approval"; suspended: boolean }>;
+  grants: Array<{ id: string; agent: string; permission: string; scope: string[]; effect: string;
+                  lifetime: string; attendance: string; origin: "policy" | "launch" | "approval"; suspended: boolean }>;
   os: Array<{ permission: string; state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
-              holder?: { program: string; path?: string }; enables: string[];
+              holder?: { program: string; path?: string; isYam: boolean }; enables: string[];
               fix?: string; canRequest: boolean; settings?: string }>;
   recent: Array<{ at: string; agent: string; summary: string; outcome: string }>;
 }
 ```
 
-Actions, each with its CLI and its `availableWhen` reason: `access.approve` (needs: lifetime), `access.deny` (needs: once or always), `access.revoke`, `access.grant` (needs: agent, capability, scope, lifetime), `access.stop`, `access.stop-agent`, `access.resume`, `access.os-recheck`, `access.os-request` (needs: a confirmation that names the once-only prompt), `access.os-settings`, `access.forget-agent`, `access.export-log`, `access.adopt-broker`. The palette fixture, the CLI's help and dispatch, and both renderers' key tables gain them together, which is what `action-parity.test.ts` and `palette-parity.test.ts` hold them to.
+Actions, each with its command (§14.1) and its `availableWhen` reason: `access.approve` (needs: until), `access.deny` (needs: once or always), `access.revoke`, `access.grant` (needs: agent, permissions, scope, until, attendance), `access.share`, `access.confirm`, `access.stop`, `access.stop-agent`, `access.resume`, `access.os-recheck`, `access.os-request` (needs: a confirmation that names the once-only prompt), `access.os-settings`, `access.forget-agent`, `access.rename-agent`, `access.export-log`, `access.adopt-broker`. Every action that raises access is unavailable when `you.channel` is `none`, with the reason. The palette fixture, the CLI's help and dispatch, and both renderers' key tables gain them together, which is what `action-parity.test.ts` and `palette-parity.test.ts` hold them to.
 
-The model's `clients` list moves from the Agents state to the Access state; the Agents screen keeps tool exposure (Draft 2.28's split, refined).
+**Zero states**, each naming its next action, as `words.test.ts` requires:
+
+| Section | Copy |
+|---|---|
+| Agents | No agent is connected. Choose *Connect an agent* to set one up, or run `yam access agents`. |
+| Requests | Nothing is waiting for you. *(the one good-news exemption)* |
+| Grants | No agent may do anything beyond the defaults. Choose *Grant* to allow one, or run `yam access grant`. |
+| OS permissions | Computer control is not available on this platform yet: *reason*. See the support matrix. |
+| Recent | Nothing has been decided yet. Requests and your answers appear here; `yam access log` has the full record. |
+
+Where connected agents are listed is owner decision D3 (§19). Today the Agents screen holds tools, clients and invocations under Automations (`packages/screens/src/screens/secondary.ts:39-148`) and Activity holds only Runs; the recommendation is that Access holds who is connected and what they may do, Activity gains the calls and input batches they made, and Automations keeps what is exposed as tools.
 
 ### 16.2 The app
 
 ```text
-Yam / Settings / Access        ● Claude Code is controlling the screen   [ Stop ⌃⌥⇧⎋ ]   service ●
+Yam / Settings / Access    ● 1 request · Claude Code controlling   [ Stop ⌃⌥⇧⎋ ]   service ●
 ┌───────────────┬───────────────────────────────────────────────────┬──────────────────────────────┐
-│ SESSION       │ Access   2 agents · 1 request · 5 grants          │ REQUEST ar_12                │
-│  Session      │ ┌ Requests ────────────────────────────────────┐ │ Claude Code (MCP) asks to    │
-│ AUTOMATIONS   │ │ ▸ Claude Code  click in Terminal   high  0:41 │ │ click in Terminal.           │
-│  …            │ └──────────────────────────────────────────────┘ │ Its reason, in its words:    │
-│ ACTIVITY      │ ┌ Agents ──────────────────────────────────────┐ │ “run the build to check it”  │
-│  Runs         │ │ Claude Code  stdio  verified  controls screen │ │ Terminal is a sensitive app: │
-│ SETTINGS      │ │ cursor       http   unpaired  idle            │ │ typing in it runs commands   │
-│  Settings     │ └──────────────────────────────────────────────┘ │ as you.                      │
-│ ▸ Access      │ ┌ Grants ─── by agent ▾ ───────────────────────┐ │ [Allow once] [This session]  │
-│               │ │ Claude Code  input.pointer  TextEdit  session │ │ [Deny] [Deny always]         │
-│               │ │ Claude Code  program.start  bash  config      │ ├──────────────────────────────┤
-│               │ └──────────────────────────────────────────────┘ │ OS PERMISSIONS               │
-│               │ ┌ OS permissions ──────────────────────────────┐ │ Accessibility   granted      │
-│               │ │ Accessibility   granted   held by Yam         │ │ Screen Recording  denied     │
-│               │ │ Screen Recording denied   held by Yam [Fix]   │ │ held by Yam · [Open setting] │
-│               │ └──────────────────────────────────────────────┘ │                              │
+│ SESSION       │ Access   2 agents · 1 request · 5 grants          │ REQUEST ar_7f3c              │
+│  Session      │ ┌ Requests ────────────────────────────────────┐ │ Claude Code (MCP) · ~/proj   │
+│ AUTOMATIONS   │ │ ▸ Claude Code  use Terminal        high  0:41 │ │ paired · verified            │
+│  …            │ └──────────────────────────────────────────────┘ │ wants to use Terminal and    │
+│ ACTIVITY      │ ┌ Agents ──────────────────────────────────────┐ │ type: “npm run build⏎”       │
+│  Runs         │ │ Claude Code  stdio  paired     controlling    │ │ In its words:                │
+│ SETTINGS •    │ │ cursor       http   unverified idle           │ │ “run the build to check it”  │
+│ ▸ Access      │ └──────────────────────────────────────────────┘ │ Terminal runs commands as    │
+│   Settings    │ ┌ Grants ─── by agent ▾ ───────────────────────┐ │ you: allowing it allows      │
+│               │ │ Claude Code  use TextEdit   until disconnect  │ │ everything you can do.       │
+│               │ │ Claude Code  program.start bash  config       │ │ [Allow until it disconnects] │
+│               │ └──────────────────────────────────────────────┘ │ [Allow once] [Deny] [More ▾] │
+│               │ ┌ OS permissions ──────────────────────────────┐ ├──────────────────────────────┤
+│               │ │ Accessibility    granted  held by Yam         │ │ OS PERMISSIONS               │
+│               │ │ Screen Recording denied   held by Yam  [Fix]  │ │ Screen Recording  denied     │
+│               │ └──────────────────────────────────────────────┘ │ held by Yam · [Open setting] │
 └───────────────┴───────────────────────────────────────────────────┴──────────────────────────────┘
 ```
 
-The top-bar chip has four states — no agents; *N* agents connected; *agent* is controlling *what* with Stop; stopped by *person* with Resume — and is on every screen. A new request raises a non-modal panel on whatever screen is open, with the same buttons as the inspector, focus moved to it and returned after; it never steals keystrokes the person is typing elsewhere.
+**The chip**, on every screen, has five states: no agents; *N* agents connected; *N* requests waiting; *agent* controlling *what*, shown only while input was dispatched in the last ten seconds, with Stop; stopped by *person*, with Resume. At 1280 px it compacts to a dot, a count and Stop. Clicking it opens Access, and a dot on the Settings rail entry marks a waiting request.
 
-Main-process additions, none of which widen the preload bridge: a `Tray` with the chip's state and Stop/Resume; the global chord; the overlay window (PA-19) — transparent, click-through, always on top, `setContentProtection(true)` so it is absent from captures; and `Notification` for PA-19. They call the service with the URL and token the main process already holds (`apps/desktop/src/main/service.ts`).
+**The request panel** appears on whatever screen is open. It never takes focus, never defaults to *Allow*, and ignores clicks for 750 ms after it appears, so a person mid-click or mid-sentence — or an agent timing a request to their next keystroke — cannot answer it by accident; a key (`⌘⇧A` / `Ctrl+Shift+A`) moves focus to it, and screen readers hear it through a polite live region.
 
-The primitives the screen needs and `packages/ui` lacks — a confirmation dialog and a switch — are added to the component library with their named-control rule (`packages/ui/src/named.ts`), and `AskOverlay`'s hard-coded "Connect" label (`packages/ui/src/components/session.tsx:293-295`) becomes a parameter.
+**The service's door.** The renderer is a `file://` page (`apps/desktop/src/main/index.ts:365-370`), so its requests carry `Origin: null`; the MCP transport's rule — refuse any origin not on a list (`packages/mcp/src/http.ts:232-233`) — would refuse the app, and listing `null` would admit sandboxed frames and `data:` pages too. The service therefore accepts `Origin: null` only with the per-launch header the main process injects (§3.3), refuses every other foreign origin, and requires `Host` to be its own loopback address and port. The service's lock file is written `0600` inside a `0700` directory (`apps/desktop/src/main/service.ts:87-90` sets no mode today), and `yam ui --tmux` stops exporting the token into the tmux session's environment (`packages/cli/src/commands/workspace.ts:128-130`).
 
-### 16.3 The cockpit
+**Main-process additions**, none of which widen the preload bridge: the person secret (§3.3); residency (§8) with a `Tray` where the desktop has one and a small window where it does not; the global chord; the overlay window (PA-19) — transparent, click-through, always on top, registered with the driver so hit-testing and masking skip it, `setContentProtection(true)` where that keeps it out of screenshots (macOS, Windows), hidden for the duration of a screenshot on an X11 desktop with a compositor, and reported unavailable on an X server without one (Xvfb); refusal of debugging switches in packaged builds (§10.2); and `Notification` for requests when no Yam window has focus. They call the service with the URL and token the main process already holds (`apps/desktop/src/main/service.ts`).
 
-The same state in four regions: sections (tree), the selected section's rows (main), the selection (inspector), recent decisions (audit). Keys come from the cockpit's key table: `a` approve, `d` deny, `r` revoke, `g` grant, `S` stop all, `R` resume — capitals for the two that change everything. The status line carries the chip's state on every screen, which also closes `TV-13`'s gap where the holder showed only on Session. Golden frames at 80×24, 120×40 and 200×50, as `TV-11` requires of every screen.
+The primitives the screen needs and `packages/ui` lacks — a confirmation dialog and a switch — are added to the component library with its named-control rule (`packages/ui/src/named.ts`), and `AskOverlay`'s hard-coded "Connect" label (`packages/ui/src/components/session.tsx:293-295`) becomes a parameter. The checks the screen must satisfy are the ones every screen does: `apps/desktop/test/screen-rule.test.ts` lists the shell files and needs a body and an inspector for `access`; every new `shell.spec.ts` case needs its row in `evals/self/checks.yaml` (`self-catalogue.test.ts`); the screen fixtures record `/access` deterministically; and the app client is regenerated (`pnpm app:client`).
+
+### 16.3 The cockpit and `yam access watch`
+
+The cockpit draws the same state in four regions: sections (tree), the selected section's rows (main), the selection (inspector), recent decisions (audit). Two global keys join the command table (`packages/tui/src/keys.ts:70-91`): `^x` stops every agent and `^o` opens a waiting request in an overlay with its own keys (`o` once, `t` until disconnect, `n` deny, `v` view, `Esc`). The Access screen's own keys are chosen against `COCKPIT_ONLY`: `a` approve, `d` deny, `r` revoke, `G` grant (`g` is the cockpit's), `R` resume. Decision keys work only when the cockpit is on a person channel (§3.3); otherwise the screen says why. The status line carries the chip's state on every screen, which also closes `TV-13`'s gap where the holder showed only on Session. Adding `access` to the rail rewrites the rail line of every golden frame (thirty-three today, at three sizes) and the chip changes every status line and the app's screenshot baselines; the wave that adds them regenerates all of them.
+
+`yam access watch` is a single-region view for a person who lives in a terminal: requests as they arrive, the same overlay keys, who is controlling what, and `^x`. It registers as a person view only when its terminal proves itself (§3.3), and its terminal is excluded from agent input (§10.2).
 
 ### 16.4 Events
 
-`SERVICE_EVENT_KINDS` (`packages/service/src/events.ts:18-99`) gains `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched` (one per batch) and `capture.taken`. The broker gains `GET /events` (server-sent events, connection-token authenticated); each service subscribes on start and rebroadcasts. The model folds them with `applyAccessEvent`, as it folds runs and recordings today.
+`SERVICE_EVENT_KINDS` (`packages/service/src/events.ts:78-99`) gains `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched` (one per batch) and `screenshot.taken`. The broker gains `GET /events` (server-sent events) for person channels only; agents learn about themselves through `access_status`. Each service subscribes through the CLI-injected `ServiceApi` (§2) and rebroadcasts; `yam access watch` subscribes directly. The model folds them with `applyAccessEvent`, as it folds runs and recordings today.
+
+### 16.5 First use
+
+The path scenario 11 measures, on macOS; Linux skips step 3.
+
+1. The person opens Yam and chooses *Connect an agent*. The panel asks which agent and whether it may use the computer; yes pairs the agent (PA-16) and adds `--profile computer` to the configuration it copies.
+2. The agent's first `computer_*` call raises a request — *Claude Code wants to use TextEdit* — on whatever screen is open, as an OS notification if Yam is in the background.
+3. If the OS permissions are missing, the request says so first and offers *Fix*, which opens Access at OS permissions with the program that will hold them named — Yam, because the broker runs under the app.
+4. *Allow until Claude Code disconnects*. The agent's waiting call proceeds; the chip says *Claude Code controlling TextEdit · Stop*.
+5. The agent moves to Safari: one more request, one more answer. The person presses Stop; everything halts.
 
 ## 17. Threat model
 
 | # | Threat | Mitigation | What remains |
 |---|---|---|---|
-| T1 | An agent raises its own access through a tool, a shell, the person's windows or the policy file | No grant tools over MCP; person-only routes; attribution by environment and ancestry; Yam's windows and OS consent dialogs excluded; owner-only policy | A program running as the user can write the policy. Granting a shell is granting that, and the screen says so. |
-| T2 | An agent acts in the wrong window: focus moved, a dialog appeared, a window moved | Guard per event next to the injection; frame staleness; batch stops at first refusal | Microseconds between check and injection. |
-| T3 | An agent sees what it should not: other apps, notifications, passwords | Capture masking by scope; secure-field masking; snapshot withholds titles; clipboard read asks | Content inside granted windows, including a password the person types into one while the agent watches. |
-| T4 | A page talks the agent into running code | Terminals and interpreters in the sensitive set; `program.start` separate; `web.script` asks | A person who names a terminal has allowed this. |
-| T5 | Consent fatigue: the person approves without reading | Three pending per agent, merged duplicates, deny-always, cool-down; risk sentence first; the agent's words quoted as the agent's | A person can still click Allow. |
-| T6 | Runaway or stuck input | Stop in 200 ms; rate limits; capped holds and waits; release on every path; broker mirror of pressed keys | A key pressed in the microseconds before a crash of both helper and broker on a platform that does not release on disconnect. |
-| T7 | One agent uses another's or the person's session | Sessions belong to principals; sharing is explicit | None beyond T1. |
-| T8 | The audit is edited | Hash chain; owner-only; `--verify` | The user's own processes can rewrite the chain. |
-| T9 | A web page reaches a local endpoint | Loopback, bearer tokens, Origin and Host checks on the service as on the MCP transport (new for the service) | None known. |
-| T10 | A token leaks through a process listing or a timing difference | Constant-time comparison; no tokens in arguments where a file or standard input will do | The descriptor file is readable by the user's own processes, by design. |
-| T11 | The OS grant is broader than the person thinks | The Access screen names the program that holds each OS permission and what else runs under it | The OS's model, not Yam's. |
+| T1 | An agent raises its own access through a tool, a shell, the host's own shell tool, the person's windows, Yam's own UI or the policy file | Person proven on a channel, never assumed; unattributed never the person; attribution by environment, launched programs, host subtree and session; no grant tools over MCP; Yam excluded in every adapter; debugging switches refused; decision controls inert while an agent may drive Yam; owner-only, mode-checked policy | A program written to escape its parent and fabricate a terminal; a program running as the user writing the policy. Granting a shell is granting that, and the screen says so. |
+| T2 | An agent acts in the wrong window: focus moved, a dialog appeared, a window moved | Batch resolved first; guard per event and per character next to the injection; server grab on X11, keys to the process on macOS, re-check on Windows; drags checked at both ends and cancelled at the origin; staleness; settle-and-screenshot | On macOS a window moving under the pointer between hit-test and routing; on Windows one event before a change is seen. |
+| T3 | An agent sees what it should not: other apps, notifications, passwords | Masking reveals only what is in scope and attributable; re-list after the grab; secure fields; snapshots and refusals withhold identity; clipboard read and paste chords ask; screenshots not retained | Content inside granted windows, including a password the person types into one while the agent watches. |
+| T4 | A page talks the agent into running code | Terminals, IDEs, script runners, file managers, browsers and the OS shell in the sensitive set; reserved chords need `input.system`; `program.start` scoped to arguments with a refused environment; `web.script` asks | A person who names a terminal has allowed this; any application that can save files can change what runs later. |
+| T5 | Consent fatigue: the person approves without reading | One bundle per application; one request per batch with its preview; three pending per configuration and ten a minute overall; merged duplicates; deny-always; cool-down; risk sentence first; agent text quoted, cleaned and labelled; no default focus; 750 ms click guard; specificity before effect | A person can still click Allow. |
+| T6 | Runaway or stuck input | Stop in 200 ms from many places, written to disk and sent to helpers without the broker; rate limits; capped holds and waits; release on every path and on disconnect; mirror updated before injection; watchdog for hung helpers | A key pressed in the microseconds before a crash of both helper and broker on a platform that does not release on disconnect. |
+| T7 | One agent uses another's or the person's session | Sessions belong to principals; sharing is explicit; holds keyed on principal ids and targets | None beyond T1. |
+| T8 | The audit is edited | Hash chain; separate head; owner-only; `--verify` | The user's own processes can rewrite chain and head together. |
+| T9 | A web page reaches a local endpoint | Loopback, bearer tokens, the service's `Origin` and `Host` checks that admit only the app | None known. |
+| T10 | A token leaks through a process listing, a shell environment or a timing difference | Constant-time comparison; no tokens in arguments or exported environments where a pipe or file will do; lock files owner-only; connection tokens bound to a verified pid | The descriptor file is readable by the user's own processes, by design. |
+| T11 | The OS permission is broader than the person thinks | On macOS, control runs only when Yam holds the OS permission; the Access screen names the holder | On X11 any program with the display can use XTEST without Yam. |
+| T12 | Control happens while nobody is looking | Attended grants need a live person view; residency; notifications; unattended only by a person's explicit choice, for a display and a time | A person who makes a grant unattended on their own desktop has chosen this. |
+| T13 | A configuration starts a broker nobody sees | Every broker registers with the per-user registry; the Access screen lists it; `yam stop` reaches it | None known. |
+| T14 | The environment chooses what runs | The broker's environment is an allowlist; helpers run by absolute path in isolated mode; an agent's environment for `program.start` is an allowlist; MCP ignores `YAM_TRUST_*` | None known. |
+| T15 | Project operations run outside the broker | They ask `POST /decide` and enforce the answer; `project.run` and `project.edit` are permissions | A caller that does not ask is a bug, and the permission catalogue's repository check is what finds it. |
 
 ## 18. Compatibility and migration
 
-- Today's flags, refusal codes and messages are kept; the decision point produces them. The refusal corpus (`tools/repo-checks/test/refused-corpus.test.ts`) runs through MCP, the attributed CLI and raw `/op`.
-- Deliberate tightenings, each in the changelog with its reason: agents can no longer act on, read or capture sessions they did not open unless shared (PA-15); `evaluate` asks (`web.script`); session TTLs and hold limits are enforced (PA-17); the broker's screenshot route ignores a caller's path.
-- The catalogue fingerprint changes, because operations and flags are added — which is what it is for: an older broker is refused rather than silently ignoring `screen` (the `attach` incident the fingerprint was added for, `packages/contract/src/catalogue.ts`).
-- The desktop's "Connect an agent" stops copying a bare `npx -y @svatah/yam-mcp` and copies the paired configuration (PA-16), including the profile.
+- Today's flags, refusal codes and messages are kept; the decision point produces them. The **launch-refusal fixture** — every refusal `launchRefusal`, `urlRefusal`, the upload check, the held-target connect check and the close check produce today, with exact code and message, extracted at `e5cd7c2` from `packages/mcp/src/server.ts` and the cases `packages/mcp/test/server.test.ts:913-1000` matches by pattern — is the oracle, run through MCP, the attributed CLI and raw `/op` with an isolated state directory and no person view. (`tools/repo-checks/test/refused-corpus.test.ts` is something else: the compiler's Tier 2 corpus.)
+- New paths, listed so nobody mistakes them for regressions: with a person view live, what today refuses is asked instead (§4).
+- Deliberate tightenings, each in the changelog with its reason: agents can no longer act on, read or capture sessions they did not open unless shared (PA-15); holds and leases are per target, not per session; `evaluate` asks (`web.script`); session TTLs and hold limits are enforced (PA-17); Yam is no longer covered by `--allow-app '*'`, so the self-test suite names it; an unattributed CLI can no longer change access; the MCP server ignores `YAM_TRUST_PROJECT`, which an agent configuration's `env` could set to run a cloned repository's code (`packages/cli/src/trust.ts:136-139`); `program.start` refuses agent-supplied `PATH`, loader and shell variables; packaged builds refuse debugging switches; the broker writes screenshots only into its store.
+- The catalogue fingerprint changes, because operations, flags and the access list are added — which is what it is for: an older broker is refused rather than silently ignoring `display` (the `attach` incident the fingerprint was added for, `packages/contract/src/catalogue.ts`).
+- Tests that pin today's shape move with it: `catalogue.test.ts`'s count and tool-name pattern, `transport-parity.test.ts`, `layout.test.ts`'s package count, `import-boundaries.test.ts`, the golden frames and screenshot baselines, `screen-rule.test.ts`, the palette fixture.
+- The desktop's "Connect an agent" stops copying a bare `npx -y @svatah/yam-mcp` and copies a paired configuration with the profile the person chose.
 
 ## 19. Decisions for the owner
 
-These are the questions the review left open; each has a recommendation, and wave 1 does not depend on any of them except the first.
+Each has a recommendation. The wave 1a prompt stops and asks when D1–D4 and D11 are not recorded here with a date, and the wave 1b prompt when D5 is not.
 
-1. **Default for new capabilities when a person can be asked: `ask`** (recommended) or `deny`.
-2. **`web.script`: `ask`** (recommended; a tightening) or keep `evaluate` open.
-3. **Access lives under Settings** (recommended; keeps `REQ-ADE-11`) or becomes a fifth destination.
-4. **Capture retention: 24 hours** (recommended) or none.
-5. **macOS helper:** the spike's evidence decides; shipping a signed binary is the owner's call.
-6. **Stop chord:** `Ctrl+Alt+Shift+Esc` everywhere (recommended), or per-platform.
-7. **Bring `--allow-program` and `--allow-app` under one-time confirmation too** (PA-06 does it only for computer control): not now (recommended), revisit after wave 3.
+| # | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| D1 | Default for permissions when a person view is live: `ask`, or `deny` as today | `ask` | wave 1a (CA-F04) |
+| D2 | `web.script` (`evaluate`): ask, or stay open | ask — `SF-15` already requires it | wave 1a (CA-F04) |
+| D3 | Where connected agents are listed: Access under Settings, Activity (Draft 2.28), or both with different jobs | Access for who and what they may do; Activity for what they did | wave 1a (CA-F01) |
+| D4 | An unattributed CLI keeps today's behaviour for the fourteen existing operations, and cannot change access | yes | wave 1a (CA-F03) |
+| D5 | Sessions belong to whoever opened them, and holds are per target (PA-15) | yes | wave 1b (CA-F05) |
+| D6 | Attended-only computer control by default (PA-09), with `unattended` as a person's explicit, bounded choice | yes | wave 3a |
+| D7 | The approval unit is *Use application*; *always* only for paired agents | yes | wave 2 |
+| D8 | Screenshot retention | none by default; opt-in up to 30 days | wave 3a |
+| D9 | macOS helper: JXA, or a signed helper inside Yam.app | the spike's evidence decides; shipping a binary is the owner's call | wave 4 |
+| D10 | Bring `--allow-program` and `--allow-app` under one-time confirmation too | yes, when computer control ships (wave 3b): an allowed program reaches the screen without Yam | wave 3b |
+| D11 | Packaged builds refuse debugging switches unless a developer setting is on | yes | wave 1a (CA-F04) |

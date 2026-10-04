@@ -1,6 +1,6 @@
 # Spike: XTEST input from a helper process, checked by an oracle in the page
 
-Status: **thrown away, as spikes are.** Run 2026-10-04 in the assessment container to answer one question before the design committed to an approach: *can Yam inject pointer and keyboard input on Linux X11 with no native module, through a long-lived helper, and can an external oracle prove where it landed?* The answer shaped [design](../design.md) §13.2 and the [wave 3](../tasks.md#wave-3--computer-control-on-linux-x11) tasks; the code below is evidence, not a starting point to copy.
+Status: **thrown away, as spikes are.** Run 2026-10-04 in the assessment container to answer one question before the design committed to an approach: *can Yam inject pointer and keyboard input on Linux X11 with no native module, through a long-lived helper, and can an external oracle prove where it landed?* The answer shaped [design](../design.md) §13.2 and the [wave 3a](../tasks.md#wave-3a--computer-control-on-linux-x11-the-parts) tasks; the code below is evidence, not a starting point to copy.
 
 ## Environment
 
