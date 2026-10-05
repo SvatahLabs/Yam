@@ -12,6 +12,12 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[]` |  |
+| `AccessCaller` | typealias | `type AccessCaller ` | Who may call an access operation (design §3.5, §14.1). |
+| `accessOperationByName` | function | `declare function accessOperationByName(name: string): AccessOperationDescriptor \| undefined;` |  |
+| `AccessOperationDescriptor` | interface | `interface AccessOperationDescriptor` |  |
+| `AccessRequest` | typealias | `type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
+| `accessRequestSchema` | variable | `accessRequestSchema: z.ZodObject<` |  |
 | `acquireStartLock` | function | `export function acquireStartLock(stateDir?: string): StartLock \| undefined` | Take the exclusive right to start a broker, or answer that somebody else has |
 | `actInputSchema` | variable | `actInputSchema: z.ZodObject<` |  |
 | `ACTION_FORMS` | variable | `ACTION_FORMS: readonly ActionForm[]` | The forms, in the order an inspector offers them: the common ones first. |
@@ -60,6 +66,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `createReferenceStore` | function | `export function createReferenceStore(): ReferenceStore` |  |
 | `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
 | `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
+| `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, |
+| `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
 | `DEFAULT_HOLDER` | variable | `DEFAULT_HOLDER = "this client"` | Who a caller is when it does not say (SF-13). |
 | `defaultActionForRole` | function | `declare function defaultActionForRole(role: string \| undefined): string;` | The action an inspector opens on for an element of this role. |
 | `defaultScreenshotStore` | function | `export function defaultScreenshotStore(): ScreenshotStore` | A store for a dispatch context built without one — a test, or an embedder |
@@ -87,6 +95,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `DRIVEN_RANGES` | variable | `DRIVEN_RANGES: Readonly<Record<string, string>> ` | The version ranges this repository has driven. |
 | `ERROR_CODES` | variable | `ERROR_CODES: readonly ["TARGET_AMBIGUOUS", "SESSION_CLOSED", "SESSION_NOT_FOUND", "PERMISSION_REQUIRED", "UNSUPPORTED_OPERATION", "STALE_REFERENCE", "INVALID_AR` |  |
 | `ErrorCode` | typealias | `type ErrorCode = (typeof ERROR_CODES)[number];` |  |
+| `ErrorNext` | typealias | `type ErrorNext = z.infer<typeof errorNextSchema>;` |  |
+| `errorNextSchema` | variable | `errorNextSchema: z.ZodObject<` |  |
 | `EventKind` | typealias | `export type EventKind ` |  |
 | `EventStore` | interface | `export interface EventStore` |  |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
@@ -98,12 +108,17 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `generatePythonClient` | function | `export function generatePythonClient(): string` |  |
 | `generateToken` | function | `export function generateToken(): string` |  |
 | `generateTypeScriptClient` | function | `export function generateTypeScriptClient(): string` |  |
+| `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
+| `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
+| `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
 | `Lease` | interface | `export interface Lease` |  |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
+| `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
+| `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |
 | `offeredActions` | function | `declare function offeredActions(kind: SurfaceKind, capabilities?: Partial<Record<CapabilityFlag, boolean>>): readonly ActionForm[];` | The actions this surface can actually perform, in offer order (SF-09). |
 | `operationByCliSubcommand` | function | `declare function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined;` |  |
 | `operationByMcpTool` | function | `declare function operationByMcpTool(toolName: string): OperationDescriptor \| undefined;` |  |
@@ -113,6 +128,16 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationOutcome` | typealias | `export type OperationOutcome = "succeeded" \| "failed" \| "refused" \| "cancelled" \| "unknown";` |  |
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
+| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `Permission` | typealias | `type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
+| `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[]` |  |
+| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS: readonly ["grant", "os", "excluded", "unattended"]` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
+| `permissionByName` | function | `declare function permissionByName(name: string): PermissionDescriptor \| undefined;` |  |
+| `PermissionDescriptor` | interface | `interface PermissionDescriptor` |  |
+| `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
+| `permissionSchema` | variable | `permissionSchema: z.ZodEnum<["web.open" \| "web.attach" \| "web.script" \| "program.start" \| "app.drive" \| "file.upload" \| "http.request" \| "session.observe" \| "pr` |  |
+| `Principal` | typealias | `type Principal = z.infer<typeof principalSchema>;` |  |
+| `principalSchema` | variable | `principalSchema: z.ZodObject<` | Who is asking (design §3.1). `id` is per connection and unguessable. |
 | `probeAdapter` | function | `export async function probeAdapter(adapter: string): Promise<AdapterProbe>` | Probe one adapter. Cached: `doctor` asks for all of them at once. |
 | `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23, SF-09, SF-23). |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
@@ -137,6 +162,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema: z.ZodObject<` |  |
 | `ScreenshotStore` | interface | `export interface ScreenshotStore` |  |
 | `ScreenshotStoreOptions` | interface | `export interface ScreenshotStoreOptions` |  |
+| `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS: readonly [` | Covered only by a grant that names the application; no wildcard reaches them. |
 | `SessionEntry` | interface | `export interface SessionEntry` |  |
 | `SessionEvent` | interface | `export interface SessionEvent` |  |
 | `SessionMode` | typealias | `export type SessionMode = "launch" \| "attach";` |  |
@@ -156,6 +182,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
+| `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |

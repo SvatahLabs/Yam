@@ -47,3 +47,21 @@ The evidence the [wave 1a prompt](../wave-1-implementation.md#wave-1a-prompt) as
 | This specification linked from the companion line | `docs/spec/requirements.md` header | `npx vitest run --root tools/repo-checks test/docs.test.ts`: links resolve. |
 
 **Deviations.** D5 is recorded now rather than before wave 1b: the owner answered all six at once.
+
+## CA-F02 — Permissions, principals and the access operations
+
+**Status: done.**
+
+| Done item | Demonstrated by | Observed |
+|---|---|---|
+| The service's direct broker import moved behind `ServiceApi` first | `GET /agents/clients` answers `api.agentClients()`; `pnpm --filter @svatah/yam-service exec vitest run test/agent-clients.test.ts` | 2 passed. `@svatah/yam-service` no longer declares `@svatah/yam-surface-control`; `pnpm install --frozen-lockfile --offline` accepts the edited lockfile. |
+| `contract`, `surface-control` and `mcp` on the boundary list; adapters may not import the service; `surface-control` model-free | `eslint.config.js`; `npx vitest run --root tools/repo-checks test/import-boundaries.test.ts` | 55 passed, four new: the service importing the broker (the import it had until this task), the broker importing the gateway (CC-19), an adapter importing the service, and the screen model importing the catalogue or MCP are each rejected; the workspace as committed has no boundary error. |
+| The permission table as data, with scope, default, risk and sentence; the sensitive and exclusion tables | `packages/contract/src/access.ts`; `packages/contract/test/access.test.ts` | 17 permissions; every sentence is a sentence with no internal id; exactly seven are computer control and all seven ask by default. |
+| `Principal`, `Grant`, `AccessRequest` schemas; `error.next`; `ACCESS_STOPPED` (exit 24); `PERMISSION_REQUIRED.details.kind` values | `access.ts`, `catalogue.ts`; the contract tests | An envelope with a `next` of an unknown kind is rejected; a *once* grant without its batch is rejected. |
+| `ACCESS_OPERATIONS` beside `OPERATIONS`, `mcp` optional, `PATCH` allowed | `packages/contract/src/access-operations.ts` | Two MCP tools (`access_status`, `access_request`), both about the caller itself; no person-only operation has a tool. |
+| Permissions on every operation, and a repository check that fails without them — shown to bite | `npx vitest run --root tools/repo-checks test/permissions.test.ts` | 11 passed. The check reads the service's mutating routes and the MCP server's `yam_*` tools from source and requires each to be in `DECIDED_ELSEWHERE`; its bite cases catch a mutating operation and a session read with no permission, an access operation with no caller, and a new route and a new tool nobody listed. Its first draft read the routes through a comment stripper and lost `PUT /flows/*` and `POST /compile` — the path opens a block comment — which the "names nothing that no longer exists" case caught. |
+| The fingerprint changes and the mismatch path reports it | `access.test.ts` adds an access operation and sees the fingerprint move, then restores it; the existing `one-broker` and `started-by` tests drive the mismatch path | Both pass. |
+| The tests that pin today's shape moved with it | `catalogue.test.ts` counts sixteen error codes | Passes. |
+| `pnpm lint`, the import-boundary tests, `pnpm clients:check`, the OpenAPI check | as named | Clean; "3 client(s) match the description: 51 route(s)" — the access operations are not routed until CA-F09, so no client changed. |
+
+**Deviations.** Approve and deny are two routes, `POST /access/requests/:id/approve` and `/deny`, rather than one `POST /access/requests/:id` (design §14.1): one operation per route keeps every lookup the catalogue already does unambiguous. `DECIDED_ELSEWHERE` also lists `POST /agents/test`, which starts a program (`program.start`) rather than running a project; the design's list of project operations did not name it, and the check found it.

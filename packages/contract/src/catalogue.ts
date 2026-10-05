@@ -13,6 +13,8 @@ import {
   apiResponseSchema,
   } from "@svatah/yam-schema";
 import { SURFACE_ACTIONS, canonicalHash } from "@svatah/yam-schema";
+import { errorNextSchema, type Permission } from "./access.js";
+import { ACCESS_OPERATIONS } from "./access-operations.js";
 
 const sessionIdSchema = z.string().min(1);
 
@@ -27,6 +29,13 @@ const resultEnvelopeSchema = z.object({
       message: z.string(),
       retryable: z.boolean(),
       details: z.record(z.unknown()).optional(),
+      /*
+       * What would change the answer (computer-control design §7.3) — the
+       * `nextAction` the surface-first design promised and the envelope never
+       * carried. Never in `message`, which stays what it was so a script that
+       * matched it keeps matching.
+       */
+      next: errorNextSchema.optional(),
     })
     .optional(),
   timing: z
@@ -55,6 +64,8 @@ export const ERROR_CODES = [
   "ADAPTER_NOT_REGISTERED",
   "TARGET_NOT_FOUND",
   "CONNECT_FAILED",
+  /** Every agent, or this one, was stopped by a person or a stop chord (PA-08). */
+  "ACCESS_STOPPED",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -66,6 +77,11 @@ export const CLI_EXIT_CODES = {
   SESSION_ERROR: 21,
   ADAPTER_ERROR: 22,
   CONNECT_FAILED: 23,
+  /*
+   * After the flow exit codes, which end at 12, and the surface ones at 20–23
+   * (computer-control design §14.1); 64 and 75 are taken by convention.
+   */
+  ACCESS_STOPPED: 24,
   INVALID_INPUT: 64,
   TIMEOUT: 75,
 } as const;
@@ -93,6 +109,15 @@ export interface OperationDescriptor {
     method: "GET" | "POST" | "DELETE";
     path: string;
   };
+  /**
+   * The permissions the decision point may ask about for this operation
+   * (PA-03, computer-control design §4) — which one depends on the target:
+   * `connect` to a URL is `web.open`, to a program `program.start`.
+   * `session.observe` means the operation reaches a session; on one the caller
+   * did not open, a read needs it and a mutation needs the session shared
+   * (PA-15). Empty only for an operation that touches no target.
+   */
+  permissions: readonly Permission[];
   inputSchema: z.ZodType;
   outputSchema: z.ZodType;
 }
@@ -457,6 +482,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Discover available targets", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "GET", path: "/targets" },
+    permissions: [],
     inputSchema: targetsInputSchema,
     outputSchema: targetsOutputSchema,
   },
@@ -488,6 +514,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Connect to a surface", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     service: { method: "POST", path: "/sessions" },
+    permissions: ["web.open", "web.attach", "program.start", "app.drive", "http.request"],
     inputSchema: connectInputSchema,
     outputSchema: connectOutputSchema,
   },
@@ -514,6 +541,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Take a surface snapshot", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/snapshot" },
+    permissions: ["session.observe"],
     inputSchema: snapshotInputSchema,
     outputSchema: snapshotOutputSchema,
   },
@@ -555,6 +583,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Perform a surface action", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     service: { method: "POST", path: "/sessions/:session/act" },
+    permissions: ["session.observe", "web.open", "web.script", "file.upload"],
     inputSchema: actInputSchema,
     outputSchema: actOutputSchema,
   },
@@ -582,6 +611,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Read a surface value", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/read" },
+    permissions: ["session.observe"],
     inputSchema: readInputSchema,
     outputSchema: readOutputSchema,
   },
@@ -609,6 +639,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Check a surface predicate", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/check" },
+    permissions: ["session.observe"],
     inputSchema: checkInputSchema,
     outputSchema: checkOutputSchema,
   },
@@ -632,6 +663,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Close a surface session", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "DELETE", path: "/sessions/:session" },
+    permissions: ["session.observe"],
     inputSchema: closeInputSchema,
     outputSchema: closeOutputSchema,
   },
@@ -650,6 +682,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "List surface sessions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "GET", path: "/sessions" },
+    permissions: [],
     inputSchema: sessionsInputSchema,
     outputSchema: sessionsOutputSchema,
   },
@@ -673,6 +706,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Get adapter capabilities", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "GET", path: "/sessions/:session/capabilities" },
+    permissions: ["session.observe"],
     inputSchema: capabilitiesInputSchema,
     outputSchema: capabilitiesOutputSchema,
   },
@@ -699,6 +733,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Describe a surface element", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/describe" },
+    permissions: ["session.observe"],
     inputSchema: describeInputSchema,
     outputSchema: describeOutputSchema,
   },
@@ -720,6 +755,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "What this session did", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "GET", path: "/sessions/:session/events" },
+    permissions: ["session.observe"],
     inputSchema: eventsInputSchema,
     outputSchema: eventsOutputSchema,
   },
@@ -748,6 +784,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Take or release control", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/control" },
+    permissions: ["session.observe"],
     inputSchema: controlInputSchema,
     outputSchema: controlOutputSchema,
   },
@@ -778,6 +815,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Send an HTTP request", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     service: { method: "POST", path: "/sessions/:session/request" },
+    permissions: ["session.observe", "http.request"],
     inputSchema: requestInputSchema,
     outputSchema: requestOutputSchema,
   },
@@ -802,6 +840,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Take a screenshot", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/screenshot" },
+    permissions: ["session.observe"],
     inputSchema: screenshotInputSchema,
     outputSchema: screenshotOutputSchema,
   },
@@ -869,8 +908,21 @@ export function catalogueFingerprint(): string {
     },
     mcp: op.mcp.toolName,
     service: `${op.service.method} ${op.service.path}`,
+    permissions: [...op.permissions].sort(),
   }));
-  return canonicalHash(shape).slice(0, 16);
+  /*
+   * And the access operations (computer-control design §2). A broker that
+   * does not know `POST /access/stop` must not be mistaken for one that does:
+   * the stop would answer 404 and a person would believe their agents stopped.
+   */
+  const access = ACCESS_OPERATIONS.map((op) => ({
+    name: op.name,
+    caller: op.caller,
+    cli: op.cli === undefined ? null : op.cli.command,
+    mcp: op.mcp === undefined ? null : op.mcp.toolName,
+    service: `${op.service.method} ${op.service.path}`,
+  }));
+  return canonicalHash({ operations: shape, access }).slice(0, 16);
 }
 
 export const SURFACE_TOOL_NAMES = OPERATIONS.map((op) => op.mcp.toolName);

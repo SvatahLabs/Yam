@@ -201,6 +201,18 @@ export interface ServiceApi {
    * catalogue reached the CLI and MCP and not the HTTP API, and the generated
    * document described an API nobody served.
    */
+  /**
+   * Who is connected over MCP right now (TV-M05), as the CLI reads it from the
+   * broker's state directory.
+   *
+   * Injected like the surface operations, because the service may not import
+   * the broker's package (computer-control design §2): it imported
+   * `readClients` directly, which is the one thing that kept
+   * `@svatah/yam-surface-control` off the import-boundary list. Optional; a
+   * service without it lists nobody, which is true of it.
+   */
+  agentClients?(): ReadonlyArray<Readonly<Record<string, unknown>>>;
+
   surfaceOperations?: ReadonlyArray<{
     readonly name: string;
     readonly method: "GET" | "POST" | "DELETE";

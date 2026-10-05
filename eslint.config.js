@@ -95,6 +95,18 @@ const ALL_PACKAGES = [
   "ui-tokens",
   "ui",
   "tui",
+  /*
+   * The operation catalogue (PK-07), the broker (Draft 2.25) and the MCP
+   * server (PK-05) were never on this list, so nothing checked what they
+   * import or who imports them. The broker is about to decide every access
+   * question (computer-control CA-F02), which makes "the service cannot reach
+   * it" and "it cannot reach the model gateway" rules worth having. The
+   * service's one direct import of the broker moved behind `ServiceApi` first;
+   * adding the broker here before that would have failed the lint.
+   */
+  "contract",
+  "surface-control",
+  "mcp",
 ];
 
 /**
@@ -115,6 +127,12 @@ const MODEL_FREE_CONSUMERS = [
   "host-playwright",
   "workflow",
   "tool",
+  /*
+   * The broker decides and dispatches; it never interprets (computer-control
+   * CC-19). With the screen a surface, "Yam adds no model" has to be a check on
+   * the package every screenshot passes through, not a sentence.
+   */
+  "surface-control",
 ];
 const MODEL_AND_AUTHORING = ["gateway", "recorder", "compiler", "trajectory"];
 
@@ -234,6 +252,16 @@ export const BOUNDARIES = [
       why: "LLD §1: nothing above the surface may import an adapter directly (REQ-SURF-2).",
     })),
   ),
+  /*
+   * An adapter never reaches the service (computer-control design §2). Nothing
+   * enforced it: an adapter that called the local service would be a target
+   * reaching back into the process that decides what may drive it.
+   */
+  ...ADAPTERS.map((from) => ({
+    from,
+    to: "service",
+    why: "Computer-control design §2: an adapter drives a target and never calls the service that governs it.",
+  })),
   // Everything but `cli` may reach the Playwright adapter, and only that one.
   ...PLAYWRIGHT_ONLY.flatMap((from) =>
     ADAPTERS.filter((a) => a !== "adapter-playwright").map((to) => ({

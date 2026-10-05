@@ -30,7 +30,6 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import websocket from "@fastify/websocket";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { ProjectHandle, ServiceApi } from "./api.js";
-import { readClients } from "@svatah/yam-surface-control";
 import { EventBus, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
 import { mcpTestCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
@@ -1060,7 +1059,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * quiet is dropped by the reader, so this never reports an agent nobody can
    * hand control to.
    */
-  fastify.get("/agents/clients", async () => ({ clients: readClients() }));
+  fastify.get("/agents/clients", async () => ({ clients: api.agentClients?.() ?? [] }));
 
   /**
    * Start the MCP server an agent is told to use, and complete a handshake

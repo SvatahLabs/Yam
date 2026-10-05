@@ -208,6 +208,8 @@ function exitFor(result: Record<string, unknown>): ExitCode {
     return 22 as ExitCode;
   }
   if (code === "CONNECT_FAILED") return 23 as ExitCode;
+  // A person stopped agents (PA-08); waiting will not change it until they resume.
+  if (code === "ACCESS_STOPPED") return 24 as ExitCode;
   if (code === "INVALID_ARGUMENT") return EXIT.usage;
   if (code === "TIMEOUT") return 75 as ExitCode;
   return EXIT.failed;

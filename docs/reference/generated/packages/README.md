@@ -19,7 +19,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-bindings-cli`](bindings-cli.md) | 28 | The yam-bindings command line: bindings, heal, surface conform and the healing eval for module (a) |
 | [`@svatah/yam-compiler`](compiler.md) | 51 | Compiler tiers, validation, lint and plan writer |
 | [`@svatah/yam-conformance`](conformance.md) | 17 | Surface and runtime conformance suites |
-| [`@svatah/yam-contract`](contract.md) | 43 | The surface operation catalogue and the contract fingerprint every client agrees on |
+| [`@svatah/yam-contract`](contract.md) | 73 | The surface operation catalogue and the contract fingerprint every client agrees on |
 | [`@svatah/yam-gateway`](gateway.md) | 44 | Model gateway: local and frontier backends, caching, redaction, provenance |
 | [`@svatah/yam-healer`](healer.md) | 44 | Failure selection, model-free repair, verification and diff |
 | [`@svatah/yam-host-playwright`](host-playwright.md) | 22 | Playwright Test host for Yam flows: the yam fixture, generated specs and the results reporter |
@@ -36,7 +36,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |
 | [`@svatah/yam-steps`](steps.md) | 31 | defineStep API and the Tier 0 matcher |
 | [`@svatah/yam-surface`](surface.md) | 113 | The published AgentSurface interface, adapter registry and wire schemas |
-| [`@svatah/yam-surface-control`](surface-control.md) | 148 | Shared surface operation dispatcher, session lifecycle and operation catalogue |
+| [`@svatah/yam-surface-control`](surface-control.md) | 175 | Shared surface operation dispatcher, session lifecycle and operation catalogue |
 | [`@svatah/yam-tool`](tool.md) | 17 | MCP tool server exposing stories as deterministic tools |
 | [`@svatah/yam-trajectory`](trajectory.md) | 19 | Trajectory capture and compile to proposals |
 | [`@svatah/yam-tui`](tui.md) | 78 | `yam ui` — the terminal cockpit, a second renderer of the screen model (REQ-TUI-1) |

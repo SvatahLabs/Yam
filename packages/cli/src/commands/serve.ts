@@ -28,6 +28,7 @@ import {
 } from "../service-api.js";
 import { surfaceRoutes } from "../surface-routes.js";
 import { connectToBroker } from "./surface-control.js";
+import { readClients } from "@svatah/yam-surface-control";
 import { runProject } from "./run.js";
 import { newRunId } from "@svatah/yam-runtime";
 import { EXIT, type ExitCode } from "@svatah/yam-bindings-cli";
@@ -108,6 +109,8 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
        * The surface operations, from the catalogue (T12). The service registers
        * whatever is in this list; it knows nothing about any single operation.
        */
+      // Who is connected over MCP, read here so the service imports no broker code.
+      agentClients: () => readClients(),
       surfaceOperations: surfaceRoutes(async () =>
         await connectToBroker({ out: () => undefined, err: () => undefined }),
       ),

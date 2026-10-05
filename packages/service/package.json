@@ -47,8 +47,7 @@
     "@fastify/websocket": "catalog:",
     "@svatah/yam-schema": "workspace:*",
     "fastify": "catalog:",
-    "yaml": "catalog:",
-    "@svatah/yam-surface-control": "workspace:*"
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "tsup": "catalog:",

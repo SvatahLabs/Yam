@@ -12,6 +12,12 @@ The surface operation catalogue and the contract fingerprint every client agrees
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [` |  |
+| `AccessCaller` | typealias | `export type AccessCaller ` | Who may call an access operation (design §3.5, §14.1). |
+| `accessOperationByName` | function | `export function accessOperationByName(name: string): AccessOperationDescriptor \| undefined` |  |
+| `AccessOperationDescriptor` | interface | `export interface AccessOperationDescriptor` |  |
+| `AccessRequest` | typealias | `export type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
+| `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema = z.object(` |  |
@@ -27,18 +33,40 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `connectOutputSchema` | variable | `connectOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `controlInputSchema` | variable | `controlInputSchema = z.object(` | Take, release, or ask who holds a target (SF-13, T16). |
 | `controlOutputSchema` | variable | `controlOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[] = [` | Every service route and MCP tool that runs a project's code or changes it, |
+| `DecidedElsewhere` | interface | `export interface DecidedElsewhere` |  |
 | `describeInputSchema` | variable | `describeInputSchema = z.object(` |  |
 | `describeOutputSchema` | variable | `describeOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `ERROR_CODES` | variable | `ERROR_CODES = [` |  |
 | `ErrorCode` | typealias | `export type ErrorCode = (typeof ERROR_CODES)[number];` |  |
+| `ErrorNext` | typealias | `export type ErrorNext = z.infer<typeof errorNextSchema>;` |  |
+| `errorNextSchema` | variable | `errorNextSchema = z.object(` |  |
 | `eventsInputSchema` | variable | `eventsInputSchema = z.object(` | What a session did (T17, SF-19, SF-21). |
 | `eventsOutputSchema` | variable | `eventsOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `Grant` | typealias | `export type Grant = z.infer<typeof grantSchema>;` |  |
+| `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
+| `grantSchema` | variable | `grantSchema = z.object(` |  |
+| `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
+| `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |
+| `NextKind` | typealias | `export type NextKind = (typeof NEXT_KINDS)[number];` |  |
 | `operationByCliSubcommand` | function | `export function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined` |  |
 | `operationByMcpTool` | function | `export function operationByMcpTool(toolName: string): OperationDescriptor \| undefined` |  |
 | `operationByName` | function | `export function operationByName(name: string): OperationDescriptor \| undefined` |  |
 | `operationByServicePath` | function | `export function operationByServicePath(method: string, path: string): OperationDescriptor \| undefined` |  |
 | `OperationDescriptor` | interface | `export interface OperationDescriptor` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[] = [` |  |
+| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `Permission` | typealias | `export type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
+| `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map((one) => one.name)` |  |
+| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended"] as const` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
+| `permissionByName` | function | `export function permissionByName(name: string): PermissionDescriptor \| undefined` |  |
+| `PermissionDefault` | typealias | `export type PermissionDefault = "allow" \| "ask" \| "deny";` | What an agent gets when nothing more specific says otherwise. |
+| `PermissionDescriptor` | interface | `export interface PermissionDescriptor` |  |
+| `PERMISSIONS` | variable | `PERMISSIONS = [` |  |
+| `permissionSchema` | variable | `permissionSchema = z.enum(PERMISSION_NAMES as [Permission, ...Permission[]])` |  |
+| `PermissionScope` | typealias | `export type PermissionScope ` | What a permission's scope names. |
+| `Principal` | typealias | `export type Principal = z.infer<typeof principalSchema>;` |  |
+| `principalSchema` | variable | `principalSchema = z.object(` | Who is asking (design §3.1). `id` is per connection and unguessable. |
 | `readInputSchema` | variable | `readInputSchema = z.object(` |  |
 | `readOutputSchema` | variable | `readOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `requestInputSchema` | variable | `requestInputSchema = z.object(` | An HTTP request, on a surface that is one (T15, SF-04). |
@@ -47,6 +75,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema = z.object(` |  |
 | `screenshotInputSchema` | variable | `screenshotInputSchema = z.object(` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS = [` | Covered only by a grant that names the application; no wildcard reaches them. |
 | `sessionsInputSchema` | variable | `sessionsInputSchema = z.object({})` |  |
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `snapshotInputSchema` | variable | `snapshotInputSchema = z.object(` |  |
@@ -55,3 +84,4 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = OPERATIONS.map((op) => op.mcp.toolName)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered |

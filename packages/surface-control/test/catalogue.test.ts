@@ -96,8 +96,9 @@ describe("lookup functions", () => {
 });
 
 describe("envelope schema", () => {
-  it("ERROR_CODES has 15 codes", () => {
-    expect(ERROR_CODES).toHaveLength(15);
+  it("ERROR_CODES has 16 codes", () => {
+    // Computer-control CA-F02 adds ACCESS_STOPPED (PA-08).
+    expect(ERROR_CODES).toHaveLength(16);
   });
 
   it("CLI_EXIT_CODES has distinct values", () => {
