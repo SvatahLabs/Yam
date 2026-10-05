@@ -29,3 +29,21 @@ The evidence the [wave 1a prompt](../wave-1-implementation.md#wave-1a-prompt) as
 **Deviations.** Screenshots are kept until read or for ten minutes, not deleted "as soon as they have been returned" (design §11.5): the broker returns a path that another process reads afterwards, so it cannot know when that has happened. Each reader in the product removes the file it consumed (the CLI after copying, the preview route after sending, the MCP server after copying into a trajectory); the sweep takes the rest. D8's retention setting is wave 3a's.
 
 **Known gaps.** The desktop app was not run; the lock change is tested through its exported function only.
+
+## CA-F01 — Amend the main documents, and record the owner's decisions
+
+**Status: done.**
+
+| Done item | Where | How to check |
+|---|---|---|
+| HLD ADR beside ADR-3 and ADR-15, cross-referenced, §8's rejected row kept | `docs/spec/hld.md`: ADR-18; ADR-3, ADR-15, ADR-13 and the §8 desktop row point to it | Read §8 and §9. |
+| HLD §12 gains `adapter-display` | §12's layout, marked `planned: wave 3a` | `npx vitest run --root tools/repo-checks test/layout.test.ts`: passes. The check's planned-package rule now also accepts `planned: wave <n>`; with the marker removed it fails three ways (count, missing directory, unlisted package), so it still bites. |
+| §1's "human-in-the-loop UI" sentence | `docs/spec/requirements.md` §1 and §5; HLD ADR-13 | Read them. |
+| `SF-07`, `SF-13`, `SF-15`, `SF-16` | `docs/spec/surface-first/requirements.md` | Each row ends with the Draft 2.31 sentence. |
+| Draft 2.28's split | refined by D3 in the Draft 2.31 change-log entry and the surface-first design's Settings line | Read both. |
+| `REQ-ADE-13`, `REQ-NFR-6`, `REQ-AUTO-6` (and `REQ-TUI-2`, changed by CA-F10) | `docs/spec/requirements.md` | Each row ends with the Draft 2.31 sentence. |
+| Draft 2.31 in the change log; status line | `docs/spec/requirements.md` §7 and the header | Read them. |
+| Owner's answers to D1–D5 and D11, dated | design §19's new column | Read it. |
+| This specification linked from the companion line | `docs/spec/requirements.md` header | `npx vitest run --root tools/repo-checks test/docs.test.ts`: links resolve. |
+
+**Deviations.** D5 is recorded now rather than before wave 1b: the owner answered all six at once.

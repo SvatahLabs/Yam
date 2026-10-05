@@ -770,16 +770,16 @@ The path scenario 11 measures, on macOS; Linux skips step 3.
 
 Each has a recommendation. The wave 1a prompt stops and asks when D1–D4 and D11 are not recorded here with a date, and the wave 1b prompt when D5 is not.
 
-| # | Decision | Recommendation | Blocks |
-|---|---|---|---|
-| D1 | Default for permissions when a person view is live: `ask`, or `deny` as today | `ask` | wave 1a (CA-F04) |
-| D2 | `web.script` (`evaluate`): ask, or stay open | ask — `SF-15` already requires it | wave 1a (CA-F04) |
-| D3 | Where connected agents are listed: Access under Settings, Activity (Draft 2.28), or both with different jobs | Access for who and what they may do; Activity for what they did | wave 1a (CA-F01) |
-| D4 | An unattributed CLI keeps today's behaviour for the fourteen existing operations, and cannot change access | yes | wave 1a (CA-F03) |
-| D5 | Sessions belong to whoever opened them, and holds are per target (PA-15) | yes | wave 1b (CA-F05) |
-| D6 | Attended-only computer control by default (PA-09), with `unattended` as a person's explicit, bounded choice | yes | wave 3a |
-| D7 | The approval unit is *Use application*; *always* only for paired agents | yes | wave 2 |
-| D8 | Screenshot retention | none by default; opt-in up to 30 days | wave 3a |
-| D9 | macOS helper: JXA, or a signed helper inside Yam.app | the spike's evidence decides; shipping a binary is the owner's call | wave 4 |
-| D10 | Bring `--allow-program` and `--allow-app` under one-time confirmation too | yes, when computer control ships (wave 3b): an allowed program reaches the screen without Yam | wave 3b |
-| D11 | Packaged builds refuse debugging switches unless a developer setting is on | yes | wave 1a (CA-F04) |
+| # | Decision | Recommendation | Blocks | Owner's answer |
+|---|---|---|---|---|
+| D1 | Default for permissions when a person view is live: `ask`, or `deny` as today | `ask` | wave 1a (CA-F04) | `ask` (2026-10-05) |
+| D2 | `web.script` (`evaluate`): ask, or stay open | ask — `SF-15` already requires it | wave 1a (CA-F04) | ask (2026-10-05) |
+| D3 | Where connected agents are listed: Access under Settings, Activity (Draft 2.28), or both with different jobs | Access for who and what they may do; Activity for what they did | wave 1a (CA-F01) | both, with different jobs (2026-10-05) |
+| D4 | An unattributed CLI keeps today's behaviour for the fourteen existing operations, and cannot change access | yes | wave 1a (CA-F03) | yes (2026-10-05) |
+| D5 | Sessions belong to whoever opened them, and holds are per target (PA-15) | yes | wave 1b (CA-F05) | yes (2026-10-05) |
+| D6 | Attended-only computer control by default (PA-09), with `unattended` as a person's explicit, bounded choice | yes | wave 3a | open |
+| D7 | The approval unit is *Use application*; *always* only for paired agents | yes | wave 2 | open |
+| D8 | Screenshot retention | none by default; opt-in up to 30 days | wave 3a | open |
+| D9 | macOS helper: JXA, or a signed helper inside Yam.app | the spike's evidence decides; shipping a binary is the owner's call | wave 4 | open |
+| D10 | Bring `--allow-program` and `--allow-app` under one-time confirmation too | yes, when computer control ships (wave 3b): an allowed program reaches the screen without Yam | wave 3b | open |
+| D11 | Packaged builds refuse debugging switches unless a developer setting is on | yes | wave 1a (CA-F04) | yes (2026-10-05) |

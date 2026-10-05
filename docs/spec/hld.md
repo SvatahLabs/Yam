@@ -203,7 +203,7 @@ Step IR (abridged; full in LLD §3):
 | Test host | Playwright Test | Fixtures, projects, sharding, retries, reporters, trace viewer for free; the executor is a fixture. | Bespoke runner (rejected: ecosystem loss). |
 | Independence adapter | WebDriver BiDi via a thin client | W3C standard, stock Chrome, Edge, Firefox; proves the surface boundary. | Puppeteer (CDP-centric). |
 | Mobile | Appium through WebdriverIO client | Android Chrome parity; native by accessibility. | Playwright Android (Chrome only, experimental). |
-| Desktop | Windows UIA first (via a Node binding or a wrapped driver), macOS AX second, AT-SPI third | UIA is the most complete desktop accessibility API and where demand is; same snapshot shape. | Vision-only computer use (per-step model; not deterministic). |
+| Desktop | Windows UIA first (via a Node binding or a wrapped driver), macOS AX second, AT-SPI third | UIA is the most complete desktop accessibility API and where demand is; same snapshot shape. | Vision-only computer use (per-step model; not deterministic). Still rejected: ADR-18 lets an *agent* use pixels, and Yam remains the deterministic hands. |
 | Schemas | Zod → JSON Schema | One source for TS types and the published contract. | Hand-written schema plus codegen. |
 | Grammar | PEG (peggy) | Readable, deterministic, positions for errors. | Regex tables (what the Java parsers did). |
 | Custom steps | `defineStep(template, handler)` in TS | Typed escape hatch; compiled to `custom` IR steps; matched before grammar. | Cucumber glue (untyped strings). |
@@ -221,7 +221,7 @@ Step IR (abridged; full in LLD §3):
 
 **ADR-2 Core moves to TypeScript; Java becomes a conformance runtime.** The new components depend on capabilities native to TS. The Java project's vocabulary and execution model are carried as data and design.
 
-**ADR-3 Accessibility-tree grounding, not vision.** Semantic snapshots are cheaper and give references directly; vision is a configured fallback through the frontier model only.
+**ADR-3 Accessibility-tree grounding, not vision.** Semantic snapshots are cheaper and give references directly; vision is a configured fallback through the frontier model only. ADR-18 adds pixel input for agents without changing this: a point is never grounding.
 
 **ADR-4 Four compiler tiers at authoring time.** Custom typed steps, grammar, local model with pinned digest, frontier model. Rejected: training from scratch.
 
@@ -241,11 +241,13 @@ Step IR (abridged; full in LLD §3):
 
 **ADR-12 Automation guarantees in the schema from version 1.** Guards, checkpoints, abort policy, signatures, and audit are fields now, runtime support later; retrofitting them would break the standard.
 
-**ADR-13 No RPA platform.** Scheduling, queues, human-in-the-loop UI, and dashboards are external; Yam is invoked through CLI and MCP.
+**ADR-13 No RPA platform.** Scheduling, queues, human-in-the-loop UI, and dashboards are external; Yam is invoked through CLI and MCP. Asking a person whether an agent may act is not a human-in-the-loop UI: Yam never routes the work itself through a person (Draft 2.31, ADR-18).
 
 **ADR-14 The artifact layer is the standard.** Versioned schemas, published conformance suites, mandatory provenance. Transport standards (CDP, BiDi, WebMCP) and agent-surface competitors (Playwright MCP, ABP) are used or interoperated with, not challenged.
 
-**ADR-15 Desktop through the same surface.** OS accessibility trees map to the same snapshot shape; UIA first, AX second, AT-SPI third; vision fallback only where trees are absent.
+**ADR-15 Desktop through the same surface.** OS accessibility trees map to the same snapshot shape; UIA first, AX second, AT-SPI third; vision fallback only where trees are absent. Where an agent needs what has no tree, ADR-18 applies.
+
+**ADR-18 Pixel input is an agent's, granted separately, and never a binding (Draft 2.31).** An agent may drive the screen, the pointer and the keyboard through the `display` surface, as an explicit, separately granted, lower-assurance input method for what has no accessibility tree. A point is never grounding, never a binding and never in a flow: promotion re-grounds a pixel action to a semantic step or leaves an unbound line, and replay never dispatches screen input. Yam adds no model — the agent brings the eyes and the judgement, Yam stays the deterministic hands — so §8's rejection of vision-only computer use stands. Every such operation passes one decision point in the broker, which a person controls from one place. See the [computer-control specification](computer-control/README.md). Rejected: a model inside Yam that reads screenshots; coordinates in flows; pixel input decided by the MCP transport alone.
 
 **ADR-17 The app is rebuilt to the vision; the prototype is the blueprint of jobs, not code to retain.** The prototype establishes that a desktop client must let a person manage a project, author flows, run them, inspect results and screenshots, and exercise APIs. The new app delivers those jobs redesigned around the new artifacts (prose flows with lint, plan view, record with review, bindings and heal review, audit, surface explorer, tool panel), talks to the core only through the local service, and stores nothing but UI preferences. Because it is an Electron app whose Chromium exposes an accessibility tree through UIA and AX, it replaces a separate desktop sample application for validating the OS adapters. Rejected: upgrading the prototype in place (its shell, renderer, and storage all conflict with the new boundaries), keeping electron-db as a second source of truth, letting the renderer import core packages directly, and building a separate desktop sample app. Until its first tagged release the new app is developed in this repository under `apps/desktop`, so Phase 3 and the desktop conformance work verify in one checkout; the split to the `svatahADE` repository happens at that release, and the prototype's code is archived there on a `prototype` branch.
 
@@ -295,6 +297,7 @@ yam/                      github.com/SvatahLabs/Yam (Draft 2.18)
     adapter-ax/           macOS Accessibility (P2)
     adapter-process/      command in a pseudo-terminal, streams, exit code, files under a root (T22)
     adapter-atspi/        Linux AT-SPI over the accessibility bus (T23; validated by CI's Linux leg, Draft 2.29)
+    adapter-display/      the screen as a surface: frames, input, the guard, platform helpers (ADR-18; planned: wave 3a)
     bindings/             store, resolver, synthesis, fingerprint, relocalization   ← module (a) core
     healer/               failure selection, repair, verify, diff                    ← module (a)
     playwright-test/      bind() fixture for plain Playwright tests                   ← module (a)

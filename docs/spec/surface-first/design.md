@@ -104,7 +104,7 @@ Primary navigation:
 - **Surfaces:** available targets, connected sessions, connect action; opens by default.
 - **Automations:** saved flows, recording, binding repair and tool publishing, with project selection here.
 - **Activity:** recent surface operations and automation executions; defaults to a concise outcome list.
-- **Settings:** connections, permissions, adapters, agent setup, evidence retention and preferences.
+- **Settings:** connections, permissions, adapters, agent setup, evidence retention and preferences. Permissions are the Access screen of the [computer-control design](../computer-control/design.md#16-the-views) (Draft 2.31): who is connected and what each may do; what they did stays in Activity (D3).
 
 A visible **Connect an agent** entry also appears on Surfaces. Its panel offers copyable generic MCP configuration using the installed binary, selected scope/profile, status and a test connection. Do not ask users to choose a story to connect an agent.
 

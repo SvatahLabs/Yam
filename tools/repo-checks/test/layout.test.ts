@@ -30,7 +30,8 @@ function hldPackages(): string[] {
       const m = /^\s{4}([a-z0-9-]+)\/\s/.exec(line);
       if (m) {
         // Draft 2.17: a package HLD §12 lists as planned for a later phase does not exist yet.
-        if (/planned: Phase \d+/.test(line)) continue;
+        // Draft 2.31: or for a later wave of a companion specification (`planned: wave 3a`).
+        if (/planned: (Phase \d+|wave \d+[a-z]?)\b/.test(line)) continue;
         names.push(m[1]!);
         continue;
       }
