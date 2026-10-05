@@ -31,7 +31,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
-import { startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import {
   describeRuntime,
   childEnvironment,
@@ -283,6 +283,27 @@ function createWindow(): void {
    * where the View menu's shortcuts are how a developer opens the tools.
    */
   if (process.platform !== "darwin" && app.isPackaged) window_.removeMenu();
+
+  /*
+   * The renderer's requests to its service carry this launch's secret
+   * (computer-control design §3.3). Added here, by the main process, so the
+   * renderer's code never holds it and the bridge's shape does not change; the
+   * service admits `Origin: null` only with it, and tells the broker these
+   * requests are the person's.
+   */
+  window_.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
+    // Only to this window's own service, matched by origin: never to a page.
+    const target = service?.connection.url;
+    const origin = target === undefined ? undefined : new URL(target).host;
+    let ours = false;
+    try {
+      const url = new URL(details.url);
+      ours = origin !== undefined && url.host === origin && /^(http|ws):$/.test(url.protocol);
+    } catch {
+      ours = false;
+    }
+    callback({ requestHeaders: ours ? { ...details.requestHeaders, "x-yam-app": APP_SECRET } : details.requestHeaders });
+  });
 
   /*
    * The renderer is not a browser tab.

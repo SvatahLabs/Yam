@@ -91,6 +91,17 @@ export interface AgentSurface {
    * cookie jar leaves it out.
    */
   cookies?(url: string): Promise<Record<string, string>>;
+  /**
+   * Optional: the processes this session started, by pid (computer-control
+   * design §3.4, CA-F03).
+   *
+   * What the broker starts for an agent is that agent's, and so is everything
+   * those processes start: a shell an agent opened that runs `yam` is the
+   * agent asking, not the person. The environment says so too
+   * (`YAM_PRINCIPAL`); this is what still says so when a program clears its
+   * environment. A surface that started nothing leaves it out.
+   */
+  launchedProcesses?(): readonly number[];
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */

@@ -10,6 +10,7 @@
  * not written anywhere: a token in a file is a token that outlives the process
  * that needed it.
  */
+import { readFileSync } from "node:fs";
 import { personCanPick } from "../gateway-for.js";
 import { createService } from "@svatah/yam-service";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
@@ -62,8 +63,26 @@ async function apiRequest(
   });
 }
 
+/**
+ * The app's per-launch secret, read from the pipe the app handed this process
+ * (design §3.3). `YAM_APP_SECRET_FD` names the descriptor, never the secret:
+ * the secret is in no argument, no environment and no file. Absent when a
+ * person or a script started `yam serve`, which then has no person channel.
+ */
+export function readAppSecret(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fd = Number(env["YAM_APP_SECRET_FD"]);
+  if (!Number.isInteger(fd) || fd < 3) return undefined;
+  try {
+    const secret = readFileSync(fd, "utf8").trim();
+    return secret.length >= 32 ? secret : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
   const project = args.command[1] ?? ".";
+  const appSecret = readAppSecret();
 
   /*
    * The service is *given* the CLI's functions rather than importing them
@@ -118,6 +137,7 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
       toolsFor: serviceToolsFor,
       migrateFromPrototype: serviceMigrateFromPrototype,
     } as never,
+    ...(appSecret === undefined ? {} : { appSecret }),
     ...(numberOption(args, "port") === undefined ? {} : { port: numberOption(args, "port")! }),
     ...(stringOption(args, "token") === undefined ? {} : { token: stringOption(args, "token")! }),
   });

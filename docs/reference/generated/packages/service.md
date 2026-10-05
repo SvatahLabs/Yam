@@ -12,6 +12,7 @@ Local HTTP and event-stream service (yam serve)
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `APP_SECRET_HEADER` | variable | `APP_SECRET_HEADER = "x-yam-app"` | The header the app's main process adds to its renderer's requests (design §3.3). |
 | `CompileOutcome` | interface | `export interface CompileOutcome` |  |
 | `createService` | function | `export async function createService(options: ServeOptions): Promise<RunningService>` |  |
 | `EventBus` | class | `export class EventBus` | Fan-out to whoever is listening. |

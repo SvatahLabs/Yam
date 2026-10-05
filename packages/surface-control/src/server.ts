@@ -48,6 +48,10 @@ import { createEventStore } from "./events.js";
 import { createPromotionStore } from "./promotion.js";
 import { brokerStateDir, isProcessAlive } from "./broker.js";
 import { createScreenshotStore } from "./screenshots.js";
+import { Principals, type Connection, type HelloDeclaration } from "./principals.js";
+import { processTableFor, type ProcessTable } from "./process-table.js";
+import { gate } from "./gate.js";
+import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
@@ -91,6 +95,8 @@ export interface BrokerOptions {
    * Defaults to `brokerStateDir()`.
    */
   readonly stateDir?: string;
+  /** What the OS says about processes; a test hands in a written-down tree. */
+  readonly processTable?: ProcessTable;
 }
 
 export interface RunningBroker {
@@ -98,8 +104,13 @@ export interface RunningBroker {
   readonly server: Server;
   /** Sessions still open here; what `close` leaves behind. */
   readonly sessions: DispatchContext["sessions"];
+  /** Who is connected, as the broker decided (CA-F03). */
+  readonly principals: Principals;
   close(): Promise<void>;
 }
+
+/** The header every `/op` carries after `/hello` (design §3.2). */
+export const CONNECTION_HEADER = "x-yam-connection";
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
 type DispatchFn = (context: DispatchContext, args: Record<string, unknown>) => Promise<unknown>;
@@ -148,6 +159,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const redaction: RedactionPolicy = createRedactionPolicy();
   const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
   const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
+  const principals = new Principals({ table: options.processTable ?? processTableFor() });
+  /*
+   * Which connection tokens each TCP connection has been checked for (design
+   * §3.2). A token proves nothing on its own: it is checked against the process
+   * that holds the socket the first time it arrives on each new connection, so
+   * a token copied out of one process's memory is refused from another.
+   */
+  const checked = new WeakMap<Socket, Set<string>>();
   const withAdapterInfo = (args: Record<string, unknown>): Record<string, unknown> => ({
     ...args,
     adapterFactory: options.factory,
@@ -207,8 +226,69 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         });
         return;
       }
-      if (request.method !== "POST" || request.url !== "/op") {
+      const socket = { clientPort: request.socket.remotePort ?? 0, serverPort: request.socket.localPort ?? 0 };
+
+      if (request.method === "POST" && request.url === "/hello") {
+        /*
+         * Who is asking (PA-02, design §3.2). What the client says is a claim;
+         * what the process that holds this socket is, the broker reads.
+         */
+        let declared: HelloDeclaration;
+        try {
+          declared = JSON.parse(await readBody(request)) as HelloDeclaration;
+        } catch {
+          send(400, { error: "invalid-hello", message: "The introduction is not JSON." });
+          return;
+        }
+        if (typeof declared.pid !== "number" || typeof declared.transport !== "string") {
+          send(400, { error: "invalid-hello", message: "An introduction names the process and the transport." });
+          return;
+        }
+        const answer = await principals.hello(declared, socket);
+        if ("refused" in answer) {
+          send(401, { error: "unverified", message: answer.refused });
+          return;
+        }
+        const seen = checked.get(request.socket) ?? new Set<string>();
+        seen.add(answer.connection.token);
+        checked.set(request.socket, seen);
+        send(200, {
+          connection: answer.connection.token,
+          principal: answer.connection.principal,
+          ...(answer.connection.notAPerson === undefined ? {} : { notAPerson: answer.connection.notAPerson }),
+        });
+        return;
+      }
+
+      if (request.method !== "POST" || (request.url !== "/op" && request.url !== "/goodbye")) {
         send(404, { error: "not-found" });
+        return;
+      }
+
+      const presented = request.headers[CONNECTION_HEADER];
+      const connection = principals.connection(typeof presented === "string" ? presented : undefined);
+      if (connection === undefined) {
+        /*
+         * Every client introduces itself first (design §3.2). A client built
+         * before this did not, and the fingerprint already refuses it; one that
+         * skipped it on purpose is refused here, so no request is anonymous.
+         */
+        send(428, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT",
+          "This client did not introduce itself to the broker (POST /hello). Update it to the same build of Yam."));
+        return;
+      }
+      const seen = checked.get(request.socket) ?? new Set<string>();
+      if (!seen.has(connection.token)) {
+        if (!(await principals.holdsSocket(connection, socket.clientPort, socket.serverPort))) {
+          send(401, { error: "unverified", message: "This connection token belongs to another process." });
+          return;
+        }
+        seen.add(connection.token);
+        checked.set(request.socket, seen);
+      }
+      if (request.url === "/goodbye") {
+        principals.forget(connection.token);
+        send(200, { ok: true });
         return;
       }
 
@@ -226,9 +306,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           );
           return;
         }
-        const args = body.args ?? {};
+        const gated = gate(connection, operation as BrokerOperation, body.args ?? {});
+        if ("refused" in gated) {
+          send(200, gated.refused);
+          return;
+        }
+        const args = gated.args;
         const needsAdapterInfo = operation === "connect" || operation === "targets";
-        send(200, await run(context, needsAdapterInfo ? withAdapterInfo(args) : args));
+        const answer = await run(context, needsAdapterInfo ? withAdapterInfo(args) : args);
+        if (operation === "connect" && connection.principal.kind === "agent") {
+          await recordLaunched(connection, answer);
+        }
+        send(200, answer);
       } catch (error) {
         /*
          * The envelope even here, and an honest code. A body that would not
@@ -256,11 +345,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   });
   touch();
 
+  /**
+   * What a connect started for an agent is that agent's (design §3.4 rule 2).
+   * The environment already says so; this is what still says so when a
+   * program clears its environment.
+   */
+  async function recordLaunched(connection: Connection, answer: unknown): Promise<void> {
+    const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
+    if (typeof sessionId !== "string") return;
+    const surface = sessions.get(sessionId)?.surface;
+    for (const pid of surface?.launchedProcesses?.() ?? []) {
+      const facts = await (options.processTable ?? processTableFor()).read(pid);
+      if (facts !== undefined) principals.launchedFor(connection.principal.id, facts);
+    }
+  }
+
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
     server,
     sessions,
+    principals,
     async close() {
       if (idle !== undefined) clearTimeout(idle);
       await sessions.closeAll();
@@ -269,17 +374,106 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   };
 }
 
-/** Ask a running broker to perform one operation. */
+/**
+ * A broker reached under a declared identity (design §3.2).
+ *
+ * `hello` is what the client says it is; the broker decides what it is. A
+ * descriptor without one introduces itself as this process, claiming to be the
+ * person at a terminal — which the broker grants only to a process that proves
+ * it (§3.3) and answers as unattributed otherwise.
+ */
+export interface BrokerAddress {
+  readonly url: string;
+  readonly token: string;
+  readonly hello?: Omit<HelloDeclaration, "pid"> & { readonly pid?: number };
+  /**
+   * Which of this process's identities this is, when it has several of the
+   * same kind: one HTTP MCP server introduces each of its MCP sessions
+   * separately (design §3.5). Not sent; it keeps their connections apart.
+   */
+  readonly instance?: string;
+}
+
+/** The connection token this process holds per broker and identity. */
+const connections = new Map<string, Promise<{ connection: string; principal: unknown }>>();
+
+const identityKey = (address: BrokerAddress): string =>
+  `${address.url}\u0000${address.token}\u0000${address.instance ?? ""}\u0000${JSON.stringify(address.hello ?? null)}`;
+
+/** Introduce this process to a broker, or answer the introduction already made. */
+export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown }> {
+  const key = identityKey(address);
+  let made = connections.get(key);
+  if (made === undefined) {
+    const declaration: HelloDeclaration = {
+      kind: "person",
+      channel: "terminal",
+      transport: "cli",
+      ...(address.hello ?? {}),
+      pid: address.hello?.pid ?? process.pid,
+    };
+    made = (async () => {
+      const response = await fetch(`${address.url}/hello`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json" },
+        body: JSON.stringify(declaration),
+      });
+      const body = (await response.json()) as { connection?: string; principal?: unknown; message?: string };
+      if (!response.ok || typeof body.connection !== "string") {
+        throw new Error(`The broker refused this process's introduction: ${body.message ?? response.status}`);
+      }
+      return { connection: body.connection, principal: body.principal };
+    })();
+    connections.set(key, made);
+    made.catch(() => connections.delete(key));
+  }
+  return await made;
+}
+
+/** Tell a broker this identity is leaving (an MCP session closing). */
+export async function goodbyeBroker(address: BrokerAddress): Promise<void> {
+  const key = identityKey(address);
+  const made = connections.get(key);
+  if (made === undefined) return;
+  connections.delete(key);
+  try {
+    const { connection } = await made;
+    await fetch(`${address.url}/goodbye`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection },
+    });
+  } catch {
+    // A broker that is gone has forgotten us already.
+  }
+}
+
+/** Ask a running broker to perform one operation, as whoever `address.hello` says. */
 export async function callBroker(
-  descriptor: { url: string; token: string },
+  descriptor: BrokerAddress,
   operation: BrokerOperation,
   args: Record<string, unknown>,
 ): Promise<unknown> {
-  const response = await fetch(`${descriptor.url}/op`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${descriptor.token}`, "content-type": "application/json" },
-    body: JSON.stringify({ operation, args }),
-  });
+  const send = async (): Promise<Response> => {
+    const { connection } = await helloBroker(descriptor);
+    return await fetch(`${descriptor.url}/op`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${descriptor.token}`,
+        "content-type": "application/json",
+        [CONNECTION_HEADER]: connection,
+      },
+      body: JSON.stringify({ operation, args }),
+    });
+  };
+  let response = await send();
+  /*
+   * A broker that restarted under the same descriptor has forgotten every
+   * introduction; introduce this process again, once.
+   */
+  if (response.status === 428) {
+    connections.delete(identityKey(descriptor));
+    response = await send();
+  }
   return (await response.json()) as unknown;
 }
 

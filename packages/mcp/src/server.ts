@@ -57,6 +57,8 @@ import {
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import {
   callBroker,
+  goodbyeBroker,
+  type BrokerAddress,
   type BrokerDescriptor,
   type BrokerOperation,
 } from "@svatah/yam-surface-control";
@@ -290,6 +292,8 @@ export interface McpServerOptions extends LaunchPolicy {
   readonly trajectoryPath?: string;
   /** Session id, so a test can predict the trajectory's path. */
   readonly sessionId?: string;
+  /** How the client reaches this server, as the broker records it (design §3.1). */
+  readonly transport?: "stdio" | "http";
 }
 
 /**
@@ -351,17 +355,40 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * out between two calls is started again rather than reported dead.
    */
   let broker: Promise<BrokerDescriptor> | undefined;
+  /*
+   * The broker is told this is an agent, and which one (PA-02, design §3.2):
+   * the name its client gave at initialization, which every tool call comes
+   * after. The broker reads the rest — this process, and the host that started
+   * it, whose own shell tool is then the same agent — from the operating
+   * system. One introduction per MCP session: over HTTP each session is its
+   * own agent.
+   */
+  const asAgent = (descriptor: BrokerDescriptor): BrokerAddress => {
+    const client = server.server.getClientVersion();
+    return {
+      ...descriptor,
+      instance: sessionId,
+      hello: {
+        kind: "agent",
+        transport: options.transport ?? "stdio",
+        ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
+      },
+    };
+  };
+  let introduced: BrokerAddress | undefined;
   const call = async (
     operation: BrokerOperation,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
     broker ??= connectToBroker(io);
     try {
-      return (await callBroker(await broker, operation, args)) as Record<string, unknown>;
+      introduced = asAgent(await broker);
+      return (await callBroker(introduced, operation, args)) as Record<string, unknown>;
     } catch (first) {
       broker = connectToBroker(io);
       try {
-        return (await callBroker(await broker, operation, args)) as Record<string, unknown>;
+        introduced = asAgent(await broker);
+        return (await callBroker(introduced, operation, args)) as Record<string, unknown>;
       } catch {
         broker = undefined;
         throw first;
@@ -1384,6 +1411,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     close: async () => {
       // Sessions are the broker's, not this process's (SF-05): an agent that
       // disconnects leaves what it opened for the person to see and close.
+      // The broker is told the agent left, so its host stops lending it a name.
+      if (introduced !== undefined) await goodbyeBroker(introduced);
     },
   };
 }
@@ -1455,13 +1484,16 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const record = (): void => {
     writeClient({
       id,
-      name: stringOption(args, "client") ?? "an MCP client",
+      // The client's own name once it has initialized, marked as an agent's (CA-F03).
+      name: stringOption(args, "client") ?? agentHolder(built.server.server.getClientVersion()?.name),
       transport: "stdio",
       profile: stringOption(args, "profile") ?? "surface",
       since: new Date().toISOString(),
     });
   };
   record();
+  // Again once the client has said who it is.
+  built.server.server.oninitialized = record;
   const heartbeat = setInterval(record, 10_000);
   heartbeat.unref();
 

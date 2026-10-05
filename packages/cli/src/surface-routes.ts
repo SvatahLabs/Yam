@@ -17,8 +17,18 @@ export interface SurfaceRoute {
   readonly name: string;
   readonly method: "GET" | "POST" | "DELETE";
   readonly path: string;
-  run(args: Record<string, unknown>): Promise<unknown>;
+  run(args: Record<string, unknown>, caller?: { readonly person: boolean }): Promise<unknown>;
 }
+
+/*
+ * Who the service is to the broker (design §3.3). A request from the app's
+ * renderer — the service checked the per-launch secret — is the person on the
+ * `app` channel, which the broker grants only when the app's own process
+ * started this one; everything else the service forwards is the service
+ * itself, unattributed, whatever token it came with.
+ */
+const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
+const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
 
 /**
  * The routes, bound to whichever broker is running.
@@ -31,7 +41,7 @@ export function surfaceRoutes(start: () => Promise<{ url: string; token: string 
     name: operation.name,
     method: operation.service.method,
     path: operation.service.path,
-    async run(args: Record<string, unknown>): Promise<unknown> {
+    async run(args: Record<string, unknown>, caller?: { readonly person: boolean }): Promise<unknown> {
       /*
        * One place decides how a broker comes to exist (T00).
        *
@@ -47,7 +57,12 @@ export function surfaceRoutes(start: () => Promise<{ url: string; token: string 
        * `start` is `connectToBroker`, which discovers, distinguishes busy from
        * gone, and takes an exclusive lock before starting anything.
        */
-      return await callBroker(await start(), operation.name as BrokerOperation, args);
+      const broker = await start();
+      return await callBroker(
+        { ...broker, hello: caller?.person === true ? AS_APP : AS_SERVICE },
+        operation.name as BrokerOperation,
+        args,
+      );
     },
   }));
 }

@@ -640,6 +640,27 @@ describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
   }
 });
 
+
+/**
+ * The command line as a person's terminal runs it: outside the agent's process
+ * tree (computer-control CA-F03).
+ *
+ * The MCP server in these tests runs inside the test process, so a command the
+ * test spawns directly is the agent's child — and the broker, rightly, treats
+ * it as the agent, the way it treats a shell the agent's host runs. A person's
+ * terminal is not under the agent. `( … & )` leaves the command with no parent
+ * in this tree, on Linux and macOS alike; its answer comes back through a file.
+ */
+function cliOutsideAgent(...args: string[]): { stdout: string } {
+  const out = join(mkdtempSync(join(tmpdir(), "yam-outside-")), "out.json");
+  const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
+  const line = [process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"].map(q).join(" ");
+  spawnSync("sh", ["-c", `( CI=true ${line} > ${q(out)}.part 2>/dev/null; mv ${q(out)}.part ${q(out)} ) &`], { encoding: "utf8" });
+  const until = Date.now() + 60_000;
+  while (!existsSync(out) && Date.now() < until) spawnSync("sleep", ["0.1"]);
+  return { stdout: existsSync(out) ? readFileSync(out, "utf8") : "" };
+}
+
 describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
   /**
    * Verification of wave 3. The server had a session store of its own, so a
@@ -648,11 +669,7 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
    * as "this broker does not arbitrate control". T16's demonstration used an
    * HTTP client as the agent, which is why it passed.
    */
-  const cli = (...args: string[]) =>
-    spawnSync(process.execPath, [join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"], {
-      encoding: "utf8",
-      env: { ...process.env, CI: "true" },
-    });
+  const cli = cliOutsideAgent;
 
   it("a session opened over MCP is one the command line lists, and control is arbitrated between them", async () => {
     const session = await connect(scaffold(), join(tmpdir(), `yam-mcp-shared-${process.pid}.jsonl`));
@@ -770,11 +787,7 @@ describe("an agent acts as itself, and only a person forces a handoff (SF-13)", 
       expect(shot.status).toBe("refused");
       expect(existsSync(join(tmpdir(), "yam-mcp-act-shot.png"))).toBe(false);
 
-      const cli = (...args: string[]) =>
-        spawnSync(process.execPath, [join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"], {
-          encoding: "utf8",
-          env: { ...process.env, CI: "true" },
-        });
+      const cli = cliOutsideAgent;
       expect(JSON.parse(cli("control", "--session", sid, "--take").stdout).status).toBe("succeeded");
       const closed = answer(
         await session.client.callTool({ name: "surface_close", arguments: { session: sid } }),

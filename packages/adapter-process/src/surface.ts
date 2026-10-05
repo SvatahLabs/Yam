@@ -242,6 +242,12 @@ export class ProcessSurface implements AgentSurface {
     this.session = started;
   }
 
+  /** The pty helper this session started; the program runs beneath it (CA-F03). */
+  launchedProcesses(): readonly number[] {
+    const pid = this.session?.pty.pid;
+    return pid === undefined ? [] : [pid];
+  }
+
   async close(): Promise<void> {
     const live = this.session;
     this.session = undefined;

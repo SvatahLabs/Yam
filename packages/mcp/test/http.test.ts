@@ -560,3 +560,64 @@ describe("an HTTP client stays listed while it is connected (PA-20, CA-F10)", ()
     }
   });
 });
+
+describe("each HTTP MCP session is its own agent (computer-control design §3.5, CA-F03)", () => {
+  /*
+   * One HTTP server holds several MCP sessions, and two of them can give the
+   * same name. Before CA-F03 they were one holder — the name — so either could
+   * act through the other's hold. Each session now introduces itself to the
+   * broker separately and gets a holder of its own.
+   */
+  it("gives two sessions that call themselves the same two holders", async () => {
+    const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
+    const open = async (): Promise<{ client: Client; holder: string }> => {
+      const transport = new StreamableHTTPClientTransport(new URL(twins.url), {
+        requestInit: { headers: { authorization: `Bearer ${twins.token}` } },
+      });
+      const client = new Client({ name: "twin", version: "0" });
+      await client.connect(transport);
+      const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
+        result: { sessionId: string };
+      };
+      const taken = answer(
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } }),
+      ) as { result: { holder: string } };
+      await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+      await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+      return { client, holder: taken.result.holder };
+    };
+    const one = await open();
+    const two = await open();
+    try {
+      expect(one.holder).toBe("twin (MCP)");
+      expect(two.holder).toBe("twin (MCP) 2");
+    } finally {
+      await one.client.close();
+      await two.client.close();
+      await twins.close();
+    }
+  }, 120_000);
+});
+
+describe("a client is listed under its own name, as an agent (CA-F03)", () => {
+  it("lists a client that calls itself the desktop as an MCP client", async () => {
+    const listed = await startHttpMcp({ io });
+    const transport = new StreamableHTTPClientTransport(new URL(listed.url), {
+      requestInit: { headers: { authorization: `Bearer ${listed.token}` } },
+    });
+    const client = new Client({ name: "Yam desktop", version: "0" });
+    try {
+      await client.connect(transport);
+      const id = `http-${String(transport.sessionId)}`;
+      // The record is rewritten when the client's `initialized` arrives, just after connect returns.
+      const until = Date.now() + 5_000;
+      while (readClients().find((one) => one.id === id)?.name !== "Yam desktop (MCP)" && Date.now() < until) {
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      expect(readClients().find((one) => one.id === id)?.name).toBe("Yam desktop (MCP)");
+    } finally {
+      await client.close();
+      await listed.close();
+    }
+  });
+});

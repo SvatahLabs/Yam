@@ -216,6 +216,10 @@ export {
 export {
   startBroker,
   callBroker,
+  helloBroker,
+  goodbyeBroker,
+  CONNECTION_HEADER,
+  type BrokerAddress,
   brokerAlive,
   brokerHealth,
   brokerState,
@@ -234,3 +238,23 @@ export {
   type ScreenshotStore,
   type ScreenshotStoreOptions,
 } from "./screenshots.js";
+/** Who is asking: proven, attributed, or neither (PA-02, CA-F03). */
+export {
+  Principals,
+  cleanName,
+  PRINCIPAL_VARIABLE,
+  AGENT_SUFFIX,
+  type Connection,
+  type HelloDeclaration,
+  type PrincipalsOptions,
+} from "./principals.js";
+export {
+  ancestry,
+  linuxProcessTable,
+  darwinProcessTable,
+  unverifiedProcessTable,
+  processTableFor,
+  type ProcessFacts,
+  type ProcessTable,
+} from "./process-table.js";
+export { gate, type GateResult } from "./gate.js";

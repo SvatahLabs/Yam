@@ -50,7 +50,18 @@ export interface ServeOptions {
   readonly token?: string;
   readonly version?: string;
   readonly logger?: boolean;
+  /**
+   * The app's per-launch secret, when the app started this service (design
+   * §3.3). The app's main process hands it over an inherited pipe and adds it
+   * to its renderer's requests; a request that carries it is the person, and
+   * the only one allowed with `Origin: null`. Never on the command line, in the
+   * environment or in a file.
+   */
+  readonly appSecret?: string;
 }
+
+/** The header the app's main process adds to its renderer's requests (design §3.3). */
+export const APP_SECRET_HEADER = "x-yam-app";
 
 export interface RunningService {
   readonly url: string;
@@ -97,7 +108,47 @@ export async function createService(options: ServeOptions): Promise<RunningServi
 
   const OPEN = new Set(["/health", "/openapi.json"]);
 
+  /** Whether a request came from the app's own renderer: the person (design §3.3). */
+  const fromApp = (request: FastifyRequest): boolean => {
+    const presented = request.headers[APP_SECRET_HEADER];
+    return options.appSecret !== undefined && sameSecret(typeof presented === "string" ? presented : undefined, options.appSecret);
+  };
+
+  /*
+   * The service's door (PA-20, design §16.2).
+   *
+   * It checked the token and nothing else, so a page in a browser that had the
+   * token — or a page on a rebound DNS name — was a client like any other. Now
+   * `Host` must be this service's own loopback address, and a request that
+   * carries an `Origin` is refused unless it is the app's renderer: a `file://`
+   * page sends `Origin: null`, and so do sandboxed frames and `data:` pages,
+   * so `null` passes only with the per-launch secret the app's main process
+   * adds. Clients that are not pages — the cockpit, the SDK, a script — send no
+   * `Origin` and are unaffected.
+   */
   fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
+    const address = fastify.server.address();
+    const port = typeof address === "object" && address !== null ? address.port : undefined;
+    const host = request.headers.host;
+    if (port !== undefined && host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
+      await reply.code(421).send({
+        error: "wrong-host",
+        message: `This service answers only at 127.0.0.1:${port}.`,
+      });
+      return;
+    }
+    const origin = request.headers.origin;
+    if (origin !== undefined && !(origin === "null" && fromApp(request))) {
+      await reply.code(403).send({
+        error: "forbidden-origin",
+        message: "This service drives your projects, so a web page may not call it.",
+      });
+      return;
+    }
+  });
+
+  fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (reply.sent) return;
     if (OPEN.has(request.url.split("?")[0] ?? "")) return;
     const header = request.headers.authorization ?? "";
     const fallback = request.headers["x-yam-token"];
@@ -925,7 +976,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         const body = (request.body ?? {}) as Record<string, unknown>;
         const query = (request.query ?? {}) as Record<string, unknown>;
         try {
-          const result = await operation.run({ ...query, ...body, ...params });
+          const result = await operation.run({ ...query, ...body, ...params }, { person: fromApp(request) });
           /*
            * The envelope carries the outcome; the status code carries whether
            * the service could answer at all. A refusal is a 200 with
@@ -984,7 +1035,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     try {
       let envelope: unknown;
       try {
-        envelope = await operation.run({ session: request.params.session });
+        envelope = await operation.run({ session: request.params.session }, { person: fromApp(request) });
       } catch (error) {
         return await reply.code(502).send({
           error: "broker-unreachable",

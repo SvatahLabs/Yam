@@ -28,7 +28,23 @@
  * fake to say anything about.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import type { Writable } from "node:stream";
+
+/**
+ * This launch's secret (computer-control design §3.3).
+ *
+ * What makes the app's requests the person's: the service accepts `Origin:
+ * null` only with it, and tells the broker that a request carrying it is the
+ * person on the `app` channel. It is made here, handed to each service this
+ * process starts over an inherited pipe, and added to the renderer's requests
+ * by the main process — so it is in no argument, no environment variable, no
+ * file, and never in the renderer's own code.
+ */
+export const APP_SECRET = randomBytes(32).toString("base64url");
+
+/** The descriptor the service reads the secret from: the fourth of its standard streams. */
+const SECRET_FD = 3;
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -72,6 +88,8 @@ export interface Lock {
   readonly token: string;
   readonly project: string;
   readonly pid: number;
+  /** The app process that started it, and so holds its secret. */
+  readonly appPid?: number;
 }
 
 export function readLock(path: string): Lock | undefined {
@@ -164,7 +182,14 @@ export async function startOrAdopt(options: StartOptions): Promise<RunningServic
   const existing = readLock(lockPath);
 
   if (existing !== undefined) {
-    if (!(await isStale(existing))) {
+    const live = !(await isStale(existing));
+    /*
+     * Adopt only a service this launch started (design §3.3). Its secret is
+     * this process's; a service another launch started holds another secret,
+     * and this renderer's requests would be refused at its door. A crash leaves
+     * exactly that behind, so it is stopped and replaced rather than adopted.
+     */
+    if (live && existing.appPid === process.pid) {
       options.onLog?.(`adopted the service already serving ${options.project} on ${existing.url}`);
       return {
         connection: { url: existing.url, token: existing.token, project: options.project, adopted: true },
@@ -172,12 +197,21 @@ export async function startOrAdopt(options: StartOptions): Promise<RunningServic
         stop: async () => undefined,
       };
     }
-    options.onLog?.("removed a stale service lock");
+    if (live) {
+      options.onLog?.("stopped a service another launch of Yam left running, to start this launch's own");
+      try {
+        process.kill(existing.pid, "SIGTERM");
+      } catch {
+        // Gone between the health check and here.
+      }
+    } else {
+      options.onLog?.("removed a stale service lock");
+    }
     rmSync(lockPath, { force: true });
   }
 
   const child = spawn(options.runtime, [options.cli, "serve", options.project, "--port", "0"], {
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "pipe"],
     env: {
       ...(options.env ?? process.env),
       // The service must not inherit a credential from the app's environment: it
@@ -205,8 +239,15 @@ export async function startOrAdopt(options: StartOptions): Promise<RunningServic
        * message exists.
        */
       YAM_STARTED_BY: options.startedBy ?? "Yam.app",
+      // Where the secret arrives; the secret itself never goes in here.
+      YAM_APP_SECRET_FD: String(SECRET_FD),
     },
   });
+  const secretPipe = child.stdio[SECRET_FD] as Writable | null;
+  // A service that exits before reading it closes the pipe under the write;
+  // the exit is reported below, so the pipe's own error says nothing more.
+  secretPipe?.on("error", () => undefined);
+  secretPipe?.end(APP_SECRET);
 
   /*
    * A service whose parent died is a service nobody will stop — and it is
@@ -224,7 +265,7 @@ export async function startOrAdopt(options: StartOptions): Promise<RunningServic
   });
 
   const handshake = await waitForHandshake(child, options);
-  writeLock(lockPath, { ...handshake, project: resolve(options.project), pid: child.pid ?? -1 });
+  writeLock(lockPath, { ...handshake, project: resolve(options.project), pid: child.pid ?? -1, appPid: process.pid });
 
   let stopped = false;
   const stop = async (): Promise<void> => {

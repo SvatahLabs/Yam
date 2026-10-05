@@ -10,6 +10,7 @@
  * disagreeing about what a run is.
  */
 export {
+  APP_SECRET_HEADER,
   createService,
   keepRedacted,
   missingInputs,

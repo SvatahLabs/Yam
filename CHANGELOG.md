@@ -33,11 +33,28 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **The app's service lock file is the owner's alone**: `0600` in a `0700`
   directory. It holds the service token and was written with the default mode.
 
+- **An agent with a shell is still that agent.** Every client now introduces
+  itself to the broker (`POST /hello`), which reads who it is from the
+  operating system and checks it again on every new connection: a connection
+  token used from another process is refused. A program the broker started for
+  an agent carries `YAM_PRINCIPAL`; that, the program itself, the agent host's
+  other children — its own shell tool — and any session they created are the
+  agent. `yam surface control --take --force --holder "Yam desktop"` run from
+  any of them is refused as the agent rather than taking a person's target.
+- **The service admits only its own address and the app's own renderer.** A
+  request whose `Host` is not the service's loopback address is refused, and so
+  is one with an `Origin`, unless it is the app's renderer carrying the secret
+  the app hands its service at launch over an inherited pipe. The app no longer
+  adopts a service another launch of it left running; it replaces it.
+
 ### Fixed
 
 - **An HTTP MCP client stays in the list while it is connected.** Its record
   was written once and dropped by readers thirty seconds later; it now keeps a
-  heartbeat, as a stdio client's always has.
+  heartbeat, as a stdio client's always has, and is listed under the name its
+  client gave, marked ` (MCP)`.
+- **Two MCP sessions with the same name are two holders.** Each HTTP MCP session
+  is its own agent to the broker, so one cannot act through the other's hold.
 
 ## [0.2.0] — 2026-09-19
 

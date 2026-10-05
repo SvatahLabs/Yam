@@ -26,6 +26,14 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
 - **An agent acts as itself.** Over MCP its holder is the name its client gave,
   marked ` (MCP)`; it cannot name another holder, force a handoff, or close a
   session somebody else holds.
+- **An agent with a shell is still that agent.** Every client introduces itself
+  to the broker, which reads who it is from the operating system rather than
+  from what it says: a program Yam started for an agent, anything its host
+  starts beside the MCP server (the host's own shell tool), and anything in a
+  session they created is that agent. Only the app, and a terminal in the
+  foreground that no agent started, are you. A program written on purpose to
+  leave its session and drop its environment escapes this; giving an agent a
+  shell gives it that.
 - **An agent starts and drives only what a person allowed.** The MCP server
   starts no program unless `--allow-program` names it, drives no running
   application unless `--allow-app` names it, opens `http`, `https` and `about:`

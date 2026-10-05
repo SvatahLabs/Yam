@@ -31,7 +31,10 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AdapterReadiness` | interface | `export interface AdapterReadiness` |  |
 | `addSecretLiteral` | function | `export function addSecretLiteral(policy: RedactionPolicy, literal: string, session?: string): void` | A secret for every session, or — given `session` — for that session alone. |
 | `addSecretPattern` | function | `export function addSecretPattern(policy: RedactionPolicy, pattern: RegExp): void` |  |
+| `AGENT_SUFFIX` | variable | `AGENT_SUFFIX = " (MCP)"` | The suffix that marks an agent's holder, so no spelling passes for a person's client. |
 | `AgentClient` | interface | `export interface AgentClient` | One connected MCP client, as a person reads it. |
+| `ancestry` | function | `export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]>` | The chain from a process up to the first one the table cannot read, nearest first. |
+| `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
 | `BrokerDescriptor` | interface | `export interface BrokerDescriptor` |  |
 | `brokerHealth` | function | `export async function brokerHealth(` | What a broker at this descriptor is: alive, and what contract it speaks. |
@@ -40,7 +43,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `brokerState` | function | `export async function brokerState(` |  |
 | `BrokerState` | typealias | `export type BrokerState = "serving" \| "busy" \| "mismatched" \| "gone";` | What the broker at a descriptor *is*, in the three answers that lead to three |
 | `brokerStateDir` | function | `export function brokerStateDir(): string` |  |
-| `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation. |
+| `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation, as whoever `address.hello` says. |
 | `CAPABILITIES` | variable | `CAPABILITIES: readonly CapabilityFlag[]` | Every capability flag, so a client can render a readiness list. |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema: z.ZodObject<` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema: z.ZodObject<` |  |
@@ -48,12 +51,15 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `checkAdapterReadiness` | function | `export function checkAdapterReadiness(` |  |
 | `checkInputSchema` | variable | `checkInputSchema: z.ZodObject<` |  |
 | `checkOutputSchema` | variable | `checkOutputSchema: z.ZodObject<` |  |
+| `cleanName` | function | `export function cleanName(name: string \| undefined, cap = 80): string` | Control and format characters out, whitespace collapsed, capped: a name a person reads. |
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES:` |  |
 | `CLIENT_STALE_MS` | variable | `CLIENT_STALE_MS = 30_000` | How long a record may go unrefreshed before a reader stops believing it. |
 | `CliFlag` | interface | `interface CliFlag` |  |
 | `closeInputSchema` | variable | `closeInputSchema: z.ZodObject<` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema: z.ZodObject<` |  |
 | `connectInputSchema` | variable | `connectInputSchema: z.ZodEffects<z.ZodObject<` | What `connect` may be pointed at (SF-04, T18). |
+| `Connection` | interface | `export interface Connection` | One connection, as the broker knows it. |
+| `CONNECTION_HEADER` | variable | `CONNECTION_HEADER = "x-yam-connection"` | The header every `/op` carries after `/hello` (design §3.2). |
 | `ConnectOptions` | interface | `export interface ConnectOptions` |  |
 | `connectOutputSchema` | variable | `connectOutputSchema: z.ZodObject<` |  |
 | `Control` | interface | `export interface Control` | Who holds a target, until they give it up (SF-13, T16). |
@@ -66,6 +72,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `createReferenceStore` | function | `export function createReferenceStore(): ReferenceStore` |  |
 | `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
 | `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
+| `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable ` |  |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, |
 | `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
 | `DEFAULT_HOLDER` | variable | `DEFAULT_HOLDER = "this client"` | Who a caller is when it does not say (SF-13). |
@@ -102,20 +109,26 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
 | `forgetProbes` | function | `export function forgetProbes(): void` | For a test that wants a fresh answer. |
 | `forgetSecrets` | function | `export function forgetSecrets(policy: RedactionPolicy, session: string): void` | Forget what a session declared, when it closes. |
+| `gate` | function | `export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult` |  |
+| `GateResult` | typealias | `export type GateResult ` |  |
 | `generateJavaClient` | function | `export function generateJavaClient(): string` |  |
 | `generateOpenApiDocument` | function | `export function generateOpenApiDocument(version: string): Record<string, unknown>` |  |
 | `generateOpenApiPaths` | function | `export function generateOpenApiPaths(): Record<string, Record<string, unknown>>` |  |
 | `generatePythonClient` | function | `export function generatePythonClient(): string` |  |
 | `generateToken` | function | `export function generateToken(): string` |  |
 | `generateTypeScriptClient` | function | `export function generateTypeScriptClient(): string` |  |
+| `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
 | `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
+| `helloBroker` | function | `export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown }>` | Introduce this process to a broker, or answer the introduction already made. |
+| `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
 | `Lease` | interface | `export interface Lease` |  |
+| `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
 | `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
 | `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |
@@ -137,9 +150,15 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
 | `permissionSchema` | variable | `permissionSchema: z.ZodEnum<["web.open" \| "web.attach" \| "web.script" \| "program.start" \| "app.drive" \| "file.upload" \| "http.request" \| "session.observe" \| "pr` |  |
 | `Principal` | typealias | `type Principal = z.infer<typeof principalSchema>;` |  |
+| `PRINCIPAL_VARIABLE` | variable | `PRINCIPAL_VARIABLE = "YAM_PRINCIPAL"` | The environment variable every program Yam starts for an agent carries. |
+| `Principals` | class | `export class Principals` |  |
 | `principalSchema` | variable | `principalSchema: z.ZodObject<` | Who is asking (design §3.1). `id` is per connection and unguessable. |
+| `PrincipalsOptions` | interface | `export interface PrincipalsOptions` |  |
 | `probeAdapter` | function | `export async function probeAdapter(adapter: string): Promise<AdapterProbe>` | Probe one adapter. Cached: `doctor` asks for all of them at once. |
 | `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23, SF-09, SF-23). |
+| `ProcessFacts` | interface | `export interface ProcessFacts` |  |
+| `ProcessTable` | interface | `export interface ProcessTable` |  |
+| `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
@@ -182,6 +201,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
+| `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |

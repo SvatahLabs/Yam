@@ -60,7 +60,9 @@ An agent acts under the name its client gave when it connected, with ` (MCP)`
 after it — `claude-code (MCP)` — so no client can pass for the desktop or the
 terminal, however it spells its name. It cannot name another holder, force a
 handoff, or close a session somebody else holds. A target a person holds refuses
-the agent, and the person hands it back from the desktop or the terminal.
+the agent, and the person hands it back from the desktop or the terminal. The
+same is true of a shell the agent runs — one it opened through Yam, or its
+host's own shell tool: `yam` run there is the agent, not you.
 
 ### What an agent may start
 

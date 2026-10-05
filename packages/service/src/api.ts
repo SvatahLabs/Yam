@@ -218,7 +218,12 @@ export interface ServiceApi {
     readonly method: "GET" | "POST" | "DELETE";
     /** As the catalogue writes it, with `:session` for the path parameter. */
     readonly path: string;
-    readonly run: (args: Record<string, unknown>) => Promise<unknown>;
+    /**
+     * `caller.person` when the request came from the app's renderer, which the
+     * broker is then told is the person (design §3.3); everything else reaches
+     * the broker as the service, unattributed.
+     */
+    readonly run: (args: Record<string, unknown>, caller?: { readonly person: boolean }) => Promise<unknown>;
   }>;
 
 

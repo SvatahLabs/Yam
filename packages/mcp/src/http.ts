@@ -54,7 +54,7 @@ import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp
 import { LATEST_PROTOCOL_VERSION, type JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { boolOption, numberOption, stringOption, EXIT } from "@svatah/yam-bindings-cli";
 import type { CommandIo, ExitCode, ParsedArgs } from "@svatah/yam-bindings-cli";
-import { buildMcpServer, policyFrom, type McpServerOptions } from "./server.js";
+import { agentHolder, buildMcpServer, policyFrom, type McpServerOptions } from "./server.js";
 
 /**
  * The protocol revision this transport was written and tested against.
@@ -275,7 +275,7 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
        * A new session: its own server, so two clients are two of everything
        * except the broker they share.
        */
-      const built = await buildMcpServer(options);
+      const built = await buildMcpServer({ ...options, transport: "http" });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         eventStore: createEventStore(),
@@ -300,13 +300,20 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
           const record = (): void => {
             writeClient({
               id: `http-${id}`,
-              name: options.clientName ?? "an MCP client",
+              /*
+               * The name the person who started the server gave, or else the
+               * client's own — marked as an agent's, so a client that calls
+               * itself "Yam desktop" is listed as "Yam desktop (MCP)" (CA-F03).
+               */
+              name: options.clientName ?? agentHolder(built.server.server.getClientVersion()?.name),
               transport: "http",
               profile: options.profile ?? "surface",
               since,
             });
           };
           record();
+          // Again once the client has said who it is, which comes after the session id.
+          built.server.server.oninitialized = record;
           const heartbeat = setInterval(record, options.heartbeatMs ?? HEARTBEAT_MS);
           heartbeat.unref();
           const forget = (): void => {
