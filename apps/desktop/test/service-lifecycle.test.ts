@@ -12,7 +12,7 @@
  * connection afterwards is the renderer's business (`test/parity.test.ts`).
  */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,6 +184,14 @@ describe("opening the fixture project (T3.6)", () => {
       fetch(`${url}/project`, { headers: { authorization: `Bearer ${token}` } }),
     ).rejects.toThrow();
   }, 120_000);
+
+  it.skipIf(process.platform === "win32")("writes the lock, which holds the token, owner-only (PA-20)", () => {
+    const path = lockPathFor(fresh(), PROJECT);
+    writeLock(path, { url: "http://127.0.0.1:1", token: "secret", project: resolve(PROJECT), pid: 1 });
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+    expect(readLock(path)?.token).toBe("secret");
+  });
 
   it("clears a stale lock rather than adopting a service that is gone", async () => {
     const dir = fresh();

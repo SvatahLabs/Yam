@@ -23,8 +23,7 @@
  * produce a compilable trajectory line.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -392,10 +391,13 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     );
   }
     /*
-     * `CI` does not trust a project here (SF-15): this process's environment is
-     * an agent host's, and agent hosts set `CI=1` to keep tools from prompting.
+     * Nothing in the environment trusts a project here (SF-15, PA-20): this
+     * process's environment is an agent host's. Hosts set `CI=1` to keep tools
+     * from prompting, and an agent configuration's `env` can set
+     * `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` or `XDG_STATE_HOME` — so a cloned
+     * repository's own `.mcp.json` could otherwise trust itself.
      */
-    loaded ??= await loadProject(root, { honourCi: false });
+    loaded ??= await loadProject(root, { honourEnvironment: false });
     return loaded;
   };
 
@@ -1279,13 +1281,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   );
 
   /*
-   * Where this server keeps its screenshots: beside the trajectory when there
-   * is one, and in a directory of its own under the system's temporary one
-   * when there is not.
+   * Where screenshots are kept: beside the trajectory when there is one, as
+   * its evidence; otherwise where the broker stored them. The broker chooses
+   * every path it writes (PA-20, design §11.5); this server used to keep its
+   * own directory under the system's temporary one, which nothing cleaned.
    */
-  const screenshotDir = trajectory !== undefined
-    ? join(dirname(trajectory.path), "screenshots")
-    : join(tmpdir(), "yam-mcp", sessionId, "screenshots");
+  const screenshotDir = trajectory !== undefined ? join(dirname(trajectory.path), "screenshots") : undefined;
   let screenshots = 0;
 
   server.registerTool(
@@ -1313,12 +1314,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
      * approves read-only tools without asking.
      */
     async ({ session }) => {
-      mkdirSync(screenshotDir, { recursive: true });
-      screenshots += 1;
-      const png = join(screenshotDir, `${Date.now()}-${screenshots}.png`);
-      const result = await call("screenshot", { session, path: png });
+      const result = await call("screenshot", { session });
       if (result["status"] !== "succeeded") return text(result);
-      if (!existsSync(png)) {
+      const stored = (result["result"] as { path?: unknown } | undefined)?.path;
+      let png = typeof stored === "string" ? stored : "";
+      if (png !== "" && existsSync(png) && screenshotDir !== undefined) {
+        mkdirSync(screenshotDir, { recursive: true });
+        screenshots += 1;
+        const kept = join(screenshotDir, `${Date.now()}-${screenshots}.png`);
+        copyFileSync(png, kept);
+        rmSync(png, { force: true });
+        png = kept;
+      }
+      if (png === "" || !existsSync(png)) {
         // An adapter that said it succeeded and wrote nothing (the UIA bridge
         // swallowed a capture failure) has not taken a screenshot.
         return text({

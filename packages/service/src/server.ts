@@ -23,9 +23,8 @@
  * app reads it from the child process it spawned. It is not a server, it has no
  * users, and REQ-ADE-7 says it never becomes one.
  */
-import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join, normalize, relative, resolve, sep } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import websocket from "@fastify/websocket";
@@ -102,8 +101,9 @@ export async function createService(options: ServeOptions): Promise<RunningServi
   fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
     if (OPEN.has(request.url.split("?")[0] ?? "")) return;
     const header = request.headers.authorization ?? "";
-    const given = header.startsWith("Bearer ") ? header.slice(7) : request.headers["x-yam-token"];
-    if (given !== token) {
+    const fallback = request.headers["x-yam-token"];
+    const given = header.startsWith("Bearer ") ? header.slice(7) : typeof fallback === "string" ? fallback : undefined;
+    if (!sameSecret(given, token)) {
       await reply.code(401).send({
         error: "unauthorised",
         message:
@@ -955,9 +955,9 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * The desktop's preview draws it beside the tree. The catalogue's own
    * `POST /sessions/:session/screenshot` answers with *where the broker wrote a
    * file*, which is a path on this machine a renderer cannot read and should
-   * not be handed — so this takes the screenshot through that same operation
-   * into a directory of its own under the OS temporary directory, sends the
-   * bytes, and deletes the directory whatever happened.
+   * not be handed — so this takes the screenshot through that same operation,
+   * reads the file the broker stored, sends the bytes, and deletes the file
+   * whatever happened.
    *
    * The status carries what a client needs to know without parsing an image as
    * JSON: 200 is always `image/png`; 404 is a session the broker does not have;
@@ -973,27 +973,33 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         message: "This service was started without the surface operations, so it cannot take a screenshot.",
       });
     }
-    // A directory rather than a file name: created owner-only, and nothing
-    // else can be at the path the broker is told to write.
-    const dir = mkdtempSync(join(tmpdir(), "yam-preview-"));
-    const path = join(dir, "screenshot.png");
+    /*
+     * The broker chooses where the file goes (PA-20, design §11.5): this route
+     * used to make a directory of its own and tell the broker to write there,
+     * which only worked because the broker wrote wherever it was told. Now the
+     * broker writes into its own store and answers with the path; this route
+     * reads it and removes it, because a screenshot holds whatever was on the
+     * screen and this route is its only reader.
+     */
+    let stored: string | undefined;
     try {
       let envelope: unknown;
       try {
-        envelope = await operation.run({ session: request.params.session, path });
+        envelope = await operation.run({ session: request.params.session });
       } catch (error) {
         return await reply.code(502).send({
           error: "broker-unreachable",
           message: error instanceof Error ? error.message : String(error),
         });
       }
-      const answer = (envelope ?? {}) as { status?: unknown; error?: { code?: unknown } };
+      const answer = (envelope ?? {}) as { status?: unknown; error?: { code?: unknown }; result?: { path?: unknown } };
       if (answer.status !== "succeeded") {
         const code = answer.error?.code;
         const missing = code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED";
         return await reply.code(missing ? 404 : 422).send(envelope);
       }
-      if (!existsSync(path)) {
+      stored = typeof answer.result?.path === "string" ? answer.result.path : undefined;
+      if (stored === undefined || !existsSync(stored)) {
         return await reply.code(422).send({
           schemaVersion: "1.0",
           status: "failed",
@@ -1004,10 +1010,10 @@ export async function createService(options: ServeOptions): Promise<RunningServi
           },
         });
       }
-      const bytes = readFileSync(path);
+      const bytes = readFileSync(stored);
       return await reply.code(200).type("image/png").header("cache-control", "no-store").send(bytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      if (stored !== undefined) rmSync(stored, { force: true });
     }
   });
 
@@ -1336,4 +1342,18 @@ export function missingInputs(
     }
   }
   return missing;
+}
+
+/**
+ * Whether a presented secret is the expected one, in a time that does not
+ * depend on where the two first differ (PA-20, the assessment's defect 3: this
+ * was `!==`, which returns at the first wrong character). Both sides are
+ * hashed first, so their lengths are always equal — `timingSafeEqual` throws on
+ * unequal lengths, and checking the length first would itself say something.
+ */
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }

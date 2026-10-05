@@ -5,6 +5,40 @@ whole workspace's changelog and every package version below is the same number.
 It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- **Bearer tokens are compared in constant time.** The broker, the HTTP MCP
+  transport and the local service compared a presented token with `!==`, which
+  stops at the first character that differs. A repository check now holds all
+  three to `timingSafeEqual`.
+- **The broker writes screenshots only into its own store.** `screenshot` and
+  the `screenshot` action wrote wherever the caller said — over the command
+  line and the service as well as MCP — and a relative path was resolved
+  against the broker's own working directory. The broker now writes into an
+  owner-only directory in its state directory and answers with that path.
+  `yam surface screenshot --path` copies the file where you asked, relative to
+  where you typed the command; the app's preview reads and removes the stored
+  file. A screenshot nobody reads is removed after ten minutes.
+- **The MCP server ignores the environment when deciding to run a project's
+  code.** `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` and `XDG_STATE_HOME` no longer
+  count for it, as `CI` already did not: an agent configuration's `env` — a
+  repository's own `.mcp.json` — could set them and so run that repository's
+  step code. Trust a project with `yam trust` or the app's prompt.
+- **`yam ui --tmux` no longer exports the service token into the session.** It
+  was in the tmux session's environment and every pane's, so every program run
+  in the workspace's shell, an agent included, started with it. The cockpit and
+  the events pane now read it from an owner-only file.
+- **The app's service lock file is the owner's alone**: `0600` in a `0700`
+  directory. It holds the service token and was written with the default mode.
+
+### Fixed
+
+- **An HTTP MCP client stays in the list while it is connected.** Its record
+  was written once and dropped by readers thirty seconds later; it now keeps a
+  heartbeat, as a stdio client's always has.
+
 ## [0.2.0] — 2026-09-19
 
 ### Security

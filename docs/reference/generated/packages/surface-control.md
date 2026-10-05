@@ -58,9 +58,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `createPromotionStore` | function | `export function createPromotionStore(): PromotionStore` |  |
 | `createRedactionPolicy` | function | `export function createRedactionPolicy(): RedactionPolicy` |  |
 | `createReferenceStore` | function | `export function createReferenceStore(): ReferenceStore` |  |
+| `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
 | `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
 | `DEFAULT_HOLDER` | variable | `DEFAULT_HOLDER = "this client"` | Who a caller is when it does not say (SF-13). |
 | `defaultActionForRole` | function | `declare function defaultActionForRole(role: string \| undefined): string;` | The action an inspector opens on for an element of this role. |
+| `defaultScreenshotStore` | function | `export function defaultScreenshotStore(): ScreenshotStore` | A store for a dispatch context built without one — a test, or an embedder |
 | `describeInputSchema` | variable | `describeInputSchema: z.ZodObject<` |  |
 | `describeOutputSchema` | variable | `describeOutputSchema: z.ZodObject<` |  |
 | `discoverAdapters` | function | `export function discoverAdapters(registeredAdapters: string[]): AdapterReadiness[]` |  |
@@ -130,8 +132,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
 | `RunningBroker` | interface | `export interface RunningBroker` |  |
+| `SCREENSHOT_KEEP_MS` | variable | `SCREENSHOT_KEEP_MS = 10 * 60 * 1000` | How long an unconsumed screenshot is kept before the next one sweeps it. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema: z.ZodObject<` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema: z.ZodObject<` |  |
+| `ScreenshotStore` | interface | `export interface ScreenshotStore` |  |
+| `ScreenshotStoreOptions` | interface | `export interface ScreenshotStoreOptions` |  |
 | `SessionEntry` | interface | `export interface SessionEntry` |  |
 | `SessionEvent` | interface | `export interface SessionEvent` |  |
 | `SessionMode` | typealias | `export type SessionMode = "launch" \| "attach";` |  |

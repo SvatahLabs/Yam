@@ -47,7 +47,7 @@
  * reach a transport that drives their applications.
  */
 import { createServer, type Server, type ServerResponse } from "node:http";
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 import { removeClient, writeClient } from "@svatah/yam-surface-control";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -137,6 +137,8 @@ export interface HttpMcpOptions extends McpServerOptions {
    * the machine it runs on.
    */
   readonly allowedOrigins?: readonly string[];
+  /** How often a connected client's record is refreshed; a test shortens it. */
+  readonly heartbeatMs?: number;
 }
 
 export interface RunningHttpMcp {
@@ -151,8 +153,13 @@ export interface RunningHttpMcp {
 /** One MCP session: its own server, its own transport, its own event store. */
 interface Held {
   readonly transport: StreamableHTTPServerTransport;
+  /** Stops the record's heartbeat and removes the record. Safe to call twice. */
+  readonly forget: () => void;
   readonly close: () => Promise<void>;
 }
+
+/** The interval stdio's record is refreshed at, well inside `CLIENT_STALE_MS`. */
+const HEARTBEAT_MS = 10_000;
 
 const MCP_PATH = "/mcp";
 
@@ -211,7 +218,7 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
       /* ── the token, on every MCP request (SF-15) ─────────────────────────── */
       const header = request.headers.authorization ?? "";
       const given = header.startsWith("Bearer ") ? header.slice(7) : undefined;
-      if (given !== token) {
+      if (!sameSecret(given, token)) {
         /*
          * 401 with `WWW-Authenticate`, which is what the specification's
          * authorization section asks an HTTP transport to answer, and what
@@ -281,17 +288,36 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
         allowedHosts: ["127.0.0.1", "localhost", `127.0.0.1:${addressPort(server)}`],
         allowedOrigins,
         onsessioninitialized: (id: string) => {
-          /* A connection the service can read, because it is another process. */
-          writeClient({
-            id: `http-${id}`,
-            name: options.clientName ?? "an MCP client",
-            transport: "http",
-            profile: options.profile ?? "surface",
-            since: new Date().toISOString(),
-          });
+          /*
+           * A connection the service can read, because it is another process —
+           * refreshed while it lasts (PA-20, CA-F10). It was written once, and
+           * a reader drops a record that has not been refreshed in thirty
+           * seconds, so every HTTP client vanished from the list half a minute
+           * after it connected, while it was still connected and still
+           * driving. stdio has always kept a heartbeat; now HTTP does too.
+           */
+          const since = new Date().toISOString();
+          const record = (): void => {
+            writeClient({
+              id: `http-${id}`,
+              name: options.clientName ?? "an MCP client",
+              transport: "http",
+              profile: options.profile ?? "surface",
+              since,
+            });
+          };
+          record();
+          const heartbeat = setInterval(record, options.heartbeatMs ?? HEARTBEAT_MS);
+          heartbeat.unref();
+          const forget = (): void => {
+            clearInterval(heartbeat);
+            removeClient(`http-${id}`);
+          };
           sessions.set(id, {
             transport,
+            forget,
             close: async () => {
+              forget();
               await transport.close().catch(() => undefined);
               await built.server.close().catch(() => undefined);
               await built.close().catch(() => undefined);
@@ -299,8 +325,9 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
           });
         },
         onsessionclosed: (id: string) => {
-          removeClient(`http-${id}`);
           const held = sessions.get(id);
+          held?.forget();
+          removeClient(`http-${id}`);
           sessions.delete(id);
           void held?.close();
         },
@@ -314,7 +341,9 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
        */
       transport.onclose = () => {
         const id = transport.sessionId;
-        if (id !== undefined) sessions.delete(id);
+        if (id === undefined) return;
+        sessions.get(id)?.forget();
+        sessions.delete(id);
       };
       await built.server.connect(transport);
       await transport.handleRequest(request, response);
@@ -409,4 +438,18 @@ export async function httpMcpCommand(args: ParsedArgs, io: CommandIo): Promise<E
     process.once("SIGTERM", stop);
   });
   return EXIT.ok;
+}
+
+/**
+ * Whether a presented secret is the expected one, in a time that does not
+ * depend on where the two first differ (PA-20, the assessment's defect 3: this
+ * was `!==`, which returns at the first wrong character). Both sides are
+ * hashed first, so their lengths are always equal — `timingSafeEqual` throws on
+ * unequal lengths, and checking the length first would itself say something.
+ */
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }

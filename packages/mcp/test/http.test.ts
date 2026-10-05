@@ -22,6 +22,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { readClients } from "@svatah/yam-surface-control";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -522,5 +524,39 @@ describe("the event store that makes resumption possible (SF-08)", () => {
       },
     });
     expect(seen).toEqual([]);
+  });
+});
+
+describe("an HTTP client stays listed while it is connected (PA-20, CA-F10)", () => {
+  /*
+   * The record was written once at initialize, and a reader drops a record
+   * not refreshed in thirty seconds — so every HTTP client fell out of the
+   * list half a minute after it connected. The heartbeat is shortened here so
+   * the test can watch two refreshes rather than wait for the real interval.
+   */
+  it("refreshes its record, and removes it when the client leaves", async () => {
+    const quick = await startHttpMcp({ io, clientName: "heartbeat-test", heartbeatMs: 100 });
+    const transport = new StreamableHTTPClientTransport(new URL(quick.url), {
+      requestInit: { headers: { authorization: `Bearer ${quick.token}` } },
+    });
+    const client = new Client({ name: "heartbeat", version: "0" });
+    try {
+      await client.connect(transport);
+      const id = `http-${String(transport.sessionId)}`;
+      const file = join(String(process.env["YAM_BROKER_STATE_DIR"]), "clients", `${id}.json`);
+      const at = (): number => (JSON.parse(readFileSync(file, "utf8")) as { at: number }).at;
+      const first = at();
+      await new Promise((done) => setTimeout(done, 350));
+      expect(at()).toBeGreaterThan(first);
+      expect(readClients().some((one) => one.id === id && one.name === "heartbeat-test")).toBe(true);
+
+      await transport.terminateSession();
+      await client.close();
+      await new Promise((done) => setTimeout(done, 250));
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      await client.close().catch(() => undefined);
+      await quick.close();
+    }
   });
 });

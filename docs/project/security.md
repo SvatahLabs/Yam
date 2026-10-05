@@ -40,8 +40,16 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   under its steps directory, a Playwright config at its root, and a program its
   config launches. Steps are loaded, and a run that would start the others
   begins, only once `yam trust` (or `yam init`, or the desktop's prompt) has said
-  so, or under `CI=true`/`CI=1` or `YAM_TRUST_PROJECT=1`. The MCP server does not
-  count `CI`, because agent hosts set it.
+  so, or under `CI=true`/`CI=1` or `YAM_TRUST_PROJECT=1`. The MCP server counts
+  none of the environment — not `CI`, which agent hosts set, and not
+  `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` or `XDG_STATE_HOME`, which an agent
+  configuration's `env` could set — only `yam trust` and the desktop's prompt.
+- **Tokens stay with the processes that need them.** The broker, the HTTP MCP
+  transport and the service compare bearer tokens in constant time; the app's
+  service lock file is owner-only; and `yam ui --tmux` hands the service token
+  to the cockpit and the events pane, not to the workspace's shell.
+- **Screenshots are written only where the broker chooses**: an owner-only
+  store in its state directory. `yam surface screenshot --path` copies from it.
 - **The HTTP adapter keeps each host's cookies to that host**, and refuses
   link-local and cloud metadata addresses unless `YAM_HTTP_ALLOW_LINK_LOCAL=1`.
 

@@ -898,6 +898,35 @@ describe("a screenshot is a picture the agent can see (SF-11)", () => {
   }, 300_000);
 });
 
+describe("a screenshot is written only where the broker chooses (PA-20)", () => {
+  it.skipIf(process.platform === "win32")(
+    "without a trajectory it stays in the broker's own store, not a directory of this server's",
+    async () => {
+      const session = await connect(undefined, undefined, "test-agent", { allowPrograms: ["bash"] });
+      let sid: string | undefined;
+      try {
+        const connected = answer(
+          await session.client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } }),
+        ) as { result: { sessionId: string } };
+        sid = connected.result.sessionId;
+        const envelope = answer(
+          await session.client.callTool({ name: "surface_screenshot", arguments: { session: sid } }),
+        ) as { status: string; result: { path: string } };
+        expect(envelope.status).toBe("succeeded");
+        expect(dirname(envelope.result.path)).toBe(join(String(process.env["YAM_BROKER_STATE_DIR"]), "screenshots"));
+        expect(envelope.result.path.startsWith(join(tmpdir(), "yam-mcp"))).toBe(false);
+        expect(existsSync(envelope.result.path)).toBe(true);
+      } finally {
+        if (sid !== undefined) {
+          await session.client.callTool({ name: "surface_close", arguments: { session: sid } }).catch(() => undefined);
+        }
+        await session.close();
+      }
+    },
+    60_000,
+  );
+});
+
 /*
  * A program this machine's shell would find, and one it would not.
  *

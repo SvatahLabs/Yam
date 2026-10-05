@@ -199,3 +199,10 @@ export {
 
 export { writeClient, removeClient, readClients, CLIENT_STALE_MS } from "./clients.js";
 export type { AgentClient } from "./clients.js";
+export {
+  createScreenshotStore,
+  defaultScreenshotStore,
+  SCREENSHOT_KEEP_MS,
+  type ScreenshotStore,
+  type ScreenshotStoreOptions,
+} from "./screenshots.js";

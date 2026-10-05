@@ -29,7 +29,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export interface ServiceConnection {
@@ -84,9 +84,24 @@ export function readLock(path: string): Lock | undefined {
   }
 }
 
+/**
+ * The lock holds the service's token, so it is the owner's alone (PA-20,
+ * CA-F10): `0600` in a `0700` directory. It was written with the default
+ * mode, which on most systems let every account on the machine read a token
+ * that drives the project's runs. Written to a file of its own and renamed, so
+ * a reader never sees half a lock, and the modes are set on every write
+ * because `mkdir` leaves an existing directory's mode alone.
+ */
 export function writeLock(path: string, lock: Lock): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(lock, null, 2)}\n`, "utf8");
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${String(process.pid)}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(lock, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  if (process.platform !== "win32") {
+    chmodSync(dir, 0o700);
+    chmodSync(temporary, 0o600);
+  }
+  renameSync(temporary, path);
 }
 
 /** Whether a lock describes a service that is not there any more. */

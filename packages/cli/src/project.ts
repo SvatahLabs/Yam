@@ -119,7 +119,7 @@ export function untrustedRun(loaded: LoadedProject, host?: string): string | und
   );
 }
 
-export async function loadProject(root: string, options: { honourCi?: boolean } = {}): Promise<LoadedProject> {
+export async function loadProject(root: string, options: { honourEnvironment?: boolean } = {}): Promise<LoadedProject> {
   const absolute = resolve(root);
   const { config } = readConfig(absolute);
 
@@ -146,7 +146,7 @@ export async function loadProject(root: string, options: { honourCi?: boolean } 
   const trust = projectTrust(absolute, {
     stepsDir: config.steps.dir,
     launches: launchesOf(config),
-    ...(options.honourCi === undefined ? {} : { honourCi: options.honourCi }),
+    ...(options.honourEnvironment === undefined ? {} : { honourEnvironment: options.honourEnvironment }),
   });
   const stepFiles = trust.code.filter((one) => one.startsWith(`${config.steps.dir}/`));
   /*

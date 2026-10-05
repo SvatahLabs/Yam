@@ -16,6 +16,7 @@ import { hashInput } from "./coordination.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
+import { defaultScreenshotStore, type ScreenshotStore } from "./screenshots.js";
 import {
   addSecretLiteral,
   forgetSecrets,
@@ -58,6 +59,8 @@ export interface DispatchContext {
   redaction?: RedactionPolicy;
   /** What a session did, in a shape that compiles into a proposal (T17). */
   promotion?: PromotionStore;
+  /** The only place screenshots are written (PA-20, design §11.5). */
+  screenshots?: ScreenshotStore;
 }
 
 /**
@@ -557,6 +560,17 @@ export async function dispatchAct(
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
 
+  /*
+   * `act screenshot` writes where the broker says, never where it was told
+   * (PA-20, design §11.5). Every adapter honours `args.path`, so a caller's
+   * path here was a write anywhere this user can write, under an action an
+   * agent's client may treat as harmless. The stored path is the answer.
+   */
+  const store = ctx.screenshots ?? defaultScreenshotStore();
+  const screenshotPath = input.action === "screenshot" ? store.next() : undefined;
+  const actArgs: ActArgs | undefined =
+    screenshotPath === undefined ? input.args : ({ ...(input.args ?? {}), path: screenshotPath } as ActArgs);
+
   ctx.events?.emit({
     sessionId: input.session,
     kind: "operation.dispatched",
@@ -588,9 +602,10 @@ export async function dispatchAct(
     const result = await entry.surface.act(
       input.action as Parameters<AgentSurface["act"]>[0],
       input.ref as Ref | undefined,
-      input.args,
+      actArgs,
       input.ref2 as Ref | undefined,
     );
+    if (screenshotPath !== undefined) store.seal(screenshotPath);
     const elapsed = Date.now() - start;
 
     const navigating = input.action === "navigate" || input.action === "goBack" || input.action === "goForward";
@@ -1015,8 +1030,16 @@ export async function dispatchScreenshot(
     return sessionNotFound(requestId, input.session);
   }
   try {
-    const outPath = input.path ?? `screenshot-${Date.now()}.png`;
+    /*
+     * The broker chooses the path, inside its own store (PA-20, design §11.5).
+     * `input.path` is accepted and ignored, so a client built against the old
+     * contract keeps working: `yam surface screenshot --path` copies the
+     * stored file where the person asked, from the person's own process.
+     */
+    const store = ctx.screenshots ?? defaultScreenshotStore();
+    const outPath = store.next();
     await entry.surface.screenshot(outPath);
+    store.seal(outPath);
     const elapsed = Date.now() - start;
     return successEnvelope(requestId, input.session, { path: outPath }, elapsed);
   } catch (err) {

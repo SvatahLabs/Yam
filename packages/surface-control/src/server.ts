@@ -19,8 +19,10 @@
  * Loopback and a bearer token, always. The descriptor that carries the token is
  * written owner-only into the user's state directory, never into the project.
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import {
   dispatchAct,
   dispatchCapabilities,
@@ -44,7 +46,8 @@ import { createReferenceStore } from "./references.js";
 import { createCoordinationStore } from "./coordination.js";
 import { createEventStore } from "./events.js";
 import { createPromotionStore } from "./promotion.js";
-import { isProcessAlive } from "./broker.js";
+import { brokerStateDir, isProcessAlive } from "./broker.js";
+import { createScreenshotStore } from "./screenshots.js";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
@@ -83,6 +86,11 @@ export interface BrokerOptions {
    * is true, unactionable, and the only thing the message said.
    */
   readonly startedBy?: string;
+  /**
+   * The broker's state directory, where its screenshot store lives (design §6).
+   * Defaults to `brokerStateDir()`.
+   */
+  readonly stateDir?: string;
 }
 
 export interface RunningBroker {
@@ -138,7 +146,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const events = createEventStore();
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
-  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion };
+  const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
+  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
   const withAdapterInfo = (args: Record<string, unknown>): Record<string, unknown> => ({
     ...args,
     adapterFactory: options.factory,
@@ -165,7 +174,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       };
       touch();
 
-      if (request.headers.authorization !== `Bearer ${options.token}`) {
+      const header = request.headers.authorization ?? "";
+      const given = header.startsWith("Bearer ") ? header.slice(7) : undefined;
+      if (!sameSecret(given, options.token)) {
         // No detail: an unauthenticated caller learns nothing about what is here.
         send(401, { error: "unauthorized" });
         return;
@@ -382,4 +393,18 @@ export async function brokerState(
     return { state: "busy" };
   }
   return { state: "gone" };
+}
+
+/**
+ * Whether a presented secret is the expected one, in a time that does not
+ * depend on where the two first differ (PA-20, the assessment's defect 3: this
+ * was `!==`, which returns at the first wrong character). Both sides are
+ * hashed first, so their lengths are always equal — `timingSafeEqual` throws on
+ * unequal lengths, and checking the length first would itself say something.
+ */
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }

@@ -53,7 +53,7 @@ the trajectory so the exploration can be compiled into a flow.
 | `surface_events` | What this session did: its events, and the steps a proposal compiles from |
 | `surface_control` | Take a target, give it up, or ask who holds it, under the name the client gave |
 | `surface_request` | Send an HTTP request on an HTTP surface and return the response |
-| `surface_screenshot` | A screenshot of the current surface, returned as an image and kept in the server's own directory |
+| `surface_screenshot` | A screenshot of the current surface, returned as an image and kept beside the trajectory, or in the broker's own store when there is none |
 | `surface_trajectory` | Where this session's trajectory is, and how many calls it holds (with a project, or `--trajectory`) |
 
 An agent acts under the name its client gave when it connected, with ` (MCP)`

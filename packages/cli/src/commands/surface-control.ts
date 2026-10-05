@@ -23,7 +23,7 @@
  */
 import { VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import {
@@ -124,10 +124,11 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
     }
     const request = operationFor(sub, args);
     const broker = await connectToBroker(io);
-    const result = (await callBroker(broker, request.operation, request.args)) as Record<
+    const answered = (await callBroker(broker, request.operation, request.args)) as Record<
       string,
       unknown
     >;
+    const result = sub === "screenshot" ? copyScreenshot(answered, stringOption(args, "path")) : answered;
     io.out(JSON.stringify(result, null, json ? 2 : 0));
     /*
      * When a session is not here, say *which broker* answered.
@@ -154,6 +155,28 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
     io.err(error instanceof Error ? error.message : String(error));
     return EXIT.failed;
   }
+}
+
+/**
+ * `--path`, honoured by the process that was given it (PA-20, design §11.5).
+ *
+ * The broker used to write wherever `--path` said — resolved against the
+ * broker's own working directory, which is whichever directory the first
+ * client that started it was in — and any process that could reach the broker
+ * could aim that write at any file this user owns. Now the broker writes only
+ * into its own store and answers with the stored path; the copy happens here,
+ * relative to the directory the person typed the command in, and the stored
+ * file is removed once it has been copied.
+ */
+function copyScreenshot(answer: Record<string, unknown>, path: string | undefined): Record<string, unknown> {
+  if (path === undefined || answer["status"] !== "succeeded") return answer;
+  const result = (answer["result"] ?? {}) as Record<string, unknown>;
+  const stored = result["path"];
+  if (typeof stored !== "string") return answer;
+  const destination = resolve(path);
+  copyFileSync(stored, destination);
+  rmSync(stored, { force: true });
+  return { ...answer, result: { ...result, path: destination } };
 }
 
 /** The exit code a result envelope means (SF-06). */
@@ -634,10 +657,9 @@ function operationFor(
     }
 
     case "screenshot":
-      return {
-        operation: "screenshot",
-        args: defined({ session, path: stringOption(args, "path") }),
-      };
+      // `--path` is this process's business: the broker writes into its own
+      // store, and `surfaceControlCommand` copies from there (design §11.5).
+      return { operation: "screenshot", args: { session } };
 
     default:
       throw new Error(`Unknown surface subcommand "${sub}".`);
