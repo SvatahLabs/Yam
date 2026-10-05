@@ -440,6 +440,16 @@ export class AxSurface implements AgentSurface {
     return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})`;
   }
 
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.processName === undefined) return [];
+    const pid = (await this.bridge?.identify?.(this.processName))?.pid;
+    return pid === undefined ? [] : [pid];
+  }
+
   async close(): Promise<void> {
     /*
      * A session that launched the application quits it (T11.2, LLD §13.9:

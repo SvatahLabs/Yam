@@ -169,8 +169,12 @@ export async function mcpDriver({ transcript, name = "yam-on-yam" }) {
      * passes drive the running Yam — and an agent may start a program, or drive
      * an application, only when the server allows it (SF-15). This suite is the
      * person configuring its own server.
+     *
+     * Yam by name (computer-control design §10.2): no wildcard covers Yam, so
+     * `--allow-app '*'` no longer reaches it. Naming it is the person saying
+     * this suite may drive Yam.
      */
-    args: [MCP_SERVER, "--allow-program", "*", "--allow-app", "*"],
+    args: [MCP_SERVER, "--allow-program", "*", "--allow-app", "Yam"],
     cwd: ROOT,
     stderr: "ignore",
   });

@@ -7,16 +7,17 @@
  * the command it was given through `sh -c` as its own child and prints what the
  * command printed. The broker should see that shell as the agent.
  *
- *   node test-host.mjs <mcp-bin> <shell command>
+ *   node test-host.mjs <mcp-bin> <shell command> [server flags…]
  */
 import { spawn } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const [mcpBin, command] = process.argv.slice(2);
+const [mcpBin, command, ...flags] = process.argv.slice(2);
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [mcpBin, "--allow-program", "bash"],
+  // The server's flags: what the person who configured it allowed (bash, unless told otherwise).
+  args: [mcpBin, ...(flags.length > 0 ? flags : ["--allow-program", "bash"])],
   env: Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== undefined)),
   stderr: "ignore",
 });

@@ -102,6 +102,16 @@ export interface AgentSurface {
    * environment. A surface that started nothing leaves it out.
    */
   launchedProcesses?(): readonly number[];
+  /**
+   * Optional: the processes this session drives, by pid (computer-control
+   * design §10.2, CA-F04).
+   *
+   * An application is named the way its platform publishes it, and a name is
+   * not who it is: Yam's window can answer to another one. The broker checks
+   * these pids against Yam's own before an agent's session is handed back. A
+   * surface that drives no application of its own leaves it out.
+   */
+  targetProcesses?(): Promise<readonly number[]>;
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */

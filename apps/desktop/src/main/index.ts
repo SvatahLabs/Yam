@@ -31,6 +31,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
+import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import {
   describeRuntime,
@@ -525,6 +526,27 @@ async function smoke(project: string): Promise<void> {
 }
 
 /* ── lifecycle ────────────────────────────────────────────────────────────── */
+
+/*
+ * A packaged app started with a debugging switch stops here, before Chromium
+ * opens the port (design §10.2, D11): the switches are taken off the command
+ * line, the person is told why, and the app exits.
+ */
+{
+  const settingPath = developerSettingPath(app.getPath("userData"));
+  const refusal = debuggingRefusal({
+    packaged: app.isPackaged,
+    argv: process.argv,
+    allowed: debuggingAllowed(settingPath),
+    settingPath,
+  });
+  if (refusal !== undefined) {
+    for (const name of DEBUGGING_SWITCHES) app.commandLine.removeSwitch(name);
+    process.stderr.write(`${refusal}\n`);
+    dialog.showErrorBox("Yam did not start", refusal);
+    app.exit(78);
+  }
+}
 
 void app.whenReady().then(() => {
   debug = openDebugLog(app.getPath("userData"));

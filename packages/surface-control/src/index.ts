@@ -218,6 +218,7 @@ export {
   callBroker,
   helloBroker,
   goodbyeBroker,
+  decideBroker,
   CONNECTION_HEADER,
   type BrokerAddress,
   brokerAlive,
@@ -258,3 +259,16 @@ export {
   type ProcessTable,
 } from "./process-table.js";
 export { gate, type GateResult } from "./gate.js";
+/** The decision point, and today's rules behind it (PA-01, PA-04, CA-F04). */
+export {
+  launchRefusal,
+  urlRefusal,
+  urlsIn,
+  isLoopback,
+  programAllowed,
+  programsStarted,
+  type LaunchPolicy,
+} from "./launch-rules.js";
+export { decide, scopeCovers, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
+export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, type AccessPointContext, type Admission } from "./access-point.js";
+export { readPolicy, writePolicy, policyPath, POLICY_SCHEMA_VERSION, type PolicyRead } from "./policy.js";

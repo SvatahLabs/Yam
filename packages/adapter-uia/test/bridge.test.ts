@@ -307,6 +307,32 @@ describe("the trace (YAM_UIA_TRACE)", () => {
     expect(window.nodes).toEqual([]);
   });
 
+  /*
+   * Keys and clicks go to whatever has the keyboard or is under the point
+   * (computer-control design §10.2, CA-F04). The script cannot run here, so
+   * its guard is held by reading it, and the bridge's answer to a refusal by
+   * running it.
+   */
+  it("types and clicks nothing unless the focus, or the point, is the driven process's", async () => {
+    const source = readFileSync(new URL("../src/bridge.ts", import.meta.url), "utf8");
+    const keys = source.slice(source.indexOf('if ($cmd.kind -eq "keys")'), source.indexOf('if ($cmd.kind -eq "click")'));
+    expect(keys.indexOf('error = "not-in-front"')).toBeGreaterThan(-1);
+    expect(keys.indexOf('error = "not-in-front"')).toBeLessThan(keys.indexOf("SendKeys]::SendWait"));
+    const click = source.slice(source.indexOf('if ($cmd.kind -eq "click")'));
+    expect(click.indexOf('error = "not-under"')).toBeGreaterThan(-1);
+    expect(click.indexOf('error = "not-under"')).toBeLessThan(click.indexOf("mouse_event(0x0002"));
+
+    const { run } = answering('{"ok":false,"error":"not-in-front","focus":{"name":"Approve","processId":4242}}');
+    const bridge = powershellBridge({ process: "notepad", run, platform: "win32" });
+    await expect(bridge.perform({ kind: "keys", text: "x" })).rejects.toThrow(
+      'Nothing was typed: a window of process 4242 has the keyboard, not "notepad".',
+    );
+    const under = answering('{"ok":false,"error":"not-under","under":{}}');
+    await expect(
+      powershellBridge({ process: "notepad", run: under.run, platform: "win32" }).perform({ kind: "click", at: [1, 2] }),
+    ).rejects.toThrow('Nothing was clicked: another window is drawn at that point, not "notepad".');
+  });
+
   it("says what had the keyboard when keys were sent, and what was under a click", () => {
     // SendKeys types into whatever is focused, and a click lands on whatever is
     // drawn at the point; the script reports both rather than assuming them.

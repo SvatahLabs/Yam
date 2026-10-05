@@ -80,7 +80,8 @@ async function agentServer(name: string) {
 /** A target a person holds, as "Yam desktop", opened by this test process. */
 async function heldTarget(): Promise<{ session: string; holder: () => Promise<unknown>; close: () => Promise<void> }> {
   const broker = await connectToBroker(io);
-  const opened = (await callBroker(broker, "connect", { app: "bash", adapter: "process" })) as { result: { sessionId: string } };
+  const opened = (await callBroker(broker, "connect", { app: "bash", adapter: "process" })) as { result?: { sessionId: string } };
+  if (opened.result === undefined) throw new Error(`The person's target did not open: ${JSON.stringify(opened)}`);
   const session = opened.result.sessionId;
   const taken = (await callBroker(broker, "control", { session, action: "take", holder: "Yam desktop" })) as { status: string };
   expect(taken.status).toBe("succeeded");

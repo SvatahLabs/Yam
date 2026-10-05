@@ -34,13 +34,26 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   foreground that no agent started, are you. A program written on purpose to
   leave its session and drop its environment escapes this; giving an agent a
   shell gives it that.
-- **An agent starts and drives only what a person allowed.** The MCP server
-  starts no program unless `--allow-program` names it, drives no running
+- **An agent starts and drives only what a person allowed.** An agent starts
+  no program unless its server's `--allow-program` names it, drives no running
   application unless `--allow-app` names it, opens `http`, `https` and `about:`
   pages (and `file:` with `--allow-file-urls`), uploads no local file without
-  `--allow-upload`, joins browsers on loopback only, and gives a program it
-  starts a shell's environment rather than its own. See
+  `--allow-upload`, joins browsers on loopback only, runs no script of its own
+  in a page, and runs or changes only the project its server was started on. A
+  program it starts gets a shell's environment, and no variable that would make
+  it another program. The broker decides all of this, whichever client asks —
+  MCP, a shell the agent runs, or a raw call. See
   [Yam and MCP](../mcp.md#what-an-agent-may-start).
+- **An agent never drives Yam unless a person names it.** No wildcard covers
+  Yam, whatever name its window answers to: the broker checks the process an
+  application name means, and the owner of a debugging port, against Yam's own.
+  A packaged Yam refuses `--remote-debugging-port` and the inspector switches
+  unless a person turned on the developer setting. The accessibility adapters
+  send keys and clicks only when the application being driven is in front.
+- **Policy is the person's file.** The broker reads grants from an owner-only
+  file and refuses one that another account could read or write. What only a
+  person may do — approve, grant, resume, write policy — is refused to an agent
+  and to an unattributed process.
 - **Secrets typed through a session are withheld.** A value typed into a
   password field, or declared in `secrets`, is not written to a trajectory or a
   proposal, and a web page's password field reads back as `[REDACTED]`.

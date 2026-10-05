@@ -1,0 +1,184 @@
+/**
+ * The decision point as a pure function (PA-04, computer-control design §5.2,
+ * CA-F04).
+ *
+ * One row per rule, and the rules' interactions: who the principal is, which
+ * grants name it, how a scope covers a target, specificity before effect,
+ * `deny` first, the hard exclusions, the sensitive defaults, attendance, the
+ * stop, and what `ask` becomes with nobody to ask. Each row is written as the
+ * situation a person would describe.
+ */
+import { describe, expect, it } from "vitest";
+import type { Grant, Permission, Principal } from "@svatah/yam-contract";
+import { capPolicy, decide, launchGrants, type Check, type DecisionContext } from "../src/index.js";
+
+const AGENT: Principal = { id: "p_agent", kind: "agent", label: "Claude Code (MCP)", transport: "stdio" };
+const OTHER_AGENT: Principal = { id: "p_other", kind: "agent", label: "Cursor (MCP)", transport: "stdio" };
+const SHELL: Principal = { id: "p_shell", kind: "agent", label: "Claude Code (MCP)", transport: "cli", actingFor: "p_agent" };
+const PAIRED: Principal = { ...AGENT, id: "p_paired", agent: "a_claude" };
+const PERSON: Principal = { id: "p_me", kind: "person", channel: "terminal", label: "You (terminal)", transport: "cli" };
+const APP: Principal = { id: "p_app", kind: "person", channel: "app", label: "You (Yam)", transport: "service" };
+const NOBODY: Principal = { id: "p_x", kind: "unattributed", label: "Unattributed command line", transport: "cli" };
+
+let n = 0;
+function grant(principal: string, permission: Permission, scope: string[], extra: Partial<Grant> = {}): Grant {
+  n += 1;
+  return {
+    id: `g_${n}`,
+    principal,
+    permission,
+    scope,
+    effect: "allow",
+    lifetime: { kind: "always" },
+    attendance: "attended",
+    origin: "policy",
+    createdBy: "p_me",
+    createdAt: "2026-10-05T00:00:00Z",
+    ...extra,
+  };
+}
+
+const ctx = (grants: Grant[] = [], extra: Partial<DecisionContext> = {}): DecisionContext => ({ grants, personViewLive: false, ...extra });
+const check = (permission: Permission, target: string, extra: Partial<Check> = {}): Check => ({ permission, target, ...extra });
+const effect = (principal: Principal, c: Check, context: DecisionContext): string => {
+  const decision = decide(principal, c, context);
+  return decision.effect === "allow" ? "allow" : `deny:${decision.kind}`;
+};
+
+interface Row {
+  readonly when: string;
+  readonly principal: Principal;
+  readonly check: Check;
+  readonly context: DecisionContext;
+  readonly expect: string;
+}
+
+const PROGRAM_GRANT = grant("p_agent", "program.start", ["bash"], { origin: "launch" });
+
+const ROWS: Row[] = [
+  // ── who is asking ────────────────────────────────────────────────────────
+  { when: "a person may start anything", principal: PERSON, check: check("program.start", "python3"), context: ctx(), expect: "allow" },
+  { when: "the app may drive anything", principal: APP, check: check("app.drive", "Terminal"), context: ctx(), expect: "allow" },
+  { when: "a person may use the screen with no grant", principal: PERSON, check: check("input.pointer", "TextEdit"), context: ctx(), expect: "allow" },
+  { when: "unattributed keeps today's start (D4)", principal: NOBODY, check: check("program.start", "python3"), context: ctx(), expect: "allow" },
+  { when: "unattributed keeps today's drive (D4)", principal: NOBODY, check: check("app.drive", "gedit"), context: ctx(), expect: "allow" },
+  { when: "unattributed keeps file: pages (D4)", principal: NOBODY, check: check("web.open", "file:///etc/passwd"), context: ctx(), expect: "allow" },
+  { when: "unattributed gets no screen without a grant naming it", principal: NOBODY, check: check("screen.view", "TextEdit"), context: ctx(), expect: "deny:grant" },
+  { when: "unattributed gets the screen when a grant names unattributed", principal: NOBODY, check: check("screen.view", "TextEdit"), context: ctx([grant("unattributed", "screen.view", ["TextEdit"])], { personViewLive: true }), expect: "allow" },
+
+  // ── the catalogue's defaults for an agent ───────────────────────────────
+  { when: "an agent opens http pages by default", principal: AGENT, check: check("web.open", "https://example.com/"), context: ctx(), expect: "allow" },
+  { when: "an agent opens about: pages by default", principal: AGENT, check: check("web.open", "about:blank"), context: ctx(), expect: "allow" },
+  { when: "an agent opens a relative path by default", principal: AGENT, check: check("web.open", "/next"), context: ctx(), expect: "allow" },
+  { when: "an agent opens no file: page by default", principal: AGENT, check: check("web.open", "file:///etc/passwd"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent opens no data: page by default", principal: AGENT, check: check("web.open", "data:text/html,x"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent joins a loopback browser by default", principal: AGENT, check: check("web.attach", "http://127.0.0.1:9222"), context: ctx(), expect: "allow" },
+  { when: "an agent joins no remote browser", principal: AGENT, check: check("web.attach", "http://10.0.0.5:9222"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent starts nothing by default", principal: AGENT, check: check("program.start", "bash"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent drives nothing by default", principal: AGENT, check: check("app.drive", "gedit"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent uploads nothing by default", principal: AGENT, check: check("file.upload", "/etc/hostname"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent runs no script in a page by default (D2)", principal: AGENT, check: check("web.script", "this page"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent sends HTTP requests by default", principal: AGENT, check: check("http.request", "api.example.com"), context: ctx(), expect: "allow" },
+  { when: "an agent sees nobody else's session by default", principal: AGENT, check: check("session.observe", "p_other"), context: ctx(), expect: "deny:grant" },
+  { when: "an agent touches no screen by default", principal: AGENT, check: check("input.keyboard", "TextEdit"), context: ctx(), expect: "deny:grant" },
+
+  // ── grants and their scopes ─────────────────────────────────────────────
+  { when: "a launch grant lets it start the program named", principal: AGENT, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT]), expect: "allow" },
+  { when: "a launch grant does not cover another program", principal: AGENT, check: check("program.start", "python3"), context: ctx([PROGRAM_GRANT]), expect: "deny:grant" },
+  { when: "a bare name does not cover a file elsewhere called that", principal: AGENT, check: check("program.start", "/tmp/x/bash"), context: ctx([PROGRAM_GRANT]), expect: "deny:grant" },
+  { when: "an argument pattern covers that subcommand", principal: AGENT, check: check("program.start", "git", { args: ["status", "-s"] }), context: ctx([grant("p_agent", "program.start", ["git status"])]), expect: "allow" },
+  { when: "an argument pattern does not cover another subcommand", principal: AGENT, check: check("program.start", "git", { args: ["push"] }), context: ctx([grant("p_agent", "program.start", ["git status"])]), expect: "deny:grant" },
+  { when: "applications match whatever the case", principal: AGENT, check: check("app.drive", "GEdit"), context: ctx([grant("p_agent", "app.drive", ["gedit"])]), expect: "allow" },
+  { when: "a file: grant covers file: pages", principal: AGENT, check: check("web.open", "file:///tmp/a.html"), context: ctx([grant("p_agent", "web.open", ["file:"])]), expect: "allow" },
+  { when: "an upload grant covers its folder and not its neighbour", principal: AGENT, check: check("file.upload", "/home/me/photos-private/x.png"), context: ctx([grant("p_agent", "file.upload", ["/home/me/photos"])]), expect: "deny:grant" },
+  { when: "an upload grant covers what is inside its folder", principal: AGENT, check: check("file.upload", "/home/me/photos/x.png"), context: ctx([grant("p_agent", "file.upload", ["/home/me/photos"])]), expect: "allow" },
+  { when: "another agent's grant does not apply", principal: OTHER_AGENT, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT]), expect: "deny:grant" },
+  { when: "an attributed shell acts under its agent's grants", principal: SHELL, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { actingFor: "p_agent" }), expect: "allow" },
+  { when: "a paired agent's grant applies to its new connection", principal: PAIRED, check: check("app.drive", "gedit"), context: ctx([grant("a_claude", "app.drive", ["gedit"])]), expect: "allow" },
+  { when: "an agent:* grant applies to every agent", principal: OTHER_AGENT, check: check("app.drive", "gedit"), context: ctx([grant("agent:*", "app.drive", ["gedit"])]), expect: "allow" },
+  { when: "an agent:* grant does not apply to unattributed", principal: NOBODY, check: check("input.pointer", "gedit"), context: ctx([grant("agent:*", "input.pointer", ["gedit"])], { personViewLive: true }), expect: "deny:grant" },
+
+  // ── ordering: deny first, then the narrowest ────────────────────────────
+  { when: "a broad deny beats a narrower allow, whatever its origin", principal: AGENT, check: check("app.drive", "gedit"), context: ctx([grant("p_agent", "app.drive", ["*"], { effect: "deny", origin: "policy" }), grant("p_agent", "app.drive", ["gedit"], { origin: "approval" })]), expect: "deny:grant" },
+  { when: "a deny beats an allow", principal: AGENT, check: check("app.drive", "gedit"), context: ctx([grant("p_agent", "app.drive", ["*"]), grant("p_agent", "app.drive", ["gedit"], { effect: "deny" })]), expect: "deny:grant" },
+  { when: "a person's narrow allow beats a configuration's broad ask", principal: AGENT, check: check("app.drive", "gedit"), context: ctx([grant("p_agent", "app.drive", ["*"], { effect: "ask", origin: "launch" }), grant("p_agent", "app.drive", ["gedit"], { origin: "approval" })]), expect: "allow" },
+  { when: "a narrow ask beats a broad allow", principal: AGENT, check: check("app.drive", "gedit"), context: ctx([grant("p_agent", "app.drive", ["*"]), grant("p_agent", "app.drive", ["gedit"], { effect: "ask" })]), expect: "deny:grant" },
+  { when: "between equals, ask comes before allow", principal: AGENT, check: check("app.drive", "gedit"), context: ctx([grant("p_agent", "app.drive", ["gedit"]), grant("p_agent", "app.drive", ["gedit"], { effect: "ask" })]), expect: "deny:grant" },
+
+  // ── exclusions ──────────────────────────────────────────────────────────
+  { when: "Yam is excluded from a wildcard", principal: AGENT, check: check("app.drive", "Yam", { excluded: "Yam is excluded." }), context: ctx([grant("p_agent", "app.drive", ["*"])]), expect: "deny:excluded" },
+  { when: "Yam is excluded by default", principal: AGENT, check: check("app.drive", "Yam", { excluded: "Yam is excluded." }), context: ctx(), expect: "deny:excluded" },
+  { when: "a person may name Yam for an agent", principal: AGENT, check: check("app.drive", "Yam", { excluded: "Yam is excluded." }), context: ctx([grant("p_agent", "app.drive", ["Yam"])]), expect: "allow" },
+  { when: "a person is never excluded", principal: PERSON, check: check("app.drive", "Yam", { excluded: "Yam is excluded." }), context: ctx(), expect: "allow" },
+
+  // ── attendance, asking and the stop ─────────────────────────────────────
+  { when: "computer control needs someone watching", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])]), expect: "deny:unattended" },
+  { when: "computer control runs while someone watches", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])], { personViewLive: true }), expect: "allow" },
+  { when: "an unattended grant runs with nobody watching", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })]), expect: "allow" },
+  { when: "a stop refuses an agent's program", principal: AGENT, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
+  { when: "a stop of one agent refuses its shell too", principal: SHELL, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { actingFor: "p_agent", stopped: { global: false, agents: ["p_agent"] } }), expect: "deny:stopped" },
+  { when: "a stop of one agent leaves another", principal: OTHER_AGENT, check: check("program.start", "bash"), context: ctx([grant("p_other", "program.start", ["bash"])], { stopped: { global: false, agents: ["p_agent"] } }), expect: "allow" },
+  { when: "a stop leaves pages alone", principal: AGENT, check: check("web.open", "https://example.com/"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
+  { when: "a stop refuses a terminal person's computer control", principal: PERSON, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
+  { when: "the app is not stopped by a stop", principal: APP, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
+];
+
+describe("the decision point (design §5.2)", () => {
+  it("has at least forty cases", () => {
+    expect(ROWS.length).toBeGreaterThanOrEqual(40);
+  });
+  for (const row of ROWS) {
+    it(row.when, () => {
+      expect(effect(row.principal, row.check, row.context)).toBe(row.expect);
+    });
+  }
+});
+
+describe("what a refusal says (design §4, §7.3)", () => {
+  it("refuses an existing permission with today's message, and a sentence to pass on", () => {
+    const decision = decide(AGENT, check("program.start", "python3"), ctx());
+    expect(decision).toMatchObject({
+      effect: "deny",
+      code: "PERMISSION_REQUIRED",
+      message:
+        'An agent may not start "python3" through this server. The person who configures it allows programs with ' +
+        "--allow-program <name or path>, or any with --allow-program '*'; none are allowed by default.",
+      next: { kind: "tell-person" },
+    });
+  });
+
+  it("answers a stop with ACCESS_STOPPED and nothing to retry", () => {
+    expect(decide(AGENT, check("program.start", "bash"), ctx([PROGRAM_GRANT], { stopped: { global: true, agents: [] } }))).toMatchObject({
+      code: "ACCESS_STOPPED",
+      next: { kind: "do-not-retry" },
+    });
+  });
+});
+
+describe("launch grants and nested servers (design §3.5, §5.3)", () => {
+  it("makes a server's flags into grants for its agent, and its project into run and edit", () => {
+    const grants = launchGrants("p_agent", { allowPrograms: ["bash"], allowApps: ["gedit"], allowFileUrls: true, allowUpload: true }, "/proj", "t");
+    expect(grants.map((one) => `${one.permission}=${one.scope.join(",")}`)).toEqual([
+      "program.start=bash",
+      "app.drive=gedit",
+      "web.open=file:",
+      "file.upload=*",
+      "project.run=/proj",
+      "project.edit=/proj",
+    ]);
+    expect(grants.every((one) => one.origin === "launch" && one.principal === "p_agent")).toBe(true);
+  });
+
+  it("caps a nested server at what its parent was given", () => {
+    expect(capPolicy({ allowPrograms: ["*"], allowApps: ["*"], allowFileUrls: true, allowUpload: true }, { allowPrograms: ["bash"] })).toEqual({
+      allowPrograms: ["bash"],
+      allowApps: [],
+      allowFileUrls: false,
+      allowUpload: false,
+    });
+    expect(capPolicy({ allowPrograms: ["bash", "python3"] }, { allowPrograms: ["bash"] }).allowPrograms).toEqual(["bash"]);
+    // A parent's '*' does not cover Yam, so a nested server cannot name it into being (design §10.2).
+    expect(capPolicy({ allowApps: ["Yam", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+    expect(capPolicy({ allowApps: ["Yam"] }, { allowApps: ["Yam"] }).allowApps).toEqual(["Yam"]);
+  });
+});

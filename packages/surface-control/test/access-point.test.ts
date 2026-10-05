@@ -1,0 +1,327 @@
+/**
+ * The decision point applied to the broker's operations (PA-01, PA-14,
+ * computer-control design §4, §10.2, CA-F04).
+ *
+ * Each case is an escalation or a tightening an agent could have used before
+ * this task, sent as a raw broker call with the agent's identity and checked
+ * by what reached the adapter: the fake adapter below records every session it
+ * was asked to open and every action it was asked to perform.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawn, type ChildProcess } from "node:child_process";
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSurface } from "@svatah/yam-surface";
+import {
+  CONNECTION_HEADER,
+  Principals,
+  admit,
+  callBroker,
+  createAdapterFactory,
+  createSessionStore,
+  generateToken,
+  goodbyeBroker,
+  helloBroker,
+  policyPath,
+  startBroker,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+const linux = process.platform === "linux";
+const opened: Array<Record<string, unknown>> = [];
+const acted: string[] = [];
+
+/** A process whose executable is called `yam`, as the packaged app's is, standing in for Yam. */
+let fakeYam: ChildProcess | undefined;
+
+function fakeSurface(): AgentSurface {
+  let name: unknown;
+  return {
+    kind: "web",
+    capabilities: () => ({}),
+    open: async (init: Record<string, unknown>) => {
+      opened.push(init);
+      name = init["processName"];
+    },
+    // What the application called "Electron" turns out to be, once looked up.
+    targetProcesses: async () => (name === "Electron" && fakeYam?.pid !== undefined ? [fakeYam.pid] : []),
+    close: async () => undefined,
+    snapshot: async () => ({ tree: "", hash: "h", nodes: 0 }),
+    act: async (action: string) => {
+      acted.push(action);
+      return { ok: true };
+    },
+    read: async () => "https://example.com/",
+    check: async () => ({ ok: true }),
+    describe: async () => ({ role: "button", name: "Go" }),
+    screenshot: async () => undefined,
+  } as unknown as AgentSurface;
+}
+
+let broker: RunningBroker;
+let token: string;
+let state: string;
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-access-point-"));
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    registeredAdapters: ["playwright", "process", "atspi"],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "process", "atspi"]),
+  });
+});
+afterAll(async () => {
+  fakeYam?.kill();
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+});
+
+let n = 0;
+const agent = (launch: Record<string, unknown> = {}, project?: string) => ({
+  url: broker.url,
+  token,
+  instance: `agent-${(n += 1)}`,
+  hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "probe" }, launch, ...(project === undefined ? {} : { project }) },
+});
+const nobody = { url: () => broker.url };
+
+type Answer = { status: string; error?: { code: string; message: string; details?: { kind?: string }; next?: { kind: string } }; result?: { sessionId?: string } };
+
+describe.skipIf(!linux)("Yam is excluded from every agent permission (design §10.2)", () => {
+  it("refuses an agent driving Yam even with --allow-app '*', and reaches no adapter", async () => {
+    const before = opened.length;
+    const address = agent({ allowApps: ["*"] });
+    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: "atspi" })) as Answer;
+    expect(answer.status).toBe("refused");
+    expect(answer.error?.details?.kind).toBe("excluded");
+    expect(answer.error?.message).toContain("may not drive Yam itself");
+    expect(opened.length).toBe(before);
+    await goodbyeBroker(address);
+  });
+
+  /*
+   * A name is what an application calls itself. Yam's window can answer to
+   * "Electron" on a desktop that runs it from a checkout, and the AT-SPI, AX
+   * and UIA adapters address an application by name — so the broker asks the
+   * adapter which process the name meant, and judges that (design §10.2).
+   * Shown failing without the guard: with `excludedSession`'s call removed
+   * from the broker, the connect succeeds and the session is handed back.
+   */
+  it("refuses an agent driving Yam by another name, judged by the process, and closes the session unused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-fake-app-"));
+    copyFileSync("/bin/sleep", join(dir, "yam"));
+    fakeYam = spawn(join(dir, "yam"), ["600"], { stdio: "ignore" });
+    await new Promise((done) => setTimeout(done, 100));
+    try {
+      const address = agent({ allowApps: ["*"] });
+      const answer = (await callBroker(address, "connect", { app: "Electron", adapter: "atspi" })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.details?.kind).toBe("excluded");
+      expect(answer.error?.message).toContain("may not drive Yam itself");
+      expect(broker.sessions.list().filter((one) => one.adapter === "atspi")).toEqual([]);
+
+      // A person who named Yam was asked about Yam: that is what lets it through.
+      const named = agent({ allowApps: ["Yam", "Electron"] });
+      const allowed = (await callBroker(named, "connect", { app: "Electron", adapter: "atspi" })) as Answer;
+      expect(allowed.status).toBe("succeeded");
+      await callBroker(named, "close", { session: allowed.result!.sessionId! });
+      await goodbyeBroker(address);
+      await goodbyeBroker(named);
+    } finally {
+      fakeYam.kill();
+      fakeYam = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * The renderer's debugging port is a way in that needs no accessibility at
+   * all, and loopback attaches are allowed to agents by default. So the
+   * endpoint's owner is looked up and judged (design §10.2). Shown failing
+   * without the guard: with `exclusionOf`'s `web.attach` branch removed, the
+   * connect reaches the adapter.
+   */
+  it("refuses an agent attaching to a debugging port Yam's process serves, and allows one another process serves", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-fake-port-"));
+    const node = join(dir, "yam");
+    copyFileSync(process.execPath, node);
+    const listen = "require('node:http').createServer().listen(0, '127.0.0.1', function () { console.log(this.address().port) })";
+    const serve = (executable: string): Promise<{ child: ChildProcess; port: number }> =>
+      new Promise((done) => {
+        const child = spawn(executable, ["-e", listen], { stdio: ["ignore", "pipe", "ignore"] });
+        child.stdout!.once("data", (chunk: Buffer) => done({ child, port: Number(chunk.toString().trim()) }));
+      });
+    const yam = await serve(node);
+    const other = await serve(process.execPath);
+    try {
+      const before = opened.length;
+      const address = agent();
+      const refused = (await callBroker(address, "connect", { attach: `http://127.0.0.1:${String(yam.port)}` })) as Answer;
+      expect(refused.status).toBe("refused");
+      expect(refused.error?.details?.kind).toBe("excluded");
+      expect(opened.length).toBe(before);
+
+      const allowed = (await callBroker(address, "connect", { attach: `http://127.0.0.1:${String(other.port)}` })) as Answer;
+      expect(allowed.status).toBe("succeeded");
+      await callBroker(address, "close", { session: allowed.result!.sessionId! });
+      await goodbyeBroker(address);
+    } finally {
+      yam.child.kill();
+      other.child.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lets an agent drive Yam when the person named it, as the self-test suite does", async () => {
+    const address = agent({ allowApps: ["Yam"] });
+    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: "atspi" })) as Answer;
+    expect(answer.status).toBe("succeeded");
+    await callBroker(address, "close", { session: answer.result!.sessionId! });
+    await goodbyeBroker(address);
+  });
+});
+
+describe.skipIf(!linux)("script in a page needs a person's permission (D2)", () => {
+  it("refuses an agent's evaluate before it reaches the page, and lets an unattributed client through (D4)", async () => {
+    const address = agent();
+    const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Answer).result!.sessionId!;
+    acted.length = 0;
+    const refused = (await callBroker(address, "act", { session, action: "evaluate", args: { script: "1" } })) as Answer;
+    expect(refused.status).toBe("refused");
+    expect(refused.error?.next?.kind).toBe("tell-person");
+    expect(acted).toEqual([]);
+
+    const plain = { url: nobody.url(), token, hello: { kind: "unattributed" as const, transport: "cli" as const } };
+    const allowed = (await callBroker(plain, "act", { session, action: "evaluate", args: { script: "1" } })) as Answer;
+    expect(allowed.error?.code).not.toBe("PERMISSION_REQUIRED");
+    expect(acted).toContain("evaluate");
+    await callBroker(plain, "close", { session });
+    await goodbyeBroker(address);
+  });
+});
+
+describe.skipIf(!linux)("a program an agent starts gets no variable that makes it another program (design §4)", () => {
+  it("refuses PATH, a loader variable and YAM_* in the environment it supplies, and starts nothing", async () => {
+    const before = opened.length;
+    const address = agent({ allowPrograms: ["bash"] });
+    for (const env of [{ PATH: "/tmp/evil" }, { LD_PRELOAD: "/tmp/x.so" }, { YAM_PRINCIPAL: "p_person" }, { NODE_OPTIONS: "--require /tmp/x" }]) {
+      const answer = (await callBroker(address, "connect", { app: "bash", adapter: "process", launch: { env } })) as Answer;
+      expect(answer.status, JSON.stringify(env)).toBe("refused");
+      expect(answer.error?.message).toContain(Object.keys(env)[0]);
+    }
+    expect(opened.length).toBe(before);
+    // A harmless variable is fine, and the program gets a shell's environment, not the broker's.
+    const allowed = (await callBroker(address, "connect", { app: "bash", adapter: "process", launch: { env: { LANG: "C" } } })) as Answer;
+    expect(allowed.status).toBe("succeeded");
+    const launch = (opened.at(-1) as { launch: { env: Record<string, string>; inheritEnv: boolean } }).launch;
+    expect(launch.inheritEnv).toBe(false);
+    expect(launch.env["LANG"]).toBe("C");
+    expect(launch.env["YAM_PRINCIPAL"]).toMatch(/^p_/);
+    await callBroker(address, "close", { session: allowed.result!.sessionId! });
+    await goodbyeBroker(address);
+  });
+});
+
+describe.skipIf(!linux)("operations outside the broker ask it (design §4, POST /decide)", () => {
+  const ask = async (address: ReturnType<typeof agent>, permission: string, target: string) => {
+    const { connection } = await helloBroker(address);
+    const response = await fetch(`${broker.url}/decide`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+      body: JSON.stringify({ permission, target }),
+    });
+    return (await response.json()) as { effect: string };
+  };
+
+  it("lets an agent whose server was started on a project run it, and nothing else", async () => {
+    const onProject = agent({}, "/home/me/proj");
+    expect((await ask(onProject, "project.run", "/home/me/proj")).effect).toBe("allow");
+    expect((await ask(onProject, "project.run", "/home/me/other")).effect).toBe("deny");
+    const elsewhere = agent();
+    expect((await ask(elsewhere, "project.run", "/home/me/proj")).effect).toBe("deny");
+    await goodbyeBroker(onProject);
+    await goodbyeBroker(elsewhere);
+  });
+});
+
+describe.skipIf(!linux)("what only a person may do is refused to anyone else, before it exists (design §3.5, §14.1)", () => {
+  /*
+   * The access operations arrive in wave 1b; who may call each is settled now.
+   * Shown failing without the guard: with the `caller === "person"` check
+   * removed from the broker, every row answers 501 instead of 403.
+   */
+  it("refuses an agent and an unattributed process every person-only route, and writes no policy", async () => {
+    const send = async (address: { url: string; token: string; hello: Record<string, unknown> }, method: string, path: string) => {
+      const { connection } = await helloBroker(address as Parameters<typeof helloBroker>[0]);
+      const response = await fetch(`${broker.url}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        ...(method === "GET" || method === "DELETE" ? {} : { body: "{}" }),
+      });
+      return { status: response.status, body: (await response.json()) as Answer };
+    };
+    const routes: Array<[string, string]> = [
+      ["POST", "/access/grants"],
+      ["POST", "/access/requests/ar_1/approve"],
+      ["POST", "/access/resume"],
+      ["POST", "/access/confirmations"],
+      ["POST", "/access/shares"],
+      ["GET", "/access/requests"],
+      ["GET", "/access/log"],
+      ["POST", "/access/broker/adopt"],
+    ];
+    const an = agent();
+    const plain = { url: broker.url, token, hello: { kind: "unattributed" as const, transport: "cli" as const } };
+    for (const who of [an, plain]) {
+      for (const [method, path] of routes) {
+        const answer = await send(who, method, path);
+        expect(answer.status, `${who.hello.kind} ${method} ${path}`).toBe(403);
+        expect(answer.body.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(answer.body.error?.message).toContain("Only a person can do this");
+      }
+      // A stop only lowers access: anyone may ask for one, and it is not refused as theirs.
+      expect((await send(who, "POST", "/access/stop")).status).toBe(501);
+    }
+    expect(existsSync(policyPath(state))).toBe(false);
+    await goodbyeBroker(an);
+  });
+});
+
+describe("a server started inside an agent's tree hands out no more than that agent holds (design §3.5)", () => {
+  it("caps a nested server's flags at its parent's", async () => {
+    const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+      pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 0,
+      foreground: -1, stdinTerminal: false, stdoutTerminal: false, ...extra,
+    });
+    const tree = [proc(1, 0), proc(90, 1, { executable: "/usr/bin/claude" }), proc(100, 90), proc(400, 90), proc(410, 400)];
+    const table: ProcessTable = {
+      verifies: true,
+      read: async (pid) => tree.find((one) => one.pid === pid),
+      ownsConnection: async () => true,
+    };
+    const principals = new Principals({ table, brokerPid: 7 });
+    const socket = { clientPort: 1, serverPort: 2 };
+    const parent = await principals.hello({ kind: "agent", transport: "stdio", pid: 100, launch: { allowPrograms: ["bash"] } }, socket);
+    const nested = await principals.hello({ kind: "agent", transport: "stdio", pid: 410, launch: { allowPrograms: ["*"], allowUpload: true } }, socket);
+    if ("refused" in parent || "refused" in nested) throw new Error("refused");
+    const grants = principals.launchGrantsFor(nested.connection);
+    expect(grants.map((one) => `${one.permission}=${one.scope.join(",")}`)).toEqual(["program.start=bash"]);
+
+    // And so the nested server's agent is refused python3, whatever its flags said.
+    const ctx = {
+      principals,
+      stateDir: mkdtempSync(join(tmpdir(), "yam-nested-")),
+      sessions: createSessionStore(),
+      table,
+      personViewLive: () => false,
+    };
+    const answer = await admit(ctx, nested.connection, "connect", { app: "python3", adapter: "process" });
+    expect("refused" in answer).toBe(true);
+    rmSync(ctx.stateDir, { recursive: true, force: true });
+  });
+});

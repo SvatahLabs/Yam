@@ -278,6 +278,8 @@ export const principalSchema = z.object({
   host: z.object({ pid: z.number().int(), executable: z.string(), signer: z.string().optional() }).optional(),
   agent: z.string().optional(),
   attributedFrom: z.string().optional(),
+  /** For an attributed connection: the agent connection whose grants it acts under. */
+  actingFor: z.string().optional(),
 });
 export type Principal = z.infer<typeof principalSchema>;
 

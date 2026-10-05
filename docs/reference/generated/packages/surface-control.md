@@ -16,6 +16,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AccessCaller` | typealias | `type AccessCaller ` | Who may call an access operation (design §3.5, §14.1). |
 | `accessOperationByName` | function | `declare function accessOperationByName(name: string): AccessOperationDescriptor \| undefined;` |  |
 | `AccessOperationDescriptor` | interface | `interface AccessOperationDescriptor` |  |
+| `AccessPointContext` | interface | `export interface AccessPointContext` |  |
 | `AccessRequest` | typealias | `type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
 | `accessRequestSchema` | variable | `accessRequestSchema: z.ZodObject<` |  |
 | `acquireStartLock` | function | `export function acquireStartLock(stateDir?: string): StartLock \| undefined` | Take the exclusive right to start a broker, or answer that somebody else has |
@@ -31,6 +32,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AdapterReadiness` | interface | `export interface AdapterReadiness` |  |
 | `addSecretLiteral` | function | `export function addSecretLiteral(policy: RedactionPolicy, literal: string, session?: string): void` | A secret for every session, or — given `session` — for that session alone. |
 | `addSecretPattern` | function | `export function addSecretPattern(policy: RedactionPolicy, pattern: RegExp): void` |  |
+| `Admission` | typealias | `export type Admission = { readonly refused: Record<string, unknown> } \| { readonly args: Record<string, unknown> };` |  |
+| `admit` | function | `export async function admit(` | Whether an operation may go ahead, and with what arguments (design §1, §4, §18). |
 | `AGENT_SUFFIX` | variable | `AGENT_SUFFIX = " (MCP)"` | The suffix that marks an agent's holder, so no spelling passes for a person's client. |
 | `AgentClient` | interface | `export interface AgentClient` | One connected MCP client, as a person reads it. |
 | `ancestry` | function | `export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]>` | The chain from a process up to the first one the table cannot read, nearest first. |
@@ -47,10 +50,13 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `CAPABILITIES` | variable | `CAPABILITIES: readonly CapabilityFlag[]` | Every capability flag, so a client can render a readiness list. |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema: z.ZodObject<` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema: z.ZodObject<` |  |
+| `capPolicy` | function | `export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy` |  |
 | `catalogueFingerprint` | function | `declare function catalogueFingerprint(): string;` | A fingerprint of the contract this build serves (T18, SF-03). |
+| `Check` | interface | `export interface Check` | What one operation needs, against what. |
 | `checkAdapterReadiness` | function | `export function checkAdapterReadiness(` |  |
 | `checkInputSchema` | variable | `checkInputSchema: z.ZodObject<` |  |
 | `checkOutputSchema` | variable | `checkOutputSchema: z.ZodObject<` |  |
+| `checksFor` | function | `export function checksFor(operation: BrokerOperation, args: Record<string, unknown>): Check[]` | What an operation needs, in the order the MCP server checked it (design §4). |
 | `cleanName` | function | `export function cleanName(name: string \| undefined, cap = 80): string` | Control and format characters out, whitespace collapsed, capped: a name a person reads. |
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES:` |  |
 | `CLIENT_STALE_MS` | variable | `CLIENT_STALE_MS = 30_000` | How long a record may go unrefreshed before a reader stops believing it. |
@@ -73,8 +79,13 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
 | `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
 | `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable ` |  |
+| `decide` | function | `export function decide(principal: Principal, check: Check, context: DecisionContext): Decision` | Whether `principal` may use `check.permission` on `check.target` (design §5.2). |
+| `decideBroker` | function | `export async function decideBroker(` | Ask the decision point about an operation that runs outside the broker — a |
 | `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, |
 | `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
+| `decideFor` | function | `export async function decideFor(` | One question to the decision point, as `POST /decide` asks it (design §4). |
+| `Decision` | typealias | `export type Decision ` |  |
+| `DecisionContext` | interface | `export interface DecisionContext` |  |
 | `DEFAULT_HOLDER` | variable | `DEFAULT_HOLDER = "this client"` | Who a caller is when it does not say (SF-13). |
 | `defaultActionForRole` | function | `declare function defaultActionForRole(role: string \| undefined): string;` | The action an inspector opens on for an element of this role. |
 | `defaultScreenshotStore` | function | `export function defaultScreenshotStore(): ScreenshotStore` | A store for a dispatch context built without one — a test, or an embedder |
@@ -106,6 +117,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `errorNextSchema` | variable | `errorNextSchema: z.ZodObject<` |  |
 | `EventKind` | typealias | `export type EventKind ` |  |
 | `EventStore` | interface | `export interface EventStore` |  |
+| `excludedSession` | function | `export async function excludedSession(` | Whether the application an agent's new session drives is Yam, whatever name |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
 | `forgetProbes` | function | `export function forgetProbes(): void` | For a test that wants a fresh answer. |
 | `forgetSecrets` | function | `export function forgetSecrets(policy: RedactionPolicy, session: string): void` | Forget what a session declared, when it closes. |
@@ -120,13 +132,19 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
 | `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
+| `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, and its agent's launch grants. |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
 | `helloBroker` | function | `export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown }>` | Introduce this process to a broker, or answer the introduction already made. |
 | `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
+| `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
+| `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
+| `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. A server |
+| `LaunchPolicy` | interface | `export interface LaunchPolicy` | What a person lets an agent start and open (SF-15): the MCP server's flags, |
+| `launchRefusal` | function | `export function launchRefusal(` | Why an agent may not open this session, or `undefined` when it may. |
 | `Lease` | interface | `export interface Lease` |  |
 | `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
@@ -149,6 +167,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PermissionDescriptor` | interface | `interface PermissionDescriptor` |  |
 | `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
 | `permissionSchema` | variable | `permissionSchema: z.ZodEnum<["web.open" \| "web.attach" \| "web.script" \| "program.start" \| "app.drive" \| "file.upload" \| "http.request" \| "session.observe" \| "pr` |  |
+| `POLICY_SCHEMA_VERSION` | variable | `POLICY_SCHEMA_VERSION = 1` |  |
+| `policyPath` | function | `export function policyPath(stateDir: string): string` |  |
+| `PolicyRead` | typealias | `export type PolicyRead ` |  |
 | `Principal` | typealias | `type Principal = z.infer<typeof principalSchema>;` |  |
 | `PRINCIPAL_VARIABLE` | variable | `PRINCIPAL_VARIABLE = "YAM_PRINCIPAL"` | The environment variable every program Yam starts for an agent carries. |
 | `Principals` | class | `export class Principals` |  |
@@ -159,23 +180,28 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ProcessFacts` | interface | `export interface ProcessFacts` |  |
 | `ProcessTable` | interface | `export interface ProcessTable` |  |
 | `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
+| `programAllowed` | function | `export function programAllowed(program: string, allowed: readonly string[], path: string = process.env["PATH"] ?? ""): boolean` | Whether a list a person wrote names this program (SF-15). |
+| `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |
 | `readOutputSchema` | variable | `readOutputSchema: z.ZodObject<` |  |
+| `readPolicy` | function | `export function readPolicy(stateDir: string): PolicyRead` | The person's grants, or the reason there are none: the file is refused, and the defaults apply. |
 | `RedactionPolicy` | interface | `export interface RedactionPolicy` |  |
 | `redactObject` | function | `export function redactObject(policy: RedactionPolicy, obj: unknown, session?: string): unknown` |  |
 | `redactString` | function | `export function redactString(policy: RedactionPolicy, value: string, session?: string): string` |  |
 | `ReferenceStore` | interface | `export interface ReferenceStore` |  |
 | `RefScope` | interface | `export interface RefScope` |  |
 | `refusedEnvelope` | function | `export function refusedEnvelope(` |  |
+| `refusedEnvironment` | function | `export function refusedEnvironment(env: Readonly<Record<string, unknown>> \| undefined): string[]` |  |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
 | `RunningBroker` | interface | `export interface RunningBroker` |  |
+| `scopeCovers` | function | `export function scopeCovers(permission: Permission, entry: string, check: Check): boolean` | Whether one scope entry covers a check's target, by the permission's scope type. |
 | `SCREENSHOT_KEEP_MS` | variable | `SCREENSHOT_KEEP_MS = 10 * 60 * 1000` | How long an unconsumed screenshot is kept before the next one sweeps it. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema: z.ZodObject<` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema: z.ZodObject<` |  |
@@ -202,8 +228,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
 | `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
+| `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |
+| `urlsIn` | function | `export function urlsIn(value: unknown): string[]` | Every spelling of a URL argument an adapter might open. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
+| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[]): void` | Replace the person's grants: owner-only, whole, atomically. |

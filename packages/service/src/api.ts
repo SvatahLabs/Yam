@@ -213,6 +213,15 @@ export interface ServiceApi {
    */
   agentClients?(): ReadonlyArray<Readonly<Record<string, unknown>>>;
 
+  /**
+   * Ask the broker's decision point whether a route that runs the project's
+   * code or changes it may go ahead (computer-control design §4, T15). The
+   * route is `METHOD /path` as registered; the answer is a refusal envelope,
+   * or `undefined` to go ahead. Injected: the service may not import the
+   * broker, and the CLI knows which routes need which permission.
+   */
+  decideRoute?(route: string, project: string, caller: { readonly person: boolean }): Promise<Record<string, unknown> | undefined>;
+
   surfaceOperations?: ReadonlyArray<{
     readonly name: string;
     readonly method: "GET" | "POST" | "DELETE";

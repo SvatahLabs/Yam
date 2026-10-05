@@ -24,8 +24,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { isIP } from "node:net";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -56,7 +55,15 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import {
+  launchRefusal,
+  urlRefusal,
+  urlsIn,
+  type LaunchPolicy,
+} from "@svatah/yam-surface-control";
+import {
+  DECIDED_ELSEWHERE,
   callBroker,
+  decideBroker,
   goodbyeBroker,
   type BrokerAddress,
   type BrokerDescriptor,
@@ -123,154 +130,13 @@ export function agentHolder(clientName: string | undefined): string {
  * A program that is allowed still runs as the user: an allowed shell can read
  * whatever the user can. The lists are the boundary, and they say so.
  */
-export interface LaunchPolicy {
-  readonly allowPrograms?: readonly string[];
-  readonly allowApps?: readonly string[];
-  readonly allowFileUrls?: boolean;
-  readonly allowUpload?: boolean;
-}
-
-/** Why an agent may not open this page, or `undefined` when it may. */
-export function urlRefusal(url: string, policy: LaunchPolicy): string | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    // A path, resolved against the session's base URL by the adapter.
-    return undefined;
-  }
-  if (["http:", "https:", "about:"].includes(parsed.protocol)) return undefined;
-  if (parsed.protocol === "file:") {
-    return policy.allowFileUrls === true
-      ? undefined
-      : `An agent may not open file: pages through this server; start it with --allow-file-urls to allow them.`;
-  }
-  return `An agent may open http, https and about: pages; a ${parsed.protocol} URL is refused.`;
-}
-
-/**
- * Every spelling of a URL argument an adapter might open.
- *
- * The tool's schema lets an argument be a list, and the web adapters join a
- * list into one string before they navigate — so `url: ["file:///…"]` was a
- * `file:` page the string check never saw. Each element, and the joined whole.
+/*
+ * The rules themselves moved into the broker's package (computer-control
+ * CA-F04): the broker decides for every client, and this server calls the same
+ * functions earlier, for a faster answer. Re-exported, because they are this
+ * package's API too.
  */
-export function urlsIn(value: unknown): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) {
-    const parts = value.map((one) => String(one));
-    return [...parts, parts.join(",")];
-  }
-  return [];
-}
-
-/** Whether `host` is this machine's loopback, parsed rather than prefix-matched. */
-function isLoopback(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (bare === "localhost") return true;
-  if (isIP(bare) === 4) return bare.split(".")[0] === "127";
-  if (isIP(bare) !== 6) return false;
-  if (bare === "::1" || bare === "0:0:0:0:0:0:0:1") return true;
-  /*
-   * An IPv4-mapped address, as a URL serialises it: `[::ffff:127.0.0.1]`
-   * becomes `[::ffff:7f00:1]`, so the dotted form is not the one seen here.
-   */
-  const mapped = /^::ffff:(?:(\d+)\.\d+\.\d+\.\d+|([0-9a-f]{1,4}):[0-9a-f]{1,4})$/.exec(bare);
-  if (mapped === null) return false;
-  return mapped[1] !== undefined ? mapped[1] === "127" : parseInt(mapped[2]!, 16) >> 8 === 127;
-}
-
-/**
- * Whether a list a person wrote names this program (SF-15).
- *
- * An entry with a path names that path. A bare name names the program a shell
- * would find by that name — the bare name itself, or that name in one of the
- * `PATH` directories — and not any file that happens to be called it: allowing
- * `sh` did not mean allowing `/tmp/x/sh`.
- */
-export function programAllowed(program: string, allowed: readonly string[]): boolean {
-  if (allowed.includes("*")) return true;
-  const onPath = (process.env["PATH"] ?? "").split(delimiter).filter((one) => one !== "");
-  return allowed.some((entry) => {
-    if (entry.includes("/") || entry.includes("\\")) return samePath(entry, program);
-    if (program === entry) return true;
-    return basename(program) === entry && onPath.some((dir) => samePath(dir, dirname(program)));
-  });
-}
-
-/**
- * Whether two paths name the same place.
- *
- * Case matters on Linux and not on Windows, where `PATH` holds
- * `C:\Windows\system32` and a caller writes `C:\Windows\System32\cmd.exe`.
- * Compared exactly, those were two directories, so an allowed program on the
- * `PATH` was refused — measured on the Windows runner, where every bare-name
- * allowance failed.
- */
-function samePath(left: string, right: string): boolean {
-  const a = resolve(left);
-  const b = resolve(right);
-  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
-}
-
-/** Why an agent may not open this session, or `undefined` when it may. */
-export function launchRefusal(
-  input: {
-    url?: string;
-    app?: string;
-    attach?: string;
-    adapter?: string;
-    launch?: { bundle?: string; path?: string };
-  },
-  policy: LaunchPolicy,
-): string | undefined {
-  if (input.url !== undefined) {
-    const refused = urlRefusal(input.url, policy);
-    if (refused !== undefined) return refused;
-  }
-  if (input.attach !== undefined) {
-    let host: string | undefined;
-    try {
-      host = new URL(input.attach).hostname;
-    } catch {
-      host = undefined;
-    }
-    if (host === undefined || !isLoopback(host)) {
-      return `An agent may join a browser on this machine's loopback only; "${input.attach}" is not one.`;
-    }
-  }
-  /*
-   * Every program the adapter might start, not the one this reads first. A
-   * terminal starts its `app` (or `launch.path`); a desktop adapter starts
-   * `launch.bundle` on macOS and `launch.path` elsewhere — so checking one of
-   * the two let `bundle: "notepad"` stand beside `path: "cmd.exe"`.
-   */
-  const programs =
-    input.adapter === "process"
-      ? [input.app ?? input.launch?.path]
-      : [input.launch?.bundle, input.launch?.path];
-  for (const program of programs) {
-    if (program === undefined) continue;
-    if (!programAllowed(program, policy.allowPrograms ?? [])) {
-      return (
-        `An agent may not start "${program}" through this server. The person who configures it ` +
-        "allows programs with --allow-program <name or path>, or any with --allow-program '*'; " +
-        "none are allowed by default."
-      );
-    }
-  }
-  if (input.app !== undefined && input.adapter !== "process") {
-    const allowed = (policy.allowApps ?? []).map((one) => one.toLowerCase());
-    if (!allowed.includes("*") && !allowed.includes(input.app.trim().toLowerCase())) {
-      return (
-        `An agent may not drive "${input.app}" through this server. The person who configures it ` +
-        "allows applications with --allow-app <name>, or any with --allow-app '*'; none are allowed " +
-        "by default, because typing into a running application — a terminal — runs anything."
-      );
-    }
-  }
-  return undefined;
-}
+export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } from "@svatah/yam-surface-control";
 
 /** A refusal, in the envelope every surface tool answers with. */
 function refusal(code: string, message: string, session?: string): Record<string, unknown> {
@@ -292,7 +158,11 @@ export interface McpServerOptions extends LaunchPolicy {
   readonly trajectoryPath?: string;
   /** Session id, so a test can predict the trajectory's path. */
   readonly sessionId?: string;
-  /** How the client reaches this server, as the broker records it (design §3.1). */
+  /**
+   * How the client reaches this server, as the broker records it (design §3.1).
+   * Left out when a host builds the server into its own process, which then is
+   * the host the broker records (§3.4).
+   */
   readonly transport?: "stdio" | "http";
 }
 
@@ -371,6 +241,20 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       hello: {
         kind: "agent",
         transport: options.transport ?? "stdio",
+        // No transport named: a host built this server into its own process (design §3.4).
+        ...(options.transport === undefined ? { embedded: true } : {}),
+        /*
+         * What the person who configured this server allowed: the broker makes
+         * them this agent's launch grants, and decides with them for every
+         * client the agent reaches — its shells included (design §5.3).
+         */
+        launch: {
+          ...(options.allowPrograms === undefined ? {} : { allowPrograms: options.allowPrograms }),
+          ...(options.allowApps === undefined ? {} : { allowApps: options.allowApps }),
+          ...(options.allowFileUrls === undefined ? {} : { allowFileUrls: options.allowFileUrls }),
+          ...(options.allowUpload === undefined ? {} : { allowUpload: options.allowUpload }),
+        },
+        ...(root === undefined ? {} : { project: root }),
         ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
       },
     };
@@ -564,6 +448,31 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * a project" — seven tools an agent paid context for and could not call, on
    * the server `npx -y @svatah/yam-mcp` starts by default.
    */
+  /*
+   * A project tool runs the project's code or changes its files, outside the
+   * broker — so it asks the broker's decision point first and does what it is
+   * told (computer-control design §4, T15). The server was started on this
+   * project, which is what grants the agent `project.run` and `project.edit`
+   * on it; the question is still asked, so the answer is the broker's.
+   */
+  const decideProject = async (tool: string): Promise<Record<string, unknown> | undefined> => {
+    const permissions = DECIDED_ELSEWHERE.find((one) => one.where === "mcp" && one.operation === tool)?.permissions ?? ["project.run"];
+    broker ??= connectToBroker(io);
+    for (const permission of permissions) {
+      // Introduced here as for a surface call, so `close` says goodbye for it too.
+      introduced = asAgent(await broker);
+      const answer = await decideBroker(introduced, permission, root ?? "");
+      if (answer.effect !== "allow") {
+        return {
+          schemaVersion: "1.0",
+          status: "refused",
+          error: { code: answer.code ?? "PERMISSION_REQUIRED", message: answer.reason, retryable: false, ...(answer.next === undefined ? {} : { next: answer.next }) },
+        };
+      }
+    }
+    return undefined;
+  };
+
   if (root !== undefined) {
     server.registerTool(
       "yam_compile",
@@ -580,6 +489,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ write }) => {
+        const refused = await decideProject("yam_compile");
+        if (refused !== undefined) return text(refused);
         const project0 = await project();
         const compiled = compileProject(project0, { stable: true });
         const diagnostics = [...project0.diagnostics, ...compiled.diagnostics];
@@ -616,6 +527,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         inputSchema: {},
       },
       async () => {
+        const refused = await decideProject("yam_lint");
+        if (refused !== undefined) return text(refused);
         const project0 = await project();
         const compiled = compileProject(project0, { stable: true });
         return text({
@@ -647,6 +560,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ flows, stories, inputs }) => {
+        const refused = await decideProject("yam_run");
+        if (refused !== undefined) return text(refused);
         const { runProject } = await import("@svatah/yam");
         const outcome = await runProject(await project(), {
           ...(flows === undefined ? {} : { flows }),
@@ -708,6 +623,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ flows, stories, rebind, gateway, inputs }) => {
+        const refused = await decideProject("yam_record");
+        if (refused !== undefined) return text(refused);
         const { serviceRecord } = await import("@svatah/yam");
         const report = (await serviceRecord(await project(), {
           ...(flows === undefined ? {} : { flows }),
@@ -788,6 +705,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ runId, apply, useModel, inputs }) => {
+        const refused = await decideProject("yam_heal");
+        if (refused !== undefined) return text(refused);
         const { serviceHeal } = await import("@svatah/yam");
         const report = (await serviceHeal(await project(), {
           runId,
@@ -828,6 +747,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ id }) => {
+        const refused = await decideProject("yam_bindings");
+        if (refused !== undefined) return text(refused);
         const { BindingsStore } = await import("@svatah/yam-bindings");
         const project0 = await project();
         const store = BindingsStore.load(resolve(project0.root, project0.config.bindings.dir));
@@ -852,6 +773,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ runId }) => {
+        const refused = await decideProject("yam_results");
+        if (refused !== undefined) return text(refused);
         const { existsSync, readdirSync, readFileSync } = await import("node:fs");
         const project0 = await project();
         const runs = resolve(project0.root, project0.config.run.outputDir);
@@ -1443,6 +1366,8 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const built = await buildMcpServer({
     ...(root === undefined ? {} : { root }),
     io,
+    // Its own process, started by its host over stdio: the host is its parent (design §3.4).
+    transport: "stdio",
     ...policyFrom(args),
     ...(stringOption(args, "trajectory") === undefined
       ? {}

@@ -1169,6 +1169,30 @@ function nameMatches(se, name) {
   }
 }
 
+/**
+ * Which application process is in front (computer-control design §10.2,
+ * CA-F04).
+ *
+ * \`keystroke\`, \`key code\` and \`click at\` are System Events posting input
+ * to whatever is in front, not to this process: if the person brought another
+ * window forward — Yam's own among them — between \`activate\` and the key, the
+ * keys went there. So none is sent unless the process in front is the one this
+ * session drives: the same check the display surface makes next to every
+ * injection.
+ */
+function inFront(se, name) {
+  var front;
+  try {
+    front = se.applicationProcesses.whose({ frontmost: true })()[0];
+  } catch (e) {
+    front = undefined;
+  }
+  if (front === undefined) return { ok: false, front: "" };
+  var said = "";
+  try { said = String(front.name()); } catch (e) { /* a name it would not give */ }
+  return { ok: said === name, front: said };
+}
+
 function run(argv) {
   const command = JSON.parse(argv[0]);
   const se = Application("System Events");
@@ -1176,6 +1200,10 @@ function run(argv) {
   if (command.kind === "activate") {
     processWithWindow(se, command.process).frontmost = true;
     return JSON.stringify({ ok: true });
+  }
+  if (command.kind === "keystroke" || command.kind === "keycode" || command.kind === "click") {
+    const front = inFront(se, command.process);
+    if (!front.ok) return JSON.stringify({ ok: false, error: "not-in-front", front: front.front });
   }
   if (command.kind === "keystroke") {
     se.keystroke(command.text, command.using === undefined ? {} : { using: command.using });
@@ -1663,12 +1691,14 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
     },
 
     async perform(command): Promise<void> {
-      const once = async (): Promise<{ ok: boolean; error?: string; matches?: number }> =>
+      const once = async (): Promise<{ ok: boolean; error?: string; matches?: number; front?: string }> =>
         (await call(PERFORM_SCRIPT, { ...command, process: options.process }, timeoutMs)) as {
           ok: boolean;
           error?: string;
           /** How many processes answered to the name (`EX-07`). */
           matches?: number;
+          /** The application in front, when a key or a click was not sent (design §10.2). */
+          front?: string;
         };
 
       let answer = await once();
@@ -1716,6 +1746,15 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
               error: "ambiguous",
               detail: `${String(answer.matches)} of them`,
             }),
+          );
+        }
+        if (answer.error === "not-in-front") {
+          throw new AxBridgeError(
+            `Nothing was sent: ${answer.front === undefined || answer.front === "" ? "another application" : `"${answer.front}"`} ` +
+              `is in front, not "${options.process}", and keys and clicks go to whatever is in front. ` +
+              `Bring "${options.process}" forward and try again.`,
+            undefined,
+            "not-in-front",
           );
         }
         throw new AxBridgeError(

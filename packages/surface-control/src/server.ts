@@ -51,9 +51,13 @@ import { createScreenshotStore } from "./screenshots.js";
 import { Principals, type Connection, type HelloDeclaration } from "./principals.js";
 import { processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
+import { PERSON_ONLY, accessRouteOf, admit, decideFor, excludedSession, type AccessPointContext } from "./access-point.js";
+import { readPolicy } from "./policy.js";
+import type { Permission } from "@svatah/yam-contract";
+import { PERMISSION_NAMES } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
-import { failedEnvelope, makeRequestId } from "./envelope.js";
+import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 
 /** One operation, by the name the catalogue gives it. */
@@ -159,7 +163,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const redaction: RedactionPolicy = createRedactionPolicy();
   const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
   const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
-  const principals = new Principals({ table: options.processTable ?? processTableFor() });
+  const table = options.processTable ?? processTableFor();
+  const principals = new Principals({ table });
+  const access: AccessPointContext = {
+    principals,
+    stateDir: options.stateDir ?? brokerStateDir(),
+    sessions,
+    coordination,
+    table,
+    // No person view exists before wave 1b; with none, asking is refusing (design §4).
+    personViewLive: () => false,
+  };
   /*
    * Which connection tokens each TCP connection has been checked for (design
    * §3.2). A token proves nothing on its own: it is checked against the process
@@ -217,12 +231,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * enough to act on: a person cannot tell which of the three is the old
          * one. This says so, and the mismatch message repeats it.
          */
+        const policy = readPolicy(access.stateDir);
         send(200, {
           ok: true,
           sessions: sessions.list().length,
           contract: catalogueFingerprint(),
           startedBy: options.startedBy ?? "an unnamed build of Yam",
           pid: process.pid,
+          /*
+           * Whether the person's policy is in force (PA-05). A file others can
+           * read or change is refused and the defaults apply — never "allow
+           * everything" — and this is where that is said until the Access
+           * screen says it (wave 2).
+           */
+          policy: policy.ok ? "in force" : policy.reason,
         });
         return;
       }
@@ -260,7 +282,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return;
       }
 
-      if (request.method !== "POST" || (request.url !== "/op" && request.url !== "/goodbye")) {
+      const access_ = accessRouteOf(request.method ?? "", request.url ?? "");
+      if (access_ === undefined && (request.method !== "POST" || (request.url !== "/op" && request.url !== "/goodbye" && request.url !== "/decide"))) {
         send(404, { error: "not-found" });
         return;
       }
@@ -286,9 +309,51 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         seen.add(connection.token);
         checked.set(request.socket, seen);
       }
+      if (access_ !== undefined) {
+        /*
+         * The access operations (design §3.5, §14.1). Who may call each is
+         * settled here, before any of them exists: an agent or an unattributed
+         * process asking for what only a person may do is refused, whatever
+         * the route goes on to do. Wave 1b fills in what a person gets.
+         */
+        if (access_.caller === "person" && connection.principal.kind !== "person") {
+          send(403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
+          return;
+        }
+        send(501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", `This build of Yam cannot ${access_.description.charAt(0).toLowerCase()}${access_.description.slice(1)} yet.`));
+        return;
+      }
       if (request.url === "/goodbye") {
         principals.forget(connection.token);
         send(200, { ok: true });
+        return;
+      }
+
+      if (request.url === "/decide") {
+        /*
+         * An operation that runs outside the broker — a project's run, record or
+         * heal, in the service or in MCP's project tools — asks here and does
+         * what it is told (design §4, T15). The caller enforces the answer; the
+         * question is asked of the one decision point.
+         */
+        let asked: { permission?: unknown; target?: unknown };
+        try {
+          asked = JSON.parse(await readBody(request)) as { permission?: unknown; target?: unknown };
+        } catch {
+          send(400, { error: "invalid-decide", message: "The question is not JSON." });
+          return;
+        }
+        if (typeof asked.permission !== "string" || !(PERMISSION_NAMES as readonly string[]).includes(asked.permission) || typeof asked.target !== "string") {
+          send(400, { error: "invalid-decide", message: "A question names a permission and a target." });
+          return;
+        }
+        const decision = await decideFor(access, connection, asked.permission as Permission, asked.target);
+        send(
+          200,
+          decision.effect === "allow"
+            ? { effect: "allow", reason: decision.because }
+            : { effect: "deny", code: decision.code, kind: decision.kind, reason: decision.message, next: decision.next },
+        );
         return;
       }
 
@@ -306,7 +371,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           );
           return;
         }
-        const gated = gate(connection, operation as BrokerOperation, body.args ?? {});
+        const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
+        if ("refused" in admitted) {
+          send(200, admitted.refused);
+          return;
+        }
+        const gated = gate(connection, operation as BrokerOperation, admitted.args);
         if ("refused" in gated) {
           send(200, gated.refused);
           return;
@@ -315,6 +385,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const needsAdapterInfo = operation === "connect" || operation === "targets";
         const answer = await run(context, needsAdapterInfo ? withAdapterInfo(args) : args);
         if (operation === "connect" && connection.principal.kind === "agent") {
+          const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
+          const opened = typeof sessionId === "string" ? sessions.get(sessionId)?.surface : undefined;
+          const excluded = await excludedSession(access, connection, args, opened);
+          if (excluded !== undefined && typeof sessionId === "string") {
+            // Closed unused, and the agent told why (design §10.2).
+            await DISPATCH.close(context, { session: sessionId }).catch(() => undefined);
+            send(200, excluded);
+            return;
+          }
           await recordLaunched(connection, answer);
         }
         send(200, answer);
@@ -445,6 +524,25 @@ export async function goodbyeBroker(address: BrokerAddress): Promise<void> {
   } catch {
     // A broker that is gone has forgotten us already.
   }
+}
+
+/**
+ * Ask the decision point about an operation that runs outside the broker — a
+ * project's run, record or heal (design §4). The caller enforces the answer.
+ */
+export async function decideBroker(
+  address: BrokerAddress,
+  permission: string,
+  target: string,
+): Promise<{ effect: "allow" | "deny"; reason: string; code?: string; next?: Record<string, unknown> }> {
+  const { connection } = await helloBroker(address);
+  const response = await fetch(`${address.url}/decide`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+    body: JSON.stringify({ permission, target }),
+  });
+  if (!response.ok) return { effect: "deny", reason: `The broker would not decide (${String(response.status)}).` };
+  return (await response.json()) as { effect: "allow" | "deny"; reason: string; code?: string; next?: Record<string, unknown> };
 }
 
 /** Ask a running broker to perform one operation, as whoever `address.hello` says. */

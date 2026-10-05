@@ -46,6 +46,49 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   is one with an `Origin`, unless it is the app's renderer carrying the secret
   the app hands its service at launch over an inherited pipe. The app no longer
   adopts a service another launch of it left running; it replaces it.
+- **The broker decides what an agent may do, for every client.** The rules the
+  MCP server alone applied — which programs and applications its flags allow,
+  `file:` pages, uploads, a second session on a target somebody holds, closing
+  a session somebody else holds — are now the broker's, so an agent's shell
+  running `yam surface` or a raw call to the broker meets them too. Their
+  refusals are word for word what they were; how to get permission now travels
+  in `error.next`.
+- **Yam is never driven by an agent unless a person names it.** `--allow-app
+  '*'` no longer covers Yam, by name or by process: an application found under
+  another name that is Yam's own process, and a debugging port Yam's process
+  serves, are refused too. Naming Yam (`--allow-app Yam`) still allows it, which
+  is what Yam's own self-test suite now does.
+- **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
+  adapters' keyboard and click fallbacks post input to whatever is in front;
+  they now send nothing unless the application in front, or the one under the
+  point, is the one being driven, and say which one was.
+- **An agent's script in a page asks first.** The `evaluate` action now needs a
+  person's permission when an agent asks for it; nobody can be asked yet, so it
+  is refused with a sentence to pass on. A person's and an unattributed
+  command line's are unchanged.
+- **A program an agent starts cannot be made into another one.** The broker
+  refuses `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `GIT_*`, `PAGER`,
+  `EDITOR`, `VISUAL`, `PYTHON*`, `NODE_OPTIONS`, `DISPLAY`, `XAUTHORITY` and
+  `YAM_*` in the environment an agent supplies, and starts the program with a
+  shell's environment rather than the broker's, whichever client asked.
+- **A project's code runs for an agent only on its own project.** The service's
+  and the MCP server's project operations ask the broker before they run or
+  change a project; an agent may do so only when its server was started on that
+  project.
+- **A server started inside an agent's tree gets no more than that agent.** Its
+  `--allow-*` flags are capped at the outer agent's.
+- **Policy is the person's file.** The broker reads its grants from an
+  owner-only file and refuses one any other account could read or write,
+  saying so and how to fix it, and applies the defaults instead.
+- **A packaged Yam refuses debugging switches.** `--remote-debugging-port`,
+  `--remote-debugging-pipe` and the inspector switches let any program on the
+  computer control Yam; the packaged app now refuses to start with them unless
+  a person turned on the developer setting. `yam eval self` turns it on for its
+  run, only from a person's own terminal, and puts it back.
+- **What only a person may do is refused to anyone else.** The broker's access
+  routes — approving, granting, resuming, writing policy — refuse an agent and
+  an unattributed process before they are built; they arrive with the next
+  release.
 
 ### Fixed
 
@@ -53,6 +96,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   was written once and dropped by readers thirty seconds later; it now keeps a
   heartbeat, as a stdio client's always has, and is listed under the name its
   client gave, marked ` (MCP)`.
+- **An MCP server that used only project tools leaves the broker when it
+  closes**, so its name is free for the next client that gives it.
 - **Two MCP sessions with the same name are two holders.** Each HTTP MCP session
   is its own agent to the broker, so one cannot act through the other's hold.
 

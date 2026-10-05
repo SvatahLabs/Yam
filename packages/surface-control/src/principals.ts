@@ -31,8 +31,10 @@
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import type { Principal } from "@svatah/yam-contract";
+import type { Grant, Principal } from "@svatah/yam-contract";
 import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.js";
+import { capPolicy, launchGrants } from "./decide.js";
+import type { LaunchPolicy } from "./launch-rules.js";
 
 /** What a client says about itself at `POST /hello`. A claim, checked. */
 export interface HelloDeclaration {
@@ -41,6 +43,20 @@ export interface HelloDeclaration {
   readonly transport: Principal["transport"];
   readonly client?: { readonly name: string; readonly version?: string };
   readonly pid: number;
+  /**
+   * For an agent: what the person who configured its MCP server allowed — the
+   * server's flags, which become this agent's launch grants (design §5.3).
+   */
+  readonly launch?: LaunchPolicy;
+  /** For an agent: the project its server was started on, which it may run and edit. */
+  readonly project?: string;
+  /**
+   * For an agent: its MCP server runs inside its host's own process — an SDK
+   * embedding, a test — so the host is this process, not the one that started
+   * it (design §3.4 rule 3). Taking the parent would lend the agent everything
+   * else the parent ever starts.
+   */
+  readonly embedded?: boolean;
 }
 
 /** The environment variable every program Yam starts for an agent carries. */
@@ -70,6 +86,10 @@ interface AgentRecord {
   /** The MCP server's own process; the agent is live while it is. */
   readonly server?: { readonly pid: number; readonly start: string };
   readonly host?: { readonly pid: number; readonly start: string };
+  /** What its server's flags allowed, capped at its parent's when nested. */
+  readonly launch: LaunchPolicy;
+  /** The grants those flags make (design §5.3). */
+  readonly grants: readonly Grant[];
   /** Programs the broker launched for this agent. */
   readonly launched: Set<string>;
   /** Sessions created inside this agent's tree. */
@@ -115,6 +135,15 @@ export class Principals {
   /** The connection a token names, if it is one this broker issued. */
   connection(token: string | undefined): Connection | undefined {
     return token === undefined ? undefined : this.byToken.get(token);
+  }
+
+  /**
+   * The grants a connection's flags made: its own agent's, or, for a
+   * connection attributed to an agent, that agent's (design §5.3).
+   */
+  launchGrantsFor(connection: Connection): readonly Grant[] {
+    const id = connection.principal.actingFor ?? connection.principal.id;
+    return this.agents.get(id)?.grants ?? [];
   }
 
   /** Every agent this broker has seen, live or gone, for the views and for attribution. */
@@ -188,7 +217,13 @@ export class Principals {
     /* An MCP server introducing an agent. Its parent is the agent's host. */
     if (declared.kind === "agent") {
       const attributed = await this.attribute(chain);
-      const host = this.hostOf(chain);
+      /*
+       * Over HTTP the server is a program a person started, and its agents are
+       * its MCP sessions: what started the server is the person's shell, not
+       * an agent's host, and lending it an agent's name would make the person's
+       * next command the agent's (design §3.5).
+       */
+      const host = declared.transport === "http" ? undefined : declared.embedded === true ? chain[0] : this.hostOf(chain);
       const label = `${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}${self?.cwd === undefined ? "" : ` · ${short(self.cwd)}`}`;
       const principal: Principal = {
         ...base,
@@ -200,9 +235,14 @@ export class Principals {
       };
       const holder = this.uniqueHolder(`${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}`, id);
       const hostIdentity = host === undefined ? undefined : { pid: host.pid, start: host.start };
+      // A server started inside another agent's tree hands out no more than that agent holds.
+      const launch = attributed === undefined ? (declared.launch ?? {}) : capPolicy(declared.launch ?? {}, attributed.launch);
+      const project = attributed === undefined ? declared.project : undefined;
       this.agents.set(id, {
         principal,
         holder,
+        launch,
+        grants: launchGrants(id, launch, project, new Date().toISOString()),
         ...(self === undefined ? {} : { server: { pid: self.pid, start: self.start } }),
         ...(hostIdentity === undefined ? {} : { host: hostIdentity }),
         launched: new Set(),
@@ -220,6 +260,7 @@ export class Principals {
         kind: "agent",
         label: agent.principal.label,
         attributedFrom: this.reason(chain, agent),
+        actingFor: agent.principal.id,
       };
       return this.issue({ token, principal, holder: agent.holder });
     }
@@ -311,6 +352,13 @@ export class Principals {
   /** The agent a process chain belongs to, by the four rules of design §3.4. */
   private async attribute(chain: readonly ProcessFacts[]): Promise<AgentRecord | undefined> {
     if (chain.length === 0) return undefined;
+    const self = chain[0]!;
+    /*
+     * A second identity in the same process — an HTTP server's next MCP
+     * session — is a sibling of the first, not something it started.
+     */
+    const sameProcess = (record: AgentRecord): boolean =>
+      record.server !== undefined && record.server.pid === self.pid && record.server.start === self.start;
     // 1. YAM_PRINCIPAL, which the broker sets last on everything it starts for an agent.
     for (const facts of chain) {
       const named = facts.environment?.[PRINCIPAL_VARIABLE];
@@ -318,21 +366,27 @@ export class Principals {
         return this.agents.get(named) ?? this.unknownAgent(named);
       }
     }
+    /*
+     * 2. A program the broker launched for it, and 3. the host of a live agent
+     * — the host's own shell tool — anywhere up the chain. The nearest wins:
+     * a host inside another host's tree is the agent its own server says it is.
+     */
+    let nearest: { record: AgentRecord; at: number } | undefined;
     for (const record of this.agents.values()) {
-      // 2. A program the broker launched for it, anywhere up the chain.
-      if (chain.some((facts) => record.launched.has(identity(facts)))) return this.remember(record, chain);
-      // 3. The host of a live agent, anywhere up the chain — the host's own shell tool.
-      if (record.host !== undefined && (await this.live(record))) {
+      if (sameProcess(record)) continue;
+      let at = chain.findIndex((facts) => record.launched.has(identity(facts)));
+      if (at < 0 && record.host !== undefined && (await this.live(record))) {
         const host = record.host;
-        if (chain.slice(1).some((facts) => facts.pid === host.pid && facts.start === host.start)) {
-          return this.remember(record, chain);
-        }
+        const found = chain.findIndex((facts, index) => index > 0 && facts.pid === host.pid && facts.start === host.start);
+        at = found;
       }
+      if (at >= 0 && (nearest === undefined || at < nearest.at)) nearest = { record, at };
     }
+    if (nearest !== undefined) return this.remember(nearest.record, chain);
     // 4. A session created inside an agent's tree, which outlives the parent that made it.
-    const session = chain[0]!.session;
+    const session = self.session;
     for (const record of this.agents.values()) {
-      if (record.sessions.has(session)) return record;
+      if (!sameProcess(record) && record.sessions.has(session)) return record;
     }
     return undefined;
   }
@@ -363,7 +417,15 @@ export class Principals {
       label: "an agent this broker did not start",
       transport: "cli",
     };
-    return { principal, holder: this.uniqueHolder(`an agent${AGENT_SUFFIX}`, principal.id), launched: new Set(), sessions: new Set(), live: false };
+    return {
+      principal,
+      holder: this.uniqueHolder(`an agent${AGENT_SUFFIX}`, principal.id),
+      launch: {},
+      grants: [],
+      launched: new Set(),
+      sessions: new Set(),
+      live: false,
+    };
   }
 
   private reason(chain: readonly ProcessFacts[], agent: AgentRecord): string {

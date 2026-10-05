@@ -1,0 +1,321 @@
+/**
+ * The decision point (PA-01, PA-04, computer-control design §5.2, CA-F04).
+ *
+ * One pure function decides whether a principal may use a permission on a
+ * target, from the grants that apply, the catalogue's defaults, the hard
+ * exclusions and whether a person can be asked. The broker calls it before
+ * every surface operation reaches the dispatcher; the MCP server calls the same
+ * rules earlier for a faster answer; the service and MCP's project tools ask
+ * it through `POST /decide`. Nothing else decides.
+ *
+ * Ordering is by specificity, not by effect: a broad `ask` from a
+ * configuration must not override a person's narrower `allow`, or every call
+ * re-asks and teaches the person to click *Allow* without reading. `deny`
+ * still wins outright.
+ *
+ * With no person view live — all of wave 1a — `ask` is `deny`, and every
+ * existing permission refuses with today's message, byte for byte (design §4):
+ * the launch-refusal fixture holds that.
+ */
+import type { ErrorNext, Grant, Permission, Principal } from "@svatah/yam-contract";
+import { permissionByName } from "@svatah/yam-contract";
+import {
+  APP_REFUSAL,
+  ATTACH_REFUSAL,
+  PROGRAM_REFUSAL,
+  UPLOAD_REFUSAL,
+  isLoopback,
+  programAllowed,
+  urlRefusal,
+  type LaunchPolicy,
+} from "./launch-rules.js";
+
+/** What one operation needs, against what. */
+export interface Check {
+  readonly permission: Permission;
+  /** A URL, an endpoint, a program, an application, a path, a host, a project. */
+  readonly target: string;
+  /** For `program.start`: the arguments it would be started with. */
+  readonly args?: readonly string[];
+  /** Set by the caller when the target is a hard exclusion, saying what it is. */
+  readonly excluded?: string;
+}
+
+export interface DecisionContext {
+  /** Every live grant that might apply: policy, launch, approvals. */
+  readonly grants: readonly Grant[];
+  /** Whether any person view is live; with none, `ask` is `deny` (§7). */
+  readonly personViewLive: boolean;
+  /** The stop state (§8). Wave 1b writes it; wave 1a reads nothing stopped. */
+  readonly stopped?: { readonly global: boolean; readonly agents: readonly string[] };
+  /** For an attributed connection: the agent connection whose grants it acts under. */
+  readonly actingFor?: string;
+}
+
+export type Decision =
+  | { readonly effect: "allow"; readonly because: string; readonly grant?: Grant }
+  | {
+      readonly effect: "deny";
+      readonly code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED";
+      readonly kind: "grant" | "excluded" | "unattended" | "stopped";
+      readonly message: string;
+      readonly next: ErrorNext;
+      readonly grant?: Grant;
+    };
+
+const COMPUTER_CONTROL = new Set<Permission>([
+  "screen.view",
+  "input.pointer",
+  "input.keyboard",
+  "input.system",
+  "clipboard.read",
+  "clipboard.write",
+  "window.manage",
+]);
+
+/** What an agent can be told to pass on when nobody can be asked (§7.3). */
+const NOBODY_TO_ASK: ErrorNext = {
+  kind: "tell-person",
+  sentence:
+    "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again.",
+};
+
+/** Whether a grant names this principal: itself, the agent it acts for, its paired agent, or a class. */
+function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined): boolean {
+  if (grant.principal === principal.id) return true;
+  if (actingFor !== undefined && grant.principal === actingFor) return true;
+  if (principal.agent !== undefined && grant.principal === principal.agent) return true;
+  if (principal.kind === "unattributed" && grant.principal === "unattributed") return true;
+  if (principal.kind === "agent" && grant.principal === "agent:*") return true;
+  return false;
+}
+
+const isWildcard = (entry: string): boolean => entry.includes("*");
+
+/** Whether one scope entry covers a check's target, by the permission's scope type. */
+export function scopeCovers(permission: Permission, entry: string, check: Check): boolean {
+  if (entry === "*") return true;
+  switch (permission) {
+    case "web.open": {
+      // `file:` names a scheme; anything else is a prefix of the address.
+      if (/^[a-z][a-z0-9+.-]*:$/i.test(entry)) {
+        try {
+          return new URL(check.target).protocol === entry.toLowerCase();
+        } catch {
+          return false;
+        }
+      }
+      return check.target.startsWith(entry);
+    }
+    case "program.start": {
+      // `git` covers git with any arguments; `git status` covers `git status …` only.
+      const [program, ...required] = entry.split(/\s+/).filter((one) => one !== "");
+      if (program === undefined || !programAllowed(check.target, [program])) return false;
+      return required.every((arg, at) => check.args?.[at] === arg);
+    }
+    case "app.drive":
+    case "screen.view":
+    case "input.pointer":
+    case "input.keyboard":
+    case "window.manage":
+      return entry.trim().toLowerCase() === check.target.trim().toLowerCase();
+    case "file.upload":
+    case "project.run":
+    case "project.edit":
+      return check.target === entry || check.target.startsWith(entry.endsWith("/") ? entry : `${entry}/`);
+    default:
+      return entry === check.target;
+  }
+}
+
+/** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
+function specificity(grant: Grant): number {
+  if (grant.scope.length === 0) return 0;
+  if (grant.scope.every((one) => one === "*")) return 1;
+  if (grant.scope.some(isWildcard)) return 2;
+  return 3;
+}
+
+const ORIGIN_RANK: Record<Grant["origin"], number> = { approval: 3, policy: 3, launch: 2, default: 1 };
+
+/** Today's refusal for an existing permission's default, byte for byte (design §4, §18). */
+function todaysRefusal(check: Check): string {
+  switch (check.permission) {
+    case "web.open":
+      return urlRefusal(check.target, {}) ?? `An agent may not open "${check.target}".`;
+    case "web.attach":
+      return ATTACH_REFUSAL(check.target);
+    case "program.start":
+      return PROGRAM_REFUSAL(check.target);
+    case "app.drive":
+      return APP_REFUSAL(check.target);
+    case "file.upload":
+      return UPLOAD_REFUSAL;
+    case "web.script":
+      return "An agent may not run its own script in a page through this server; a person can allow it for a site.";
+    case "project.run":
+      return "An agent may not run this project's flows, which runs its code, unless its server was started on the project.";
+    case "project.edit":
+      return "An agent may not change this project's flows unless its server was started on the project.";
+    default: {
+      const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
+      return `This needs a person's permission: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+    }
+  }
+}
+
+/** The catalogue's default for an agent, made concrete for this target (design §4). */
+function agentDefault(check: Check): "allow" | "ask" | "deny" {
+  switch (check.permission) {
+    case "web.open":
+      return urlRefusal(check.target, {}) === undefined ? "allow" : "deny";
+    case "web.attach": {
+      try {
+        return isLoopback(new URL(check.target).hostname) ? "allow" : "deny";
+      } catch {
+        return "deny";
+      }
+    }
+    case "http.request":
+      return "allow";
+    case "session.observe":
+      return "deny";
+    default:
+      return permissionByName(check.permission)?.defaultForAgents ?? "deny";
+  }
+}
+
+function denied(
+  check: Check,
+  kind: "grant" | "excluded" | "unattended" | "stopped",
+  message: string,
+  next: ErrorNext,
+  grant?: Grant,
+): Decision {
+  return {
+    effect: "deny",
+    code: kind === "stopped" ? "ACCESS_STOPPED" : "PERMISSION_REQUIRED",
+    kind,
+    message,
+    next,
+    ...(grant === undefined ? {} : { grant }),
+  };
+}
+
+/** Whether `principal` may use `check.permission` on `check.target` (design §5.2). */
+export function decide(principal: Principal, check: Check, context: DecisionContext): Decision {
+  const control = COMPUTER_CONTROL.has(check.permission);
+  const stopped =
+    context.stopped !== undefined &&
+    (context.stopped.global || context.stopped.agents.includes(context.actingFor ?? principal.id));
+  if (stopped && (control || check.permission === "program.start") && !(principal.kind === "person" && principal.channel === "app")) {
+    return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
+  }
+  if (principal.kind === "person") return { effect: "allow", because: "a person" };
+
+  /*
+   * What no grant covers (§10.2), unless a person named it — and a wildcard is
+   * never naming it.
+   */
+  const candidates = context.grants.filter(
+    (grant) =>
+      grant.permission === check.permission &&
+      namesPrincipal(grant, principal, context.actingFor) &&
+      grant.scope.some((entry) => scopeCovers(check.permission, entry, check)),
+  );
+  if (check.excluded !== undefined) {
+    const named = candidates.find(
+      (grant) => grant.effect === "allow" && grant.scope.some((entry) => !isWildcard(entry) && scopeCovers(check.permission, entry, check)),
+    );
+    if (named === undefined) {
+      return denied(check, "excluded", `${check.excluded} Nothing was done.`, { kind: "do-not-retry" });
+    }
+  }
+
+  const deny = candidates.find((grant) => grant.effect === "deny");
+  if (deny !== undefined) return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, deny);
+
+  const ranked = [...candidates].sort(
+    (a, b) =>
+      specificity(b) - specificity(a) ||
+      (a.effect === "ask" ? 0 : 1) - (b.effect === "ask" ? 0 : 1) ||
+      ORIGIN_RANK[b.origin] - ORIGIN_RANK[a.origin],
+  );
+  const grant = ranked[0];
+
+  // Unattributed keeps today's behaviour for every permission that existed (D4).
+  const effect =
+    grant?.effect ?? (principal.kind === "unattributed" ? (control ? "deny" : "allow") : agentDefault(check));
+
+  if (effect === "allow") {
+    if (control && grant !== undefined && grant.attendance === "attended" && !context.personViewLive) {
+      return denied(check, "unattended", "This needs a person watching, and nobody is. Nothing was done.", NOBODY_TO_ASK, grant);
+    }
+    return { effect: "allow", because: grant === undefined ? "the catalogue's default" : `grant ${grant.id}`, ...(grant === undefined ? {} : { grant }) };
+  }
+  /*
+   * `ask` with nobody to ask is `deny`, with today's message and a sentence to
+   * pass on (§4, §7.3). Asking a live person view is wave 1b's; until then an
+   * `ask` is answered this way whether or not one is live.
+   */
+  return denied(check, "grant", todaysRefusal(check), effect === "ask" ? NOBODY_TO_ASK : { kind: "do-not-retry" }, grant);
+}
+
+/* ── the launch grants an MCP server's flags make (design §5.3) ────────────── */
+
+let counter = 0;
+const grantId = (): string => `g_launch_${(counter += 1).toString(36)}`;
+
+/**
+ * The grants a server's flags make for the agent it introduces. A server
+ * started inside another agent's tree is capped at what that agent holds
+ * (§3.5, nested servers).
+ */
+export function launchGrants(principal: string, policy: LaunchPolicy, root: string | undefined, now: string): Grant[] {
+  const grant = (permission: Permission, scope: string[]): Grant => ({
+    id: grantId(),
+    principal,
+    permission,
+    scope,
+    effect: "allow",
+    lifetime: { kind: "disconnect" },
+    attendance: "attended",
+    origin: "launch",
+    createdBy: "configuration",
+    createdAt: now,
+  });
+  const out: Grant[] = [];
+  if ((policy.allowPrograms ?? []).length > 0) out.push(grant("program.start", [...policy.allowPrograms!]));
+  if ((policy.allowApps ?? []).length > 0) out.push(grant("app.drive", [...policy.allowApps!]));
+  if (policy.allowFileUrls === true) out.push(grant("web.open", ["file:"]));
+  if (policy.allowUpload === true) out.push(grant("file.upload", ["*"]));
+  if (root !== undefined) {
+    out.push(grant("project.run", [root]));
+    out.push(grant("project.edit", [root]));
+  }
+  return out;
+}
+
+/** A nested server's flags, capped at its parent's: it cannot hand out more than it was given. */
+/** The packaged app's bundle identifier (`forge.config.ts`). */
+const YAM_BUNDLE_ID = "com.svatah.yam";
+
+/** Names Yam goes by, as an application (design §10.2): what no wildcard covers. */
+export const YAM_NAMES = new RegExp(`^(yam|yam desktop|yam\\.app|yam\\.exe|${YAM_BUNDLE_ID.replace(/\./g, "\\.")})$`, "i");
+
+export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy {
+  const cap = (mine: readonly string[] | undefined, theirs: readonly string[] | undefined, allowed: (one: string) => boolean): string[] => {
+    const wanted = mine ?? [];
+    if (wanted.includes("*")) return [...(theirs ?? [])];
+    return wanted.filter(allowed);
+  };
+  const parentPrograms = parent.allowPrograms ?? [];
+  const parentApps = (parent.allowApps ?? []).map((one) => one.toLowerCase());
+  return {
+    allowPrograms: cap(child.allowPrograms, parent.allowPrograms, (one) => programAllowed(one, parentPrograms)),
+    // A parent's '*' does not cover Yam, so it cannot hand Yam on either (design §10.2).
+    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim())) || parentApps.includes(one.toLowerCase())),
+    allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
+    allowUpload: child.allowUpload === true && parent.allowUpload === true,
+  };
+}

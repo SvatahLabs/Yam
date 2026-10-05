@@ -147,6 +147,19 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     }
   });
 
+  /*
+   * A route that runs the project's code or changes it asks the broker first,
+   * and does what it is told (computer-control design §4, T15). After the
+   * token: a request without one never reaches the question.
+   */
+  fastify.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (reply.sent || api.decideRoute === undefined) return;
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return;
+    const route = `${request.method} ${request.routeOptions.url ?? request.url.split("?")[0]}`;
+    const refused = await api.decideRoute(route, root, { person: fromApp(request) });
+    if (refused !== undefined) await reply.code(403).send(refused);
+  });
+
   fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
     if (reply.sent) return;
     if (OPEN.has(request.url.split("?")[0] ?? "")) return;

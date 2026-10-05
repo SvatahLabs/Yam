@@ -49,6 +49,8 @@ export interface ProcessTable {
    * is connecting is the one that is.
    */
   ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean>;
+  /** The process listening on a loopback TCP port, when the OS says (design §10.2). */
+  listenerOf?(port: number): Promise<number | undefined>;
 }
 
 /** The chain from a process up to the first one the table cannot read, nearest first. */
@@ -180,6 +182,34 @@ export const linuxProcessTable: ProcessTable = {
     }
     return false;
   },
+  async listenerOf(port: number): Promise<number | undefined> {
+    // A listening socket (state 0A) on this port, on any local address.
+    let inode: string | undefined;
+    try {
+      for (const file of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+        for (const line of (await readFile(file, "utf8").catch(() => "")).split("\n").slice(1)) {
+          const fields = line.trim().split(/\s+/);
+          if (fields[3] === "0A" && fields[1]?.endsWith(`:${hexPort(port)}`)) {
+            inode = fields[9];
+            break;
+          }
+        }
+        if (inode !== undefined) break;
+      }
+    } catch {
+      return undefined;
+    }
+    if (inode === undefined || inode === "0") return undefined;
+    const wanted = `socket:[${inode}]`;
+    for (const name of await readdir("/proc").catch(() => [] as string[])) {
+      if (!/^\d+$/.test(name)) continue;
+      const fds = await readdir(`/proc/${name}/fd`).catch(() => [] as string[]);
+      for (const fd of fds) {
+        if ((await linkOf(`/proc/${name}/fd/${fd}`)) === wanted) return Number(name);
+      }
+    }
+    return undefined;
+  },
 };
 
 /* ── macOS ─────────────────────────────────────────────────────────────────── */
@@ -221,6 +251,11 @@ export const darwinProcessTable: ProcessTable = {
   async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean> {
     const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"]);
     return out !== undefined && out.includes(`->127.0.0.1:${serverPort}`);
+  },
+  async listenerOf(port: number): Promise<number | undefined> {
+    const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
+    const pid = /^p(\d+)$/m.exec(out ?? "")?.[1];
+    return pid === undefined ? undefined : Number(pid);
   },
 };
 

@@ -209,6 +209,58 @@ describe("an agent is attributed wherever it reaches (design §3.4)", () => {
     expect(two.holder).toBe("claude-code (MCP) 2");
   });
 
+  /*
+   * The three refinements CA-F04's fixture runner needed (computer-control
+   * design §3.4): each was a wrong attribution through a real path before it.
+   */
+  it("the nearest agent up the chain wins, not the first one met", async () => {
+    // A second host (190) runs under the first agent's shell tool (400), with its own server (200).
+    const tree = [
+      ...DESK,
+      proc(400, 90, { executable: "/bin/bash" }),
+      proc(190, 400, { executable: "/usr/bin/codex", command: ["codex"] }),
+      proc(200, 190, { command: ["node", "/opt/yam-mcp/bin.js"], terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+      proc(450, 190, { executable: "/bin/bash" }),
+      proc(451, 450, { group: 451, foreground: 451 }),
+    ];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    await agent(principals, "outer", 100);
+    const inner = await agent(principals, "inner", 200);
+    // The inner host's shell tool is the inner agent, though the outer one's host is further up.
+    expect((await whoIs(principals, 451)).holder).toBe(inner.holder);
+  });
+
+  it("a second identity in the same process is not attributed to the first", async () => {
+    const principals = new Principals({ table: table(DESK), brokerPid: 7 });
+    const first = await agent(principals, "first", 100);
+    const second = await agent(principals, "second", 100);
+    expect(second.holder).not.toBe(first.holder);
+    expect(second.principal.attributedFrom ?? "").not.toContain("started inside");
+  });
+
+  it("an agent over HTTP has no host to lend its subtree", async () => {
+    const tree = [...DESK, proc(400, 90, { executable: "/bin/bash" }), proc(401, 400, { group: 401, foreground: 401 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const made = await principals.hello({ kind: "agent", transport: "http", client: { name: "remote" }, pid: 100 }, SOCKET);
+    if ("refused" in made) throw new Error(made.refused);
+    expect(made.connection.principal.host).toBeUndefined();
+    // So the host's shell tool is not taken for it: one HTTP server serves many clients, from anywhere.
+    expect((await whoIs(principals, 401)).principal.kind).toBe("person");
+  });
+
+  it("an MCP server built into its host's own process makes that process the host, not its parent", async () => {
+    // The person's shell (10) runs a program (90) with the MCP server inside it, and later, in another terminal tab, a command (30).
+    const tree = [...DESK, proc(91, 90, { executable: "/bin/bash" }), proc(92, 91, { group: 92, foreground: 92 }), proc(30, 10, { group: 30, foreground: 30 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const made = await principals.hello({ kind: "agent", transport: "stdio", client: { name: "embedded" }, pid: 90, embedded: true }, SOCKET);
+    if ("refused" in made) throw new Error(made.refused);
+    expect(made.connection.principal.host?.pid).toBe(90);
+    // Its own shell tool is the agent…
+    expect((await whoIs(principals, 92)).principal.kind).toBe("agent");
+    // …and the shell that started it is still the person's.
+    expect((await whoIs(principals, 30)).principal.kind).toBe("person");
+  });
+
   it("an MCP server started inside another agent's tree says so", async () => {
     const tree = [...DESK, proc(400, 90), proc(410, 400, { command: ["node", "other-mcp.js"] })];
     const principals = new Principals({ table: table(tree), brokerPid: 7 });

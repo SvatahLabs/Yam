@@ -118,6 +118,8 @@ export interface AtspiBridge {
   }): Promise<AtspiWindow>;
   /** Perform one command; throws `AtspiBridgeError` when the bus refuses. */
   perform(command: AtspiCommand): Promise<void>;
+  /** The pids of the applications on the bus with that name (computer-control design §10.2). */
+  processes?(application: string): Promise<readonly number[]>;
 }
 
 export class AtspiBridgeError extends Error {
@@ -495,12 +497,30 @@ export function pythonBridge(options: AtspiBridgeOptions = {}): AtspiBridge {
       return parseTree(asked.stdout);
     },
 
+    async processes(wanted: string): Promise<readonly number[]> {
+      const asked = await run(python, ["-c", PROCESSES_SCRIPT, wanted], 30_000);
+      if (asked.code !== 0) return [];
+      try {
+        const pids = JSON.parse(asked.stdout) as unknown;
+        return Array.isArray(pids) ? pids.filter((one): one is number => typeof one === "number" && one > 0) : [];
+      } catch {
+        return [];
+      }
+    },
+
     async perform(command: AtspiCommand): Promise<void> {
       const asked = await run(
         python,
         ["-c", PERFORM_SCRIPT, JSON.stringify({ ...command, ...(application === undefined ? {} : { application }) })],
         30_000,
       );
+      if (asked.code === 0 && asked.stdout.includes('"error": "not-in-front"')) {
+        const front = /"front": "((?:[^"\\]|\\.)*)"/.exec(asked.stdout)?.[1] ?? "";
+        throw new AtspiBridgeError(
+          `Nothing was typed: ${front === "" ? "another window" : `"${front}"`} is active, not ` +
+            `"${application ?? "the application"}", and keys go to the active window. Bring it forward and try again.`,
+        );
+      }
       if (asked.code !== 0 || asked.stdout.includes('"ok": false')) {
         throw new AtspiBridgeError(
           "The accessibility bus refused the command.",
@@ -510,6 +530,24 @@ export function pythonBridge(options: AtspiBridgeOptions = {}): AtspiBridge {
     },
   };
 }
+
+/**
+ * Who an application on the bus is: the pid of each application with the name
+ * (computer-control design §10.2). A name is what the application says it is;
+ * the pid is what the broker checks against Yam's own.
+ */
+export const PROCESSES_SCRIPT = [
+  "import json, sys",
+  "import pyatspi",
+  "pids = []",
+  "for app in pyatspi.Registry.getDesktop(0):",
+  "    try:",
+  "        if app.name == sys.argv[1]:",
+  "            pids.append(app.get_process_id())",
+  "    except Exception:",
+  "        continue",
+  "json.dump(pids, sys.stdout)",
+].join("\n");
 
 /**
  * Acting, as one program.
@@ -527,7 +565,26 @@ export const PERFORM_SCRIPT = [
   "    sys.exit(1)",
   "command = json.loads(sys.argv[1])",
   "kind = command['kind']",
+  /*
+   * A synthesised key goes to whichever window is active, not to this
+   * application (computer-control design §10.2, CA-F04): keys meant for it,
+   * sent while another window — Yam's own among them — was active, went
+   * there. So none is sent unless the active window is this application's.
+   */
+  "def active_application():",
+  "    for app in pyatspi.Registry.getDesktop(0):",
+  "        try:",
+  "            for window in app:",
+  "                if window.getState().contains(pyatspi.STATE_ACTIVE):",
+  "                    return app.name",
+  "        except Exception:",
+  "            continue",
+  "    return None",
   "if kind in ('keystroke', 'key'):",
+  "    front = active_application()",
+  "    if front is None or front != command.get('application'):",
+  "        json.dump({'ok': False, 'error': 'not-in-front', 'front': front or ''}, sys.stdout)",
+  "        sys.exit(0)",
   "    text = command.get('text') or command.get('key')",
   "    pyatspi.Registry.generateKeyboardEvent(0, text, pyatspi.KEY_STRING)",
   "    json.dump({'ok': True}, sys.stdout)",

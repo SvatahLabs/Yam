@@ -634,13 +634,16 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
      * the one it has had all along — System Events under load (P11).
      */
     readonly emptyFirst?: number;
+    /** Whether this process is the one in front, for keys and clicks (design §10.2). */
+    readonly front?: boolean;
   }
 
   /** Run `PERFORM_SCRIPT`'s `run(argv)` against a fake `Application(name)`. */
   function perform(
     command: Record<string, unknown>,
     processes: readonly FakeProcess[],
-  ): { answer: { ok: boolean; error?: string }; frontmost: readonly string[] } {
+    sent: string[] = [],
+  ): { answer: { ok: boolean; error?: string; front?: string }; frontmost: readonly string[] } {
     const frontmost: string[] = [];
     const asked = new Map<number, number>();
     const wrapped = processes.map((one, at) => ({
@@ -659,14 +662,16 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
     const application = (): unknown => ({
       applicationProcesses: {
         whose:
-          ({ name }: { name: string }) =>
+          (query: { name?: string; frontmost?: boolean }) =>
           () =>
-            wrapped.filter((one) => one.name === name),
+            query.frontmost === true
+              ? processes.filter((one) => one.front === true).map((one) => ({ name: () => one.name }))
+              : wrapped.filter((one) => one.name === query.name),
         byName: (name: string) => wrapped.find((one) => one.name === name),
       },
-      keystroke: () => undefined,
-      keyCode: () => undefined,
-      click: () => undefined,
+      keystroke: (text: string) => void sent.push(`keystroke ${text}`),
+      keyCode: (code: number) => void sent.push(`keycode ${String(code)}`),
+      click: () => void sent.push("click"),
     });
 
     const factory = new Function("Application", `${PERFORM_SCRIPT}\nreturn run;`) as (
@@ -676,6 +681,7 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
       answer: JSON.parse(factory(application)([JSON.stringify(command)])) as {
         ok: boolean;
         error?: string;
+        front?: string;
       },
       frontmost,
     };
@@ -753,6 +759,45 @@ describe("the perform script chooses the process that owns a window (P8-F1)", ()
     expect(answer.ok).toBe(false);
     expect(answer.error).toBe("no-window");
     expect(mark.pressed).toBe(false);
+  });
+
+  /*
+   * Keys and clicks go to whatever is in front (design §10.2, CA-F04). Shown
+   * failing without the guard: with `inFront`'s check removed from `run`, the
+   * first two cases send their keys and click to "Yam" in front.
+   */
+  it("sends no key, key code or click unless the driven process is in front", () => {
+    for (const command of [
+      { kind: "keystroke", text: "secret", process: "TextEdit" },
+      { kind: "keycode", code: 36, process: "TextEdit" },
+      { kind: "click", at: [10, 10], process: "TextEdit" },
+    ]) {
+      const sent: string[] = [];
+      const { answer } = perform(command, [{ name: "TextEdit", children: [] }, { name: "Yam", children: [], front: true }], sent);
+      expect(answer, command.kind).toEqual({ ok: false, error: "not-in-front", front: "Yam" });
+      expect(sent, command.kind).toEqual([]);
+    }
+    // Nothing in front at all is not the driven process either.
+    const sent: string[] = [];
+    expect(perform({ kind: "keystroke", text: "x", process: "TextEdit" }, [{ name: "TextEdit", children: [] }], sent).answer.ok).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("sends them when it is", () => {
+    const sent: string[] = [];
+    const { answer } = perform({ kind: "keystroke", text: "hello", process: "TextEdit" }, [{ name: "TextEdit", children: [], front: true }], sent);
+    expect(answer.ok).toBe(true);
+    expect(sent).toEqual(["keystroke hello"]);
+  });
+
+  it("says which application was in front, and that nothing was sent", async () => {
+    const { run } = answering('{"ok":false,"error":"not-in-front","front":"Yam"}');
+    const error = await osascriptBridge({ process: "TextEdit", run, platform: "darwin" })
+      .perform({ kind: "keystroke", text: "x" })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(AxBridgeError);
+    expect((error as AxBridgeError).message).toContain('Nothing was sent: "Yam" is in front, not "TextEdit"');
+    expect((error as AxBridgeError).reason).toBe("not-in-front");
   });
 
   it("still answers `no-window` when not one of them has a window", () => {

@@ -201,6 +201,15 @@ export class AtspiSurface implements AgentSurface {
     this.application = application;
   }
 
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.application === undefined || this.bridge.processes === undefined) return [];
+    return await this.bridge.processes(this.application);
+  }
+
   async close(): Promise<void> {
     /*
      * Nothing to close. This adapter only ever *attaches* — it does not launch

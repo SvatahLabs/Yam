@@ -29,7 +29,7 @@ import {
 } from "../service-api.js";
 import { surfaceRoutes } from "../surface-routes.js";
 import { connectToBroker } from "./surface-control.js";
-import { readClients } from "@svatah/yam-surface-control";
+import { DECIDED_ELSEWHERE, decideBroker, readClients } from "@svatah/yam-surface-control";
 import { runProject } from "./run.js";
 import { newRunId } from "@svatah/yam-runtime";
 import { EXIT, type ExitCode } from "@svatah/yam-bindings-cli";
@@ -78,6 +78,38 @@ export function readAppSecret(env: NodeJS.ProcessEnv = process.env): string | un
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The broker's answer for a service route that runs outside it (design §4,
+ * T15): the routes `DECIDED_ELSEWHERE` lists, asked as the app's person when
+ * the request came from the app's renderer and as the service otherwise.
+ */
+async function decideServiceRoute(
+  route: string,
+  project: string,
+  caller: { readonly person: boolean },
+): Promise<Record<string, unknown> | undefined> {
+  const listed = DECIDED_ELSEWHERE.find((one) => one.where === "service" && one.operation === route);
+  if (listed === undefined) return undefined;
+  const broker = await connectToBroker({ out: () => undefined, err: () => undefined });
+  const address = {
+    ...broker,
+    hello: caller.person
+      ? ({ kind: "person", channel: "app", transport: "service" } as const)
+      : ({ kind: "unattributed", transport: "service" } as const),
+  };
+  for (const permission of listed.permissions) {
+    const answer = await decideBroker(address, permission, project);
+    if (answer.effect !== "allow") {
+      return {
+        schemaVersion: "1.0",
+        status: "refused",
+        error: { code: answer.code ?? "PERMISSION_REQUIRED", message: answer.reason, retryable: false, ...(answer.next === undefined ? {} : { next: answer.next }) },
+      };
+    }
+  }
+  return undefined;
 }
 
 export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
@@ -130,6 +162,7 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
        */
       // Who is connected over MCP, read here so the service imports no broker code.
       agentClients: () => readClients(),
+      decideRoute: decideServiceRoute,
       surfaceOperations: surfaceRoutes(async () =>
         await connectToBroker({ out: () => undefined, err: () => undefined }),
       ),

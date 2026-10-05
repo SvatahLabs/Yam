@@ -73,18 +73,28 @@ decides, and nothing is allowed by default:
 | An agent asks to | It may when |
 |---|---|
 | open a page, or navigate to one | the URL is `http`, `https` or `about:`; `file:` with `--allow-file-urls` |
-| join a running browser (`attach`) | the endpoint is on this machine's loopback |
-| drive a running application (`app`) | `--allow-app` names it, or is `'*'`; typing into a running terminal runs anything |
+| join a running browser (`attach`) | the endpoint is on this machine's loopback, and is not Yam's own |
+| drive a running application (`app`) | `--allow-app` names it, or is `'*'`; typing into a running terminal runs anything. Yam itself only when named: `'*'` never covers it, under any name |
 | start a terminal program, or launch an application by `bundle` or `path` | `--allow-program` names it — a path, or a bare name a shell would find on `PATH` — or is `'*'`; every program named is checked |
 | put a file from this machine into a page (`upload`) | `--allow-upload` is given |
 | open a second session on a running application or browser | nobody else holds a session on it |
+| run its own script in a page (`evaluate`) | a person allows it; nobody can be asked yet, so it is refused |
+| run, record or heal a project's flows, or change them (`yam_*`) | the server was started on that project |
 
 Those refusals are `PERMISSION_REQUIRED`, before anything starts, except the
-last, which is `CONTROL_BUSY`. A terminal an agent
-starts gets a shell's environment — `PATH`, `HOME`, `USER`, `SHELL`, `TERM`,
-`LANG` and the locale — and not the broker's, which can hold a model credential
-or a service token. An allowed program runs as you: an allowed shell can read
-whatever you can, so the list is the boundary.
+second session, which is `CONTROL_BUSY`. How to get permission is in the
+refusal's `error.next`. The broker makes every one of these decisions, so they
+hold for a shell the agent runs as much as for the MCP tools. A terminal an
+agent starts gets a shell's environment — `PATH`, `HOME`, `USER`, `SHELL`,
+`TERM`, `LANG` and the locale — and not the broker's, which can hold a model
+credential or a service token; and an agent may not set `PATH`, a loader
+variable (`LD_*`, `DYLD_*`), `BASH_ENV`, `ENV`, `GIT_*`, `PAGER`, `EDITOR`,
+`VISUAL`, `PYTHON*`, `NODE_OPTIONS`, `DISPLAY`, `XAUTHORITY` or `YAM_*` for it.
+An allowed program runs as you: an allowed shell can read whatever you can, so
+the list is the boundary.
+
+An MCP server started inside another agent's tree — by that agent's shell —
+gets no more than that agent was given, whatever its own flags say.
 
 `surface_connect`, `surface_act` and `surface_request` are annotated as tools
 that can do something that cannot be undone, so a client that asks before such a
@@ -211,7 +221,7 @@ surface an agent explores through, and the file that comes out.
 | `--trajectory <path.jsonl>` | where the trajectory goes; `runs/<session>/trajectory.jsonl` by default. Stdio only |
 | `--session <id>` | fix the session id, so the trajectory's path is predictable. Stdio only |
 | `--allow-program <name>` | a program an agent may start, by path, or by a bare name a shell finds on `PATH`; repeatable, or comma-separated; `'*'` for any. None by default |
-| `--allow-app <name>` | a running application an agent may drive, by process name; repeatable, or comma-separated; `'*'` for any. None by default |
+| `--allow-app <name>` | a running application an agent may drive, by process name; repeatable, or comma-separated; `'*'` for any but Yam, which only its own name allows. None by default |
 | `--allow-file-urls` | let an agent open `file:` pages |
 | `--allow-upload` | let an agent put a file from this machine into a page |
 | `--http` | serve Streamable HTTP on loopback instead of stdio, for a client that cannot start a program; prints the URL and a bearer token |

@@ -262,6 +262,15 @@ export class UiaSurface implements AgentSurface {
     return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})`;
   }
 
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.processName === undefined || this.bridge?.processes === undefined) return [];
+    return await this.bridge.processes(this.processName);
+  }
+
   async close(): Promise<void> {
     if (this.launched !== undefined) {
       await this.quitTheApplication().catch(() => undefined);
