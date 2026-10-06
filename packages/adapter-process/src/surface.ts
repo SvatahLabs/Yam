@@ -76,7 +76,7 @@ import {
   structuralHash,
 } from "@svatah/yam-surface";
 import { Screen } from "./screen.js";
-import { openPty, ptyReadiness, type Pty } from "./pty.js";
+import { openPty, ptyReadiness, ptyReadinessAsync, type Pty } from "./pty.js";
 
 const ADAPTER = "process";
 
@@ -206,7 +206,8 @@ export class ProcessSurface implements AgentSurface {
         { adapter: ADAPTER },
       );
     }
-    const readiness = ProcessSurface.readiness(this.options.allocator);
+    // Probed without holding the broker's event loop (CA-F07), and not probed again by `openPty`.
+    const readiness = await ptyReadinessAsync(this.options.allocator);
     if (!readiness.ready) throw new SessionError(readiness.reason!, { adapter: ADAPTER });
 
     const root = resolve(this.options.root ?? session.launch?.path ?? process.cwd());
@@ -232,7 +233,8 @@ export class ProcessSurface implements AgentSurface {
       },
       columns,
       rows,
-      ...(this.options.allocator === undefined ? {} : { allocator: this.options.allocator }),
+      allocator: readiness.allocator!,
+      probed: true,
     });
     const started: Started = { pty, screen, command, args: [...args], root };
     pty.onData((chunk) => screen.write(chunk));
@@ -338,7 +340,11 @@ export class ProcessSurface implements AgentSurface {
     return row;
   }
 
-  async act(action: SurfaceAction, ref?: Ref, args?: ActArgs, _ref2?: Ref): Promise<ActResult> {
+  async act(action: SurfaceAction, ref?: Ref, args?: ActArgs, _ref2?: Ref, options?: { signal?: AbortSignal }): Promise<ActResult> {
+    // A stop that arrived before this act reaches the terminal stops it here: nothing is typed (design §8).
+    if (options?.signal?.aborted === true) {
+      throw new SessionError("Agents were stopped, so nothing was typed.", { adapter: ADAPTER });
+    }
     const live = this.live();
     // Every reference is checked, whatever the action does with it.
     this.rowOf(ref, action);

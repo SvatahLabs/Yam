@@ -1,0 +1,346 @@
+/**
+ * Stop (PA-08, computer-control design §8; CA-F07): the file every trigger
+ * writes, and what the broker does about it.
+ *
+ * The timing — a stop with the broker's event loop held, ten times, by the
+ * person's own view — is `packages/mcp/test/stop.test.ts`, against a broker of
+ * its own process. Here, a broker as it ships over a process tree written
+ * down here, and an adapter that records what reached it.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSurface } from "@svatah/yam-surface";
+import {
+  CONNECTION_HEADER,
+  accessBroker,
+  callBroker,
+  createAdapterFactory,
+  generateToken,
+  helloBroker,
+  readStop,
+  startBroker,
+  stopPath,
+  writePolicy,
+  writeResume,
+  writeStop,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+/* ── the file ──────────────────────────────────────────────────────────────── */
+
+describe("the stop file (design §6, §8)", () => {
+  it("is owner-only, a global flag and a set of agents, and a narrower stop never replaces a wider one", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-stop-"));
+    try {
+      expect(readStop(state)).toEqual({ global: false, agents: [] });
+      writeStop(state, { agent: "p_one", by: "a person" });
+      expect(readStop(state)).toMatchObject({ global: false, agents: ["p_one"], by: "a person" });
+      writeStop(state, { by: "a person" });
+      writeStop(state, { agent: "p_two", by: "an agent" });
+      expect(readStop(state)).toMatchObject({ global: true, agents: ["p_one", "p_two"] });
+      if (process.platform !== "win32") {
+        expect(statSync(stopPath(state)).mode & 0o777).toBe(0o600);
+        expect(statSync(join(state, "access")).mode & 0o777).toBe(0o700);
+      }
+      // Resuming one agent leaves the global stop; resuming all clears it.
+      expect(writeResume(state, { agent: "p_one" })).toMatchObject({ global: true, agents: ["p_two"] });
+      expect(writeResume(state, {})).toEqual({ global: false, agents: [] });
+      expect(existsSync(stopPath(state))).toBe(false);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * PA-05: "a stop file that cannot be read means stopped". Shown failing by
+   * making each unreadable answer "not stopped".
+   */
+  it("means stopped, for everyone, when it cannot be read", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-stop-"));
+    try {
+      writeStop(state, { agent: "p_one", by: "a person" });
+      if (process.platform !== "win32") {
+        chmodSync(stopPath(state), 0o644);
+        expect(readStop(state)).toMatchObject({ global: true, unreadable: expect.stringContaining("other accounts") });
+        chmodSync(stopPath(state), 0o600);
+      }
+      writeFileSync(stopPath(state), "not json", { mode: 0o600 });
+      expect(readStop(state)).toMatchObject({ global: true, unreadable: expect.stringContaining("could not be read") });
+      writeFileSync(stopPath(state), JSON.stringify({ schemaVersion: 99, global: false, agents: [] }), { mode: 0o600 });
+      expect(readStop(state)).toMatchObject({ global: true, unreadable: expect.stringContaining("not a stop this build understands") });
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});
+
+/* ── the broker ────────────────────────────────────────────────────────────── */
+
+const reached: string[] = [];
+const signals: Array<AbortSignal | undefined> = [];
+let slowAct: (() => void) | undefined;
+
+function fakeSurface(): AgentSurface {
+  return {
+    kind: "web",
+    capabilities: () => ({}),
+    open: async () => undefined,
+    close: async () => undefined,
+    snapshot: async () => ({ tree: "", hash: "h", nodes: [] }),
+    act: async (action: string, _ref?: unknown, args?: { url?: string }, _ref2?: unknown, options?: { signal?: AbortSignal }) => {
+      signals.push(options?.signal);
+      if (args?.url?.includes("/slow") === true) await new Promise<void>((done) => (slowAct = done));
+      reached.push(`${action} ${args?.url ?? ""}`.trim());
+      return { ok: true };
+    },
+    read: async () => "https://example.com/",
+    check: async () => ({ ok: true }),
+    describe: async () => ({ role: "button", name: "Go" }),
+    screenshot: async () => undefined,
+  } as unknown as AgentSurface;
+}
+
+function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
+  return {
+    pid,
+    parent,
+    start: `t${pid}`,
+    executable: "/usr/bin/node",
+    command: ["node"],
+    session: 10,
+    group: pid,
+    terminal: 34816,
+    foreground: pid,
+    stdinTerminal: true,
+    stdoutTerminal: true,
+    ...extra,
+  };
+}
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(40, 10, { stdinTerminal: false, stdoutTerminal: false }),
+  proc(100, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+
+let state: string;
+let token: string;
+let broker: RunningBroker;
+const start = async (): Promise<RunningBroker> =>
+  await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    registeredAdapters: ["playwright", "ax"],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "ax"]),
+  });
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-stop-broker-"));
+  token = generateToken();
+  broker = await start();
+});
+afterAll(async () => {
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+});
+
+let n = 0;
+const agent = (pid: number, name: string, url = () => broker.url) => ({
+  get url() {
+    return url();
+  },
+  token,
+  instance: `agent-${name}-${(n += 1)}`,
+  hello: { kind: "agent" as const, transport: "http" as const, client: { name }, pid, launch: { allowApps: ["*"], allowPrograms: ["bash"] } },
+});
+const person = () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
+const unattributed = () => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed" as const, transport: "cli" as const, pid: 40 } });
+
+type Answer = { status: string; error?: { code: string; message: string; next?: { kind: string } }; result?: { sessionId?: string; holder?: string } };
+const op = async (address: Parameters<typeof callBroker>[0], operation: Parameters<typeof callBroker>[1], args: Record<string, unknown>): Promise<Answer> =>
+  (await callBroker(address, operation, args)) as Answer;
+const idOf = async (address: Parameters<typeof helloBroker>[0]): Promise<string> => ((await helloBroker(address)).principal as { id: string }).id;
+const resume = async (as: Parameters<typeof accessBroker>[0] = person()) => await accessBroker(as, "POST", "/access/resume", {});
+
+describe("what a stop does in the broker (design §8)", () => {
+  /*
+   * Stopped means refused ACCESS_STOPPED until a person resumes, and only a
+   * person can. Shown failing by having the access point ignore the stop
+   * file: the stopped agent's connect is opened.
+   */
+  it("refuses a stopped agent ACCESS_STOPPED, and leaves another agent alone", async () => {
+    const one = agent(100, "stopped-one");
+    const other = agent(200, "other-one");
+    const stopped = await accessBroker(unattributed(), "POST", "/access/stop", { agent: await idOf(one) });
+    expect(stopped.status).toBe(200);
+    const refused = await op(one, "connect", { url: "https://example.com/" });
+    expect(refused.status).toBe("refused");
+    expect(refused.error).toMatchObject({ code: "ACCESS_STOPPED", next: { kind: "do-not-retry" } });
+    expect(broker.sessions.list()).toHaveLength(0);
+    const fine = await op(other, "connect", { url: "https://example.com/" });
+    expect(fine.status).toBe("succeeded");
+    await op(other, "close", { session: fine.result!.sessionId });
+    expect((await resume()).status).toBe(200);
+    expect((await op(one, "connect", { url: "https://example.com/" })).status).toBe("succeeded");
+  });
+
+  it("is resumed only by a person", async () => {
+    const one = agent(100, "resumer");
+    await accessBroker(one, "POST", "/access/stop", {});
+    expect((await resume(one)).status).toBe(403);
+    expect((await resume(unattributed())).status).toBe(403);
+    expect(readStop(state).global).toBe(true);
+    expect((await resume()).status).toBe(200);
+    expect(readStop(state).global).toBe(false);
+  });
+
+  it("survives a broker restart", async () => {
+    await accessBroker(unattributed(), "POST", "/access/stop", {});
+    await broker.close();
+    broker = await start();
+    const one = agent(100, "after-restart");
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await resume()).status).toBe(200);
+    expect((await op(one, "connect", { url: "https://example.com/" })).status).toBe("succeeded");
+  });
+
+  /*
+   * And a stop written while the broker was not listening — by `yam stop`,
+   * by the app, by the person's view — is in force for the next call: the
+   * decision point reads the file. Shown failing the same way.
+   */
+  it("is in force the moment the file is written, whoever wrote it", async () => {
+    const one = agent(100, "file-written");
+    writeStop(state, { by: "yam stop" });
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    if (process.platform !== "win32") {
+      // A file that cannot be read stops everyone (PA-05).
+      writeResume(state, {});
+      writeStop(state, { agent: "p_nobody", by: "x" });
+      chmodSync(stopPath(state), 0o644);
+      expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+      chmodSync(stopPath(state), 0o600);
+    }
+    expect((await resume()).status).toBe(200);
+  });
+
+  it("cancels a stopped agent's running call, which says its outcome is unknown, and passes the adapter its signal", async () => {
+    const one = agent(100, "running");
+    const session = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    const running = op(one, "act", { session, action: "navigate", args: { url: "https://example.com/slow" } });
+    while (slowAct === undefined) await new Promise((done) => setTimeout(done, 5));
+    const began = Date.now();
+    await accessBroker(person(), "POST", "/access/stop", {});
+    const answer = await running;
+    expect(Date.now() - began).toBeLessThan(1_000);
+    expect(answer.error).toMatchObject({ code: "OUTCOME_UNKNOWN", message: expect.stringContaining("stopped while this was running") });
+    expect(signals.at(-1)?.aborted).toBe(true);
+    slowAct();
+    slowAct = undefined;
+    await resume();
+    await op(one, "close", { session });
+  });
+
+  it("releases agents' holds so the person can take any target, and revokes what they were allowed for a while", async () => {
+    const one = agent(100, "holder");
+    const session = (await op(one, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+    expect((await op(one, "control", { session, action: "take" })).status).toBe("succeeded");
+    // A time-boxed approval for this agent, the way an answered request makes one.
+    const made = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as {
+      request: { id: string };
+    };
+    expect((await accessBroker(person(), "POST", `/access/requests/${made.request.id}/approve`, { until: "2h" })).status).toBe(200);
+    const grantsOf = async (): Promise<string[]> =>
+      ((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((one) => one.origin);
+    expect(await grantsOf()).toContain("approval");
+
+    await accessBroker(person(), "POST", "/access/stop", {});
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBeUndefined();
+    await resume();
+    // The approval was temporary and is gone; the launch grants from its configuration are not.
+    expect(await grantsOf()).not.toContain("approval");
+    expect(await grantsOf()).toContain("launch");
+    await op(one, "close", { session });
+  });
+
+  it("suspends a persistent grant while stopped, and it holds again after resume", async () => {
+    const one = agent(100, "persistent");
+    const id = await idOf(one);
+    writePolicy(state, [
+      {
+        id: "g_persistent",
+        principal: id,
+        permission: "program.start",
+        scope: ["python3"],
+        effect: "allow",
+        lifetime: { kind: "always" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "You (terminal)",
+        createdAt: "2026-10-05T00:00:00Z",
+      },
+    ]);
+    try {
+      const decided = async (): Promise<string> => {
+        const { connection } = await helloBroker(one);
+        const response = await fetch(`${broker.url}/decide`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+          body: JSON.stringify({ permission: "program.start", target: "python3" }),
+        });
+        return ((await response.json()) as { effect: string; code?: string }).code ?? "allow";
+      };
+      expect(await decided()).toBe("allow");
+      await accessBroker(person(), "POST", "/access/stop", {});
+      expect(await decided()).toBe("ACCESS_STOPPED");
+      await resume();
+      expect(await decided()).toBe("allow");
+    } finally {
+      writePolicy(state, []);
+    }
+  });
+
+  /*
+   * Every trigger reaches the driver helpers without the broker (design §8),
+   * tested now with a fake helper: it registers, and records the signal.
+   */
+  it.skipIf(process.platform === "win32")("signals every registered driver helper directly", async () => {
+    const heard = join(state, "heard");
+    const helper = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const fs = require("node:fs"); const path = require("node:path");
+         const dir = path.join(process.argv[1], "helpers"); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+         fs.writeFileSync(path.join(dir, process.pid + ".json"), JSON.stringify({ pid: process.pid, kind: "fake", startedAt: new Date().toISOString() }), { mode: 0o600 });
+         process.on("SIGUSR2", () => { fs.writeFileSync(process.argv[2], "released everything"); process.exit(0); });
+         console.log("ready"); setInterval(() => {}, 1000);`,
+        state,
+        heard,
+      ],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    try {
+      await new Promise((done) => helper.stdout.once("data", done));
+      writeStop(state, { by: "yam stop" });
+      const { signalHelpers } = await import("../src/index.js");
+      expect(signalHelpers(state)).toEqual([helper.pid]);
+      const until = Date.now() + 5_000;
+      while (!existsSync(heard) && Date.now() < until) await new Promise((done) => setTimeout(done, 10));
+      expect(readFileSync(heard, "utf8")).toBe("released everything");
+    } finally {
+      helper.kill();
+      writeResume(state, {});
+    }
+  });
+});

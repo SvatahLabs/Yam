@@ -266,8 +266,8 @@ async function screenRecordingCheck(): Promise<SurfaceCheck> {
   const { screenRecordingGranted, responsibleProgram, nameFor } = await import(
     "@svatah/yam-adapter-ax"
   );
-  const granted = screenRecordingGranted();
-  const who = responsibleProgram();
+  const granted = await screenRecordingGranted();
+  const who = await responsibleProgram();
   return {
     adapter: "ax",
     name: "screen-recording",

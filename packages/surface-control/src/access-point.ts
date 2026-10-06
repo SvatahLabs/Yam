@@ -28,6 +28,7 @@ import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
+import { isStopped, type StopState } from "./stop.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -47,6 +48,21 @@ export interface AccessPointContext {
   readonly askWaitMs?: number;
   /** The clock grants that end at a time are read against. */
   readonly now?: () => number;
+  /** The stop state, read from disk on every call so a busy broker cannot delay it (design §8). */
+  readonly stop?: () => StopState;
+}
+
+export const STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was done.";
+
+/** An agent's operations a stop refuses: everything that acts, as against looking (design §8; see progress). */
+function actsWhileStopped(operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  return operation === "connect" || operation === "act" || operation === "request" || (operation === "control" && args["action"] === "take");
+}
+
+/** `ACCESS_STOPPED`, and nothing to retry until a person resumes. */
+export function stoppedRefusal(session: string | undefined): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, "ACCESS_STOPPED", STOPPED_MESSAGE) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, next: { kind: "do-not-retry" } } };
 }
 
 /**
@@ -342,10 +358,12 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
   const excluded = await exclusionOf(check, ctx.table);
   const { grants } = grantsFor(ctx, connection);
   const agent = ctx.principals.agentOf(connection);
+  const stop = ctx.stop?.();
   return decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
     grants,
     personViewLive: ctx.personViewLive(),
     now: (ctx.now ?? Date.now)(),
+    ...(stop === undefined ? {} : { stopped: { global: stop.global, agents: stop.agents } }),
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
@@ -498,6 +516,17 @@ export async function admit(
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
   const session = sessionOf(args);
+
+  /*
+   * A stopped agent acts on nothing until a person resumes (PA-08, design
+   * §8): the stop file, read now, says so — whatever the broker was doing
+   * when it was written.
+   */
+  const agent = ctx.principals.agentOf(connection);
+  const stop = ctx.stop?.();
+  if (agent !== undefined && stop !== undefined && isStopped(stop, agent.id) && actsWhileStopped(operation, args)) {
+    return { refused: stoppedRefusal(session) };
+  }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
   for (const check of checksFor(operation, args)) {

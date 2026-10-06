@@ -36,7 +36,7 @@
  * neither can be driven. The caller decides what "ready" means — it is an
  * accessibility question after all — and passes it in.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 
 /** Where the application is and how to start it (`config.app.launch`). */
 export interface LaunchConfig {
@@ -76,27 +76,43 @@ export interface LifecycleStep {
   readonly detail?: string;
 }
 
-/** The commands this module runs. Injected, so every path above is testable. */
-export interface Runner {
-  run(command: string, args: readonly string[], env?: Readonly<Record<string, string>>): {
-    status: number | null;
-    stdout: string;
-    stderr: string;
-  };
+/** What one command answered. */
+export interface RunResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
 }
 
+/**
+ * The commands this module runs. Injected, so every path above is testable;
+ * a runner may answer at once or later, and every caller waits for it.
+ */
+export interface Runner {
+  run(command: string, args: readonly string[], env?: Readonly<Record<string, string>>): RunResult | Promise<RunResult>;
+}
+
+/**
+ * The real runner, asynchronous (PA-08, CA-F07): this was `spawnSync`, and the
+ * broker runs it — launching an application, quitting one, listing its
+ * processes — so the broker's event loop was held for as long as the command
+ * took, up to thirty seconds, and a stop waited behind it. Same command, same
+ * timeout, same answer; only the waiting moved off the loop.
+ */
 export const systemRunner: Runner = {
   run(command, args, env) {
-    const result = spawnSync(command, [...args], {
-      encoding: "utf8",
-      timeout: 30_000,
-      ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
+    return new Promise((done) => {
+      execFile(
+        command,
+        [...args],
+        { encoding: "utf8", timeout: 30_000, windowsHide: true, ...(env === undefined ? {} : { env: { ...process.env, ...env } }) },
+        (error, stdout, stderr) => {
+          const failed = error as (NodeJS.ErrnoException & { code?: number | string; killed?: boolean }) | null;
+          // A command killed by the timeout answers no status, as spawnSync did; one that could not start, 127.
+          const status = failed === null ? 0 : failed.killed === true ? null : typeof failed.code === "number" ? failed.code : 127;
+          done({ status, stdout: stdout ?? "", stderr: stderr ?? (failed !== null && typeof failed.code !== "number" ? failed.message : "") });
+        },
+      );
     });
-    return {
-      status: result.status,
-      stdout: result.stdout ?? "",
-      stderr: result.stderr ?? "",
-    };
   },
 };
 
@@ -125,10 +141,10 @@ export function executableOf(launch: LaunchConfig, platform: string): string | u
  * Returns the step it took; whether it is *ready* is the caller's question and
  * `waitFor` is how it asks.
  */
-export function launchApplication(
+export async function launchApplication(
   launch: LaunchConfig,
   options: { platform?: string; runner?: Runner } = {},
-): LifecycleStep {
+): Promise<LifecycleStep> {
   const platform = options.platform ?? process.platform;
   const runner = options.runner ?? systemRunner;
   const environment = launch.env ?? {};
@@ -144,7 +160,7 @@ export function launchApplication(
     for (const [name, value] of Object.entries(environment)) args.push("--env", `${name}=${value}`);
     args.push("-a", launch.bundle);
     for (const one of launch.args ?? []) args.push("--args", one);
-    const result = runner.run("open", args);
+    const result = await runner.run("open", args);
     return {
       what: "launch",
       command: `open ${args.join(" ")}`,
@@ -163,7 +179,7 @@ export function launchApplication(
         "`app.launch` names neither a `bundle` nor a `path`, so there is nothing to start.",
     };
   }
-  const result = runner.run(executable, launch.args ?? [], environment);
+  const result = await runner.run(executable, launch.args ?? [], environment);
   return {
     what: "launch",
     command: `${executable} ${(launch.args ?? []).join(" ")}`.trim(),
@@ -177,10 +193,10 @@ export function launchApplication(
 }
 
 /** The process ids of this executable, right now. */
-export function processIdsOf(
+export async function processIdsOf(
   executable: string,
   options: { platform?: string; runner?: Runner } = {},
-): number[] {
+): Promise<number[]> {
   const platform = options.platform ?? process.platform;
   const runner = options.runner ?? systemRunner;
   const parse = (text: string): number[] =>
@@ -191,7 +207,7 @@ export function processIdsOf(
 
   if (platform === "win32") {
     const name = executable.split(/[\\/]/).pop() ?? executable;
-    const found = runner.run("powershell.exe", [
+    const found = await runner.run("powershell.exe", [
       "-NoProfile",
       "-Command",
       `Get-Process -Name '${name.replace(/\.exe$/i, "")}' -ErrorAction SilentlyContinue | ` +
@@ -201,7 +217,7 @@ export function processIdsOf(
   }
   // By the executable *path*: unique to this build, so another copy of the same
   // application installed elsewhere is neither counted nor stopped (P10-F7).
-  return parse(runner.run("pgrep", ["-f", executable]).stdout);
+  return parse((await runner.run("pgrep", ["-f", executable])).stdout);
 }
 
 /**
@@ -225,15 +241,15 @@ export async function quitApplication(
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const startedAt = Date.now();
   const steps: LifecycleStep[] = [];
-  const alive = (): number[] => processIdsOf(executable, { platform, runner });
+  const alive = async (): Promise<number[]> => await processIdsOf(executable, { platform, runner });
 
-  if (alive().length === 0) return { gone: true, steps, ms: 0 };
+  if ((await alive()).length === 0) return { gone: true, steps, ms: 0 };
 
   /* ── 1. the graceful route ─────────────────────────────────────────────── */
 
   if (platform === "darwin" && quit.bundleId !== undefined) {
     const script = `tell application id "${quit.bundleId}" to quit`;
-    const result = runner.run("osascript", ["-e", script]);
+    const result = await runner.run("osascript", ["-e", script]);
     steps.push({
       what: "graceful",
       command: `osascript -e '${script}'`,
@@ -245,7 +261,7 @@ export async function quitApplication(
     const command =
       `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ` +
       "ForEach-Object { $_.CloseMainWindow() | Out-Null }";
-    const result = runner.run("powershell.exe", ["-NoProfile", "-Command", command]);
+    const result = await runner.run("powershell.exe", ["-NoProfile", "-Command", command]);
     steps.push({
       what: "graceful",
       command,
@@ -256,26 +272,26 @@ export async function quitApplication(
 
   const graceful = quit.gracefulMs ?? DEFAULT_GRACEFUL_MS;
   for (let waited = 0; waited < graceful; waited += 250) {
-    if (alive().length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
+    if ((await alive()).length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
     await sleep(250);
   }
 
   /* ── 2. a signal, on its own clock ─────────────────────────────────────── */
 
   if (platform === "win32") {
-    for (const pid of alive()) {
-      runner.run("taskkill", ["/PID", String(pid)]);
+    for (const pid of await alive()) {
+      await runner.run("taskkill", ["/PID", String(pid)]);
     }
     steps.push({ what: "signal", command: "taskkill /PID …", ok: true });
   } else {
-    runner.run("pkill", ["-f", executable]);
+    await runner.run("pkill", ["-f", executable]);
     steps.push({ what: "signal", command: `pkill -f ${executable}`, ok: true });
   }
 
   const signalled = Date.now();
   const signal = quit.signalMs ?? DEFAULT_SIGNAL_MS;
   for (let waited = 0; waited < signal; waited += 250) {
-    if (alive().length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
+    if ((await alive()).length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
     await sleep(250);
   }
   void signalled;
@@ -283,17 +299,17 @@ export async function quitApplication(
   /* ── 3. and the one nothing can catch ──────────────────────────────────── */
 
   if (platform === "win32") {
-    for (const pid of alive()) runner.run("taskkill", ["/PID", String(pid), "/F"]);
+    for (const pid of await alive()) await runner.run("taskkill", ["/PID", String(pid), "/F"]);
     steps.push({ what: "kill", command: "taskkill /F", ok: true });
   } else {
-    runner.run("pkill", ["-9", "-f", executable]);
+    await runner.run("pkill", ["-9", "-f", executable]);
     steps.push({ what: "kill", command: `pkill -9 -f ${executable}`, ok: true });
   }
   for (let waited = 0; waited < 5_000; waited += 250) {
-    if (alive().length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
+    if ((await alive()).length === 0) return { gone: true, steps, ms: Date.now() - startedAt };
     await sleep(250);
   }
-  return { gone: alive().length === 0, steps, ms: Date.now() - startedAt };
+  return { gone: (await alive()).length === 0, steps, ms: Date.now() - startedAt };
 }
 
 /**

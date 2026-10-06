@@ -39,7 +39,7 @@ export async function surfaceGrantCommand(args: ParsedArgs, io: CommandIo): Prom
   const { accessibilityGranted, nameFor, requestAccessibility, requestScreenRecording, responsibleProgram, screenRecordingGranted } =
     await import("@svatah/yam-adapter-ax");
 
-  const who = responsibleProgram();
+  const who = await responsibleProgram();
   const json = boolOption(args, "json");
   /*
    * `--dry-run` asks nothing.
@@ -69,19 +69,19 @@ export async function surfaceGrantCommand(args: ParsedArgs, io: CommandIo): Prom
    * prompts.
    */
   const before = {
-    accessibility: accessibilityGranted(),
-    screenRecording: screenRecordingGranted(),
+    accessibility: await accessibilityGranted(),
+    screenRecording: await screenRecordingGranted(),
   };
 
   const after = dryRun
     ? before
     : {
         accessibility:
-          before.accessibility === true ? true : (requestAccessibility() ?? before.accessibility),
+          before.accessibility === true ? true : ((await requestAccessibility()) ?? before.accessibility),
         screenRecording:
           before.screenRecording === true
             ? true
-            : (requestScreenRecording() ?? before.screenRecording),
+            : ((await requestScreenRecording()) ?? before.screenRecording),
       };
 
   const rows = [

@@ -216,6 +216,17 @@ export class Principals {
     return this.agents.get(id)?.grants ?? [];
   }
 
+  /** One agent this broker knows, by its id. */
+  agentOfId(id: string): { readonly configuration?: string } | undefined {
+    const record = this.agents.get(id);
+    return record === undefined ? undefined : { ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }) };
+  }
+
+  /** The holder names agents act under — every agent's, or one's — so a stop can release their holds (design §8). */
+  holdersOf(agent?: string): Set<string> {
+    return new Set([...this.agents.values()].filter((one) => agent === undefined || one.principal.id === agent).map((one) => one.holder));
+  }
+
   /** Every agent this broker has seen, live or gone, for the views and for attribution. */
   knownAgents(): Principal[] {
     return [...this.agents.values()].map((one) => one.principal);

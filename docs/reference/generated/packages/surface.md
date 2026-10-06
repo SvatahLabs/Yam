@@ -56,7 +56,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `isInteractiveRole` | function | `export function isInteractiveRole(role: string): boolean` |  |
 | `isPageWait` | function | `export function isPageWait(args: ActArgs \| undefined): boolean` | Whether `args` ask for a page wait at all. |
 | `isWindowChrome` | function | `export function isWindowChrome(node:` | Is this snapshot node one of the window manager's own controls? |
-| `launchApplication` | function | `export function launchApplication(` | Start the application. |
+| `launchApplication` | function | `export async function launchApplication(` | Start the application. |
 | `LaunchConfig` | interface | `export interface LaunchConfig` | Where the application is and how to start it (`config.app.launch`). |
 | `lengthBucket` | function | `export function lengthBucket(value: string \| undefined): string` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
 | `LifecycleStep` | interface | `export interface LifecycleStep` | What ran, so a caller can say what it did and a test can see it. |
@@ -76,7 +76,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `PageWaitOptions` | interface | `export interface PageWaitOptions` |  |
 | `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the |
 | `Predicate` | typealias | `type Predicate = z.infer<typeof predicateSchema>;` |  |
-| `processIdsOf` | function | `export function processIdsOf(` | The process ids of this executable, right now. |
+| `processIdsOf` | function | `export async function processIdsOf(` | The process ids of this executable, right now. |
 | `quitApplication` | function | `export async function quitApplication(` | Stop it: the graceful route, then a signal, then a harder one. |
 | `QuitConfig` | interface | `export interface QuitConfig` | How to stop it (`config.app.quit`). |
 | `ReadKind` | typealias | `type ReadKind = z.infer<typeof readKindSchema>;` |  |
@@ -89,7 +89,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `REQUIRED_SURFACE_METHODS` | variable | `REQUIRED_SURFACE_METHODS = SURFACE_METHODS.filter(` | The methods every adapter must implement; `trace`, `request`, `pick`, `observe` and `cookies` are optional. |
 | `ROLE_MAPS` | variable | `ROLE_MAPS ` | The published mapping tables, keyed by the adapter family they belong to. |
 | `RoleMapName` | typealias | `export type RoleMapName = keyof typeof ROLE_MAPS;` |  |
-| `Runner` | interface | `export interface Runner` | The commands this module runs. Injected, so every path above is testable. |
+| `Runner` | interface | `export interface Runner` | The commands this module runs. Injected, so every path above is testable; |
 | `ScriptError` | class | `export class ScriptError extends SurfaceError` | An `evaluate` or an injected script threw. |
 | `SessionError` | class | `export class SessionError extends SurfaceError` | The session could not be opened, was lost, or the driven process crashed. |
 | `SessionInit` | typealias | `type SessionInit = z.infer<typeof sessionInitSchema>;` |  |
@@ -117,7 +117,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `SurfaceMethod` | typealias | `export type SurfaceMethod = (typeof SURFACE_METHODS)[number];` |  |
 | `surfaceReadMessageSchema` | variable | `surfaceReadMessageSchema: z.ZodObject<` | `surface.read.schema.json` — request and response of `read()`. |
 | `surfaceSnapshotMessageSchema` | variable | `surfaceSnapshotMessageSchema: z.ZodObject<` | `surface.snapshot.schema.json` — request and response of `snapshot()`. |
-| `systemRunner` | variable | `systemRunner: Runner ` |  |
+| `systemRunner` | variable | `systemRunner: Runner ` | The real runner, asynchronous (PA-08, CA-F07): this was `spawnSync`, and the |
 | `TimeoutError` | class | `export class TimeoutError extends SurfaceError` | An operation exceeded its configured timeout. |
 | `UIA_ROLE_MAP` | variable | `UIA_ROLE_MAP: Readonly<Record<string, string>> ` | Windows UI Automation `ControlType` → ARIA role (REQ-ADP-6). |
 | `UIA_WINDOW_CHROME_IDS` | variable | `UIA_WINDOW_CHROME_IDS: ReadonlySet<string> = new Set([` | What Windows calls the same three, as `AutomationId`s. |

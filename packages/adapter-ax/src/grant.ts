@@ -27,7 +27,7 @@
  * with none (ssh, CI) the honest answer is that no application owns this at
  * all.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 
 /** The application a macOS permission would be attached to. */
 export interface ResponsibleProgram {
@@ -41,13 +41,22 @@ export interface ResponsibleProgram {
 
 /** How this module reaches the host; replaced in tests. */
 export interface GrantRunner {
-  run(command: string, args: readonly string[]): { status: number | null; stdout: string };
+  run(command: string, args: readonly string[]): { status: number | null; stdout: string } | Promise<{ status: number | null; stdout: string }>;
 }
 
+/*
+ * Asynchronous (PA-08, CA-F07): the AX adapter runs in the broker, and these
+ * checks were `spawnSync` of `osascript` — up to twenty seconds of the
+ * broker's event loop, during which a stop waited.
+ */
 const systemGrantRunner: GrantRunner = {
   run(command, args) {
-    const ran = spawnSync(command, [...args], { encoding: "utf8", timeout: 20_000 });
-    return { status: ran.status, stdout: `${ran.stdout ?? ""}` };
+    return new Promise((done) => {
+      execFile(command, [...args], { encoding: "utf8", timeout: 20_000 }, (error, stdout) => {
+        const failed = error as (NodeJS.ErrnoException & { code?: number | string }) | null;
+        done({ status: failed === null ? 0 : typeof failed.code === "number" ? failed.code : null, stdout: `${stdout ?? ""}` });
+      });
+    });
   },
 };
 
@@ -58,15 +67,15 @@ const systemGrantRunner: GrantRunner = {
  * listing, because a probe a person is waiting on may not spawn a process per
  * ancestor.
  */
-export function responsibleProgram(
+export async function responsibleProgram(
   options: { runner?: GrantRunner; pid?: number; platform?: string } = {},
-): ResponsibleProgram {
+): Promise<ResponsibleProgram> {
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") {
     return { name: "this program", isApplication: false };
   }
   const runner = options.runner ?? systemGrantRunner;
-  const listing = runner.run("ps", ["-eo", "pid=,ppid=,comm="]);
+  const listing = await runner.run("ps", ["-eo", "pid=,ppid=,comm="]);
   if (listing.status !== 0) return { name: "this program", isApplication: false };
 
   const parents = new Map<number, { parent: number; command: string }>();
@@ -120,10 +129,8 @@ export function nameFor(who: ResponsibleProgram): string {
  * `tmpdir` and read its exit code — a spawn, a write, and an answer that
  * conflated "not granted" with "the disk is full".
  */
-export function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(SCREEN_PREFLIGHT_SCRIPT, options);
+export async function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(SCREEN_PREFLIGHT_SCRIPT, options);
 }
 
 /**
@@ -134,35 +141,29 @@ export function screenRecordingGranted(options: { runner?: GrantRunner; platform
  * this is called — so a caller must treat `false` as "send them to System
  * Settings" rather than "ask again".
  */
-export function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(ACCESSIBILITY_REQUEST_SCRIPT, options);
+export async function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(ACCESSIBILITY_REQUEST_SCRIPT, options);
 }
 
 /** The same, for Screen Recording. Also once per application, forever. */
-export function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(SCREEN_REQUEST_SCRIPT, options);
+export async function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(SCREEN_REQUEST_SCRIPT, options);
 }
 
 /** Whether Accessibility is granted, without showing anything. */
-export function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(ACCESSIBILITY_PREFLIGHT_SCRIPT, options);
+export async function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(ACCESSIBILITY_PREFLIGHT_SCRIPT, options);
 }
 
 /** Run one TCC script; `undefined` is "could not ask", never "no". */
-function askTcc(
+async function askTcc(
   script: string,
   options: { runner?: GrantRunner; platform?: string },
-): boolean | undefined {
+): Promise<boolean | undefined> {
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") return undefined;
   const runner = options.runner ?? systemGrantRunner;
-  const ran = runner.run("osascript", ["-l", "JavaScript", "-e", script]);
+  const ran = await runner.run("osascript", ["-l", "JavaScript", "-e", script]);
   if (ran.status !== 0) return undefined;
   const said = ran.stdout.trim();
   if (said === "true") return true;

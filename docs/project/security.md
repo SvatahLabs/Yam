@@ -58,6 +58,11 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   A packaged Yam refuses `--remote-debugging-port` and the inspector switches
   unless a person turned on the developer setting. The accessibility adapters
   send keys and clicks only when the application being driven is in front.
+- **One action stops every agent.** `yam stop`, `^x` in `yam access watch`,
+  or `SIGUSR2` to the broker. The trigger writes the stop to disk itself before
+  it tells the broker, and the broker reads it on every call, so a busy broker
+  cannot delay it; it survives a restart, and only you resume. A stop file that
+  cannot be read stops everyone.
 - **Policy is the person's file.** The broker reads grants from an owner-only
   file and refuses one that another account could read or write. What only a
   person may do — approve, grant, resume, write policy — is refused to an agent

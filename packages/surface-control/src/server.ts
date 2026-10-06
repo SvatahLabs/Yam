@@ -67,6 +67,7 @@ import {
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
+import { isStopped, readStop, signalHelpers, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Grant, Permission } from "@svatah/yam-contract";
 import { PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
@@ -128,6 +129,12 @@ export interface BrokerOptions {
    * §7.3); at most, and by default, 25 seconds.
    */
   readonly askWaitMs?: number;
+  /**
+   * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
+   * its own process: a test that starts one in its own process does not want
+   * a signal handler installed there.
+   */
+  readonly stopOnSignal?: boolean;
 }
 
 export interface RunningBroker {
@@ -216,9 +223,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * Asking (PA-07): the request queue, and the person views that are told of
    * each request the moment it is made (design §7.1).
    */
+  const stateDir = options.stateDir ?? brokerStateDir();
   const views = new PersonViews();
   const requests = new AccessRequests({
-    stateDir: options.stateDir ?? brokerStateDir(),
+    stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
     onEvent: (event) => views.broadcast(event.kind, { request: event.request, ...(event.by === undefined ? {} : { by: event.by }) }),
   });
@@ -239,7 +247,36 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     requests,
     askWaitMs: Math.min(options.askWaitMs ?? ASK_WAIT_MS, ASK_WAIT_MS),
     ...(options.now === undefined ? {} : { now: options.now }),
+    // Read on every call: a stop written while this broker was busy is in force the moment it is free.
+    stop: () => readStop(stateDir),
   };
+
+  /*
+   * Stop (PA-08, design §8). The file is the stop; what follows is what the
+   * broker does about it when it hears: cancel the stopped agents' running
+   * calls, revoke what they were allowed for a while, release their holds so
+   * the person can take any target, and tell every person view.
+   */
+  const running = new Map<string, Set<AbortController>>();
+  const applyStop = (state: StopState, agent?: string): void => {
+    for (const [owner, calls] of running) {
+      if (agent !== undefined && owner !== agent) continue;
+      for (const call of calls) call.abort();
+    }
+    const stoppedAgents = agent === undefined ? undefined : [agent, ...[principals.agentOfId(agent)?.configuration ?? []].flat()];
+    const revoked = requests.revoke(stoppedAgents);
+    const holders = principals.holdersOf(agent);
+    for (const held of coordination.listControls()) {
+      if (!holders.has(held.holder)) continue;
+      coordination.releaseControl(held.targetKey, held.holder, true);
+      views.broadcast("control.changed", { target: held.targetKey, from: held.holder, released: "stopped" });
+    }
+    signalHelpers(stateDir);
+    views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
+  };
+  if (options.stopOnSignal === true && process.platform !== "win32") {
+    process.on("SIGUSR2", () => applyStop(writeStop(stateDir, { by: "a signal to the broker" })));
+  }
 
   /*
    * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
@@ -335,7 +372,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         200,
         {
           you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
-          stopped: false,
+          stopped: isStopped(readStop(stateDir), agent?.id),
           watched: views.live() > 0,
           grants,
           requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
@@ -434,6 +471,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         writePolicy(access.stateDir, [...kept.grants, ...refusals]);
       }
       return [200, { request: answered.request }];
+    },
+
+    /*
+     * Stop every agent, or one (PA-08). Anyone may: a stop only lowers
+     * access. A trigger that could reach the disk has written the file
+     * already; this writes it again, widening and never narrowing, and does
+     * what the broker does about it.
+     */
+    stop: async (connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      const state = writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), by: connection.principal.label });
+      applyStop(state, agent);
+      return [200, { ok: true, stop: state }];
+    },
+
+    /* Only a person resumes (PA-08); the caller check above has seen to that. */
+    resume: async (connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      const state = writeResume(stateDir, agent === undefined ? {} : { agent });
+      views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
+      return [200, { ok: true, stop: state }];
     },
   };
 
@@ -695,7 +753,35 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         else delete args["owner"];
         if (typeof args["session"] === "string") sessions.touch(args["session"]);
         const needsAdapterInfo = operation === "connect" || operation === "targets";
-        let answer = await run(context, needsAdapterInfo ? withAdapterInfo(args, connection) : args);
+        /*
+         * An agent's call can be cancelled by a stop (design §8): at its next
+         * cancellation point where the adapter has one, and otherwise by not
+         * waiting for it — its outcome is then unknown, and said so.
+         */
+        const owner = principals.agentOf(connection)?.id;
+        const call = new AbortController();
+        if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
+        const cancelled = new Promise<Record<string, unknown>>((done) =>
+          call.signal.addEventListener("abort", () =>
+            done(
+              failedEnvelope(
+                makeRequestId(),
+                typeof args["session"] === "string" ? args["session"] : undefined,
+                "OUTCOME_UNKNOWN",
+                "Agents were stopped while this was running; whether it took effect is unknown.",
+              ),
+            ),
+          ),
+        );
+        let answer: unknown;
+        try {
+          answer = await Promise.race([
+            run({ ...context, signal: call.signal }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            cancelled,
+          ]);
+        } finally {
+          if (owner !== undefined) running.get(owner)?.delete(call);
+        }
         answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {
           const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;

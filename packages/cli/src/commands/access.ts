@@ -16,7 +16,15 @@
  */
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
-import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
+import {
+  accessBroker,
+  brokerStateDir,
+  helloBroker,
+  openAccessEvents,
+  signalHelpers,
+  writeStop,
+  type BrokerAddress,
+} from "@svatah/yam-surface-control";
 import { connectToBroker } from "./surface-control.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
@@ -105,6 +113,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     io.err(`yam access takes one of: ${[...ACCESS_SUBCOMMANDS.keys()].join(", ")}.`);
     return EXIT.usage;
   }
+  if (operation.name === "stop") return await stop(stringOption(args, "agent"), json, io);
   const broker = await connectToBroker(io);
   if (operation.name === "watch") return await watch(broker, io);
   const { path, body } = requestFor(operation, args);
@@ -112,6 +121,42 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   if (json) io.out(JSON.stringify(answer.body, null, 2));
   else io.out(sentenceFor(operation.name, answer.status, answer.body));
   return exitFor(answer.status, answer.body);
+}
+
+/* ── yam stop ─────────────────────────────────────────────────────────────── */
+
+/**
+ * Stop every agent, or one (PA-08, design §8), without needing the broker:
+ * the stop is written to disk and the driver helpers are signalled first, so
+ * a broker that is busy, or stuck, cannot delay it. Then the broker is told,
+ * briefly; if it does not answer, the stop holds anyway — it reads the file on
+ * every call.
+ */
+export async function triggerStop(
+  agent: string | undefined,
+  by: string,
+  broker?: BrokerAddress,
+): Promise<{ written: string; told: boolean }> {
+  const state = writeStop(brokerStateDir(), { ...(agent === undefined ? {} : { agent }), by });
+  signalHelpers(brokerStateDir());
+  let told = false;
+  if (broker !== undefined) {
+    const answer = await Promise.race([
+      accessBroker(broker, "POST", "/access/stop", agent === undefined ? {} : { agent }).catch(() => undefined),
+      new Promise<undefined>((done) => setTimeout(() => done(undefined), 2_000).unref()),
+    ]);
+    told = answer?.status === 200;
+  }
+  return { written: state.at ?? new Date().toISOString(), told };
+}
+
+async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
+  const { discoverBroker } = await import("@svatah/yam-surface-control");
+  const found = discoverBroker();
+  const done = await triggerStop(agent, "yam stop", found === undefined ? undefined : { url: found.url, token: found.token });
+  if (json) io.out(JSON.stringify({ ok: true, stopped: agent ?? "every agent", at: done.written, brokerTold: done.told }, null, 2));
+  else io.out(`${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}. A person resumes them with yam access resume.`);
+  return EXIT.ok;
 }
 
 /* ── yam access watch ─────────────────────────────────────────────────────── */
@@ -154,7 +199,7 @@ async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
       return;
     }
     io.out(`${describe(first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
-    io.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [q] leave");
+    io.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
   };
   io.out("Watching for requests. Agents that need you will wait while this is open.");
 
@@ -176,6 +221,17 @@ async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
       if (key === "q" || key === "\u0003") {
         finish();
         return;
+      }
+      // ^x stops every agent (design §7.1, §8), written to disk before anything else.
+      if (key === "\u0018") {
+        void triggerStop(undefined, hello.principal.label, broker).then(() => io.out("Stopped every agent. [R] resumes."));
+        continue;
+      }
+      if (key === "R") {
+        void accessBroker(broker, "POST", "/access/resume", {}).then((done) =>
+          io.out(done.status === 200 ? "Agents may act again." : sentenceFor("resume", done.status, done.body)),
+        );
+        continue;
       }
       if ("otnN".includes(key)) void answer(key);
     }

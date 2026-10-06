@@ -193,6 +193,8 @@ function exitFor(result: Record<string, unknown>): ExitCode {
   if (status !== "failed" && status !== "refused") return EXIT.ok;
   const code = (result as { error?: { code?: string } }).error?.code;
   if (code === "CHECK_FAILED") return 20 as ExitCode;
+  // Agents were stopped (PA-08): its own code, so a script can tell a stop from a refusal (design §14.1).
+  if (code === "ACCESS_STOPPED") return 24 as ExitCode;
   if (code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED") return 21 as ExitCode;
   /*
    * The adapter cannot, and waiting will not change it: an action it never
@@ -444,6 +446,8 @@ async function runBroker(io: CommandIo): Promise<ExitCode> {
     registeredAdapters,
     startedBy: STARTED_BY,
     idleMs: IDLE_MS,
+    // Its own process: `SIGUSR2` stops every agent (design §8).
+    stopOnSignal: true,
     /*
      * How long an agent's call waits for a person (design §7.3). Never longer
      * than the 25 seconds the broker allows; shorter only for a test that

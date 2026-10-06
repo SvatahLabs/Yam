@@ -12,7 +12,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 
 | Export | Kind | Signature | |
 |---|---|---|---|
-| `accessibilityGranted` | function | `export function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}):` | Whether Accessibility is granted, without showing anything. |
+| `accessibilityGranted` | function | `export async function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Whether Accessibility is granted, without showing anything. |
 | `automationIdOf` | function | `export function automationIdOf(node: AxNode): string \| undefined` | The `automationId` candidate's value (LLD §3.3, §7.5). |
 | `AX_ADAPTER_NAME` | variable | `AX_ADAPTER_NAME = "ax"` | The name this adapter is selected by in `yam.config.yaml` (LLD §2.4). |
 | `AX_CAPABILITIES` | variable | `AX_CAPABILITIES: Capabilities ` | What this adapter can do (LLD §2.4). |
@@ -55,14 +55,14 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `parseWindow` | function | `export function parseWindow(stdout: string):` |  |
 | `PERFORM_SCRIPT` | variable | `PERFORM_SCRIPT = `function processWithWindow(se, name)` |  |
 | `registerAxAdapter` | function | `export function registerAxAdapter(): void` | Register the adapter. Idempotent, because the registry refuses a silent |
-| `requestAccessibility` | function | `export function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}):` | Ask macOS to show the Accessibility prompt, and answer whether it is granted. |
-| `requestScreenRecording` | function | `export function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}):` | The same, for Screen Recording. Also once per application, forever. |
-| `responsibleProgram` | function | `export function responsibleProgram(` | The application that owns this process, by walking `ps` to launchd. |
+| `requestAccessibility` | function | `export async function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Ask macOS to show the Accessibility prompt, and answer whether it is granted. |
+| `requestScreenRecording` | function | `export async function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | The same, for Screen Recording. Also once per application, forever. |
+| `responsibleProgram` | function | `export async function responsibleProgram(` | The application that owns this process, by walking `ps` to launchd. |
 | `ResponsibleProgram` | interface | `export interface ResponsibleProgram` | The application a macOS permission would be attached to. |
 | `roleOf` | function | `export function roleOf(` | `AXRole` → an ARIA role, with the subrole consulted first. |
 | `runOsascript` | function | `export async function runOsascript(` | Run one JXA script, with a hard deadline. |
 | `saidBy` | function | `export function saidBy(node:` | The words an element itself puts on the screen (native-feedback D3). |
-| `screenRecordingGranted` | function | `export function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}):` | Is Screen Recording granted? |
+| `screenRecordingGranted` | function | `export async function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean \| undefined>` | Is Screen Recording granted? |
 | `statesOf` | function | `export function statesOf(node: AxNode): NodeState[]` | The states LLD §2.2 lists, from the attributes macOS exposes. |
 | `synthesise` | function | `export function synthesise(` | The candidate bundle for one element, best first (REQ-REC-3, LLD §3.3). |
 | `valueOf` | function | `export function valueOf(node: AxNode): string \| undefined` | The value a `read("value")` and a `value` predicate see. |

@@ -68,9 +68,9 @@ describe("where the executable is (T11.2)", () => {
 });
 
 describe("launching (T11.2, LLD §7.5)", () => {
-  it("goes through LaunchServices on macOS, with a fresh instance", () => {
+  it("goes through LaunchServices on macOS, with a fresh instance", async () => {
     const runner = fake();
-    const step = launchApplication(
+    const step = await launchApplication(
       { bundle: "/a/Yam.app", env: { YAM_A11Y: "1" }, args: ["--headed"] },
       { platform: "darwin", runner },
     );
@@ -89,9 +89,9 @@ describe("launching (T11.2, LLD §7.5)", () => {
     expect(call).toContain("--args --headed");
   });
 
-  it("spawns the executable everywhere else", () => {
+  it("spawns the executable everywhere else", async () => {
     const runner = fake();
-    const step = launchApplication(
+    const step = await launchApplication(
       { path: "/opt/app", args: ["--x"] },
       { platform: "linux", runner },
     );
@@ -99,33 +99,33 @@ describe("launching (T11.2, LLD §7.5)", () => {
     expect(runner.calls[0]).toBe("/opt/app --x");
   });
 
-  it("says what went wrong when `open` refuses", () => {
+  it("says what went wrong when `open` refuses", async () => {
     const runner = fake([{ match: /^open/, status: 1, stderr: "no such bundle" }]);
-    const step = launchApplication({ bundle: "/nope.app" }, { platform: "darwin", runner });
+    const step = await launchApplication({ bundle: "/nope.app" }, { platform: "darwin", runner });
     expect(step.ok).toBe(false);
     expect(step.detail).toBe("no such bundle");
   });
 
-  it("refuses a configuration that names nothing to start", () => {
-    const step = launchApplication({}, { platform: "linux", runner: fake() });
+  it("refuses a configuration that names nothing to start", async () => {
+    const step = await launchApplication({}, { platform: "linux", runner: fake() });
     expect(step.ok).toBe(false);
     expect(step.detail).toContain("neither a `bundle` nor a `path`");
   });
 });
 
 describe("finding the processes (P8-F1, P10-F7)", () => {
-  it("matches the executable path, so another copy is not counted", () => {
+  it("matches the executable path, so another copy is not counted", async () => {
     const runner = fake([{ match: /^pgrep/, stdout: "101\n102\n" }]);
-    expect(processIdsOf("/a/Yam.app/Contents/MacOS/Yam", {
+    expect(await processIdsOf("/a/Yam.app/Contents/MacOS/Yam", {
       platform: "darwin",
       runner,
     })).toEqual([101, 102]);
     expect(runner.calls[0]).toContain("pgrep -f /a/Yam.app/Contents/MacOS/Yam");
   });
 
-  it("asks PowerShell by process name on Windows", () => {
+  it("asks PowerShell by process name on Windows", async () => {
     const runner = fake([{ match: /Get-Process/, stdout: "  17 \n\n 18\n" }]);
-    expect(processIdsOf("C:/x/Yam.exe", { platform: "win32", runner })).toEqual([17, 18]);
+    expect(await processIdsOf("C:/x/Yam.exe", { platform: "win32", runner })).toEqual([17, 18]);
     expect(runner.calls[0]).toContain("Get-Process -Name 'Yam'");
   });
 });

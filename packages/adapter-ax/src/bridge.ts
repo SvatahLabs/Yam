@@ -1276,7 +1276,7 @@ export interface OsascriptBridgeOptions {
    * Accessibility?", asked without a prompt — `accessibilityGranted` from
    * `grant.ts` unless given. `undefined` is "could not ask".
    */
-  readonly trusted?: () => boolean | undefined;
+  readonly trusted?: () => boolean | undefined | Promise<boolean | undefined>;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -1436,7 +1436,7 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
           detail.includes("assistive access"));
       if (denied) {
         lastPermission = "denied";
-        return { state: "denied", advice: deniedAdvice(), ...(detail === "" ? {} : { detail }) };
+        return { state: "denied", advice: await deniedAdvice(), ...(detail === "" ? {} : { detail }) };
       }
       /*
        * A timeout, or a failure with neither code: is it the prompt? (SF-14)
@@ -1454,12 +1454,12 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
         ? "the permission check (an assistive-access call through System Events) did not " +
           `answer within ${PERMISSION_TIMEOUT_MS} ms`
         : `the permission check failed without a refusal code${detail === "" ? "" : `: ${detail}`}`;
-      const trusted = (options.trusted ?? (() => accessibilityGranted({ platform })))();
+      const trusted = await (options.trusted ?? (() => accessibilityGranted({ platform })))();
       if (trusted === false) {
         lastPermission = "prompt-pending";
         return {
           state: "prompt-pending",
-          advice: promptAdvice(),
+          advice: await promptAdvice(),
           ...(detail === "" ? {} : { detail }),
         };
       }
@@ -1884,8 +1884,8 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
  * `responsibleProgram` answers it, so the sentence names a bundle a person can
  * find (see `grant.ts`).
  */
-function promptAdvice(): string {
-  const who = responsibleProgram();
+async function promptAdvice(): Promise<string> {
+  const who = await responsibleProgram();
   return (
     `The Accessibility permission has not been granted to ${nameFor(who)}. ` +
     `Run \`yam surface grant\` to be asked for it, or open System Settings → Privacy & ` +
@@ -1910,8 +1910,8 @@ const SCREEN_RECORDING_ADVICE =
  * service, so a program that was refused can only be fixed in System Settings.
  * `yam surface grant` is deliberately not offered here.
  */
-function deniedAdvice(): string {
-  const who = responsibleProgram();
+async function deniedAdvice(): Promise<string> {
+  const who = await responsibleProgram();
   return (
     `The Accessibility permission was refused for ${nameFor(who)}. macOS shows that prompt ` +
     "once per application and will not show it again, so this cannot be re-asked: open System " +

@@ -285,7 +285,7 @@ export {
   type LaunchPolicy,
 } from "./launch-rules.js";
 export { decide, scopeCovers, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
-export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, type AccessPointContext, type Admission } from "./access-point.js";
+export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, type AccessPointContext, type Admission } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {
   AccessRequests,
@@ -300,5 +300,20 @@ export {
   type AskInput,
   type Until,
 } from "./requests.js";
+/** Stop (PA-08, CA-F07). */
+export {
+  readStop,
+  writeStop,
+  writeResume,
+  isStopped,
+  signalHelpers,
+  registerHelper,
+  stopPath,
+  helpersDir,
+  NOT_STOPPED,
+  STOP_SCHEMA_VERSION,
+  type StopState,
+  type HelperRecord,
+} from "./stop.js";
 export { PersonViews, ACCESS_EVENT_KINDS, type AccessEventKind, type PersonView } from "./views.js";
 export { readPolicy, writePolicy, policyPath, POLICY_SCHEMA_VERSION, policySettingsSchema, type PolicyRead, type PolicySettings } from "./policy.js";

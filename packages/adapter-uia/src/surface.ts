@@ -202,7 +202,7 @@ export class UiaSurface implements AgentSurface {
      */
     const launch = session.launch ?? this.options.launch;
     if (launch !== undefined && !(await this.hasWindow())) {
-      const started = launchApplication(launch);
+      const started = await launchApplication(launch);
       if (!started.ok) {
         throw new SessionError(
           `Could not launch the application: ${started.command}` +

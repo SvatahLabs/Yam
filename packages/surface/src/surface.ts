@@ -37,18 +37,26 @@ export interface AgentSurface {
   open(session: SessionInit): Promise<void>;
   close(): Promise<void>;
 
+  /*
+   * `signal` (computer-control design §8, CA-F07): a stop cancels an agent's
+   * operation at its next cancellation point. An adapter that can stop part
+   * way honours it; one that cannot finishes, and the broker records the
+   * outcome as unknown. Optional, so an adapter that ignores it is unchanged.
+   */
+
   /** A semantic tree with stable references, normalised across adapters (LLD §2.2). */
   snapshot(opts?: {
     root?: Ref;
     maxNodes?: number;
     interactiveOnly?: boolean;
+    signal?: AbortSignal;
   }): Promise<Snapshot>;
 
-  act(action: SurfaceAction, ref?: Ref, args?: ActArgs, ref2?: Ref): Promise<ActResult>;
+  act(action: SurfaceAction, ref?: Ref, args?: ActArgs, ref2?: Ref, options?: { signal?: AbortSignal }): Promise<ActResult>;
 
-  read(kind: ReadKind, ref?: Ref, name?: string): Promise<unknown>;
+  read(kind: ReadKind, ref?: Ref, name?: string, options?: { signal?: AbortSignal }): Promise<unknown>;
 
-  check(predicate: Predicate, subject: CheckSubject, ref?: Ref): Promise<CheckResult>;
+  check(predicate: Predicate, subject: CheckSubject, ref?: Ref, options?: { signal?: AbortSignal }): Promise<CheckResult>;
 
   /** Candidate to references: 0, 1 or many. The resolver requires exactly one (LLD §6.3). */
   locate(candidate: Candidate): Promise<Ref[]>;

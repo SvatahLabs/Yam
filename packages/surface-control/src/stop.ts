@@ -1,0 +1,159 @@
+/**
+ * Stop (PA-08, computer-control design §8; CA-F07).
+ *
+ * One action stops every agent, or one. Every trigger — `yam stop`, `yam
+ * access watch`'s `^x`, the app, `SIGUSR2` to the broker — writes the stop
+ * state to disk *itself*, signals every driver helper directly, and only then
+ * tells the broker; so a broker that is busy, or stuck, cannot delay a stop:
+ * the decision point reads this file on every call, and a call it admits after
+ * the file is written is refused `ACCESS_STOPPED`.
+ *
+ * The state is a global flag and a set of stopped agents, so a narrower stop
+ * never replaces a wider one. It survives a restart, because it is a file. A
+ * stop file that exists and cannot be read means **stopped** (PA-05). Anyone
+ * may stop, because a stop only lowers access; only a person resumes.
+ */
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const STOP_SCHEMA_VERSION = 1;
+
+export interface StopState {
+  readonly global: boolean;
+  readonly agents: readonly string[];
+  /** Who stopped it, as the person would read it. */
+  readonly by?: string;
+  readonly at?: string;
+  /** Set when the file could not be read: that is a stop, and this says why. */
+  readonly unreadable?: string;
+}
+
+export const NOT_STOPPED: StopState = { global: false, agents: [] };
+
+export function stopPath(stateDir: string): string {
+  return join(stateDir, "access", "stop.json");
+}
+
+/** The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. */
+export function helpersDir(stateDir: string): string {
+  return join(stateDir, "helpers");
+}
+
+/**
+ * The stop state as it is on disk. No file is not stopped; a file that cannot
+ * be read — another account's, readable by others, or not one this build
+ * understands — is stopped, for everyone.
+ */
+export function readStop(stateDir: string): StopState {
+  const path = stopPath(stateDir);
+  if (!existsSync(path)) return NOT_STOPPED;
+  try {
+    if (process.platform !== "win32") {
+      const stat = statSync(path);
+      if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+        return { global: true, agents: [], unreadable: `${path} belongs to another account` };
+      }
+      if ((stat.mode & 0o077) !== 0) {
+        return { global: true, agents: [], unreadable: `${path} can be read or changed by other accounts` };
+      }
+    }
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<StopState> & { schemaVersion?: unknown };
+    if (parsed.schemaVersion !== STOP_SCHEMA_VERSION || typeof parsed.global !== "boolean" || !Array.isArray(parsed.agents)) {
+      return { global: true, agents: [], unreadable: `${path} is not a stop this build understands` };
+    }
+    return {
+      global: parsed.global,
+      agents: parsed.agents.filter((one): one is string => typeof one === "string"),
+      ...(typeof parsed.by === "string" ? { by: parsed.by } : {}),
+      ...(typeof parsed.at === "string" ? { at: parsed.at } : {}),
+    };
+  } catch (error) {
+    return { global: true, agents: [], unreadable: `${path} could not be read: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+/** Whether a principal is stopped by this state. */
+export function isStopped(state: StopState, agent: string | undefined): boolean {
+  return state.global || (agent !== undefined && state.agents.includes(agent));
+}
+
+function write(stateDir: string, state: StopState | undefined): void {
+  const path = stopPath(stateDir);
+  const dir = join(stateDir, "access");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(dir, 0o700);
+  if (state === undefined) {
+    rmSync(path, { force: true });
+    return;
+  }
+  const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify({ schemaVersion: STOP_SCHEMA_VERSION, ...state })}\n`, { mode: 0o600 });
+  if (process.platform !== "win32") chmodSync(temporary, 0o600);
+  renameSync(temporary, path);
+}
+
+/**
+ * Stop everyone, or one agent, on disk now. Widens what is there and never
+ * narrows it: a stop of one agent leaves a global stop global.
+ */
+export function writeStop(stateDir: string, input: { readonly agent?: string; readonly by: string; readonly now?: number }): StopState {
+  const was = readStop(stateDir);
+  const global = was.global || input.agent === undefined;
+  const agents = input.agent === undefined || was.agents.includes(input.agent) ? [...was.agents] : [...was.agents, input.agent];
+  const state: StopState = { global, agents, by: input.by, at: new Date(input.now ?? Date.now()).toISOString() };
+  write(stateDir, state);
+  return state;
+}
+
+/** Resume everyone, or one agent. A person's to do; the caller has checked. */
+export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState {
+  if (input.agent === undefined) {
+    write(stateDir, undefined);
+    return NOT_STOPPED;
+  }
+  const was = readStop(stateDir);
+  const agents = was.agents.filter((one) => one !== input.agent);
+  const state: StopState = { ...was, agents };
+  write(stateDir, !state.global && agents.length === 0 ? undefined : state);
+  return readStop(stateDir);
+}
+
+/** A live driver helper, as it registers itself (design §6, §8). */
+export interface HelperRecord {
+  readonly pid: number;
+  readonly kind: string;
+  readonly startedAt: string;
+}
+
+/** Register a helper so a stop reaches it without the broker; answers how to remove the record. */
+export function registerHelper(stateDir: string, record: HelperRecord): () => void {
+  const dir = helpersDir(stateDir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(dir, 0o700);
+  const path = join(dir, `${String(record.pid)}.json`);
+  writeFileSync(path, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  return () => rmSync(path, { force: true });
+}
+
+/**
+ * Signal every registered helper, directly (design §8): `SIGUSR2`, which a
+ * helper takes as "release everything you hold and stop". A record whose
+ * process is gone is removed. Answers the helpers signalled. Windows has no
+ * signals; its helpers (CA-D03) will read the stop file instead.
+ */
+export function signalHelpers(stateDir: string): number[] {
+  const dir = helpersDir(stateDir);
+  if (process.platform === "win32" || !existsSync(dir)) return [];
+  const signalled: number[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const record = JSON.parse(readFileSync(join(dir, name), "utf8")) as HelperRecord;
+      process.kill(record.pid, "SIGUSR2");
+      signalled.push(record.pid);
+    } catch {
+      rmSync(join(dir, name), { force: true });
+    }
+  }
+  return signalled;
+}

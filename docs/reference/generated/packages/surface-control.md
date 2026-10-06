@@ -153,9 +153,12 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
 | `helloBroker` | function | `export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown; notAPerson?: string }>` | Introduce this process to a broker, or answer the introduction already made. |
 | `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
+| `HelperRecord` | interface | `export interface HelperRecord` | A live driver helper, as it registers itself (design §6, §8). |
+| `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
+| `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined): boolean` | Whether a principal is stopped by this state. |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
 | `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. A server |
@@ -169,6 +172,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `NEW_PER_MINUTE` | variable | `NEW_PER_MINUTE = 10` | New requests a minute, across every agent (§7.4). |
 | `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
 | `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |
+| `NOT_STOPPED` | variable | `NOT_STOPPED: StopState = { global: false, agents: [] }` |  |
 | `offeredActions` | function | `declare function offeredActions(kind: SurfaceKind, capabilities?: Partial<Record<CapabilityFlag, boolean>>): readonly ActionForm[];` | The actions this surface can actually perform, in offer order (SF-09). |
 | `openAccessEvents` | function | `export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal): Promise<Response>` | Open the broker's event stream (design §16.4), as a person view. Answers the |
 | `operationByCliSubcommand` | function | `declare function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined;` |  |
@@ -219,6 +223,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |
 | `readOutputSchema` | variable | `readOutputSchema: z.ZodObject<` |  |
 | `readPolicy` | function | `export function readPolicy(stateDir: string): PolicyRead` | The person's grants, or the reason there are none: the file is refused, and the defaults apply. |
+| `readStop` | function | `export function readStop(stateDir: string): StopState` | The stop state as it is on disk. No file is not stopped; a file that cannot |
 | `RedactionPolicy` | interface | `export interface RedactionPolicy` |  |
 | `redactObject` | function | `export function redactObject(policy: RedactionPolicy, obj: unknown, session?: string): unknown` |  |
 | `redactString` | function | `export function redactString(policy: RedactionPolicy, value: string, session?: string): string` |  |
@@ -226,6 +231,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `RefScope` | interface | `export interface RefScope` |  |
 | `refusedEnvelope` | function | `export function refusedEnvelope(` |  |
 | `refusedEnvironment` | function | `export function refusedEnvironment(env: Readonly<Record<string, unknown>> \| undefined): string[]` |  |
+| `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
 | `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |
@@ -248,13 +254,19 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `SessionStore` | interface | `export interface SessionStore` |  |
 | `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design |
 | `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). In |
+| `signalHelpers` | function | `export function signalHelpers(stateDir: string): number[]` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a |
 | `snapshotInputSchema` | variable | `snapshotInputSchema: z.ZodObject<` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema: z.ZodObject<` |  |
 | `SnapshotRecord` | interface | `export interface SnapshotRecord` |  |
 | `startBroker` | function | `export async function startBroker(options: BrokerOptions): Promise<RunningBroker>` | Start the broker on loopback, on a port the OS picks. |
 | `StartLock` | interface | `export interface StartLock` | One broker to a machine, enforced rather than hoped for (T00, SF-05, SF-13). |
 | `startLockHeld` | function | `export function startLockHeld(stateDir?: string): boolean` | Whether a broker start is in progress in some other process. |
+| `STOP_SCHEMA_VERSION` | variable | `STOP_SCHEMA_VERSION = 1` |  |
+| `stopPath` | function | `export function stopPath(stateDir: string): string` |  |
+| `STOPPED_MESSAGE` | variable | `STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was done."` |  |
+| `stoppedRefusal` | function | `export function stoppedRefusal(session: string \| undefined): Record<string, unknown>` | `ACCESS_STOPPED`, and nothing to retry until a person resumes. |
 | `stopProcessHelpers` | function | `export function stopProcessHelpers(): void` | Stop the macOS helper, for a process that wants none left behind (tests). |
+| `StopState` | interface | `export interface StopState` |  |
 | `successEnvelope` | function | `export function successEnvelope(` |  |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS: string[]` |  |
 | `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` |  |
@@ -277,4 +289,6 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
 | `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void` | Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. |
+| `writeResume` | function | `export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState` | Resume everyone, or one agent. A person's to do; the caller has checked. |
+| `writeStop` | function | `export function writeStop(stateDir: string, input: { readonly agent?: string; readonly by: string; readonly now?: number }): StopState` | Stop everyone, or one agent, on disk now. Widens what is there and never |
 | `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |

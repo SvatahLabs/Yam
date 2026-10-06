@@ -61,6 +61,8 @@ export interface DispatchContext {
   promotion?: PromotionStore;
   /** The only place screenshots are written (PA-20, design §11.5). */
   screenshots?: ScreenshotStore;
+  /** This call's cancellation: a stop aborts an agent's call at its next cancellation point (design §8). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -376,6 +378,7 @@ export async function dispatchSnapshot(
       root: input.root as Ref | undefined,
       maxNodes: input.maxNodes,
       interactiveOnly: input.interactiveOnly,
+      ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
     });
     const elapsed = Date.now() - start;
 
@@ -608,6 +611,7 @@ export async function dispatchAct(
       input.ref as Ref | undefined,
       actArgs,
       input.ref2 as Ref | undefined,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
     if (screenshotPath !== undefined) store.seal(screenshotPath);
     const elapsed = Date.now() - start;
@@ -701,6 +705,7 @@ export async function dispatchRead(
       input.kind,
       input.ref as Ref | undefined,
       input.name,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
     const elapsed = Date.now() - start;
     // Redacted like an action's answer: reading back a field is how a typed
@@ -749,6 +754,7 @@ export async function dispatchCheck(
       literalValues(input.predicate) as Parameters<AgentSurface["check"]>[0],
       input.subject,
       input.ref as Ref | undefined,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
     const elapsed = Date.now() - start;
     if (!result.ok) {
