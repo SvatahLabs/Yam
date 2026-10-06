@@ -282,5 +282,5 @@ export {
   type LaunchPolicy,
 } from "./launch-rules.js";
 export { decide, scopeCovers, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
-export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, type AccessPointContext, type Admission } from "./access-point.js";
-export { readPolicy, writePolicy, policyPath, POLICY_SCHEMA_VERSION, type PolicyRead } from "./policy.js";
+export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, type AccessPointContext, type Admission } from "./access-point.js";
+export { readPolicy, writePolicy, policyPath, POLICY_SCHEMA_VERSION, policySettingsSchema, type PolicyRead, type PolicySettings } from "./policy.js";

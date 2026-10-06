@@ -59,3 +59,25 @@ The evidence the [wave 1b prompt](../wave-1-implementation.md#wave-1b-prompt) as
 - The Linux paths changed by CA-F12 (attribution, `holdsSocket`, hello) ran here only through the unit tests' written-down trees; the Linux table itself is unchanged. CI's Linux leg runs the live tests.
 - The renderer → service → broker path as the person on the app channel was not observed end to end: it needs the renderer driven, and with the screen locked AX sees nothing, and CDP needs the developer setting, which only a person turns on. Its two halves were checked separately: the door with the real service, and the broker's judgement of the real app's executable.
 - W1A-10 step 6's self-test run, above.
+
+## CA-F05 — Sessions belong to whoever opened them
+
+**Status: done.** D5 (yes, 2026-10-05) is what this builds.
+
+| Done item | Demonstrated by | Observed |
+|---|---|---|
+| PA-15's acceptance: a second agent is refused acting on, reading or capturing the first agent's session, and succeeds after a person shares it | `cd packages/surface-control && npx vitest run test/ownership.test.ts` — "refuses a second agent acting on, reading or capturing the first's session, until a person shares it" | Passed: `act`, `snapshot`, `read`, `screenshot` and `close` each refused `PERMISSION_REQUIRED` (`session.observe`), with `next.kind: "tell-person"` and the exact `yam access share --session … --agent …` that would fix it; nothing reached the adapter; the second agent's `sessions` does not list it. An unattributed process cannot share it (403); a person can (`POST /access/shares`), after which the second agent's act reaches the adapter and a third agent is still refused. By mutation (the broker's `sessionUse` call removed): fails. By mutation (the list filter removed): fails. |
+| A person and an unattributed client keep today's behaviour | same file — "leaves a person and an unattributed client as they are (D4)…" | Passed. |
+| Two sessions on one application contend as one target | same file — "a hold taken through one session on an application holds the other session on it too" | Passed: two sessions on `TextEdit`; a hold taken through the first refuses an unattributed act through the second `CONTROL_BUSY`, and nothing reaches the adapter; the holder's own act through the second goes through. By mutation (holds keyed per session again): fails. |
+| Each limit driven past with an injected clock | same file, "everything expires (PA-17)" — four cases | Pass: a session idle past its limit is closed by the broker's sweep, one in use is not; a session past its absolute limit is closed however busy; a hold nobody renews lapses at its limit and another client can then take the target; the limits come from the person's policy file when the caller names none. By mutation of each check (idle, absolute, hold): its case fails. |
+| Both tightenings in the changelog, with their reasons | `CHANGELOG.md`, Unreleased → Security | "An agent uses the sessions it opened, and the ones you share with it"; "Holds are kept per target, not per session"; and "Sessions and holds expire". |
+
+**What changed in existing tests, and why.** `packages/mcp/test/http.test.ts`: two cases pinned what PA-15 tightens. "attributes a surface operation to the client that made it" expected the second agent's act to be refused `CONTROL_BUSY` naming the first agent's holder; it is now refused `PERMISSION_REQUIRED`, the session not being its own. "leaves the broker's sessions alone when a client disconnects" listed the first agent's session through a second agent; it now lists through the broker as the test's own process, which is not an agent, and checks the second agent does *not* list it. `policy.test.ts` pinned `readPolicy`'s shape, which gained `settings`.
+
+**Suites** (this Mac, warm): `surface-control` 335 passed, 8 skipped; `cli` 439 passed, 2 skipped; `mcp` 93 passed (after the two moved cases); `service` 96 passed.
+
+**Deviations.**
+- An agent's sessions are its agent's — the principal an attributed shell acts for — so a command line the agent runs reaches what its MCP server opened. A person's sessions are "the person's" whichever channel opened them, and an unattributed client's are its connection's; neither is restricted (D4).
+- Reading another principal's session asks `session.observe`; acting on it is never granted by a permission, only by a share — a grant of *observe* is not a grant of *use*.
+- The limits are thirty minutes idle (the store's old, unenforced value), eight hours in all, and two hours for a hold, each a setting in the person's policy file (`settings.sessionIdleMinutes`, `sessionMaxHours`, `holdMaxMinutes`) rather than an environment variable, which an agent configuration could set. A hold is renewed by taking it again; its `since` still says when it was first taken.
+- Shares live in the broker's memory and end with the session, as the session does.

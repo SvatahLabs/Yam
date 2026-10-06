@@ -1,0 +1,293 @@
+/**
+ * Sessions belong to whoever opened them; holds are kept per target; and
+ * everything expires (PA-15, PA-17, computer-control design §3.5; CA-F05).
+ *
+ * A broker as it ships, over a process tree written down here so two agents,
+ * a person and an unattributed client can each be introduced from this one
+ * test process, and over a clock the test moves. Every refusal is checked by
+ * what reached the adapter, not only by what the refusal said.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSurface } from "@svatah/yam-surface";
+import {
+  CONNECTION_HEADER,
+  callBroker,
+  createAdapterFactory,
+  generateToken,
+  helloBroker,
+  startBroker,
+  writePolicy,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+/** What reached the adapter: every action, by session. */
+const acted: Array<{ session: string; action: string }> = [];
+let opening = 0;
+
+function fakeSurface(): AgentSurface {
+  const mine = `surface-${(opening += 1)}`;
+  return {
+    kind: "web",
+    capabilities: () => ({}),
+    open: async () => undefined,
+    close: async () => undefined,
+    snapshot: async () => ({ tree: "", hash: "h", nodes: [] }),
+    act: async (action: string) => {
+      acted.push({ session: mine, action });
+      return { ok: true };
+    },
+    read: async () => "https://example.com/",
+    check: async () => ({ ok: true }),
+    describe: async () => ({ role: "button", name: "Go" }),
+    screenshot: async () => undefined,
+  } as unknown as AgentSurface;
+}
+
+function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
+  return {
+    pid,
+    parent,
+    start: `t${pid}`,
+    executable: "/usr/bin/node",
+    command: ["node"],
+    session: 10,
+    group: pid,
+    terminal: 34816,
+    foreground: pid,
+    stdinTerminal: true,
+    stdoutTerminal: true,
+    ...extra,
+  };
+}
+
+/** The person's terminal (30), two agents' servers (100, 200, 300), and a script on a pipe (40). */
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(40, 10, { stdinTerminal: false, stdoutTerminal: false }),
+  proc(100, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(300, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = {
+  verifies: true,
+  read: async (pid) => byPid.get(pid),
+  ownsConnection: async (pid) => byPid.has(pid),
+};
+
+let clock = 1_000_000;
+let broker: RunningBroker;
+let token: string;
+let state: string;
+const LIMITS = { sessionIdleMs: 60_000, sessionMaxMs: 600_000, holdMaxMs: 120_000 };
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-ownership-"));
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    limits: LIMITS,
+    now: () => clock,
+    registeredAdapters: ["playwright", "ax"],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "ax"]),
+  });
+});
+afterAll(async () => {
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+});
+
+let n = 0;
+const agent = (pid: number, name: string) => ({
+  url: broker.url,
+  token,
+  instance: `agent-${name}-${(n += 1)}`,
+  // Its server's flags let it drive any application but Yam (design §5.3).
+  hello: { kind: "agent" as const, transport: "http" as const, client: { name }, pid, launch: { allowApps: ["*"] } },
+});
+const person = () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
+const unattributed = () => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed" as const, transport: "cli" as const, pid: 40 } });
+
+type Answer = {
+  status: string;
+  error?: { code: string; message: string; next?: { kind: string; sentence?: string }; details?: { permissions?: string[] } };
+  result?: { sessionId?: string; sessions?: Array<{ sessionId: string }>; holder?: string; heldByYou?: boolean };
+};
+const op = async (address: Parameters<typeof callBroker>[0], operation: Parameters<typeof callBroker>[1], args: Record<string, unknown>): Promise<Answer> =>
+  (await callBroker(address, operation, args)) as Answer;
+
+async function share(session: string, agentId: string, as = person()): Promise<Response> {
+  const { connection } = await helloBroker(as);
+  return await fetch(`${broker.url}/access/shares`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+    body: JSON.stringify({ session, agent: agentId }),
+  });
+}
+
+const idOf = async (address: Parameters<typeof helloBroker>[0]): Promise<string> =>
+  ((await helloBroker(address)).principal as { id: string }).id;
+
+describe("sessions belong to whoever opened them (PA-15)", () => {
+  /*
+   * PA-15's acceptance. Shown failing without the rule: with `sessionUse`'s
+   * call removed from the broker, the second agent's act reaches the adapter
+   * and its list shows the first agent's session.
+   */
+  it("refuses a second agent acting on, reading or capturing the first's session, until a person shares it", async () => {
+    const first = agent(100, "first");
+    const second = agent(200, "second");
+    const opened = await op(first, "connect", { url: "https://example.com/" });
+    expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+    const session = opened.result!.sessionId!;
+    const surface = `surface-${opening}`;
+    // Opening a page navigates it; only what came after counts.
+    acted.length = 0;
+
+    for (const [operation, args] of [
+      ["act", { session, action: "navigate", args: { url: "https://example.com/next" } }],
+      ["snapshot", { session }],
+      ["read", { session, what: "url" }],
+      ["screenshot", { session }],
+      ["close", { session }],
+    ] as const) {
+      const answer = await op(second, operation, args);
+      expect(answer.status, `${operation}: ${JSON.stringify(answer)}`).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(answer.error?.details?.permissions).toEqual(["session.observe"]);
+      expect(answer.error?.next?.sentence).toContain(`yam access share --session ${session} --agent ${await idOf(second)}`);
+    }
+    // What reached the adapter: nothing from the second agent, and the session is still there.
+    expect(acted.filter((one) => one.session === surface)).toEqual([]);
+    expect(broker.sessions.get(session)).toBeDefined();
+    // Its list does not show the session either; the first agent's does.
+    expect((await op(second, "sessions", {})).result?.sessions?.map((one) => one.sessionId)).not.toContain(session);
+    expect((await op(first, "sessions", {})).result?.sessions?.map((one) => one.sessionId)).toContain(session);
+
+    // An agent cannot share it with itself; a person can.
+    expect((await share(session, await idOf(second), unattributed())).status).toBe(403);
+    expect((await share(session, await idOf(second))).status).toBe(200);
+    expect((await op(second, "act", { session, action: "navigate", args: { url: "https://example.com/next" } })).status).toBe("succeeded");
+    expect((await op(second, "snapshot", { session })).status).toBe("succeeded");
+    expect(acted.filter((one) => one.session === surface)).toEqual([{ session: surface, action: "navigate" }]);
+    // A third agent it was not shared with is still refused.
+    expect((await op(agent(300, "third"), "act", { session, action: "navigate", args: { url: "https://example.com/next" } })).status).toBe("refused");
+    await op(first, "close", { session });
+  });
+
+  it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
+    const first = agent(100, "owner");
+    const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    expect((await op(unattributed(), "snapshot", { session })).status).toBe("succeeded");
+    const byPerson = await op(person(), "act", { session, action: "navigate", args: { url: "https://example.com/next" } });
+    expect(byPerson.status, JSON.stringify(byPerson)).toBe("succeeded");
+    expect((await op(person(), "sessions", {})).result?.sessions?.map((one) => one.sessionId)).toContain(session);
+    await op(first, "close", { session });
+  });
+});
+
+describe("holds and leases are kept per target (PA-15)", () => {
+  /*
+   * Two sessions on one running application are one target. Shown failing by
+   * keying holds by session again (`targetKeyOf` answering `<session>:target`
+   * for every session): the second session's act goes through around the hold.
+   */
+  it("a hold taken through one session on an application holds the other session on it too", async () => {
+    const first = agent(100, "holder");
+    const one = (await op(first, "connect", { app: "TextEdit", adapter: "ax" })).result!.sessionId!;
+    const two = (await op(first, "connect", { app: "textedit", adapter: "ax" })).result!.sessionId!;
+    expect(one).not.toBe(two);
+    const taken = await op(first, "control", { session: one, action: "take" });
+    expect(taken.status, JSON.stringify(taken)).toBe("succeeded");
+
+    const before = acted.length;
+    const around = await op(unattributed(), "act", { session: two, action: "navigate", args: { url: "https://example.com/next" } });
+    expect(around.status).toBe("refused");
+    expect(around.error?.code).toBe("CONTROL_BUSY");
+    expect(acted.length).toBe(before);
+    // The holder's own act through the other session goes through: it is one target, and it holds it.
+    expect((await op(first, "act", { session: two, action: "navigate", args: { url: "https://example.com/next" } })).status).toBe("succeeded");
+
+    await op(first, "control", { session: two, action: "release" });
+    await op(first, "close", { session: one });
+    await op(first, "close", { session: two });
+  });
+});
+
+describe("everything expires (PA-17)", () => {
+  /*
+   * Each limit driven past by the injected clock. Shown failing by removing
+   * each check: the idle and absolute tests by making `expireSessions` close
+   * nothing, the hold test by removing the coordination store's limit.
+   */
+  it("closes a session idle past its limit, and keeps one in use", async () => {
+    const first = agent(100, "idler");
+    const idle = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    const busy = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    clock += LIMITS.sessionIdleMs / 2;
+    await op(first, "snapshot", { session: busy });
+    clock += LIMITS.sessionIdleMs / 2 + 1;
+    const closed = await broker.sweep();
+    expect(closed).toContain(idle);
+    expect(closed).not.toContain(busy);
+    expect((await op(first, "snapshot", { session: idle })).error?.code).toBe("SESSION_NOT_FOUND");
+    await op(first, "close", { session: busy });
+  });
+
+  it("closes a session past its absolute limit, however busy", async () => {
+    const first = agent(100, "busy");
+    const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    for (let used = 0; used <= LIMITS.sessionMaxMs; used += LIMITS.sessionIdleMs / 2) {
+      clock += LIMITS.sessionIdleMs / 2;
+      await op(first, "snapshot", { session });
+    }
+    expect(await broker.sweep()).toContain(session);
+  });
+
+  it("releases a hold nobody renews past its limit, so another can take the target", async () => {
+    const first = agent(100, "keeper");
+    const session = (await op(first, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+    expect((await op(first, "control", { session, action: "take" })).status).toBe("succeeded");
+    clock += LIMITS.holdMaxMs - 1;
+    expect((await op(unattributed(), "control", { session, action: "take" })).error?.code).toBe("CONTROL_BUSY");
+    clock += 2;
+    const status = await op(person(), "control", { session, action: "status" });
+    expect(status.result?.holder).toBeUndefined();
+    expect((await op(unattributed(), "control", { session, action: "take" })).status).toBe("succeeded");
+    await op(unattributed(), "control", { session, action: "release" });
+    await op(first, "close", { session });
+  });
+
+  it("takes its limits from the person's policy file, where no caller named any", async () => {
+    const own = mkdtempSync(join(tmpdir(), "yam-ownership-limits-"));
+    writePolicy(own, [], { holdMaxMinutes: 1 });
+    let at = 5_000_000;
+    const limited = await startBroker({
+      token,
+      stateDir: own,
+      processTable: table,
+      now: () => at,
+      registeredAdapters: ["ax"],
+      factory: createAdapterFactory(async () => fakeSurface(), () => ["ax"]),
+    });
+    try {
+      const keeper = { ...agent(100, "minute"), url: limited.url };
+      const session = (await op(keeper, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+      expect((await op(keeper, "control", { session, action: "take" })).status).toBe("succeeded");
+      at += 61_000;
+      expect((await op({ ...unattributed(), url: limited.url }, "control", { session, action: "take" })).status).toBe("succeeded");
+    } finally {
+      await limited.close();
+      rmSync(own, { recursive: true, force: true });
+    }
+  });
+});

@@ -3,7 +3,7 @@ import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError } from "@svatah/yam-surface";
 import { ACTION_FORMS } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
-import { targetIdFor, type SessionStore } from "./sessions.js";
+import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { ErrorCode } from "@svatah/yam-contract";
 import {
   discoverTargets,
@@ -107,7 +107,8 @@ function beginMutation(
 ): { refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } } {
   const coordination = ctx.coordination;
   if (!coordination) return { mutation: { end: () => undefined } };
-  const targetKey = `${input.session}:target`;
+  // By target, not session: two sessions on one application contend as one (PA-15).
+  const targetKey = ctx.sessions.targetKeyOf(input.session);
   const me = input.holder ?? DEFAULT_HOLDER;
   const held = heldByAnother(ctx, input.session, input.holder, requestId, operationName);
   if (held !== undefined) return { refusal: held };
@@ -161,7 +162,7 @@ function heldByAnother(
   requestId: string,
   operationName: string,
 ): Record<string, unknown> | undefined {
-  const held = ctx.coordination?.getControl(`${session}:target`);
+  const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(session));
   const me = holder ?? DEFAULT_HOLDER;
   if (held === undefined || held.holder === me) return undefined;
   ctx.events?.emit({
@@ -229,6 +230,8 @@ export async function dispatchConnect(
     headed?: boolean;
     adapterFactory: (name: string, options?: { headed?: boolean }) => Promise<AgentSurface>;
     registeredAdapters?: string[];
+    /** Who is opening it (PA-15), set by the broker from the connection — never by the caller. */
+    owner?: SessionOwner;
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -297,6 +300,7 @@ export async function dispatchConnect(
     const sessionId = ctx.sessions.create(surface, adapterName, {
       mode,
       ...(targetId === undefined ? {} : { targetId }),
+      ...(input.owner === undefined ? {} : { owner: input.owner }),
     });
 
     /*
@@ -795,7 +799,7 @@ export async function dispatchSessions(
    * cannot hand over, and the desktop shows it beside each session.
    */
   const sessions = ctx.sessions.list().map((one) => {
-    const held = ctx.coordination?.getControl(`${one.sessionId}:target`);
+    const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(one.sessionId));
     return {
       ...one,
       ...(held === undefined
@@ -849,7 +853,7 @@ export async function dispatchControl(
     return refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", "This broker does not arbitrate control.");
   }
 
-  const targetKey = `${input.session}:target`;
+  const targetKey = ctx.sessions.targetKeyOf(input.session);
   const me = input.holder ?? DEFAULT_HOLDER;
   const action = input.action ?? "status";
 

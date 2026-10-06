@@ -27,7 +27,7 @@ import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
-import { targetIdFor, type SessionStore } from "./sessions.js";
+import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
 export interface AccessPointContext {
@@ -38,6 +38,95 @@ export interface AccessPointContext {
   readonly table: ProcessTable;
   /** Whether a person view is live; none exists before wave 1b. */
   readonly personViewLive: () => boolean;
+  /** Sessions a person shared with an agent (PA-15). */
+  readonly shares?: Shares;
+}
+
+/**
+ * Sessions a person has shared with an agent (PA-15, `yam access share`). In
+ * the broker's memory, as its sessions are: a share ends with the session.
+ */
+export class Shares {
+  private readonly bySession = new Map<string, Set<string>>();
+  add(session: string, agent: string): void {
+    const agents = this.bySession.get(session) ?? new Set<string>();
+    agents.add(agent);
+    this.bySession.set(session, agents);
+  }
+  has(session: string, agent: string): boolean {
+    return this.bySession.get(session)?.has(agent) === true;
+  }
+  forget(session: string): void {
+    this.bySession.delete(session);
+  }
+}
+
+/**
+ * Who a connection opens a session as (PA-15). An agent's sessions are its
+ * agent's — the one an attributed shell acts for — so its command line reaches
+ * what its MCP server opened, and nothing else does.
+ */
+export function ownerOf(connection: Connection): SessionOwner {
+  const principal = connection.principal;
+  return {
+    id: principal.kind === "agent" ? (principal.actingFor ?? principal.id) : principal.kind === "person" ? "person" : principal.id,
+    kind: principal.kind,
+    label: principal.label,
+  };
+}
+
+/** Operations that look at a session or capture it, rather than change it (PA-15). */
+const SESSION_READS = new Set<string>(["snapshot", "read", "check", "screenshot", "events", "describe", "capabilities"]);
+
+const NOT_YOURS =
+  "This session was opened by someone else. An agent uses the sessions it opened and the ones a person shares with it. Nothing was done.";
+
+/**
+ * Whether an agent may use the session an operation names (PA-15, design
+ * §3.5). Its own and the ones a person shared with it, yes; looking at
+ * another principal's needs `session.observe`, which asks by default; acting
+ * on one never — a person shares it, or takes it over. A person and an
+ * unattributed client keep today's behaviour (D4).
+ */
+export async function sessionUse(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown> | undefined> {
+  if (connection.principal.kind !== "agent") return undefined;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  // An unknown session is the dispatcher's to answer, as it always was.
+  if (session === undefined || entry === undefined) return undefined;
+  const me = ownerOf(connection).id;
+  if (entry.owner?.id === me || ctx.shares?.has(session, me) === true) return undefined;
+  const reading = SESSION_READS.has(operation) || (operation === "control" && (args["action"] ?? "status") === "status");
+  if (reading) {
+    const decision = await decideFor(ctx, connection, "session.observe", entry.owner?.id ?? "nobody");
+    if (decision.effect === "allow") return undefined;
+  }
+  const envelope = refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", NOT_YOURS, {
+    kind: "grant",
+    permissions: ["session.observe"],
+  }) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return {
+    ...envelope,
+    error: {
+      ...envelope.error,
+      next: {
+        kind: "tell-person",
+        sentence: `I need to use a session someone else opened (${session}). You can share it with me by running: yam access share --session ${session} --agent ${me}`,
+      },
+    },
+  };
+}
+
+/** What an agent may list: the sessions it opened and the ones shared with it. */
+export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean {
+  if (connection.principal.kind !== "agent") return true;
+  const me = ownerOf(connection).id;
+  return session.owner?.id === me || ctx.shares?.has(session.sessionId, me) === true;
 }
 
 const YAM = YAM_NAMES;
@@ -276,7 +365,7 @@ export async function admit(
     if (target !== undefined) {
       for (const row of ctx.sessions.list()) {
         if (row.targetId !== target) continue;
-        const held = ctx.coordination?.getControl(`${row.sessionId}:target`);
+        const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(row.sessionId));
         if (held !== undefined && held.holder !== connection.holder) {
           return { refused: refusedEnvelope(makeRequestId(), undefined, "CONTROL_BUSY", HELD_TARGET_REFUSAL(held.holder)) };
         }
@@ -313,7 +402,7 @@ export async function admit(
    */
   if (operation === "close" && session !== undefined) {
     const entry = ctx.sessions.get(session);
-    const held = entry === undefined ? undefined : ctx.coordination?.getControl(`${session}:target`);
+    const held = entry === undefined ? undefined : ctx.coordination?.getControl(ctx.sessions.targetKeyOf(session));
     if (held !== undefined && held.holder !== connection.holder) {
       return { refused: refusedEnvelope(makeRequestId(), session, "CONTROL_BUSY", CLOSE_HELD_REFUSAL(held.holder)) };
     }

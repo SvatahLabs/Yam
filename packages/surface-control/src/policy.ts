@@ -20,14 +20,27 @@ import { z } from "zod";
 
 export const POLICY_SCHEMA_VERSION = 1;
 
+/**
+ * The person's settings beside their grants. How long sessions and holds last
+ * (PA-17) is the person's to choose, so it lives in the person's file — not in
+ * an environment variable, which an agent's configuration can set.
+ */
+export const policySettingsSchema = z.object({
+  sessionIdleMinutes: z.number().positive().optional(),
+  sessionMaxHours: z.number().positive().optional(),
+  holdMaxMinutes: z.number().positive().optional(),
+});
+export type PolicySettings = z.infer<typeof policySettingsSchema>;
+
 const policySchema = z.object({
   schemaVersion: z.literal(POLICY_SCHEMA_VERSION),
   grants: z.array(grantSchema),
+  settings: policySettingsSchema.optional(),
 });
 
 export type PolicyRead =
-  | { readonly ok: true; readonly grants: readonly Grant[] }
-  | { readonly ok: false; readonly grants: readonly []; readonly reason: string };
+  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings }
+  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly reason: string };
 
 export function policyPath(stateDir: string): string {
   return join(stateDir, "access", "policy.json");
@@ -50,28 +63,33 @@ function ownersOnly(path: string, mode: number): string | undefined {
 /** The person's grants, or the reason there are none: the file is refused, and the defaults apply. */
 export function readPolicy(stateDir: string): PolicyRead {
   const path = policyPath(stateDir);
-  if (!existsSync(path)) return { ok: true, grants: [] };
+  if (!existsSync(path)) return { ok: true, grants: [], settings: {} };
   const refused = ownersOnly(dirname(path), 0o700) ?? ownersOnly(path, 0o600);
-  if (refused !== undefined) return { ok: false, grants: [], reason: `Policy unreadable: ${refused}` };
+  if (refused !== undefined) return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${refused}` };
   try {
     const parsed = policySchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     if (!parsed.success) {
-      return { ok: false, grants: [], reason: `Policy unreadable: ${path} is not a policy this build understands.` };
+      return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${path} is not a policy this build understands.` };
     }
-    return { ok: true, grants: parsed.data.grants };
+    return { ok: true, grants: parsed.data.grants, settings: parsed.data.settings ?? {} };
   } catch (error) {
-    return { ok: false, grants: [], reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
 
-/** Replace the person's grants: owner-only, whole, atomically. */
-export function writePolicy(stateDir: string, grants: readonly Grant[]): void {
+/** Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. */
+export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void {
   const path = policyPath(stateDir);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(dir, 0o700);
   const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
-  const body = { schemaVersion: POLICY_SCHEMA_VERSION, grants: grants.map((one) => grantSchema.parse(one)) };
+  const kept = settings ?? (readPolicy(stateDir).settings);
+  const body = {
+    schemaVersion: POLICY_SCHEMA_VERSION,
+    grants: grants.map((one) => grantSchema.parse(one)),
+    ...(Object.keys(kept).length === 0 ? {} : { settings: policySettingsSchema.parse(kept) }),
+  };
   writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   if (process.platform !== "win32") chmodSync(temporary, 0o600);
   renameSync(temporary, path);

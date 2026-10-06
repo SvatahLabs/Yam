@@ -105,6 +105,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **`YAM_PRINCIPAL` can only lower what a program may do.** Another agent can
   read the variable on Linux, so on its own it now makes a program an agent
   Yam cannot confirm, with none of the named agent's grants or sessions.
+- **An agent uses the sessions it opened, and the ones you share with it.**
+  Any client could act on, read or screenshot any session nobody held, so one
+  agent could drive or watch another's browser, or yours. An agent is now
+  refused another's session, and told the command that would share it
+  (`yam access share`); looking at one needs a permission that is refused by
+  default. You, and a script that is neither you nor an agent, are unchanged.
+- **Holds are kept per target, not per session.** Two sessions on one running
+  application or browser were two holds, so a second session was a way round a
+  target somebody had taken; they are now one target.
+- **Sessions and holds expire.** A session closes after thirty minutes without
+  use (the limit was there and nothing enforced it) and after eight hours in
+  any case; a hold nobody takes again lapses after two hours. Each is a setting
+  in your policy file.
 - **The app is proven on Windows too.** The broker checks which process holds
   the connection with `netstat` and who started the app's service, so the app
   is you there; a terminal cannot prove itself on Windows.

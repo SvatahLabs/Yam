@@ -26,6 +26,12 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
 - **An agent acts as itself.** Over MCP its holder is the name its client gave,
   marked ` (MCP)`; it cannot name another holder, force a handoff, or close a
   session somebody else holds.
+- **An agent uses its own sessions.** It acts on, reads and screenshots the
+  sessions it opened and the ones you share with it (`yam access share`), and
+  no other; it lists only those. Two sessions on one running application are
+  one target, so a hold on one holds both. Sessions close after thirty minutes
+  unused or eight hours in all, and a hold lapses after two hours, unless your
+  policy file says otherwise.
 - **An agent with a shell is still that agent.** Every client introduces itself
   to the broker, which reads who it is from the operating system rather than
   from what it says — on macOS the executable's real path, not the name a

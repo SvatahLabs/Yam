@@ -72,13 +72,13 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `Control` | interface | `export interface Control` | Who holds a target, until they give it up (SF-13, T16). |
 | `CoordinationStore` | interface | `export interface CoordinationStore` |  |
 | `createAdapterFactory` | function | `export function createAdapterFactory(` |  |
-| `createCoordinationStore` | function | `export function createCoordinationStore(): CoordinationStore` |  |
+| `createCoordinationStore` | function | `export function createCoordinationStore(options: CoordinationOptions = {}): CoordinationStore` |  |
 | `createEventStore` | function | `export function createEventStore(): EventStore` |  |
 | `createPromotionStore` | function | `export function createPromotionStore(): PromotionStore` |  |
 | `createRedactionPolicy` | function | `export function createRedactionPolicy(): RedactionPolicy` |  |
 | `createReferenceStore` | function | `export function createReferenceStore(): ReferenceStore` |  |
 | `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
-| `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
+| `createSessionStore` | function | `export function createSessionStore(limits: SessionLimits = {}): SessionStore` |  |
 | `DARWIN_FACTS_HELPER` | variable | `DARWIN_FACTS_HELPER = String.raw`` | What the macOS helper reads, per process, from the kernel rather than from |
 | `darwinFacts` | function | `export function darwinFacts(raw: DarwinRaw): ProcessFacts` | The helper's answer as facts. Pure, so it is tested over recorded answers. |
 | `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable ` |  |
@@ -167,6 +167,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). An agent's sessions are its |
 | `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
 | `parseWindowsProcesses` | function | `export function parseWindowsProcesses(text: string): WindowsRaw[]` | `ConvertTo-Json` writes one object without the array around it. |
 | `Permission` | typealias | `type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
@@ -179,6 +180,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `POLICY_SCHEMA_VERSION` | variable | `POLICY_SCHEMA_VERSION = 1` |  |
 | `policyPath` | function | `export function policyPath(stateDir: string): string` |  |
 | `PolicyRead` | typealias | `export type PolicyRead ` |  |
+| `PolicySettings` | typealias | `export type PolicySettings = z.infer<typeof policySettingsSchema>;` |  |
+| `policySettingsSchema` | variable | `policySettingsSchema = z.object(` | The person's settings beside their grants. How long sessions and holds last |
 | `Principal` | typealias | `type Principal = z.infer<typeof principalSchema>;` |  |
 | `PRINCIPAL_VARIABLE` | variable | `PRINCIPAL_VARIABLE = "YAM_PRINCIPAL"` | The environment variable every program Yam starts for an agent carries. |
 | `Principals` | class | `export class Principals` |  |
@@ -224,6 +227,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema: z.ZodObject<` |  |
 | `SessionStatus` | typealias | `export type SessionStatus = "connecting" \| "ready" \| "busy" \| "disconnected" \| "closed";` |  |
 | `SessionStore` | interface | `export interface SessionStore` |  |
+| `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design |
+| `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). In |
 | `snapshotInputSchema` | variable | `snapshotInputSchema: z.ZodObject<` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema: z.ZodObject<` |  |
 | `SnapshotRecord` | interface | `export interface SnapshotRecord` |  |
@@ -240,6 +245,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
 | `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |
 | `urlsIn` | function | `export function urlsIn(value: unknown): string[]` | Every spelling of a URL argument an adapter might open. |
+| `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |
 | `windowsOwns` | function | `export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort: number, serverPort: number): boolean \| undefined` | Whether `pid` owns the client end of `clientPort → serverPort`, over netstat's rows. |
@@ -249,5 +255,5 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
-| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[]): void` | Replace the person's grants: owner-only, whole, atomically. |
+| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void` | Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. |
 | `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |

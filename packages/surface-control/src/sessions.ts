@@ -4,6 +4,33 @@ import type { AgentSurface } from "@svatah/yam-surface";
 export type SessionStatus = "connecting" | "ready" | "busy" | "disconnected" | "closed";
 export type SessionMode = "launch" | "attach";
 
+/**
+ * Who opened a session (PA-15, computer-control design §3.5; CA-F05). An agent
+ * acts on the sessions it opened and the ones a person shared with it; the id
+ * is the agent's principal — what an attributed shell acts for — so a command
+ * line the agent runs reaches the sessions its MCP server opened.
+ */
+export interface SessionOwner {
+  readonly id: string;
+  readonly kind: "person" | "agent" | "unattributed";
+  readonly label: string;
+}
+
+/**
+ * How long a session may live (PA-17): idle since its last operation, and in
+ * all. A target's hold has a limit of its own, in the coordination store.
+ */
+export interface SessionLimits {
+  readonly idleMs?: number;
+  readonly maxMs?: number;
+  /** The clock, so a test can drive a limit past without waiting for it. */
+  readonly now?: () => number;
+}
+
+/** Thirty minutes idle, as the store always said and nothing enforced; eight hours in all. */
+export const SESSION_IDLE_MS = 30 * 60 * 1000;
+export const SESSION_MAX_MS = 8 * 60 * 60 * 1000;
+
 export interface SessionEntry {
   sessionId: string;
   surface: AgentSurface;
@@ -11,6 +38,7 @@ export interface SessionEntry {
   status: SessionStatus;
   mode: SessionMode;
   targetId?: string;
+  owner?: SessionOwner;
   createdAt: string;
   lastActivity: string;
   ttlMs?: number;
@@ -20,7 +48,7 @@ export interface SessionStore {
   create(
     surface: AgentSurface,
     adapter: string,
-    options?: { mode?: SessionMode; ttlMs?: number; targetId?: string },
+    options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner },
   ): string;
   get(sessionId: string): SessionEntry | undefined;
   touch(sessionId: string): void;
@@ -31,27 +59,37 @@ export interface SessionStore {
     status: SessionStatus;
     mode: SessionMode;
     targetId?: string;
+    owner?: SessionOwner;
     createdAt: string;
     lastActivity: string;
   }>;
   remove(sessionId: string): void;
   closeAll(): Promise<void>;
+  /** Close and forget every session past its idle or absolute limit; answers their ids. */
   expireSessions(): Promise<string[]>;
+  /**
+   * The key a session's hold and lease are kept under (PA-15): its target when
+   * it is on one that other sessions can share — a running application, a
+   * browser joined by its endpoint — so two sessions on one application
+   * contend as one target; otherwise the session itself.
+   */
+  targetKeyOf(sessionId: string): string;
 }
 
-const DEFAULT_TTL_MS = 30 * 60 * 1000;
-
-export function createSessionStore(): SessionStore {
+export function createSessionStore(limits: SessionLimits = {}): SessionStore {
   const sessions = new Map<string, SessionEntry>();
+  const now = limits.now ?? Date.now;
+  const idleMs = limits.idleMs ?? SESSION_IDLE_MS;
+  const maxMs = limits.maxMs ?? SESSION_MAX_MS;
 
   return {
     create(
       surface: AgentSurface,
       adapter: string,
-      options?: { mode?: SessionMode; ttlMs?: number; targetId?: string },
+      options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner },
     ): string {
       const sessionId = `s_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-      const now = new Date().toISOString();
+      const at = new Date(now()).toISOString();
       sessions.set(sessionId, {
         sessionId,
         surface,
@@ -59,9 +97,10 @@ export function createSessionStore(): SessionStore {
         status: "ready",
         mode: options?.mode ?? "launch",
         ...(options?.targetId === undefined ? {} : { targetId: options.targetId }),
-        createdAt: now,
-        lastActivity: now,
-        ttlMs: options?.ttlMs ?? DEFAULT_TTL_MS,
+        ...(options?.owner === undefined ? {} : { owner: options.owner }),
+        createdAt: at,
+        lastActivity: at,
+        ttlMs: options?.ttlMs ?? idleMs,
       });
       return sessionId;
     },
@@ -72,7 +111,7 @@ export function createSessionStore(): SessionStore {
 
     touch(sessionId: string): void {
       const entry = sessions.get(sessionId);
-      if (entry) entry.lastActivity = new Date().toISOString();
+      if (entry) entry.lastActivity = new Date(now()).toISOString();
     },
 
     list() {
@@ -83,6 +122,7 @@ export function createSessionStore(): SessionStore {
         status: e.status,
         mode: e.mode,
         targetId: e.targetId,
+        ...(e.owner === undefined ? {} : { owner: e.owner }),
         createdAt: e.createdAt,
         lastActivity: e.lastActivity,
       }));
@@ -110,13 +150,18 @@ export function createSessionStore(): SessionStore {
       await Promise.allSettled(entries.map((e) => e.surface.close()));
     },
 
+    /*
+     * PA-17: "today's 30-minute TTL has no caller". The broker now calls this
+     * on a timer, and an absolute limit stands beside the idle one, so a
+     * session kept busy is still closed in the end.
+     */
     async expireSessions(): Promise<string[]> {
-      const now = Date.now();
+      const at = now();
       const expired: string[] = [];
       for (const [id, entry] of sessions) {
-        if (entry.ttlMs === undefined) continue;
-        const lastMs = new Date(entry.lastActivity).getTime();
-        if (now - lastMs >= entry.ttlMs) {
+        const idle = entry.ttlMs !== undefined && at - new Date(entry.lastActivity).getTime() >= entry.ttlMs;
+        const old = at - new Date(entry.createdAt).getTime() >= maxMs;
+        if (idle || old) {
           expired.push(id);
           sessions.delete(id);
           // The same rule as `closeAll`: close it, and let the adapter decide
@@ -126,6 +171,11 @@ export function createSessionStore(): SessionStore {
         }
       }
       return expired;
+    },
+
+    targetKeyOf(sessionId: string): string {
+      const target = sessions.get(sessionId)?.targetId;
+      return target === undefined ? `${sessionId}:target` : `target:${target}`;
     },
   };
 }

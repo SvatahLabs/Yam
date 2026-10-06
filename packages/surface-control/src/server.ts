@@ -51,7 +51,18 @@ import { createScreenshotStore } from "./screenshots.js";
 import { Principals, type Connection, type HelloDeclaration } from "./principals.js";
 import { processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
-import { PERSON_ONLY, accessRouteOf, admit, decideFor, excludedSession, type AccessPointContext } from "./access-point.js";
+import {
+  PERSON_ONLY,
+  Shares,
+  accessRouteOf,
+  admit,
+  decideFor,
+  excludedSession,
+  ownerOf,
+  sessionUse,
+  visibleTo,
+  type AccessPointContext,
+} from "./access-point.js";
 import { readPolicy } from "./policy.js";
 import type { Permission } from "@svatah/yam-contract";
 import { PERMISSION_NAMES } from "@svatah/yam-contract";
@@ -101,6 +112,13 @@ export interface BrokerOptions {
   readonly stateDir?: string;
   /** What the OS says about processes; a test hands in a written-down tree. */
   readonly processTable?: ProcessTable;
+  /**
+   * How long sessions and holds last (PA-17): idle, in all, and an explicit
+   * hold. Defaults are thirty minutes idle, eight hours, and two hours.
+   */
+  readonly limits?: { readonly sessionIdleMs?: number; readonly sessionMaxMs?: number; readonly holdMaxMs?: number };
+  /** The clock the limits run on, so a test can drive one past. */
+  readonly now?: () => number;
 }
 
 export interface RunningBroker {
@@ -110,6 +128,8 @@ export interface RunningBroker {
   readonly sessions: DispatchContext["sessions"];
   /** Who is connected, as the broker decided (CA-F03). */
   readonly principals: Principals;
+  /** Close every session and release every hold past its limit now (PA-17); answers the sessions closed. */
+  sweep(): Promise<string[]>;
   close(): Promise<void>;
 }
 
@@ -155,9 +175,28 @@ async function readBody(request: NodeJS.ReadableStream, limit = 4_000_000): Prom
  * holds, must not be a startup failure a person has to diagnose.
  */
 export async function startBroker(options: BrokerOptions): Promise<RunningBroker> {
-  const sessions = createSessionStore();
+  /*
+   * The person's own limits, from their policy file, where the caller named
+   * none (PA-17: "explicit holds have a configurable maximum").
+   */
+  const chosen = readPolicy(options.stateDir ?? brokerStateDir()).settings;
+  const minutes = (value: number | undefined, unit: number): number | undefined => (value === undefined ? undefined : value * unit);
+  const limits = options.limits ?? {
+    sessionIdleMs: minutes(chosen.sessionIdleMinutes, 60_000),
+    sessionMaxMs: minutes(chosen.sessionMaxHours, 3_600_000),
+    holdMaxMs: minutes(chosen.holdMaxMinutes, 60_000),
+  };
+  const sessions = createSessionStore({
+    ...(limits.sessionIdleMs === undefined ? {} : { idleMs: limits.sessionIdleMs }),
+    ...(limits.sessionMaxMs === undefined ? {} : { maxMs: limits.sessionMaxMs }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
   const references = createReferenceStore();
-  const coordination = createCoordinationStore();
+  const coordination = createCoordinationStore({
+    ...(limits.holdMaxMs === undefined ? {} : { holdMaxMs: limits.holdMaxMs }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
+  const shares = new Shares();
   const events = createEventStore();
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
@@ -173,7 +212,26 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     table,
     // No person view exists before wave 1b; with none, asking is refusing (design §4).
     personViewLive: () => false,
+    shares,
   };
+
+  /*
+   * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
+   * has no caller"). A session past its idle or absolute limit is closed as a
+   * `close` would close it; a hold past its limit is released when next
+   * looked at (the coordination store).
+   */
+  const sweep = async (): Promise<string[]> => {
+    const expired = await sessions.expireSessions();
+    for (const id of expired) {
+      references.invalidateSession(id);
+      shares.forget(id);
+      events.emit({ sessionId: id, kind: "session.closed", operationName: "expire", data: { reason: "expired" } });
+    }
+    return expired;
+  };
+  const sweeper = setInterval(() => void sweep(), 30_000);
+  sweeper.unref();
   /*
    * Which connection tokens each TCP connection has been checked for (design
    * §3.2). A token proves nothing on its own: it is checked against the process
@@ -186,6 +244,54 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     adapterFactory: connection.principal.kind === "agent" ? recordingLaunches(connection) : options.factory,
     registeredAdapters: options.registeredAdapters,
   });
+
+  /**
+   * What an agent may see in a listing: its own sessions and the ones shared
+   * with it (PA-15) — the list of sessions, and every session's events when
+   * it asked for all of them.
+   */
+  const visibleOnly = (connection: Connection, operation: BrokerOperation, args: Record<string, unknown>, answer: unknown): unknown => {
+    if (connection.principal.kind !== "agent") return answer;
+    const envelope = answer as { result?: Record<string, unknown> };
+    if (operation === "sessions" && Array.isArray(envelope.result?.["sessions"])) {
+      const rows = envelope.result["sessions"] as Array<{ sessionId: string; owner?: { id: string; kind: "person" | "agent" | "unattributed"; label: string } }>;
+      return { ...envelope, result: { ...envelope.result, sessions: rows.filter((row) => visibleTo(access, connection, row)) } };
+    }
+    if (operation === "events" && typeof args["session"] !== "string" && Array.isArray(envelope.result?.["events"])) {
+      const rows = envelope.result["events"] as Array<{ sessionId?: string }>;
+      const mine = (row: { sessionId?: string }): boolean => {
+        const entry = row.sessionId === undefined ? undefined : sessions.get(row.sessionId);
+        return entry !== undefined && visibleTo(access, connection, { sessionId: entry.sessionId, ...(entry.owner === undefined ? {} : { owner: entry.owner }) });
+      };
+      return { ...envelope, result: { ...envelope.result, events: rows.filter(mine) } };
+    }
+    return answer;
+  };
+
+  /*
+   * The access operations a person (or, where the catalogue says, an agent
+   * about itself) may call, by name (design §14.1). Each answers a status and
+   * a body; the caller check above has already run.
+   */
+  type AccessHandler = (connection: Connection, input: Record<string, unknown>) => Promise<[number, unknown]>;
+  const ACCESS_HANDLERS: Record<string, AccessHandler> = {
+    /*
+     * Share a session with an agent (PA-15): it may then use it as its own.
+     * A person only; the agent is named by the id `yam access agents` lists.
+     */
+    share: async (_connection, input) => {
+      const session = typeof input["session"] === "string" ? input["session"] : undefined;
+      const agent = typeof input["agent"] === "string" ? input["agent"] : undefined;
+      if (session === undefined || agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the session and the agent to share it with.")];
+      }
+      if (sessions.get(session) === undefined) {
+        return [404, failedEnvelope(makeRequestId(), session, "SESSION_NOT_FOUND", `There is no session ${session} on this broker.`)];
+      }
+      shares.add(session, agent);
+      return [200, { ok: true, session, agent }];
+    },
+  };
 
   /**
    * What an agent's connect starts is that agent's (design §3.4 rule 2) — the
@@ -344,7 +450,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
           return;
         }
-        send(501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", `This build of Yam cannot ${access_.description.charAt(0).toLowerCase()}${access_.description.slice(1)} yet.`));
+        const handler = ACCESS_HANDLERS[access_.name];
+        if (handler === undefined) {
+          send(501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", `This build of Yam cannot ${access_.description.charAt(0).toLowerCase()}${access_.description.slice(1)} yet.`));
+          return;
+        }
+        let input: Record<string, unknown> = {};
+        try {
+          const text = request.method === "GET" || request.method === "DELETE" ? "" : await readBody(request);
+          input = text.trim() === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+        } catch {
+          send(400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "The request body is not JSON."));
+          return;
+        }
+        const query = new URL(request.url ?? "/", "http://broker").searchParams;
+        for (const [name, value] of query) input[name] ??= value;
+        const id = /\/(?:requests|grants|agents)\/([^/]+)/.exec(request.url ?? "")?.[1];
+        if (id !== undefined) input["id"] ??= decodeURIComponent(id);
+        const [code, body] = await handler(connection, input);
+        send(code, body);
         return;
       }
       if (request.url === "/goodbye") {
@@ -405,9 +529,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(200, gated.refused);
           return;
         }
-        const args = gated.args;
+        // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
+        const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
+        if (notYours !== undefined) {
+          send(200, notYours);
+          return;
+        }
+        const args: Record<string, unknown> = { ...gated.args };
+        if (operation === "connect") args["owner"] = ownerOf(connection);
+        else delete args["owner"];
+        if (typeof args["session"] === "string") sessions.touch(args["session"]);
         const needsAdapterInfo = operation === "connect" || operation === "targets";
-        const answer = await run(context, needsAdapterInfo ? withAdapterInfo(args, connection) : args);
+        let answer = await run(context, needsAdapterInfo ? withAdapterInfo(args, connection) : args);
+        answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
         if (operation === "connect" && connection.principal.kind === "agent") {
           const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
           const opened = typeof sessionId === "string" ? sessions.get(sessionId)?.surface : undefined;
@@ -453,8 +587,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     server,
     sessions,
     principals,
+    sweep,
     async close() {
       if (idle !== undefined) clearTimeout(idle);
+      clearInterval(sweeper);
       await sessions.closeAll();
       await new Promise<void>((done) => server.close(() => done()));
     },

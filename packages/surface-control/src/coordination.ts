@@ -27,6 +27,8 @@ export interface Control {
   targetKey: string;
   holder: string;
   since: number;
+  /** When its holder last took it; the hold's limit runs from here (PA-17). */
+  renewed?: number;
 }
 
 export interface IdempotencyRecord {
@@ -76,7 +78,11 @@ export interface CoordinationStore {
    */
   releaseControl(targetKey: string, holder: string, force?: boolean): { released: boolean; holder?: string };
 
+  /** Who holds a target, while the hold is within its limit (PA-17). */
   getControl(targetKey: string): Control | undefined;
+
+  /** Every hold, for releasing an agent's on a stop (design §8). */
+  listControls(): Control[];
 
   recordDispatch(sessionId: string, operationName: string): OperationRecord;
 
@@ -132,9 +138,34 @@ function hashInput(input: unknown): string {
 
 export { hashInput };
 
-export function createCoordinationStore(): CoordinationStore {
+/** How long an explicit hold lasts unless it is taken again (PA-17): two hours. */
+export const HOLD_MAX_MS = 2 * 60 * 60 * 1000;
+
+export interface CoordinationOptions {
+  /** The longest an explicit hold lasts; a hold older than this is released when next looked at. */
+  readonly holdMaxMs?: number;
+  /** The clock, so a test can drive a limit past without waiting for it. */
+  readonly now?: () => number;
+}
+
+export function createCoordinationStore(options: CoordinationOptions = {}): CoordinationStore {
+  const now = options.now ?? Date.now;
+  const holdMaxMs = options.holdMaxMs ?? HOLD_MAX_MS;
   const leases = new Map<string, Lease>();
   const controls = new Map<string, Control>();
+  /*
+   * A hold nobody gives up was held for ever: the person who took a target
+   * back from an agent and walked away kept everyone off it until the broker
+   * stopped. A hold past its limit is released the next time anyone looks.
+   */
+  const current = (targetKey: string): Control | undefined => {
+    const held = controls.get(targetKey);
+    if (held !== undefined && now() - (held.renewed ?? held.since) >= holdMaxMs) {
+      controls.delete(targetKey);
+      return undefined;
+    }
+    return held;
+  };
   const operations = new Map<string, OperationRecord>();
   const idempotency = new Map<string, IdempotencyRecord>();
 
@@ -142,11 +173,11 @@ export function createCoordinationStore(): CoordinationStore {
     acquireLease(sessionId, targetKey, holder, deadlineMs) {
       const existing = leases.get(targetKey);
       if (existing && existing.outcome === undefined) {
-        if (Date.now() - existing.acquiredAt < existing.deadlineMs) {
+        if (now() - existing.acquiredAt < existing.deadlineMs) {
           return { acquired: false, holder: existing.holder, operationId: existing.operationId };
         }
         existing.outcome = "unknown";
-        existing.completedAt = Date.now();
+        existing.completedAt = now();
       }
 
       const operationId = `op_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -155,7 +186,7 @@ export function createCoordinationStore(): CoordinationStore {
         targetKey,
         holder,
         operationId,
-        acquiredAt: Date.now(),
+        acquiredAt: now(),
         deadlineMs: deadlineMs ?? DEFAULT_DEADLINE_MS,
       };
       leases.set(targetKey, lease);
@@ -166,7 +197,7 @@ export function createCoordinationStore(): CoordinationStore {
       const lease = leases.get(targetKey);
       if (lease && lease.outcome === undefined) {
         lease.outcome = outcome;
-        lease.completedAt = Date.now();
+        lease.completedAt = now();
       }
     },
 
@@ -175,18 +206,18 @@ export function createCoordinationStore(): CoordinationStore {
     },
 
     takeControl(targetKey, holder) {
-      const held = controls.get(targetKey);
-      // Taking it again is not an error: a holder re-asserting is idempotent.
+      const held = current(targetKey);
+      // Taking it again is not an error: a holder re-asserting is idempotent, and renews the hold's limit.
       if (held !== undefined && held.holder !== holder) {
         return { taken: false, holder: held.holder, since: held.since };
       }
-      const control: Control = { targetKey, holder, since: held?.since ?? Date.now() };
+      const control: Control = { targetKey, holder, since: held?.since ?? now(), renewed: now() };
       controls.set(targetKey, control);
       return { taken: true, control };
     },
 
     releaseControl(targetKey, holder, force) {
-      const held = controls.get(targetKey);
+      const held = current(targetKey);
       if (held === undefined) return { released: false };
       if (held.holder !== holder && force !== true) {
         return { released: false, holder: held.holder };
@@ -196,7 +227,11 @@ export function createCoordinationStore(): CoordinationStore {
     },
 
     getControl(targetKey) {
-      return controls.get(targetKey);
+      return current(targetKey);
+    },
+
+    listControls() {
+      return [...controls.keys()].map(current).filter((one): one is Control => one !== undefined);
     },
 
     recordDispatch(sessionId, operationName) {
@@ -205,7 +240,7 @@ export function createCoordinationStore(): CoordinationStore {
         operationId,
         sessionId,
         operationName,
-        dispatchedAt: Date.now(),
+        dispatchedAt: now(),
         outcome: "unknown",
       };
       operations.set(operationId, record);
@@ -216,7 +251,7 @@ export function createCoordinationStore(): CoordinationStore {
       const record = operations.get(operationId);
       if (record) {
         record.outcome = outcome;
-        record.completedAt = Date.now();
+        record.completedAt = now();
       }
     },
 
@@ -227,7 +262,7 @@ export function createCoordinationStore(): CoordinationStore {
     checkIdempotency(key, operationName, inputHash) {
       const record = idempotency.get(key);
       if (!record) return { status: "new" };
-      if (Date.now() > record.expiresAt) {
+      if (now() > record.expiresAt) {
         idempotency.delete(key);
         return { status: "new" };
       }
@@ -247,16 +282,16 @@ export function createCoordinationStore(): CoordinationStore {
         inputHash,
         result,
         outcome: _outcome,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+        createdAt: now(),
+        expiresAt: now() + IDEMPOTENCY_TTL_MS,
       });
     },
 
     expireIdempotencyRecords() {
-      const now = Date.now();
+      const at = now();
       let count = 0;
       for (const [key, record] of idempotency) {
-        if (now > record.expiresAt) {
+        if (at > record.expiresAt) {
           idempotency.delete(key);
           count++;
         }

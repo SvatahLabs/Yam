@@ -23,7 +23,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { readClients } from "@svatah/yam-surface-control";
+import { callBroker, readClients } from "@svatah/yam-surface-control";
+import { connectToBroker } from "@svatah/yam";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -250,10 +251,12 @@ describe("two clients do not see each other's sessions (SF-08, SF-13)", () => {
 
   it("attributes a surface operation to the client that made it, not to the other", async () => {
     /*
-     * The broker is shared on purpose, and the holder is the name the client
-     * gave at initialization. So a lease one client takes is a lease the other
-     * is refused, by name — which is the observable difference between two
-     * clients sharing a broker and one client with two connections.
+     * The broker is shared on purpose, and each client is its own agent. So a
+     * session one client opened is one the other is refused — which is the
+     * observable difference between two clients sharing a broker and one
+     * client with two connections. (Before PA-15 the other was refused only
+     * while the first held the target, by its holder's name; now it is refused
+     * the session itself, held or not.)
      */
     const one = await openClient("agent-alpha");
     const two = await openClient("agent-beta");
@@ -284,11 +287,11 @@ describe("two clients do not see each other's sessions (SF-08, SF-13)", () => {
             arguments: { session, action: "click", ref },
           }),
         );
-        expect((refused["error"] as { code?: string } | undefined)?.code).toBe("CONTROL_BUSY");
+        expect((refused["error"] as { code?: string } | undefined)?.code).toBe("PERMISSION_REQUIRED");
         expect(
           `${(refused["error"] as { message?: string } | undefined)?.message ?? ""}`,
-          "the refusal names who holds it",
-        ).toContain("agent-alpha");
+          "the refusal says whose it is not",
+        ).toContain("opened by someone else");
       } finally {
         await one.client.callTool({ name: "surface_close", arguments: { session } });
       }
@@ -358,17 +361,26 @@ describe("disconnect and cancellation, of the revision pinned (SF-08)", () => {
     const session = (connected["result"] as { sessionId: string }).sessionId;
     await first.client.close();
 
-    const second = await openClient("comes-back");
+    /*
+     * Looked at as the person would: another agent lists only its own
+     * sessions (PA-15), so it is the broker's own list, asked by this test's
+     * process — which is not an agent — that shows the session survived.
+     */
+    const broker = await connectToBroker({ out: () => undefined, err: () => undefined });
     try {
-      const listed = answer(
-        await second.client.callTool({ name: "surface_sessions", arguments: {} }),
-      );
-      const ids = ((listed["result"] as { sessions: Array<{ sessionId: string }> }).sessions ?? [])
-        .map((one) => one.sessionId);
+      const listed = (await callBroker(broker, "sessions", {})) as { result: { sessions: Array<{ sessionId: string }> } };
+      const ids = listed.result.sessions.map((one) => one.sessionId);
       expect(ids, "the session outlived the client that opened it").toContain(session);
+      const second = await openClient("comes-back");
+      try {
+        const theirs = answer(await second.client.callTool({ name: "surface_sessions", arguments: {} }));
+        const seen = ((theirs["result"] as { sessions: Array<{ sessionId: string }> }).sessions ?? []).map((one) => one.sessionId);
+        expect(seen, "another agent does not list it").not.toContain(session);
+      } finally {
+        await second.client.close();
+      }
     } finally {
-      await second.client.callTool({ name: "surface_close", arguments: { session } });
-      await second.client.close();
+      await callBroker(broker, "close", { session });
     }
   }, 180_000);
 
