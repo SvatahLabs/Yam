@@ -29,6 +29,7 @@ import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
+import type { AuditLog } from "./audit.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -50,6 +51,20 @@ export interface AccessPointContext {
   readonly now?: () => number;
   /** The stop state, read from disk on every call so a busy broker cannot delay it (design §8). */
   readonly stop?: () => StopState;
+  /** The audit, which every decision is written to (design §9). */
+  readonly audit?: AuditLog;
+}
+
+/** Who a connection is, as the audit records it (design §9). */
+export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string } {
+  const principal = connection.principal;
+  return {
+    id: principal.id,
+    kind: principal.kind,
+    label: principal.label,
+    ...(principal.process === undefined ? {} : { verified: principal.process.verified }),
+    ...(principal.actingFor === undefined ? {} : { actingFor: principal.actingFor }),
+  };
 }
 
 export const STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was done.";
@@ -359,7 +374,7 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
   const { grants } = grantsFor(ctx, connection);
   const agent = ctx.principals.agentOf(connection);
   const stop = ctx.stop?.();
-  return decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
+  const decision = decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
     grants,
     personViewLive: ctx.personViewLive(),
     now: (ctx.now ?? Date.now)(),
@@ -367,6 +382,19 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
+  // Every access decision, with its source (design §9).
+  ctx.audit?.append({
+    kind: "decision",
+    principal: auditPrincipal(connection),
+    decision: {
+      permission: check.permission,
+      target: check.target,
+      effect: decision.effect,
+      source: decision.grant?.id ?? (decision.effect === "allow" ? decision.because : "default"),
+      ...(decision.effect === "deny" ? { code: decision.code, kind: decision.kind } : {}),
+    },
+  });
+  return decision;
 }
 
 /** A request, as a refusal carries it, so a view or the agent can follow it up (design §7.3). */

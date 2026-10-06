@@ -1,0 +1,158 @@
+/**
+ * The audit (PA-13, computer-control design §9; CA-F08).
+ *
+ * A chain that names an edited, a removed, a reordered and a truncated entry —
+ * the four tests the Done asks for, each against a copy changed the way a
+ * person or a program would change it — and what the audit never keeps.
+ */
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AuditLog, GENESIS, auditArgs } from "../src/index.js";
+
+/** A log of five entries, as the broker writes them. */
+function written(): { state: string; log: AuditLog; file: string; lines: string[]; done: () => void } {
+  const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+  const log = new AuditLog({ stateDir: state, now: () => Date.parse("2026-10-05T12:00:00Z") });
+  for (let n = 1; n <= 5; n += 1) {
+    log.append({ kind: "operation", principal: { id: "p_agent", kind: "agent", label: "Claude Code (MCP)" }, operation: { name: "act", n }, outcome: "succeeded" });
+  }
+  const file = join(log.dir, "2026-10-05.jsonl");
+  return { state, log, file, lines: readFileSync(file, "utf8").trim().split("\n"), done: () => rmSync(state, { recursive: true, force: true }) };
+}
+
+describe("the chain (design §9)", () => {
+  it("is intact as written, owner-only, and continues across a restart from the head kept apart", () => {
+    const { state, log, done } = written();
+    try {
+      expect(log.verify()).toEqual({ ok: true, entries: 5, problems: [] });
+      if (process.platform !== "win32") {
+        expect(statSync(log.dir).mode & 0o777).toBe(0o700);
+        for (const name of readdirSync(log.dir)) expect(statSync(join(log.dir, name)).mode & 0o777, name).toBe(0o600);
+      }
+      // A broker that restarts picks the chain up from the head.
+      const again = new AuditLog({ stateDir: state, now: () => Date.parse("2026-10-06T00:00:01Z") });
+      const next = again.append({ kind: "access", detail: { event: "access.stopped" } });
+      expect(next.seq).toBe(6);
+      expect(again.verify().ok).toBe(true);
+      expect(again.read().entries[0]?.prev).toBe(GENESIS);
+    } finally {
+      done();
+    }
+  });
+
+  it("names an edited entry", () => {
+    const { log, file, lines, done } = written();
+    try {
+      lines[2] = lines[2]!.replace('"outcome":"succeeded"', '"outcome":"refused"');
+      writeFileSync(file, `${lines.join("\n")}\n`);
+      const checked = log.verify();
+      expect(checked.ok).toBe(false);
+      expect(checked.problems).toContainEqual(expect.objectContaining({ kind: "edited", where: "seq 3" }));
+    } finally {
+      done();
+    }
+  });
+
+  it("names a removed entry", () => {
+    const { log, file, lines, done } = written();
+    try {
+      writeFileSync(file, `${lines.filter((_, at) => at !== 1).join("\n")}\n`);
+      const checked = log.verify();
+      expect(checked.ok).toBe(false);
+      expect(checked.problems).toContainEqual(expect.objectContaining({ kind: "removed", where: "seq 2", sentence: "Entry 2 was removed." }));
+    } finally {
+      done();
+    }
+  });
+
+  it("names entries that were moved", () => {
+    const { log, file, lines, done } = written();
+    try {
+      [lines[1], lines[3]] = [lines[3]!, lines[1]!];
+      writeFileSync(file, `${lines.join("\n")}\n`);
+      const checked = log.verify();
+      expect(checked.ok).toBe(false);
+      expect(checked.problems.map((one) => one.kind)).toContain("reordered");
+    } finally {
+      done();
+    }
+  });
+
+  it("names a log whose end was cut off, by the head kept apart", () => {
+    const { log, file, lines, done } = written();
+    try {
+      writeFileSync(file, `${lines.slice(0, 3).join("\n")}\n`);
+      const checked = log.verify();
+      expect(checked.ok).toBe(false);
+      expect(checked.problems).toEqual([
+        expect.objectContaining({ kind: "truncated", sentence: "The log ends at entry 3, but entry 5 was written: the end of the log was cut off." }),
+      ]);
+    } finally {
+      done();
+    }
+  });
+});
+
+describe("retention (design §9)", () => {
+  /*
+   * A day's file older than the retention is removed, and the chain says so:
+   * the next entry names the hash it was cut from, so the start of what is
+   * left is not taken for a removal.
+   */
+  it("removes what is past its age, and leaves a retention-cut entry the verifier accepts", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+    try {
+      let at = Date.parse("2026-09-01T12:00:00Z");
+      const log = new AuditLog({ stateDir: state, now: () => at, retentionDays: 30 });
+      log.append({ kind: "access", detail: { event: "old" } });
+      at = Date.parse("2026-10-05T12:00:00Z");
+      log.append({ kind: "access", detail: { event: "new" } });
+      expect(log.prune()).toEqual(["2026-09-01.jsonl"]);
+      const { entries } = log.read();
+      expect(entries.map((one) => one.kind)).toEqual(["access", "retention-cut"]);
+      expect(log.verify().ok).toBe(true);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  it("removes the oldest files past the size limit, never today's", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+    try {
+      let at = Date.parse("2026-10-03T12:00:00Z");
+      const log = new AuditLog({ stateDir: state, now: () => at, maxBytes: 1 });
+      log.append({ kind: "access", detail: { event: "a" } });
+      at = Date.parse("2026-10-04T12:00:00Z");
+      log.append({ kind: "access", detail: { event: "b" } });
+      at = Date.parse("2026-10-05T12:00:00Z");
+      log.append({ kind: "access", detail: { event: "c" } });
+      expect(log.prune()).toEqual(["2026-10-03.jsonl", "2026-10-04.jsonl"]);
+      expect(log.files()).toEqual(["2026-10-05.jsonl"]);
+      expect(log.verify().ok).toBe(true);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("what the audit never keeps (design §9)", () => {
+  it("keeps typed text and printable keys as their length; named keys by name", () => {
+    expect(auditArgs("act", { session: "s_1", action: "type", ref: "e1", args: { value: "hunter2-synthetic" } })).toEqual({
+      session: "s_1",
+      action: "type",
+      ref: "e1",
+      typed: { length: 17, secret: false },
+    });
+    expect(auditArgs("act", { session: "s_1", action: "press", args: { key: "h" } })).toMatchObject({ key: { printable: true, length: 1 } });
+    expect(auditArgs("act", { session: "s_1", action: "press", args: { key: "Enter" } })).toMatchObject({ key: "Enter" });
+  });
+
+  it("keeps typed text only when the person turns it on, and never a declared secret", () => {
+    expect(auditArgs("act", { action: "type", args: { value: "hello" } }, { typedText: true })).toMatchObject({ typed: { text: "hello" } });
+    const secret = auditArgs("act", { action: "type", args: { value: "hunter2" }, secrets: ["hunter2"] }, { typedText: true });
+    expect(JSON.stringify(secret)).not.toContain("hunter2");
+    expect(secret).toMatchObject({ typed: { length: 7, secret: true } });
+  });
+});

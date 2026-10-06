@@ -63,6 +63,12 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   it tells the broker, and the broker reads it on every call, so a busy broker
   cannot delay it; it survives a restart, and only you resume. A stop file that
   cannot be read stops everyone.
+- **What agents did is kept, and you can check it.** Every decision and every
+  agent operation goes into an owner-only, hash-chained log that
+  `yam access log --verify` checks: it finds an edited, removed, moved or
+  cut-off entry. It cannot find a log and its head rewritten together by a
+  program running as you. Typed text and printable keys are kept as their
+  length only.
 - **Policy is the person's file.** The broker reads grants from an owner-only
   file and refuses one that another account could read or write. What only a
   person may do — approve, grant, resume, write policy — is refused to an agent

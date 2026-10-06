@@ -285,7 +285,7 @@ export {
   type LaunchPolicy,
 } from "./launch-rules.js";
 export { decide, scopeCovers, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
-export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, type AccessPointContext, type Admission } from "./access-point.js";
+export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, type AccessPointContext, type Admission } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {
   AccessRequests,
@@ -300,6 +300,9 @@ export {
   type AskInput,
   type Until,
 } from "./requests.js";
+/** The audit (PA-13, CA-F08). */
+export { AuditLog, auditArgs, hashOf, GENESIS, AUDIT_RETENTION_DAYS, AUDIT_MAX_BYTES, type AuditEntry, type AuditInput, type VerifyProblem } from "./audit.js";
+export { isPrintableKey } from "./redaction.js";
 /** Stop (PA-08, CA-F07). */
 export {
   readStop,

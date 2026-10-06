@@ -29,6 +29,10 @@ export const policySettingsSchema = z.object({
   sessionIdleMinutes: z.number().positive().optional(),
   sessionMaxHours: z.number().positive().optional(),
   holdMaxMinutes: z.number().positive().optional(),
+  /** The audit (design §9): how many days and megabytes it keeps, and whether it keeps typed text. */
+  auditRetentionDays: z.number().positive().optional(),
+  auditMaxMegabytes: z.number().positive().optional(),
+  auditTypedText: z.boolean().optional(),
 });
 export type PolicySettings = z.infer<typeof policySettingsSchema>;
 

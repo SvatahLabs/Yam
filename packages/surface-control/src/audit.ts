@@ -1,0 +1,257 @@
+/**
+ * The audit (PA-13, computer-control design §9; CA-F08).
+ *
+ * Every access decision, every operation an agent or an unattributed client
+ * makes — reads included — every change a person makes, and every request,
+ * answer, stop and resume, appended to a log that outlives the broker: one
+ * JSON line per entry in `<state>/audit/YYYY-MM-DD.jsonl`, owner-only.
+ *
+ * Each entry is hash-chained to the one before it — `hash = sha256(prev ‖
+ * canonical(entry))`, the first of a day chaining to the last of the day
+ * before — and the latest hash is also kept apart, in `<state>/audit/head`.
+ * So `yam access log --verify` finds an entry that was edited, removed or
+ * moved, and a tail that was cut off. It cannot find a chain and a head
+ * rewritten together by a program running as the user, and says so: that is
+ * the threat model's own residual (§17, T8).
+ *
+ * What it does not keep: typed text and printable keys, which are recorded as
+ * their length — a secret typed key by key would otherwise be recorded one key
+ * at a time — unless the person turns on `auditTypedText`, and then never for a
+ * declared secret. Retention is bounded, by age and by size, and a file it
+ * removes leaves a `retention-cut` entry naming the hash it cut from.
+ */
+import { createHash } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { isPrintableKey } from "./redaction.js";
+
+/** Where the chain starts: before the first entry there is nothing to hash. */
+export const GENESIS = `sha256:${"0".repeat(64)}`;
+export const AUDIT_RETENTION_DAYS = 30;
+export const AUDIT_MAX_BYTES = 100 * 1024 * 1024;
+
+export type AuditKind = "decision" | "operation" | "access" | "retention-cut";
+
+export interface AuditEntry {
+  readonly seq: number;
+  readonly at: string;
+  readonly prev: string;
+  readonly hash: string;
+  readonly kind: AuditKind;
+  readonly principal?: { readonly id: string; readonly kind: string; readonly label: string; readonly verified?: boolean; readonly actingFor?: string };
+  readonly decision?: Record<string, unknown>;
+  readonly operation?: Record<string, unknown>;
+  readonly outcome?: string;
+  readonly detail?: Record<string, unknown>;
+}
+
+export type AuditInput = Omit<AuditEntry, "seq" | "at" | "prev" | "hash">;
+
+/** Keys in order at every depth, so one entry has one hash wherever it is written. */
+function canonical(value: unknown): string {
+  const sort = (one: unknown): unknown =>
+    Array.isArray(one)
+      ? one.map(sort)
+      : one !== null && typeof one === "object"
+        ? Object.fromEntries(Object.keys(one as object).sort().map((key) => [key, sort((one as Record<string, unknown>)[key])]))
+        : one;
+  return JSON.stringify(sort(value));
+}
+
+export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string {
+  return `sha256:${createHash("sha256").update(prev).update(canonical(entry)).digest("hex")}`;
+}
+
+/**
+ * What an operation's arguments may say in the audit (design §9): what was
+ * done and to what, never what was typed. `type`, `fill` and anything carrying
+ * a `value` or `text` keep its length; a printable key keeps its length; a
+ * named key or a chord keeps its name. With `typedText` on, typed text is kept
+ * — except a declared secret.
+ */
+export function auditArgs(operation: string, args: Record<string, unknown>, options: { typedText?: boolean } = {}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string") : [];
+  const typed = (text: string): Record<string, unknown> =>
+    options.typedText === true && !secrets.some((secret) => secret !== "" && text.includes(secret)) ? { text, length: [...text].length } : { length: [...text].length, secret: secrets.length > 0 };
+  for (const key of ["session", "action", "ref", "ref2", "adapter", "app", "url", "attach", "kind", "what", "predicate", "subject"]) {
+    if (args[key] !== undefined && typeof args[key] !== "object") out[key] = args[key];
+  }
+  const inner = (args["args"] ?? {}) as Record<string, unknown>;
+  if (typeof inner["url"] === "string") out["url"] = inner["url"];
+  for (const key of ["value", "text"]) {
+    if (typeof inner[key] === "string") out["typed"] = typed(inner[key] as string);
+  }
+  const pressed = inner["key"];
+  if (typeof pressed === "string") out["key"] = isPrintableKey(pressed) ? { printable: true, ...typed(pressed) } : pressed;
+  if (operation === "connect" && typeof args["launch"] === "object" && args["launch"] !== null) {
+    const launch = args["launch"] as { path?: unknown; args?: unknown };
+    if (typeof launch.path === "string") out["program"] = launch.path;
+  }
+  return out;
+}
+
+export interface AuditOptions {
+  readonly stateDir: string;
+  readonly now?: () => number;
+  /** Keep this many days of files; 30 by default. */
+  readonly retentionDays?: number;
+  /** Keep at most this many bytes of files; 100 MB by default. */
+  readonly maxBytes?: number;
+}
+
+export interface VerifyProblem {
+  readonly kind: "edited" | "removed" | "reordered" | "truncated" | "unreadable";
+  readonly where: string;
+  readonly sentence: string;
+}
+
+export class AuditLog {
+  readonly dir: string;
+  private readonly now: () => number;
+  private readonly retentionDays: number;
+  private readonly maxBytes: number;
+  private last: { seq: number; hash: string } | undefined;
+
+  constructor(options: AuditOptions) {
+    this.dir = join(options.stateDir, "audit");
+    this.now = options.now ?? Date.now;
+    this.retentionDays = options.retentionDays ?? AUDIT_RETENTION_DAYS;
+    this.maxBytes = options.maxBytes ?? AUDIT_MAX_BYTES;
+  }
+
+  private prepare(): void {
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    if (process.platform !== "win32") chmodSync(this.dir, 0o700);
+  }
+
+  /** The day files, oldest first. */
+  files(): string[] {
+    if (!existsSync(this.dir)) return [];
+    return readdirSync(this.dir)
+      .filter((name) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name))
+      .sort();
+  }
+
+  /** The head as written: the latest sequence number and hash. */
+  head(): { seq: number; hash: string } | undefined {
+    const path = join(this.dir, "head");
+    if (!existsSync(path)) return undefined;
+    const [seq, hash] = readFileSync(path, "utf8").trim().split(/\s+/);
+    return seq === undefined || hash === undefined ? undefined : { seq: Number(seq), hash };
+  }
+
+  /** Where the chain is now: from the head, which a broker restart reads back. */
+  private tip(): { seq: number; hash: string } {
+    this.last ??= this.head() ?? { seq: 0, hash: GENESIS };
+    return this.last;
+  }
+
+  /** Append one entry, chained to the last. */
+  append(input: AuditInput): AuditEntry {
+    this.prepare();
+    const tip = this.tip();
+    const at = new Date(this.now()).toISOString();
+    const body: Omit<AuditEntry, "hash"> = { seq: tip.seq + 1, at, prev: tip.hash, ...input };
+    const entry: AuditEntry = { ...body, hash: hashOf(tip.hash, body) };
+    const file = join(this.dir, `${at.slice(0, 10)}.jsonl`);
+    appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    if (process.platform !== "win32") chmodSync(file, 0o600);
+    const head = join(this.dir, "head");
+    const temporary = `${head}.${String(process.pid)}.tmp`;
+    writeFileSync(temporary, `${String(entry.seq)} ${entry.hash}\n`, { mode: 0o600 });
+    renameSync(temporary, head);
+    this.last = { seq: entry.seq, hash: entry.hash };
+    return entry;
+  }
+
+  /** Every entry, oldest first, and the lines that would not parse. */
+  read(): { entries: AuditEntry[]; unreadable: string[] } {
+    const entries: AuditEntry[] = [];
+    const unreadable: string[] = [];
+    for (const name of this.files()) {
+      readFileSync(join(this.dir, name), "utf8")
+        .split("\n")
+        .forEach((line, at) => {
+          if (line.trim() === "") return;
+          try {
+            entries.push(JSON.parse(line) as AuditEntry);
+          } catch {
+            unreadable.push(`${name}:${String(at + 1)}`);
+          }
+        });
+    }
+    return { entries, unreadable };
+  }
+
+  /**
+   * Walk the chain (`yam access log --verify`): each entry's hash recomputed,
+   * each linked to the one before, the numbers in order, and the last equal to
+   * the head kept apart. Names what is wrong, and where.
+   */
+  verify(): { ok: boolean; entries: number; problems: VerifyProblem[] } {
+    const { entries, unreadable } = this.read();
+    const problems: VerifyProblem[] = unreadable.map((where) => ({ kind: "unreadable", where, sentence: `The line at ${where} is not an entry.` }));
+    const cuts = new Set(entries.filter((one) => one.kind === "retention-cut").map((one) => String(one.detail?.["cutFrom"] ?? "")));
+    let previous: AuditEntry | undefined;
+    for (const entry of entries) {
+      const { hash, ...body } = entry;
+      if (hashOf(entry.prev, body) !== hash) {
+        problems.push({ kind: "edited", where: `seq ${String(entry.seq)}`, sentence: `Entry ${String(entry.seq)} was changed after it was written: its hash does not match what it says.` });
+      }
+      if (previous === undefined) {
+        // The first entry kept: the start of the chain, or where retention cut it.
+        if (entry.prev !== GENESIS && !cuts.has(entry.prev)) {
+          problems.push({ kind: "removed", where: `seq ${String(entry.seq)}`, sentence: `The log starts at entry ${String(entry.seq)}, and nothing says why the entries before it are gone.` });
+        }
+      } else if (entry.seq <= previous.seq) {
+        problems.push({ kind: "reordered", where: `seq ${String(entry.seq)}`, sentence: `Entry ${String(entry.seq)} comes after entry ${String(previous.seq)}: the entries were moved.` });
+      } else if (entry.seq !== previous.seq + 1 || entry.prev !== previous.hash) {
+        const gap = entry.seq - previous.seq - 1;
+        problems.push(
+          gap > 0
+            ? { kind: "removed", where: `seq ${String(previous.seq + 1)}`, sentence: `${gap === 1 ? `Entry ${String(previous.seq + 1)} was` : `Entries ${String(previous.seq + 1)} to ${String(entry.seq - 1)} were`} removed.` }
+            : { kind: "edited", where: `seq ${String(entry.seq)}`, sentence: `Entry ${String(entry.seq)} does not follow from entry ${String(previous.seq)}.` },
+        );
+      }
+      if (previous === undefined || entry.seq > previous.seq) previous = entry;
+    }
+    const head = this.head();
+    if (head !== undefined && (previous === undefined || previous.seq !== head.seq || previous.hash !== head.hash)) {
+      problems.push({
+        kind: "truncated",
+        where: `seq ${String(previous?.seq ?? 0)}`,
+        sentence: `The log ends at entry ${String(previous?.seq ?? 0)}, but entry ${String(head.seq)} was written: the end of the log was cut off.`,
+      });
+    }
+    return { ok: problems.length === 0, entries: entries.length, problems };
+  }
+
+  /**
+   * Remove what is past the person's limits (design §9): files older than the
+   * retention, then the oldest until the rest fit the size. Each removal
+   * leaves a `retention-cut` entry naming the hash the chain is cut from, so
+   * a verifier knows the start of the log is missing on purpose.
+   */
+  prune(): string[] {
+    const removed: string[] = [];
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    const oldest = new Date(this.now() - this.retentionDays * 86_400_000).toISOString().slice(0, 10);
+    const sizeOf = (name: string): number => statSync(join(this.dir, name)).size;
+    let files = this.files();
+    let total = files.reduce((sum, name) => sum + sizeOf(name), 0);
+    while (files.length > 1) {
+      const name = files[0]!;
+      if (name.slice(0, 10) >= oldest && total <= this.maxBytes) break;
+      if (name.slice(0, 10) === today) break;
+      const lines = readFileSync(join(this.dir, name), "utf8").trim().split("\n");
+      const lastOfFile = JSON.parse(lines[lines.length - 1]!) as AuditEntry;
+      total -= sizeOf(name);
+      rmSync(join(this.dir, name), { force: true });
+      removed.push(name);
+      files = files.slice(1);
+      this.append({ kind: "retention-cut", detail: { file: name, cutFrom: lastOfFile.hash, through: lastOfFile.seq } });
+    }
+    return removed;
+  }
+}

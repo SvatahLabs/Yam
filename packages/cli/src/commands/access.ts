@@ -25,6 +25,8 @@ import {
   writeStop,
   type BrokerAddress,
 } from "@svatah/yam-surface-control";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
@@ -80,6 +82,13 @@ function sentenceFor(name: string, status: number, body: unknown): string {
       if (requests.length === 0) return "Nothing is waiting for you.";
       return requests.map((one) => describe(one)).join("\n");
     }
+    case "log": {
+      const entries = (answer["entries"] ?? []) as unknown[];
+      if (answer["verified"] === undefined) return `${String(entries.length)} entries.`;
+      if (answer["verified"] === true) return `${String(entries.length)} entries. The chain is intact: nothing was edited, removed, moved or cut off.`;
+      const problems = (answer["problems"] ?? []) as Array<{ sentence: string }>;
+      return [`${String(entries.length)} entries. The chain is broken:`, ...problems.map((one) => `  ${one.sentence}`)].join("\n");
+    }
     case "approve":
       return `Approved ${(answer["request"] as { id: string }).id}.`;
     case "deny":
@@ -117,9 +126,20 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   const broker = await connectToBroker(io);
   if (operation.name === "watch") return await watch(broker, io);
   const { path, body } = requestFor(operation, args);
-  const answer = await accessBroker(broker, operation.service.method, path, body);
+  const answer = await accessBroker(broker, operation.service.method, path.replace(/([?&])export=[^&]*&?/, "$1").replace(/[?&]$/, ""), body);
+  /*
+   * `--export <file>`: the audit, written where the person asked, owner-only
+   * (design §9: export is explicit). The broker answers the entries; the file
+   * is this process's to write, relative to where the command was typed.
+   */
+  const exportTo = operation.name === "log" ? stringOption(args, "export") : undefined;
+  if (exportTo !== undefined && answer.status === 200) {
+    const entries = ((answer.body as { entries?: unknown[] }).entries ?? []).map((one) => JSON.stringify(one)).join("\n");
+    writeFileSync(resolve(exportTo), entries === "" ? "" : `${entries}\n`, { mode: 0o600 });
+  }
   if (json) io.out(JSON.stringify(answer.body, null, 2));
-  else io.out(sentenceFor(operation.name, answer.status, answer.body));
+  else io.out(sentenceFor(operation.name, answer.status, answer.body) + (exportTo === undefined ? "" : `\nWritten to ${resolve(exportTo)}.`));
+  if (operation.name === "log" && (answer.body as { verified?: boolean }).verified === false) return EXIT.failed;
   return exitFor(answer.status, answer.body);
 }
 

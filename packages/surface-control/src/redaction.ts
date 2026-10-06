@@ -151,7 +151,19 @@ export function withholdSecrets(
     describesSecretField(evidence.describe) ||
     (evidence.failClosed === true && evidence.describe === undefined);
   if (withhold && typeof out["value"] === "string" && out["value"] !== "") out["value"] = REDACTED;
+  /*
+   * A secret typed key by key (PA-13, design §9): one printable key matches no
+   * declared secret on its own, so each would be kept, one call at a time,
+   * and the secret could be read back in order. A call that declares secrets
+   * keeps no printable key it presses; a named one (`Enter`, `ctrl+s`) stays.
+   */
+  if ((evidence.secrets ?? []).length > 0 && isPrintableKey(out["key"])) out["key"] = REDACTED;
   return out;
+}
+
+/** One character a key types, as against a named key or a chord. */
+export function isPrintableKey(key: unknown): key is string {
+  return typeof key === "string" && [...key].length === 1;
 }
 
 /**

@@ -149,6 +149,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   itself before it tells the broker, so a broker that is busy cannot delay it,
   and it survives a restart. A stop file that cannot be read stops everyone.
 
+- **An audit that outlives the broker.** Every access decision, every
+  operation an agent or a script makes (reads included), every change you make,
+  and every request, answer, stop and resume is appended to a hash-chained log
+  in the broker's state directory, owner-only, with the latest hash kept apart.
+  `yam access log --verify` names an entry that was edited, removed or moved,
+  and an end that was cut off; `--export <file>` writes it out. Typed text and
+  printable keys are kept as their length, so a secret typed key by key is not
+  kept one key at a time; a key pressed in a call that declares secrets is
+  withheld from the session's steps and the trajectory too. It keeps 30 days
+  and 100 MB unless your policy file says otherwise.
+
 ### Fixed
 
 - **The broker no longer waits on a child.** Probing what is installed,

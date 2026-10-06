@@ -44,6 +44,13 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ASK_WAIT_MS` | variable | `ASK_WAIT_MS = 25_000` | How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). |
 | `Asker` | interface | `export interface Asker` | Who is asking, as a request records it. |
 | `AskInput` | interface | `export interface AskInput` |  |
+| `AUDIT_MAX_BYTES` | variable | `AUDIT_MAX_BYTES = 100 * 1024 * 1024` |  |
+| `AUDIT_RETENTION_DAYS` | variable | `AUDIT_RETENTION_DAYS = 30` |  |
+| `auditArgs` | function | `export function auditArgs(operation: string, args: Record<string, unknown>, options: { typedText?: boolean } = {}): Record<string, unknown>` | What an operation's arguments may say in the audit (design §9): what was |
+| `AuditEntry` | interface | `export interface AuditEntry` |  |
+| `AuditInput` | typealias | `export type AuditInput = Omit<AuditEntry, "seq" \| "at" \| "prev" \| "hash">;` |  |
+| `AuditLog` | class | `export class AuditLog` |  |
+| `auditPrincipal` | function | `export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string }` | Who a connection is, as the audit records it (design §9). |
 | `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
 | `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
@@ -144,12 +151,14 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `generatePythonClient` | function | `export function generatePythonClient(): string` |  |
 | `generateToken` | function | `export function generateToken(): string` |  |
 | `generateTypeScriptClient` | function | `export function generateTypeScriptClient(): string` |  |
+| `GENESIS` | variable | `GENESIS = `sha256:${"0".repeat(64)}`` | Where the chain starts: before the first entry there is nothing to hash. |
 | `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
 | `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
 | `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals. |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
+| `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
 | `helloBroker` | function | `export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown; notAPerson?: string }>` | Introduce this process to a broker, or answer the introduction already made. |
 | `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
@@ -157,6 +166,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
+| `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | One character a key types, as against a named key or a chord. |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
 | `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined): boolean` | Whether a principal is stopped by this state. |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
@@ -278,6 +288,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |
 | `urlsIn` | function | `export function urlsIn(value: unknown): string[]` | Every spelling of a URL argument an adapter might open. |
 | `USE_APPLICATION` | variable | `USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"]` | The permissions that make *Use an application* (design §4, the approval bundle). |
+| `VerifyProblem` | interface | `export interface VerifyProblem` |  |
 | `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |

@@ -58,6 +58,7 @@ import {
   admit,
   decideAsking,
   excludedSession,
+  auditPrincipal,
   ownerOf,
   previewOf,
   sessionUse,
@@ -67,10 +68,11 @@ import {
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
+import { AuditLog, auditArgs } from "./audit.js";
 import { isStopped, readStop, signalHelpers, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Grant, Permission } from "@svatah/yam-contract";
-import { PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
+import { OPERATIONS, PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -224,11 +226,51 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * each request the moment it is made (design §7.1).
    */
   const stateDir = options.stateDir ?? brokerStateDir();
+  /*
+   * The audit (PA-13, design §9), with the person's own limits and choice
+   * about typed text from their policy file.
+   */
+  const audit = new AuditLog({
+    stateDir,
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(chosen.auditRetentionDays === undefined ? {} : { retentionDays: chosen.auditRetentionDays }),
+    ...(chosen.auditMaxMegabytes === undefined ? {} : { maxBytes: chosen.auditMaxMegabytes * 1024 * 1024 }),
+  });
+  const typedText = chosen.auditTypedText === true;
+  const record = (kind: "access", detail: Record<string, unknown>, connection?: Connection): void => {
+    audit.append({ kind, ...(connection === undefined ? {} : { principal: auditPrincipal(connection) }), detail });
+  };
+  /*
+   * Every agent and unattributed operation, reads included; a person's
+   * changes, not their reads (design §9). What was done and to what, never
+   * what was typed.
+   */
+  const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown): void => {
+    const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
+    if (connection.principal.kind === "person" && !mutation) return;
+    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string } };
+    audit.append({
+      kind: "operation",
+      principal: auditPrincipal(connection),
+      operation: { name: operation, ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }), ...auditArgs(operation, args, { typedText }) },
+      outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
+    });
+  };
   const views = new PersonViews();
   const requests = new AccessRequests({
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
-    onEvent: (event) => views.broadcast(event.kind, { request: event.request, ...(event.by === undefined ? {} : { by: event.by }) }),
+    onEvent: (event) => {
+      views.broadcast(event.kind, { request: event.request, ...(event.by === undefined ? {} : { by: event.by }) });
+      record("access", {
+        event: event.kind,
+        request: event.request.id,
+        agent: event.request.principal,
+        status: event.request.status,
+        asks: event.request.asks,
+        ...(event.by === undefined ? {} : { by: event.by }),
+      });
+    },
   });
   const principals = new Principals({
     table,
@@ -249,6 +291,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     ...(options.now === undefined ? {} : { now: options.now }),
     // Read on every call: a stop written while this broker was busy is in force the moment it is free.
     stop: () => readStop(stateDir),
+    audit,
   };
 
   /*
@@ -273,6 +316,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     signalHelpers(stateDir);
     views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
+    record("access", { event: "access.stopped", global: state.global, agents: state.agents, by: state.by ?? "someone", revoked: revoked.map((one) => one.id) });
   };
   if (options.stopOnSignal === true && process.platform !== "win32") {
     process.on("SIGUSR2", () => applyStop(writeStop(stateDir, { by: "a signal to the broker" })));
@@ -285,6 +329,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * looked at (the coordination store).
    */
   const sweep = async (): Promise<string[]> => {
+    audit.prune();
     const expired = await sessions.expireSessions();
     for (const id of expired) {
       references.invalidateSession(id);
@@ -352,6 +397,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [404, failedEnvelope(makeRequestId(), session, "SESSION_NOT_FOUND", `There is no session ${session} on this broker.`)];
       }
       shares.add(session, agent);
+      record("access", { event: "access.shared", session, agent }, _connection);
       return [200, { ok: true, session, agent }];
     },
 
@@ -421,6 +467,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     requests: async () => [200, { requests: requests.list({ status: "pending" }) }],
 
     /*
+     * The audit, for a person (design §9): the entries, the last `limit` of
+     * them, and with `verify` the chain walked and what is wrong with it.
+     */
+    log: async (_connection, input) => {
+      const verify = input["verify"] === true || input["verify"] === "true";
+      const limit = Number(input["limit"]);
+      const { entries } = audit.read();
+      const shown = Number.isInteger(limit) && limit > 0 ? entries.slice(-limit) : entries;
+      if (!verify) return [200, { entries: shown }];
+      const checked = audit.verify();
+      return [200, { entries: shown, verified: checked.ok, problems: checked.problems }];
+    },
+
+    /*
      * A person's answer (design §7.2): until the agent disconnects by default,
      * once, or for a time. *Always* is for a paired agent, which wave 2 makes.
      */
@@ -469,6 +529,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           reason: `denied for good, request ${answered.request.id}`,
         }));
         writePolicy(access.stateDir, [...kept.grants, ...refusals]);
+        record("access", { event: "access.denied-always", request: answered.request.id, grants: refusals.map((one) => one.id) }, connection);
       }
       return [200, { request: answered.request }];
     },
@@ -491,6 +552,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
       const state = writeResume(stateDir, agent === undefined ? {} : { agent });
       views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
+      record("access", { event: "access.resumed", ...(agent === undefined ? {} : { agent }) }, connection);
       return [200, { ok: true, stop: state }];
     },
   };
@@ -734,17 +796,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
         const approved = "args" in admitted ? admitted.access : undefined;
         if ("refused" in admitted) {
+          recordOperation(connection, operation as string, body.args ?? {}, admitted.refused);
           send(200, admitted.refused);
           return;
         }
         const gated = gate(connection, operation as BrokerOperation, admitted.args);
         if ("refused" in gated) {
+          recordOperation(connection, operation as string, body.args ?? {}, gated.refused);
           send(200, gated.refused);
           return;
         }
         // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
         const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
         if (notYours !== undefined) {
+          recordOperation(connection, operation as string, body.args ?? {}, notYours);
           send(200, notYours);
           return;
         }
@@ -790,6 +855,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           if (excluded !== undefined && typeof sessionId === "string") {
             // Closed unused, and the agent told why (design §10.2).
             await DISPATCH.close(context, { session: sessionId }).catch(() => undefined);
+            recordOperation(connection, operation as string, body.args ?? {}, excluded);
             send(200, excluded);
             return;
           }
@@ -798,6 +864,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (approved !== undefined && answer !== null && typeof answer === "object") {
           answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
         }
+        recordOperation(connection, operation as string, body.args ?? {}, answer);
         send(200, answer);
       } catch (error) {
         /*
