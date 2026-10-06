@@ -89,6 +89,25 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   routes — approving, granting, resuming, writing policy — refuse an agent and
   an unattributed process before they are built; they arrive with the next
   release.
+- **On macOS, who is asking is read from the kernel.** The broker took a
+  process's own name for its program (`exec -a` sets it), took "has a
+  terminal" for "its input and output are a terminal", and could not read a
+  process's session, so on macOS a command whose output an agent's tool reads
+  could pass for you, and so could a child of a program that called itself
+  Yam. It now reads the program's real path, where standard input and output
+  point, and the session from the kernel; a Mac without the developer tools'
+  Python is read with `ps` and has no person on it rather than everyone.
+  Introducing a command to the broker takes about a quarter of the time it did.
+- **A program that leaves an agent's tree is still the agent's.** One that
+  forks twice to leave its parent stays the agent's by the job your shell made
+  for the agent's host, or by its session; a program an agent's command line
+  opens is recorded as the agent's as it starts.
+- **`YAM_PRINCIPAL` can only lower what a program may do.** Another agent can
+  read the variable on Linux, so on its own it now makes a program an agent
+  Yam cannot confirm, with none of the named agent's grants or sessions.
+- **The app is proven on Windows too.** The broker checks which process holds
+  the connection with `netstat` and who started the app's service, so the app
+  is you there; a terminal cannot prove itself on Windows.
 
 ### Fixed
 
