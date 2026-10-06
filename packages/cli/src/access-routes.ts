@@ -1,0 +1,96 @@
+/**
+ * The service's access routes and its subscription to the broker's events,
+ * taken from the catalogue (computer-control design §14.1, §16.4; CA-F09).
+ *
+ * The service may not import `surface-control`, so the CLI builds both and
+ * hands them over, as it does the surface routes (`surface-routes.ts`). Each
+ * route is the broker's own, answered by the broker with its status and body,
+ * so the service, the command line and the SDK say the same thing (PA-11).
+ *
+ * Who the broker is told is asking: a request from the app's renderer — the
+ * service checked the per-launch secret — is the person on the `app` channel,
+ * which the broker grants only when the app's own process started this one;
+ * everything else is the service itself, unattributed, whatever token it came
+ * with. The event stream is for person channels only: the service opens it as
+ * the person who started it — the app, or a person at a terminal running
+ * `yam serve` — and the broker refuses it to anything else.
+ */
+import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
+import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
+
+const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
+const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
+
+export interface AccessRoute {
+  readonly name: string;
+  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly path: string;
+  run(args: Record<string, unknown>, caller: { readonly person: boolean }): Promise<{ status: number; body: unknown }>;
+}
+
+/** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
+export function accessRoutes(start: () => Promise<{ url: string; token: string }>): AccessRoute[] {
+  return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
+    name: operation.name,
+    method: operation.service.method,
+    path: operation.service.path,
+    async run(args, caller) {
+      const broker = await start();
+      let path = operation.service.path;
+      const rest: Record<string, unknown> = { ...args };
+      for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
+        const key = name.slice(1);
+        path = path.replace(name, encodeURIComponent(String(rest[key] ?? "")));
+        delete rest[key];
+      }
+      const address: BrokerAddress = { ...broker, hello: caller.person ? AS_APP : AS_SERVICE };
+      if (operation.service.method === "GET" || operation.service.method === "DELETE") {
+        const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
+        return await accessBroker(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`);
+      }
+      return await accessBroker(address, operation.service.method, path, rest);
+    },
+  }));
+}
+
+/**
+ * Subscribe to the broker's access events as the person who started this
+ * service (design §16.4): the app when it handed over its secret, a person at a
+ * terminal otherwise. Resolves with how to stop once the stream is open;
+ * rejects when the broker would not open it — the service then has nothing to
+ * rebroadcast, which is the truth.
+ */
+export function subscribeAccess(
+  start: () => Promise<{ url: string; token: string }>,
+  startedByTheApp: boolean,
+): (onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void) => Promise<() => void> {
+  return async (onEvent) => {
+    const broker = await start();
+    const abort = new AbortController();
+    const response = await openAccessEvents(
+      { ...broker, instance: "service-events", hello: startedByTheApp ? AS_APP : { kind: "person", channel: "terminal", transport: "service" } },
+      abort.signal,
+    );
+    if (!response.ok || response.body === null) {
+      abort.abort();
+      throw new Error(`The broker would not open its event stream to this service (${String(response.status)}).`);
+    }
+    void (async () => {
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let at: number;
+        while ((at = buffer.indexOf("\n\n")) >= 0) {
+          const data = buffer.slice(0, at).split("\n").find((line) => line.startsWith("data: "))?.slice(6);
+          buffer = buffer.slice(at + 2);
+          if (data === undefined) continue;
+          const event = JSON.parse(data) as { kind: string };
+          // The opening snapshot is this stream's own; what the service passes on is what happens.
+          if (event.kind !== "access.snapshot") onEvent(event);
+        }
+      }
+    })().catch(() => undefined);
+    return () => abort.abort();
+  };
+}

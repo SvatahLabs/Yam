@@ -24,6 +24,8 @@ export const ACCESS_EVENT_KINDS = [
   "agent.connected",
   "agent.left",
   "control.changed",
+  "input.dispatched",
+  "screenshot.taken",
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
 

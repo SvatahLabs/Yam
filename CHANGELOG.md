@@ -169,6 +169,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   directories, so the first program to need one no longer chooses, through its
   `PATH`, `PYTHONPATH` or `NODE_OPTIONS`, what the broker runs.
 
+- **Access everywhere, live.** The local service serves the access operations
+  — `/access` and its requests, grants, agents, log, stop and resume, and
+  `POST /decide` — answered by the broker, so the service, the SDK and the
+  TypeScript, Python and Java clients say what `yam access` says. The app's
+  renderer, which the service knows by its per-launch secret, receives the
+  broker's ten new event kinds on the service's event stream as they happen,
+  from `access.requested` to `screenshot.taken`; a client with only the
+  service's token receives none of them, and an agent is refused the broker's
+  stream. Every `yam access` command and `yam stop` takes `--json` and writes
+  its result, and nothing else, to standard output.
+
 ### Fixed
 
 - **The broker no longer waits on a child.** Probing what is installed,

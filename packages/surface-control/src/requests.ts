@@ -342,6 +342,18 @@ export class AccessRequests {
     this.approvals = this.approvals.filter((one) => !(one.principal === agent && one.lifetime.kind === "disconnect"));
   }
 
+  /** A grant a person made directly that lives in memory (`yam access grant --until disconnect`). */
+  addGrant(grant: Grant): void {
+    this.approvals.push(grant);
+  }
+
+  /** Revoke one grant this queue holds; answers it, or nothing when it holds no such grant. */
+  revokeGrant(id: string): Grant | undefined {
+    const found = this.approvals.find((one) => one.id === id);
+    if (found !== undefined) this.approvals = this.approvals.filter((one) => one.id !== id);
+    return found;
+  }
+
   /** Revoke approvals (a stop, design §8): every one of these principals', or all. */
   revoke(principals?: readonly string[]): Grant[] {
     const gone = this.approvals.filter((one) => principals === undefined || principals.includes(one.principal));

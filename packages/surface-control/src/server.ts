@@ -20,9 +20,10 @@
  * written owner-only into the user's state directory, never into the project.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   dispatchAct,
   dispatchCapabilities,
@@ -283,7 +284,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const principals = new Principals({
     table,
     // What an agent was allowed until it disconnected goes when it does (design §5.1).
-    onAgentGone: (agent) => requests.forgetAgent(agent),
+    onAgentGone: (agent) => {
+      requests.forgetAgent(agent);
+      views.broadcast("agent.left", { agent });
+      record("access", { event: "agent.left", agent });
+    },
+    onAgentConnected: (agent) => {
+      views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport } });
+      record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport });
+    },
   });
   const access: AccessPointContext = {
     principals,
@@ -571,6 +580,160 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       applyStop(state, agent);
       return [200, { ok: true, stop: state }];
     },
+
+    /*
+     * Every grant, for a person (design §14.1): the person's policy, every
+     * agent's launch grants, and what answers and direct grants allowed for a
+     * while. `agent` narrows it to one.
+     */
+    grants: async (_connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" ? input["agent"] : undefined;
+      const launch = principals.agentList().flatMap((one) => principals.launchGrantsFor({ token: "", holder: "", principal: { id: String(one["id"]), kind: "agent", label: "", transport: "cli" } }));
+      const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants()];
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      return [200, { grants: all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*") }];
+    },
+
+    /*
+     * A person grants (design §5, §14.1): a permission and its scope, to an
+     * agent (`*` for every agent, `unattributed` for scripts), for a lifetime,
+     * attended or — for a display and a time — unattended. Until the agent
+     * disconnects lives in memory; a time or always is the person's policy.
+     */
+    grant: async (connection, input) => {
+      const parsed = accessOperationByName("grant")!.inputSchema.safeParse({
+        ...input,
+        scope: Array.isArray(input["scope"]) ? input["scope"] : typeof input["scope"] === "string" ? String(input["scope"]).split(",") : ["*"],
+      });
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A grant names a permission, what it covers, and the agent it is for.")];
+      }
+      const asked = parsed.data as { permission: Permission; scope: string[]; agent: string; until?: string; unattended?: { display: string; until: string } };
+      // Unattended for a time (design §5.3): a duration such as 2h becomes the moment it ends.
+      if (asked.unattended !== undefined) {
+        const ends = parseUntil(asked.unattended.until, (options.now ?? Date.now)());
+        if (typeof ends === "object" && "until" in ends) asked.unattended = { ...asked.unattended, until: ends.until };
+      }
+      const principal = asked.agent === "*" ? "agent:*" : asked.agent;
+      const until = parseUntil(asked.until ?? (principal.startsWith("p_") ? "disconnect" : undefined), (options.now ?? Date.now)());
+      if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      if (until === "once") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.")];
+      if (until === "disconnect" && !principal.startsWith("p_")) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Until it disconnects is for one connected agent; name one with --agent, or give a time with --until.")];
+      }
+      if (until === "always" && principal.startsWith("p_")) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Always is only for a paired agent, and this one is not paired. Give a time with --until.")];
+      }
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      const grant: Grant = {
+        id: `g_${randomBytes(9).toString("base64url")}`,
+        principal,
+        permission: asked.permission,
+        scope: asked.scope,
+        effect: "allow",
+        lifetime: until === "disconnect" ? { kind: "disconnect" } : until === "always" ? { kind: "always" } : { kind: "until", until: until.until },
+        attendance: asked.unattended === undefined ? "attended" : { unattended: asked.unattended },
+        origin: "policy",
+        createdBy: connection.principal.label,
+        createdAt: at,
+      };
+      if (until === "disconnect") requests.addGrant(grant);
+      else writePolicy(stateDir, [...readPolicy(stateDir).grants, grant]);
+      views.broadcast("access.decided", { grant, by: connection.principal.label });
+      record("access", { event: "access.granted", grant: grant.id, permission: grant.permission, scope: grant.scope, principal: grant.principal }, connection);
+      return [200, { grant }];
+    },
+
+    /*
+     * Revoke a grant (design §14.1): a person any; an agent its own only —
+     * revoking lowers access, so an agent giving one up is welcome.
+     */
+    revoke: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const agent = principals.agentOf(connection);
+      const person = connection.principal.kind === "person";
+      const policy = readPolicy(stateDir).grants;
+      const fromPolicy = policy.find((one) => one.id === id);
+      const fromMemory = requests.grants().find((one) => one.id === id);
+      const found = fromPolicy ?? fromMemory;
+      if (found === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no grant ${id}.`)];
+      const own = agent !== undefined && (found.principal === agent.id || found.principal === agent.configuration);
+      if (!person && !own) {
+        return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+      }
+      if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
+      else requests.revokeGrant(id);
+      views.broadcast("access.revoked", { grant: id, by: connection.principal.label });
+      record("access", { event: "access.revoked", grant: id }, connection);
+      return [200, { ok: true, revoked: id }];
+    },
+
+    /*
+     * Confirm an agent configuration's launch grants, once (PA-06, design
+     * §5.3): recorded against its fingerprint, which a changed flag, directory
+     * or host changes. No flag grants computer control yet (wave 3b), so
+     * nothing is held back for want of one; the record is kept for when it does.
+     */
+    confirm: async (connection, input) => {
+      const configuration = typeof input["configuration"] === "string" ? input["configuration"] : "";
+      if (!/^cfg_[0-9a-f]{8,}$/.test(configuration)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the configuration by the fingerprint yam access agents shows.")];
+      }
+      const path = join(stateDir, "access", "confirmations.json");
+      let kept: Array<{ configuration: string; by: string; at: string }> = [];
+      try {
+        kept = (JSON.parse(readFileSync(path, "utf8")) as { confirmations: typeof kept }).confirmations;
+      } catch {
+        kept = [];
+      }
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      kept = [...kept.filter((one) => one.configuration !== configuration), { configuration, by: connection.principal.label, at }];
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: kept }, null, 2)}\n`, { mode: 0o600 });
+      record("access", { event: "access.confirmed", configuration }, connection);
+      return [200, { ok: true, configuration }];
+    },
+
+    /* Every agent, for a person (design §14.1, §16.1). */
+    agents: async () => [200, { agents: principals.agentList() }],
+
+    "rename-agent": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const name = typeof input["name"] === "string" ? input["name"].trim() : "";
+      if (name === "") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Give the agent a name.")];
+      if (!principals.rename(id, name)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+      record("access", { event: "agent.renamed", agent: id }, connection);
+      return [200, { ok: true, agent: id }];
+    },
+
+    /* Forget an agent and its grants (design §14.1). */
+    "forget-agent": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const configuration = principals.agentOfId(id)?.configuration;
+      if (!principals.forgetAgent(id)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+      requests.revoke([id, ...(configuration === undefined ? [] : [configuration])]);
+      writePolicy(stateDir, readPolicy(stateDir).grants.filter((one) => one.principal !== id && one.principal !== configuration));
+      record("access", { event: "agent.forgotten", agent: id }, connection);
+      return [200, { ok: true, agent: id }];
+    },
+
+    /*
+     * The operating system's permissions, which program holds each, and the
+     * fix (PA-12): the Access screen's, wave 2 (CA-U06). Until then this says
+     * where they are reported today, rather than inventing rows.
+     */
+    os: async () => [
+      200,
+      { rows: [], platform: process.platform, note: "OS permissions are listed here from wave 2. yam surface doctor reports them today." },
+    ],
+    "os-request": async () => [
+      501,
+      failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "Asking the operating system from here arrives with the Access screen. Run yam surface grant."),
+    ],
+    "adopt-broker": async () => [
+      501,
+      failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "Moving the broker under the app arrives with the Access screen."),
+    ],
 
     /* Only a person resumes (PA-08); the caller check above has seen to that. */
     resume: async (connection, input) => {
@@ -890,6 +1053,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
         }
         recordOperation(connection, operation as string, body.args ?? {}, answer);
+        // What a person view shows as it happens (design §16.4): who holds what, and a screen captured.
+        const succeeded = (answer as { status?: string } | null)?.status === "succeeded";
+        if (succeeded && operation === "control" && (args["action"] === "take" || args["action"] === "release")) {
+          views.broadcast("control.changed", { session: args["session"], action: args["action"], by: connection.principal.label });
+        }
+        if (succeeded && operation === "screenshot") views.broadcast("screenshot.taken", { session: args["session"], by: connection.principal.label });
         send(200, answer);
       } catch (error) {
         /*

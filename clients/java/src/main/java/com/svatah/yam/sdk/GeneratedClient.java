@@ -27,7 +27,15 @@ import java.util.stream.Stream;
 public class GeneratedClient {
   /** Every route, for the drift check and for a caller listing them. */
   public static final List<String> ENDPOINTS = List.of(
+      "DELETE /access/agents/{id}",
+      "DELETE /access/grants/{id}",
       "DELETE /sessions/{session}",
+      "GET /access",
+      "GET /access/agents",
+      "GET /access/grants",
+      "GET /access/log",
+      "GET /access/os",
+      "GET /access/requests",
       "GET /agents/clients",
       "GET /api",
       "GET /bindings",
@@ -51,12 +59,24 @@ public class GeneratedClient {
       "GET /sessions/{session}/screenshot.png",
       "GET /targets",
       "GET /tools",
+      "PATCH /access/agents/{id}",
+      "POST /access/broker/adopt",
+      "POST /access/confirmations",
+      "POST /access/grants",
+      "POST /access/os/{permission}",
+      "POST /access/requests",
+      "POST /access/requests/{id}/approve",
+      "POST /access/requests/{id}/deny",
+      "POST /access/resume",
+      "POST /access/shares",
+      "POST /access/stop",
       "POST /agents/test",
       "POST /api/request",
       "POST /bindings/verify",
       "POST /capture",
       "POST /capture/{id}/stop",
       "POST /compile",
+      "POST /decide",
       "POST /heal",
       "POST /migrate",
       "POST /record",
@@ -101,7 +121,17 @@ public class GeneratedClient {
       "heal.finished",
       "heal.failed",
       "tool.invocation",
-      "log"
+      "log",
+      "access.requested",
+      "access.decided",
+      "access.revoked",
+      "access.stopped",
+      "access.resumed",
+      "agent.connected",
+      "agent.left",
+      "control.changed",
+      "input.dispatched",
+      "screenshot.taken"
   );
 
   private final String url;
@@ -168,9 +198,49 @@ public class GeneratedClient {
     return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
   }
 
+  /** {@code DELETE /access/agents/{id}} — Forget an agent and its grants (person) */
+  public String deleteAccessAgentsById(String id) {
+    return call("delete", "/access/agents/" + segment(id), null, "application/json");
+  }
+
+  /** {@code DELETE /access/grants/{id}} — Revoke a grant (person; an agent its own) */
+  public String deleteAccessGrantsById(String id) {
+    return call("delete", "/access/grants/" + segment(id), null, "application/json");
+  }
+
   /** {@code DELETE /sessions/{session}} — Close a surface session (SF-05) */
   public String deleteSessionsBySession(String session) {
     return call("delete", "/sessions/" + segment(session), null, "application/json");
+  }
+
+  /** {@code GET /access} — What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person) */
+  public String getAccess() {
+    return call("get", "/access", null, "application/json");
+  }
+
+  /** {@code GET /access/agents} — Every agent, connected or gone (person) */
+  public String getAccessAgents() {
+    return call("get", "/access/agents", null, "application/json");
+  }
+
+  /** {@code GET /access/grants} — Every grant, by agent and permission (person) */
+  public String getAccessGrants() {
+    return call("get", "/access/grants", null, "application/json");
+  }
+
+  /** {@code GET /access/log} — The audit, verified with ?verify=true (person) */
+  public String getAccessLog() {
+    return call("get", "/access/log", null, "application/json");
+  }
+
+  /** {@code GET /access/os} — The operating system's permissions (person) */
+  public String getAccessOs() {
+    return call("get", "/access/os", null, "application/json");
+  }
+
+  /** {@code GET /access/requests} — Requests waiting for a person (person) */
+  public String getAccessRequests() {
+    return call("get", "/access/requests", null, "application/json");
   }
 
   /** {@code GET /agents/clients} — Who is connected over MCP right now */
@@ -288,6 +358,61 @@ public class GeneratedClient {
     return call("get", "/tools", null, "application/json");
   }
 
+  /** {@code PATCH /access/agents/{id}} — Rename an agent (person) */
+  public String patchAccessAgentsById(String id, String body) {
+    return call("patch", "/access/agents/" + segment(id), body, "application/json");
+  }
+
+  /** {@code POST /access/broker/adopt} — Move the broker under the app (person) */
+  public String postAccessBrokerAdopt(String body) {
+    return call("post", "/access/broker/adopt", body, "application/json");
+  }
+
+  /** {@code POST /access/confirmations} — Confirm an agent configuration's launch grants, once (person) */
+  public String postAccessConfirmations(String body) {
+    return call("post", "/access/confirmations", body, "application/json");
+  }
+
+  /** {@code POST /access/grants} — Grant a permission to an agent (person) */
+  public String postAccessGrants(String body) {
+    return call("post", "/access/grants", body, "application/json");
+  }
+
+  /** {@code POST /access/os/{permission}} — Ask the operating system for a permission (person) */
+  public String postAccessOsByPermission(String permission, String body) {
+    return call("post", "/access/os/" + segment(permission), body, "application/json");
+  }
+
+  /** {@code POST /access/requests} — Ask the person, once, for what a task needs, with a reason (an agent, about itself) */
+  public String postAccessRequests(String body) {
+    return call("post", "/access/requests", body, "application/json");
+  }
+
+  /** {@code POST /access/requests/{id}/approve} — Approve a request: once, until the agent disconnects, or for a time (person) */
+  public String postAccessRequestsByIdApprove(String id, String body) {
+    return call("post", "/access/requests/" + segment(id) + "/approve", body, "application/json");
+  }
+
+  /** {@code POST /access/requests/{id}/deny} — Deny a request, or for good; an agent may withdraw its own */
+  public String postAccessRequestsByIdDeny(String id, String body) {
+    return call("post", "/access/requests/" + segment(id) + "/deny", body, "application/json");
+  }
+
+  /** {@code POST /access/resume} — Let agents act again after a stop (person) */
+  public String postAccessResume(String body) {
+    return call("post", "/access/resume", body, "application/json");
+  }
+
+  /** {@code POST /access/shares} — Share a session with an agent (person) */
+  public String postAccessShares(String body) {
+    return call("post", "/access/shares", body, "application/json");
+  }
+
+  /** {@code POST /access/stop} — Stop every agent, or one, now (anyone: a stop only lowers access) */
+  public String postAccessStop(String body) {
+    return call("post", "/access/stop", body, "application/json");
+  }
+
   /** {@code POST /agents/test} — Start the MCP server an agent is told to use, and complete a handshake with it */
   public String postAgentsTest() {
     return call("post", "/agents/test", null, "application/json");
@@ -316,6 +441,11 @@ public class GeneratedClient {
   /** {@code POST /compile} — Compile and lint */
   public String postCompile() {
     return call("post", "/compile", null, "application/json");
+  }
+
+  /** {@code POST /decide} — Ask the decision point about an operation that runs outside the broker */
+  public String postDecide(String body) {
+    return call("post", "/decide", body, "application/json");
   }
 
   /** {@code POST /heal} — Heal a run; proposals arrive on the stream */

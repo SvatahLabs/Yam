@@ -28,6 +28,7 @@ import {
   serviceVerifyBindings,
 } from "../service-api.js";
 import { surfaceRoutes } from "../surface-routes.js";
+import { accessRoutes, subscribeAccess } from "../access-routes.js";
 import { connectToBroker } from "./surface-control.js";
 import { DECIDED_ELSEWHERE, decideBroker, readClients } from "@svatah/yam-surface-control";
 import { runProject } from "./run.js";
@@ -166,6 +167,9 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
       surfaceOperations: surfaceRoutes(async () =>
         await connectToBroker({ out: () => undefined, err: () => undefined }),
       ),
+      // The access operations and the broker's events (CA-F09), from the catalogue, as the surface routes are.
+      accessOperations: accessRoutes(async () => await connectToBroker({ out: () => undefined, err: () => undefined })),
+      subscribeAccess: subscribeAccess(async () => await connectToBroker({ out: () => undefined, err: () => undefined }), appSecret !== undefined),
       compileTrajectory: serviceCompileTrajectory,
       toolsFor: serviceToolsFor,
       migrateFromPrototype: serviceMigrateFromPrototype,

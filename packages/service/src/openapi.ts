@@ -807,6 +807,167 @@ export function openApiDocument(version: string): Record<string, unknown> {
           },
         },
       },
+      /*
+       * ── The access operations (computer-control design §14.1, CA-F09) ──────
+       *
+       * Answered by the broker, which decides who is asking: the app's
+       * renderer is the person; anything else is the service, never the
+       * person. Written out, as the surface operations are, because the
+       * service may not import the catalogue; `tools/repo-checks/test/
+       * access-catalogue-openapi.test.ts` holds them to it.
+       */
+      "/access": {
+        get: {
+          summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests": {
+        get: {
+          summary: "Requests waiting for a person (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests/{id}/approve": {
+        post: {
+          summary: "Approve a request: once, until the agent disconnects, or for a time (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests/{id}/deny": {
+        post: {
+          summary: "Deny a request, or for good; an agent may withdraw its own",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/grants": {
+        get: {
+          summary: "Every grant, by agent and permission (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Grant a permission to an agent (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/grants/{id}": {
+        delete: {
+          summary: "Revoke a grant (person; an agent its own)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/shares": {
+        post: {
+          summary: "Share a session with an agent (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/confirmations": {
+        post: {
+          summary: "Confirm an agent configuration's launch grants, once (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/stop": {
+        post: {
+          summary: "Stop every agent, or one, now (anyone: a stop only lowers access)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/resume": {
+        post: {
+          summary: "Let agents act again after a stop (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/log": {
+        get: {
+          summary: "The audit, verified with ?verify=true (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/os": {
+        get: {
+          summary: "The operating system's permissions (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/os/{permission}": {
+        post: {
+          summary: "Ask the operating system for a permission (person)",
+          security: bearer,
+          parameters: [{ name: "permission", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/agents": {
+        get: {
+          summary: "Every agent, connected or gone (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/agents/{id}": {
+        patch: {
+          summary: "Rename an agent (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        delete: {
+          summary: "Forget an agent and its grants (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/broker/adopt": {
+        post: {
+          summary: "Move the broker under the app (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/decide": {
+        post: {
+          summary: "Ask the decision point about an operation that runs outside the broker",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
       "/openapi.json": {
         get: { summary: "This document", security: [], responses: { 200: { description: "The OpenAPI document", ...json({ type: "object" }) } } },
       },

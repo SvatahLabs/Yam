@@ -30,7 +30,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import websocket from "@fastify/websocket";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { ProjectHandle, ServiceApi } from "./api.js";
-import { EventBus, type ServiceEvent } from "./events.js";
+import { EventBus, isAccessEvent, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
 import { mcpTestCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
 
@@ -979,6 +979,26 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * remains because the record review's re-pick reads the driven session
    * through it (REQ-ADE-4).
    */
+  /*
+   * The access operations (computer-control design §14.1, CA-F09), at the
+   * broker's routes, answered by the broker with its status and body. The
+   * broker decides who may: the app's renderer reaches it as the person, and
+   * anything else as this service, which is never the person.
+   */
+  for (const operation of api.accessOperations ?? []) {
+    fastify.route({
+      method: operation.method,
+      url: operation.path,
+      handler: async (request, reply) => {
+        const params = (request.params ?? {}) as Record<string, unknown>;
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const query = (request.query ?? {}) as Record<string, unknown>;
+        const answer = await operation.run({ ...query, ...body, ...params }, { person: fromApp(request) });
+        return await reply.code(answer.status).send(answer.body);
+      },
+    });
+  }
+
   for (const operation of api.surfaceOperations ?? []) {
     const route = operation.path.replace(/:session\b/g, ":session");
     fastify.route({
@@ -1206,13 +1226,54 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     openStreams.clear();
   });
 
-  fastify.get("/events", { websocket: true }, (socket) => {
+  /*
+   * The broker's access events, for the person's subscribers (design §16.4,
+   * CA-F09). The service subscribes while at least one is listening, as the
+   * person it was started by, and rebroadcasts into the bus — where only a
+   * subscriber that is the app's renderer is sent them. Anyone else with the
+   * service's token is a client like any other, and the token is in a file
+   * every program of the user can read.
+   */
+  let personListeners = 0;
+  let unsubscribeAccess: (() => void) | undefined;
+  let subscribing: Promise<void> | undefined;
+  const personListening = (): void => {
+    personListeners += 1;
+    if (api.subscribeAccess === undefined || unsubscribeAccess !== undefined || subscribing !== undefined) return;
+    subscribing = api
+      .subscribeAccess((event) => events.emit(event as ServiceEvent))
+      .then((stop) => {
+        if (personListeners === 0) stop();
+        else unsubscribeAccess = stop;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        subscribing = undefined;
+      });
+  };
+  const personLeft = (): void => {
+    personListeners -= 1;
+    if (personListeners === 0) {
+      unsubscribeAccess?.();
+      unsubscribeAccess = undefined;
+    }
+  };
+  fastify.addHook("onClose", async () => {
+    unsubscribeAccess?.();
+    unsubscribeAccess = undefined;
+  });
+
+  fastify.get("/events", { websocket: true }, (socket, request) => {
+    const person = fromApp(request);
+    if (person) personListening();
     const unsubscribe = events.subscribe((event: ServiceEvent) => {
+      if (isAccessEvent(event) && !person) return;
       socket.send(JSON.stringify(event));
     });
     const end = (): void => {
       openStreams.delete(end);
       unsubscribe();
+      if (person) personLeft();
       socket.close();
     };
     openStreams.add(end);
@@ -1236,12 +1297,16 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     // emitted — `fetch` does not resolve a body until the first byte arrives.
     reply.raw.write(": open\n\n");
 
+    const person = fromApp(request);
+    if (person) personListening();
     const unsubscribe = events.subscribe((event) => {
+      if (isAccessEvent(event) && !person) return;
       reply.raw.write(`event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);
     });
     const end = (): void => {
       openStreams.delete(end);
       unsubscribe();
+      if (person) personLeft();
       reply.raw.end();
     };
     openStreams.add(end);

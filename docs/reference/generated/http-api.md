@@ -57,5 +57,25 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `GET` | `/sessions/{session}/screenshot.png` | A picture of the surface, as PNG bytes, for the desktop's preview |
 | `GET` | `/events` | The event stream (WebSocket) |
 | `GET` | `/events/sse` | The event stream (server-sent events) |
+| `GET` | `/access` | What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person) |
+| `GET` | `/access/requests` | Requests waiting for a person (person) |
+| `POST` | `/access/requests` | Ask the person, once, for what a task needs, with a reason (an agent, about itself) |
+| `POST` | `/access/requests/{id}/approve` | Approve a request: once, until the agent disconnects, or for a time (person) |
+| `POST` | `/access/requests/{id}/deny` | Deny a request, or for good; an agent may withdraw its own |
+| `GET` | `/access/grants` | Every grant, by agent and permission (person) |
+| `POST` | `/access/grants` | Grant a permission to an agent (person) |
+| `DELETE` | `/access/grants/{id}` | Revoke a grant (person; an agent its own) |
+| `POST` | `/access/shares` | Share a session with an agent (person) |
+| `POST` | `/access/confirmations` | Confirm an agent configuration's launch grants, once (person) |
+| `POST` | `/access/stop` | Stop every agent, or one, now (anyone: a stop only lowers access) |
+| `POST` | `/access/resume` | Let agents act again after a stop (person) |
+| `GET` | `/access/log` | The audit, verified with ?verify=true (person) |
+| `GET` | `/access/os` | The operating system's permissions (person) |
+| `POST` | `/access/os/{permission}` | Ask the operating system for a permission (person) |
+| `GET` | `/access/agents` | Every agent, connected or gone (person) |
+| `PATCH` | `/access/agents/{id}` | Rename an agent (person) |
+| `DELETE` | `/access/agents/{id}` | Forget an agent and its grants (person) |
+| `POST` | `/access/broker/adopt` | Move the broker under the app (person) |
+| `POST` | `/decide` | Ask the decision point about an operation that runs outside the broker |
 | `GET` | `/openapi.json` | This document |
 | `GET` | `/health` | Liveness, for the app's spawn handshake |

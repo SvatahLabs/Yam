@@ -32,7 +32,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-schema`](schema.md) | 187 | Zod definitions and generated JSON Schemas for the Yam artifact contracts |
 | [`@svatah/yam-screens`](screens.md) | 144 | The headless screen model: one set of screens, actions and keys behind the app, `yam ui`, the SDK and the CLI |
 | [`@svatah/yam-sdk`](sdk.md) | 17 | The typed TypeScript client for the Yam local service, generated from its OpenAPI description (REQ-SDK-1) |
-| [`@svatah/yam-service`](service.md) | 26 | Local HTTP and event-stream service (yam serve) |
+| [`@svatah/yam-service`](service.md) | 28 | Local HTTP and event-stream service (yam serve) |
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |
 | [`@svatah/yam-steps`](steps.md) | 31 | defineStep API and the Tier 0 matcher |
 | [`@svatah/yam-surface`](surface.md) | 113 | The published AgentSurface interface, adapter registry and wire schemas |

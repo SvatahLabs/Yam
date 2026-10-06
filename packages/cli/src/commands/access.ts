@@ -57,6 +57,19 @@ function requestFor(operation: AccessOperationDescriptor, args: ParsedArgs): { p
   const bare = args.command[2];
   const needs = (operation.cli?.flags ?? []).find((one) => one.required);
   if (bare !== undefined && needs !== undefined && values[needs.name] === undefined) values[needs.name] = bare;
+  /*
+   * `yam access grant <permission> <scope> --agent <id> [--until 2h]
+   * [--unattended --display :99]` (design §5.3): the scope is a list, and
+   * unattended is a display and a time together.
+   */
+  if (operation.name === "grant") {
+    const scope = (values["scope"] as string | undefined) ?? args.command[3] ?? "*";
+    values["scope"] = scope.split(",").map((one) => one.trim()).filter((one) => one !== "");
+    if (values["unattended"] === true) {
+      values["unattended"] = { display: (values["display"] as string | undefined) ?? "", until: (values["until"] as string | undefined) ?? "1h" };
+    } else delete values["unattended"];
+    delete values["display"];
+  }
   let path = operation.service.path;
   for (const [name, value] of Object.entries(values)) {
     if (path.includes(`:${name}`)) {
@@ -91,6 +104,33 @@ function sentenceFor(name: string, status: number, body: unknown): string {
       const problems = (answer["problems"] ?? []) as Array<{ sentence: string }>;
       return [`${String(entries.length)} entries. The chain is broken:`, ...problems.map((one) => `  ${one.sentence}`)].join("\n");
     }
+    case "grants": {
+      const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string }>;
+      if (grants.length === 0) return "No agent may do anything beyond the defaults. yam access grant allows one.";
+      return grants
+        .map((one) => `${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})`)
+        .join("\n");
+    }
+    case "grant":
+      return `Granted ${(answer["grant"] as { id: string }).id}.`;
+    case "revoke":
+      return `Revoked ${String(answer["revoked"])}.`;
+    case "agents": {
+      const agents = (answer["agents"] ?? []) as Array<{ id: string; label: string; connected: boolean; transport: string; verified: boolean; configuration?: string }>;
+      if (agents.length === 0) return "No agent is connected. Connect one from Yam, or start an MCP server.";
+      return agents
+        .map((one) => `${one.id}  ${one.label}  ${one.transport}  ${one.connected ? "connected" : "gone"}  ${one.verified ? "verified" : "unverified"}${one.configuration === undefined ? "" : `  ${one.configuration}`}`)
+        .join("\n");
+    }
+    case "share":
+      return `Shared ${String(answer["session"])} with ${String(answer["agent"])}.`;
+    case "confirm":
+      return `Confirmed ${String(answer["configuration"])}.`;
+    case "rename-agent":
+    case "forget-agent":
+      return "Done.";
+    case "os":
+      return String(answer["note"] ?? JSON.stringify(answer["rows"]));
     case "approve":
       return `Approved ${(answer["request"] as { id: string }).id}.`;
     case "deny":
@@ -134,7 +174,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   if (operation.name === "stop") return await stop(stringOption(args, "agent"), json, io);
   if (operation.name === "resume") return await resume(stringOption(args, "agent"), json, io);
   const broker = await connectToBroker(io);
-  if (operation.name === "watch") return await watch(broker, io);
+  if (operation.name === "watch") return await watch(broker, io, json);
   const { path, body } = requestFor(operation, args);
   const answer = await accessBroker(broker, operation.service.method, path.replace(/([?&])export=[^&]*&?/, "$1").replace(/[?&]$/, ""), body);
   /*
@@ -251,7 +291,12 @@ interface Waiting {
  * agent, `R` to resume, and `q` to leave. It is a view only where its terminal
  * proves itself; otherwise it says why and stops.
  */
-async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
+async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<ExitCode> {
+  /*
+   * `--json` (PA-11): every event as one JSON line on stdout and nothing else —
+   * a script's view. The keys still answer.
+   */
+  const human = json ? { out: () => undefined, err: io.err } : io;
   const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
   if (hello.principal.kind !== "person") {
     io.err(
@@ -267,11 +312,11 @@ async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
   const show = (): void => {
     const first = [...waiting.values()][0];
     if (first === undefined) {
-      io.out("Nothing is waiting for you.");
+      human.out("Nothing is waiting for you.");
       return;
     }
-    io.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
-    io.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
+    human.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
+    human.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
   };
   const answer = async (key: string): Promise<void> => {
     const first = [...waiting.values()][0];
@@ -280,7 +325,7 @@ async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : "disconnect" } : { always: key === "N" };
     const done = await accessBroker(first.broker, "POST", path, body);
-    io.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : sentenceFor("approve", done.status, done.body));
+    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : sentenceFor("approve", done.status, done.body));
   };
 
   const stdin = process.stdin;
@@ -294,11 +339,11 @@ async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
       }
       // ^x stops every agent (design §7.1, §8), written to disk before anything else.
       if (key === "\u0018") {
-        void triggerStop(undefined, hello.principal.label).then(() => io.out("Stopped every agent. [R] resumes."));
+        void triggerStop(undefined, hello.principal.label).then(() => human.out("Stopped every agent. [R] resumes."));
         continue;
       }
       if (key === "R") {
-        void resumeEverywhere(undefined).then((done) => io.out(done.refused ?? "Agents may act again."));
+        void resumeEverywhere(undefined).then((done) => human.out(done.refused ?? "Agents may act again."));
         continue;
       }
       if ("otnN".includes(key)) void answer(key);
@@ -321,11 +366,11 @@ async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
     return EXIT.refused;
   }
   const others = brokers.filter((one) => one.address.url !== own.url);
-  io.out(
+  human.out(
     `Watching for requests${others.length === 0 ? "" : ` on ${String(brokers.length)} brokers`}. Agents that need you will wait while this is open.`,
   );
   for (const one of others.filter((broker) => !broker.canonical)) {
-    io.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
+    human.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
   }
 
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
@@ -341,6 +386,7 @@ async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
         const data = block.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
         if (data === undefined) continue;
         const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[] };
+        if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         if (event.kind === "access.snapshot") for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker });
         if (event.kind === "access.requested" && event.request !== undefined) waiting.set(event.request.id, { request: event.request, broker });
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(event.request.id);

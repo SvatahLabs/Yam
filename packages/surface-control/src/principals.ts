@@ -127,6 +127,8 @@ export interface PrincipalsOptions {
   readonly isYamApp?: (executable: string) => Promise<boolean>;
   /** Told when an agent's own connection leaves, so what it held until it disconnected goes (design §5.1). */
   readonly onAgentGone?: (agent: string) => void;
+  /** Told when an agent introduces itself (design §16.4, `agent.connected`). */
+  readonly onAgentConnected?: (agent: Principal) => void;
 }
 
 /** Interpreters a configuration's chain skips: for an `npx` server the parent is `node`, which names nothing (design §5.3). */
@@ -176,6 +178,7 @@ export class Principals {
   private readonly brokerPid: number;
   private readonly isYamApp: (executable: string) => Promise<boolean>;
   private readonly onAgentGone: ((agent: string) => void) | undefined;
+  private readonly onAgentConnected: ((agent: Principal) => void) | undefined;
   /** Programs just started for an agent, still being read (W1A-03). */
   private readonly pending = new Set<Promise<void>>();
 
@@ -184,6 +187,47 @@ export class Principals {
     this.brokerPid = options.brokerPid ?? process.pid;
     this.isYamApp = options.isYamApp ?? isYamAppExecutable;
     this.onAgentGone = options.onAgentGone;
+    this.onAgentConnected = options.onAgentConnected;
+  }
+
+  /**
+   * Every agent, for a person (`yam access agents`, design §16.1): connected
+   * or gone, how it connects, whether it is verified, and the holder it acts
+   * under.
+   */
+  agentList(): Array<Record<string, unknown>> {
+    return [...this.agents.values()].map((one) => ({
+      id: one.principal.id,
+      label: one.principal.label,
+      connected: one.live,
+      transport: one.principal.transport,
+      verified: one.principal.process?.verified === true,
+      paired: one.principal.agent !== undefined,
+      holder: one.holder,
+      ...(one.principal.configuration === undefined ? {} : { configuration: one.principal.configuration }),
+      ...(one.principal.host === undefined ? {} : { host: one.principal.host.executable }),
+      ...(one.principal.attributedFrom === undefined ? {} : { attributedFrom: one.principal.attributedFrom }),
+    }));
+  }
+
+  /** A person's name for an agent (design §16.1). Answers whether it knew the agent. */
+  rename(id: string, name: string): boolean {
+    const record = this.agents.get(id);
+    if (record === undefined) return false;
+    this.agents.set(id, { ...record, principal: { ...record.principal, label: cleanName(name, 200) } });
+    return true;
+  }
+
+  /** Forget an agent (design §16.1): it is not remembered, and nothing up its old tree is its any more. */
+  forgetAgent(id: string): boolean {
+    const record = this.agents.get(id);
+    if (record === undefined) return false;
+    this.agents.delete(id);
+    for (const [token, connection] of [...this.byToken]) {
+      if (connection.principal.id === id || connection.principal.actingFor === id) this.byToken.delete(token);
+    }
+    this.onAgentGone?.(id);
+    return true;
   }
 
   /** The agent a connection is or acts for, when it is one this broker knows. */
@@ -387,6 +431,7 @@ export class Principals {
         sessions: new Map(),
         live: true,
       });
+      this.onAgentConnected?.(principal);
       return this.issue({ token, principal, holder, ...(hostIdentity === undefined ? {} : { host: hostIdentity }) });
     }
 

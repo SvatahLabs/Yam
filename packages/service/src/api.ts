@@ -222,6 +222,29 @@ export interface ServiceApi {
    */
   decideRoute?(route: string, project: string, caller: { readonly person: boolean }): Promise<Record<string, unknown> | undefined>;
 
+  /**
+   * The access operations (computer-control design §14.1, CA-F09), served at
+   * the broker's own routes and answered by the broker, which decides who is
+   * asking: `caller.person` when the request came from the app's renderer,
+   * and the service itself otherwise. Injected, because the service may not
+   * import the broker.
+   */
+  accessOperations?: ReadonlyArray<{
+    readonly name: string;
+    readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+    /** As the catalogue writes it, with `:id` and the like. */
+    readonly path: string;
+    readonly run: (args: Record<string, unknown>, caller: { readonly person: boolean }) => Promise<{ status: number; body: unknown }>;
+  }>;
+
+  /**
+   * Subscribe to the broker's access events (design §16.4), which are for
+   * person channels only: the service opens the stream as the person it was
+   * started by — the app, or a person at a terminal — and the broker refuses
+   * it otherwise. Answers how to stop; rejects when the broker refused.
+   */
+  subscribeAccess?(onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void): Promise<() => void>;
+
   surfaceOperations?: ReadonlyArray<{
     readonly name: string;
     readonly method: "GET" | "POST" | "DELETE";
