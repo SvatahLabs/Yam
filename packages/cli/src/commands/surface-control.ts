@@ -40,6 +40,7 @@ import {
   SURFACE_CLI_SUBCOMMANDS,
   acquireStartLock,
   brokerState,
+  brokerEnvironment,
   callBroker,
   createAdapterFactory,
   discoverBroker,
@@ -94,7 +95,7 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
   if (sub === undefined || !SURFACE_CONTROL_SUBCOMMANDS.has(sub)) {
     return undefined as unknown as ExitCode;
   }
-  if (sub === "broker") return await runBroker(io);
+  if (sub === "broker") return await runBroker(io, stringOption(args, "registry"));
 
   const json = boolOption(args, "json");
   try {
@@ -249,7 +250,14 @@ function exitFor(result: Record<string, unknown>): ExitCode {
  * process was still there. `brokerState` separates the three cases, and only
  * one of them is a reason to replace anything.
  */
-export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> {
+/**
+ * `registry` (PA-21): the broker registry a broker this starts joins, for a
+ * test that must not reach — or be reached by — every other broker on the
+ * machine. Never set by anything that ships: an agent's configuration can set
+ * an environment, not this, so a broker it starts is always in the account's
+ * own registry.
+ */
+export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor> {
   const deadline = Date.now() + 60_000;
   let announcedWait = false;
   /** What the loop was waiting for, so the deadline's message says which. */
@@ -324,7 +332,7 @@ export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> 
             if ((await brokerState(still)).state === "gone") break;
           }
           removeBrokerDescriptor();
-          return await startBrokerProcess(io, lock, deadline);
+          return await startBrokerProcess(io, lock, deadline, options.registry);
         } finally {
           lock.release();
         }
@@ -359,7 +367,7 @@ export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> 
        */
       const now = discoverBroker();
       if (now !== undefined && (await brokerState(now)).state === "serving") return now;
-      return await startBrokerProcess(io, lock, deadline);
+      return await startBrokerProcess(io, lock, deadline, options.registry);
     } finally {
       lock.release();
     }
@@ -379,9 +387,10 @@ async function startBrokerProcess(
   io: CommandIo,
   lock: StartLock,
   deadline: number,
+  registry?: string,
 ): Promise<BrokerDescriptor> {
   io.err("starting the surface broker; it holds your sessions between commands.");
-  const child = spawn(process.execPath, [yamBin(), "surface", "broker"], {
+  const child = spawn(process.execPath, [yamBin(), "surface", "broker", ...(registry === undefined ? [] : ["--registry", registry])], {
     detached: true,
     stdio: "ignore",
     /*
@@ -389,7 +398,13 @@ async function startBrokerProcess(
      * broker it becomes can keep the lock held until it has published its
      * descriptor — the parent command may exit before then.
      */
-    env: { ...process.env, YAM_BROKER_START_LOCK: "held" },
+    /*
+     * An environment of its own (PA-21, design §6): the names a broker needs
+     * and a `PATH` of fixed directories. This was `process.env`, so the first
+     * client's `PATH`, `PYTHONPATH` or `NODE_OPTIONS` chose what the broker —
+     * and every terminal and probe it starts — ran.
+     */
+    env: { ...brokerEnvironment(process.env), YAM_BROKER_START_LOCK: "held" },
   });
   child.unref();
 
@@ -422,7 +437,7 @@ async function startBrokerProcess(
  * is the window the lock exists to close. Without the distinction the spawned
  * broker would wait for a lock its own parent is holding.
  */
-async function runBroker(io: CommandIo): Promise<ExitCode> {
+async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
   const spawnedUnderLock = process.env["YAM_BROKER_START_LOCK"] === "held";
   let lock: StartLock | undefined;
   if (!spawnedUnderLock) {
@@ -446,8 +461,9 @@ async function runBroker(io: CommandIo): Promise<ExitCode> {
     registeredAdapters,
     startedBy: STARTED_BY,
     idleMs: IDLE_MS,
-    // Its own process: `SIGUSR2` stops every agent (design §8).
+    // Its own process: `SIGUSR2` stops every agent (design §8), and every view and stop can find it (PA-21).
     stopOnSignal: true,
+    register: registry === undefined ? true : { dir: registry },
     /*
      * How long an agent's call waits for a person (design §7.3). Never longer
      * than the 25 seconds the broker allows; shorter only for a test that

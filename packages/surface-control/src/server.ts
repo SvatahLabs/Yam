@@ -69,6 +69,7 @@ import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditLog, auditArgs } from "./audit.js";
+import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, readStop, signalHelpers, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Grant, Permission } from "@svatah/yam-contract";
@@ -137,6 +138,12 @@ export interface BrokerOptions {
    * a signal handler installed there.
    */
   readonly stopOnSignal?: boolean;
+  /**
+   * Register in the per-user broker registry (PA-21), so every view lists it
+   * and every stop reaches it. A broker that is its own process does; one a
+   * test starts inside itself need not.
+   */
+  readonly register?: boolean | { readonly dir: string };
 }
 
 export interface RunningBroker {
@@ -226,6 +233,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * each request the moment it is made (design §7.1).
    */
   const stateDir = options.stateDir ?? brokerStateDir();
+  const registryOf = (): string => (typeof options.register === "object" ? options.register.dir : registryDir());
   /*
    * The audit (PA-13, design §9), with the person's own limits and choice
    * about typed text from their policy file.
@@ -419,6 +427,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         {
           you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
           stopped: isStopped(readStop(stateDir), agent?.id),
+          /*
+           * Every broker on this account (PA-21), for a person: one whose state
+           * is somewhere of its own is marked, because a view or a stop that
+           * did not know of it would miss it.
+           */
+          ...(everything
+            ? {
+                brokers: registeredBrokers(registryOf()).map((one) => ({
+                  pid: one.pid,
+                  stateDir: one.stateDir,
+                  canonical: one.canonical,
+                  startedAt: one.startedAt,
+                  ...(one.startedBy === undefined ? {} : { startedBy: one.startedBy }),
+                  ...(one.pid === process.pid ? { thisOne: true } : {}),
+                })),
+              }
+            : {}),
           watched: views.live() > 0,
           grants,
           requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
@@ -894,6 +919,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   touch();
 
   const { port } = server.address() as AddressInfo;
+  const unregister =
+    options.register === undefined || options.register === false
+      ? undefined
+      : registerBroker(
+          {
+            pid: process.pid,
+            url: `http://127.0.0.1:${port}`,
+            token: options.token,
+            stateDir,
+            startedAt: new Date().toISOString(),
+            ...(options.startedBy === undefined ? {} : { startedBy: options.startedBy }),
+          },
+          registryOf(),
+        );
   return {
     url: `http://127.0.0.1:${port}`,
     server,
@@ -904,6 +943,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);
       views.close();
+      unregister?.();
       await sessions.closeAll();
       await new Promise<void>((done) => server.close(() => done()));
     },

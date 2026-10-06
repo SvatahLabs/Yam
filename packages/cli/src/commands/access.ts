@@ -19,8 +19,10 @@ import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type Par
 import {
   accessBroker,
   brokerStateDir,
+  discoverBroker,
   helloBroker,
   openAccessEvents,
+  registeredBrokers,
   signalHelpers,
   writeStop,
   type BrokerAddress,
@@ -101,6 +103,11 @@ function sentenceFor(name: string, status: number, body: unknown): string {
         answer["stopped"] === true ? "Agents are stopped." : "Agents are not stopped.",
         answer["watched"] === true ? "A person is watching." : "Nobody is watching: an agent that needs a person is refused at once.",
         `${String(((answer["grants"] ?? []) as unknown[]).length)} grants, ${String(requests.length)} requests.`,
+        ...((answer["brokers"] ?? []) as Array<{ pid: number; stateDir: string; canonical: boolean; thisOne?: boolean }>).map(
+          (one) =>
+            `Broker ${String(one.pid)}${one.thisOne === true ? " (this one)" : ""}: ${one.stateDir}` +
+            (one.canonical ? "" : " — warning: its state is not in the usual place, so an agent's configuration may have started it"),
+        ),
       ].join("\n");
     }
     default:
@@ -116,6 +123,8 @@ function describe(request: { id: string; principal: string; preview: string[]; r
 
 export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
   const json = boolOption(args, "json");
+  // A registry other than the account's (PA-21): for a test that must not reach every broker on the machine.
+  registryFlag = stringOption(args, "registry");
   const name = args.command[0] === "stop" ? "stop" : (args.command[1] ?? "");
   const operation = name === "stop" ? ACCESS_OPERATIONS.find((one) => one.name === "stop") : ACCESS_SUBCOMMANDS.get(name)?.name === undefined ? undefined : ACCESS_SUBCOMMANDS.get(name);
   if (operation === undefined) {
@@ -123,6 +132,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     return EXIT.usage;
   }
   if (operation.name === "stop") return await stop(stringOption(args, "agent"), json, io);
+  if (operation.name === "resume") return await resume(stringOption(args, "agent"), json, io);
   const broker = await connectToBroker(io);
   if (operation.name === "watch") return await watch(broker, io);
   const { path, body } = requestFor(operation, args);
@@ -143,40 +153,84 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   return exitFor(answer.status, answer.body);
 }
 
+/* ── every broker on this account (PA-21) ─────────────────────────────────── */
+
+/**
+ * Every broker a stop, a resume or a view must reach (PA-21, design §6): the
+ * ones in the per-user registry, wherever their state is, and this command's
+ * own even if it never registered. One broker per state directory.
+ */
+let registryFlag: string | undefined;
+
+function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+  const seen = new Map<string, { address: BrokerAddress; stateDir: string; canonical: boolean }>();
+  for (const one of registryFlag === undefined ? registeredBrokers() : registeredBrokers(registryFlag)) {
+    seen.set(one.stateDir, { address: { url: one.url, token: one.token }, stateDir: one.stateDir, canonical: one.canonical });
+  }
+  const own = discoverBroker();
+  if (own !== undefined && !seen.has(brokerStateDir())) {
+    seen.set(brokerStateDir(), { address: { url: own.url, token: own.token }, stateDir: brokerStateDir(), canonical: false });
+  }
+  return [...seen.values()];
+}
+
+/** Ask a broker something, briefly: one that is busy or gone is not waited for. */
+async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> {
+  return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
+}
+
 /* ── yam stop ─────────────────────────────────────────────────────────────── */
 
 /**
- * Stop every agent, or one (PA-08, design §8), without needing the broker:
- * the stop is written to disk and the driver helpers are signalled first, so
- * a broker that is busy, or stuck, cannot delay it. Then the broker is told,
- * briefly; if it does not answer, the stop holds anyway — it reads the file on
- * every call.
+ * Stop every agent, or one (PA-08, design §8), on every broker (PA-21),
+ * without needing any of them: the stop is written into each broker's state
+ * and its driver helpers are signalled first, so a broker that is busy, or
+ * stuck, cannot delay it. Then each broker is told, briefly; one that does not
+ * answer is stopped anyway — it reads the file on every call.
  */
-export async function triggerStop(
-  agent: string | undefined,
-  by: string,
-  broker?: BrokerAddress,
-): Promise<{ written: string; told: boolean }> {
-  const state = writeStop(brokerStateDir(), { ...(agent === undefined ? {} : { agent }), by });
-  signalHelpers(brokerStateDir());
-  let told = false;
-  if (broker !== undefined) {
-    const answer = await Promise.race([
-      accessBroker(broker, "POST", "/access/stop", agent === undefined ? {} : { agent }).catch(() => undefined),
-      new Promise<undefined>((done) => setTimeout(() => done(undefined), 2_000).unref()),
-    ]);
-    told = answer?.status === 200;
+export async function triggerStop(agent: string | undefined, by: string): Promise<{ written: string; brokers: number; told: number }> {
+  const brokers = everyBroker();
+  const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
+  let written = new Date().toISOString();
+  for (const dir of stateDirs) {
+    written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;
+    signalHelpers(dir);
   }
-  return { written: state.at ?? new Date().toISOString(), told };
+  const answers = await Promise.all(
+    brokers.map((one) => briefly(accessBroker(one.address, "POST", "/access/stop", agent === undefined ? {} : { agent }))),
+  );
+  return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length };
 }
 
 async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
-  const { discoverBroker } = await import("@svatah/yam-surface-control");
-  const found = discoverBroker();
-  const done = await triggerStop(agent, "yam stop", found === undefined ? undefined : { url: found.url, token: found.token });
-  if (json) io.out(JSON.stringify({ ok: true, stopped: agent ?? "every agent", at: done.written, brokerTold: done.told }, null, 2));
-  else io.out(`${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}. A person resumes them with yam access resume.`);
+  const done = await triggerStop(agent, "yam stop");
+  if (json) io.out(JSON.stringify({ ok: true, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told }, null, 2));
+  else {
+    io.out(
+      `${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}` +
+        `${done.brokers > 1 ? `, on ${String(done.brokers)} brokers` : ""}. A person resumes them with yam access resume.`,
+    );
+  }
   return EXIT.ok;
+}
+
+/** Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person. */
+async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: number; refused: string | undefined }> {
+  let resumed = 0;
+  let refused: string | undefined;
+  for (const one of everyBroker()) {
+    const answer = await briefly(accessBroker(one.address, "POST", "/access/resume", agent === undefined ? {} : { agent }));
+    if (answer?.status === 200) resumed += 1;
+    else if (answer !== undefined) refused ??= sentenceFor("resume", answer.status, answer.body);
+  }
+  return { resumed, refused };
+}
+
+async function resume(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
+  const done = await resumeEverywhere(agent);
+  if (json) io.out(JSON.stringify({ ok: done.refused === undefined, resumed: done.resumed, ...(done.refused === undefined ? {} : { refused: done.refused }) }, null, 2));
+  else io.out(done.refused ?? `Agents may act again${done.resumed > 1 ? `, on ${String(done.resumed)} brokers` : ""}.`);
+  return done.refused === undefined ? EXIT.ok : EXIT.refused;
 }
 
 /* ── yam access watch ─────────────────────────────────────────────────────── */
@@ -192,45 +246,41 @@ interface Waiting {
 
 /**
  * The smallest person view (design §7.1, §16.3): requests as they arrive,
- * answered with a key — `o` once, `t` until the agent disconnects, `n` no,
- * `N` no for good — and `q` to leave. It is a view only when its terminal
+ * from every broker on this account (PA-21), answered with a key — `o` once,
+ * `t` until the agent disconnects, `n` no, `N` no for good — `^x` to stop every
+ * agent, `R` to resume, and `q` to leave. It is a view only where its terminal
  * proves itself; otherwise it says why and stops.
  */
-async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
-  const hello = (await helloBroker(broker)) as { principal: { kind: string; label: string }; notAPerson?: string };
+async function watch(own: BrokerAddress, io: CommandIo): Promise<ExitCode> {
+  const hello = (await helloBroker(own)) as { principal: { kind: string; label: string }; notAPerson?: string };
   if (hello.principal.kind !== "person") {
     io.err(
-      `This terminal cannot answer requests: ${(hello as { notAPerson?: string }).notAPerson ?? "the broker does not take it for you"}. ` +
+      `This terminal cannot answer requests: ${hello.notAPerson ?? "the broker does not take it for you"}. ` +
         "Run yam access watch in a terminal of your own.",
     );
     return EXIT.refused;
   }
   const abort = new AbortController();
-  const response = await openAccessEvents(broker, abort.signal);
-  if (!response.ok || response.body === null) {
-    io.err(`The broker would not open its event stream (${String(response.status)}).`);
-    return EXIT.refused;
-  }
-  const waiting = new Map<string, Waiting>();
+  const brokers = everyBroker();
+  if (!brokers.some((one) => one.address.url === own.url)) brokers.push({ address: own, stateDir: brokerStateDir(), canonical: false });
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress }>();
   const show = (): void => {
     const first = [...waiting.values()][0];
     if (first === undefined) {
       io.out("Nothing is waiting for you.");
       return;
     }
-    io.out(`${describe(first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
+    io.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
     io.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
   };
-  io.out("Watching for requests. Agents that need you will wait while this is open.");
-
   const answer = async (key: string): Promise<void> => {
     const first = [...waiting.values()][0];
     if (first === undefined) return;
     const approve = key === "o" || key === "t";
-    const path = `/access/requests/${encodeURIComponent(first.id)}/${approve ? "approve" : "deny"}`;
+    const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : "disconnect" } : { always: key === "N" };
-    const done = await accessBroker(broker, "POST", path, body);
-    io.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.id}.` : sentenceFor("approve", done.status, done.body));
+    const done = await accessBroker(first.broker, "POST", path, body);
+    io.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : sentenceFor("approve", done.status, done.body));
   };
 
   const stdin = process.stdin;
@@ -244,13 +294,11 @@ async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
       }
       // ^x stops every agent (design §7.1, §8), written to disk before anything else.
       if (key === "\u0018") {
-        void triggerStop(undefined, hello.principal.label, broker).then(() => io.out("Stopped every agent. [R] resumes."));
+        void triggerStop(undefined, hello.principal.label).then(() => io.out("Stopped every agent. [R] resumes."));
         continue;
       }
       if (key === "R") {
-        void accessBroker(broker, "POST", "/access/resume", {}).then((done) =>
-          io.out(done.status === 200 ? "Agents may act again." : sentenceFor("resume", done.status, done.body)),
-        );
+        void resumeEverywhere(undefined).then((done) => io.out(done.refused ?? "Agents may act again."));
         continue;
       }
       if ("otnN".includes(key)) void answer(key);
@@ -260,7 +308,28 @@ async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
   stdin.on("data", onKey);
   stdin.resume();
 
-  const reader = (async () => {
+  /*
+   * One stream per broker; each is a person view there, for as long as it is
+   * open. All are open before this says it is watching: an agent that asks
+   * the moment it is told is then asked, not refused.
+   */
+  const opened = await Promise.all(
+    brokers.map(async (one) => ({ broker: one.address, response: await openAccessEvents(one.address, abort.signal).catch(() => undefined) })),
+  );
+  if (opened.find((one) => one.broker.url === own.url)?.response?.ok !== true) {
+    io.err("The broker would not open its event stream.");
+    return EXIT.refused;
+  }
+  const others = brokers.filter((one) => one.address.url !== own.url);
+  io.out(
+    `Watching for requests${others.length === 0 ? "" : ` on ${String(brokers.length)} brokers`}. Agents that need you will wait while this is open.`,
+  );
+  for (const one of others.filter((broker) => !broker.canonical)) {
+    io.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
+  }
+
+  const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
+    if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
     let buffer = "";
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
@@ -272,15 +341,16 @@ async function watch(broker: BrokerAddress, io: CommandIo): Promise<ExitCode> {
         const data = block.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
         if (data === undefined) continue;
         const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[] };
-        if (event.kind === "access.snapshot") for (const one of event.requests ?? []) waiting.set(one.id, one);
-        if (event.kind === "access.requested" && event.request !== undefined) waiting.set(event.request.id, event.request);
+        if (event.kind === "access.snapshot") for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker });
+        if (event.kind === "access.requested" && event.request !== undefined) waiting.set(event.request.id, { request: event.request, broker });
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(event.request.id);
         show();
       }
     }
-  })().catch(() => undefined);
+  };
+  const readers = Promise.all(opened.map((one) => listen(one.broker, one.response).catch(() => undefined)));
 
-  await Promise.race([finished, reader]);
+  await Promise.race([finished, readers]);
   abort.abort();
   stdin.off("data", onKey);
   if (stdin.isTTY) stdin.setRawMode(false);

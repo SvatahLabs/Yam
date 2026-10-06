@@ -41,7 +41,8 @@ beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-audit-journey-"));
   process.env["YAM_BROKER_STATE_DIR"] = state;
-  await connectToBroker(io);
+  // A registry of this file's own (PA-21), so no other suite's stop reaches its broker.
+  await connectToBroker(io, { registry: join(state, "registry") });
 }, 60_000);
 
 afterAll(() => {
@@ -81,7 +82,14 @@ function asPerson(args: readonly string[]): Promise<{ out: string; code: number 
 describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () => {
   it("is in no audit line, event, step or trajectory line, typed as a string or key by key", async () => {
     const trajectory = join(state, "trajectory.jsonl");
-    const built = await buildMcpServer({ sessionId: "audit-secret", transport: "http", allowPrograms: ["bash"], trajectoryPath: trajectory, io });
+    const built = await buildMcpServer({
+      sessionId: "audit-secret",
+      transport: "http",
+      allowPrograms: ["bash"],
+      trajectoryPath: trajectory,
+      io,
+      brokerRegistry: join(state, "registry"),
+    });
     const client = new Client({ name: "typist", version: "0" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);

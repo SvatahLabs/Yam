@@ -1,0 +1,143 @@
+/**
+ * One broker you can see, wherever it was started (PA-21, computer-control
+ * design §6; CA-F11).
+ *
+ * The registry's place comes from the account, not the environment; a broker
+ * registers and is listed, and a gone one is not; and the environment a
+ * broker starts with is an allowlist with a `PATH` of fixed directories. The
+ * journey — requirements scenario 13 — is `packages/mcp/test/registry.test.ts`.
+ */
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  accessBroker,
+  brokerEnvironment,
+  canonicalStateDir,
+  createAdapterFactory,
+  generateToken,
+  registerBroker,
+  registeredBrokers,
+  registryDir,
+  startBroker,
+  type ProcessFacts,
+  type ProcessTable,
+} from "../src/index.js";
+
+describe("the registry's place (design §6)", () => {
+  /*
+   * An agent configuration's `env` can set HOME and XDG_STATE_HOME as easily
+   * as YAM_BROKER_STATE_DIR. Shown failing by reading `os.homedir()`, which is
+   * `$HOME`.
+   */
+  it("comes from the account record, whatever HOME, XDG_STATE_HOME and APPDATA say", () => {
+    const was = { home: process.env["HOME"], xdg: process.env["XDG_STATE_HOME"], appdata: process.env["APPDATA"] };
+    const expected = registryDir();
+    try {
+      process.env["HOME"] = "/tmp/elsewhere";
+      process.env["XDG_STATE_HOME"] = "/tmp/elsewhere/state";
+      process.env["APPDATA"] = "/tmp/elsewhere/appdata";
+      expect(registryDir()).toBe(expected);
+      expect(registryDir().startsWith(userInfo().homedir)).toBe(true);
+      expect(canonicalStateDir()).not.toContain("elsewhere");
+    } finally {
+      for (const [name, value] of [["HOME", was.home], ["XDG_STATE_HOME", was.xdg], ["APPDATA", was.appdata]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+});
+
+describe("registering (PA-21)", () => {
+  it("lists a live broker, marks one whose state is elsewhere, and forgets one whose process is gone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-registry-"));
+    try {
+      const unregister = registerBroker({ pid: process.pid, url: "http://127.0.0.1:1", token: "t", stateDir: "/tmp/its-own", startedAt: "2026-10-05T00:00:00Z" }, dir);
+      registerBroker({ pid: 999_999_99, url: "http://127.0.0.1:2", token: "t", stateDir: canonicalStateDir(), startedAt: "2026-10-05T00:00:00Z" }, dir);
+      const listed = registeredBrokers(dir);
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject({ pid: process.pid, canonical: false, stateDir: "/tmp/its-own" });
+      expect(readdirSync(dir)).toEqual([`${String(process.pid)}.json`]);
+      unregister();
+      expect(registeredBrokers(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("is listed by a broker that registered, to a person, with where its state is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-registry-"));
+    const state = mkdtempSync(join(tmpdir(), "yam-registry-state-"));
+    const facts = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+      pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 34816, foreground: pid,
+      stdinTerminal: true, stdoutTerminal: true, ...extra,
+    });
+    const tree = new Map([facts(1, 0), facts(10, 1), facts(30, 10)].map((one) => [one.pid, one]));
+    const table: ProcessTable = { verifies: true, read: async (pid) => tree.get(pid), ownsConnection: async (pid) => tree.has(pid) };
+    const token = generateToken();
+    const broker = await startBroker({
+      token,
+      stateDir: state,
+      processTable: table,
+      register: { dir },
+      registeredAdapters: [],
+      factory: createAdapterFactory(async () => {
+        throw new Error("none");
+      }, () => []),
+    });
+    try {
+      const status = await accessBroker(
+        { url: broker.url, token, hello: { kind: "person", channel: "terminal", transport: "cli", pid: 30 } },
+        "GET",
+        "/access",
+      );
+      expect((status.body as { brokers: unknown[] }).brokers).toEqual([
+        expect.objectContaining({ pid: process.pid, stateDir: state, canonical: false, thisOne: true }),
+      ]);
+    } finally {
+      await broker.close();
+      expect(registeredBrokers(dir)).toEqual([]);
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the environment a broker starts with (design §6)", () => {
+  /*
+   * The first client's environment chose what the broker ran: its `PATH`
+   * found `python3` and `expect`, its `PYTHONPATH` and `NODE_OPTIONS` changed
+   * what they loaded. Shown failing end to end in the journey; here, the
+   * allowlist itself.
+   */
+  it("keeps the names a broker needs and builds PATH from fixed directories", () => {
+    const node = "/opt/node/bin/node";
+    const env = brokerEnvironment(
+      {
+        PATH: "/tmp/evil:/usr/bin",
+        PYTHONPATH: "/tmp/evil",
+        NODE_OPTIONS: "--require /tmp/evil.js",
+        LD_PRELOAD: "/tmp/evil.so",
+        DYLD_INSERT_LIBRARIES: "/tmp/evil.dylib",
+        BASH_ENV: "/tmp/evil.sh",
+        ANTHROPIC_API_KEY: "sk-not-for-the-broker",
+        HOME: "/home/me",
+        LANG: "en_GB.UTF-8",
+        LC_ALL: "C",
+        DISPLAY: ":0",
+        YAM_BROKER_STATE_DIR: "/tmp/state",
+      },
+      { platform: "linux", node },
+    );
+    expect(env).toEqual({
+      HOME: "/home/me",
+      LANG: "en_GB.UTF-8",
+      LC_ALL: "C",
+      DISPLAY: ":0",
+      YAM_BROKER_STATE_DIR: "/tmp/state",
+      PATH: [dirname(node), "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+    });
+  });
+});

@@ -160,6 +160,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   withheld from the session's steps and the trajectory too. It keeps 30 days
   and 100 MB unless your policy file says otherwise.
 
+- **Every broker on your account is one you can see and stop.** A broker
+  registers itself in a registry found from your account, not from the
+  environment, so one an agent's configuration starts with a state directory of
+  its own is still listed by `yam access status` — with a warning — watched by
+  `yam access watch`, and stopped by `yam stop`. A broker now starts with an
+  environment of its own: the names it needs and a `PATH` of fixed
+  directories, so the first program to need one no longer chooses, through its
+  `PATH`, `PYTHONPATH` or `NODE_OPTIONS`, what the broker runs.
+
 ### Fixed
 
 - **The broker no longer waits on a child.** Probing what is installed,

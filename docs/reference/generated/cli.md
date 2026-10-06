@@ -198,6 +198,19 @@ The current run's events as they happen, one line each, from a running service. 
 Exit codes: 0 ok · 64 usage
 ```
 
+### `yam stop`
+
+```text
+yam stop [--agent <id>] [--json]
+
+Stop every agent now, on every broker on this account, or one agent with --agent. It is written to disk before any broker is asked, so a busy broker cannot delay it, and it lasts until you run yam access resume.
+
+  --agent <id>  stop only this agent
+  --json        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok
+```
+
 ### `yam workspace`
 
 ```text

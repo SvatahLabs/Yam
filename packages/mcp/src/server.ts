@@ -166,6 +166,12 @@ export interface McpServerOptions extends LaunchPolicy {
    * the host the broker records (§3.4).
    */
   readonly transport?: "stdio" | "http";
+  /**
+   * The broker registry a broker this server starts joins (PA-21). For tests
+   * only: the `yam-mcp` command never sets it, so a broker an agent's
+   * configuration starts is always in the account's own registry.
+   */
+  readonly brokerRegistry?: string;
 }
 
 /**
@@ -273,6 +279,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * out between two calls is started again rather than reported dead.
    */
   let broker: Promise<BrokerDescriptor> | undefined;
+  const brokerOptions = options.brokerRegistry === undefined ? {} : { registry: options.brokerRegistry };
   /*
    * The broker is told this is an agent, and which one (PA-02, design §3.2):
    * the name its client gave at initialization, which every tool call comes
@@ -312,12 +319,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     operation: BrokerOperation,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
-    broker ??= connectToBroker(io);
+    broker ??= connectToBroker(io, brokerOptions);
     try {
       introduced = asAgent(await broker);
       return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
     } catch (first) {
-      broker = connectToBroker(io);
+      broker = connectToBroker(io, brokerOptions);
       try {
         introduced = asAgent(await broker);
         return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
@@ -329,7 +336,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   };
   /** One of the broker's access routes, as this agent (design §14.1): only the ones about itself. */
   const accessCall = async (method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> => {
-    broker ??= connectToBroker(io);
+    broker ??= connectToBroker(io, brokerOptions);
     introduced = asAgent(await broker);
     return (await accessBroker(introduced, method, path, body)).body as Record<string, unknown>;
   };
@@ -511,7 +518,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    */
   const decideProject = async (tool: string): Promise<Record<string, unknown> | undefined> => {
     const permissions = DECIDED_ELSEWHERE.find((one) => one.where === "mcp" && one.operation === tool)?.permissions ?? ["project.run"];
-    broker ??= connectToBroker(io);
+    broker ??= connectToBroker(io, brokerOptions);
     for (const permission of permissions) {
       // Introduced here as for a surface call, so `close` says goodbye for it too.
       introduced = asAgent(await broker);

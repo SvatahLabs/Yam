@@ -69,6 +69,10 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   cut-off entry. It cannot find a log and its head rewritten together by a
   program running as you. Typed text and printable keys are kept as their
   length only.
+- **No broker is out of reach.** Every broker registers where your account,
+  not an environment variable, says, so one started with another state
+  directory is still listed, watched and stopped. A broker starts with a fixed
+  `PATH` and only the environment it needs.
 - **Policy is the person's file.** The broker reads grants from an owner-only
   file and refuses one that another account could read or write. What only a
   person may do — approve, grant, resume, write policy — is refused to an agent

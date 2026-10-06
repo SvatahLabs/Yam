@@ -55,6 +55,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
 | `BrokerDescriptor` | interface | `export interface BrokerDescriptor` |  |
+| `brokerEnvironment` | function | `export function brokerEnvironment(` | The environment a broker starts with (design §6): the names it needs, by |
 | `brokerHealth` | function | `export async function brokerHealth(` | What a broker at this descriptor is: alive, and what contract it speaks. |
 | `BrokerOperation` | typealias | `export type BrokerOperation ` | One operation, by the name the catalogue gives it. |
 | `BrokerOptions` | interface | `export interface BrokerOptions` |  |
@@ -62,6 +63,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `BrokerState` | typealias | `export type BrokerState = "serving" \| "busy" \| "mismatched" \| "gone";` | What the broker at a descriptor *is*, in the three answers that lead to three |
 | `brokerStateDir` | function | `export function brokerStateDir(): string` |  |
 | `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation, as whoever `address.hello` says. |
+| `canonicalStateDir` | function | `export function canonicalStateDir(platform: NodeJS.Platform = process.platform): string` | Where a broker keeps its state when nothing in the environment moves it (design §6). |
 | `CAPABILITIES` | variable | `CAPABILITIES: readonly CapabilityFlag[]` | Every capability flag, so a client can render a readiness list. |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema: z.ZodObject<` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema: z.ZodObject<` |  |
@@ -241,7 +243,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `RefScope` | interface | `export interface RefScope` |  |
 | `refusedEnvelope` | function | `export function refusedEnvelope(` |  |
 | `refusedEnvironment` | function | `export function refusedEnvironment(env: Readonly<Record<string, unknown>> \| undefined): string[]` |  |
+| `registerBroker` | function | `export function registerBroker(entry: Omit<RegisteredBroker, "canonical">, dir: string = registryDir()): () => void` | Register a broker; answers how to remove the record. Owner-only, like the descriptor it repeats. |
+| `RegisteredBroker` | interface | `export interface RegisteredBroker` |  |
+| `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir()): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
 | `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
+| `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform): string` | The registry: beside the canonical state, wherever any broker's state is. |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
 | `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |

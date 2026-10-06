@@ -39,12 +39,20 @@ afterEach(async () => {
   for (const one of cleanups.splice(0).reverse()) await one();
 });
 
+/*
+ * A registry of this file's own (PA-21): its person views must watch its own
+ * brokers, not every broker on the machine — another suite's agents would
+ * otherwise be asked rather than refused.
+ */
+let registry = "";
+
 async function freshBroker(wait = WAIT_MS): Promise<void> {
   const state = mkdtempSync(join(tmpdir(), "yam-asking-"));
+  registry = join(state, "registry");
   const before = { dir: process.env["YAM_BROKER_STATE_DIR"], wait: process.env["YAM_BROKER_ASK_WAIT_MS"] };
   process.env["YAM_BROKER_STATE_DIR"] = state;
   process.env["YAM_BROKER_ASK_WAIT_MS"] = String(wait);
-  const broker = await connectToBroker(io);
+  const broker = await connectToBroker(io, { registry });
   cleanups.push(() => {
     try {
       process.kill(broker.pid, "SIGTERM");
@@ -70,7 +78,7 @@ type Answer = {
 };
 
 async function agent(name: string, options: { elicit?: () => void } = {}) {
-  const built = await buildMcpServer({ sessionId: `asking-${name}-${Date.now()}`, transport: "http", io });
+  const built = await buildMcpServer({ sessionId: `asking-${name}-${Date.now()}`, transport: "http", io, brokerRegistry: registry });
   const client = new Client({ name, version: "0" }, { capabilities: options.elicit === undefined ? {} : { elicitation: {} } });
   if (options.elicit !== undefined) {
     // A client that answers every form itself, yes: it must grant nothing (design §7.5).
@@ -123,7 +131,7 @@ function asPerson(args: readonly string[]): Promise<string> {
 
 /** `yam access watch`, kept open, with keys to press. */
 async function watching(): Promise<{ output: () => string; press: (key: string) => void; seen: (text: string) => Promise<void> }> {
-  const child: ChildProcessWithoutNullStreams = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch"], { stdio: "pipe" });
+  const child: ChildProcessWithoutNullStreams = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
   let out = "";
   child.stdout.on("data", (chunk) => (out += String(chunk)));
   child.stderr.on("data", (chunk) => (out += String(chunk)));

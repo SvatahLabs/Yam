@@ -31,6 +31,7 @@ const posix = process.platform === "linux" || process.platform === "darwin";
 const BUDGET_MS = 200;
 
 let state: string;
+let registry: string;
 let before: string | undefined;
 let view: ChildProcessWithoutNullStreams | undefined;
 let output = "";
@@ -47,9 +48,11 @@ beforeAll(async () => {
   if (!posix) return;
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-stop-journey-"));
+  // A registry of this file's own (PA-21): its ^x stops its own broker, not every one on the machine.
+  registry = join(state, "registry");
   process.env["YAM_BROKER_STATE_DIR"] = state;
-  await connectToBroker(io);
-  view = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch"], { stdio: "pipe" });
+  await connectToBroker(io, { registry });
+  view = spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", "watch", "--registry", registry], { stdio: "pipe" });
   view.stdout.on("data", (chunk) => (output += String(chunk)));
   view.stderr.on("data", (chunk) => (output += String(chunk)));
   await seen("Watching for requests");
@@ -101,8 +104,8 @@ const openTerminal = async (address: BrokerAddress): Promise<Answer> => (await c
 function asPerson(args: readonly string[], terminal = true): Promise<{ out: string; code: number | null }> {
   return new Promise((done) => {
     const child = terminal
-      ? spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", ...args], { stdio: ["ignore", "pipe", "pipe"] })
-      : spawn(process.execPath, [CLI, "access", ...args], { stdio: ["ignore", "pipe", "pipe"] });
+      ? spawn("python3", ["-I", RUN_IN_PTY, process.execPath, CLI, "access", ...args, "--registry", registry], { stdio: ["ignore", "pipe", "pipe"] })
+      : spawn(process.execPath, [CLI, "access", ...args, "--registry", registry], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (chunk) => (out += String(chunk)));
     child.stderr.on("data", (chunk) => (out += String(chunk)));
@@ -162,7 +165,7 @@ describe.skipIf(!posix)("stop, with the broker's event loop held (PA-08)", () =>
     // Replaced: the next client starts another broker on the same state, which reads the same stop.
     process.kill(broker.pid, "SIGTERM");
     while (discoverBroker(state)?.pid === broker.pid) await new Promise((done) => setTimeout(done, 50));
-    await connectToBroker(io);
+    await connectToBroker(io, { registry });
     expect(discoverBroker(state)!.pid).not.toBe(broker.pid);
     expect((await openTerminal(agent())).error?.code).toBe("ACCESS_STOPPED");
 
