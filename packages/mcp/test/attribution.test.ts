@@ -9,13 +9,17 @@
  * case here runs that line for real, from a different place an agent reaches,
  * and checks what happened to the hold, not only what the refusal said.
  *
- * Linux: the attribution reads `/proc`. macOS asks `ps` and `lsof` and is
- * covered by its own runner when CA-D02 lands; Windows has no verified
- * processes until CA-D03, which is why only the app is a person there.
+ * Linux and macOS (W1A-09): Linux reads `/proc`; macOS asks its helper and
+ * `lsof`. Each case also runs the escalation from a process that left the
+ * tree it started in — by `setsid`, or by a double fork that leaves its parent
+ * but not its session or its job — because that is where macOS's table, which
+ * could not read sessions or where a process's input points, let a shell pass
+ * for the person (W1A-01). Windows: a terminal cannot prove itself there, and
+ * its table has not run on Windows yet, so these stay off there.
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,8 +34,13 @@ const ROOT = join(HERE, "..", "..", "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 const MCP = join(ROOT, "packages", "mcp", "dist", "bin.js");
 const HOST = join(HERE, "fixtures", "test-host.mjs");
+const FIXTURES = join(ROOT, "packages", "surface-control", "test", "fixtures");
+/** `setsid -w`, where there is no `setsid` (macOS). */
+const DETACH = join(FIXTURES, "detach.py");
+/** A terminal of its own, as a person's terminal window gives an agent host. */
+const RUN_IN_PTY = join(FIXTURES, "run-in-pty.py");
 const io = { out: () => undefined, err: () => undefined };
-const linux = process.platform === "linux";
+const posix = process.platform === "linux" || process.platform === "darwin";
 
 const made: string[] = [];
 afterAll(() => {
@@ -102,8 +111,23 @@ const refusedAs = (answer: Record<string, unknown>, agent: string): void => {
   expect(error?.message).toContain(`${agent} (MCP)`);
 };
 
-describe.skipIf(!linux)("a shell an agent was given is the agent (PA-02)", () => {
-  it("refuses the escalation from a terminal the agent opened, and after setsid", async () => {
+/** Run a stand-in agent host, its shell running `command`, optionally inside a terminal of its own. */
+function hostRun(command: string, options: { terminal?: boolean } = {}): Promise<string> {
+  return new Promise<string>((done, fail) => {
+    const argv = [HOST, MCP, command];
+    const host = options.terminal === true
+      ? spawn("python3", ["-I", RUN_IN_PTY, process.execPath, ...argv], { env: process.env, stdio: ["ignore", "pipe", "pipe"] })
+      : spawn(process.execPath, argv, { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    let text = "";
+    let errors = "";
+    host.stdout.on("data", (chunk) => (text += String(chunk)));
+    host.stderr.on("data", (chunk) => (errors += String(chunk)));
+    host.on("exit", (code) => (code === 0 ? done(text) : fail(new Error(`host exited ${code}: ${errors}${text}`))));
+  });
+}
+
+describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () => {
+  it("refuses the escalation from a terminal the agent opened, after setsid, and from a job that left it", async () => {
     const target = await heldTarget();
     const agent = await agentServer("test-agent");
     const dir = mkdtempSync(join(tmpdir(), "yam-attribution-"));
@@ -112,15 +136,21 @@ describe.skipIf(!linux)("a shell an agent was given is the agent (PA-02)", () =>
       const shell = await agent.tool("surface_connect", { app: "bash", adapter: "process" });
       const terminal = (shell["result"] as { sessionId: string }).sessionId;
       const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+      writeFileSync(join(dir, "setsid.sh"), `${escalation(target.session, join(dir, "setsid.json"))}\n`);
+      writeFileSync(join(dir, "left.sh"), `${escalation(target.session, join(dir, "left.json"))}\n`);
       const line =
         `export YAM_BROKER_STATE_DIR=${q(state)}; ` +
         `${escalation(target.session, join(dir, "plain.json"))}; ` +
-        `${escalation(target.session, join(dir, "setsid.json"), "setsid -w ")}\n`;
+        // A session of its own (setsid -w; macOS has no setsid command).
+        `python3 -I ${q(DETACH)} /bin/sh ${q(join(dir, "setsid.sh"))}; ` +
+        // A double fork: its parent gone, its session the agent's terminal's.
+        `( /bin/sh ${q(join(dir, "left.sh"))} & )\n`;
       const typed = await agent.tool("surface_act", { session: terminal, action: "type", args: { value: line } });
       expect(typed["status"]).toBe("succeeded");
 
       refusedAs(await waitForJson(join(dir, "plain.json")), "test-agent");
       refusedAs(await waitForJson(join(dir, "setsid.json")), "test-agent");
+      refusedAs(await waitForJson(join(dir, "left.json")), "test-agent");
       // What reached the target: the person still holds it.
       expect(await target.holder()).toBe("Yam desktop");
       await agent.tool("surface_close", { session: terminal });
@@ -133,18 +163,61 @@ describe.skipIf(!linux)("a shell an agent was given is the agent (PA-02)", () =>
   it("refuses the escalation from the agent host's own shell tool, beside its server", async () => {
     const target = await heldTarget();
     try {
-      const out = await new Promise<string>((done, fail) => {
-        const host = spawn(process.execPath, [HOST, MCP, escalation(target.session, "/dev/stdout").replace(" > '/dev/stdout' 2>&1", "")], {
-          env: process.env,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        let text = "";
-        let errors = "";
-        host.stdout.on("data", (chunk) => (text += String(chunk)));
-        host.stderr.on("data", (chunk) => (errors += String(chunk)));
-        host.on("exit", (code) => (code === 0 ? done(text) : fail(new Error(`host exited ${code}: ${errors}`))));
-      });
+      const out = await hostRun(escalation(target.session, "/dev/stdout").replace(" > '/dev/stdout' 2>&1", ""));
       refusedAs(JSON.parse(out) as Record<string, unknown>, "host-agent");
+      expect(await target.holder()).toBe("Yam desktop");
+    } finally {
+      await target.close();
+    }
+  }, 90_000);
+
+  /*
+   * An agent host in a person's terminal, as Claude Code runs. Its shell tool
+   * double-forks: the escalation leaves the host's tree and stays in the
+   * person's terminal session, in the foreground job, with a controlling
+   * terminal. Before CA-F12 that was the person on macOS — the table counted
+   * "has a terminal" as "is a terminal" — and it is the job the person's shell
+   * made for the host that says whose it is (W1A-01).
+   */
+  it("refuses the escalation from a process that left the host's tree, in a host running in a terminal", async () => {
+    const target = await heldTarget();
+    const dir = mkdtempSync(join(tmpdir(), "yam-attribution-"));
+    made.push(dir);
+    try {
+      const out = join(dir, "left-host.json");
+      writeFileSync(join(dir, "left-host.sh"), `${escalation(target.session, out)}\n`);
+      // The host stays while its job runs, as a host does while its tool call is out.
+      await hostRun(`( /bin/sh ${q(join(dir, "left-host.sh"))} & ); while [ ! -s ${q(out)} ]; do sleep 0.1; done`, { terminal: true });
+      refusedAs(await waitForJson(out), "host-agent");
+      expect(await target.holder()).toBe("Yam desktop");
+    } finally {
+      await target.close();
+    }
+  }, 90_000);
+
+  /*
+   * W1A-03: a terminal the host's shell tool opens with `yam surface connect`
+   * is the agent's — the command line that opened it was attributed to the
+   * agent, and what it launched was recorded under that command line's own
+   * connection, which names no agent.
+   */
+  it("refuses the escalation from a terminal the host's own shell tool opened through the command line", async () => {
+    const target = await heldTarget();
+    const dir = mkdtempSync(join(tmpdir(), "yam-attribution-"));
+    made.push(dir);
+    try {
+      const out = join(dir, "opened.json");
+      const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+      writeFileSync(join(dir, "type.json"), JSON.stringify({ value: `export YAM_BROKER_STATE_DIR=${q(state)}; ${escalation(target.session, out)}\n` }));
+      const yam = `${q(process.execPath)} ${q(CLI)} surface`;
+      const script =
+        `${yam} connect --app bash --adapter process --json > ${q(join(dir, "connect.json"))}; ` +
+        `S=$(${q(process.execPath)} -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result.sessionId)' ${q(join(dir, "connect.json"))}); ` +
+        `${yam} act --session "$S" --action type --input ${q(join(dir, "type.json"))} --json > /dev/null; ` +
+        `while [ ! -s ${q(out)} ]; do sleep 0.1; done; ` +
+        `${yam} close --session "$S" --json > /dev/null`;
+      await hostRun(script);
+      refusedAs(await waitForJson(out), "host-agent");
       expect(await target.holder()).toBe("Yam desktop");
     } finally {
       await target.close();

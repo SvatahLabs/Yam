@@ -7,6 +7,9 @@
  * line's PA-02 journey.
  */
 import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Principals, gate, type ProcessFacts, type ProcessTable } from "../src/index.js";
 
 const SOCKET = { clientPort: 50_000, serverPort: 40_000 };
@@ -109,18 +112,110 @@ describe("the person is proven, never assumed (design §3.3)", () => {
   });
 
   it("the app's service is the person on the app channel only when the app started it", async () => {
+    const APP = "/Applications/Yam.app/Contents/MacOS/Yam";
     const tree = [
       ...DESK,
-      proc(60, 1, { executable: "/opt/Yam/electron", session: 60, terminal: 0 }),
+      proc(60, 1, { executable: APP, session: 60, terminal: 0 }),
       proc(61, 60, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
       proc(62, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
     ];
-    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const principals = new Principals({ table: table(tree), brokerPid: 7, isYamApp: async (path) => path === APP });
     const app = await whoIs(principals, 61, "person", "app");
     expect(app.principal).toMatchObject({ kind: "person", channel: "app", label: "You (Yam)" });
     const pretender = await whoIs(principals, 62, "person", "app");
     expect(pretender.principal.kind).toBe("unattributed");
     expect(pretender.notAPerson).toContain("not started by the Yam app");
+  });
+
+  /*
+   * W1A-02: the app channel was the parent's executable *name* matched against
+   * `yam|electron` — on macOS `ps -o comm=`, which is `argv[0]` — and it did not
+   * know the test build. It is now the executable's real path, checked against
+   * the files a real build has beside it.
+   */
+  it("judges the app by its real executable and the build beside it, the test build included", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yam-app-"));
+    try {
+      const bundle = join(root, "Yam Test.app");
+      mkdirSync(join(bundle, "Contents", "MacOS"), { recursive: true });
+      mkdirSync(join(bundle, "Contents", "Resources"), { recursive: true });
+      writeFileSync(join(bundle, "Contents", "MacOS", "Yam Test"), "");
+      writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
+      // A copy of some program named `yam`, with nothing of the app beside it.
+      writeFileSync(join(root, "yam"), "");
+      const tree = [
+        ...DESK,
+        proc(60, 1, { executable: join(bundle, "Contents", "MacOS", "Yam Test"), session: 60, terminal: 0 }),
+        proc(61, 60, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        proc(70, 10, { executable: join(root, "yam"), command: ["yam"] }),
+        proc(71, 70, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+        // What `exec -a /Applications/Yam.app/Contents/MacOS/Yam bash` looks like to a table that reads the real path.
+        proc(80, 10, { executable: "/bin/bash", command: ["/Applications/Yam.app/Contents/MacOS/Yam"] }),
+        proc(81, 80, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+      ];
+      const principals = new Principals({ table: table(tree), brokerPid: 7 });
+      expect((await whoIs(principals, 61, "person", "app")).principal).toMatchObject({ kind: "person", channel: "app" });
+      expect((await whoIs(principals, 71, "person", "app")).notAPerson).toContain("not started by the Yam app");
+      expect((await whoIs(principals, 81, "person", "app")).notAPerson).toContain("not started by the Yam app");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a fact the table could not read is never assumed: no terminal, no app", async () => {
+    const reason = "the broker cannot read where a process's input and output point on this Mac";
+    const tree = [
+      ...DESK,
+      proc(30, 10, { group: 30, foreground: 30, cannot: { terminal: reason } }),
+      proc(60, 1, { executable: "/Applications/Yam.app/Contents/MacOS/Yam", cannot: { executable: "it cannot say" } }),
+      proc(61, 60, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+    ];
+    const principals = new Principals({ table: table(tree), brokerPid: 7, isYamApp: async () => true });
+    expect((await whoIs(principals, 30)).notAPerson).toBe(reason);
+    expect((await whoIs(principals, 61, "person", "app")).notAPerson).toContain("it cannot say");
+  });
+
+  /*
+   * W1A-05: a process that holds the socket and is gone before it can be read
+   * was answered with a token and no process behind it — and `holdsSocket`
+   * then said yes to anybody presenting that token.
+   */
+  it("refuses an introduction whose process is gone before it can be read, and a token with no process is good nowhere", async () => {
+    const processes = table([...DESK]);
+    const principals = new Principals({ table: processes, brokerPid: 7 });
+    // Holds the socket (the table says so for any pid), and cannot be read: it has exited.
+    const made = await principals.hello({ kind: "person", transport: "cli", pid: 333 }, SOCKET);
+    expect(made).toEqual({ refused: "The process you named has gone; the broker could not read it." });
+    const orphan = { token: "t", holder: "", principal: { id: "p_x", kind: "unattributed", label: "x", transport: "cli" } } as const;
+    expect(await principals.holdsSocket(orphan, SOCKET.clientPort, SOCKET.serverPort)).toBe(false);
+  });
+
+  it("on a table that is slow to read (Windows), reads a chain only where it can change who is asking", async () => {
+    let reads = 0;
+    const tree = [
+      ...DESK,
+      proc(60, 1, { executable: "C:/Users/me/AppData/Local/yam/app-0.1.0/Yam.exe" }),
+      proc(61, 60, { cannot: { terminal: "a terminal cannot prove itself on Windows" } }),
+      proc(30, 10, { cannot: { terminal: "a terminal cannot prove itself on Windows" } }),
+    ];
+    const base = table(tree);
+    const slow: ProcessTable = {
+      ...base,
+      costly: true,
+      async read(pid) {
+        reads += 1;
+        return await base.read(pid);
+      },
+    };
+    const principals = new Principals({ table: slow, brokerPid: 7, isYamApp: async (path) => path.endsWith("/Yam.exe") });
+    const cli = await whoIs(principals, 30);
+    // No agent is live: nothing up the chain can change the answer, so nothing is read.
+    expect(reads).toBe(0);
+    expect(cli.principal).toMatchObject({ kind: "unattributed", process: { pid: 30, verified: true } });
+    expect(await principals.holdsSocket(cli, SOCKET.clientPort, SOCKET.serverPort)).toBe(true);
+    // The app's service is read, and is the person: the one person channel there (design §3.3).
+    expect((await whoIs(principals, 61, "person", "app")).principal).toMatchObject({ kind: "person", channel: "app" });
+    expect(reads).toBeGreaterThan(0);
   });
 });
 
@@ -135,13 +230,37 @@ describe("an agent is attributed wherever it reaches (design §3.4)", () => {
     expect(one.principal.host?.pid).toBe(90);
   });
 
-  it("rule 1: anything carrying YAM_PRINCIPAL is that agent, even with the variable dropped by a child", async () => {
+  it("rule 1: anything carrying YAM_PRINCIPAL is an agent, even with the variable dropped by a child", async () => {
     const principals = new Principals({ table: table(DESK), brokerPid: 7 });
     const one = await agent(principals);
     const tree = [...DESK, proc(200, 1, { environment: { YAM_PRINCIPAL: one.principal.id } }), proc(201, 200, { environment: {} })];
     const later = new Principals({ table: table(tree), brokerPid: 7 });
     // A broker that never met the agent: still an agent, never a person.
     expect((await whoIs(later, 201)).principal.kind).toBe("agent");
+  });
+
+  /*
+   * W1A-06, the owner's decision of 2026-10-05: on Linux any process of the
+   * user can read another agent's `YAM_PRINCIPAL` out of /proc, so the variable
+   * alone can only lower. It used to make its carrier the named agent: its
+   * grants, its holder, and — with wave 1b — its sessions.
+   */
+  it("rule 1 can only lower: a variable naming an agent that no process rule confirms gives none of that agent", async () => {
+    const tree = [...DESK, proc(7, 1), proc(300, 7, { start: "s300" }), proc(301, 300)];
+    const principals = new Principals({ table: table([...tree, proc(250, 1, { environment: { YAM_PRINCIPAL: "placeholder" } })]), brokerPid: 7 });
+    const one = await agent(principals);
+    principals.launchedFor(one.principal.id, { pid: 300, start: "s300" });
+    // Another program, outside the agent's tree, that lifted the agent's id.
+    (principals as unknown as { table: ProcessTable }).table = table([...tree, proc(250, 1, { environment: { YAM_PRINCIPAL: one.principal.id } })]);
+    const lifted = await whoIs(principals, 250);
+    expect(lifted.principal.kind).toBe("agent");
+    expect(lifted.principal.actingFor).not.toBe(one.principal.id);
+    expect(lifted.holder).not.toBe(one.holder);
+    expect(principals.launchGrantsFor(lifted)).toEqual([]);
+    expect(lifted.principal.attributedFrom).toContain("nothing else confirms");
+    // A process the variable agrees with is the agent, as before.
+    const own = await whoIs(principals, 301);
+    expect(own.principal.actingFor).toBe(one.principal.id);
   });
 
   it("rule 2: a program the broker launched for the agent, and everything under it", async () => {
@@ -153,6 +272,37 @@ describe("an agent is attributed wherever it reaches (design §3.4)", () => {
     expect(shell.principal.kind).toBe("agent");
     expect(shell.holder).toBe(one.holder);
     expect(shell.principal.attributedFrom).toBe("a program Yam launched for the agent");
+  });
+
+  /*
+   * W1A-03: a program the broker started was recorded only after the connect
+   * that started it answered, so one that introduced itself at once was
+   * nobody's. It is now recorded as it starts, and every introduction waits for
+   * the record.
+   */
+  it("rule 2: a launched program that introduces itself before its record is read is still the agent's", async () => {
+    const tree = [...DESK, proc(7, 1), proc(300, 7, { start: "s300" }), proc(302, 300, { group: 302, foreground: 302 })];
+    const base = table(tree);
+    let release: () => void = () => undefined;
+    const gate_ = new Promise<void>((done) => (release = done));
+    let first = true;
+    const slow: ProcessTable = {
+      ...base,
+      async read(pid) {
+        // Only the record's own read is slow: the introduction's chain is read at once.
+        if (pid === 300 && first) {
+          first = false;
+          await gate_;
+        }
+        return await base.read(pid);
+      },
+    };
+    const principals = new Principals({ table: slow, brokerPid: 7 });
+    const one = await agent(principals);
+    principals.launching(one.principal.id, [300]);
+    const asked = whoIs(principals, 302);
+    setTimeout(release, 20);
+    expect((await asked).principal).toMatchObject({ kind: "agent", actingFor: one.principal.id });
   });
 
   it("rule 3: the host's own shell tool, which runs beside the server and not under it", async () => {
@@ -181,14 +331,68 @@ describe("an agent is attributed wherever it reaches (design §3.4)", () => {
     const principals = new Principals({ table: processes, brokerPid: 7 });
     await agent(principals);
     expect((await whoIs(principals, 501)).principal.kind).toBe("agent");
-    // …and a process in that session whose parent has gone is still the agent's.
-    const orphan = [...DESK, proc(400, 90), proc(502, 1, { session: 500 })];
+    // …and when the shell that made it exits, its leader (re-parented) and everything in it are still the agent's.
+    const orphan = [...DESK, proc(500, 1, { session: 500 }), proc(502, 1, { session: 500 })];
     const reparented = new Principals({ table: table(orphan), brokerPid: 7 });
     // A fresh broker knows nothing; the one that saw the session does.
     expect((await whoIs(reparented, 502)).principal.kind).not.toBe("agent");
     const sameBroker = principals as unknown as { table: ProcessTable };
     sameBroker.table = table(orphan);
     expect((await whoIs(principals, 502)).principal.kind).toBe("agent");
+  });
+
+  /*
+   * W1A-07: a remembered session never expired, so after its leader exited and
+   * the pid came back as another session's leader, that session was the
+   * agent's.
+   */
+  it("rule 4 forgets a session when its leader is gone, so a reused pid is nobody's", async () => {
+    const tree = [...DESK, proc(400, 90), proc(500, 400, { session: 500 }), proc(501, 500, { session: 500 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    await agent(principals);
+    expect((await whoIs(principals, 501)).principal.kind).toBe("agent");
+    // Pid 500 is now somebody else's session leader, started later, and 503 — in its session — has lost its parent.
+    const reused = [...DESK, proc(500, 10, { session: 500, start: "later" }), proc(503, 1, { session: 500, group: 503, foreground: 503 })];
+    (principals as unknown as { table: ProcessTable }).table = table(reused);
+    expect((await whoIs(principals, 503)).principal.kind).toBe("person");
+  });
+
+  it("rule 4: a process that left its parent but not its session is the agent's while that session's leader is", async () => {
+    // The broker launched a terminal (300) for the agent; its shell (301) leads a session; a job left it (`( cmd & )`).
+    const tree = [...DESK, proc(7, 1), proc(300, 7, { start: "s300" }), proc(301, 300, { session: 301 }), proc(310, 1, { session: 301, group: 310, foreground: 310 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const one = await agent(principals);
+    principals.launchedFor(one.principal.id, { pid: 300, start: "s300" });
+    const detached = await whoIs(principals, 310);
+    expect(detached.principal).toMatchObject({ kind: "agent", actingFor: one.principal.id, attributedFrom: "a session the agent created" });
+  });
+
+  /*
+   * W1A-01 on macOS: a host's shell tool can leave the host's tree (a double
+   * fork) and stay in the person's terminal session, where rule 4 must not
+   * reach. It stays in the job the person's shell made for the host, which no
+   * command the person types later is in.
+   */
+  it("rule 3: a process that left the host's tree but not the host's job is the agent's", async () => {
+    // The host (90) leads its own group, made by the person's shell (10, group 10); 410 left its tree.
+    const tree = [...DESK, proc(410, 1, { group: 90, foreground: 90 }), proc(30, 10, { group: 30, foreground: 30 })];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    const one = await agent(principals);
+    expect((await whoIs(principals, 410)).principal).toMatchObject({ kind: "agent", actingFor: one.principal.id });
+    expect((await whoIs(principals, 410)).principal.attributedFrom).toContain("in the job of the agent's host");
+    // The person's own next command, in a job of its own, is still the person's.
+    expect((await whoIs(principals, 30)).principal.kind).toBe("person");
+  });
+
+  it("rule 3 never lends a job the host shares with whoever started it", async () => {
+    // A host started without job control shares its parent's group: that group is the person's.
+    const tree = [
+      ...DESK.map((one) => (one.pid === 90 ? { ...one, group: 10 } : one)),
+      proc(410, 1, { group: 10, foreground: 10 }),
+    ];
+    const principals = new Principals({ table: table(tree), brokerPid: 7 });
+    await agent(principals);
+    expect((await whoIs(principals, 410)).principal.kind).not.toBe("agent");
   });
 
   it("rule 4 never takes the person's own terminal session, where the host runs", async () => {

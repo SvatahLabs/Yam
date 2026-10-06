@@ -28,12 +28,14 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   session somebody else holds.
 - **An agent with a shell is still that agent.** Every client introduces itself
   to the broker, which reads who it is from the operating system rather than
-  from what it says: a program Yam started for an agent, anything its host
-  starts beside the MCP server (the host's own shell tool), and anything in a
-  session they created is that agent. Only the app, and a terminal in the
-  foreground that no agent started, are you. A program written on purpose to
-  leave its session and drop its environment escapes this; giving an agent a
-  shell gives it that.
+  from what it says — on macOS the executable's real path, not the name a
+  process gives itself, and where its input and output really point. A program
+  Yam started for an agent, anything its host starts beside the MCP server (the
+  host's own shell tool), anything left in the job your shell made for that
+  host, and anything in a session they created is that agent. Only the app, and
+  a terminal in the foreground that no agent started, are you; on Windows only
+  the app. A program written on purpose to leave its session and its job and
+  fabricate a terminal escapes this; giving an agent a shell gives it that.
 - **An agent starts and drives only what a person allowed.** An agent starts
   no program unless its server's `--allow-program` names it, drives no running
   application unless `--allow-app` names it, opens `http`, `https` and `about:`
@@ -54,6 +56,13 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   file and refuses one that another account could read or write. What only a
   person may do — approve, grant, resume, write policy — is refused to an agent
   and to an unattributed process.
+- **Your files are any program's that runs as you.** The policy, the developer
+  setting, the trust store and the broker's descriptor are ordinary files owned
+  by your account. Owner-only keeps other accounts out; it does not keep out a
+  program running as you, and an agent's shell is one. Such a program can grant
+  itself anything by editing the policy, and nothing in Yam can tell. This is
+  why giving an agent a shell, a terminal or an interpreter is giving it
+  everything you can do, and why Yam says so where that is given.
 - **Secrets typed through a session are withheld.** A value typed into a
   password field, or declared in `secrets`, is not written to a trajectory or a
   proposal, and a web page's password field reads back as `[REDACTED]`.

@@ -55,7 +55,8 @@ export function gate(connection: Connection, operation: BrokerOperation, args: R
   if (operation === "connect" && (args["adapter"] === "process" || args["launch"] !== undefined)) {
     const launch = (args["launch"] ?? {}) as Record<string, unknown>;
     const env = (launch["env"] ?? {}) as Record<string, unknown>;
-    next["launch"] = { ...launch, env: { ...env, [PRINCIPAL_VARIABLE]: principal.id } };
+    // The agent's own id, not this connection's: a shell an attributed command line opens is the agent's (W1A-03).
+    next["launch"] = { ...launch, env: { ...env, [PRINCIPAL_VARIABLE]: principal.actingFor ?? principal.id } };
   }
   return { args: next };
 }

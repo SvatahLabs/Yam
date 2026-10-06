@@ -8,12 +8,16 @@
  * can be tested over a process tree written down in a test, and the real
  * tables can be tested against real processes.
  *
- * Linux reads `/proc`. macOS asks `ps` and `lsof`, asynchronously — the broker
- * never blocks its event loop on a child (design §8). Anywhere else nothing is
- * known, and every connection is unverified, which is never a person.
+ * Linux reads `/proc`. macOS asks one long-lived helper that reads the kernel's
+ * own answers through `libproc` (CA-F12, the wave 1a assessment's W1A-01), and
+ * `lsof` for who holds a socket. Windows asks `netstat` and the process table's
+ * CIM class (W1A-04). Everything is asynchronous — the broker never blocks its
+ * event loop on a child (design §8). Where a fact cannot be read the table says
+ * so, and the person check refuses on it rather than guessing.
  */
-import { execFile } from "node:child_process";
-import { readFile, readdir, readlink } from "node:fs/promises";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { access, readFile, readdir, readlink } from "node:fs/promises";
+import { constants } from "node:fs";
 
 export interface ProcessFacts {
   readonly pid: number;
@@ -37,24 +41,43 @@ export interface ProcessFacts {
   /** Whether standard input and output are terminals. */
   readonly stdinTerminal: boolean;
   readonly stdoutTerminal: boolean;
+  /**
+   * What this table could not read about the process, in a sentence: a fact
+   * it cannot read is never assumed (W1A-01). `terminal` blocks the terminal
+   * channel, `executable` the app channel.
+   */
+  readonly cannot?: { readonly terminal?: string; readonly executable?: string };
 }
 
 export interface ProcessTable {
   /** Whether this table can verify anything at all on this platform. */
   readonly verifies: boolean;
+  /**
+   * Whether reading a process costs a slow child (Windows' CIM), so the broker
+   * reads chains only where the answer can change who is asking.
+   */
+  readonly costly?: boolean;
   read(pid: number): Promise<ProcessFacts | undefined>;
+  /** The chain from a process upward, nearest first, when the table can read it in one go. */
+  chain?(pid: number, limit: number): Promise<ProcessFacts[]>;
   /**
    * Whether `pid` holds the client end of a loopback TCP connection from
    * `clientPort` to `serverPort` — that is, whether the process that says it
-   * is connecting is the one that is.
+   * is connecting is the one that is. `undefined` when the table cannot tell:
+   * the connection is then unverified, neither proven nor refused.
    */
-  ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean>;
+  ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined>;
   /** The process listening on a loopback TCP port, when the OS says (design §10.2). */
   listenerOf?(port: number): Promise<number | undefined>;
 }
 
 /** The chain from a process up to the first one the table cannot read, nearest first. */
 export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]> {
+  /*
+   * One question for the whole chain where the table can answer it so: on
+   * macOS, asking level by level cost three children per ancestor (W1A-01).
+   */
+  if (table.chain !== undefined) return await table.chain(pid, limit);
   const chain: ProcessFacts[] = [];
   let at: number | undefined = pid;
   const seen = new Set<number>();
@@ -214,39 +237,336 @@ export const linuxProcessTable: ProcessTable = {
 
 /* ── macOS ─────────────────────────────────────────────────────────────────── */
 
-function run(command: string, args: readonly string[]): Promise<string | undefined> {
+function run(command: string, args: readonly string[], timeout = 2000): Promise<string | undefined> {
   return new Promise((done) => {
-    execFile(command, [...args], { timeout: 2000, maxBuffer: 1024 * 1024 }, (error, stdout) =>
+    execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
       done(error ? undefined : stdout),
     );
   });
 }
 
+/**
+ * What the macOS helper reads, per process, from the kernel rather than from
+ * anything the process wrote about itself (W1A-01, W1A-02).
+ *
+ * `ps` cannot do this: on macOS its session column is always 0, its terminal
+ * column says only that a controlling terminal exists — not where standard
+ * input and output point — and its command name is `argv[0]`, which a process
+ * sets (`exec -a yam`). So the helper asks `libproc` and `sysctl`:
+ *
+ * - `proc_pidinfo(PROC_PIDTBSDINFO)`: parent, process group, the controlling
+ *   terminal's device, its foreground group, and the start time;
+ * - `getsid(2)`, which answers for any process;
+ * - `proc_pidpath`, the executable the kernel mapped, not `argv[0]`;
+ * - `KERN_PROCARGS2` for the arguments. It carries another process's
+ *   environment only when the reader is that process (measured on macOS 26:
+ *   3,740 bytes with the environment for itself, 30 without it for a sibling
+ *   of the same user), so `YAM_PRINCIPAL` is never readable here and
+ *   attribution on macOS rests on rules 2–4 (design §3.4);
+ * - `proc_pidfdinfo(PROC_PIDFDVNODEPATHINFO)` on descriptors 0 and 1: what
+ *   each points at, and that device's number, so "input and output are the
+ *   controlling terminal" is a comparison of two kernel facts;
+ * - `proc_pidinfo(PROC_PIDVNODEPATHINFO)`, the working directory.
+ *
+ * The layouts are `<sys/proc_info.h>`'s; each read checks the pid it got back,
+ * so a layout that moved reads as "could not read", never as a wrong answer.
+ * One long-lived helper answers a whole chain per question: the broker never
+ * pays a child per ancestor, and never blocks on one.
+ */
+export const DARWIN_FACTS_HELPER = String.raw`
+import ctypes, json, os, struct, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+BSDINFO, FDPATH, VNODEPATH = 136, 1200, 2352
+def bsd(pid):
+    buf = ctypes.create_string_buffer(BSDINFO)
+    if libproc.proc_pidinfo(pid, 3, 0, buf, BSDINFO) != BSDINFO:
+        return None
+    raw = buf.raw
+    rpid, ppid = struct.unpack_from("<2I", raw, 12)
+    if rpid != pid:
+        return None
+    pgid, _, tdev, tpgid = struct.unpack_from("<4I", raw, 100)
+    sec, usec = struct.unpack_from("<QQ", raw, 120)
+    return {"pid": pid, "ppid": ppid, "pgid": pgid, "tdev": tdev, "tpgid": tpgid, "start": "%d.%06d" % (sec, usec)}
+def pidpath(pid):
+    buf = ctypes.create_string_buffer(4096)
+    return buf.value.decode("utf-8", "replace") if libproc.proc_pidpath(pid, buf, 4096) > 0 else None
+def argv(pid):
+    mib = (ctypes.c_int * 3)(1, 49, pid)
+    size = ctypes.c_size_t(0)
+    if libc.sysctl(mib, 3, None, ctypes.byref(size), None, 0) != 0:
+        return None
+    buf = ctypes.create_string_buffer(size.value)
+    if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0:
+        return None
+    raw = buf.raw[: size.value]
+    argc = struct.unpack_from("<i", raw, 0)[0]
+    rest = raw[4:].partition(b"\0")[2]
+    return [p.decode("utf-8", "replace") for p in rest.split(b"\0") if p != b""][:argc]
+def fd(pid, n):
+    buf = ctypes.create_string_buffer(FDPATH)
+    if libproc.proc_pidfdinfo(pid, n, 2, buf, FDPATH) != FDPATH:
+        return None
+    raw = buf.raw
+    mode = struct.unpack_from("<H", raw, 28)[0]
+    rdev = struct.unpack_from("<I", raw, 140)[0]
+    path = raw[176:1200].split(b"\0", 1)[0].decode("utf-8", "replace")
+    return {"chr": (mode & 0o170000) == 0o020000, "rdev": rdev, "path": path}
+def cwd(pid):
+    buf = ctypes.create_string_buffer(VNODEPATH)
+    if libproc.proc_pidinfo(pid, 9, 0, buf, VNODEPATH) != VNODEPATH:
+        return None
+    return buf.raw[152:1176].split(b"\0", 1)[0].decode("utf-8", "replace") or None
+def facts(pid):
+    one = bsd(pid)
+    if one is None:
+        return None
+    try:
+        one["sid"] = os.getsid(pid)
+    except OSError:
+        one["sid"] = -1
+    one.update({"path": pidpath(pid), "argv": argv(pid), "cwd": cwd(pid), "fd0": fd(pid, 0), "fd1": fd(pid, 1)})
+    return one
+for line in sys.stdin:
+    ask = {}
+    try:
+        ask = json.loads(line)
+        out, at, seen = [], int(ask["pid"]), set()
+        while at > 0 and at not in seen and len(out) < int(ask.get("limit", 64)):
+            seen.add(at)
+            one = facts(at)
+            if one is None:
+                break
+            out.append(one)
+            if not ask.get("walk"):
+                break
+            at = one["ppid"]
+        sys.stdout.write(json.dumps({"id": ask["id"], "chain": out}) + "\n")
+    except Exception as error:
+        sys.stdout.write(json.dumps({"id": ask.get("id"), "error": str(error)}) + "\n")
+    sys.stdout.flush()
+`;
+
+/** One process as the macOS helper reads it. */
+export interface DarwinRaw {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly pgid: number;
+  readonly sid: number;
+  /** The controlling terminal's device; `0xffffffff` (NODEV) when there is none. */
+  readonly tdev: number;
+  readonly tpgid: number;
+  readonly start: string;
+  readonly path: string | null;
+  readonly argv: readonly string[] | null;
+  readonly cwd: string | null;
+  readonly fd0: { readonly chr: boolean; readonly rdev: number; readonly path: string } | null;
+  readonly fd1: { readonly chr: boolean; readonly rdev: number; readonly path: string } | null;
+}
+
+const NODEV = 0xffffffff;
+
+/** The helper's answer as facts. Pure, so it is tested over recorded answers. */
+export function darwinFacts(raw: DarwinRaw): ProcessFacts {
+  const terminal = raw.tdev === NODEV ? 0 : raw.tdev;
+  /*
+   * A descriptor is "the terminal" when it is a character device and that
+   * device is the controlling terminal: `/dev/null` is a character device too,
+   * and a pipe or a file is not one at all.
+   */
+  const isTerminal = (one: DarwinRaw["fd0"]): boolean => one !== null && one.chr && terminal !== 0 && one.rdev === terminal;
+  return {
+    pid: raw.pid,
+    parent: raw.ppid,
+    start: raw.start,
+    executable: raw.path ?? "",
+    command: raw.argv ?? [],
+    session: raw.sid > 0 ? raw.sid : 0,
+    group: raw.pgid,
+    terminal,
+    foreground: terminal === 0 ? -1 : raw.tpgid,
+    ...(raw.cwd === null ? {} : { cwd: raw.cwd }),
+    stdinTerminal: isTerminal(raw.fd0),
+    stdoutTerminal: isTerminal(raw.fd1),
+    ...(raw.path === null ? { cannot: { executable: "the broker could not read which program it runs" } } : {}),
+  };
+}
+
+/** Where a real Python is, without touching `/usr/bin/python3`: on a Mac with no developer tools that shim opens an installer. */
+const DARWIN_PYTHONS = [
+  "/Library/Developer/CommandLineTools/usr/bin/python3",
+  "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+];
+
+/** The long-lived helper, started on first use and again if it dies. */
+class DarwinHelper {
+  private child: ChildProcess | undefined;
+  private python: Promise<string | undefined> | undefined;
+  private buffer = "";
+  private next = 1;
+  private readonly waiting = new Map<number, (answer: DarwinRaw[] | undefined) => void>();
+
+  constructor(private readonly pythons: readonly string[] = DARWIN_PYTHONS) {}
+
+  /** Whether a helper can run at all on this Mac. */
+  async available(): Promise<boolean> {
+    return (await this.interpreter()) !== undefined;
+  }
+
+  private interpreter(): Promise<string | undefined> {
+    this.python ??= (async () => {
+      for (const candidate of this.pythons) {
+        try {
+          await access(candidate, constants.X_OK);
+          return candidate;
+        } catch {
+          // Not this one.
+        }
+      }
+      return undefined;
+    })();
+    return this.python;
+  }
+
+  async ask(pid: number, walk: boolean, limit = 64): Promise<DarwinRaw[] | undefined> {
+    const python = await this.interpreter();
+    if (python === undefined) return undefined;
+    const child = this.start(python);
+    if (child === undefined) return undefined;
+    const id = this.next++;
+    return await new Promise((done) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        // A helper that does not answer in two seconds is stuck; the next question starts another.
+        this.stop();
+        done(undefined);
+      }, 2000);
+      /*
+       * Referenced: a question that is out keeps its asker alive until it is
+       * answered. The helper and its pipes never do — between questions it
+       * holds nothing open — so a process whose only work is a question (not a
+       * broker, which has its server) would otherwise exit while asking.
+       */
+      this.waiting.set(id, (answer) => {
+        clearTimeout(timer);
+        done(answer);
+      });
+      child.stdin?.write(`${JSON.stringify({ id, pid, walk, limit })}\n`);
+    });
+  }
+
+  private start(python: string): ChildProcess | undefined {
+    if (this.child !== undefined) return this.child;
+    let child: ChildProcess;
+    try {
+      /*
+       * By absolute path, in isolated mode, with an environment of its own
+       * (design §13): nothing a client set can choose what answers here.
+       */
+      child = spawn(python, ["-I", "-c", DARWIN_FACTS_HELPER], {
+        stdio: ["pipe", "pipe", "ignore"],
+        env: { PATH: "/usr/bin:/bin", LANG: "C" },
+      });
+    } catch {
+      return undefined;
+    }
+    this.child = child;
+    this.buffer = "";
+    // It exits when the broker does: its input closes. It never keeps the broker alive.
+    child.unref();
+    (child.stdin as unknown as { unref?: () => void } | null)?.unref?.();
+    (child.stdout as unknown as { unref?: () => void } | null)?.unref?.();
+    child.stdin?.on("error", () => undefined);
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      this.buffer += chunk;
+      let at: number;
+      while ((at = this.buffer.indexOf("\n")) >= 0) {
+        const line = this.buffer.slice(0, at);
+        this.buffer = this.buffer.slice(at + 1);
+        try {
+          const answer = JSON.parse(line) as { id?: number; chain?: DarwinRaw[] };
+          const waiter = answer.id === undefined ? undefined : this.waiting.get(answer.id);
+          if (answer.id !== undefined) this.waiting.delete(answer.id);
+          waiter?.(answer.chain);
+        } catch {
+          // A line that is not an answer answers nobody.
+        }
+      }
+    });
+    const gone = (): void => {
+      if (this.child === child) this.child = undefined;
+      for (const [id, waiter] of [...this.waiting]) {
+        this.waiting.delete(id);
+        waiter(undefined);
+      }
+    };
+    child.on("exit", gone);
+    child.on("error", gone);
+    return child;
+  }
+
+  /** Stop the helper; the next question starts another. */
+  stop(): void {
+    const child = this.child;
+    this.child = undefined;
+    child?.kill("SIGKILL");
+  }
+}
+
+const darwinHelper = new DarwinHelper();
+
+/**
+ * What `ps` alone can say, for a Mac with no Python to ask: parent, group and
+ * start, and that nothing about terminals or the real executable is known —
+ * so nobody is a person on it, rather than everybody (W1A-01).
+ */
+async function darwinPsFacts(pid: number): Promise<ProcessFacts | undefined> {
+  const out = await run("/bin/ps", ["-o", "pid=,ppid=,pgid=,lstart=", "-p", String(pid)]);
+  if (out === undefined || out.trim() === "") return undefined;
+  const fields = out.trim().split(/\s+/);
+  const command = (await run("/bin/ps", ["-o", "command=", "-p", String(pid)]))?.trim() ?? "";
+  const reason = "the broker cannot read where a process's input and output point on this Mac (it needs the developer tools' python3)";
+  return {
+    pid,
+    parent: Number(fields[1]),
+    group: Number(fields[2]),
+    session: 0,
+    terminal: 0,
+    foreground: -1,
+    start: fields.slice(3).join(" "),
+    executable: "",
+    command: command === "" ? [] : command.split(/\s+/),
+    stdinTerminal: false,
+    stdoutTerminal: false,
+    cannot: { terminal: reason, executable: "the broker cannot read which program a process runs on this Mac" },
+  };
+}
+
 export const darwinProcessTable: ProcessTable = {
   verifies: true,
   async read(pid: number): Promise<ProcessFacts | undefined> {
-    const out = await run("/bin/ps", ["-o", "pid=,ppid=,pgid=,sess=,tpgid=,tty=,lstart=", "-p", String(pid)]);
-    if (out === undefined || out.trim() === "") return undefined;
-    const fields = out.trim().split(/\s+/);
-    const command = (await run("/bin/ps", ["-o", "command=", "-p", String(pid)]))?.trim() ?? "";
-    const executable = (await run("/bin/ps", ["-o", "comm=", "-p", String(pid)]))?.trim() ?? "";
-    const tty = fields[5] ?? "??";
-    const hasTerminal = tty !== "??" && tty !== "-";
-    return {
-      pid,
-      parent: Number(fields[1]),
-      group: Number(fields[2]),
-      session: Number(fields[3]),
-      foreground: Number(fields[4]),
-      terminal: hasTerminal ? 1 : 0,
-      start: fields.slice(6).join(" "),
-      executable,
-      command: command === "" ? [] : command.split(/\s+/),
-      // `ps` cannot say where a process's descriptors point; `lsof` can, and
-      // is asked only when a person channel is being proven.
-      stdinTerminal: hasTerminal,
-      stdoutTerminal: hasTerminal,
-    };
+    if (!(await darwinHelper.available())) return await darwinPsFacts(pid);
+    const answer = await darwinHelper.ask(pid, false, 1);
+    const one = answer?.[0];
+    return one === undefined ? undefined : darwinFacts(one);
+  },
+  async chain(pid: number, limit: number): Promise<ProcessFacts[]> {
+    if (!(await darwinHelper.available())) {
+      const chain: ProcessFacts[] = [];
+      let at = pid;
+      const seen = new Set<number>();
+      while (at > 0 && !seen.has(at) && chain.length < limit) {
+        seen.add(at);
+        const facts = await darwinPsFacts(at);
+        if (facts === undefined) break;
+        chain.push(facts);
+        at = facts.parent;
+      }
+      return chain;
+    }
+    return ((await darwinHelper.ask(pid, true, limit)) ?? []).map(darwinFacts);
   },
   async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean> {
     const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"]);
@@ -256,6 +576,187 @@ export const darwinProcessTable: ProcessTable = {
     const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
     const pid = /^p(\d+)$/m.exec(out ?? "")?.[1];
     return pid === undefined ? undefined : Number(pid);
+  },
+};
+
+/** Stop the macOS helper, for a process that wants none left behind (tests). */
+export function stopProcessHelpers(): void {
+  darwinHelper.stop();
+}
+
+/* ── Windows ───────────────────────────────────────────────────────────────── */
+
+/** One row of `netstat -ano -p TCP`. */
+export interface NetstatRow {
+  readonly local: { readonly address: string; readonly port: number };
+  readonly remote: { readonly address: string; readonly port: number };
+  readonly state: string;
+  readonly pid: number;
+}
+
+const endpoint = (text: string): { address: string; port: number } | undefined => {
+  const at = text.lastIndexOf(":");
+  if (at < 0) return undefined;
+  const port = Number(text.slice(at + 1));
+  return Number.isInteger(port) ? { address: text.slice(0, at).replace(/^\[|\]$/g, ""), port } : undefined;
+};
+
+/**
+ * `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`.
+ * The state column is localised on some Windows installations; the pid is
+ * always last, and the addresses are always the second and third columns.
+ */
+export function parseNetstat(text: string): NetstatRow[] {
+  const rows: NetstatRow[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const fields = line.trim().split(/\s+/);
+    if (fields[0]?.toUpperCase() !== "TCP" || fields.length < 5) continue;
+    const local = endpoint(fields[1]!);
+    const remote = endpoint(fields[2]!);
+    const pid = Number(fields[fields.length - 1]);
+    if (local === undefined || remote === undefined || !Number.isInteger(pid)) continue;
+    rows.push({ local, remote, state: fields.slice(3, -1).join(" "), pid });
+  }
+  return rows;
+}
+
+/** One process from `Win32_Process`, as the CIM query below writes it. */
+export interface WindowsRaw {
+  readonly ProcessId: number;
+  readonly ParentProcessId: number;
+  readonly ExecutablePath: string | null;
+  readonly CommandLine: string | null;
+  /**
+   * The creation time as a Windows file time, written as a string: not a
+   * localised date, and past JavaScript's safe integers as a number.
+   */
+  readonly Created: string | number | null;
+}
+
+/** `ConvertTo-Json` writes one object without the array around it. */
+export function parseWindowsProcesses(text: string): WindowsRaw[] {
+  try {
+    const parsed = JSON.parse(text) as WindowsRaw | WindowsRaw[];
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return [];
+  }
+}
+
+const WINDOWS_TERMINAL =
+  "a terminal cannot prove itself on Windows: there is no POSIX terminal to read, so only the app is the person there";
+
+/** One Windows process as facts. Sessions, groups and terminals are POSIX ideas; none applies. */
+export function windowsFacts(raw: WindowsRaw): ProcessFacts {
+  const commandLine = raw.CommandLine ?? "";
+  return {
+    pid: raw.ProcessId,
+    parent: raw.ParentProcessId,
+    start: String(raw.Created ?? ""),
+    executable: raw.ExecutablePath ?? "",
+    command: commandLine === "" ? [] : (commandLine.match(/"[^"]*"|\S+/g) ?? []).map((one) => one.replace(/^"|"$/g, "")),
+    session: 0,
+    group: 0,
+    terminal: 0,
+    foreground: -1,
+    stdinTerminal: false,
+    stdoutTerminal: false,
+    cannot: {
+      terminal: WINDOWS_TERMINAL,
+      ...(raw.ExecutablePath === null || raw.ExecutablePath === "" ? { executable: "Windows did not say which program it runs" } : {}),
+    },
+  };
+}
+
+const fileTime = (value: string | number | null | undefined): bigint => {
+  try {
+    return BigInt(String(value ?? "0"));
+  } catch {
+    return 0n;
+  }
+};
+
+/** The chain from `pid` upward over one snapshot of the process table, nearest first. */
+export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[] {
+  const byPid = new Map(processes.map((one) => [one.ProcessId, one]));
+  const chain: ProcessFacts[] = [];
+  const seen = new Set<number>();
+  let at: number | undefined = pid;
+  while (at !== undefined && at > 0 && !seen.has(at) && chain.length < limit) {
+    seen.add(at);
+    const raw = byPid.get(at);
+    if (raw === undefined) break;
+    const facts = windowsFacts(raw);
+    /*
+     * Windows does not reparent: a parent id can name a process that has since
+     * gone and whose id was reused. A "parent" younger than its child is not
+     * its parent, and the chain stops there.
+     */
+    const previous = chain.at(-1);
+    if (previous !== undefined && fileTime(raw.Created) > fileTime(previous.start)) break;
+    chain.push(facts);
+    at = facts.parent;
+  }
+  return chain;
+}
+
+const systemRoot = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
+const WINDOWS_QUERY =
+  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine," +
+  "@{n='Created';e={$_.CreationDate.ToFileTimeUtc().ToString()}} | ConvertTo-Json -Compress";
+
+async function windowsProcesses(): Promise<WindowsRaw[]> {
+  const out = await run(
+    `${systemRoot()}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
+    ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_QUERY],
+    10_000,
+  );
+  return out === undefined ? [] : parseWindowsProcesses(out);
+}
+
+const netstat = async (): Promise<NetstatRow[] | undefined> => {
+  const out = await run(`${systemRoot()}\\System32\\NETSTAT.EXE`, ["-ano", "-p", "TCP"], 5000);
+  return out === undefined ? undefined : parseNetstat(out);
+};
+
+/** Whether `pid` owns the client end of `clientPort → serverPort`, over netstat's rows. */
+export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort: number, serverPort: number): boolean | undefined {
+  const row = rows.find(
+    (one) => one.local.port === clientPort && one.remote.port === serverPort && /^(127\.0\.0\.1|::1)$/.test(one.local.address),
+  );
+  /*
+   * Proven only by a row naming this pid; refused only by a row naming another.
+   * No row — the connection closed, or the output is not what this reads — is
+   * "cannot tell", which leaves the connection unverified: what Windows was
+   * before this table, rather than refusing every command on a machine whose
+   * netstat says something unexpected.
+   */
+  return row === undefined ? undefined : row.pid === pid;
+}
+
+/**
+ * Windows (W1A-04, the owner's decision of 2026-10-05: build the verification
+ * now rather than leave Windows without a person). `netstat -ano` says who
+ * holds a socket; `Win32_Process` says each process's parent, executable path
+ * and creation time. A terminal cannot prove itself here, so the app is the
+ * only person channel, as design §3.3 says. Written against the documented
+ * output of both commands; this table has not run on Windows yet.
+ */
+export const windowsProcessTable: ProcessTable = {
+  verifies: true,
+  costly: true,
+  async read(pid: number): Promise<ProcessFacts | undefined> {
+    return windowsChain(await windowsProcesses(), pid, 1)[0];
+  },
+  async chain(pid: number, limit: number): Promise<ProcessFacts[]> {
+    return windowsChain(await windowsProcesses(), pid, limit);
+  },
+  async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined> {
+    const rows = await netstat();
+    return rows === undefined ? undefined : windowsOwns(rows, pid, clientPort, serverPort);
+  },
+  async listenerOf(port: number): Promise<number | undefined> {
+    return (await netstat())?.find((one) => one.local.port === port && one.remote.port === 0)?.pid;
   },
 };
 
@@ -273,6 +774,7 @@ export const unverifiedProcessTable: ProcessTable = {
 export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable {
   if (platform === "linux") return linuxProcessTable;
   if (platform === "darwin") return darwinProcessTable;
-  // Windows until CA-D03: the app is the only person channel there.
+  // The app is the only person channel on Windows: a terminal cannot prove itself there.
+  if (platform === "win32") return windowsProcessTable;
   return unverifiedProcessTable;
 }

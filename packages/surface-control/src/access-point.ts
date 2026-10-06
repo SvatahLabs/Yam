@@ -25,6 +25,7 @@ import { decide, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
+import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
 import { targetIdFor, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
@@ -40,20 +41,18 @@ export interface AccessPointContext {
 }
 
 const YAM = YAM_NAMES;
-/** The packaged app's executable, on each platform and in the test build (`forge.config.ts`). */
-const YAM_BINARY = /^(yam|yam[-_ ]test|yam desktop)(\.exe)?$/i;
 
 /**
  * Whether a process is Yam's own app (design §10.2): the packaged executable,
- * or Electron running the desktop app from a checkout. By what it runs, not by
- * what it calls its window.
+ * or Electron running the desktop app from a checkout. By what it runs — the
+ * executable's real path, which every process table now reads from the OS
+ * rather than from `argv[0]` (W1A-02) — not by what it calls its window.
+ * Saying yes too often only keeps agents off more, so the shape of the path is
+ * enough here; the person's app channel asks for more (`isYamAppExecutable`).
  */
 export function isYamProcess(facts: ProcessFacts): boolean {
-  const executable = facts.executable.replace(/\\/g, "/");
-  const name = basename(executable);
-  if (YAM_BINARY.test(name)) return true;
-  if (/\/Yam(?:[-_ ]test)?\.app\/Contents\/MacOS\//i.test(executable)) return true;
-  if (/^electron(\.exe)?$/i.test(name)) {
+  if (looksLikeYamApp(facts.executable)) return true;
+  if (checkoutOf(facts.executable) !== undefined || /^electron(\.exe)?$/i.test(basename(facts.executable.replace(/\\/g, "/")))) {
     return /apps[\\/]desktop|yam-desktop/i.test([facts.cwd ?? "", ...facts.command].join("\n"));
   }
   return false;

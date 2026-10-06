@@ -52,7 +52,12 @@ const FIXTURE = JSON.parse(
 };
 
 const io = { out: () => undefined, err: () => undefined };
-const linux = process.platform === "linux";
+/*
+ * Paths 2 and the coordination cases need the broker to attribute a host's
+ * shell to its agent from the process table: Linux and macOS read theirs
+ * (W1A-09). Windows' table has not run on Windows yet, so they stay off there.
+ */
+const posix = process.platform === "linux" || process.platform === "darwin";
 const NO_SESSION = "s_000000000000";
 const made: string[] = [];
 afterAll(() => {
@@ -166,7 +171,7 @@ function cliLine(one: (typeof FIXTURE.cases)[number], dir: string, out: string):
   return `${yam} connect ${parts.join(" ")} --json > ${q(join(dir, out))} 2>/dev/null`;
 }
 
-describe.skipIf(!linux)("2. through the command line attributed to an agent", () => {
+describe.skipIf(!posix)("2. through the command line attributed to an agent", () => {
   it("gives every case its e5cd7c2 answer, from beside a server configured with the case's flags", async () => {
     const byPolicy = new Map<string, Array<(typeof FIXTURE.cases)[number]>>();
     for (const one of FIXTURE.cases) {
@@ -198,7 +203,7 @@ describe.skipIf(!linux)("2. through the command line attributed to an agent", ()
   }, 600_000);
 });
 
-describe.skipIf(!linux)("the two coordination refusals, through every path", () => {
+describe.skipIf(!posix)("the two coordination refusals, through every path", () => {
   let broker: Awaited<ReturnType<typeof connectToBroker>>;
   let session: string;
   beforeAll(async () => {
@@ -239,7 +244,12 @@ describe.skipIf(!linux)("the two coordination refusals, through every path", () 
 
 /** A Chromium this machine can start, for a real debugging endpoint to hold. */
 function chromium(): string | undefined {
-  const roots = [process.env["PLAYWRIGHT_BROWSERS_PATH"], join(process.env["HOME"] ?? "", ".cache", "ms-playwright"), "/opt/pw-browsers"];
+  const roots = [
+    process.env["PLAYWRIGHT_BROWSERS_PATH"],
+    join(process.env["HOME"] ?? "", ".cache", "ms-playwright"),
+    join(process.env["HOME"] ?? "", "Library", "Caches", "ms-playwright"),
+    "/opt/pw-browsers",
+  ];
   for (const root of roots) {
     if (root === undefined || !existsSync(root)) continue;
     for (const entry of readdirSync(root)) {
@@ -247,6 +257,8 @@ function chromium(): string | undefined {
         join(root, entry, "chrome-linux", "headless_shell"),
         join(root, entry, "chrome-headless-shell-linux64", "chrome-headless-shell"),
         join(root, entry, "chrome-linux", "chrome"),
+        join(root, entry, "chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
+        join(root, entry, "chrome-headless-shell-mac-x64", "chrome-headless-shell"),
       ]) {
         if (existsSync(candidate)) return candidate;
       }
@@ -255,7 +267,7 @@ function chromium(): string | undefined {
   return undefined;
 }
 
-describe.skipIf(!linux || chromium() === undefined)("a second session on a target somebody holds, through every path", () => {
+describe.skipIf(!posix || chromium() === undefined)("a second session on a target somebody holds, through every path", () => {
   it("is refused CONTROL_BUSY with e5cd7c2's sentence: MCP, raw, and the attributed command line", async () => {
     const profile = scratch();
     const browser = spawn(chromium()!, ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {

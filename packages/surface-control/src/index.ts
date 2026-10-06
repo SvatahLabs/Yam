@@ -253,11 +253,23 @@ export {
   ancestry,
   linuxProcessTable,
   darwinProcessTable,
+  windowsProcessTable,
   unverifiedProcessTable,
   processTableFor,
+  stopProcessHelpers,
+  darwinFacts,
+  parseNetstat,
+  parseWindowsProcesses,
+  windowsChain,
+  windowsOwns,
+  DARWIN_FACTS_HELPER,
+  type DarwinRaw,
+  type NetstatRow,
+  type WindowsRaw,
   type ProcessFacts,
   type ProcessTable,
 } from "./process-table.js";
+export { isYamAppExecutable, looksLikeYamApp, checkoutOf, YAM_BINARY } from "./yam-app.js";
 export { gate, type GateResult } from "./gate.js";
 /** The decision point, and today's rules behind it (PA-01, PA-04, CA-F04). */
 export {

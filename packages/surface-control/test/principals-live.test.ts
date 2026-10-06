@@ -13,10 +13,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CONNECTION_HEADER, createAdapterFactory, generateToken, helloBroker, startBroker, type RunningBroker } from "../src/index.js";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CONNECTION_HEADER, createAdapterFactory, generateToken, helloBroker, startBroker, stopProcessHelpers, type RunningBroker } from "../src/index.js";
 
-const linux = process.platform === "linux";
+/*
+ * Linux and macOS read their own process tables (`/proc`; the macOS helper and
+ * `lsof`). Windows verifies with `netstat` and CIM now (W1A-04), but no Windows
+ * machine has run these: they stay off there until one does.
+ */
+const verifying = process.platform === "linux" || process.platform === "darwin";
+/** A terminal of its own that exits when its program does, on Linux and macOS (W1A-09). */
+const RUN_IN_PTY = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "run-in-pty.py");
 let broker: RunningBroker;
 let token: string;
 let state: string;
@@ -36,6 +44,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await broker.close();
+  stopProcessHelpers();
   rmSync(state, { recursive: true, force: true });
 });
 
@@ -48,7 +57,7 @@ function run(command: string, args: readonly string[]): Promise<string> {
     const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (chunk) => (out += String(chunk)));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 30_000);
+    const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
     child.on("exit", () => {
       clearTimeout(timer);
       done(out);
@@ -63,7 +72,7 @@ const op = async (headers: Record<string, string>): Promise<Response> =>
     body: JSON.stringify({ operation: "sessions", args: {} }),
   });
 
-describe.skipIf(!linux)("the broker's door (design §3.2)", () => {
+describe.skipIf(!verifying)("the broker's door (design §3.2)", () => {
   it("refuses an operation from a client that did not introduce itself", async () => {
     const response = await op({});
     expect(response.status).toBe(428);
@@ -115,7 +124,7 @@ describe.skipIf(!linux)("the broker's door (design §3.2)", () => {
         ` "content-type": "application/json" }, body: JSON.stringify({ kind: "person", channel: "terminal", transport: "cli", pid: process.pid }) });` +
         ` const b = await r.json(); console.log("KIND=" + b.principal.kind + "/" + (b.principal.channel ?? "") + " " + (b.notAPerson ?? ""));`,
     );
-    const out = await run("python3", ["-c", "import pty, sys; pty.spawn(sys.argv[1:])", process.execPath, script, broker.url, token]);
+    const out = await run("python3", ["-I", RUN_IN_PTY, process.execPath, script, broker.url, token]);
     expect(out).toContain("KIND=unattributed/ the broker started it");
   });
 });

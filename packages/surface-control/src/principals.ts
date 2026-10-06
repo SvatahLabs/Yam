@@ -10,12 +10,14 @@
  * - **Verified** when the declared process owns the connection (on every new
  *   TCP connection, not once). A connection token used from another process
  *   fails here.
- * - **Attributed to an agent** when its environment carries `YAM_PRINCIPAL`,
- *   when one of its ancestors is a program the broker launched for an agent,
- *   when one of its ancestors is the *host* of a connected agent — the program
- *   that started that agent's MCP server, which is how the host's own shell
- *   tool is caught — or when its POSIX session was created inside an agent's
- *   tree (design §3.4).
+ * - **Attributed to an agent** when one of its ancestors is a program the
+ *   broker launched for an agent; when one of its ancestors is the *host* of a
+ *   connected agent — the program that started that agent's MCP server, which
+ *   is how the host's own shell tool is caught — or it is in the job the
+ *   person's shell made for that host; or when its POSIX session's leader is
+ *   one of those, or was while it lived (design §3.4). `YAM_PRINCIPAL` can
+ *   only agree with these or lower: on its own it makes a process an agent
+ *   Yam cannot confirm, with nothing of the agent it names (CA-F12, W1A-06).
  * - **A person** only on a person channel: the app's service, started by the
  *   app; or a terminal that is verified, interactive, in the foreground of its
  *   own controlling terminal, attributed to nobody and not started by the
@@ -28,13 +30,14 @@
  * an agent writing such a program on purpose through a shell it was given;
  * granting a shell grants that.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { Grant, Principal } from "@svatah/yam-contract";
 import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.js";
 import { capPolicy, launchGrants } from "./decide.js";
 import type { LaunchPolicy } from "./launch-rules.js";
+import { isYamAppExecutable } from "./yam-app.js";
 
 /** What a client says about itself at `POST /hello`. A claim, checked. */
 export interface HelloDeclaration {
@@ -65,9 +68,6 @@ export const PRINCIPAL_VARIABLE = "YAM_PRINCIPAL";
 /** The suffix that marks an agent's holder, so no spelling passes for a person's client. */
 export const AGENT_SUFFIX = " (MCP)";
 
-/** Executables that are the app's main process (design §3.3). */
-const APP_EXECUTABLES = /^(yam|electron)(\.exe)?$/i;
-
 /** One connection, as the broker knows it. */
 export interface Connection {
   readonly token: string;
@@ -92,8 +92,12 @@ interface AgentRecord {
   readonly grants: readonly Grant[];
   /** Programs the broker launched for this agent. */
   readonly launched: Set<string>;
-  /** Sessions created inside this agent's tree. */
-  readonly sessions: Set<number>;
+  /**
+   * Sessions created inside this agent's tree, by their leader's identity: a
+   * session is remembered only while that leader lives (W1A-07), so a pid
+   * reused as a new leader is nobody's.
+   */
+  readonly sessions: Map<number, string>;
   live: boolean;
 }
 
@@ -119,17 +123,26 @@ export interface PrincipalsOptions {
   readonly table: ProcessTable;
   /** The broker's own pid: a process it is an ancestor of is never a person. */
   readonly brokerPid?: number;
+  /** Whether a real executable path is Yam's app (design §3.3); a test hands in its own. */
+  readonly isYamApp?: (executable: string) => Promise<boolean>;
 }
+
+/** Why a connection is the agent it is, said the way `yam access` repeats it. */
+type Why = "launched" | "host" | "job" | "session" | "unconfirmed";
 
 export class Principals {
   private readonly byToken = new Map<string, Connection>();
   private readonly agents = new Map<string, AgentRecord>();
   private readonly table: ProcessTable;
   private readonly brokerPid: number;
+  private readonly isYamApp: (executable: string) => Promise<boolean>;
+  /** Programs just started for an agent, still being read (W1A-03). */
+  private readonly pending = new Set<Promise<void>>();
 
   constructor(options: PrincipalsOptions) {
     this.table = options.table;
     this.brokerPid = options.brokerPid ?? process.pid;
+    this.isYamApp = options.isYamApp ?? isYamAppExecutable;
   }
 
   /** The connection a token names, if it is one this broker issued. */
@@ -159,6 +172,26 @@ export class Principals {
     this.agents.get(agentId)?.launched.add(identity(facts));
   }
 
+  /**
+   * Programs the broker has just started for an agent, by pid, called the
+   * moment the adapter has started them (W1A-03). Their start times are read
+   * asynchronously, and every introduction waits for that first: otherwise a
+   * program that introduces itself at once could arrive before it is recorded
+   * and be nobody's.
+   */
+  launching(agentId: string, pids: readonly number[]): void {
+    const record = this.agents.get(agentId);
+    if (record === undefined || pids.length === 0) return;
+    const job = (async () => {
+      for (const pid of pids) {
+        const facts = await this.table.read(pid);
+        if (facts !== undefined) record.launched.add(identity(facts));
+      }
+    })();
+    this.pending.add(job);
+    void job.finally(() => this.pending.delete(job));
+  }
+
   /** A connection is gone; its agent stops being live but is still remembered. */
   forget(token: string): void {
     const connection = this.byToken.get(token);
@@ -174,9 +207,17 @@ export class Principals {
    * every new TCP connection (design §3.2).
    */
   async holdsSocket(connection: Connection, clientPort: number, serverPort: number): Promise<boolean> {
-    const pid = connection.principal.process?.pid;
-    if (pid === undefined || !this.table.verifies) return !connection.principal.process?.verified;
-    return await this.table.ownsConnection(pid, clientPort, serverPort);
+    const process_ = connection.principal.process;
+    if (!this.table.verifies) return process_?.verified !== true;
+    /*
+     * A table that verifies, and a connection it knows no process for: nothing
+     * can be checked, so nothing is let through (W1A-05). This was `true`, so
+     * a token whose introduction raced its process's exit was good anywhere.
+     */
+    if (process_ === undefined) return false;
+    const owns = await this.table.ownsConnection(process_.pid, clientPort, serverPort);
+    // A verified connection stays proven only by its process; an unverified one is refused only on evidence.
+    return process_.verified ? owns === true : owns !== false;
   }
 
   /**
@@ -187,19 +228,37 @@ export class Principals {
     declared: HelloDeclaration,
     socket: { clientPort: number; serverPort: number },
   ): Promise<{ refused: string } | { connection: Connection }> {
-    const verified =
-      this.table.verifies && (await this.table.ownsConnection(declared.pid, socket.clientPort, socket.serverPort));
-    if (this.table.verifies && !verified) {
+    const owns = this.table.verifies
+      ? await this.table.ownsConnection(declared.pid, socket.clientPort, socket.serverPort)
+      : undefined;
+    if (owns === false) {
       return { refused: "The process you named does not hold this connection." };
     }
-    const chain = verified ? await ancestry(this.table, declared.pid) : [];
+    const verified = owns === true;
+    /*
+     * Where reading a chain costs a slow child (Windows), it is read only when
+     * the answer can change: an agent's server naming its host, the app's
+     * service, or anyone while an agent with a host is live.
+     */
+    const reads = verified && (this.table.costly !== true || declared.kind === "agent" || declared.channel === "app" || this.lendsAnything());
+    const chain = reads ? await ancestry(this.table, declared.pid) : [];
+    if (reads && chain[0]?.pid !== declared.pid) {
+      /*
+       * Verified, and then gone before it could be read (W1A-05): nothing can
+       * be said about who it was. Answering it would issue a token with no
+       * process behind it.
+       */
+      return { refused: "The process you named has gone; the broker could not read it." };
+    }
     const self = chain[0];
     const token = randomBytes(24).toString("base64url");
     const id = `p_${randomBytes(9).toString("base64url")}`;
     const clientName = cleanName(declared.client?.name);
     const processFacts =
       self === undefined
-        ? undefined
+        ? verified
+          ? { pid: declared.pid, executable: "", parent: 0, verified }
+          : undefined
         : {
             pid: self.pid,
             executable: self.executable,
@@ -246,25 +305,26 @@ export class Principals {
         ...(self === undefined ? {} : { server: { pid: self.pid, start: self.start } }),
         ...(hostIdentity === undefined ? {} : { host: hostIdentity }),
         launched: new Set(),
-        sessions: new Set(),
+        sessions: new Map(),
         live: true,
       });
       return this.issue({ token, principal, holder, ...(hostIdentity === undefined ? {} : { host: hostIdentity }) });
     }
 
     /* Anything else: attributed to an agent, proven a person, or neither. */
-    const agent = await this.attribute(chain);
-    if (agent !== undefined) {
+    const attributed = await this.attributed(chain);
+    if (attributed !== undefined) {
+      const { record: agent, why } = attributed;
       const principal: Principal = {
         ...base,
         kind: "agent",
         label: agent.principal.label,
-        attributedFrom: this.reason(chain, agent),
+        attributedFrom: this.reason(why, agent),
         actingFor: agent.principal.id,
       };
       return this.issue({ token, principal, holder: agent.holder });
     }
-    const failed = this.personCheck(declared, chain, verified);
+    const failed = await this.personCheck(declared, chain, verified);
     if (failed === undefined && declared.kind === "person") {
       const channel = declared.channel ?? "terminal";
       const principal: Principal = {
@@ -349,46 +409,109 @@ export class Principals {
     return true;
   }
 
-  /** The agent a process chain belongs to, by the four rules of design §3.4. */
+  /** Whether any live agent lends its host's subtree, so an introduction's chain matters. */
+  private lendsAnything(): boolean {
+    return [...this.agents.values()].some((one) => one.live && one.host !== undefined) || this.pending.size > 0;
+  }
+
+  /** The agent a process chain belongs to, and why (design §3.4). */
   private async attribute(chain: readonly ProcessFacts[]): Promise<AgentRecord | undefined> {
+    return (await this.attributed(chain))?.record;
+  }
+
+  private async attributed(chain: readonly ProcessFacts[]): Promise<{ record: AgentRecord; why: Why } | undefined> {
     if (chain.length === 0) return undefined;
-    const self = chain[0]!;
+    // A program just started for an agent is recorded before anything is decided about it (W1A-03).
+    while (this.pending.size > 0) await Promise.all([...this.pending]);
+    const found = await this.byProcesses(chain);
     /*
-     * A second identity in the same process — an HTTP server's next MCP
-     * session — is a sibling of the first, not something it started.
+     * 1. YAM_PRINCIPAL, which the broker sets last on everything it starts for
+     * an agent. It can only agree with the process rules or lower: on Linux
+     * any process of the user can read it out of another agent's
+     * `/proc/<pid>/environ`, so on its own it names nobody it can act as — the
+     * owner's decision of 2026-10-05 on W1A-06. A process carrying it that no
+     * rule below places is an agent Yam cannot confirm: never a person, and
+     * holding none of the named agent's grants, sessions or holds. On macOS
+     * another process's environment cannot be read at all, and this never
+     * fires.
      */
-    const sameProcess = (record: AgentRecord): boolean =>
-      record.server !== undefined && record.server.pid === self.pid && record.server.start === self.start;
-    // 1. YAM_PRINCIPAL, which the broker sets last on everything it starts for an agent.
+    if (found !== undefined) return found;
     for (const facts of chain) {
       const named = facts.environment?.[PRINCIPAL_VARIABLE];
-      if (named !== undefined && named !== "") {
-        return this.agents.get(named) ?? this.unknownAgent(named);
+      if (named !== undefined && named !== "") return { record: this.unconfirmedAgent(named), why: "unconfirmed" };
+    }
+    return undefined;
+  }
+
+  /** Rules 2–4, from the processes alone. */
+  private async byProcesses(chain: readonly ProcessFacts[]): Promise<{ record: AgentRecord; why: Why } | undefined> {
+    const self = chain[0]!;
+    const near = await this.upTheChain(chain);
+    if (near !== undefined) return { record: this.remember(near.record, chain), why: near.why };
+    /*
+     * 3, continued. The job the person's shell made for a live host: a process
+     * that left the host's tree by a double fork stays in it (W1A-01). A group's
+     * id is its leader's pid, so a group whose id is the host's is one the host
+     * leads — never a group it merely shares with whoever started it.
+     */
+    if (self.group > 0) {
+      for (const record of this.agents.values()) {
+        if (this.sameProcess(record, self) || record.host?.pid !== self.group) continue;
+        if (!(await this.live(record))) continue;
+        const host = await this.table.read(record.host.pid);
+        if (host?.start === record.host.start) return { record, why: "job" };
       }
     }
     /*
-     * 2. A program the broker launched for it, and 3. the host of a live agent
-     * — the host's own shell tool — anywhere up the chain. The nearest wins:
-     * a host inside another host's tree is the agent its own server says it is.
+     * 4. Its POSIX session: the agent's when the session's leader is the agent's
+     * by rules 2 and 3 — a process that left its parent but not its session —
+     * or when the leader was seen inside the agent's tree, while that leader
+     * lives (W1A-07). The person's own terminal session never qualifies: its
+     * leader is the person's shell, which no rule places.
      */
-    let nearest: { record: AgentRecord; at: number } | undefined;
-    for (const record of this.agents.values()) {
-      if (sameProcess(record)) continue;
-      let at = chain.findIndex((facts) => record.launched.has(identity(facts)));
-      if (at < 0 && record.host !== undefined && (await this.live(record))) {
-        const host = record.host;
-        const found = chain.findIndex((facts, index) => index > 0 && facts.pid === host.pid && facts.start === host.start);
-        at = found;
-      }
-      if (at >= 0 && (nearest === undefined || at < nearest.at)) nearest = { record, at };
-    }
-    if (nearest !== undefined) return this.remember(nearest.record, chain);
-    // 4. A session created inside an agent's tree, which outlives the parent that made it.
     const session = self.session;
-    for (const record of this.agents.values()) {
-      if (!sameProcess(record) && record.sessions.has(session)) return record;
+    if (session > 0 && !chain.some((facts) => facts.pid === session)) {
+      for (const record of this.agents.values()) {
+        const start = record.sessions.get(session);
+        if (start === undefined || this.sameProcess(record, self)) continue;
+        const leader = await this.table.read(session);
+        if (leader?.start === start && leader.session === session) return { record, why: "session" };
+        record.sessions.delete(session);
+      }
+      const leaderChain = await ancestry(this.table, session);
+      if (leaderChain[0]?.session === session) {
+        const byLeader = await this.upTheChain(leaderChain, 0);
+        if (byLeader !== undefined && !this.sameProcess(byLeader.record, self)) return { record: byLeader.record, why: "session" };
+      }
     }
     return undefined;
+  }
+
+  /** A second identity in the same process — an HTTP server's next MCP session — is a sibling of the first, not something it started. */
+  private sameProcess(record: AgentRecord, self: ProcessFacts): boolean {
+    return record.server !== undefined && record.server.pid === self.pid && record.server.start === self.start;
+  }
+
+  /**
+   * 2. A program the broker launched for it, and 3. the host of a live agent —
+   * the host's own shell tool — anywhere up the chain. The nearest wins: a
+   * host inside another host's tree is the agent its own server says it is.
+   */
+  private async upTheChain(chain: readonly ProcessFacts[], hostFrom = 1): Promise<{ record: AgentRecord; why: Why; at: number } | undefined> {
+    const self = chain[0]!;
+    let nearest: { record: AgentRecord; why: Why; at: number } | undefined;
+    for (const record of this.agents.values()) {
+      if (this.sameProcess(record, self)) continue;
+      let at = chain.findIndex((facts) => record.launched.has(identity(facts)));
+      let why: Why = "launched";
+      if (at < 0 && record.host !== undefined && (await this.live(record))) {
+        const host = record.host;
+        at = chain.findIndex((facts, index) => index >= hostFrom && facts.pid === host.pid && facts.start === host.start);
+        why = "host";
+      }
+      if (at >= 0 && (nearest === undefined || at < nearest.at)) nearest = { record, why, at };
+    }
+    return nearest;
   }
 
   /**
@@ -404,58 +527,76 @@ export class Principals {
     );
     const inside = hostAt < 0 ? chain : chain.slice(0, hostAt);
     for (const facts of inside) {
-      if (facts.session === facts.pid) record.sessions.add(facts.session);
+      if (facts.session === facts.pid && facts.session > 0) record.sessions.set(facts.session, facts.start);
     }
     return record;
   }
 
-  /** An agent named by `YAM_PRINCIPAL` that this broker does not know: still an agent, never a person. */
-  private unknownAgent(named: string): AgentRecord {
+  /**
+   * An agent named by `YAM_PRINCIPAL` that no process rule confirms: an agent,
+   * never a person, under an identity of its own derived from the value — so a
+   * program that carries it keeps one name across its commands — and never
+   * the identity it names (W1A-06).
+   */
+  private unconfirmedAgent(named: string): AgentRecord {
+    const id = `u_${createHash("sha256").update(named).digest("base64url").slice(0, 16)}`;
     const principal: Principal = {
-      id: named.slice(0, 64),
+      id,
       kind: "agent",
-      label: "an agent this broker did not start",
+      label: "an agent Yam cannot confirm",
       transport: "cli",
     };
     return {
       principal,
-      holder: this.uniqueHolder(`an agent${AGENT_SUFFIX}`, principal.id),
+      holder: this.uniqueHolder(`an unconfirmed agent${AGENT_SUFFIX}`, id),
       launch: {},
       grants: [],
       launched: new Set(),
-      sessions: new Set(),
+      sessions: new Map(),
       live: false,
     };
   }
 
-  private reason(chain: readonly ProcessFacts[], agent: AgentRecord): string {
-    if (chain.some((facts) => facts.environment?.[PRINCIPAL_VARIABLE] !== undefined)) {
-      return "a program Yam started for the agent";
+  private reason(why: Why, agent: AgentRecord): string {
+    switch (why) {
+      case "launched":
+        return "a program Yam launched for the agent";
+      case "host":
+        return `a process the agent's host (${basename(agent.principal.host?.executable ?? "its host")}) started`;
+      case "job":
+        return `a process in the job of the agent's host (${basename(agent.principal.host?.executable ?? "its host")})`;
+      case "session":
+        return "a session the agent created";
+      case "unconfirmed":
+        return "it carries an agent's variable that nothing else confirms";
     }
-    if (chain.some((facts) => agent.launched.has(identity(facts)))) return "a program Yam launched for the agent";
-    if (agent.host !== undefined && chain.some((facts) => facts.pid === agent.host!.pid)) {
-      return `a process the agent's host (${basename(agent.principal.host?.executable ?? "its host")}) started`;
-    }
-    return "a session the agent created";
   }
 
   /**
    * The person channels (design §3.3). Answers why a connection is not a
    * person, or `undefined` when it is one.
    */
-  private personCheck(declared: HelloDeclaration, chain: readonly ProcessFacts[], verified: boolean): string | undefined {
+  private async personCheck(declared: HelloDeclaration, chain: readonly ProcessFacts[], verified: boolean): Promise<string | undefined> {
     if (declared.kind !== "person") return "it did not say it was the person";
     if (!verified) return "the broker could not verify which process it is";
     const self = chain[0];
     if (self === undefined) return "the broker could not read the process";
     if (chain.slice(1).some((facts) => facts.pid === this.brokerPid)) return "the broker started it";
     if (declared.channel === "app") {
+      /*
+       * By the executable the OS says the parent runs, and the files a real
+       * build has beside it (W1A-02). This was the parent's name matched
+       * against `yam|electron` — on macOS `argv[0]`, which `exec -a` sets —
+       * and it did not know the test build, "Yam Test".
+       */
       const parent = chain[1];
-      if (parent === undefined || !APP_EXECUTABLES.test(basename(parent.executable))) {
-        return "it was not started by the Yam app";
-      }
+      if (parent === undefined) return "it was not started by the Yam app";
+      if (parent.cannot?.executable !== undefined) return `it was not started by the Yam app: ${parent.cannot.executable}`;
+      if (!(await this.isYamApp(parent.executable))) return "it was not started by the Yam app";
       return undefined;
     }
+    // A fact the table could not read is never assumed (W1A-01, W1A-04).
+    if (self.cannot?.terminal !== undefined) return self.cannot.terminal;
     if (!self.stdinTerminal || !self.stdoutTerminal) return "its input and output are not a terminal";
     if (self.terminal === 0) return "it has no controlling terminal";
     if (self.group !== self.foreground) return "it is not in the foreground of its terminal";

@@ -181,11 +181,35 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * a token copied out of one process's memory is refused from another.
    */
   const checked = new WeakMap<Socket, Set<string>>();
-  const withAdapterInfo = (args: Record<string, unknown>): Record<string, unknown> => ({
+  const withAdapterInfo = (args: Record<string, unknown>, connection: Connection): Record<string, unknown> => ({
     ...args,
-    adapterFactory: options.factory,
+    adapterFactory: connection.principal.kind === "agent" ? recordingLaunches(connection) : options.factory,
     registeredAdapters: options.registeredAdapters,
   });
+
+  /**
+   * What an agent's connect starts is that agent's (design §3.4 rule 2) — the
+   * agent's, not the connection's, so a shell an attributed command line opens
+   * is the agent's too (W1A-03; this recorded under the connection's own id,
+   * which names no agent). Recorded the moment the adapter has started it,
+   * before the broker reads another request: a program that introduces itself
+   * at once cannot arrive first and be nobody's. The environment says so too;
+   * this is what still says so where the environment cannot be read (macOS)
+   * or was cleared.
+   */
+  const recordingLaunches = (connection: Connection): AdapterFactoryFn => async (name, connectOptions) => {
+    const surface = await options.factory(name, connectOptions);
+    const agent = connection.principal.actingFor ?? connection.principal.id;
+    const open = surface.open.bind(surface);
+    surface.open = async (init) => {
+      try {
+        await open(init);
+      } finally {
+        principals.launching(agent, surface.launchedProcesses?.() ?? []);
+      }
+    };
+    return surface;
+  };
 
   let idle: ReturnType<typeof setTimeout> | undefined;
   const touch = (): void => {
@@ -383,7 +407,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         const args = gated.args;
         const needsAdapterInfo = operation === "connect" || operation === "targets";
-        const answer = await run(context, needsAdapterInfo ? withAdapterInfo(args) : args);
+        const answer = await run(context, needsAdapterInfo ? withAdapterInfo(args, connection) : args);
         if (operation === "connect" && connection.principal.kind === "agent") {
           const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
           const opened = typeof sessionId === "string" ? sessions.get(sessionId)?.surface : undefined;
@@ -394,7 +418,6 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             send(200, excluded);
             return;
           }
-          await recordLaunched(connection, answer);
         }
         send(200, answer);
       } catch (error) {
@@ -423,21 +446,6 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     server.listen(0, "127.0.0.1", () => done());
   });
   touch();
-
-  /**
-   * What a connect started for an agent is that agent's (design §3.4 rule 2).
-   * The environment already says so; this is what still says so when a
-   * program clears its environment.
-   */
-  async function recordLaunched(connection: Connection, answer: unknown): Promise<void> {
-    const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
-    if (typeof sessionId !== "string") return;
-    const surface = sessions.get(sessionId)?.surface;
-    for (const pid of surface?.launchedProcesses?.() ?? []) {
-      const facts = await (options.processTable ?? processTableFor()).read(pid);
-      if (facts !== undefined) principals.launchedFor(connection.principal.id, facts);
-    }
-  }
 
   const { port } = server.address() as AddressInfo;
   return {
