@@ -1,0 +1,362 @@
+/**
+ * Asking (PA-07, computer-control design §7; CA-F06).
+ *
+ * When the decision point answers `ask`, the broker makes one request for what
+ * the call would do, and a person answers it from a person view — the app,
+ * the cockpit, `yam access watch` — or from `yam access approve` in their own
+ * terminal. Never through the agent's own channel: nothing the agent's client
+ * answers counts, which is why there is no MCP tool that approves.
+ *
+ * - **Without hanging.** The call waits a bounded time while a person view is
+ *   live, then returns a refusal that carries the request and a next step.
+ *   With no view it returns at once, with today's message and a sentence the
+ *   agent can pass on; the request stays, so a person can still answer it.
+ * - **Without nagging.** Identical requests merge; an agent configuration has
+ *   at most three waiting, so reconnecting resets nothing; ten new requests a
+ *   minute across all agents; a request denied for good, and an agent denied
+ *   three times in five minutes, are refused without a prompt.
+ * - **Without letting the agent answer.** Its reason is shown as its words,
+ *   cleaned of control and direction characters and capped.
+ *
+ * Requests are kept as files, owner-only, so a broker restart does not lose
+ * one. Approvals that are not *always* live in memory; *always* is a policy
+ * grant, and is only for a paired agent.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { accessRequestSchema, permissionByName, type AccessRequest, type Grant, type Permission } from "@svatah/yam-contract";
+import { cleanName } from "./principals.js";
+
+/** How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). */
+export const ASK_WAIT_MS = 25_000;
+/** How long a request waits for an answer at all (design §7.1). */
+export const REQUEST_LIFETIME_MS = 10 * 60_000;
+/** Waiting at once, per agent configuration (§7.4). */
+export const PENDING_PER_CONFIGURATION = 3;
+/** New requests a minute, across every agent (§7.4). */
+export const NEW_PER_MINUTE = 10;
+/** Denials in a window that start a cool-down, and the window and the cool-down (§7.4). */
+const DENIALS_BEFORE_COOLDOWN = 3;
+const COOLDOWN_MS = 5 * 60_000;
+/** The longest reason an agent may give, as shown (§7.1). */
+export const REASON_CAP = 200;
+
+/** The permissions that make *Use an application* (design §4, the approval bundle). */
+export const USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"];
+
+/** Who is asking, as a request records it. */
+export interface Asker {
+  /** The agent: what an attributed shell acts for. */
+  readonly agent: string;
+  /** Its configuration (design §5.3): what quotas and cool-downs are kept by. */
+  readonly configuration: string;
+  readonly label: string;
+}
+
+export interface AskInput {
+  readonly asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[] }>;
+  /** For one call: the hash of what it would do, which *allow once* is bound to. */
+  readonly batch?: string;
+  readonly preview: readonly string[];
+  readonly reason?: string;
+}
+
+export type Asked =
+  | { readonly request: AccessRequest; readonly created: boolean }
+  | { readonly refused: string; readonly why: "quota" | "rate" | "cooldown"; readonly waiting?: AccessRequest };
+
+export type Until = "once" | "disconnect" | "always" | { readonly until: string };
+
+/** Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. */
+export function parseUntil(text: string | undefined, now: number): Until | { readonly invalid: string } {
+  const value = (text ?? "disconnect").trim().toLowerCase();
+  if (value === "once" || value === "disconnect" || value === "always") return value;
+  const match = /^(\d+)\s*(s|m|h|d)$/.exec(value);
+  if (match === null) return { invalid: `"${text ?? ""}" is not a lifetime: use once, disconnect, always, or a duration such as 30m, 2h or 1d.` };
+  const unit = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as "s" | "m" | "h" | "d"];
+  return { until: new Date(now + Number(match[1]) * unit).toISOString() };
+}
+
+/** The risk a request carries: the highest of what it asks for (design §4). */
+function riskOf(asks: AskInput["asks"]): AccessRequest["risk"] {
+  const order = { low: 0, medium: 1, high: 2 } as const;
+  let worst: AccessRequest["risk"] = "low";
+  for (const one of asks) {
+    const risk = permissionByName(one.permission)?.risk ?? "high";
+    if (order[risk] > order[worst]) worst = risk;
+  }
+  return worst;
+}
+
+/** The same request, whatever order its asks came in. */
+function sameAsks(a: AskInput["asks"], b: AskInput["asks"]): boolean {
+  const key = (asks: AskInput["asks"]): string =>
+    JSON.stringify([...asks].map((one) => [one.permission, [...one.scope].sort()]).sort());
+  return key(a) === key(b);
+}
+
+export interface RequestEvent {
+  readonly kind: "access.requested" | "access.decided";
+  readonly request: AccessRequest;
+  readonly by?: string;
+}
+
+export interface RequestsOptions {
+  readonly stateDir: string;
+  readonly now?: () => number;
+  /** Told of every new request and every answer, for the person views (design §16.4). */
+  readonly onEvent?: (event: RequestEvent) => void;
+}
+
+interface Kept {
+  request: AccessRequest;
+  readonly asker: Asker;
+  readonly waiters: Set<(request: AccessRequest) => void>;
+}
+
+export class AccessRequests {
+  private readonly dir: string;
+  private readonly now: () => number;
+  private readonly onEvent: ((event: RequestEvent) => void) | undefined;
+  private readonly kept = new Map<string, Kept>();
+  /** When requests were made, for the per-minute limit. */
+  private readonly made: number[] = [];
+  /** When each configuration was denied, for the cool-down. */
+  private readonly denials = new Map<string, number[]>();
+  /** Approvals that live in memory: once, until disconnect, for a time. */
+  private approvals: Grant[] = [];
+
+  constructor(options: RequestsOptions) {
+    this.dir = join(options.stateDir, "access", "requests");
+    this.now = options.now ?? Date.now;
+    this.onEvent = options.onEvent;
+    this.load();
+  }
+
+  /** Requests still waiting, from a broker that stopped before they were answered. */
+  private load(): void {
+    if (!existsSync(this.dir)) return;
+    for (const name of readdirSync(this.dir)) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker };
+        const request = accessRequestSchema.parse(saved.request);
+        if (request.status !== "pending" || Date.parse(request.expiresAt) <= this.now()) {
+          rmSync(join(this.dir, name), { force: true });
+          continue;
+        }
+        this.kept.set(request.id, { request, asker: saved.asker, waiters: new Set() });
+      } catch {
+        // A file this build cannot read is no request; it is left for a person to look at.
+      }
+    }
+  }
+
+  private save(kept: Kept): void {
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    if (process.platform !== "win32") chmodSync(this.dir, 0o700);
+    const path = join(this.dir, `${kept.request.id}.json`);
+    if (kept.request.status !== "pending") {
+      rmSync(path, { force: true });
+      return;
+    }
+    const temporary = `${path}.${String(process.pid)}.tmp`;
+    writeFileSync(temporary, `${JSON.stringify({ request: kept.request, asker: kept.asker })}\n`, { mode: 0o600 });
+    if (process.platform !== "win32") chmodSync(temporary, 0o600);
+    renameSync(temporary, path);
+  }
+
+  /** Expire what is past its time; answer what is still waiting. */
+  private expire(): void {
+    const at = this.now();
+    for (const kept of this.kept.values()) {
+      if (kept.request.status === "pending" && Date.parse(kept.request.expiresAt) <= at) this.settle(kept, "expired");
+    }
+    this.approvals = this.approvals.filter((one) => one.lifetime.kind !== "until" || Date.parse(one.lifetime.until) > at);
+  }
+
+  private settle(kept: Kept, status: AccessRequest["status"], by?: string): void {
+    kept.request = { ...kept.request, status };
+    this.save(kept);
+    for (const waiter of kept.waiters) waiter(kept.request);
+    kept.waiters.clear();
+    this.onEvent?.({ kind: "access.decided", request: kept.request, ...(by === undefined ? {} : { by }) });
+  }
+
+  /** Every request, or one agent configuration's; newest last. */
+  list(filter: { readonly status?: AccessRequest["status"]; readonly agent?: string; readonly configuration?: string } = {}): AccessRequest[] {
+    this.expire();
+    return [...this.kept.values()]
+      .filter((one) => filter.status === undefined || one.request.status === filter.status)
+      .filter((one) => filter.agent === undefined || one.asker.agent === filter.agent)
+      .filter((one) => filter.configuration === undefined || one.asker.configuration === filter.configuration)
+      .map((one) => one.request);
+  }
+
+  get(id: string): AccessRequest | undefined {
+    this.expire();
+    return this.kept.get(id)?.request;
+  }
+
+  askerOf(id: string): Asker | undefined {
+    return this.kept.get(id)?.asker;
+  }
+
+  /**
+   * One request for what an agent would do, or why none was made (§7.4): an
+   * identical one waiting is that one; a configuration with three waiting, a
+   * minute with ten new ones, or a configuration cooling down gets none.
+   */
+  ask(asker: Asker, input: AskInput): Asked {
+    this.expire();
+    const at = this.now();
+    const waiting = this.list({ status: "pending", configuration: asker.configuration });
+    const same = waiting.find((one) => sameAsks(one.asks, input.asks) && (one.batch ?? "") === (input.batch ?? ""));
+    if (same !== undefined) return { request: same, created: false };
+    const denied = (this.denials.get(asker.configuration) ?? []).filter((when) => at - when < COOLDOWN_MS);
+    this.denials.set(asker.configuration, denied);
+    if (denied.length >= DENIALS_BEFORE_COOLDOWN) {
+      return {
+        refused: "The person refused this agent three times in the last five minutes, so Yam is not asking them again for a while. Nothing was done.",
+        why: "cooldown",
+      };
+    }
+    if (waiting.length >= PENDING_PER_CONFIGURATION) {
+      return {
+        refused: `This agent already has ${String(waiting.length)} requests waiting for the person; Yam asks no more until they are answered. Nothing was done.`,
+        why: "quota",
+        waiting: waiting[0]!,
+      };
+    }
+    while (this.made.length > 0 && at - this.made[0]! >= 60_000) this.made.shift();
+    if (this.made.length >= NEW_PER_MINUTE) {
+      return { refused: "Agents have asked the person too often in the last minute; Yam is not asking again yet. Nothing was done.", why: "rate" };
+    }
+    this.made.push(at);
+    const reason = input.reason === undefined ? undefined : cleanName(input.reason, REASON_CAP);
+    const request = accessRequestSchema.parse({
+      id: `ar_${randomBytes(12).toString("hex")}`,
+      principal: asker.agent,
+      asks: input.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] })),
+      ...(input.batch === undefined ? {} : { batch: input.batch }),
+      preview: input.preview.map((line) => cleanName(line, REASON_CAP)),
+      risk: riskOf(input.asks),
+      ...(reason === undefined || reason === "" ? {} : { reason: { text: reason, by: "agent" } }),
+      status: "pending",
+      createdAt: new Date(at).toISOString(),
+      expiresAt: new Date(at + REQUEST_LIFETIME_MS).toISOString(),
+    });
+    const kept: Kept = { request, asker, waiters: new Set() };
+    this.kept.set(request.id, kept);
+    this.save(kept);
+    this.onEvent?.({ kind: "access.requested", request });
+    return { request, created: true };
+  }
+
+  /** Wait up to `ms` for a request to be answered; answers it as it then stands. */
+  async wait(id: string, ms: number): Promise<AccessRequest | undefined> {
+    const kept = this.kept.get(id);
+    if (kept === undefined || kept.request.status !== "pending") return kept?.request;
+    return await new Promise((done) => {
+      const timer = setTimeout(() => {
+        kept.waiters.delete(answer);
+        done(kept.request);
+      }, ms);
+      const answer = (request: AccessRequest): void => {
+        clearTimeout(timer);
+        done(request);
+      };
+      kept.waiters.add(answer);
+    });
+  }
+
+  /**
+   * A person approves (§7.2). *Use an application* covers seeing it, pointing
+   * and typing in it: asking for any of the three grants all three for that
+   * application. *Once* is bound to the call that was waiting, by its hash.
+   */
+  approve(id: string, by: string, until: Until): { request: AccessRequest; grants: Grant[] } | { refused: string } {
+    this.expire();
+    const kept = this.kept.get(id);
+    if (kept === undefined) return { refused: `There is no request ${id}.` };
+    if (kept.request.status !== "pending") return { refused: `Request ${id} was already ${kept.request.status}.` };
+    if (until === "once" && kept.request.batch === undefined) {
+      return { refused: "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time." };
+    }
+    if (until === "always") {
+      return { refused: "Always is only for a paired agent, and this one is not paired. Allow it until it disconnects, or for a time." };
+    }
+    const at = new Date(this.now()).toISOString();
+    const lifetime: Grant["lifetime"] =
+      until === "once" ? { kind: "once", batch: kept.request.batch! } : until === "disconnect" ? { kind: "disconnect" } : { kind: "until", until: until.until };
+    const asks = new Map<string, { permission: Permission; scope: string[] }>();
+    for (const one of kept.request.asks) {
+      const bundle = USE_APPLICATION.includes(one.permission) ? USE_APPLICATION : [one.permission];
+      for (const permission of bundle) asks.set(`${permission}\u0000${one.scope.join("\u0000")}`, { permission, scope: [...one.scope] });
+    }
+    const grants: Grant[] = [...asks.values()].map((one) => ({
+      id: `g_${randomBytes(9).toString("base64url")}`,
+      // Until it disconnects: this connection's agent. For a time: its configuration, which a reconnect keeps.
+      principal: lifetime.kind === "until" ? kept.asker.configuration : kept.asker.agent,
+      permission: one.permission,
+      scope: one.scope,
+      effect: "allow",
+      lifetime,
+      attendance: "attended",
+      origin: "approval",
+      createdBy: by,
+      createdAt: at,
+    }));
+    this.approvals.push(...grants);
+    this.settle(kept, "approved", by);
+    return { request: kept.request, grants };
+  }
+
+  /** A person denies, or an agent withdraws its own. `always` is the person's, and is a policy grant the caller writes. */
+  deny(id: string, by: string): { request: AccessRequest; asker: Asker } | { refused: string } {
+    this.expire();
+    const kept = this.kept.get(id);
+    if (kept === undefined) return { refused: `There is no request ${id}.` };
+    if (kept.request.status !== "pending") return { refused: `Request ${id} was already ${kept.request.status}.` };
+    const denied = this.denials.get(kept.asker.configuration) ?? [];
+    denied.push(this.now());
+    this.denials.set(kept.asker.configuration, denied);
+    this.settle(kept, "denied", by);
+    return { request: kept.request, asker: kept.asker };
+  }
+
+  /** The approvals that are still live. */
+  grants(): Grant[] {
+    this.expire();
+    return [...this.approvals];
+  }
+
+  /** An *allow once* was used: it is gone (§5.1). */
+  consume(grant: Grant): void {
+    if (grant.lifetime.kind === "once") this.approvals = this.approvals.filter((one) => one.id !== grant.id);
+  }
+
+  /** An agent is gone: what it was allowed until it disconnected goes with it. */
+  forgetAgent(agent: string): void {
+    this.approvals = this.approvals.filter((one) => !(one.principal === agent && one.lifetime.kind === "disconnect"));
+  }
+
+  /** Revoke approvals (a stop, design §8): every one of these principals', or all. */
+  revoke(principals?: readonly string[]): Grant[] {
+    const gone = this.approvals.filter((one) => principals === undefined || principals.includes(one.principal));
+    this.approvals = this.approvals.filter((one) => !gone.includes(one));
+    return gone;
+  }
+}
+
+/** What one call would do, as a hash: what *allow once* is bound to (§5.1). */
+export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string {
+  const stable = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(stable)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(Object.keys(value as object).sort().map((key) => [key, stable((value as Record<string, unknown>)[key])]))
+        : value;
+  return `sha256:${createHash("sha256").update(JSON.stringify(stable({ agent, operation, args }))).digest("hex")}`;
+}

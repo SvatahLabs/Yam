@@ -1,0 +1,88 @@
+/**
+ * Person views and the broker's event stream (PA-07, PA-11, computer-control
+ * design §7.1, §16.4; CA-F06, CA-F09).
+ *
+ * A person view — the app, the cockpit, `yam access watch` — is a stream of
+ * the broker's access events held open by a connection the broker judged a
+ * person (design §3.3). While one is open, asking a person is possible and an
+ * agent's call waits for the answer; when the last one closes, `ask` is a
+ * refusal with a sentence to pass on. The stream is the registration: the
+ * broker knows the moment it ends, which a heartbeat file could only guess.
+ *
+ * The stream is for person channels only. An agent learns about itself
+ * through `access_status`; it never sees another agent's requests, or yours.
+ */
+import type { ServerResponse } from "node:http";
+
+/** The kinds of event the broker's stream carries (design §16.4). */
+export const ACCESS_EVENT_KINDS = [
+  "access.requested",
+  "access.decided",
+  "access.revoked",
+  "access.stopped",
+  "access.resumed",
+  "agent.connected",
+  "agent.left",
+  "control.changed",
+] as const;
+export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
+
+export interface PersonView {
+  readonly id: number;
+  /** Which person channel holds it: what the Access screen counts (design §16.1). */
+  readonly channel: "app" | "terminal";
+  readonly since: string;
+}
+
+export class PersonViews {
+  private readonly streams = new Map<ServerResponse, PersonView>();
+  private next = 1;
+  private readonly heartbeat: ReturnType<typeof setInterval>;
+
+  constructor() {
+    // A comment line now and then, so a proxy or a sleeping laptop notices a stream that died.
+    this.heartbeat = setInterval(() => {
+      for (const stream of this.streams.keys()) stream.write(": still here\n\n");
+    }, 15_000);
+    this.heartbeat.unref();
+  }
+
+  /** Open a stream to a person; answers its view. */
+  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>): PersonView {
+    response.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-store",
+      connection: "keep-alive",
+    });
+    const view: PersonView = { id: this.next++, channel, since: new Date().toISOString() };
+    this.streams.set(response, view);
+    response.on("close", () => this.streams.delete(response));
+    this.write(response, "access.snapshot", first);
+    return view;
+  }
+
+  /** How many person views are live. */
+  live(): number {
+    return this.streams.size;
+  }
+
+  list(): PersonView[] {
+    return [...this.streams.values()];
+  }
+
+  /** Every live view sees it, at once. */
+  broadcast(kind: AccessEventKind, data: Record<string, unknown>): void {
+    for (const stream of this.streams.keys()) this.write(stream, kind, data);
+  }
+
+  private write(stream: ServerResponse, kind: AccessEventKind, data: Record<string, unknown>): void {
+    stream.write(`event: ${kind}\ndata: ${JSON.stringify({ kind, at: new Date().toISOString(), ...data })}\n\n`);
+  }
+
+  /** End every stream, for a broker that is closing. */
+  close(): void {
+    clearInterval(this.heartbeat);
+    for (const stream of this.streams.keys()) stream.end();
+    this.streams.clear();
+  }
+}

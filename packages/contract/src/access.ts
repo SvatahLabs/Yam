@@ -280,6 +280,12 @@ export const principalSchema = z.object({
   attributedFrom: z.string().optional(),
   /** For an attributed connection: the agent connection whose grants it acts under. */
   actingFor: z.string().optional(),
+  /**
+   * For an agent: its configuration (design §5.3) — its server's flags, its
+   * directory, and the programs that started it. What a reconnected copy of
+   * the same agent shares, so quotas and timed approvals outlive a reconnect.
+   */
+  configuration: z.string().optional(),
 });
 export type Principal = z.infer<typeof principalSchema>;
 

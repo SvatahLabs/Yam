@@ -56,16 +56,20 @@ import {
   Shares,
   accessRouteOf,
   admit,
-  decideFor,
+  decideAsking,
   excludedSession,
   ownerOf,
+  previewOf,
   sessionUse,
   visibleTo,
   type AccessPointContext,
 } from "./access-point.js";
-import { readPolicy } from "./policy.js";
-import type { Permission } from "@svatah/yam-contract";
-import { PERMISSION_NAMES } from "@svatah/yam-contract";
+import { readPolicy, writePolicy } from "./policy.js";
+import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
+import { PersonViews } from "./views.js";
+import { randomBytes } from "node:crypto";
+import type { Grant, Permission } from "@svatah/yam-contract";
+import { PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -119,6 +123,11 @@ export interface BrokerOptions {
   readonly limits?: { readonly sessionIdleMs?: number; readonly sessionMaxMs?: number; readonly holdMaxMs?: number };
   /** The clock the limits run on, so a test can drive one past. */
   readonly now?: () => number;
+  /**
+   * How long an agent's call waits for a person while a view is live (design
+   * §7.3); at most, and by default, 25 seconds.
+   */
+  readonly askWaitMs?: number;
 }
 
 export interface RunningBroker {
@@ -203,16 +212,33 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
   const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
   const table = options.processTable ?? processTableFor();
-  const principals = new Principals({ table });
+  /*
+   * Asking (PA-07): the request queue, and the person views that are told of
+   * each request the moment it is made (design §7.1).
+   */
+  const views = new PersonViews();
+  const requests = new AccessRequests({
+    stateDir: options.stateDir ?? brokerStateDir(),
+    ...(options.now === undefined ? {} : { now: options.now }),
+    onEvent: (event) => views.broadcast(event.kind, { request: event.request, ...(event.by === undefined ? {} : { by: event.by }) }),
+  });
+  const principals = new Principals({
+    table,
+    // What an agent was allowed until it disconnected goes when it does (design §5.1).
+    onAgentGone: (agent) => requests.forgetAgent(agent),
+  });
   const access: AccessPointContext = {
     principals,
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,
     table,
-    // No person view exists before wave 1b; with none, asking is refusing (design §4).
-    personViewLive: () => false,
+    // With no person view live, asking is refusing, with today's message (design §4).
+    personViewLive: () => views.live() > 0,
     shares,
+    requests,
+    askWaitMs: Math.min(options.askWaitMs ?? ASK_WAIT_MS, ASK_WAIT_MS),
+    ...(options.now === undefined ? {} : { now: options.now }),
   };
 
   /*
@@ -291,6 +317,124 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       shares.add(session, agent);
       return [200, { ok: true, session, agent }];
     },
+
+    /*
+     * What the caller may do (design §14.1): an agent about itself only — its
+     * grants, its requests, whether anyone is watching — so it can ask for
+     * what it needs before it fails; a person about everyone.
+     */
+    status: async (connection) => {
+      const agent = principals.agentOf(connection);
+      const mine = (principal: string): boolean =>
+        agent === undefined || principal === agent.id || principal === agent.configuration || principal === connection.principal.id;
+      const everything = connection.principal.kind === "person";
+      const grants = [...readPolicy(access.stateDir).grants, ...principals.launchGrantsFor(connection), ...requests.grants()].filter(
+        (grant) => everything || (agent !== undefined && mine(grant.principal)),
+      );
+      return [
+        200,
+        {
+          you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
+          stopped: false,
+          watched: views.live() > 0,
+          grants,
+          requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
+        },
+      ];
+    },
+
+    /*
+     * An agent asks, once, for what a task needs, with its reason (PA-07,
+     * `access_request`). Answered at once with the request: the person answers
+     * it in their own time, and the agent checks with `access_status`.
+     */
+    request: async (connection, input) => {
+      const agent = principals.agentOf(connection);
+      if (agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Only an agent asks for access; a person grants it.")];
+      }
+      const parsed = accessOperationByName("request")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request names what it asks for, each a permission and a scope, and a reason.")];
+      }
+      const asked = parsed.data as { asks: Array<{ permission: Permission; scope: string[] }>; reason: string };
+      const made = requests.ask(
+        { agent: agent.id, configuration: agent.configuration, label: agent.label },
+        {
+          asks: asked.asks,
+          preview: asked.asks.map((one) => previewOf({ permission: one.permission, target: one.scope.join(", ") })),
+          reason: asked.reason,
+        },
+      );
+      if ("refused" in made) {
+        return [429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
+      }
+      return [
+        200,
+        {
+          request: made.request,
+          next:
+            views.live() > 0
+              ? { kind: "wait-for-person", request: made.request.id, checkWith: "access_status" }
+              : { kind: "tell-person", sentence: `I asked Yam for access (request ${made.request.id}). Open Yam, or run yam access watch in a terminal, to answer it.` },
+        },
+      ];
+    },
+
+    requests: async () => [200, { requests: requests.list({ status: "pending" }) }],
+
+    /*
+     * A person's answer (design §7.2): until the agent disconnects by default,
+     * once, or for a time. *Always* is for a paired agent, which wave 2 makes.
+     */
+    approve: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const until = parseUntil(typeof input["until"] === "string" ? input["until"] : undefined, (options.now ?? Date.now)());
+      if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      const answered = requests.approve(id, connection.principal.label, until);
+      if ("refused" in answered) {
+        return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
+      }
+      return [200, { request: answered.request, grants: answered.grants }];
+    },
+
+    /*
+     * No (design §7.2). A person may make it for good, which is a policy grant
+     * that refuses without asking; an agent may withdraw a request of its own.
+     */
+    deny: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const asker = requests.askerOf(id);
+      const agent = principals.agentOf(connection);
+      if (connection.principal.kind !== "person") {
+        if (agent === undefined || asker === undefined || asker.configuration !== agent.configuration || input["always"] === true) {
+          return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+        }
+      }
+      const answered = requests.deny(id, connection.principal.label);
+      if ("refused" in answered) {
+        return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
+      }
+      if (input["always"] === true) {
+        const at = new Date((options.now ?? Date.now)()).toISOString();
+        const kept = readPolicy(access.stateDir);
+        const refusals: Grant[] = answered.request.asks.map((one) => ({
+          id: `g_${randomBytes(9).toString("base64url")}`,
+          principal: answered.asker.configuration,
+          permission: one.permission,
+          scope: [...one.scope],
+          effect: "deny",
+          lifetime: { kind: "always" },
+          attendance: "attended",
+          origin: "policy",
+          createdBy: connection.principal.label,
+          createdAt: at,
+          reason: `denied for good, request ${answered.request.id}`,
+        }));
+        writePolicy(access.stateDir, [...kept.grants, ...refusals]);
+      }
+      return [200, { request: answered.request }];
+    },
   };
 
   /**
@@ -321,7 +465,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const touch = (): void => {
     if (options.idleMs === undefined || options.idleMs <= 0) return;
     if (idle !== undefined) clearTimeout(idle);
-    idle = setTimeout(() => options.onIdle?.(), options.idleMs);
+    // A person watching is not idle: their view holds the broker up.
+    idle = setTimeout(() => (views.live() > 0 ? touch() : options.onIdle?.()), options.idleMs);
     idle.unref();
   };
 
@@ -450,6 +595,11 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
           return;
         }
+        if (access_.name === "watch") {
+          // A person view (design §7.1): the stream is the registration, and ends with it.
+          views.open(response, connection.principal.channel ?? "terminal", { requests: requests.list({ status: "pending" }) });
+          return;
+        }
         const handler = ACCESS_HANDLERS[access_.name];
         if (handler === undefined) {
           send(501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", `This build of Yam cannot ${access_.description.charAt(0).toLowerCase()}${access_.description.slice(1)} yet.`));
@@ -495,13 +645,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           send(400, { error: "invalid-decide", message: "A question names a permission and a target." });
           return;
         }
-        const decision = await decideFor(access, connection, asked.permission as Permission, asked.target);
-        send(
-          200,
-          decision.effect === "allow"
-            ? { effect: "allow", reason: decision.because }
-            : { effect: "deny", code: decision.code, kind: decision.kind, reason: decision.message, next: decision.next },
-        );
+        // Asked the person, as any other operation is, when the answer is theirs (design §7).
+        const answered = await decideAsking(access, connection, { permission: asked.permission as Permission, target: asked.target }, "decide", {
+          permission: asked.permission,
+          target: asked.target,
+        });
+        if ("allowed" in answered) {
+          send(200, { effect: "allow", reason: answered.access === undefined ? "allowed" : `approved in ${answered.access.request.id}` });
+        } else {
+          const error = (answered.refused as { error: { code: string; message: string; next?: unknown; details?: { kind?: string } } }).error;
+          send(200, { effect: "deny", code: error.code, kind: error.details?.kind, reason: error.message, next: error.next });
+        }
         return;
       }
 
@@ -520,6 +674,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           return;
         }
         const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
+        const approved = "args" in admitted ? admitted.access : undefined;
         if ("refused" in admitted) {
           send(200, admitted.refused);
           return;
@@ -552,6 +707,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             send(200, excluded);
             return;
           }
+        }
+        // Asked and approved within the wait: the result says so (design §7.3).
+        if (approved !== undefined && answer !== null && typeof answer === "object") {
+          answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
         }
         send(200, answer);
       } catch (error) {
@@ -591,6 +750,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     async close() {
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);
+      views.close();
       await sessions.closeAll();
       await new Promise<void>((done) => server.close(() => done()));
     },
@@ -618,13 +778,13 @@ export interface BrokerAddress {
 }
 
 /** The connection token this process holds per broker and identity. */
-const connections = new Map<string, Promise<{ connection: string; principal: unknown }>>();
+const connections = new Map<string, Promise<{ connection: string; principal: unknown; notAPerson?: string }>>();
 
 const identityKey = (address: BrokerAddress): string =>
   `${address.url}\u0000${address.token}\u0000${address.instance ?? ""}\u0000${JSON.stringify(address.hello ?? null)}`;
 
 /** Introduce this process to a broker, or answer the introduction already made. */
-export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown }> {
+export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown; notAPerson?: string }> {
   const key = identityKey(address);
   let made = connections.get(key);
   if (made === undefined) {
@@ -641,11 +801,12 @@ export async function helloBroker(address: BrokerAddress): Promise<{ connection:
         headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json" },
         body: JSON.stringify(declaration),
       });
-      const body = (await response.json()) as { connection?: string; principal?: unknown; message?: string };
+      const body = (await response.json()) as { connection?: string; principal?: unknown; message?: string; notAPerson?: string };
       if (!response.ok || typeof body.connection !== "string") {
         throw new Error(`The broker refused this process's introduction: ${body.message ?? response.status}`);
       }
-      return { connection: body.connection, principal: body.principal };
+      // Why a claim to be the person was not taken, for `yam access` to say (design §3.3).
+      return { connection: body.connection, principal: body.principal, ...(body.notAPerson === undefined ? {} : { notAPerson: body.notAPerson }) };
     })();
     connections.set(key, made);
     made.catch(() => connections.delete(key));
@@ -687,6 +848,55 @@ export async function decideBroker(
   });
   if (!response.ok) return { effect: "deny", reason: `The broker would not decide (${String(response.status)}).` };
   return (await response.json()) as { effect: "allow" | "deny"; reason: string; code?: string; next?: Record<string, unknown> };
+}
+
+/**
+ * Call one of the broker's access routes (design §14.1), as whoever
+ * `address.hello` says. Answers the status and the body; a body that is not
+ * JSON is answered as text.
+ */
+export async function accessBroker(
+  address: BrokerAddress,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: Record<string, unknown>,
+): Promise<{ status: number; body: unknown }> {
+  const send = async (): Promise<Response> => {
+    const { connection } = await helloBroker(address);
+    return await fetch(`${address.url}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${address.token}`,
+        [CONNECTION_HEADER]: connection,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  };
+  let response = await send();
+  if (response.status === 428) {
+    connections.delete(identityKey(address));
+    response = await send();
+  }
+  const text = await response.text();
+  try {
+    return { status: response.status, body: JSON.parse(text) as unknown };
+  } catch {
+    return { status: response.status, body: text };
+  }
+}
+
+/**
+ * Open the broker's event stream (design §16.4), as a person view. Answers the
+ * response, whose body is server-sent events; a caller that is not a person is
+ * answered 403 and no stream.
+ */
+export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal): Promise<Response> {
+  const { connection } = await helloBroker(address);
+  return await fetch(`${address.url}/access/events`, {
+    headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection, accept: "text/event-stream" },
+    ...(signal === undefined ? {} : { signal }),
+  });
 }
 
 /** Ask a running broker to perform one operation, as whoever `address.hello` says. */

@@ -1,5 +1,6 @@
 """Run a command in a pseudo-terminal of its own, as a terminal window runs a
-shell, copy what it writes to standard output, and exit when it exits.
+shell, copy what it writes to standard output and what is typed to this helper into
+it, and exit when it exits.
 
     python3 -I run-in-pty.py <program> [arguments...]
 
@@ -24,11 +25,22 @@ if pid == 0:
         os._exit(127)
 
 status = None
+# What is typed into this helper is typed into the terminal, until its input ends.
+watching = [fd, 0]
 while True:
     try:
-        ready, _, _ = select.select([fd], [], [], 0.05)
+        ready, _, _ = select.select(watching, [], [], 0.05)
     except InterruptedError:
         continue
+    if 0 in ready:
+        typed = os.read(0, 1024)
+        if typed:
+            os.write(fd, typed)
+        else:
+            watching.remove(0)
+        ready = [one for one in ready if one != 0]
+        if not ready:
+            continue
     if ready:
         try:
             data = os.read(fd, 65536)

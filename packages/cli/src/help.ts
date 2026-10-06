@@ -143,6 +143,8 @@ export const NOUNS: ReadonlyArray<readonly [string, string]> = [
   ["tool", "stories as MCP tools: serve"],
   ["eval", "the published numbers: healing, grounding, compiler, self, finetune"],
   ["surface", "live control: targets, connect, snapshot, describe, capabilities, act, read, check, control, events, request, screenshot, close, sessions, conform, doctor, grant"],
+  ["access", "what agents may do: status, watch, requests, approve, deny, and the rest of the access family"],
+  ["stop", "stop every agent now, or one with --agent"],
   ["trajectory", "an agent's exploration: compile"],
   ["host", "Playwright Test specs: generate"],
   ["runs", "runs as they happen: tail"],

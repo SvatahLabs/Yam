@@ -130,6 +130,9 @@ afterAll(async () => {
 
 describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
   const PUBLISHED = [
+    // About the agent itself only (computer-control design §14.1): nothing over MCP grants or approves.
+    "access_request",
+    "access_status",
     "surface_act",
     "surface_capabilities",
     "surface_check",
@@ -172,7 +175,7 @@ describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
     try {
       const { tools } = await session.client.listTools();
       expect(tools.map((one) => one.name).sort()).toEqual(
-        PUBLISHED.filter((one) => one.startsWith("surface_") && one !== "surface_trajectory"),
+        PUBLISHED.filter((one) => (one.startsWith("surface_") && one !== "surface_trajectory") || one.startsWith("access_")),
       );
     } finally {
       await session.close();
@@ -181,7 +184,7 @@ describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
 
   it("offers what docs/mcp.md says it offers, and nothing else", () => {
     const page = readFileSync(join(ROOT, "docs", "mcp.md"), "utf8");
-    const documented = [...page.matchAll(/^\| `((?:yam|surface)_[a-z_]+)` \|/gm)]
+    const documented = [...page.matchAll(/^\| `((?:yam|surface|access)_[a-z_]+)` \|/gm)]
       .map((one) => one[1]!)
       .sort();
     expect(documented).toEqual(PUBLISHED);

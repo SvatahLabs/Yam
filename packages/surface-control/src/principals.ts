@@ -125,6 +125,45 @@ export interface PrincipalsOptions {
   readonly brokerPid?: number;
   /** Whether a real executable path is Yam's app (design §3.3); a test hands in its own. */
   readonly isYamApp?: (executable: string) => Promise<boolean>;
+  /** Told when an agent's own connection leaves, so what it held until it disconnected goes (design §5.1). */
+  readonly onAgentGone?: (agent: string) => void;
+}
+
+/** Interpreters a configuration's chain skips: for an `npx` server the parent is `node`, which names nothing (design §5.3). */
+const INTERPRETER = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|python\d*(\.\d+)?)(\.exe)?$/i;
+
+/**
+ * An agent's configuration (design §5.3): its server's flags and project, its
+ * client's name, its working directory, and the programs that started it with
+ * interpreters skipped. A reconnected copy of the same agent has the same one.
+ * The environment it was started with is not in it: macOS lets no process read
+ * another's, and on Linux it holds values that change with every start.
+ */
+export function configurationOf(input: {
+  readonly client: string;
+  readonly transport: string;
+  readonly launch: LaunchPolicy;
+  readonly project?: string;
+  readonly chain: readonly ProcessFacts[];
+}): string {
+  const executables = input.chain
+    .map((facts) => facts.executable)
+    .filter((path) => path !== "" && !INTERPRETER.test(basename(path.replace(/\\/g, "/"))));
+  const sorted = (list: readonly string[] | undefined): string[] => [...(list ?? [])].sort();
+  const body = JSON.stringify({
+    client: input.client,
+    transport: input.transport,
+    launch: {
+      allowPrograms: sorted(input.launch.allowPrograms),
+      allowApps: sorted(input.launch.allowApps),
+      allowFileUrls: input.launch.allowFileUrls === true,
+      allowUpload: input.launch.allowUpload === true,
+    },
+    project: input.project ?? null,
+    cwd: input.chain[0]?.cwd ?? null,
+    executables,
+  });
+  return `cfg_${createHash("sha256").update(body).digest("hex").slice(0, 20)}`;
 }
 
 /** Why a connection is the agent it is, said the way `yam access` repeats it. */
@@ -136,6 +175,7 @@ export class Principals {
   private readonly table: ProcessTable;
   private readonly brokerPid: number;
   private readonly isYamApp: (executable: string) => Promise<boolean>;
+  private readonly onAgentGone: ((agent: string) => void) | undefined;
   /** Programs just started for an agent, still being read (W1A-03). */
   private readonly pending = new Set<Promise<void>>();
 
@@ -143,6 +183,23 @@ export class Principals {
     this.table = options.table;
     this.brokerPid = options.brokerPid ?? process.pid;
     this.isYamApp = options.isYamApp ?? isYamAppExecutable;
+    this.onAgentGone = options.onAgentGone;
+  }
+
+  /** The agent a connection is or acts for, when it is one this broker knows. */
+  agentOf(connection: Connection):
+    | { readonly id: string; readonly label: string; readonly name: string; readonly configuration: string; readonly live: boolean }
+    | undefined {
+    if (connection.principal.kind !== "agent") return undefined;
+    const id = connection.principal.actingFor ?? connection.principal.id;
+    const record = this.agents.get(id);
+    if (record === undefined) {
+      // An agent this broker cannot confirm (W1A-06) has its own identity, and its own quota.
+      return { id, label: connection.principal.label, name: connection.principal.label, configuration: connection.principal.configuration ?? id, live: false };
+    }
+    // `name` is what a sentence calls it: the name its client gave, as a person knows it.
+    const name = record.principal.client?.name ?? "an agent";
+    return { id, label: record.principal.label, name, configuration: record.principal.configuration ?? id, live: record.live };
   }
 
   /** The connection a token names, if it is one this broker issued. */
@@ -198,7 +255,10 @@ export class Principals {
     this.byToken.delete(token);
     if (connection?.principal.kind === "agent") {
       const record = this.agents.get(connection.principal.id);
-      if (record !== undefined) record.live = false;
+      if (record !== undefined) {
+        record.live = false;
+        this.onAgentGone?.(connection.principal.id);
+      }
     }
   }
 
@@ -284,10 +344,18 @@ export class Principals {
        */
       const host = declared.transport === "http" ? undefined : declared.embedded === true ? chain[0] : this.hostOf(chain);
       const label = `${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}${self?.cwd === undefined ? "" : ` · ${short(self.cwd)}`}`;
+      const launchFor = attributed === undefined ? (declared.launch ?? {}) : capPolicy(declared.launch ?? {}, attributed.launch);
       const principal: Principal = {
         ...base,
         kind: "agent",
         label,
+        configuration: configurationOf({
+          client: clientName,
+          transport: declared.transport,
+          launch: launchFor,
+          ...(declared.project === undefined ? {} : { project: declared.project }),
+          chain,
+        }),
         ...(host === undefined ? {} : { host: { pid: host.pid, executable: host.executable } }),
         // A server started inside another agent's tree is that agent's too (§3.4, nested servers).
         ...(attributed === undefined ? {} : { attributedFrom: `started inside ${attributed.principal.label}` }),
@@ -295,7 +363,7 @@ export class Principals {
       const holder = this.uniqueHolder(`${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}`, id);
       const hostIdentity = host === undefined ? undefined : { pid: host.pid, start: host.start };
       // A server started inside another agent's tree hands out no more than that agent holds.
-      const launch = attributed === undefined ? (declared.launch ?? {}) : capPolicy(declared.launch ?? {}, attributed.launch);
+      const launch = launchFor;
       const project = attributed === undefined ? declared.project : undefined;
       this.agents.set(id, {
         principal,
@@ -321,6 +389,7 @@ export class Principals {
         label: agent.principal.label,
         attributedFrom: this.reason(why, agent),
         actingFor: agent.principal.id,
+        ...(agent.principal.configuration === undefined ? {} : { configuration: agent.principal.configuration }),
       };
       return this.issue({ token, principal, holder: agent.holder });
     }

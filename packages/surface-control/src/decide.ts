@@ -39,6 +39,8 @@ export interface Check {
   readonly args?: readonly string[];
   /** Set by the caller when the target is a hard exclusion, saying what it is. */
   readonly excluded?: string;
+  /** The hash of the call this check is part of: what an *allow once* is bound to (design §5.1). */
+  readonly batch?: string;
 }
 
 export interface DecisionContext {
@@ -50,10 +52,20 @@ export interface DecisionContext {
   readonly stopped?: { readonly global: boolean; readonly agents: readonly string[] };
   /** For an attributed connection: the agent connection whose grants it acts under. */
   readonly actingFor?: string;
+  /** The agent's configuration (design §5.3): what a timed approval names, so it outlives a reconnect. */
+  readonly configuration?: string;
+  /** Now, for grants that end at a time. */
+  readonly now?: number;
 }
 
 export type Decision =
   | { readonly effect: "allow"; readonly because: string; readonly grant?: Grant }
+  /*
+   * A person view is live and this is the person's to answer (design §7):
+   * the caller makes a request and waits. `message` is what the refusal says
+   * if nobody answers — today's, for a permission that existed.
+   */
+  | { readonly effect: "ask"; readonly message: string; readonly grant?: Grant }
   | {
       readonly effect: "deny";
       readonly code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED";
@@ -61,6 +73,8 @@ export type Decision =
       readonly message: string;
       readonly next: ErrorNext;
       readonly grant?: Grant;
+      /** The answer was `ask` and nobody could be asked: a request is still worth making, for a person to answer later. */
+      readonly asked?: true;
     };
 
 const COMPUTER_CONTROL = new Set<Permission>([
@@ -81,9 +95,10 @@ const NOBODY_TO_ASK: ErrorNext = {
 };
 
 /** Whether a grant names this principal: itself, the agent it acts for, its paired agent, or a class. */
-function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined): boolean {
+function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined, configuration?: string): boolean {
   if (grant.principal === principal.id) return true;
   if (actingFor !== undefined && grant.principal === actingFor) return true;
+  if (configuration !== undefined && grant.principal === configuration) return true;
   if (principal.agent !== undefined && grant.principal === principal.agent) return true;
   if (principal.kind === "unattributed" && grant.principal === "unattributed") return true;
   if (principal.kind === "agent" && grant.principal === "agent:*") return true;
@@ -217,10 +232,15 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * What no grant covers (§10.2), unless a person named it — and a wildcard is
    * never naming it.
    */
+  const live = (grant: Grant): boolean =>
+    // *Once* approves exactly the call it was asked for; a time-boxed grant ends on time (§5.1, PA-17).
+    (grant.lifetime.kind !== "once" || (check.batch !== undefined && grant.lifetime.batch === check.batch)) &&
+    (grant.lifetime.kind !== "until" || context.now === undefined || Date.parse(grant.lifetime.until) > context.now);
   const candidates = context.grants.filter(
     (grant) =>
       grant.permission === check.permission &&
-      namesPrincipal(grant, principal, context.actingFor) &&
+      live(grant) &&
+      namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
       grant.scope.some((entry) => scopeCovers(check.permission, entry, check)),
   );
   if (check.excluded !== undefined) {
@@ -254,11 +274,16 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
     return { effect: "allow", because: grant === undefined ? "the catalogue's default" : `grant ${grant.id}`, ...(grant === undefined ? {} : { grant }) };
   }
   /*
-   * `ask` with nobody to ask is `deny`, with today's message and a sentence to
-   * pass on (§4, §7.3). Asking a live person view is wave 1b's; until then an
-   * `ask` is answered this way whether or not one is live.
+   * `ask` with a person view live is the person's to answer (§7). With nobody
+   * to ask it is `deny`, with today's message and a sentence to pass on (§4,
+   * §7.3) — and marked, so the caller still makes the request a person can
+   * answer later.
    */
-  return denied(check, "grant", todaysRefusal(check), effect === "ask" ? NOBODY_TO_ASK : { kind: "do-not-retry" }, grant);
+  if (effect === "ask" && context.personViewLive) {
+    return { effect: "ask", message: todaysRefusal(check), ...(grant === undefined ? {} : { grant }) };
+  }
+  if (effect === "ask") return { ...denied(check, "grant", todaysRefusal(check), NOBODY_TO_ASK, grant), asked: true } as Decision;
+  return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, grant);
 }
 
 /* ── the launch grants an MCP server's flags make (design §5.3) ────────────── */

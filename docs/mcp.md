@@ -78,12 +78,14 @@ decides, and nothing is allowed by default:
 | start a terminal program, or launch an application by `bundle` or `path` | `--allow-program` names it — a path, or a bare name a shell would find on `PATH` — or is `'*'`; every program named is checked |
 | put a file from this machine into a page (`upload`) | `--allow-upload` is given |
 | open a second session on a running application or browser | nobody else holds a session on it |
-| run its own script in a page (`evaluate`) | a person allows it; nobody can be asked yet, so it is refused |
+| run its own script in a page (`evaluate`) | a person allows it when asked |
 | run, record or heal a project's flows, or change them (`yam_*`) | the server was started on that project |
 
 Those refusals are `PERMISSION_REQUIRED`, before anything starts, except the
 second session, which is `CONTROL_BUSY`. How to get permission is in the
-refusal's `error.next`. The broker makes every one of these decisions, so they
+refusal's `error.next`. What the configuration does not allow but a person
+could — a program, an application, an upload, a script — is asked of the person
+instead, as the next section says. The broker makes every one of these decisions, so they
 hold for a shell the agent runs as much as for the MCP tools. A terminal an
 agent starts gets a shell's environment — `PATH`, `HOME`, `USER`, `SHELL`,
 `TERM`, `LANG` and the locale — and not the broker's, which can hold a model
@@ -99,6 +101,32 @@ gets no more than that agent was given, whatever its own flags say.
 `surface_connect`, `surface_act` and `surface_request` are annotated as tools
 that can do something that cannot be undone, so a client that asks before such a
 tool runs asks before these.
+
+### Asking the person
+
+When a call needs a person's permission and someone has `yam access watch`, or
+Yam, open, Yam asks them, and the call waits up to 25 seconds for the answer;
+a client that sends a progress token hears every five seconds that it is still
+waiting. Approved, the call goes ahead and its result carries `access`. If
+nobody answers in time, the call is refused with `next.kind: "wait-for-person"`
+and the request's id: the person can still answer it, and the same call made
+again then goes ahead. With nobody watching the refusal is immediate, with the
+message it always had and `next.kind: "tell-person"` — a sentence to repeat to
+the person as it is.
+
+| Tool | What it does |
+|---|---|
+| `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching |
+| `access_request` | Ask the person, once, for what a task needs, with the agent's reason; the reason is shown as the agent's own words |
+
+Nothing over MCP grants, approves, revokes, stops or resumes, and nothing the
+client answers counts as the person's answer: Yam never asks the agent's own
+client to consent. An agent has at most three requests waiting, however often
+it reconnects.
+
+An agent uses the sessions it opened, and the ones a person shares with it
+(`yam access share`). Another's session is refused, with the command that would
+share it, and is not in its `surface_sessions`.
 
 ### When an action cannot be done
 

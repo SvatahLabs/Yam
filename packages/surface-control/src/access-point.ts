@@ -17,7 +17,7 @@
  * functions, for a faster answer; it is never the only place.
  */
 import { basename } from "node:path";
-import { ACCESS_OPERATIONS, type AccessOperationDescriptor, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -27,6 +27,7 @@ import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
+import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
@@ -40,6 +41,12 @@ export interface AccessPointContext {
   readonly personViewLive: () => boolean;
   /** Sessions a person shared with an agent (PA-15). */
   readonly shares?: Shares;
+  /** The request queue (PA-07); without one, `ask` is a refusal as it was in wave 1a. */
+  readonly requests?: AccessRequests;
+  /** How long a call waits for a person while a view is live (design §7.3). */
+  readonly askWaitMs?: number;
+  /** The clock grants that end at a time are read against. */
+  readonly now?: () => number;
 }
 
 /**
@@ -105,6 +112,7 @@ export async function sessionUse(
   if (reading) {
     const decision = await decideFor(ctx, connection, "session.observe", entry.owner?.id ?? "nobody");
     if (decision.effect === "allow") return undefined;
+    // Looking needs a grant; it is not asked for here, because a share is what the person gives.
   }
   const envelope = refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", NOT_YOURS, {
     kind: "grant",
@@ -247,7 +255,7 @@ export async function excludedSession(
       personViewLive: ctx.personViewLive(),
       ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     });
-    if (decision.effect === "deny") return refusal(decision, { ...check, ...(app === undefined ? {} : { target: app }) }, undefined);
+    if (decision.effect !== "allow") return refusal(asDeny(decision), { ...check, ...(app === undefined ? {} : { target: app }) }, undefined);
   }
   return undefined;
 }
@@ -295,7 +303,9 @@ export function accessRouteOf(method: string, url: string): AccessOperationDescr
   });
 }
 
-export type Admission = { readonly refused: Record<string, unknown> } | { readonly args: Record<string, unknown> };
+export type Admission =
+  | { readonly refused: Record<string, unknown> }
+  | { readonly args: Record<string, unknown>; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" } };
 
 const sessionOf = (args: Record<string, unknown>): string | undefined =>
   typeof args["session"] === "string" ? args["session"] : undefined;
@@ -308,11 +318,11 @@ function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, 
   return { ...envelope, error: { ...envelope.error, next: decision.next } };
 }
 
-/** The grants that might apply to a connection: the person's policy, and its agent's launch grants. */
+/** The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals. */
 export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string } {
   const policy = readPolicy(ctx.stateDir);
   return {
-    grants: [...policy.grants, ...ctx.principals.launchGrantsFor(connection)],
+    grants: [...policy.grants, ...ctx.principals.launchGrantsFor(connection), ...(ctx.requests?.grants() ?? [])],
     ...(policy.ok ? {} : { policyProblem: policy.reason }),
   };
 }
@@ -324,14 +334,159 @@ export async function decideFor(
   permission: Permission,
   target: string,
 ): Promise<Decision> {
-  const check: Check = { permission, target };
+  return await decideCheck(ctx, connection, { permission, target });
+}
+
+/** One check, decided for this connection with everything that might apply. */
+export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check): Promise<Decision> {
   const excluded = await exclusionOf(check, ctx.table);
   const { grants } = grantsFor(ctx, connection);
+  const agent = ctx.principals.agentOf(connection);
   return decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
     grants,
     personViewLive: ctx.personViewLive(),
+    now: (ctx.now ?? Date.now)(),
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
+    ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
+}
+
+/** A request, as a refusal carries it, so a view or the agent can follow it up (design §7.3). */
+const requestDetails = (request: AccessRequest | undefined): Record<string, unknown> =>
+  request === undefined ? {} : { accessRequest: { id: request.id, status: request.status, expiresAt: request.expiresAt } };
+
+/** A refusal about asking: retryable, because nothing was done and an answer could change it (§7.3). */
+function askRefusal(
+  session: string | undefined,
+  message: string,
+  check: Check,
+  next: ErrorNext,
+  request: AccessRequest | undefined,
+  retryable: boolean,
+): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", message, {
+    kind: "grant",
+    permissions: [check.permission],
+    ...requestDetails(request),
+  }) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, retryable, next } };
+}
+
+/** What a request says a call would do, in a person's words (design §7.1). */
+export function previewOf(check: Check): string {
+  switch (check.permission) {
+    case "program.start":
+      return `start ${[check.target, ...(check.args ?? [])].join(" ")}`;
+    case "web.open":
+      return `open ${check.target}`;
+    case "web.attach":
+      return `join the browser at ${check.target}`;
+    case "web.script":
+      return `run its own script in ${check.target}`;
+    case "app.drive":
+    case "screen.view":
+    case "input.pointer":
+    case "input.keyboard":
+      return `use ${check.target}`;
+    case "file.upload":
+      return `put files from ${check.target} into a page`;
+    case "project.run":
+      return `run the flows of ${check.target}`;
+    case "project.edit":
+      return `change the flows of ${check.target}`;
+    default: {
+      const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
+      return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1).replace(/\.$/, "")}: ${check.target}`;
+    }
+  }
+}
+
+export type Asked =
+  | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" } }
+  | { readonly refused: Record<string, unknown> };
+
+/**
+ * Decide one check, asking the person when the answer is theirs (PA-07,
+ * design §7). An agent's `ask` makes one request — or finds the identical one
+ * waiting — for exactly this call. With nobody to ask it is refused at once,
+ * with today's message and a sentence to pass on, and the request stays for a
+ * person to answer. With a person view live the call waits a bounded time;
+ * approved in it, the call goes ahead, and otherwise it is refused with the
+ * request and a next step. Nothing is ever retried for the agent.
+ */
+export async function decideAsking(
+  ctx: AccessPointContext,
+  connection: Connection,
+  check: Check,
+  operation: string,
+  args: Record<string, unknown>,
+): Promise<Asked> {
+  const session = sessionOf(args);
+  const agent = ctx.principals.agentOf(connection);
+  const batch = agent === undefined ? undefined : batchOf(agent.id, operation, args);
+  const asked = { ...check, ...(batch === undefined ? {} : { batch }) };
+  const decision = await decideCheck(ctx, connection, asked);
+  if (decision.effect === "allow") {
+    if (decision.grant !== undefined) ctx.requests?.consume(decision.grant);
+    return { allowed: true };
+  }
+  const waitable = decision.effect === "ask" || decision.asked === true;
+  if (!waitable || agent === undefined || ctx.requests === undefined) {
+    return { refused: refusal(asDeny(decision), check, session) };
+  }
+  const made = ctx.requests.ask(
+    { agent: agent.id, configuration: agent.configuration, label: agent.label },
+    {
+      asks: [{ permission: check.permission, scope: [check.target] }],
+      ...(batch === undefined ? {} : { batch }),
+      preview: [previewOf(check)],
+      ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
+    },
+  );
+  const request = "request" in made ? made.request : made.waiting;
+  if (decision.effect === "deny") {
+    // Nobody to ask: today's message, word for word, and a sentence to pass on; the request stays answerable.
+    return { refused: askRefusal(session, decision.message, check, decision.next, request, true) };
+  }
+  if ("refused" in made) {
+    const next: ErrorNext =
+      made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" };
+    return { refused: askRefusal(session, made.refused, check, next, made.waiting, made.why === "quota") };
+  }
+  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  if (answered.status === "approved") {
+    const again = await decideCheck(ctx, connection, asked);
+    if (again.effect === "allow") {
+      if (again.grant !== undefined) ctx.requests.consume(again.grant);
+      return { allowed: true, access: { request: answered, decision: "approved" } };
+    }
+    return { refused: refusal(asDeny(again), check, session) };
+  }
+  if (answered.status === "denied") {
+    return { refused: askRefusal(session, "The person said no. Nothing was done.", check, { kind: "do-not-retry" }, answered, false) };
+  }
+  return {
+    refused: askRefusal(
+      session,
+      `Yam asked the person to let ${agent.name} ${previewOf(check)} (request ${answered.id}). Nothing was done.`,
+      check,
+      { kind: "wait-for-person", request: answered.id, checkWith: "access_status" },
+      answered,
+      true,
+    ),
+  };
+}
+
+/** An `ask` with nobody asked, as the refusal it is. */
+function asDeny(decision: Decision): Extract<Decision, { effect: "deny" }> {
+  if (decision.effect === "deny") return decision;
+  return {
+    effect: "deny",
+    code: "PERMISSION_REQUIRED",
+    kind: "grant",
+    message: decision.effect === "ask" ? decision.message : "This needs a person's permission. Nothing was done.",
+    next: { kind: "tell-person", sentence: "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again." },
+  };
 }
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
@@ -344,11 +499,25 @@ export async function admit(
   const principal: Principal = connection.principal;
   const session = sessionOf(args);
 
+  let access: { request: AccessRequest; decision: "approved" } | undefined;
   for (const check of checksFor(operation, args)) {
-    const decision = await decideFor(ctx, connection, check.permission, check.target);
-    if (decision.effect === "deny") return { refused: refusal(decision, check, session) };
+    const answered = await decideAsking(ctx, connection, check, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    access = answered.access ?? access;
   }
   if (principal.kind !== "agent") return { args };
+  const admitted = await admitAgent(ctx, connection, operation, args, session);
+  return "refused" in admitted || access === undefined ? admitted : { ...admitted, access };
+}
+
+/** The rules that were MCP's alone, now every agent's, after the decision point has allowed the call. */
+async function admitAgent(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+  session: string | undefined,
+): Promise<Admission> {
 
   /*
    * Not a second way onto a target somebody holds (SF-13). A hold is kept per

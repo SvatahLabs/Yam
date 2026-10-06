@@ -444,6 +444,12 @@ async function runBroker(io: CommandIo): Promise<ExitCode> {
     registeredAdapters,
     startedBy: STARTED_BY,
     idleMs: IDLE_MS,
+    /*
+     * How long an agent's call waits for a person (design §7.3). Never longer
+     * than the 25 seconds the broker allows; shorter only for a test that
+     * cannot wait that long.
+     */
+    ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
     onIdle: () => {
       /*
        * Nothing has been asked for a quarter of an hour. Close the sessions

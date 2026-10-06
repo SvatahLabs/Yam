@@ -23,6 +23,7 @@
  * produce a compilable trajectory line.
  */
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -55,13 +56,14 @@ import {
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import {
-  launchRefusal,
   urlRefusal,
   urlsIn,
   type LaunchPolicy,
 } from "@svatah/yam-surface-control";
+import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
+  accessBroker,
   callBroker,
   decideBroker,
   goodbyeBroker,
@@ -204,9 +206,55 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
             "directly through session IDs — call `surface_connect` first.") +
         " When `intent` is provided on a surface call the sequence is written to " +
         "trajectory.jsonl so the exploration can be compiled into a flow. Pass the values " +
-        "that must not be recorded, such as passwords, in `secrets`.",
+        "that must not be recorded, such as passwords, in `secrets`." +
+        /*
+         * Three sentences about asking (computer-control design §7.3): what is
+         * refused by default, how to ask once for a task, and that a
+         * tell-person sentence is the person's to read.
+         */
+        " Programs, applications and anything your configuration does not allow need a person's " +
+        "approval, which Yam asks for and you wait on. Use `access_request` once, with your reason, " +
+        "to ask for what a task needs before you start, and `access_status` to see what you may do. " +
+        "When a refusal's `next` says `tell-person`, repeat its sentence to the person as it is.",
     },
   );
+
+  /*
+   * A call that waits — for a person to answer, most of all — tells a client
+   * that asked for progress that it is still alive, every five seconds
+   * (design §7.3). Each tool's handler runs with its request's own context, so
+   * the call to the broker can find the token without every tool passing it.
+   */
+  const asked = new AsyncLocalStorage<{
+    _meta?: { progressToken?: string | number };
+    sendNotification: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message?: string } }) => Promise<void>;
+  }>();
+  const registerTool = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+  (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool = (name: unknown, config: unknown, handler: unknown) =>
+    registerTool(name, config, (...args: unknown[]) => {
+      const extra = args[args.length - 1] as Parameters<typeof asked.run>[0];
+      return asked.run(extra, () => (handler as (...inner: unknown[]) => unknown)(...args));
+    });
+  const withProgress = async <T>(work: Promise<T>): Promise<T> => {
+    const extra = asked.getStore();
+    const token = extra?._meta?.progressToken;
+    if (extra === undefined || token === undefined) return await work;
+    let progress = 0;
+    const timer = setInterval(() => {
+      progress += 1;
+      void extra
+        .sendNotification({
+          method: "notifications/progress",
+          params: { progressToken: token, progress, message: "Still working: Yam may be waiting for the person to answer." },
+        })
+        .catch(() => undefined);
+    }, 5_000);
+    try {
+      return await work;
+    } finally {
+      clearInterval(timer);
+    }
+  };
 
   /* ── surface session management via surface-control ─────────────────────── */
 
@@ -267,17 +315,23 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     broker ??= connectToBroker(io);
     try {
       introduced = asAgent(await broker);
-      return (await callBroker(introduced, operation, args)) as Record<string, unknown>;
+      return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
     } catch (first) {
       broker = connectToBroker(io);
       try {
         introduced = asAgent(await broker);
-        return (await callBroker(introduced, operation, args)) as Record<string, unknown>;
+        return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
       } catch {
         broker = undefined;
         throw first;
       }
     }
+  };
+  /** One of the broker's access routes, as this agent (design §14.1): only the ones about itself. */
+  const accessCall = async (method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    broker ??= connectToBroker(io);
+    introduced = asAgent(await broker);
+    return (await accessBroker(introduced, method, path, body)).body as Record<string, unknown>;
   };
   /**
    * Who this agent is to the broker (SF-13): the name its client gave at
@@ -808,6 +862,49 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     );
   }
 
+  /* ── access, about this agent only (design §14.1) ───────────────────── */
+
+  /*
+   * Two tools, both about the caller itself. Nothing an agent can call over
+   * MCP grants, approves, revokes, stops, resumes or shares (PA-14): those are
+   * a person's, from Yam or their own terminal, and are not even listed here.
+   */
+  server.registerTool(
+    "access_status",
+    {
+      title: "What I may do",
+      description:
+        "What you may do without asking, the requests you are waiting on, whether agents are stopped, " +
+        "and whether a person is watching who could answer a request now.",
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      inputSchema: {},
+    },
+    async () => text(await accessCall("GET", "/access")),
+  );
+
+  server.registerTool(
+    "access_request",
+    {
+      title: "Ask for access",
+      description:
+        "Ask the person, once, for what a task needs, before you start it: each ask is a permission and " +
+        "what it covers (an application, a program, an address), with your reason in your own words. " +
+        "The person answers in Yam; check with access_status. Asking for one of screen.view, " +
+        "input.pointer or input.keyboard on an application asks to use that application.",
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      inputSchema: {
+        asks: z
+          .array(z.object({ permission: z.enum(PERMISSION_NAMES as [Permission, ...Permission[]]), scope: z.array(z.string()).min(1) }))
+          .min(1)
+          .describe("What the task needs"),
+        until: z.string().optional().describe("How long: disconnect (the default), or a duration such as 2h"),
+        reason: z.string().max(2000).describe("Why, in your own words; the person sees it labelled as yours"),
+      },
+    },
+    async ({ asks, until, reason }) =>
+      text(await accessCall("POST", "/access/requests", { asks, reason, ...(until === undefined ? {} : { until }) })),
+  );
+
   /* ── the surface tools, driven from the operation catalogue ──────────── */
 
   server.registerTool(
@@ -880,8 +977,14 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     // `intent` is accepted and unused here: connect starts a session, and a
     // sentence describes a step. Taking it keeps one shape across the tools.
     async ({ url, app, attach, adapter, headed, launch }) => {
-      const refused = launchRefusal({ url, app, attach, adapter, launch }, options);
-      if (refused !== undefined) return text(refusal("PERMISSION_REQUIRED", refused));
+      /*
+       * What this server's flags do not allow is the broker's to answer, not
+       * this server's (PA-07): with a person watching it is asked rather than
+       * refused, and with nobody watching the broker refuses with today's
+       * message, word for word, and a request the person can still answer.
+       * Refusing here first — the faster answer CA-F04 kept — would make no
+       * request at all.
+       */
       /*
        * Not a second way onto a target somebody holds (SF-13). A hold is kept
        * per session, so a fresh session on the same running application or
@@ -987,16 +1090,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           if (refused !== undefined) return text(refusal("PERMISSION_REQUIRED", refused, session));
         }
       }
-      if (action === "upload" && options.allowUpload !== true) {
-        return text(
-          refusal(
-            "PERMISSION_REQUIRED",
-            "An agent may not put a file from this machine into a page through this server; start it " +
-              "with --allow-upload to allow it.",
-            session,
-          ),
-        );
-      }
+      // An upload this server's flags do not allow is asked of the person by the broker (PA-07), as a connect is.
       const before = await evidenceBefore(intent, session, ref);
       const result = await call("act", {
         session, action, ref, args, ref2, holder: holderName(),

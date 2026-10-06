@@ -122,6 +122,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the connection with `netstat` and who started the app's service, so the app
   is you there; a terminal cannot prove itself on Windows.
 
+### Added
+
+- **Yam asks you, instead of refusing, when you are there to answer.** What an
+  agent's configuration does not allow — a program, an application, an upload,
+  a script in a page — becomes a request you answer with `yam access watch`
+  open in a terminal: once, until the agent disconnects, for a time, or no
+  (for good, if you like). While you are watching, the agent's call waits up to
+  25 seconds for your answer, and an MCP client that asked for progress hears
+  that it is still waiting; with nobody watching it is refused at once, with
+  the same message as before and a sentence the agent can pass on, and
+  `yam access requests` and `yam access approve` still answer it. An agent can
+  ask once for what a task needs with `access_request`, and see where it
+  stands with `access_status`. Identical requests merge, an agent has at most
+  three waiting however often it reconnects, ten a minute are asked across all
+  agents, and an agent you refuse three times in five minutes is not asked
+  about for five. Nothing the agent's own client answers counts.
+
 ### Fixed
 
 - **An HTTP MCP client stays in the list while it is connected.** Its record
