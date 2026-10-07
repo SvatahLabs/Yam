@@ -284,6 +284,9 @@ interface Waiting {
   readonly status: string;
 }
 
+/** How long a request that replaced another on screen waits before a key can answer it (W1B-09). */
+const REPLACED_GUARD_MS = 750;
+
 /**
  * The smallest person view (design §7.1, §16.3): requests as they arrive,
  * from every broker on this account (PA-21), answered with a key — `o` once,
@@ -309,18 +312,37 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const brokers = everyBroker();
   if (!brokers.some((one) => one.address.url === own.url)) brokers.push({ address: own, stateDir: brokerStateDir(), canonical: false });
   const waiting = new Map<string, { request: Waiting; broker: BrokerAddress }>();
+  /*
+   * The request on screen, and when it took another's place (W1B-09). A key
+   * answered whichever request was first when it arrived: one that replaced
+   * the request the person was reading — the agent withdrew it and asked
+   * again, or it was answered elsewhere — took the key meant for that one. So
+   * a key answers only the request shown, and not within a moment of it
+   * replacing another (the app's request panel has the same guard, CA-U03).
+   */
+  let shown: string | undefined;
+  let replacedAt = 0;
   const show = (): void => {
     const first = [...waiting.values()][0];
     if (first === undefined) {
+      shown = undefined;
       human.out("Nothing is waiting for you.");
       return;
+    }
+    if (first.request.id !== shown) {
+      replacedAt = shown === undefined ? 0 : Date.now();
+      shown = first.request.id;
     }
     human.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
     human.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
   };
   const answer = async (key: string): Promise<void> => {
-    const first = [...waiting.values()][0];
+    const first = shown === undefined ? undefined : waiting.get(shown);
     if (first === undefined) return;
+    if (Date.now() - replacedAt < REPLACED_GUARD_MS) {
+      human.out("Another request just took the place of the one you were reading. Read it, then answer.");
+      return;
+    }
     const approve = key === "o" || key === "t";
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : "disconnect" } : { always: key === "N" };

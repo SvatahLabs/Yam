@@ -296,4 +296,34 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     expect(listed).toContain(made.request.id);
     expect(listed).toContain("in its words: “run the build to check it”");
   }, 60_000);
+
+  /*
+   * W1B-09: the watch answered whichever request was first when a key
+   * arrived, not the one the person was reading. A request that took the
+   * place of another — answered elsewhere, or withdrawn by the agent the
+   * moment before — took the key meant for that one.
+   */
+  it("does not let a key meant for one request answer another that just took its place", async () => {
+    await freshBroker();
+    const view = await watching();
+    const asker = await agent("switcher");
+    const ask = async (program: string): Promise<string> =>
+      ((await asker.tool("access_request", { asks: [{ permission: "program.start", scope: [program] }], reason: `run ${program}` })) as unknown as {
+        request: { id: string };
+      }).request.id;
+    const first = await ask("ls");
+    const second = await ask("pwd");
+    await view.seen("start ls");
+    // The first is answered somewhere else; the second takes its place on screen.
+    await asPerson(["deny", "--id", first, "--registry", registry]);
+    await view.seen("start pwd");
+    view.press("t");
+    await view.seen("Another request just took the place of the one you were reading");
+    const pending = JSON.parse(await asPerson(["requests", "--json", "--registry", registry])) as { requests: Array<{ id: string }> };
+    expect(pending.requests.map((one) => one.id)).toEqual([second]);
+    // Read, then answered: the key is the person's now.
+    await new Promise((done) => setTimeout(done, 900));
+    view.press("t");
+    await view.seen(`Allowed ${second}.`);
+  }, 60_000);
 });

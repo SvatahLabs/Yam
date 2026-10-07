@@ -139,7 +139,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   agents, and an agent you refuse three times in five minutes is not asked
   about for five. Nothing the agent's own client answers counts. What you
   approve is exactly what you read: a request is shown whole — a `*` as
-  "anything (*)" — or, longer than 500 characters, not made at all.
+  "anything (*)" — or, longer than 500 characters, not made at all; and a key
+  in `yam access watch` answers the request on screen, never one that took its
+  place less than a moment before.
 
 - **One action stops every agent.** `yam stop` (or `yam stop --agent <id>`),
   `^x` in `yam access watch`, and `SIGUSR2` to the broker stop agents: their
