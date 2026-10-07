@@ -41,6 +41,12 @@ const DENIALS_BEFORE_COOLDOWN = 3;
 const COOLDOWN_MS = 5 * 60_000;
 /** The longest reason an agent may give, as shown (§7.1). */
 export const REASON_CAP = 200;
+/**
+ * The longest line of what a request would allow. Unlike a reason, a preview
+ * is never cut: it is what an approval grants, so a request whose line would
+ * not fit is not made (W1B-04).
+ */
+export const PREVIEW_CAP = 500;
 
 /** The permissions that make *Use an application* (design §4, the approval bundle). */
 export const USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"];
@@ -64,7 +70,7 @@ export interface AskInput {
 
 export type Asked =
   | { readonly request: AccessRequest; readonly created: boolean }
-  | { readonly refused: string; readonly why: "quota" | "rate" | "cooldown"; readonly waiting?: AccessRequest };
+  | { readonly refused: string; readonly why: "quota" | "rate" | "cooldown" | "unreadable"; readonly waiting?: AccessRequest };
 
 export type Until = "once" | "disconnect" | "always" | { readonly until: string };
 
@@ -214,6 +220,20 @@ export class AccessRequests {
     const waiting = this.list({ status: "pending", configuration: asker.configuration });
     const same = waiting.find((one) => sameAsks(one.asks, input.asks) && (one.batch ?? "") === (input.batch ?? ""));
     if (same !== undefined) return { request: same, created: false };
+    /*
+     * What a person approves is what they read (PA-07; W1B-04). Each line was
+     * cut at two hundred characters while the approval granted all of it: a
+     * scope that ran past the cut showed "…, dart,…" and granted the `*` after
+     * it, and a command line could hide its end. A request that cannot be
+     * shown whole is not made.
+     */
+    const preview = input.preview.map((line) => cleanName(line, Number.MAX_SAFE_INTEGER));
+    if (preview.some((line) => line.length > PREVIEW_CAP)) {
+      return {
+        refused: `A person reads all of a request before answering it, and this one is longer than ${String(PREVIEW_CAP)} characters. Ask for fewer things, or a shorter command, at once. Nothing was done.`,
+        why: "unreadable",
+      };
+    }
     const denied = (this.denials.get(asker.configuration) ?? []).filter((when) => at - when < COOLDOWN_MS);
     this.denials.set(asker.configuration, denied);
     if (denied.length >= DENIALS_BEFORE_COOLDOWN) {
@@ -240,7 +260,7 @@ export class AccessRequests {
       principal: asker.agent,
       asks: input.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] })),
       ...(input.batch === undefined ? {} : { batch: input.batch }),
-      preview: input.preview.map((line) => cleanName(line, REASON_CAP)),
+      preview,
       risk: riskOf(input.asks),
       ...(reason === undefined || reason === "" ? {} : { reason: { text: reason, by: "agent" } }),
       status: "pending",

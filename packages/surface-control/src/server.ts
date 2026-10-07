@@ -497,12 +497,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         { agent: agent.id, configuration: agent.configuration, label: agent.label },
         {
           asks: asked.asks,
-          preview: asked.asks.map((one) => previewOf({ permission: one.permission, target: one.scope.join(", ") })),
+          // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
+          preview: asked.asks.map((one) => previewOf({ permission: one.permission, target: one.scope.map((each) => (each === "*" ? "anything (*)" : each)).join(", ") })),
           reason: asked.reason,
         },
       );
       if ("refused" in made) {
-        return [429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
+        return [made.why === "unreadable" ? 400 : 429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
       }
       return [
         200,

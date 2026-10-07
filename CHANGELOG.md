@@ -137,7 +137,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   stands with `access_status`. Identical requests merge, an agent has at most
   three waiting however often it reconnects, ten a minute are asked across all
   agents, and an agent you refuse three times in five minutes is not asked
-  about for five. Nothing the agent's own client answers counts.
+  about for five. Nothing the agent's own client answers counts. What you
+  approve is exactly what you read: a request is shown whole — a `*` as
+  "anything (*)" — or, longer than 500 characters, not made at all.
 
 - **One action stops every agent.** `yam stop` (or `yam stop --agent <id>`),
   `^x` in `yam access watch`, and `SIGUSR2` to the broker stop agents: their

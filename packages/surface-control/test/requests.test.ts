@@ -117,6 +117,31 @@ describe("the request queue (design §7.1, §7.4)", () => {
     }
   });
 
+  /*
+   * W1B-04: each preview line was cut at two hundred characters, like a
+   * reason, while the approval granted everything the line named — a scope
+   * that ran past the cut hid the `*` after it.
+   */
+  it("never cuts what an approval would grant: shows a line whole, or makes no request", () => {
+    const now = { at: 6_000_000 };
+    const { requests, done } = queue(now);
+    try {
+      const names = Array.from({ length: 30 }, (_, at) => `tool${String(at)}`);
+      const whole = `start ${[...names, "anything (*)"].join(", ")}`;
+      const made = requests.ask(AGENT, { asks: [{ permission: "program.start", scope: [...names, "*"] }], preview: [whole] });
+      if (!("request" in made)) throw new Error(`not made: ${made.refused}`);
+      expect(whole.length).toBeGreaterThan(200);
+      expect(made.request.preview).toEqual([whole]);
+
+      const long = Array.from({ length: 120 }, (_, at) => `tool${String(at)}`);
+      const refused = requests.ask(AGENT, { asks: [{ permission: "program.start", scope: long }], preview: [`start ${long.join(", ")}`] });
+      expect("refused" in refused && refused.why).toBe("unreadable");
+      expect(requests.list({ status: "pending" }).map((one) => one.id)).toEqual([made.request.id]);
+    } finally {
+      done();
+    }
+  });
+
   it("answers a waiting call the moment a person approves, and only once is bound to its call", async () => {
     const now = { at: 6_000_000 };
     const { requests, done } = queue(now);

@@ -264,6 +264,40 @@ describe.skipIf(!posix)("operations outside the broker ask it (design §4, POST 
   });
 });
 
+describe.skipIf(!posix)("what a person approves is what they read (PA-07, design §7.1)", () => {
+  const ask = async (scope: string[]): Promise<{ status: number; body: { request?: { preview: string[] }; error?: { message: string } } }> => {
+    const address = agent();
+    const { connection } = await helloBroker(address);
+    const response = await fetch(`${broker.url}/access/requests`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+      body: JSON.stringify({ asks: [{ permission: "program.start", scope }], reason: "set up the build tools" }),
+    });
+    const body = (await response.json()) as { request?: { preview: string[] }; error?: { message: string } };
+    await goodbyeBroker(address);
+    return { status: response.status, body };
+  };
+
+  /*
+   * W1B-04, as found: twenty-eight names and a `*` read "start git, npm, …,
+   * dart,…" in `yam access requests`, and approving it let the agent start
+   * any program.
+   */
+  it("shows a wildcard in words and in full, however long the list before it", async () => {
+    const names = ["git", "npm", "node", "python3", "pip3", "make", "cargo", "go", "rustc", "javac", "gradle", "mvn", "docker", "kubectl",
+      "terraform", "ansible", "ruby", "gem", "bundle", "perl", "php", "composer", "swift", "xcodebuild", "dotnet", "flutter", "dart"];
+    const asked = await ask([...names, "*"]);
+    expect(asked.status).toBe(200);
+    expect(asked.body.request?.preview).toEqual([`start ${names.join(", ")}, anything (*)`]);
+  });
+
+  it("makes no request a person could not read whole", async () => {
+    const asked = await ask(Array.from({ length: 120 }, (_, at) => `tool${String(at)}`));
+    expect(asked.status).toBe(400);
+    expect(asked.body.error?.message).toContain("A person reads all of a request");
+  });
+});
+
 describe.skipIf(!posix)("what only a person may do is refused to anyone else, and anyone may stop (design §3.5, §8, §14.1)", () => {
   /*
    * Who may call each access operation was settled in wave 1a, before the
