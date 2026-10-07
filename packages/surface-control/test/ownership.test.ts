@@ -25,6 +25,13 @@ import {
   type RunningBroker,
 } from "../src/index.js";
 
+/**
+ * The desktop adapter this host's broker accepts. The fake surface stands in
+ * for it, but the broker still refuses an adapter another platform owns, so a
+ * case written with `ax` alone never ran on Linux or Windows.
+ */
+const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
+
 /** What reached the adapter: every action, by session. */
 const acted: Array<{ session: string; action: string }> = [];
 let opening = 0;
@@ -97,8 +104,8 @@ beforeAll(async () => {
     processTable: table,
     limits: LIMITS,
     now: () => clock,
-    registeredAdapters: ["playwright", "ax"],
-    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "ax"]),
+    registeredAdapters: ["playwright", DESKTOP],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", DESKTOP]),
   });
 });
 afterAll(async () => {
@@ -203,8 +210,8 @@ describe("holds and leases are kept per target (PA-15)", () => {
    */
   it("a hold taken through one session on an application holds the other session on it too", async () => {
     const first = agent(100, "holder");
-    const one = (await op(first, "connect", { app: "TextEdit", adapter: "ax" })).result!.sessionId!;
-    const two = (await op(first, "connect", { app: "textedit", adapter: "ax" })).result!.sessionId!;
+    const one = (await op(first, "connect", { app: "TextEdit", adapter: DESKTOP })).result!.sessionId!;
+    const two = (await op(first, "connect", { app: "textedit", adapter: DESKTOP })).result!.sessionId!;
     expect(one).not.toBe(two);
     const taken = await op(first, "control", { session: one, action: "take" });
     expect(taken.status, JSON.stringify(taken)).toBe("succeeded");
@@ -255,7 +262,7 @@ describe("everything expires (PA-17)", () => {
 
   it("releases a hold nobody renews past its limit, so another can take the target", async () => {
     const first = agent(100, "keeper");
-    const session = (await op(first, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+    const session = (await op(first, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
     expect((await op(first, "control", { session, action: "take" })).status).toBe("succeeded");
     clock += LIMITS.holdMaxMs - 1;
     expect((await op(unattributed(), "control", { session, action: "take" })).error?.code).toBe("CONTROL_BUSY");
@@ -276,12 +283,12 @@ describe("everything expires (PA-17)", () => {
       stateDir: own,
       processTable: table,
       now: () => at,
-      registeredAdapters: ["ax"],
-      factory: createAdapterFactory(async () => fakeSurface(), () => ["ax"]),
+      registeredAdapters: [DESKTOP],
+      factory: createAdapterFactory(async () => fakeSurface(), () => [DESKTOP]),
     });
     try {
       const keeper = { ...agent(100, "minute"), url: limited.url };
-      const session = (await op(keeper, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+      const session = (await op(keeper, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
       expect((await op(keeper, "control", { session, action: "take" })).status).toBe("succeeded");
       at += 61_000;
       expect((await op({ ...unattributed(), url: limited.url }, "control", { session, action: "take" })).status).toBe("succeeded");

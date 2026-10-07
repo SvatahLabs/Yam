@@ -81,6 +81,13 @@ describe("the stop file (design §6, §8)", () => {
 
 /* ── the broker ────────────────────────────────────────────────────────────── */
 
+/**
+ * The desktop adapter this host's broker accepts. The fake surface stands in
+ * for it, but the broker still refuses an adapter another platform owns, so a
+ * case written with `ax` alone never ran on Linux or Windows.
+ */
+const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
+
 const reached: string[] = [];
 const signals: Array<AbortSignal | undefined> = [];
 let slowAct: (() => void) | undefined;
@@ -140,8 +147,8 @@ const start = async (): Promise<RunningBroker> =>
     token,
     stateDir: state,
     processTable: table,
-    registeredAdapters: ["playwright", "ax"],
-    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "ax"]),
+    registeredAdapters: ["playwright", DESKTOP],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", DESKTOP]),
   });
 
 beforeAll(async () => {
@@ -253,7 +260,7 @@ describe("what a stop does in the broker (design §8)", () => {
 
   it("releases agents' holds so the person can take any target, and revokes what they were allowed for a while", async () => {
     const one = agent(100, "holder");
-    const session = (await op(one, "connect", { app: "Notes", adapter: "ax" })).result!.sessionId!;
+    const session = (await op(one, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
     expect((await op(one, "control", { session, action: "take" })).status).toBe("succeeded");
     // A time-boxed approval for this agent, the way an answered request makes one.
     const made = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as {

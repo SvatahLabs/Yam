@@ -25,12 +25,25 @@ import {
   helloBroker,
   policyPath,
   startBroker,
+  stopPath,
   type ProcessFacts,
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
 
-const linux = process.platform === "linux";
+/*
+ * These cases judge real processes through the broker's own process table, so
+ * they run where that table has run: Linux and macOS. Windows' table has only
+ * met output written down in its commands' documented formats (W1A-04), never
+ * a Windows machine, so they stay off there until one runs them (CA-D03).
+ */
+const posix = process.platform === "linux" || process.platform === "darwin";
+/**
+ * The desktop adapter this host's broker accepts. The fake surface stands in
+ * for it, but the broker still refuses an adapter another platform owns, which
+ * is why these cases, written with `atspi`, could only ever run on Linux.
+ */
+const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
 const opened: Array<Record<string, unknown>> = [];
 const acted: string[] = [];
 
@@ -71,8 +84,8 @@ beforeAll(async () => {
   broker = await startBroker({
     token,
     stateDir: state,
-    registeredAdapters: ["playwright", "process", "atspi"],
-    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "process", "atspi"]),
+    registeredAdapters: ["playwright", "process", DESKTOP],
+    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright", "process", DESKTOP]),
   });
 });
 afterAll(async () => {
@@ -92,11 +105,11 @@ const nobody = { url: () => broker.url };
 
 type Answer = { status: string; error?: { code: string; message: string; details?: { kind?: string }; next?: { kind: string } }; result?: { sessionId?: string } };
 
-describe.skipIf(!linux)("Yam is excluded from every agent permission (design §10.2)", () => {
+describe.skipIf(!posix)("Yam is excluded from every agent permission (design §10.2)", () => {
   it("refuses an agent driving Yam even with --allow-app '*', and reaches no adapter", async () => {
     const before = opened.length;
     const address = agent({ allowApps: ["*"] });
-    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: "atspi" })) as Answer;
+    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: DESKTOP })) as Answer;
     expect(answer.status).toBe("refused");
     expect(answer.error?.details?.kind).toBe("excluded");
     expect(answer.error?.message).toContain("may not drive Yam itself");
@@ -114,20 +127,21 @@ describe.skipIf(!linux)("Yam is excluded from every agent permission (design §1
    */
   it("refuses an agent driving Yam by another name, judged by the process, and closes the session unused", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yam-fake-app-"));
-    copyFileSync("/bin/sleep", join(dir, "yam"));
-    fakeYam = spawn(join(dir, "yam"), ["600"], { stdio: "ignore" });
-    await new Promise((done) => setTimeout(done, 100));
+    // A copy of Node, not of `/bin/sleep`: macOS kills a copied system binary on Apple silicon.
+    copyFileSync(process.execPath, join(dir, "yam"));
+    fakeYam = spawn(join(dir, "yam"), ["-e", "setTimeout(() => {}, 600_000)"], { stdio: "ignore" });
+    await new Promise((done) => setTimeout(done, 300));
     try {
       const address = agent({ allowApps: ["*"] });
-      const answer = (await callBroker(address, "connect", { app: "Electron", adapter: "atspi" })) as Answer;
+      const answer = (await callBroker(address, "connect", { app: "Electron", adapter: DESKTOP })) as Answer;
       expect(answer.status).toBe("refused");
       expect(answer.error?.details?.kind).toBe("excluded");
       expect(answer.error?.message).toContain("may not drive Yam itself");
-      expect(broker.sessions.list().filter((one) => one.adapter === "atspi")).toEqual([]);
+      expect(broker.sessions.list().filter((one) => one.adapter === DESKTOP)).toEqual([]);
 
       // A person who named Yam was asked about Yam: that is what lets it through.
       const named = agent({ allowApps: ["Yam", "Electron"] });
-      const allowed = (await callBroker(named, "connect", { app: "Electron", adapter: "atspi" })) as Answer;
+      const allowed = (await callBroker(named, "connect", { app: "Electron", adapter: DESKTOP })) as Answer;
       expect(allowed.status).toBe("succeeded");
       await callBroker(named, "close", { session: allowed.result!.sessionId! });
       await goodbyeBroker(address);
@@ -179,14 +193,14 @@ describe.skipIf(!linux)("Yam is excluded from every agent permission (design §1
 
   it("lets an agent drive Yam when the person named it, as the self-test suite does", async () => {
     const address = agent({ allowApps: ["Yam"] });
-    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: "atspi" })) as Answer;
+    const answer = (await callBroker(address, "connect", { app: "Yam", adapter: DESKTOP })) as Answer;
     expect(answer.status).toBe("succeeded");
     await callBroker(address, "close", { session: answer.result!.sessionId! });
     await goodbyeBroker(address);
   });
 });
 
-describe.skipIf(!linux)("script in a page needs a person's permission (D2)", () => {
+describe.skipIf(!posix)("script in a page needs a person's permission (D2)", () => {
   it("refuses an agent's evaluate before it reaches the page, and lets an unattributed client through (D4)", async () => {
     const address = agent();
     const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Answer).result!.sessionId!;
@@ -205,7 +219,7 @@ describe.skipIf(!linux)("script in a page needs a person's permission (D2)", () 
   });
 });
 
-describe.skipIf(!linux)("a program an agent starts gets no variable that makes it another program (design §4)", () => {
+describe.skipIf(!posix)("a program an agent starts gets no variable that makes it another program (design §4)", () => {
   it("refuses PATH, a loader variable and YAM_* in the environment it supplies, and starts nothing", async () => {
     const before = opened.length;
     const address = agent({ allowPrograms: ["bash"] });
@@ -227,7 +241,7 @@ describe.skipIf(!linux)("a program an agent starts gets no variable that makes i
   });
 });
 
-describe.skipIf(!linux)("operations outside the broker ask it (design §4, POST /decide)", () => {
+describe.skipIf(!posix)("operations outside the broker ask it (design §4, POST /decide)", () => {
   const ask = async (address: ReturnType<typeof agent>, permission: string, target: string) => {
     const { connection } = await helloBroker(address);
     const response = await fetch(`${broker.url}/decide`, {
@@ -249,11 +263,15 @@ describe.skipIf(!linux)("operations outside the broker ask it (design §4, POST 
   });
 });
 
-describe.skipIf(!linux)("what only a person may do is refused to anyone else, before it exists (design §3.5, §14.1)", () => {
+describe.skipIf(!posix)("what only a person may do is refused to anyone else, and anyone may stop (design §3.5, §8, §14.1)", () => {
   /*
-   * The access operations arrive in wave 1b; who may call each is settled now.
-   * Shown failing without the guard: with the `caller === "person"` check
-   * removed from the broker, every row answers 501 instead of 403.
+   * Who may call each access operation was settled in wave 1a, before the
+   * operations existed; wave 1b built them. Shown failing without the guard:
+   * with the `caller === "person"` check removed from the broker, the rows
+   * reach their handlers instead of answering 403.
+   *
+   * This case's last step stops every agent on this file's broker, so it runs
+   * after every case that needs an agent to act.
    */
   it("refuses an agent and an unattributed process every person-only route, and writes no policy", async () => {
     const send = async (address: { url: string; token: string; hello: Record<string, unknown> }, method: string, path: string) => {
@@ -284,8 +302,10 @@ describe.skipIf(!linux)("what only a person may do is refused to anyone else, be
         expect(answer.body.error?.code).toBe("PERMISSION_REQUIRED");
         expect(answer.body.error?.message).toContain("Only a person can do this");
       }
-      // A stop only lowers access: anyone may ask for one, and it is not refused as theirs.
-      expect((await send(who, "POST", "/access/stop")).status).toBe(501);
+      // A stop only lowers access: anyone may ask for one, and it is not refused as theirs (PA-08).
+      const stopped = await send(who, "POST", "/access/stop");
+      expect(stopped.status, `${who.hello.kind} POST /access/stop`).toBe(200);
+      expect(existsSync(stopPath(state))).toBe(true);
     }
     expect(existsSync(policyPath(state))).toBe(false);
     await goodbyeBroker(an);
