@@ -161,9 +161,23 @@ export function withholdSecrets(
   return out;
 }
 
-/** One character a key types, as against a named key or a chord. */
+/** A key code that types a character (the `KeyboardEvent.code` names adapters accept). */
+const TYPING_CODE = /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+
+/**
+ * A key that types a character, as against a named key or a shortcut: one
+ * character, a key code that types one (`KeyH`, `Digit2`, `Space`), or either
+ * with Shift alone held (`Shift+H`). Only one character used to count, so a
+ * secret pressed as `Shift+H`, `KeyU`, `Space` was kept key by key by name
+ * (W1B-12). A chord with Control, Alt or Meta is a shortcut, kept by name.
+ */
 export function isPrintableKey(key: unknown): key is string {
-  return typeof key === "string" && [...key].length === 1;
+  if (typeof key !== "string") return false;
+  if ([...key].length === 1) return true;
+  const parts = key.split("+");
+  const last = parts[parts.length - 1]!;
+  const types = [...last].length === 1 || TYPING_CODE.test(last) || /^space$/i.test(last);
+  return types && parts.slice(0, -1).every((one) => one.toLowerCase() === "shift");
 }
 
 /**

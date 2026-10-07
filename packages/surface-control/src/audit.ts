@@ -96,16 +96,29 @@ export function auditArgs(operation: string, args: Record<string, unknown>, opti
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string") : [];
   const typed = (text: string): Record<string, unknown> =>
     options.typedText === true && !secrets.some((secret) => secret !== "" && text.includes(secret)) ? { text, length: [...text].length } : { length: [...text].length, secret: secrets.length > 0 };
+  // A declared secret is kept nowhere, wherever the caller put it — a URL, a reference (W1B-12).
+  const scrub = (value: unknown): unknown =>
+    typeof value === "string" ? secrets.reduce((text, secret) => (secret === "" ? text : text.split(secret).join("[secret]")), value) : value;
   for (const key of ["session", "action", "ref", "ref2", "adapter", "app", "url", "attach", "kind", "what", "predicate", "subject"]) {
-    if (args[key] !== undefined && typeof args[key] !== "object") out[key] = args[key];
+    if (args[key] !== undefined && typeof args[key] !== "object") out[key] = scrub(args[key]);
   }
   const inner = (args["args"] ?? {}) as Record<string, unknown>;
-  if (typeof inner["url"] === "string") out["url"] = inner["url"];
+  if (typeof inner["url"] === "string") out["url"] = scrub(inner["url"]);
   for (const key of ["value", "text"]) {
     if (typeof inner[key] === "string") out["typed"] = typed(inner[key] as string);
   }
+  /*
+   * A key that types a character is one character long, whatever its name;
+   * in a call that declares secrets it is never kept as text, typed text on
+   * or not — one key matches no secret, so a secret pressed key by key was
+   * kept a key at a time (W1B-12).
+   */
   const pressed = inner["key"];
-  if (typeof pressed === "string") out["key"] = isPrintableKey(pressed) ? { printable: true, ...typed(pressed) } : pressed;
+  if (typeof pressed === "string") {
+    out["key"] = isPrintableKey(pressed)
+      ? { printable: true, length: 1, secret: secrets.length > 0, ...(options.typedText === true && secrets.length === 0 ? { text: pressed } : {}) }
+      : scrub(pressed);
+  }
   if (operation === "connect" && typeof args["launch"] === "object" && args["launch"] !== null) {
     const launch = args["launch"] as { path?: unknown; args?: unknown };
     if (typeof launch.path === "string") out["program"] = launch.path;

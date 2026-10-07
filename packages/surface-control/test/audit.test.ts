@@ -220,4 +220,23 @@ describe("what the audit never keeps (design §9)", () => {
     expect(JSON.stringify(secret)).not.toContain("hunter2");
     expect(secret).toMatchObject({ typed: { length: 7, secret: true } });
   });
+
+  /*
+   * W1B-12: a key that types a character without being one — `Shift+H`,
+   * `KeyH`, `Space` — was kept by name; with typed text on, a declared secret
+   * pressed key by key was kept a key at a time; and one in a URL was kept
+   * whole.
+   */
+  it("keeps no key that types a character by its name, and no declared secret however it arrives", () => {
+    for (const key of ["Shift+H", "KeyH", "shift+KeyH", "Digit2", "Space", "Shift+Space"]) {
+      const kept = auditArgs("act", { action: "press", args: { key } });
+      expect(kept, key).toEqual({ action: "press", key: { printable: true, length: 1, secret: false } });
+    }
+    expect(auditArgs("act", { action: "press", args: { key: "ctrl+s" } })).toEqual({ action: "press", key: "ctrl+s" });
+    expect(auditArgs("act", { action: "press", args: { key: "Enter" } })).toEqual({ action: "press", key: "Enter" });
+    const pressed = auditArgs("act", { action: "press", args: { key: "h" }, secrets: ["hunter2"] }, { typedText: true });
+    expect(pressed).toEqual({ action: "press", key: { printable: true, length: 1, secret: true } });
+    const navigated = auditArgs("act", { action: "navigate", args: { url: "https://example.com/?token=hunter2" }, secrets: ["hunter2"] });
+    expect(JSON.stringify(navigated)).not.toContain("hunter2");
+  });
 });

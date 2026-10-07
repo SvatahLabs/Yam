@@ -151,3 +151,18 @@ describe("a secret cannot stop the broker, or reach past its own session (SF-15)
     expect(redactString(policy, "Delete account", "s_agent")).toBe("Delete account");
   });
 });
+
+describe("a secret typed key by key (PA-13, W1B-12)", () => {
+  /*
+   * The steps and the trajectory withheld a printable key pressed in a call
+   * that declares secrets, but only a one-character key counted: the same
+   * secret pressed as `Shift+H`, `KeyU`, `Space` was kept, in order, by name.
+   */
+  it("withholds every key that types a character in a call that declares secrets, and keeps shortcuts", () => {
+    for (const key of ["h", "Shift+H", "KeyU", "shift+KeyN", "Digit2", "Space"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    expect(withholdSecrets({ key: "ctrl+s" }, { secrets: ["Hunter2"] })?.["key"]).toBe("ctrl+s");
+    expect(withholdSecrets({ key: "Enter" }, { secrets: ["Hunter2"] })?.["key"]).toBe("Enter");
+  });
+});
