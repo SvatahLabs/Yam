@@ -228,28 +228,49 @@ async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> 
  * stuck, cannot delay it. Then each broker is told, briefly; one that does not
  * answer is stopped anyway — it reads the file on every call.
  */
-export async function triggerStop(agent: string | undefined, by: string): Promise<{ written: string; brokers: number; told: number }> {
+export async function triggerStop(
+  agent: string | undefined,
+  by: string,
+): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
   const brokers = everyBroker();
   const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
   let written = new Date().toISOString();
+  /*
+   * Each directory on its own (W1B-11): one the stop cannot be written into —
+   * an agent's configuration chooses its broker's — threw out of this loop, so
+   * every broker after it was neither stopped on disk nor told.
+   */
+  const failed: Array<{ stateDir: string; reason: string }> = [];
   for (const dir of stateDirs) {
-    written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;
-    signalHelpers(dir);
+    try {
+      written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;
+      signalHelpers(dir);
+    } catch (error) {
+      failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
+    }
   }
   const answers = await Promise.all(
     brokers.map((one) => briefly(accessBroker(one.address, "POST", "/access/stop", agent === undefined ? {} : { agent }))),
   );
-  return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length };
+  return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length, failed };
 }
 
 async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
   const done = await triggerStop(agent, "yam stop");
-  if (json) io.out(JSON.stringify({ ok: true, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told }, null, 2));
-  else {
+  if (json) {
+    io.out(
+      JSON.stringify(
+        { ok: true, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(done.failed.length === 0 ? {} : { failed: done.failed }) },
+        null,
+        2,
+      ),
+    );
+  } else {
     io.out(
       `${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}` +
         `${done.brokers > 1 ? `, on ${String(done.brokers)} brokers` : ""}. A person resumes them with yam access resume.`,
     );
+    for (const one of done.failed) io.err(`The stop could not be written into ${one.stateDir}: ${one.reason}`);
   }
   return EXIT.ok;
 }
@@ -361,7 +382,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       }
       // ^x stops every agent (design §7.1, §8), written to disk before anything else.
       if (key === "\u0018") {
-        void triggerStop(undefined, hello.principal.label).then(() => human.out("Stopped every agent. [R] resumes."));
+        void triggerStop(undefined, hello.principal.label)
+          .then((done) => {
+            human.out("Stopped every agent. [R] resumes.");
+            for (const one of done.failed) human.out(`  The stop could not be written into ${one.stateDir}: ${one.reason}`);
+          })
+          // The view outlives a stop that went wrong, and says so.
+          .catch((error: unknown) => human.out(`The stop did not finish: ${error instanceof Error ? error.message : String(error)}`));
         continue;
       }
       if (key === "R") {
