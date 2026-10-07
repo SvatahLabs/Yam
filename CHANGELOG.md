@@ -151,7 +151,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   itself before it tells the broker, so a broker that is busy cannot delay it,
   and it survives a restart. A stop file that cannot be read stops everyone.
   Stopping one agent stops its configuration as well as its connection, so it
-  is still stopped when it comes back as a new one.
+  is still stopped when it comes back as a new one. A stop also refuses a
+  project's run (`yam_run`, `yam_record`, `yam_heal`, and the service's runs)
+  to anyone but the app, because a run starts browsers and applications, and a
+  call that was waiting for your answer when the stop came is refused even if
+  you approve it.
 
 - **An audit that outlives the broker.** Every access decision, every
   operation an agent or a script makes (reads included), every attempt by one

@@ -20,6 +20,7 @@ import {
   createAdapterFactory,
   generateToken,
   helloBroker,
+  openAccessEvents,
   readStop,
   startBroker,
   stopPath,
@@ -225,6 +226,41 @@ describe("what a stop does in the broker (design §8)", () => {
     expect(after.status).toBe("succeeded");
     await op(again, "close", { session: after.result!.sessionId });
     expect(readStop(state).agents).toEqual([]);
+  });
+
+  /*
+   * W1B-06: a call that waited for the person is decided again once they
+   * answer, and that decision refused only computer control and program
+   * starts during a stop — so a script in a page the person approved ran,
+   * though every agent had been stopped while it waited.
+   */
+  it("refuses a call that waited for the person, when agents were stopped before the person approved it", async () => {
+    const watching = new AbortController();
+    const view = await openAccessEvents(person(), watching.signal);
+    expect(view.status).toBe(200);
+    const one = agent(100, "waiter");
+    const opened = await op(one, "connect", { url: "https://example.com/" });
+    const session = opened.result!.sessionId!;
+    const before = reached.length;
+    try {
+      const waiting = op(one, "act", { session, action: "evaluate", args: { script: "1 + 1" } });
+      let id: string | undefined;
+      for (let tries = 0; tries < 200 && id === undefined; tries += 1) {
+        const listed = (await accessBroker(person(), "GET", "/access/requests")).body as { requests?: Array<{ id: string }> };
+        id = listed.requests?.[0]?.id;
+        if (id === undefined) await new Promise((done) => setTimeout(done, 10));
+      }
+      expect(id).toBeDefined();
+      expect((await accessBroker(unattributed(), "POST", "/access/stop", {})).status).toBe(200);
+      expect((await accessBroker(person(), "POST", `/access/requests/${id!}/approve`, { until: "once" })).status).toBe(200);
+      const answer = await waiting;
+      expect(answer.error?.code).toBe("ACCESS_STOPPED");
+      expect(reached.slice(before).filter((one) => one.startsWith("evaluate"))).toEqual([]);
+    } finally {
+      watching.abort();
+      await resume();
+      await op(one, "close", { session });
+    }
   });
 
   it("is resumed only by a person", async () => {

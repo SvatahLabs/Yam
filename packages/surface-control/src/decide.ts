@@ -230,7 +230,18 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
     (context.stopped.global ||
       context.stopped.agents.includes(context.actingFor ?? principal.id) ||
       (context.configuration !== undefined && context.stopped.agents.includes(context.configuration)));
-  if (stopped && (control || check.permission === "program.start") && !(principal.kind === "person" && principal.channel === "app")) {
+  /*
+   * What a stop refuses (PA-08, design §8; W1B-06): anything that touches the
+   * display or starts a program — and a project's run starts browsers and
+   * applications — for anyone but the app; and a stopped agent, everything it
+   * would do, as the broker already refuses its operations that act. Reading
+   * another principal's session only looks. Before, an agent's `yam_run` and
+   * `yam_record` went on through a stop, and a call that had waited for the
+   * person went on once they approved it, whatever had been stopped meanwhile.
+   */
+  const actsAnywhere = control || check.permission === "program.start" || check.permission === "project.run";
+  const agentActs = principal.kind === "agent" && check.permission !== "session.observe";
+  if (stopped && (actsAnywhere || agentActs) && !(principal.kind === "person" && principal.channel === "app")) {
     return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
   }
   if (principal.kind === "person") return { effect: "allow", because: "a person" };
