@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import {
+  AuditLog,
   CONNECTION_HEADER,
   Principals,
   admit,
@@ -270,9 +271,53 @@ describe.skipIf(!posix)("what only a person may do is refused to anyone else, an
    * with the `caller === "person"` check removed from the broker, the rows
    * reach their handlers instead of answering 403.
    *
-   * This case's last step stops every agent on this file's broker, so it runs
-   * after every case that needs an agent to act.
+   * The second case's last step stops every agent on this file's broker, so
+   * it runs after every case that needs an agent to act.
    */
+
+  /*
+   * An agent approving its own request, granting itself a permission or
+   * reading the log is what a person most needs to find in the audit
+   * (PA-13: every access decision). A refusal at the person-only door was
+   * answered before anything was written (W1B-02), so it left no trace.
+   */
+  it("records every refused person-only attempt in the audit, as whoever made it", async () => {
+    const attempt = async (address: { url: string; token: string; hello: Record<string, unknown> }, method: string, path: string) => {
+      const { connection } = await helloBroker(address as Parameters<typeof helloBroker>[0]);
+      const response = await fetch(`${broker.url}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        ...(method === "GET" ? {} : { body: "{}" }),
+      });
+      expect(response.status, `${method} ${path}`).toBe(403);
+    };
+    const an = agent();
+    const plain = { url: broker.url, token, hello: { kind: "unattributed" as const, transport: "cli" as const } };
+    await attempt(an, "POST", "/access/requests/ar_selfapproved/approve");
+    await attempt(an, "GET", "/access/log");
+    await attempt(plain, "POST", "/access/grants");
+    // Refused inside its handler: an agent may withdraw only a request of its own.
+    await attempt(an, "POST", "/access/requests/ar_selfapproved/deny");
+
+    const refused = new AuditLog({ stateDir: state })
+      .read()
+      .entries.filter((entry) => entry.kind === "operation" && entry.outcome === "refused PERMISSION_REQUIRED")
+      .map((entry) => ({
+        who: (entry.principal as { kind?: string } | undefined)?.kind,
+        operation: (entry.operation as { name?: string; request?: string } | undefined)?.name,
+        request: (entry.operation as { request?: string } | undefined)?.request,
+      }));
+    expect(refused).toEqual(
+      expect.arrayContaining([
+        { who: "agent", operation: "access.approve", request: "ar_selfapproved" },
+        { who: "agent", operation: "access.log", request: undefined },
+        { who: "unattributed", operation: "access.grant", request: undefined },
+        { who: "agent", operation: "access.deny", request: "ar_selfapproved" },
+      ]),
+    );
+    await goodbyeBroker(an);
+  });
+
   it("refuses an agent and an unattributed process every person-only route, and writes no policy", async () => {
     const send = async (address: { url: string; token: string; hello: Record<string, unknown> }, method: string, path: string) => {
       const { connection } = await helloBroker(address as Parameters<typeof helloBroker>[0]);

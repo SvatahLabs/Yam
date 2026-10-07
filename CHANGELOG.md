@@ -150,7 +150,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and it survives a restart. A stop file that cannot be read stops everyone.
 
 - **An audit that outlives the broker.** Every access decision, every
-  operation an agent or a script makes (reads included), every change you make,
+  operation an agent or a script makes (reads included), every attempt by one
+  of them at what only you may do — approving its own request, granting itself
+  a permission, reading the log — every change you make,
   and every request, answer, stop and resume is appended to a hash-chained log
   in the broker's state directory, owner-only, with the latest hash kept apart.
   `yam access log --verify` names an entry that was edited, removed or moved,

@@ -265,6 +265,24 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
     });
   };
+  /*
+   * What only a person may do, refused to someone else (PA-13: every access
+   * decision; W1B-02). An agent approving its own request, granting itself a
+   * permission or reading the log is the attempt a person most needs to find,
+   * and it used to be answered before anything was written. Recorded as
+   * whoever asked, with the request or grant it reached for and nothing else
+   * the caller sent.
+   */
+  const recordRefusedAccess = (connection: Connection, name: string, url: string | undefined, requestId: string): void => {
+    const reached = /\/requests\/(ar_[A-Za-z0-9_-]{1,64})(?:[/?]|$)/.exec(url ?? "")?.[1];
+    const grant = /\/grants\/(g_[A-Za-z0-9_-]{1,64})(?:[/?]|$)/.exec(url ?? "")?.[1];
+    audit.append({
+      kind: "operation",
+      principal: auditPrincipal(connection),
+      operation: { name: `access.${name}`, requestId, ...(reached === undefined ? {} : { request: reached }), ...(grant === undefined ? {} : { grant }) },
+      outcome: "refused PERMISSION_REQUIRED",
+    });
+  };
   const views = new PersonViews();
   const requests = new AccessRequests({
     stateDir,
@@ -900,7 +918,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * the route goes on to do. Wave 1b fills in what a person gets.
          */
         if (access_.caller === "person" && connection.principal.kind !== "person") {
-          send(403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
+          const refusedId = makeRequestId();
+          recordRefusedAccess(connection, access_.name, request.url, refusedId);
+          send(403, refusedEnvelope(refusedId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
           return;
         }
         if (access_.name === "watch") {
@@ -926,6 +946,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const id = /\/(?:requests|grants|agents)\/([^/]+)/.exec(request.url ?? "")?.[1];
         if (id !== undefined) input["id"] ??= decodeURIComponent(id);
         const [code, body] = await handler(connection, input);
+        // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.
+        if (code === 403 && connection.principal.kind !== "person") {
+          recordRefusedAccess(connection, access_.name, request.url, (body as { requestId?: string }).requestId ?? makeRequestId());
+        }
         send(code, body);
         return;
       }
