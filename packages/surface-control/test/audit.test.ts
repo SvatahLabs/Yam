@@ -178,6 +178,28 @@ describe("retention (design §9)", () => {
       rmSync(state, { recursive: true, force: true });
     }
   });
+
+  /*
+   * W1B-10: removing a day's file reads its last line for the hash the chain
+   * is cut from, and a line a crash cut short threw — inside the broker's
+   * thirty-second sweep, whose rejection nothing caught, so the broker exited
+   * at every sweep until the file was gone.
+   */
+  it("removes a day's file whose last line a crash cut short, and the chain still verifies", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+    try {
+      let at = Date.parse("2026-09-01T12:00:00Z");
+      const log = new AuditLog({ stateDir: state, now: () => at, retentionDays: 30 });
+      log.append({ kind: "access", detail: { event: "old" } });
+      writeFileSync(join(log.dir, "2026-09-01.jsonl"), `${readFileSync(join(log.dir, "2026-09-01.jsonl"), "utf8")}{"seq":2,"at":"2026-09-01T12:0`);
+      at = Date.parse("2026-10-05T12:00:00Z");
+      log.append({ kind: "access", detail: { event: "new" } });
+      expect(log.prune()).toEqual(["2026-09-01.jsonl"]);
+      expect(log.verify().ok).toBe(true);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("what the audit never keeps (design §9)", () => {

@@ -278,13 +278,27 @@ export class AuditLog {
       const name = files[0]!;
       if (name.slice(0, 10) >= oldest && total <= this.maxBytes) break;
       if (name.slice(0, 10) === today) break;
+      /*
+       * The last entry the file holds whole: a line a crash cut short is not
+       * one (W1B-10), and reading it threw inside the broker's sweep.
+       */
       const lines = readFileSync(join(this.dir, name), "utf8").trim().split("\n");
-      const lastOfFile = JSON.parse(lines[lines.length - 1]!) as AuditEntry;
+      let lastOfFile: AuditEntry | undefined;
+      for (let at = lines.length - 1; at >= 0 && lastOfFile === undefined; at -= 1) {
+        try {
+          lastOfFile = JSON.parse(lines[at]!) as AuditEntry;
+        } catch {
+          // Cut short; the line before it is the last whole one.
+        }
+      }
       total -= sizeOf(name);
       rmSync(join(this.dir, name), { force: true });
       removed.push(name);
       files = files.slice(1);
-      this.append({ kind: "retention-cut", detail: { file: name, cutFrom: lastOfFile.hash, through: lastOfFile.seq } });
+      this.append({
+        kind: "retention-cut",
+        detail: { file: name, ...(lastOfFile === undefined ? { unreadable: true } : { cutFrom: lastOfFile.hash, through: lastOfFile.seq }) },
+      });
     }
     return removed;
   }

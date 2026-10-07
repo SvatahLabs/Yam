@@ -373,7 +373,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     return expired;
   };
-  const sweeper = setInterval(() => void sweep(), 30_000);
+  /*
+   * A sweep that fails is tried again in thirty seconds; it must not take the
+   * broker with it. Its rejection went uncaught, and Node ends a process on
+   * one: a damaged audit file stopped the broker at every sweep (W1B-10).
+   */
+  const sweeper = setInterval(() => void sweep().catch(() => undefined), 30_000);
   sweeper.unref();
   /*
    * Which connection tokens each TCP connection has been checked for (design
