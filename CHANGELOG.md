@@ -164,7 +164,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and every request, answer, stop and resume is appended to a hash-chained log
   in the broker's state directory, owner-only, with the latest hash kept apart.
   `yam access log --verify` names an entry that was edited, removed or moved,
-  and an end that was cut off; `--export <file>` writes it out. Typed text and
+  and an end that was cut off — or a log whose record of its last entry is
+  gone, so that cannot be told; `--export <file>` writes it out. Typed text and
   printable keys are kept as their length, so a secret typed key by key is not
   kept one key at a time; a key pressed in a call that declares secrets is
   withheld from the session's steps and the trajectory too. It keeps 30 days

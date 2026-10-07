@@ -239,6 +239,18 @@ export class AuditLog {
       if (previous === undefined || entry.seq > previous.seq) previous = entry;
     }
     const head = this.head();
+    /*
+     * The end is checked against the head kept apart; a log that has entries
+     * and no head cannot be checked, and deleting the head along with the end
+     * read as intact (W1B-08).
+     */
+    if (head === undefined && entries.length > 0) {
+      problems.push({
+        kind: "truncated",
+        where: `seq ${String(previous?.seq ?? 0)}`,
+        sentence: `The log ends at entry ${String(previous?.seq ?? 0)}, and the record of its last entry kept beside it is gone, so whether the end was cut off cannot be told.`,
+      });
+    }
     if (head !== undefined && (previous === undefined || previous.seq !== head.seq || previous.hash !== head.hash)) {
       problems.push({
         kind: "truncated",

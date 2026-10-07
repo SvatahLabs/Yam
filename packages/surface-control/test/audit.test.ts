@@ -95,7 +95,7 @@ describe("the chain (design §9)", () => {
   });
 });
 
-describe("what a caller cannot do to the log (W1B-07)", () => {
+describe("what a caller cannot do to the log (W1B-07, W1B-08)", () => {
   /*
    * W1B-07: the audit copied a session id, a reference, a URL and a decision's
    * target whole, and one call can carry megabytes in any of them: about
@@ -119,6 +119,23 @@ describe("what a caller cannot do to the log (W1B-07)", () => {
     }
   });
 
+  /*
+   * W1B-08: the end of the log is checked against the head kept apart, and a
+   * log without its head was not checked at all — deleting the head and
+   * cutting off the end read "intact".
+   */
+  it("names a log whose head is gone, so cutting off the end and the head is not intact", () => {
+    const { log, file, lines, done } = written();
+    try {
+      writeFileSync(file, `${lines.slice(0, 3).join("\n")}\n`);
+      rmSync(join(log.dir, "head"));
+      const checked = log.verify();
+      expect(checked.ok).toBe(false);
+      expect(checked.problems.map((one) => one.kind)).toContain("truncated");
+    } finally {
+      done();
+    }
+  });
 });
 
 describe("retention (design §9)", () => {
