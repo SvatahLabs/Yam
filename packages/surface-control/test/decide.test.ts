@@ -119,6 +119,8 @@ const ROWS: Row[] = [
   { when: "a stop of one agent refuses its shell too", principal: SHELL, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { actingFor: "p_agent", stopped: { global: false, agents: ["p_agent"] } }), expect: "deny:stopped" },
   { when: "a stop of one agent leaves another", principal: OTHER_AGENT, check: check("program.start", "bash"), context: ctx([grant("p_other", "program.start", ["bash"])], { stopped: { global: false, agents: ["p_agent"] } }), expect: "allow" },
   { when: "a stop leaves pages alone", principal: AGENT, check: check("web.open", "https://example.com/"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
+  // W1B-05: one agent's stop names its configuration, which outlives the connection.
+  { when: "a stop of one agent's configuration refuses it under a new connection", principal: { ...AGENT, id: "p_new" }, check: check("program.start", "bash"), context: ctx([grant("p_new", "program.start", ["bash"], { origin: "launch" })], { configuration: "cfg_one", stopped: { global: false, agents: ["p_agent", "cfg_one"] } }), expect: "deny:stopped" },
   { when: "a stop refuses a terminal person's computer control", principal: PERSON, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
   { when: "the app is not stopped by a stop", principal: APP, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
 ];

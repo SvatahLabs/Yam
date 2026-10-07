@@ -220,9 +220,16 @@ function denied(
 /** Whether `principal` may use `check.permission` on `check.target` (design §5.2). */
 export function decide(principal: Principal, check: Check, context: DecisionContext): Decision {
   const control = COMPUTER_CONTROL.has(check.permission);
+  /*
+   * One agent's stop names its connection and its configuration (W1B-05): a
+   * connection id is new at every introduction, so an agent that came back
+   * as a new connection was no longer stopped.
+   */
   const stopped =
     context.stopped !== undefined &&
-    (context.stopped.global || context.stopped.agents.includes(context.actingFor ?? principal.id));
+    (context.stopped.global ||
+      context.stopped.agents.includes(context.actingFor ?? principal.id) ||
+      (context.configuration !== undefined && context.stopped.agents.includes(context.configuration)));
   if (stopped && (control || check.permission === "program.start") && !(principal.kind === "person" && principal.channel === "app")) {
     return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
   }

@@ -552,7 +552,7 @@ export async function admit(
    */
   const agent = ctx.principals.agentOf(connection);
   const stop = ctx.stop?.();
-  if (agent !== undefined && stop !== undefined && isStopped(stop, agent.id) && actsWhileStopped(operation, args)) {
+  if (agent !== undefined && stop !== undefined && isStopped(stop, agent.id, agent.configuration) && actsWhileStopped(operation, args)) {
     return { refused: stoppedRefusal(session) };
   }
 

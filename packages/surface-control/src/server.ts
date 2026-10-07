@@ -453,7 +453,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         200,
         {
           you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
-          stopped: isStopped(readStop(stateDir), agent?.id),
+          stopped: isStopped(readStop(stateDir), agent?.id, agent?.configuration),
           /*
            * Every broker on this account (PA-21), for a person: one whose state
            * is somewhere of its own is marked, because a view or a stop that
@@ -595,6 +595,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      */
     stop: async (connection, input) => {
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      // One agent is its configuration as well as this connection, which a reconnect replaces (W1B-05).
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      if (configuration !== undefined) writeStop(stateDir, { agent: configuration, by: connection.principal.label });
       const state = writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), by: connection.principal.label });
       applyStop(state, agent);
       return [200, { ok: true, stop: state }];
@@ -757,6 +760,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     /* Only a person resumes (PA-08); the caller check above has seen to that. */
     resume: async (connection, input) => {
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      // Resuming one agent lifts the stop on its configuration too (W1B-05).
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      if (configuration !== undefined) writeResume(stateDir, { agent: configuration });
       const state = writeResume(stateDir, agent === undefined ? {} : { agent });
       views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
       record("access", { event: "access.resumed", ...(agent === undefined ? {} : { agent }) }, connection);

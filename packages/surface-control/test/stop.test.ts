@@ -201,6 +201,32 @@ describe("what a stop does in the broker (design §8)", () => {
     expect((await op(one, "connect", { url: "https://example.com/" })).status).toBe("succeeded");
   });
 
+  /*
+   * W1B-05: a stop of one agent named its connection, and every introduction
+   * makes a new one — an HTTP client initialising again, a broker restarted
+   * after it idled out — so the same agent came back unstopped. Found on the
+   * merged head 5536cad: `yam stop --agent p_…`, and the agent's next
+   * introduction connected `bash` at once.
+   */
+  it("keeps one stopped agent stopped when it comes back as a new connection, until a person resumes it", async () => {
+    const first = agent(100, "comes-back");
+    const id = await idOf(first);
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
+    // The same process and configuration, introduced again.
+    const again = agent(100, "comes-back");
+    expect(await idOf(again)).not.toBe(id);
+    expect((await op(again, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    const other = await op(agent(200, "not-stopped"), "connect", { url: "https://example.com/" });
+    expect(other.status).toBe("succeeded");
+    await op(agent(200, "not-stopped"), "close", { session: other.result!.sessionId });
+
+    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    const after = await op(again, "connect", { url: "https://example.com/" });
+    expect(after.status).toBe("succeeded");
+    await op(again, "close", { session: after.result!.sessionId });
+    expect(readStop(state).agents).toEqual([]);
+  });
+
   it("is resumed only by a person", async () => {
     const one = agent(100, "resumer");
     await accessBroker(one, "POST", "/access/stop", {});

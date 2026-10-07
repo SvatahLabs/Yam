@@ -150,6 +150,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   The stop is a file the broker reads on every call, written by the trigger
   itself before it tells the broker, so a broker that is busy cannot delay it,
   and it survives a restart. A stop file that cannot be read stops everyone.
+  Stopping one agent stops its configuration as well as its connection, so it
+  is still stopped when it comes back as a new one.
 
 - **An audit that outlives the broker.** Every access decision, every
   operation an agent or a script makes (reads included), every attempt by one

@@ -72,9 +72,17 @@ export function readStop(stateDir: string): StopState {
   }
 }
 
-/** Whether a principal is stopped by this state. */
-export function isStopped(state: StopState, agent: string | undefined): boolean {
-  return state.global || (agent !== undefined && state.agents.includes(agent));
+/**
+ * Whether a principal is stopped by this state: everyone, its connection, or
+ * its configuration. A stop of one agent names both, because a connection id
+ * is new at every introduction (W1B-05).
+ */
+export function isStopped(state: StopState, agent: string | undefined, configuration?: string): boolean {
+  return (
+    state.global ||
+    (agent !== undefined && state.agents.includes(agent)) ||
+    (configuration !== undefined && state.agents.includes(configuration))
+  );
 }
 
 function write(stateDir: string, state: StopState | undefined): void {
