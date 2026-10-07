@@ -95,6 +95,32 @@ describe("the chain (design §9)", () => {
   });
 });
 
+describe("what a caller cannot do to the log (W1B-07)", () => {
+  /*
+   * W1B-07: the audit copied a session id, a reference, a URL and a decision's
+   * target whole, and one call can carry megabytes in any of them: about
+   * twenty-seven calls filled the 100 MB the log keeps, and the size limit then
+   * removed every earlier day — through MCP alone, no shell needed.
+   */
+  it("keeps no string longer than its cap, so one call cannot fill the log", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+    try {
+      const log = new AuditLog({ stateDir: state, now: () => Date.parse("2026-10-05T12:00:00Z") });
+      const flood = "x".repeat(4 * 1024 * 1024);
+      const agent = { id: "p_agent", kind: "agent", label: "Claude Code (MCP)" };
+      log.append({ kind: "operation", principal: agent, operation: { name: "act", ...auditArgs("act", { session: flood, action: "click", args: { url: flood } }) }, outcome: "refused SESSION_CLOSED" });
+      log.append({ kind: "decision", principal: agent, decision: { permission: "web.open", target: flood, effect: "deny", source: "default" } });
+      expect(statSync(join(log.dir, "2026-10-05.jsonl")).size).toBeLessThan(8 * 1024);
+      expect(log.verify().ok).toBe(true);
+      const kept = (log.read().entries[0]!.operation as { session: string }).session;
+      expect(kept).toMatch(/^x+… \(4194304 characters\)$/);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+});
+
 describe("retention (design §9)", () => {
   /*
    * A day's file older than the retention is removed, and the chain says so:

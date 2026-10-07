@@ -29,6 +29,28 @@ import { isPrintableKey } from "./redaction.js";
 export const GENESIS = `sha256:${"0".repeat(64)}`;
 export const AUDIT_RETENTION_DAYS = 30;
 export const AUDIT_MAX_BYTES = 100 * 1024 * 1024;
+/**
+ * The longest string, and the longest list, one entry keeps (W1B-07): enough
+ * to say what was done and to what, and not enough for a caller to fill the
+ * log — and so have the size limit remove every earlier day — in a few calls.
+ */
+export const AUDIT_STRING_CAP = 512;
+export const AUDIT_LIST_CAP = 64;
+
+/** What an entry keeps of a value a caller chose: every string and list cut to its cap, and says so. */
+function capped(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value.length > AUDIT_STRING_CAP ? `${value.slice(0, AUDIT_STRING_CAP)}… (${String(value.length)} characters)` : value;
+  }
+  if (Array.isArray(value)) {
+    const kept = value.slice(0, AUDIT_LIST_CAP).map(capped);
+    return value.length > AUDIT_LIST_CAP ? [...kept, `… (${String(value.length)} in all)`] : kept;
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, one]) => [key, capped(one)]));
+  }
+  return value;
+}
 
 export type AuditKind = "decision" | "operation" | "access" | "retention-cut";
 
@@ -152,7 +174,7 @@ export class AuditLog {
     this.prepare();
     const tip = this.tip();
     const at = new Date(this.now()).toISOString();
-    const body: Omit<AuditEntry, "hash"> = { seq: tip.seq + 1, at, prev: tip.hash, ...input };
+    const body: Omit<AuditEntry, "hash"> = { seq: tip.seq + 1, at, prev: tip.hash, ...(capped(input) as AuditInput) };
     const entry: AuditEntry = { ...body, hash: hashOf(tip.hash, body) };
     const file = join(this.dir, `${at.slice(0, 10)}.jsonl`);
     appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
