@@ -4,6 +4,7 @@ The approved mockups for the app redesign, the `yam ui` terminal cockpit, and th
 
 - `base.css` — the tokens, type ramp, and component styles every artboard shares. This is the seed of `@svatah/yam-ui-tokens`.
 - `artboards/*.html` — one file per screen: Main (Flows), RecordReview, Run, Results, HealReview, Bindings, Agents, Palette, TUI, Tokens, Secondary. `@@TOPBAR`, `@@SIDEBAR`, `@@STATUS` are expanded by `build.mjs`.
+- `artboards/Access*.html` and `artboards/TUI-Access.html` — **proposals** (TV-20), drawn before the screens exist (computer-control CA-U01, 2026-10-10): the Access screen at 1440×1000 and 1280×800, the chip's five states, the request panel over Session, the tray menu and the small window for a desktop without a tray, the cockpit's Access screen at 120×40 and 80×24, and the first-use path (computer-control design §16.5). Each says it is a proposal on its face; once a screen is built, its board gives way to the built screen's screenshot or golden frame.
 - `canvas.json` — the layout and the notes that were on the canvas.
 
 Every value in the mockups is real project data (the fixtures project, the `comp` run, the fake-gateway decision, the WebMCP binding, the healed schedule link). The implementer builds to LLD §13.7 and §13.8, using these files as the visual reference; where a mockup and the LLD disagree, the LLD wins and the disagreement is recorded as a deviation.

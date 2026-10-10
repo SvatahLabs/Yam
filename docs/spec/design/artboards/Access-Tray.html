@@ -1,0 +1,54 @@
+<div style="width:1440px;height:620px;background:var(--bg0);overflow:hidden">
+<style>
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); }
+.proposal-tag b { color:#f2c66a; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:32px; padding:18px 32px; }
+.lbl { font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--dim); padding-bottom:8px; }
+.menubar { height:26px; display:flex; align-items:center; justify-content:flex-end; gap:16px; padding:0 12px; background:#d8dce2; color:#1d1f22; font-size:12.5px; border-radius:6px 6px 0 0; }
+.menubar .yam { display:inline-flex; align-items:center; gap:4px; padding:1px 6px; border-radius:4px; background:rgba(0,0,0,0.12); }
+.menu { width:300px; margin-left:auto; margin-right:40px; background:rgba(236,238,242,0.98); color:#1d1f22; border-radius:8px; box-shadow:0 12px 30px rgba(0,0,0,0.45); padding:6px 0; font-size:13px; }
+.menu .it { padding:4px 14px; display:flex; gap:8px; }
+.menu .it .k { margin-left:auto; color:#6a6f78; }
+.menu .sep { height:1px; background:#c9cdd4; margin:5px 0; }
+.menu .dim { color:#6a6f78; }
+.small { width:340px; border:1px solid var(--line2); border-radius:10px; background:var(--bg1); box-shadow:0 12px 30px rgba(0,0,0,0.45); overflow:hidden; }
+.small .tb { height:28px; display:flex; align-items:center; gap:8px; padding:0 10px; background:var(--bg2); font-size:12px; color:var(--fg2); }
+.small .bd { padding:10px 12px; font-size:12.5px; }
+.small .row { display:flex; gap:8px; align-items:center; padding:4px 0; }
+.small .acts { display:flex; gap:6px; margin-top:8px; }
+.note { color:var(--muted); font-size:12px; margin-top:10px; max-width:560px; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> Where Yam stays while an attended grant exists (PA-09, design §8): the tray or menu bar, or a small window where the desktop has none.</div>
+<div class="cols">
+<div>
+  <div class="lbl">macOS menu bar, Windows and KDE tray</div>
+  <div class="menubar"><span>Wi-Fi</span><span class="yam">● Yam 1</span><span>Fri 16:02</span></div>
+  <div class="menu" role="menu" aria-label="Yam">
+    <div class="it"><b>Claude Code using TextEdit</b></div>
+    <div class="it dim">1 request waiting · 2 agents</div>
+    <div class="sep"></div>
+    <div class="it" role="menuitem">Open Access…</div>
+    <div class="it" role="menuitem">Answer the request…<span class="k">⌘⇧A</span></div>
+    <div class="sep"></div>
+    <div class="it" role="menuitem"><b>Stop every agent</b><span class="k">⌃⌥⇧⎋</span></div>
+    <div class="it dim" role="menuitem" aria-disabled="true">Resume</div>
+    <div class="sep"></div>
+    <div class="it dim">Yam stays here while an agent may use your screen.</div>
+    <div class="it" role="menuitem">Quit Yam</div>
+  </div>
+  <div class="note">The icon carries the chip's state: a dot for a waiting request, and the agent's name while it sends input. Quit is offered; quitting ends every attended grant, and says so first.</div>
+</div>
+<div>
+  <div class="lbl">GNOME without a tray: a small window</div>
+  <div class="small" role="dialog" aria-label="Yam access">
+    <div class="tb"><span class="mark" style="width:12px;height:12px"></span>Yam · access</div>
+    <div class="bd">
+      <div class="row"><span class="dot" style="background:var(--info)"></span><b>Claude Code</b> using TextEdit</div>
+      <div class="row"><span class="dot" style="background:var(--abort)"></span>1 request waiting</div>
+      <div class="acts"><button class="btn danger" id="small-stop" aria-label="Stop every agent">Stop <kbd>⌃⌥⇧⎋</kbd></button><button class="btn" id="small-open" aria-label="Open Access">Open Access</button></div>
+    </div>
+  </div>
+  <div class="note">Closing the last window on Linux keeps this one while an attended grant exists, and quits Yam when none does. It cannot be closed while a grant needs a person watching; minimising it is fine.</div>
+</div>
+</div>
+</div>

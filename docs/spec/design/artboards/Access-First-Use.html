@@ -1,0 +1,56 @@
+<div style="width:1440px;height:900px;background:var(--bg0);overflow:hidden">
+<style>
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); }
+.proposal-tag b { color:#f2c66a; }
+.steps { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px 20px; padding:18px 28px; }
+.st { border:1px solid var(--line); border-radius:10px; background:var(--bg1); overflow:hidden; display:flex; flex-direction:column; }
+.st .h { display:flex; gap:10px; align-items:center; padding:9px 12px; border-bottom:1px solid var(--line); font-weight:600; font-size:12.5px; }
+.st .h .n { width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--accent-ink); display:inline-flex; align-items:center; justify-content:center; font-size:11px; }
+.st .b { padding:10px 12px; font-size:12px; color:var(--fg2); display:flex; flex-direction:column; gap:8px; }
+.mini { border:1px solid var(--line2); border-radius:8px; background:var(--bg2); padding:8px 10px; color:var(--fg); }
+.mini .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.mini .btn { height:24px; font-size:11.5px; }
+.opt { display:flex; gap:8px; align-items:center; padding:3px 0; }
+.box { width:12px; height:12px; border:1px solid var(--line2); border-radius:3px; display:inline-block; }
+.box.on { background:var(--accent); border-color:var(--accent); }
+.code { font-family:var(--mono); font-size:11px; background:var(--bg0); border:1px solid var(--line); border-radius:6px; padding:6px 8px; white-space:pre; color:var(--fg2); overflow:hidden; }
+.notif { border-radius:10px; background:rgba(236,238,242,0.97); color:#1d1f22; padding:8px 10px; font-size:12px; box-shadow:0 6px 18px rgba(0,0,0,0.35); }
+.acc-chip { display:inline-flex; align-items:center; gap:8px; height:24px; padding:0 4px 0 10px; border-radius:999px; border:1px solid rgba(86,197,208,0.45); background:var(--info-soft); color:var(--fg); font-size:12px; white-space:nowrap; }
+.acc-chip .btn { height:20px; padding:0 8px; font-size:11.5px; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> First use, on macOS (design §16.5, scenario 11). Linux skips step 3. Drawn before the path exists (CA-U01).</div>
+<div class="steps">
+<div class="st"><div class="h"><span class="n">1</span>Connect an agent</div><div class="b">
+  <div class="mini">Which agent?<div class="opt"><span class="box on"></span>Claude Code</div><div class="opt"><span class="box"></span>Cursor</div><div class="opt"><span class="box"></span>Another MCP client</div>
+  <div class="opt" style="margin-top:6px"><span class="box on"></span>It may ask to use this computer (screen, pointer, keys)</div>
+  <div class="acts"><button class="btn primary" id="connect-copy" aria-label="Pair and copy the configuration">Pair and copy</button><button class="btn" id="connect-cancel" aria-label="Cancel">Cancel</button></div></div>
+  <div class="code">"yam": { "command": "npx",
+  "args": ["-y", "@svatah/yam-mcp",
+           "--profile", "computer"],
+  "env": { "YAM_AGENT": "a_claude…" } }</div>
+  <div>Yes pairs it: the configuration carries a credential of its own, so its grants keep its name across restarts (PA-16).</div>
+</div></div>
+<div class="st"><div class="h"><span class="n">2</span>Its first request</div><div class="b">
+  <div class="notif"><b>Yam</b> · Claude Code wants to use TextEdit<br><span style="color:#6a6f78">Open Yam to answer</span></div>
+  <div>The agent's first <span class="mono">computer_*</span> call raises a request on whatever screen is open, and as an OS notification when Yam is in the background.</div>
+</div></div>
+<div class="st"><div class="h"><span class="n">3</span>OS permissions first</div><div class="b">
+  <div class="mini">Before Claude Code can use TextEdit, Yam needs <b>Screen Recording</b>. Yam will hold it, because the broker runs under the app.<div class="acts"><button class="btn primary" id="first-fix" aria-label="Fix">Fix</button></div></div>
+  <div>Fix opens Access at OS permissions, with the program that will hold them named. macOS asks only once per program, and the button says so.</div>
+</div></div>
+<div class="st"><div class="h"><span class="n">4</span>Allow until it disconnects</div><div class="b">
+  <div class="mini">Claude Code wants to use <b>TextEdit</b><div class="acts"><button class="btn" aria-label="Allow until Claude Code disconnects">Allow until it disconnects</button><button class="btn" aria-label="Allow once">Allow once</button><button class="btn danger" aria-label="Deny">Deny</button></div></div>
+  <div><span class="acc-chip"><span class="dot" style="background:var(--info)"></span>Claude Code using TextEdit<button class="btn danger" aria-label="Stop every agent">Stop</button></span></div>
+  <div>The waiting call goes on; the chip says who is using what, with Stop beside it.</div>
+</div></div>
+<div class="st"><div class="h"><span class="n">5</span>One more, then Stop</div><div class="b">
+  <div class="mini">Claude Code wants to use <b>Safari</b><div class="acts"><button class="btn" aria-label="Allow until Claude Code disconnects">Allow until it disconnects</button><button class="btn danger" aria-label="Deny">Deny</button></div></div>
+  <div>The agent moves to Safari: one more request, one more answer. The person presses Stop, or ⌃⌥⇧⎋ anywhere, and everything halts within 200 ms.</div>
+</div></div>
+<div class="st"><div class="h"><span class="n">·</span>What a person never sees</div><div class="b">
+  <div>No answer chosen for them: no default button, no focus taken, clicks ignored for 750 ms.</div>
+  <div>No grant of a shell, a terminal or an interpreter without the sentence that it is a grant of everything.</div>
+  <div>No <i>always</i> for an agent that is not paired.</div>
+</div></div>
+</div>
+</div>

@@ -1,0 +1,43 @@
+<div style="width:1440px;background:var(--bg0);padding:0 0 24px">
+<style>
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); }
+.proposal-tag b { color:#f2c66a; }
+.state { padding:18px 32px 0; }
+.state .lbl { font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--dim); padding-bottom:6px; }
+.state .why { color:var(--muted); font-size:12px; padding-top:6px; }
+.bar { display:flex; align-items:center; gap:12px; height:44px; padding:0 12px 0 16px; border:1px solid var(--line); background:var(--bg1); border-radius:var(--r2); }
+.bar.narrow { width:1280px; }
+.acc-chip { display:inline-flex; align-items:center; gap:8px; height:24px; padding:0 4px 0 10px; border-radius:999px; border:1px solid var(--line2); background:var(--bg2); color:var(--fg); font-size:12px; white-space:nowrap; }
+.acc-chip.quiet { padding:0 10px; color:var(--fg2); }
+.acc-chip.ask { border-color:rgba(229,176,76,0.45); background:var(--abort-soft); }
+.acc-chip.live { border-color:rgba(86,197,208,0.45); background:var(--info-soft); }
+.acc-chip.stopped { border-color:rgba(238,106,95,0.45); background:var(--fail-soft); }
+.acc-chip .btn { height:20px; padding:0 8px; font-size:11.5px; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> The chip's five states (PA-09, design §16.2), on every screen, at 1440 and compacted at 1280. Clicking the chip opens Access; Stop and Resume are one key away.</div>
+
+<div class="state"><div class="lbl">1 · No agents</div>
+<div class="bar"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip quiet" id="access-chip" role="status" aria-label="No agents connected">no agents</span></div>
+<div class="bar narrow" style="margin-top:6px"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip quiet" role="status" aria-label="No agents connected"><span class="dot" style="background:var(--dim)"></span>0</span></div>
+<div class="why">Quiet, and still there: a person learns where it lives before it matters.</div></div>
+
+<div class="state"><div class="lbl">2 · Agents connected</div>
+<div class="bar"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip" role="status" aria-label="2 agents connected"><span class="dot" style="background:var(--pass)"></span>2 agents connected<button class="btn" aria-label="Stop every agent">Stop</button></span></div>
+<div class="bar narrow" style="margin-top:6px"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip" role="status" aria-label="2 agents connected"><span class="dot" style="background:var(--pass)"></span>2<button class="btn" aria-label="Stop every agent">Stop</button></span></div>
+<div class="why">The top bar says agents are connected whenever one is (PA-09).</div></div>
+
+<div class="state"><div class="lbl">3 · Requests waiting</div>
+<div class="bar"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip ask" role="status" aria-label="1 request waiting for you"><span class="dot" style="background:var(--abort)"></span>1 request waiting<button class="btn" aria-label="Stop every agent">Stop</button></span></div>
+<div class="bar narrow" style="margin-top:6px"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip ask" role="status" aria-label="1 request waiting for you"><span class="dot" style="background:var(--abort)"></span>1<button class="btn" aria-label="Stop every agent">Stop</button></span></div>
+<div class="why">The Settings entry on the rail carries the same dot, on every screen.</div></div>
+
+<div class="state"><div class="lbl">4 · An agent is controlling something (input in the last ten seconds)</div>
+<div class="bar"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip live" role="status" aria-label="Claude Code is using TextEdit"><span class="dot" style="background:var(--info)"></span>Claude Code using TextEdit<button class="btn danger" aria-label="Stop every agent">Stop <kbd>⌃⌥⇧⎋</kbd></button></span></div>
+<div class="bar narrow" style="margin-top:6px"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip live" role="status" aria-label="Claude Code is using TextEdit"><span class="dot" style="background:var(--info)"></span>1<button class="btn danger" aria-label="Stop every agent">Stop</button></span></div>
+<div class="why">Shown only while input was sent in the last ten seconds; which agent and what it is using, with Stop beside it.</div></div>
+
+<div class="state"><div class="lbl">5 · Stopped by a person</div>
+<div class="bar"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip stopped" role="status" aria-label="Stopped by you"><span class="dot" style="background:var(--fail)"></span>stopped by you<button class="btn" aria-label="Resume agents">Resume</button></span></div>
+<div class="bar narrow" style="margin-top:6px"><div class="brand"><span class="mark"></span>Yam</div><div class="spacer" style="flex:1"></div><span class="acc-chip stopped" role="status" aria-label="Stopped by you"><span class="dot" style="background:var(--fail)"></span>stopped<button class="btn" aria-label="Resume agents">Resume</button></span></div>
+<div class="why">Resume is a person's only; while an agent can use Yam it is off here and points to a terminal.</div></div>
+</div>

@@ -1,0 +1,63 @@
+<div class="tui-board">
+<style>
+.tui-board { width:1060px; background:#0b0d10; padding:14px; font-family:var(--mono); }
+.ptag { width:120ch; color:#e5b04c; font-size:11.5px; padding:0 0 10px; }
+.ptag b { color:#f2c66a; font-weight:500; }
+.term { background:#111613; color:#e3e9e2; font-size:12.5px; line-height:18px; position:relative; border:1px solid #2d3830; overflow:hidden; }
+.t120 { width:120ch; height:720px; }
+.t80 { width:80ch; height:432px; margin-top:14px; }
+.grid { display:grid; height:100%; }
+.t120 .grid { grid-template-columns:24ch 58ch 38ch; grid-template-rows:18px 18px 1fr 200px 18px; }
+.t80 .grid { grid-template-columns:22ch 58ch; grid-template-rows:18px 18px 1fr 108px 18px 18px; }
+.sbar { align-items:center; height:18px; grid-column:1/-1; display:flex; gap:2ch; background:#1e2821; color:#a2aea4; padding:0 1ch; white-space:pre; }
+.sbar b { color:#a3b1f0; font-weight:500; }
+.rail { grid-column:1/-1; color:#7b8a80; padding:0 1ch; white-space:pre; overflow:hidden; }
+.rail .on { color:#e3e9e2; } .rail .k { color:#a3b1f0; }
+.reg { border:1px solid #2d3830; margin:9px 1px 2px; padding:3px 0; position:relative; overflow:hidden; }
+.reg.f { border-color:#a3b1f0; }
+.reg .ttl { position:absolute; top:-9px; left:2ch; background:#111613; padding:0 1ch; color:#7b8a80; font-size:11px; }
+.reg.f .ttl { color:#a3b1f0; }
+.r { padding:0 1ch; white-space:pre; overflow:hidden; }
+.r.cur { background:#232d3f; box-shadow:inset 2px 0 0 #a3b1f0; color:#fff; }
+.g{color:#4fc48a} .b{color:#ee6a5f} .y{color:#e5b04c} .c{color:#56c5d0} .m{color:#a2aea4} .d{color:#7b8a80} .a{color:#a3b1f0}
+.foot { grid-column:1/-1; display:flex; gap:2ch; color:#7b8a80; padding:0 1ch; white-space:pre; }
+.foot b { color:#c2cdc4; font-weight:500; }
+.note { grid-column:1/-1; color:#7b8a80; padding:0 1ch; white-space:pre; }
+.scrim { position:absolute; inset:0; background:rgba(10,12,16,0.55); }
+.ov { position:absolute; left:50%; transform:translateX(-50%); top:120px; width:70ch; background:#191f1b; border:1px solid #e5b04c; box-shadow:0 18px 50px rgba(0,0,0,0.65); padding:4px 0; }
+.ov .hd { padding:2px 1ch 6px; border-bottom:1px solid #2d3830; margin-bottom:4px; white-space:pre; color:#e3e9e2; }
+.ov .hint { padding:6px 1ch 2px; border-top:1px solid #2d3830; margin-top:4px; color:#7b8a80; white-space:pre; }
+.cap { width:120ch; color:#a2aea4; font-size:11.5px; line-height:17px; padding-top:8px; font-family:var(--sans); }
+.cap b { color:#a3b1f0; font-weight:500; }
+</style>
+<div class="ptag"><b>Proposal · TV-20</b> The cockpit's Access screen (design §16.3), drawn before it exists (CA-U01). Once built, the golden frames replace it.</div>
+
+<div class="term t120"><div class="grid">
+  <div class="sbar"><b>yam</b><span>Access</span><span>yam-fixtures</span><span class="d">127.0.0.1:55702</span><span style="flex:1"></span><span class="y">● 1 request · Claude Code using TextEdit · ^x stop</span><span class="g">live</span><span>120×40</span></div>
+  <div class="rail"><span class="k">s</span> Session  <span class="k">f</span> Automations  <span class="k">r</span> Activity  <span class="k">t</span> Settings  <span class="on">▸ <span class="k">c</span> Access <span class="y">•</span></span></div>
+  <div class="reg"><span class="ttl">1 Sections</span><div class="r cur">Requests      <span class="y">1</span></div><div class="r">Agents        2</div><div class="r">Grants        6</div><div class="r">Shared        1</div><div class="r">OS            <span class="y">!</span></div><div class="r">Brokers       2</div><div class="r">Stop          <span class="g">running</span></div></div>
+  <div class="reg f"><span class="ttl">2 Requests · 1 waiting</span><div class="r cur">Claude Code  use Terminal, type "npm run build⏎"  <span class="b">high</span> 0:41</div><div class="r d"> </div><div class="r d">a allow, then how long · d deny, once or always</div><div class="r d">v view all of it · ^o open from any screen</div></div>
+  <div class="reg"><span class="ttl">3 Request ar_7f3c</span><div class="r">Claude Code (MCP) · ~/proj</div><div class="r d">paired · verified</div><div class="r">wants to use Terminal</div><div class="r">and type <span class="c">npm run build⏎</span></div><div class="r d">in its words:</div><div class="r m">"run the build to check it"</div><div class="r y">Terminal runs commands as you:</div><div class="r y">allowing it allows everything</div><div class="r y">you can do.</div><div class="r d"> </div><div class="r d">you decide here: this terminal</div><div class="r d">proved itself a person's</div></div>
+  <div class="reg" style="grid-column:1/-1"><span class="ttl">4 Recent</span><div class="r"><span class="d">15:41</span>  Claude Code   use TextEdit           <span class="g">allowed by you</span></div><div class="r"><span class="d">15:40</span>  cursor        start python3          <span class="b">denied by you</span></div><div class="r"><span class="d">15:12</span>  you           shared s_19 with cursor</div><div class="r"><span class="d">09:00</span>  <span class="y">retention removed 2026-09-02, older than the log keeps</span></div><div class="r d">yam access log has the full record</div></div>
+  <div class="foot"><span><b>a</b> allow</span><span><b>d</b> deny</span><span><b>r</b> revoke</span><span><b>G</b> grant</span><span><b>R</b> resume</span><span><b>^x</b> stop all</span><span><b>^o</b> request</span><span><b>^K</b> commands</span><span><b>q</b> quit</span></div>
+</div></div>
+<div class="cap"><b>120×40.</b> Four regions over the same model as the app: sections, the selected section's rows, the selection, recent decisions. The status line carries the chip's state on every screen, which closes TV-13's gap. <span class="mono">^x</span> stops every agent from any screen; <span class="mono">^o</span> opens a waiting request over whatever is on screen.</div>
+
+<div class="term t80"><div class="grid">
+  <div class="sbar"><b>yam</b><span>Session</span><span style="flex:1"></span><span class="y">● 1 request · ^o</span><span class="g">live</span><span>80×24</span></div>
+  <div class="rail"><span class="k">s</span> Session  <span class="k">f</span> Automations  <span class="k">r</span> Activity  <span class="k">t</span> Settings  <span class="k">c</span> Access <span class="y">•</span></div>
+  <div class="reg"><span class="ttl">1 Targets</span><div class="r">chromium <span class="g">you</span></div><div class="r d">localhost:5173</div></div>
+  <div class="reg f"><span class="ttl">2 Snapshot</span><div class="r">button "Sign in" [e4]</div><div class="r">textbox "Email" [e5]</div><div class="r">textbox "Password" [e6]</div></div>
+  <div class="reg" style="grid-column:1/-1"><span class="ttl">4 This session</span><div class="r d">nothing said yet</div></div>
+  <div class="note">inspector collapsed at 80 cols · press its number to open it below</div>
+  <div class="foot"><span><b>^x</b> stop</span><span><b>^o</b> request</span><span><b>^K</b> commands</span><span><b>q</b> quit</span></div>
+</div>
+<div class="scrim"></div>
+<div class="ov"><div class="hd">Request · Claude Code · paired          <span class="d">esc later</span></div>
+<div class="r">wants to use <span class="c">TextEdit</span>: see it, point, type</div>
+<div class="r d">in its words: "write the release notes"</div>
+<div class="r y">it can save files, so it can change what runs</div>
+<div class="hint">o once  t until it disconnects  n deny  v view  esc</div></div>
+</div>
+<div class="cap"><b>80×24, a request raised from elsewhere while the person is on Session.</b> It appears with no key pressed; nothing is answered until a key is, and only on a terminal that proved itself a person's. Off a person channel the overlay says why and offers no keys.</div>
+</div>
