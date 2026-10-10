@@ -239,6 +239,48 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(first, "close", { session });
   });
 
+  /*
+   * W1B-17 (owner, 2026-10-10): a person names Yam for a script with a
+   * time-boxed grant to `unattributed`, which the self-test suite asks for and
+   * reports `blocked` without. A script is unattributed, and Yam is excluded
+   * for every non-person (design §10.2), so the suite's command-line pass was
+   * refused at its first step with nothing that could name Yam for it.
+   */
+  it("lets a person name Yam for scripts for a while, which a script can see, and not past it (W1B-17)", async () => {
+    const access = async (as: Parameters<typeof helloBroker>[0], method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> => {
+      const { connection } = await helloBroker(as);
+      const answer = await fetch(`${broker.url}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: answer.status, body: (await answer.json()) as Record<string, unknown> };
+    };
+    const drive = { adapter: DESKTOP, app: "Yam" };
+    const before = await op(unattributed(), "connect", drive);
+    expect(before.status, JSON.stringify(before)).toBe("refused");
+    expect(before.error?.message).toContain("An agent may not drive Yam itself");
+
+    const granted = await access(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["Yam"], agent: "unattributed", until: "15m" });
+    expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+    // A script can see that it was named, which is what the suite asks before its pass.
+    const seen = (await access(unattributed(), "GET", "/access")).body["grants"] as Array<{ permission: string; scope: string[]; principal: string }>;
+    expect(seen).toContainEqual(expect.objectContaining({ permission: "app.drive", scope: ["Yam"], principal: "unattributed" }));
+    // Nobody else's grants: not an agent's.
+    expect(seen.every((one) => one.principal === "unattributed")).toBe(true);
+
+    const during = await op(unattributed(), "connect", drive);
+    expect(during.status, JSON.stringify(during)).toBe("succeeded");
+    await op(person(), "close", { session: during.result!.sessionId! });
+
+    // Time-boxed: past it, the script is refused again.
+    clock += 16 * 60_000;
+    expect((await op(unattributed(), "connect", drive)).status).toBe("refused");
+    // A wildcard never names Yam (design §10.2), for a script either.
+    await access(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["*"], agent: "unattributed", until: "15m" });
+    expect((await op(unattributed(), "connect", drive)).status).toBe("refused");
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

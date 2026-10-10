@@ -9,6 +9,14 @@
  *
  *   pnpm -r build && pnpm --filter @svatah/yam-desktop package
  *
+ * Its command-line pass over the accessibility tree is a script, and Yam is
+ * excluded for scripts until a person names it (W1B-17). To run that pass,
+ * first, in your own terminal:
+ *
+ *   yam access grant app.drive Yam --agent unattributed --until 30m
+ *
+ * Without it the pass is reported `blocked`, with that sentence.
+ *
  * ## What this is, and what it replaces
  *
  * `apps/desktop/test/surfaces-dogfood.mjs` builds the renderer and drives it in
@@ -47,7 +55,7 @@ import {
   stagedContract,
   PROCESS_NAME,
 } from "./launch.mjs";
-import { cliDriver, mcpDriver } from "./drivers.mjs";
+import { cliDriver, mcpDriver, namedForScripts } from "./drivers.mjs";
 import { primaryJourney, JOURNEY_CHECKS } from "./journey.mjs";
 import { negativeCases, negativeChecks } from "./negatives.mjs";
 import { terminalCases, TERMINAL_CHECKS } from "./terminal.mjs";
@@ -369,6 +377,18 @@ try {
       ]) {
         if (wanted !== undefined && !wanted.has(pass.label)) continue;
         console.log(`\n── ${pass.label} (${pass.interface}, macOS AX) ──`);
+        /*
+         * The command-line pass runs on pipes, so it is unattributed, and Yam is
+         * excluded for every non-person unless a person names it (design
+         * §10.2). The owner's answer (W1B-17, 2026-10-10): a time-boxed grant to
+         * `unattributed` naming Yam, which this suite asks for and is blocked
+         * without — a person's decision, not a failure of Yam's.
+         */
+        const named = pass.interface === "CLI" ? namedForScripts() : { named: true };
+        if (!named.named) {
+          for (const name of JOURNEY_CHECKS) blockPass(pass.label, name, named.reason);
+          continue;
+        }
         if (!ax.ready) {
           /*
            * One blocked row per check the pass would have made, not one for the

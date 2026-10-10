@@ -80,6 +80,37 @@ const CLI_ARGS = {
  * catalogue's own CLI shape says to do with a value that would otherwise meet
  * the shell's quoting rules (SF-06).
  */
+/**
+ * Whether a person has named Yam for scripts, as the broker tells a script
+ * (W1B-17): a live grant of `app.drive` on Yam to `unattributed`. The suite's
+ * command-line pass is one, so without it the pass is blocked with what a
+ * person would run, rather than failed at its first step.
+ */
+export function namedForScripts() {
+  const ran = spawnSync(process.execPath, [CLI, "access", "status", "--json"], { encoding: "utf8", cwd: ROOT });
+  let grants = [];
+  try {
+    grants = JSON.parse(ran.stdout).grants ?? [];
+  } catch {
+    // An answer that is not one is no grant.
+  }
+  const named = grants.some(
+    (one) =>
+      one.permission === "app.drive" &&
+      one.effect === "allow" &&
+      one.principal === "unattributed" &&
+      (one.scope ?? []).some((entry) => /^(yam|yam\.app|com\.svatah\.yam)$/i.test(String(entry).trim())),
+  );
+  return named
+    ? { named: true }
+    : {
+        named: false,
+        reason:
+          "no person has named Yam for scripts, and the command-line pass is one; to run it, run " +
+          "`yam access grant app.drive Yam --agent unattributed --until 30m` in your own terminal first",
+      };
+}
+
 export function cliDriver({ transcript, holder }) {
   return {
     kind: "cli",

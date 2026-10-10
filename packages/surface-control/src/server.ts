@@ -591,8 +591,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const mine = (principal: string): boolean =>
         agent === undefined || principal === agent.id || principal === agent.configuration || principal === connection.principal.id;
       const everything = connection.principal.kind === "person";
+      /*
+       * An unattributed caller sees what a person granted every script, while
+       * it lasts (W1B-17): the self-test suite asks before its command-line
+       * pass whether a person named Yam for it.
+       */
+      const forScripts = (grant: Grant): boolean =>
+        connection.principal.kind === "unattributed" &&
+        grant.principal === "unattributed" &&
+        (grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > (options.now ?? Date.now)());
       const grants = [...readPolicy(access.stateDir).grants, ...principals.launchGrantsFor(connection), ...requests.grants()].filter(
-        (grant) => everything || (agent !== undefined && mine(grant.principal)),
+        (grant) => everything || (agent !== undefined && mine(grant.principal)) || forScripts(grant),
       );
       return [
         200,
