@@ -63,6 +63,7 @@ public class GeneratedClient {
       "GET /tools",
       "PATCH /access/agents/{id}",
       "POST /access/broker/adopt",
+      "POST /access/chord",
       "POST /access/confirmations",
       "POST /access/grants",
       "POST /access/os/{permission}",
@@ -378,6 +379,11 @@ public class GeneratedClient {
   /** {@code POST /access/broker/adopt} — Move the broker under the app (person) */
   public String postAccessBrokerAdopt(String body) {
     return call("post", "/access/broker/adopt", body, "application/json");
+  }
+
+  /** {@code POST /access/chord} — Say whether the app's global stop chord is registered (person, the app) */
+  public String postAccessChord(String body) {
+    return call("post", "/access/chord", body, "application/json");
   }
 
   /** {@code POST /access/confirmations} — Confirm an agent configuration's launch grants, once (person) */

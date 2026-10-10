@@ -969,3 +969,6 @@
 .sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
 .sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
 .sv-access-recent { list-style: none; margin: 0; padding: 0 16px; font-size: 12px; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; }
+.sv-small { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 100vh; box-sizing: border-box; background: var(--bg1); }
+.sv-small .sv-request-panel { position: static; width: auto; box-shadow: none; }
+.sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }

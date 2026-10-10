@@ -265,19 +265,19 @@ let registryFlag: string | undefined;
  * be read (W1B-23): a registry path that is a file threw out of `yam stop`
  * before it wrote a stop anywhere, this command's own broker's state included.
  */
-function brokersOnAccount(): {
+function brokersOnAccount(registry: string | undefined = registryFlag): {
   readonly brokers: Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>;
   readonly unreadable?: { readonly stateDir: string; readonly reason: string };
 } {
   const seen = new Map<string, { address: BrokerAddress; stateDir: string; canonical: boolean }>();
   let unreadable: { stateDir: string; reason: string } | undefined;
   try {
-    for (const one of registryFlag === undefined ? registeredBrokers() : registeredBrokers(registryFlag)) {
+    for (const one of registry === undefined ? registeredBrokers() : registeredBrokers(registry)) {
       seen.set(one.stateDir, { address: { url: one.url, token: one.token }, stateDir: one.stateDir, canonical: one.canonical });
     }
   } catch (error) {
     unreadable = {
-      stateDir: registryFlag ?? registryDir(),
+      stateDir: registry ?? registryDir(),
       reason: `the list of brokers there could not be read, so the brokers it names were neither stopped nor told (${error instanceof Error ? error.message : String(error)})`,
     };
   }
@@ -309,8 +309,9 @@ async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> 
 export async function triggerStop(
   agent: string | undefined,
   by: string,
+  registry?: string,
 ): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
-  const { brokers, unreadable } = brokersOnAccount();
+  const { brokers, unreadable } = brokersOnAccount(registry);
   const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
   let written = new Date().toISOString();
   /*

@@ -600,3 +600,10 @@ checks:
     external:
       source: "app-playwright"
       name: "while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)"
+  - id: "app.the-stop-chord-is-reported"
+    says: "The Access screen says whether the global stop chord is registered, and why not."
+    yam:
+      unreachable: "Whether the operating system gave the app its global shortcut is a fact of the main process, read here from the screen it reports to; the self flows can read the sentence but cannot make the registration fail, which is the half that matters."
+    external:
+      source: "app-playwright"
+      name: "the Access screen says whether the stop chord is registered (CA-U04)"

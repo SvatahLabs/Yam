@@ -250,6 +250,20 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     outputSchema: ok,
   },
   {
+    /*
+     * Whether the app's main process registered the global stop chord, and why
+     * not (design §8, CA-U04): crowded keys fail to register, and the Access
+     * screen says so. The app's, with no command line: a terminal has no chord.
+     */
+    name: "chord",
+    description: "Say whether the global stop chord is registered",
+    caller: "person",
+    mutation: true,
+    service: { method: "POST", path: "/access/chord" },
+    inputSchema: z.object({ keys: z.string(), registered: z.boolean(), reason: z.string().optional() }),
+    outputSchema: ok,
+  },
+  {
     name: "resume",
     description: "Let agents act again after a stop",
     caller: "person",

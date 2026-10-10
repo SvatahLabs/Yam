@@ -56,6 +56,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "getTools", verb: "get", path: "/tools", summary: "The tools this project exposes, and every invocation served" },
   { id: "patchAccessAgentsById", verb: "patch", path: "/access/agents/{id}", summary: "Rename an agent (person)" },
   { id: "postAccessBrokerAdopt", verb: "post", path: "/access/broker/adopt", summary: "Move the broker under the app (person)" },
+  { id: "postAccessChord", verb: "post", path: "/access/chord", summary: "Say whether the app's global stop chord is registered (person, the app)" },
   { id: "postAccessConfirmations", verb: "post", path: "/access/confirmations", summary: "Confirm an agent configuration's launch grants, once (person)" },
   { id: "postAccessGrants", verb: "post", path: "/access/grants", summary: "Grant a permission to an agent (person)" },
   { id: "postAccessOsByPermission", verb: "post", path: "/access/os/{permission}", summary: "Ask the operating system for a permission (person)" },
@@ -325,6 +326,11 @@ export class GeneratedClient {
   /** `POST /access/broker/adopt` — Move the broker under the app (person) */
   async postAccessBrokerAdopt(body?: unknown): Promise<unknown> {
     return await this.call("post", `/access/broker/adopt`, { body, });
+  }
+
+  /** `POST /access/chord` — Say whether the app's global stop chord is registered (person, the app) */
+  async postAccessChord(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/chord`, { body, });
   }
 
   /** `POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person) */

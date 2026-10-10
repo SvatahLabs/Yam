@@ -25,7 +25,7 @@
  * (REQ-ADP-6, 7), and an Electron app that has not been told to expose its
  * accessibility tree exposes almost nothing to either.
  */
-import { app, nativeTheme, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, shell } from "electron";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -33,6 +33,18 @@ import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences,
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import {
+  STOP_CHORD,
+  callService,
+  followEvents,
+  hasTray,
+  notificationFor,
+  onLastWindowClosed,
+  reportChord,
+  stopEveryAgent,
+  trayMenu,
+  type ServiceDoor,
+} from "./residency.js";
 import {
   describeRuntime,
   childEnvironment,
@@ -154,6 +166,7 @@ async function openProjectNow(directory: string, remember = true): Promise<Servi
   });
 
   service = started;
+  startAccess();
   debug("project.opened", {
     directory,
     adopted: started.connection.adopted,
@@ -233,6 +246,140 @@ function announceTheme(): void {
 nativeTheme.on("updated", () => {
   announceTheme();
 });
+
+/* ── access, from the main process (PA-07, PA-08, PA-09; CA-U04) ─────────── */
+
+/*
+ * The chord, the tray, the small window, notifications and residency (design
+ * §8, §16.2). Each goes through the service with this launch's secret — the
+ * person on the app channel — and none of it widens the preload bridge: the
+ * renderer learns of all of it through the same service, and the small window
+ * is the same renderer loaded with `?small=1`.
+ */
+
+/** A black dot the menu bar tints (macOS template image); elsewhere, drawn as it is. */
+const TRAY_ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAlklEQVR42u2WwQ3AIAhFnccpug9TsIVTOBwLWA56tFEKhTT+5F2Myf+JgKR0dCTTxQCDHehnpspMYYhpE6jfydrm+GA6A7XMq8B8UD3NX4dABXPxc2RF88FWYRaDAGUnABkEoJ0h04xYGlZgGAC+rn5RN7gHcH8C9yJ0b8MQg8h9FLt/RiG+4xALSYiVLMRSGmItP/qnbhUcnwi1kKuMAAAAAElFTkSuQmCC";
+
+let tray: Tray | undefined;
+let small: BrowserWindow | undefined;
+let following: AbortController | undefined;
+
+const door = (): ServiceDoor | undefined =>
+  service === undefined ? undefined : { url: service.connection.url, token: service.connection.token, secret: APP_SECRET };
+
+const accessStatus = async (): Promise<unknown> => {
+  const reached = door();
+  if (reached === undefined) return undefined;
+  return (await callService(reached, "GET", "/access").catch(() => undefined))?.body;
+};
+
+/** Stop every agent: the chord's, the tray's and the small window's one action (PA-08). */
+async function stopAll(from: string): Promise<void> {
+  const reached = door();
+  if (reached === undefined) return;
+  const done = await stopEveryAgent(reached).catch(() => ({ ok: false, ms: 0 }));
+  debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms) });
+  void refreshTray();
+}
+
+function showMainWindow(): void {
+  if (window_ === undefined || window_.isDestroyed()) createWindow();
+  else {
+    if (window_.isMinimized()) window_.restore();
+    window_.show();
+    window_.focus();
+  }
+}
+
+async function refreshTray(): Promise<void> {
+  if (tray === undefined) return;
+  const status = await accessStatus();
+  const lines = trayMenu(status);
+  tray.setToolTip(`Yam · ${lines[0]?.label ?? ""}`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate(
+      lines.map((line) => ({
+        id: line.id,
+        label: line.label,
+        enabled: line.enabled,
+        ...(line.accelerator === undefined ? {} : { accelerator: line.accelerator, registerAccelerator: false }),
+        click: () => {
+          if (line.id === "open") showMainWindow();
+          else if (line.id === "stop") void stopAll("tray");
+          else if (line.id === "resume") {
+            const reached = door();
+            if (reached !== undefined) void callService(reached, "POST", "/access/resume", {}).then(() => refreshTray());
+          } else if (line.id === "quit") app.quit();
+        },
+      })),
+    ),
+  );
+}
+
+/** Where the desktop has no tray, Yam stays as a small window (design §8). */
+function openSmallWindow(): void {
+  if (small !== undefined && !small.isDestroyed()) {
+    small.show();
+    return;
+  }
+  small = new BrowserWindow({
+    width: 380,
+    height: 300,
+    title: "Yam · access",
+    alwaysOnTop: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111613" : "#fafbf9",
+    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+  });
+  if (process.platform !== "darwin" && app.isPackaged) small.removeMenu();
+  small.on("closed", () => {
+    small = undefined;
+  });
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL !== undefined) {
+    const url = new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    url.searchParams.set("small", "1");
+    void small.loadURL(url.toString());
+  } else {
+    void small.loadFile(join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`), { query: { small: "1" } });
+  }
+}
+
+/** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
+function startAccess(): void {
+  const reached = door();
+  if (reached === undefined) return;
+  /*
+   * The chord, registered for the whole desktop, and said either way: a
+   * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
+   * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
+   */
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => void stopAll("chord"));
+  debug("access.chord", { registered });
+  void reportChord(reached, registered).catch(() => undefined);
+  if (tray === undefined && hasTray(process.platform)) {
+    const icon = nativeImage.createFromDataURL(TRAY_ICON).resize({ width: 16, height: 16 });
+    if (process.platform === "darwin") icon.setTemplateImage(true);
+    tray = new Tray(icon);
+    tray.on("click", () => void refreshTray());
+  }
+  void refreshTray();
+  following?.abort();
+  following = new AbortController();
+  void followEvents(
+    reached,
+    (event) => {
+      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
+      // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
+      const said = notificationFor(event);
+      if (said !== undefined && BrowserWindow.getFocusedWindow() === null && Notification.isSupported()) {
+        const note = new Notification({ title: said.title, body: said.body });
+        note.on("click", () => showMainWindow());
+        note.show();
+      }
+    },
+    following.signal,
+  ).catch(() => undefined);
+}
 
 function createWindow(): void {
   debug("window.creating", {
@@ -639,8 +786,27 @@ void app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   debug("app.window-all-closed");
-  // Quitting stops the service (T3.6: "killing the app stops the service").
-  if (process.platform !== "darwin") app.quit();
+  if (process.platform === "darwin") return;
+  /*
+   * Resident while an attended computer-control grant exists (PA-09, design
+   * §8): such a grant is usable only while a person view is live, and closing
+   * the last window would end the view without ending the grant. Otherwise
+   * quitting stops the service, as it always did (T3.6).
+   */
+  void accessStatus().then((status) => {
+    const decision = onLastWindowClosed(process.platform, status);
+    debug("app.last-window", { decision, tray: tray !== undefined });
+    if (decision === "stay") {
+      if (tray === undefined) openSmallWindow();
+      return;
+    }
+    app.quit();
+  });
+});
+
+app.on("will-quit", () => {
+  following?.abort();
+  globalShortcut.unregisterAll();
 });
 
 /* ── the graceful quit route (Draft 2.13 §13.6, §13.9, P10-F1) ───────────── */

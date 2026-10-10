@@ -57,6 +57,7 @@ ENDPOINTS = [
     {"id": "getTools", "verb": "get", "path": "/tools"},
     {"id": "patchAccessAgentsById", "verb": "patch", "path": "/access/agents/{id}"},
     {"id": "postAccessBrokerAdopt", "verb": "post", "path": "/access/broker/adopt"},
+    {"id": "postAccessChord", "verb": "post", "path": "/access/chord"},
     {"id": "postAccessConfirmations", "verb": "post", "path": "/access/confirmations"},
     {"id": "postAccessGrants", "verb": "post", "path": "/access/grants"},
     {"id": "postAccessOsByPermission", "verb": "post", "path": "/access/os/{permission}"},
@@ -298,6 +299,10 @@ class GeneratedClient:
     def post_access_broker_adopt(self, body: Any = None) -> Any:
         """`POST /access/broker/adopt` — Move the broker under the app (person)"""
         return self._call("post", f"/access/broker/adopt", body=body)
+
+    def post_access_chord(self, body: Any = None) -> Any:
+        """`POST /access/chord` — Say whether the app's global stop chord is registered (person, the app)"""
+        return self._call("post", f"/access/chord", body=body)
 
     def post_access_confirmations(self, body: Any = None) -> Any:
         """`POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person)"""

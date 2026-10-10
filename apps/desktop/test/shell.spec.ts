@@ -327,6 +327,12 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
        * that a fixture three concurrent suites share and none declares.
        */
       YAM_BROKER_STATE_DIR: BROKER_STATE_DIR,
+      /*
+       * The app's Stop reaches every broker on the account, as `yam stop` does
+       * (CA-U04). A suite must not stop the person's own: this narrows it to
+       * the suite's broker, as `yam stop --registry` does.
+       */
+      YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry"),
       YAM_A11Y: "1",
       // The packaged application carries its own CLI; this points at the
       // workspace's so a rebuild is picked up without repackaging.
@@ -2179,4 +2185,11 @@ test("while an agent may drive Yam, a request's answers are inert and point to a
   await readIt();
   await page.locator("#request-panel-deny").click();
   await expect.poll(async () => (await asTheAgent(asker)).status(request), { timeout: 20_000 }).toBe("denied");
+});
+
+test("the Access screen says whether the stop chord is registered (CA-U04)", async () => {
+  await goTo("access", "Access");
+  // Registered by the main process when the service opened, or not and why: either way, said here.
+  await expect(page.locator("#inspector-you")).toContainText(/Stop chord.*(registered|not registered: )/s, { timeout: 30_000 });
+  await expect(page.locator("#inspector-you")).not.toContainText("not registered by this app");
 });

@@ -1,0 +1,202 @@
+/**
+ * What the main process does about access, without Electron (PA-07, PA-08,
+ * PA-09, computer-control design §8, §16.2; CA-U04).
+ *
+ * The main process stops agents on the global chord, keeps the app resident
+ * while an attended computer-control grant needs a person watching, tells the
+ * person of a request when no Yam window has focus, and draws the tray. All of
+ * it goes through the service, with the URL and token the main process already
+ * holds and this launch's secret — so it is the person on the app channel, and
+ * the preload bridge, the renderer's only door, is not widened by any of it.
+ *
+ * What is here is what can be decided and tested without a window: the calls,
+ * the event stream, and the rules. `index.ts` wires them to `globalShortcut`,
+ * `Tray`, `Notification` and the windows.
+ */
+
+/** The default stop chord (design §8): `Ctrl+Alt+Shift+Esc`, ⌃⌥⇧⎋ on a Mac. */
+export const STOP_CHORD = "Control+Alt+Shift+Escape";
+export const STOP_CHORD_SHOWN = process.platform === "darwin" ? "⌃⌥⇧⎋" : "Ctrl+Alt+Shift+Esc";
+
+/** The permissions that touch the screen (design §4): what "computer control" means for residency. */
+export const COMPUTER_CONTROL = new Set([
+  "screen.view",
+  "input.pointer",
+  "input.keyboard",
+  "input.system",
+  "clipboard.read",
+  "clipboard.write",
+  "window.manage",
+]);
+
+export interface ServiceDoor {
+  readonly url: string;
+  readonly token: string;
+  /** This launch's secret, which makes a call the person's on the app channel. */
+  readonly secret: string;
+}
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** One call to the service, as the app. */
+export async function callService(
+  door: ServiceDoor,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+  fetchImpl: Fetch = fetch,
+): Promise<{ status: number; body: unknown }> {
+  const answer = await fetchImpl(`${door.url}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${door.token}`,
+      "x-yam-app": door.secret,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await answer.text();
+  let parsed: unknown = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // Not JSON: kept as it came.
+  }
+  return { status: answer.status, body: parsed };
+}
+
+/**
+ * Stop every agent (PA-08), as the chord, the tray and the small window do.
+ *
+ * Through the service's stop route, which — like `yam stop` — writes the stop
+ * into every broker's state on the account and signals their helpers before it
+ * tells any broker, so a busy broker cannot delay it.
+ */
+export async function stopEveryAgent(door: ServiceDoor, fetchImpl: Fetch = fetch): Promise<{ ok: boolean; ms: number }> {
+  const started = performance.now();
+  const answer = await callService(door, "POST", "/access/stop", {}, fetchImpl);
+  return { ok: answer.status === 200, ms: performance.now() - started };
+}
+
+/** Tell the Access screen whether the chord is registered, and why not (design §8). */
+export async function reportChord(door: ServiceDoor, registered: boolean, fetchImpl: Fetch = fetch): Promise<void> {
+  await callService(
+    door,
+    "POST",
+    "/access/chord",
+    {
+      keys: STOP_CHORD_SHOWN,
+      registered,
+      ...(registered ? {} : { reason: "another application or the desktop already uses it; the other ways to stop still work" }),
+    },
+    fetchImpl,
+  );
+}
+
+interface GrantLike {
+  readonly permission?: string;
+  readonly effect?: string;
+  readonly attendance?: unknown;
+  readonly lifetime?: { readonly kind?: string; readonly until?: string };
+}
+
+/**
+ * Whether an attended computer-control grant is live (PA-09, design §8): what
+ * keeps the app resident when its last window closes. An attended grant is
+ * usable only while a person view is live, and the app is that view.
+ */
+export function attendedControlLive(status: unknown, now: number = Date.now()): boolean {
+  const grants = ((status as { grants?: unknown } | undefined)?.grants ?? []) as GrantLike[];
+  return grants.some(
+    (one) =>
+      COMPUTER_CONTROL.has(one.permission ?? "") &&
+      one.effect === "allow" &&
+      one.attendance === "attended" &&
+      (one.lifetime?.kind !== "until" || Date.parse(one.lifetime.until ?? "") > now),
+  );
+}
+
+/** What to do when the last window closes (design §8): stay while a grant needs a person watching. */
+export function onLastWindowClosed(platform: NodeJS.Platform, status: unknown, now: number = Date.now()): "stay" | "quit" {
+  if (platform === "darwin") return "stay";
+  return attendedControlLive(status, now) ? "stay" : "quit";
+}
+
+/** Whether this desktop has a tray to stay in; stock GNOME has none, and gets the small window (design §16.2). */
+export function hasTray(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env["YAM_APP_SMALL_WINDOW"] === "1") return false;
+  if (platform !== "linux") return true;
+  const desktop = `${env["XDG_CURRENT_DESKTOP"] ?? ""}:${env["DESKTOP_SESSION"] ?? ""}`;
+  return !/gnome/i.test(desktop) || /ubuntu|unity/i.test(desktop);
+}
+
+export interface TrayLine {
+  readonly id: string;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly accelerator?: string;
+}
+
+/** The tray's menu, from the status (the `Access-Tray` artboard). */
+export function trayMenu(status: unknown): TrayLine[] {
+  const raw = (status ?? {}) as { stop?: { global?: boolean }; requests?: unknown[]; you?: { kind?: string } };
+  const waiting = (raw.requests ?? []).filter((one) => (one as { status?: string }).status === "pending").length;
+  const stopped = raw.stop?.global === true;
+  return [
+    { id: "state", label: stopped ? "Agents are stopped" : waiting > 0 ? `${waiting === 1 ? "1 request" : `${waiting} requests`} waiting` : "No request waiting", enabled: false },
+    { id: "open", label: "Open Access", enabled: true },
+    { id: "stop", label: "Stop every agent", enabled: !stopped, accelerator: STOP_CHORD },
+    { id: "resume", label: "Let agents act again", enabled: stopped && raw.you?.kind === "person" },
+    { id: "quit", label: "Quit Yam", enabled: true },
+  ];
+}
+
+/** One event from the service's stream (`GET /events/sse`), parsed. */
+export interface StreamEvent {
+  readonly kind: string;
+  readonly [key: string]: unknown;
+}
+
+/**
+ * Follow the service's event stream as the app: access events reach only the
+ * person's subscribers (design §16.4), so this is what tells the main process
+ * of a request when no window is watching. Returns when the stream ends or the
+ * signal aborts.
+ */
+export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEvent) => void, signal: AbortSignal, fetchImpl: Fetch = fetch): Promise<void> {
+  const answer = await fetchImpl(`${door.url}/events/sse`, {
+    headers: { authorization: `Bearer ${door.token}`, "x-yam-app": door.secret, accept: "text/event-stream" },
+    signal,
+  });
+  if (answer.body === null) return;
+  const reader = answer.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end = buffer.indexOf("\n\n");
+    while (end >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = block.split("\n").find((line) => line.startsWith("data: "));
+      if (data !== undefined) {
+        try {
+          onEvent(JSON.parse(data.slice(6)) as StreamEvent);
+        } catch {
+          // A line that is not an event is not one.
+        }
+      }
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+/** What a notification of a request says: who, and what, in the broker's own words for it. */
+export function notificationFor(event: StreamEvent): { title: string; body: string } | undefined {
+  if (event.kind !== "access.requested") return undefined;
+  const request = (event["request"] ?? {}) as { principal?: string; preview?: string[]; status?: string };
+  if (request.status !== undefined && request.status !== "pending") return undefined;
+  return { title: "An agent is asking", body: `${(request.preview ?? [])[0] ?? "it wants something"} · open Yam to answer` };
+}

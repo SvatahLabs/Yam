@@ -62,10 +62,15 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   unless a person turned on the developer setting. The accessibility adapters
   send keys and clicks only when the application being driven is in front.
 - **One action stops every agent.** `yam stop`, `^x` in `yam access watch`,
-  or `SIGUSR2` to the broker. The trigger writes the stop to disk itself before
+  Stop in Yam's top bar or its tray (a small window on a desktop with no tray),
+  the chord Ctrl+Alt+Shift+Esc (⌃⌥⇧⎋) from anywhere on the desktop while Yam is
+  running — the Access screen says if another application took it — or
+  `SIGUSR2` to the broker. The trigger writes the stop to disk itself before
   it tells the broker, and the broker reads it on every call, so a busy broker
   cannot delay it; it survives a restart, and only you resume. A stop file that
-  cannot be read stops everyone.
+  cannot be read stops everyone. While a grant lets an agent use your screen
+  with you watching, Yam stays running when you close its last window, so that
+  someone still is.
 - **What agents did is kept, and you can check it.** Every decision and every
   agent operation goes into an owner-only, hash-chained log that
   `yam access log --verify` checks: it finds an edited, removed, moved or

@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { bridge, type ServiceInfo } from "./bridge.js";
 import { ServiceClient } from "./client.js";
+import { SmallWindow } from "./SmallWindow.js";
 import { Shell } from "./shell/Shell.js";
 import { Welcome } from "./shell/Welcome.js";
 import { useThemeRoot } from "./theme.js";
@@ -133,6 +134,9 @@ export function App(): React.JSX.Element {
   if (info === null || client === undefined) {
     return <Welcome onOpen={open} log={log} {...(error === undefined ? {} : { error })} />;
   }
+
+  // The small window, where the desktop has no tray (CA-U04): the same renderer, `?small=1`.
+  if (new URLSearchParams(window.location.search).get("small") === "1") return <SmallWindow client={client} />;
 
   return (
     <Shell

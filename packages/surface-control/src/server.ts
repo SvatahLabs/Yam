@@ -545,6 +545,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * decisions and retention cuts (W1B-26), and who may drive Yam — while
    * anyone may, the app's own decision controls are inert (§10.2).
    */
+  /** The app's stop chord, as it last reported it (CA-U04). */
+  let chord: { keys: string; registered: boolean; reason?: string } | undefined;
   const forAPerson = (): Record<string, unknown> => {
     const stop = stopOnDisk();
     const now = (options.now ?? Date.now)();
@@ -562,7 +564,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     )];
     const quiet = new Set(["agent.connected", "agent.left"]);
     return {
-      stop: { global: stop.global, agents: stop.agents, ...(stop.by === undefined ? {} : { by: stop.by }), ...(stop.at === undefined ? {} : { at: stop.at }) },
+      stop: {
+        global: stop.global,
+        agents: stop.agents,
+        ...(stop.by === undefined ? {} : { by: stop.by }),
+        ...(stop.at === undefined ? {} : { at: stop.at }),
+        ...(chord === undefined ? {} : { chord }),
+      },
       views: views.counts(),
       holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder })),
       shares: shares.list(),
@@ -592,6 +600,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       return [200, { ok: true, session, agent }];
     },
     shares: async () => [200, { shares: shares.list() }],
+    /* The app's report of its stop chord (CA-U04): what the Access screen shows beside the stop. */
+    chord: async (_connection, input) => {
+      if (typeof input["keys"] !== "string" || typeof input["registered"] !== "boolean") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say which keys, and whether they were registered.")];
+      }
+      chord = { keys: input["keys"].slice(0, 40), registered: input["registered"], ...(typeof input["reason"] === "string" ? { reason: input["reason"].slice(0, 200) } : {}) };
+      return [200, { ok: true }];
+    },
     /*
      * Take a share back (W1B-18, owner 2026-10-10). The agent's next call on
      * the session is refused as any other agent's is, and what it held there

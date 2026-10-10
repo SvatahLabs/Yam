@@ -127,4 +127,9 @@ describe("the Access screen (CA-U02)", () => {
     // Asking the OS needs the person's yes: macOS asks only once per program.
     expect((await action("access.os-request").run(service, { permission: "screen-recording" })).ok).toBe(false);
   });
+
+  it("carries the stop chord as the app reported it, failure and reason included (CA-U04)", async () => {
+    const state = await load({ status: { ...FIXTURE.status, stop: { global: false, agents: [], chord: { keys: "⌃⌥⇧⎋", registered: false, reason: "another application already uses it" } } } });
+    expect(state.stop.chord).toEqual({ keys: "⌃⌥⇧⎋", registered: false, reason: "another application already uses it" });
+  });
 });

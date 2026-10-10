@@ -1,0 +1,113 @@
+/**
+ * What the main process does about access (PA-07, PA-08, PA-09,
+ * computer-control design §8, §16.2; CA-U04), without a window.
+ *
+ * The rules are decided here and wired in `main/index.ts`, which the last case
+ * reads: a rule nobody calls is a rule that does nothing.
+ */
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  STOP_CHORD,
+  attendedControlLive,
+  followEvents,
+  hasTray,
+  notificationFor,
+  onLastWindowClosed,
+  reportChord,
+  stopEveryAgent,
+  trayMenu,
+} from "../src/main/residency.js";
+
+const NOW = Date.parse("2026-10-10T16:00:00Z");
+const grant = (permission: string, extra: Record<string, unknown> = {}) => ({ permission, effect: "allow", attendance: "attended", lifetime: { kind: "disconnect" }, ...extra });
+const door = { url: "http://127.0.0.1:9", token: "t0k", secret: "s3cret" };
+
+describe("residency (PA-09, design §8)", () => {
+  it("stays on Linux and Windows while an attended computer-control grant is live, and quits when none is", () => {
+    for (const platform of ["linux", "win32"] as const) {
+      expect(onLastWindowClosed(platform, { grants: [grant("screen.view")] }, NOW)).toBe("stay");
+      expect(onLastWindowClosed(platform, { grants: [grant("input.keyboard")] }, NOW)).toBe("stay");
+      expect(onLastWindowClosed(platform, { grants: [] }, NOW)).toBe("quit");
+      expect(onLastWindowClosed(platform, undefined, NOW)).toBe("quit");
+      // Not computer control, not attended, not allowed, or over: no reason to stay.
+      expect(onLastWindowClosed(platform, { grants: [grant("program.start")] }, NOW)).toBe("quit");
+      expect(onLastWindowClosed(platform, { grants: [grant("screen.view", { attendance: { unattended: { display: ":99", until: "2026-10-10T18:00:00Z" } } })] }, NOW)).toBe("quit");
+      expect(onLastWindowClosed(platform, { grants: [grant("screen.view", { effect: "deny" })] }, NOW)).toBe("quit");
+      expect(onLastWindowClosed(platform, { grants: [grant("screen.view", { lifetime: { kind: "until", until: "2026-10-10T15:00:00Z" } })] }, NOW)).toBe("quit");
+    }
+    // macOS keeps an app with no window, as it always did.
+    expect(onLastWindowClosed("darwin", { grants: [] }, NOW)).toBe("stay");
+    expect(attendedControlLive({ grants: [grant("window.manage")] }, NOW)).toBe(true);
+  });
+
+  it("stays in a tray where there is one, and in a small window on stock GNOME", () => {
+    expect(hasTray("darwin", {})).toBe(true);
+    expect(hasTray("win32", {})).toBe(true);
+    expect(hasTray("linux", { XDG_CURRENT_DESKTOP: "KDE" })).toBe(true);
+    expect(hasTray("linux", { XDG_CURRENT_DESKTOP: "GNOME" })).toBe(false);
+    expect(hasTray("linux", { XDG_CURRENT_DESKTOP: "ubuntu:GNOME" })).toBe(true);
+    expect(hasTray("darwin", { YAM_APP_SMALL_WINDOW: "1" })).toBe(false);
+  });
+});
+
+describe("the tray and notifications (design §16.2)", () => {
+  it("offers Stop while agents run and Resume once stopped, to a person", () => {
+    const running = trayMenu({ you: { kind: "person" }, stop: { global: false }, requests: [{ status: "pending" }] });
+    expect(running.map((one) => [one.id, one.enabled])).toEqual([["state", false], ["open", true], ["stop", true], ["resume", false], ["quit", true]]);
+    expect(running[0]!.label).toBe("1 request waiting");
+    expect(running.find((one) => one.id === "stop")?.accelerator).toBe(STOP_CHORD);
+    const stopped = trayMenu({ you: { kind: "person" }, stop: { global: true } });
+    expect(stopped.find((one) => one.id === "stop")?.enabled).toBe(false);
+    expect(stopped.find((one) => one.id === "resume")?.enabled).toBe(true);
+  });
+
+  it("says a request arrived, and nothing for one already answered", () => {
+    expect(notificationFor({ kind: "access.requested", request: { status: "pending", preview: ["use TextEdit"] } })?.body).toContain("use TextEdit");
+    expect(notificationFor({ kind: "access.requested", request: { status: "approved" } })).toBeUndefined();
+    expect(notificationFor({ kind: "access.decided", request: { status: "approved" } })).toBeUndefined();
+  });
+});
+
+describe("the calls go to the service as the app (design §3.3)", () => {
+  it("stops through the service's stop route with this launch's secret, and reports the chord", async () => {
+    const seen: Array<{ url: string; init?: RequestInit }> = [];
+    const fake = async (url: string, init?: RequestInit): Promise<Response> => {
+      seen.push({ url, ...(init === undefined ? {} : { init }) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    expect((await stopEveryAgent(door, fake)).ok).toBe(true);
+    await reportChord(door, false, fake);
+    expect(seen.map((one) => [one.init?.method, one.url])).toEqual([["POST", "http://127.0.0.1:9/access/stop"], ["POST", "http://127.0.0.1:9/access/chord"]]);
+    for (const one of seen) expect((one.init?.headers as Record<string, string>)["x-yam-app"]).toBe("s3cret");
+    expect(JSON.parse(String(seen[1]!.init?.body))).toMatchObject({ registered: false });
+  });
+
+  it("follows the service's event stream", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const text = ': open\n\nevent: access.requested\ndata: {"kind":"access.requested","request":{"id":"ar_1"}}\n\nevent: agent.left\ndata: {"kind":"agent.left","agent":"p_1"}\n\n';
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    const got: string[] = [];
+    await followEvents(door, (event) => got.push(event.kind), new AbortController().signal, async () => new Response(stream));
+    expect(got).toEqual(["access.requested", "agent.left"]);
+  });
+});
+
+describe("the main process uses them (CA-U04)", () => {
+  const main = readFileSync(join(process.cwd(), "src", "main", "index.ts"), "utf8");
+  it("decides the last window by residency, not by platform alone", () => {
+    const handler = main.slice(main.indexOf('app.on("window-all-closed"'), main.indexOf('app.on("will-quit"'));
+    expect(handler).toContain("onLastWindowClosed(process.platform");
+    expect(handler).not.toMatch(/if \(process\.platform !== "darwin"\) app\.quit\(\);/);
+  });
+  it("registers the chord for the desktop and reports whether it could", () => {
+    expect(main).toMatch(/globalShortcut\.register\(STOP_CHORD/);
+    expect(main).toMatch(/reportChord\(reached, registered\)/);
+    expect(main).toContain("globalShortcut.unregisterAll()");
+  });
+});

@@ -17,6 +17,7 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
+import { triggerStop } from "./commands/access.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
@@ -36,6 +37,24 @@ export function accessRoutes(start: () => Promise<{ url: string; token: string }
     path: operation.service.path,
     async run(args, caller) {
       const broker = await start();
+      /*
+       * A stop through the service is a trigger like `yam stop` (design §8):
+       * the stop is written into every broker's state on the account and their
+       * helpers are signalled before any broker is told, so the app's chord, its
+       * tray and its Stop do not wait on a busy broker (CA-U04).
+       */
+      if (operation.name === "stop") {
+        const agent = typeof args["agent"] === "string" ? args["agent"] : undefined;
+        /*
+         * Every broker on the account, as `yam stop` reaches them — or, for a
+         * test suite that must not stop the person's own brokers, the brokers
+         * in a registry of its own (`YAM_STOP_REGISTRY`, as `yam stop
+         * --registry`). The app never sets it.
+         */
+        const done = await triggerStop(agent, caller.person ? "You (Yam)" : "the service", process.env["YAM_STOP_REGISTRY"]);
+        const whole = done.failed.length === 0;
+        return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };
+      }
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
