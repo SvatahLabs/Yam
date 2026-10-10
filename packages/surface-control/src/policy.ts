@@ -32,6 +32,8 @@ export const policySettingsSchema = z.object({
   /** The audit (design §9): how many days and megabytes it keeps, and whether it keeps typed text. */
   auditRetentionDays: z.number().positive().optional(),
   auditMaxMegabytes: z.number().positive().optional(),
+  /** The days the size limit never cuts (W1B-26); 0 turns the floor off. */
+  auditFloorDays: z.number().nonnegative().optional(),
   auditTypedText: z.boolean().optional(),
 });
 export type PolicySettings = z.infer<typeof policySettingsSchema>;

@@ -165,7 +165,8 @@ describe("retention (design §9)", () => {
     const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
     try {
       let at = Date.parse("2026-10-03T12:00:00Z");
-      const log = new AuditLog({ stateDir: state, now: () => at, maxBytes: 1 });
+      // No floor, so the size rule is all that is tested here (the floor is W1B-26's, below).
+      const log = new AuditLog({ stateDir: state, now: () => at, maxBytes: 1, floorDays: 0 });
       log.append({ kind: "access", detail: { event: "a" } });
       at = Date.parse("2026-10-04T12:00:00Z");
       log.append({ kind: "access", detail: { event: "b" } });
@@ -174,6 +175,39 @@ describe("retention (design §9)", () => {
       expect(log.prune()).toEqual(["2026-10-03.jsonl", "2026-10-04.jsonl"]);
       expect(log.files()).toEqual(["2026-10-05.jsonl"]);
       expect(log.verify().ok).toBe(true);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * W1B-26 (owner, 2026-10-10: a rate limit and a floor). Size retention cut
+   * the oldest day whatever its age, so an agent that wrote enough erased
+   * the days before it while `--verify` said intact. It now never cuts a day
+   * inside the floor — seven by default — for size; age still applies. Each
+   * cut says why, so the person can be told which days went and what took them.
+   */
+  it("never cuts a day inside the floor for size, and says why it cut one (W1B-26)", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-audit-"));
+    try {
+      let at = Date.parse("2026-09-20T12:00:00Z");
+      const log = new AuditLog({ stateDir: state, now: () => at, maxBytes: 1 });
+      log.append({ kind: "access", detail: { event: "three weeks ago" } });
+      for (const day of ["2026-10-04", "2026-10-06", "2026-10-08", "2026-10-10"]) {
+        at = Date.parse(`${day}T12:00:00Z`);
+        log.append({ kind: "access", detail: { event: day } });
+      }
+      expect(log.prune()).toEqual(["2026-09-20.jsonl"]);
+      expect(log.files()).toEqual(["2026-10-04.jsonl", "2026-10-06.jsonl", "2026-10-08.jsonl", "2026-10-10.jsonl"]);
+      const cut = log.read().entries.find((one) => one.kind === "retention-cut");
+      expect(cut?.detail).toMatchObject({ file: "2026-09-20.jsonl", reason: "size" });
+      expect(log.verify().ok).toBe(true);
+      // Past the age, a day goes whatever the floor.
+      at = Date.parse("2026-11-07T12:00:00Z");
+      log.append({ kind: "access", detail: { event: "a month on" } });
+      expect(log.prune()).toContain("2026-10-04.jsonl");
+      const cuts = log.read().entries.filter((one) => one.kind === "retention-cut");
+      expect(cuts.find((one) => one.detail?.["file"] === "2026-10-04.jsonl")?.detail).toMatchObject({ reason: "age" });
     } finally {
       rmSync(state, { recursive: true, force: true });
     }

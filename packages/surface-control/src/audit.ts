@@ -30,6 +30,23 @@ export const GENESIS = `sha256:${"0".repeat(64)}`;
 export const AUDIT_RETENTION_DAYS = 30;
 export const AUDIT_MAX_BYTES = 100 * 1024 * 1024;
 /**
+ * The days size retention never cuts (W1B-26, owner 2026-10-10). The size
+ * limit removed the oldest day whatever its age, so whoever wrote enough
+ * erased the days before it. Inside the floor a day goes only by age; the
+ * rate limit below is what keeps the floor from growing without bound.
+ */
+export const AUDIT_FLOOR_DAYS = 7;
+/**
+ * What one writer — an agent's configuration, or every unattributed caller
+ * together — may add to the audit in an hour and in a day (W1B-26). A person
+ * is never limited. Generous for any agent or script at work, and small
+ * against the size limit: at the daily rate, one writer fills the floor's
+ * seven days with about 224 MB, so a flood is bounded and the days before it
+ * stay.
+ */
+export const AUDIT_WRITER_BYTES_PER_HOUR = 8 * 1024 * 1024;
+export const AUDIT_WRITER_BYTES_PER_DAY = 32 * 1024 * 1024;
+/**
  * The longest string, and the longest list, one entry keeps (W1B-07): enough
  * to say what was done and to what, and not enough for a caller to fill the
  * log — and so have the size limit remove every earlier day — in a few calls.
@@ -132,6 +149,56 @@ export interface AuditOptions {
   readonly retentionDays?: number;
   /** Keep at most this many bytes of files; 100 MB by default. */
   readonly maxBytes?: number;
+  /** Never cut a day this recent for size (W1B-26); seven by default. */
+  readonly floorDays?: number;
+  /** Told of every entry written and its size, for the writers' budgets (W1B-26). */
+  readonly onAppend?: (entry: AuditEntry, bytes: number) => void;
+}
+
+/**
+ * How much each writer has put into the audit lately (W1B-26): an hour's and
+ * a day's worth, in fixed windows, by whatever key the broker gives a writer.
+ */
+export class AuditBudget {
+  private readonly used = new Map<string, { hour: number; hourBytes: number; day: number; dayBytes: number }>();
+  private readonly now: () => number;
+  readonly perHourBytes: number;
+  readonly perDayBytes: number;
+
+  constructor(options: { now?: () => number; perHourBytes?: number; perDayBytes?: number } = {}) {
+    this.now = options.now ?? Date.now;
+    this.perHourBytes = options.perHourBytes ?? AUDIT_WRITER_BYTES_PER_HOUR;
+    this.perDayBytes = options.perDayBytes ?? AUDIT_WRITER_BYTES_PER_DAY;
+  }
+
+  private current(writer: string): { hour: number; hourBytes: number; day: number; dayBytes: number } {
+    const at = this.now();
+    const hour = Math.floor(at / 3_600_000);
+    const day = Math.floor(at / 86_400_000);
+    const was = this.used.get(writer);
+    const now = {
+      hour,
+      day,
+      hourBytes: was?.hour === hour ? was.hourBytes : 0,
+      dayBytes: was?.day === day ? was.dayBytes : 0,
+    };
+    this.used.set(writer, now);
+    return now;
+  }
+
+  charge(writer: string, bytes: number): void {
+    const used = this.current(writer);
+    used.hourBytes += bytes;
+    used.dayBytes += bytes;
+  }
+
+  /** When a writer past its budget may write again, or nothing when it may now. */
+  over(writer: string): Date | undefined {
+    const used = this.current(writer);
+    if (used.dayBytes >= this.perDayBytes) return new Date((used.day + 1) * 86_400_000);
+    if (used.hourBytes >= this.perHourBytes) return new Date((used.hour + 1) * 3_600_000);
+    return undefined;
+  }
 }
 
 export interface VerifyProblem {
@@ -157,6 +224,8 @@ export class AuditLog {
   private readonly now: () => number;
   private readonly retentionDays: number;
   private readonly maxBytes: number;
+  private readonly floorDays: number;
+  private readonly onAppend: ((entry: AuditEntry, bytes: number) => void) | undefined;
   private last: { seq: number; hash: string } | undefined;
 
   constructor(options: AuditOptions) {
@@ -164,6 +233,8 @@ export class AuditLog {
     this.now = options.now ?? Date.now;
     this.retentionDays = options.retentionDays ?? AUDIT_RETENTION_DAYS;
     this.maxBytes = options.maxBytes ?? AUDIT_MAX_BYTES;
+    this.floorDays = options.floorDays ?? AUDIT_FLOOR_DAYS;
+    this.onAppend = options.onAppend;
   }
 
   private prepare(): void {
@@ -208,13 +279,15 @@ export class AuditLog {
     const body: Omit<AuditEntry, "hash"> = { seq: tip.seq + 1, at, prev: tip.hash, ...(capped(input) as AuditInput) };
     const entry: AuditEntry = { ...body, hash: hashOf(tip.hash, body) };
     const file = join(this.dir, `${at.slice(0, 10)}.jsonl`);
-    appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    const line = `${JSON.stringify(entry)}\n`;
+    appendFileSync(file, line, { mode: 0o600 });
     if (process.platform !== "win32") chmodSync(file, 0o600);
     const head = join(this.dir, "head");
     const temporary = `${head}.${String(process.pid)}.tmp`;
     writeFileSync(temporary, `${String(entry.seq)} ${entry.hash}\n`, { mode: 0o600 });
     renameSync(temporary, head);
     this.last = { seq: entry.seq, hash: entry.hash };
+    this.onAppend?.(entry, Buffer.byteLength(line));
     return entry;
   }
 
@@ -305,21 +378,27 @@ export class AuditLog {
 
   /**
    * Remove what is past the person's limits (design §9): files older than the
-   * retention, then the oldest until the rest fit the size. Each removal
-   * leaves a `retention-cut` entry naming the hash the chain is cut from, so
-   * a verifier knows the start of the log is missing on purpose.
+   * retention, then the oldest until the rest fit the size — but never, for
+   * size, a day inside the floor (W1B-26). Each removal leaves a
+   * `retention-cut` entry naming the hash the chain is cut from and why, so a
+   * verifier knows the start of the log is missing on purpose and the person
+   * can be told which days went.
    */
   prune(): string[] {
     const removed: string[] = [];
     const today = new Date(this.now()).toISOString().slice(0, 10);
     const oldest = new Date(this.now() - this.retentionDays * 86_400_000).toISOString().slice(0, 10);
+    const floor = new Date(this.now() - this.floorDays * 86_400_000).toISOString().slice(0, 10);
     const sizeOf = (name: string): number => statSync(join(this.dir, name)).size;
     let files = this.files();
     let total = files.reduce((sum, name) => sum + sizeOf(name), 0);
     while (files.length > 1) {
       const name = files[0]!;
-      if (name.slice(0, 10) >= oldest && total <= this.maxBytes) break;
-      if (name.slice(0, 10) === today) break;
+      const day = name.slice(0, 10);
+      const aged = day < oldest;
+      // Inside the age, a day goes only for size, and never one inside the floor.
+      if (!aged && (total <= this.maxBytes || day >= floor)) break;
+      if (day === today) break;
       /*
        * The last entry the file holds whole: a line a crash cut short is not
        * one (W1B-10), and reading it threw inside the broker's sweep.
@@ -339,7 +418,11 @@ export class AuditLog {
       files = files.slice(1);
       this.append({
         kind: "retention-cut",
-        detail: { file: name, ...(lastOfFile === undefined ? { unreadable: true } : { cutFrom: lastOfFile.hash, through: lastOfFile.seq }) },
+        detail: {
+          file: name,
+          reason: aged ? "age" : "size",
+          ...(lastOfFile === undefined ? { unreadable: true } : { cutFrom: lastOfFile.hash, through: lastOfFile.seq }),
+        },
       });
     }
     return removed;

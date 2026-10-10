@@ -86,7 +86,7 @@ function requestFor(operation: AccessOperationDescriptor, args: ParsedArgs): { p
 }
 
 /** A sentence for a person, for the commands a person reads most. */
-function sentenceFor(name: string, status: number, body: unknown): string {
+export function accessSentence(name: string, status: number, body: unknown): string {
   const answer = body as Record<string, unknown>;
   if (status < 200 || status >= 300) {
     const error = answer["error"] as { message?: string } | undefined;
@@ -99,11 +99,34 @@ function sentenceFor(name: string, status: number, body: unknown): string {
       return requests.map((one) => describe(one)).join("\n");
     }
     case "log": {
-      const entries = (answer["entries"] ?? []) as unknown[];
-      if (answer["verified"] === undefined) return `${String(entries.length)} entries.`;
-      if (answer["verified"] === true) return `${String(entries.length)} entries. The chain is intact: nothing was edited, removed, moved or cut off.`;
-      const problems = (answer["problems"] ?? []) as Array<{ sentence: string }>;
-      return [`${String(entries.length)} entries. The chain is broken:`, ...problems.map((one) => `  ${one.sentence}`)].join("\n");
+      const entries = (answer["entries"] ?? []) as Array<{ kind?: string; principal?: { label?: string }; detail?: Record<string, unknown> }>;
+      /*
+       * What a person must be told whatever the chain says (W1B-26): which
+       * days retention removed and why, and any writer Yam refused for
+       * writing more than the audit keeps.
+       */
+      const cuts = entries.filter((one) => one.kind === "retention-cut").map((one) => one.detail ?? {});
+      const told = [
+        ...(cuts.length === 0
+          ? []
+          : [
+              `Retention removed ${cuts.length === 1 ? "one day" : `${String(cuts.length)} days`} of the log: ` +
+                cuts
+                  .map((cut) => `${String(cut["file"] ?? "a file").replace(/\.jsonl$/, "")} (${cut["reason"] === "age" ? "older than the log keeps" : cut["reason"] === "size" ? "the log was over its size" : "removed"})`)
+                  .join(", ") +
+                ".",
+            ]),
+        ...entries
+          .filter((one) => one.detail?.["event"] === "audit.limited")
+          .map((one) => `Yam refused ${one.principal?.label ?? String(one.detail?.["writer"])} until ${String(one.detail?.["until"])}: it did more than the log keeps a record of.`),
+      ];
+      const head =
+        answer["verified"] === undefined
+          ? [`${String(entries.length)} entries.`]
+          : answer["verified"] === true
+            ? [`${String(entries.length)} entries. The chain is intact: nothing was edited, removed, moved or cut off.`]
+            : [`${String(entries.length)} entries. The chain is broken:`, ...((answer["problems"] ?? []) as Array<{ sentence: string }>).map((one) => `  ${one.sentence}`)];
+      return [...head, ...told].join("\n");
     }
     case "grants": {
       const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string }>;
@@ -196,7 +219,7 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     writeFileSync(resolve(exportTo), entries === "" ? "" : `${entries}\n`, { mode: 0o600 });
   }
   if (json) io.out(JSON.stringify(answer.body, null, 2));
-  else io.out(sentenceFor(operation.name, answer.status, answer.body) + (exportTo === undefined ? "" : `\nWritten to ${resolve(exportTo)}.`));
+  else io.out(accessSentence(operation.name, answer.status, answer.body) + (exportTo === undefined ? "" : `\nWritten to ${resolve(exportTo)}.`));
   if (operation.name === "log" && (answer.body as { verified?: boolean }).verified === false) return EXIT.failed;
   return exitFor(answer.status, answer.body);
 }
@@ -312,7 +335,7 @@ async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: n
   for (const one of everyBroker()) {
     const answer = await briefly(accessBroker(one.address, "POST", "/access/resume", agent === undefined ? {} : { agent }));
     if (answer?.status === 200) resumed += 1;
-    else if (answer !== undefined) refused ??= sentenceFor("resume", answer.status, answer.body);
+    else if (answer !== undefined) refused ??= accessSentence("resume", answer.status, answer.body);
   }
   return { resumed, refused };
 }
@@ -406,7 +429,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : "disconnect" } : { always: key === "N" };
     const done = await accessBroker(first.broker, "POST", path, body);
-    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : sentenceFor("approve", done.status, done.body));
+    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : accessSentence("approve", done.status, done.body));
   };
 
   const stdin = process.stdin;

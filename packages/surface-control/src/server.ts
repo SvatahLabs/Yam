@@ -71,7 +71,7 @@ import { withoutSecrets } from "./redaction.js";
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
-import { AuditLog, auditArgs } from "./audit.js";
+import { AuditBudget, AuditLog, auditArgs } from "./audit.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
@@ -130,6 +130,8 @@ export interface BrokerOptions {
   readonly limits?: { readonly sessionIdleMs?: number; readonly sessionMaxMs?: number; readonly holdMaxMs?: number };
   /** The clock the limits run on, so a test can drive one past. */
   readonly now?: () => number;
+  /** What one writer may add to the audit (W1B-26); the defaults are `AUDIT_WRITER_BYTES_PER_*`. */
+  readonly auditBudget?: { readonly perHourBytes?: number; readonly perDayBytes?: number };
   /**
    * How long an agent's call waits for a person while a view is live (design
    * §7.3); at most, and by default, 25 seconds.
@@ -245,12 +247,35 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * The audit (PA-13, design §9), with the person's own limits and choice
    * about typed text from their policy file.
    */
+  /*
+   * What each writer has added to the audit lately (W1B-26). A writer is an
+   * agent's configuration, so reconnecting resets nothing, or every
+   * unattributed caller together, since a script is a new connection at every
+   * command. A person is never limited. Entries are charged to whoever they
+   * name as their principal.
+   */
+  const budget = new AuditBudget({ ...(options.now === undefined ? {} : { now: options.now }), ...options.auditBudget });
+  const writers = new Map<string, string>();
+  const writerOf = (connection: Connection): string | undefined => {
+    const principal = connection.principal;
+    if (principal.kind === "person") return undefined;
+    const writer = principal.kind === "unattributed" ? "unattributed" : (principal.configuration ?? principal.actingFor ?? principal.id);
+    writers.set(principal.id, writer);
+    return writer;
+  };
   const audit = new AuditLog({
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(chosen.auditRetentionDays === undefined ? {} : { retentionDays: chosen.auditRetentionDays }),
     ...(chosen.auditMaxMegabytes === undefined ? {} : { maxBytes: chosen.auditMaxMegabytes * 1024 * 1024 }),
+    ...(chosen.auditFloorDays === undefined ? {} : { floorDays: chosen.auditFloorDays }),
+    onAppend: (entry, bytes) => {
+      const writer = entry.principal === undefined ? undefined : writers.get(entry.principal.id);
+      if (writer !== undefined) budget.charge(writer, bytes);
+    },
   });
+  /** The window each limited writer was last told of, so the audit says it once a window, not once a call. */
+  const limitedSaid = new Map<string, string>();
   const typedText = chosen.auditTypedText === true;
   const record = (kind: "access", detail: Record<string, unknown>, connection?: Connection): void => {
     audit.append({ kind, ...(connection === undefined ? {} : { principal: auditPrincipal(connection) }), detail });
@@ -373,7 +398,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     signalHelpers(stateDir);
     views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
-    record("access", { event: "access.stopped", global: state.global, agents: state.agents, by: state.by ?? "someone", revoked: revoked.map((one) => one.id) });
+    /*
+     * What this stop did: the agent it named, or everyone — not every agent
+     * stopped before it, which made each entry longer than the last and the
+     * stop route, which anyone may call, a way to fill the audit (W1B-26).
+     */
+    record("access", {
+      event: "access.stopped",
+      global: state.global,
+      ...(agent === undefined ? {} : { agent }),
+      stoppedAgents: state.agents.length,
+      by: state.by ?? "someone",
+      revoked: revoked.map((one) => one.id),
+    });
   };
   /*
    * A stop this broker only finds on disk (W1B-13). Every trigger writes the
@@ -1029,6 +1066,31 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         seen.add(connection.token);
         checked.set(request.socket, seen);
+      }
+      /*
+       * A writer past what it may add to the audit (W1B-26) is refused before
+       * anything is done, and the audit says so once a window. A stop is
+       * never refused — anyone may stop, and a stop only lowers access — nor is
+       * an agent asking about itself, or saying goodbye.
+       */
+      const writer = writerOf(connection);
+      const exempt = access_?.name === "stop" || access_?.name === "status" || request.url === "/goodbye";
+      const limitedUntil = writer === undefined || exempt ? undefined : budget.over(writer);
+      if (writer !== undefined && limitedUntil !== undefined) {
+        const until = limitedUntil.toISOString();
+        if (limitedSaid.get(writer) !== until) {
+          limitedSaid.set(writer, until);
+          record("access", { event: "audit.limited", writer, until, perHourBytes: budget.perHourBytes, perDayBytes: budget.perDayBytes }, connection);
+        }
+        const message =
+          `This ${connection.principal.kind === "agent" ? "agent" : "command line"} has done more in a short time than Yam keeps a record of, ` +
+          `so Yam is refusing it until ${until}. Nothing was done.`;
+        if (request.url === "/decide") {
+          send(200, { effect: "deny", reason: message, next: { kind: "tell-person", sentence: message } });
+        } else {
+          send(429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", message, { kind: "grant", permissions: [] }));
+        }
+        return;
       }
       if (access_ !== undefined) {
         /*
