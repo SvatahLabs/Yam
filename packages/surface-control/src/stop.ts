@@ -26,6 +26,12 @@ export interface StopState {
   readonly at?: string;
   /** Set when the file could not be read: that is a stop, and this says why. */
   readonly unreadable?: string;
+  /**
+   * The configuration of each agent stopped by its id, which a broker knows
+   * only while the agent is connected: so resuming the agent after a restart
+   * resumes its configuration too (W1B-25).
+   */
+  readonly configurations?: Readonly<Record<string, string>>;
 }
 
 export const NOT_STOPPED: StopState = { global: false, agents: [] };
@@ -61,11 +67,16 @@ export function readStop(stateDir: string): StopState {
     if (parsed.schemaVersion !== STOP_SCHEMA_VERSION || typeof parsed.global !== "boolean" || !Array.isArray(parsed.agents)) {
       return { global: true, agents: [], unreadable: `${path} is not a stop this build understands` };
     }
+    const configurations =
+      parsed.configurations !== null && typeof parsed.configurations === "object"
+        ? Object.fromEntries(Object.entries(parsed.configurations).filter((pair): pair is [string, string] => typeof pair[1] === "string"))
+        : {};
     return {
       global: parsed.global,
       agents: parsed.agents.filter((one): one is string => typeof one === "string"),
       ...(typeof parsed.by === "string" ? { by: parsed.by } : {}),
       ...(typeof parsed.at === "string" ? { at: parsed.at } : {}),
+      ...(Object.keys(configurations).length === 0 ? {} : { configurations }),
     };
   } catch (error) {
     return { global: true, agents: [], unreadable: `${path} could not be read: ${error instanceof Error ? error.message : String(error)}` };
@@ -104,11 +115,25 @@ function write(stateDir: string, state: StopState | undefined): void {
  * Stop everyone, or one agent, on disk now. Widens what is there and never
  * narrows it: a stop of one agent leaves a global stop global.
  */
-export function writeStop(stateDir: string, input: { readonly agent?: string; readonly by: string; readonly now?: number }): StopState {
+export function writeStop(
+  stateDir: string,
+  input: { readonly agent?: string; readonly configuration?: string; readonly by: string; readonly now?: number },
+): StopState {
   const was = readStop(stateDir);
   const global = was.global || input.agent === undefined;
-  const agents = input.agent === undefined || was.agents.includes(input.agent) ? [...was.agents] : [...was.agents, input.agent];
-  const state: StopState = { global, agents, by: input.by, at: new Date(input.now ?? Date.now()).toISOString() };
+  const named = input.agent === undefined ? [] : [input.agent, ...(input.configuration === undefined ? [] : [input.configuration])];
+  const agents = [...was.agents, ...named.filter((one) => !was.agents.includes(one))];
+  const configurations = {
+    ...was.configurations,
+    ...(input.agent === undefined || input.configuration === undefined ? {} : { [input.agent]: input.configuration }),
+  };
+  const state: StopState = {
+    global,
+    agents,
+    by: input.by,
+    at: new Date(input.now ?? Date.now()).toISOString(),
+    ...(Object.keys(configurations).length === 0 ? {} : { configurations }),
+  };
   write(stateDir, state);
   return state;
 }
@@ -120,8 +145,17 @@ export function writeResume(stateDir: string, input: { readonly agent?: string }
     return NOT_STOPPED;
   }
   const was = readStop(stateDir);
-  const agents = was.agents.filter((one) => one !== input.agent);
-  const state: StopState = { ...was, agents };
+  /*
+   * The agent, the configuration it was stopped with, and — resuming a
+   * configuration — every agent stopped with it (W1B-25).
+   */
+  const known = was.configurations ?? {};
+  const going = new Set([input.agent, ...(known[input.agent] === undefined ? [] : [known[input.agent]!])]);
+  for (const [agent, configuration] of Object.entries(known)) if (configuration === input.agent) going.add(agent);
+  const agents = was.agents.filter((one) => !going.has(one));
+  const configurations = Object.fromEntries(Object.entries(known).filter(([agent]) => !going.has(agent)));
+  const { configurations: _gone, ...rest } = was;
+  const state: StopState = { ...rest, agents, ...(Object.keys(configurations).length === 0 ? {} : { configurations }) };
   write(stateDir, !state.global && agents.length === 0 ? undefined : state);
   return readStop(stateDir);
 }

@@ -284,6 +284,27 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   /*
+   * W1B-25, from the independent re-check of W1B-05 (2026-10-10). A stop of
+   * one agent names its configuration too, which a broker knows only while
+   * the agent is connected. Resuming that agent after the broker restarted
+   * removed the agent's id and left its configuration: the answer said the
+   * agent could act again, and it stayed stopped.
+   */
+  it("resumes one stopped agent after the broker restarted, its configuration with it", async () => {
+    const one = agent(100, "resumed-after-restart");
+    const id = await idOf(one);
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
+    await broker.close();
+    broker = await start();
+    expect((await op(agent(100, "resumed-after-restart"), "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect(readStop(state), "the agent's configuration stayed stopped").toEqual({ global: false, agents: [] });
+    const after = await op(agent(100, "resumed-after-restart"), "connect", { url: "https://example.com/" });
+    expect(after.status).toBe("succeeded");
+    await op(agent(100, "resumed-after-restart"), "close", { session: after.result!.sessionId });
+  });
+
+  /*
    * And a stop written while the broker was not listening — by `yam stop`,
    * by the app, by the person's view — is in force for the next call: the
    * decision point reads the file. Shown failing the same way.

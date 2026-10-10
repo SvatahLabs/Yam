@@ -308,5 +308,5 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
 | `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void` | Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. |
 | `writeResume` | function | `export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState` | Resume everyone, or one agent. A person's to do; the caller has checked. |
-| `writeStop` | function | `export function writeStop(stateDir: string, input: { readonly agent?: string; readonly by: string; readonly now?: number }): StopState` | Stop everyone, or one agent, on disk now. Widens what is there and never |
+| `writeStop` | function | `export function writeStop(` | Stop everyone, or one agent, on disk now. Widens what is there and never |
 | `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |

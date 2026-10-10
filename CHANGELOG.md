@@ -160,7 +160,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   brokers, still stops every broker it can, names what it could not reach and
   exits failed. A stop file that cannot be read stops everyone.
   Stopping one agent stops its configuration as well as its connection, so it
-  is still stopped when it comes back as a new one. A stop also refuses a
+  is still stopped when it comes back as a new one, and resuming it resumes
+  both, even after the broker restarted. A stop also refuses a
   project's run (`yam_run`, `yam_record`, `yam_heal`, and the service's runs)
   to anyone but the app, because a run starts browsers and applications —
   never the stopping of a run, a recording or a capture — and a call that was

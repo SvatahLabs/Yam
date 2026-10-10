@@ -403,9 +403,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const configuration = principals.agentOfId(agent)?.configuration ?? agent;
       if (done.has(configuration)) continue;
       done.add(configuration);
-      if (configuration !== agent && !state.agents.includes(configuration)) {
+      if (configuration !== agent && state.configurations?.[agent] !== configuration) {
         try {
-          state = writeStop(stateDir, { agent: configuration, by: state.by ?? "someone" });
+          state = writeStop(stateDir, { agent, configuration, by: state.by ?? "someone" });
         } catch {
           // The connection's own stop is on disk already; the decision point reads it.
         }
@@ -687,8 +687,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
       // One agent is its configuration as well as this connection, which a reconnect replaces (W1B-05).
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
-      if (configuration !== undefined) writeStop(stateDir, { agent: configuration, by: connection.principal.label });
-      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), by: connection.principal.label });
+      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by: connection.principal.label });
       // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
       return [200, { ok: true, stop: stopOnDisk() }];
     },
