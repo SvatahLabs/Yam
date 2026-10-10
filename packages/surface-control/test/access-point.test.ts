@@ -27,6 +27,7 @@ import {
   policyPath,
   startBroker,
   stopPath,
+  writePolicy,
   type ProcessFacts,
   type ProcessTable,
   type RunningBroker,
@@ -55,7 +56,7 @@ function fakeSurface(): AgentSurface {
   let name: unknown;
   return {
     kind: "web",
-    capabilities: () => ({}),
+    capabilities: () => ({ upload: true }),
     open: async (init: Record<string, unknown>) => {
       opened.push(init);
       name = init["processName"];
@@ -295,6 +296,96 @@ describe.skipIf(!posix)("what a person approves is what they read (PA-07, design
     const asked = await ask(Array.from({ length: 120 }, (_, at) => `tool${String(at)}`));
     expect(asked.status).toBe(400);
     expect(asked.body.error?.message).toContain("A person reads all of a request");
+  });
+});
+
+/*
+ * W1B-19: what a grant covers is what the person read, completing W1B-04.
+ * The independent re-check of W1B-04 (2026-10-10) found the preview whole
+ * but the scope still wider than it: an empty entry read as nothing and
+ * covered every address or every file; a padded " *" read as a name and was
+ * a wildcard; dot segments read as one place and reached another; an upload
+ * was checked by its first file while every file it named was uploaded; and
+ * a waiting call read "start bash -c ls" when allowing it until the agent
+ * disconnects allowed bash with any arguments.
+ */
+describe.skipIf(!posix)("what a grant covers is what the person read (PA-07, W1B-19)", () => {
+  // Each its own configuration, so no case meets another's three waiting requests.
+  let asker = 0;
+  const ask = async (permission: string, scope: string[]): Promise<{ status: number; body: { request?: { preview: string[]; asks: Array<{ scope: string[] }> } } }> => {
+    const address = agent({ allowApps: [`asker-${String((asker += 1))}`] });
+    const { connection } = await helloBroker(address);
+    const response = await fetch(`${broker.url}/access/requests`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+      body: JSON.stringify({ asks: [{ permission, scope }], reason: "a task" }),
+    });
+    const body = (await response.json()) as { request?: { preview: string[]; asks: Array<{ scope: string[] }> } };
+    await goodbyeBroker(address);
+    return { status: response.status, body };
+  };
+
+  it("makes no request with an entry that reads as nothing", async () => {
+    expect((await ask("web.open", ["https://docs.example.com/", ""])).status).toBe(400);
+    expect((await ask("file.upload", ["/Users/me/proj", "  "])).status).toBe(400);
+  });
+
+  it("asks for what it shows: a padded wildcard in words, and paths and addresses with their dot segments resolved", async () => {
+    const padded = await ask("program.start", ["git", " *"]);
+    expect(padded.body.request?.preview).toEqual(["start git, anything (*)"]);
+    expect(padded.body.request?.asks[0]?.scope).toEqual(["git", "*"]);
+    const dotted = await ask("program.start", ["/usr/bin/git/../../../bin/sh"]);
+    expect(dotted.body.request?.preview).toEqual(["start /bin/sh"]);
+    const address = await ask("web.open", ["file:///Users/me/proj/report.html/../../../../etc/hosts"]);
+    expect(address.body.request?.preview).toEqual(["open file:///etc/hosts"]);
+  });
+
+  it("checks every file an upload names, under every name it is given, with its dot segments resolved", async () => {
+    const allowed = mkdtempSync(join(tmpdir(), "yam-upload-"));
+    const inside = join(allowed, "a.txt");
+    writePolicy(state, [
+      {
+        id: "g_upload",
+        principal: "agent:*",
+        permission: "file.upload",
+        scope: [allowed],
+        effect: "allow",
+        lifetime: { kind: "always" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "You (terminal)",
+        createdAt: "2026-10-10T00:00:00Z",
+      },
+    ]);
+    const address = agent();
+    try {
+      const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Answer).result!.sessionId!;
+      const before = acted.length;
+      for (const args of [{ files: [inside, "/etc/hosts"] }, { paths: inside, files: ["/etc/hosts"] }, { files: [join(allowed, "..", "elsewhere.txt")] }]) {
+        const answer = (await callBroker(address, "act", { session, action: "upload", args })) as Answer;
+        expect(answer.error?.code, JSON.stringify(args)).toBe("PERMISSION_REQUIRED");
+      }
+      expect(acted.length, "an upload outside the grant reached the adapter").toBe(before);
+      const insideAnswer = (await callBroker(address, "act", { session, action: "upload", args: { files: [inside] } })) as Answer;
+      expect(insideAnswer.status, JSON.stringify(insideAnswer.error)).toBe("succeeded");
+      await callBroker(address, "close", { session });
+    } finally {
+      rmSync(policyPath(state), { force: true });
+      await goodbyeBroker(address);
+      rmSync(allowed, { recursive: true, force: true });
+    }
+  });
+
+  it("says what allowing a waiting call until the agent disconnects allows, beside the call it waits on", async () => {
+    const address = agent({ allowApps: ["waiting-call"] });
+    const answer = (await callBroker(address, "connect", { app: "bash", adapter: "process", launch: { args: ["-c", "ls"] } })) as Answer;
+    expect(answer.status).toBe("refused");
+    const { connection } = await helloBroker(address);
+    const status = (await (
+      await fetch(`${broker.url}/access`, { headers: { authorization: `Bearer ${token}`, [CONNECTION_HEADER]: connection } })
+    ).json()) as { requests: Array<{ preview: string[] }> };
+    expect(status.requests.at(-1)?.preview).toEqual(["start bash, with any arguments (it asked to run: bash -c ls)"]);
+    await goodbyeBroker(address);
   });
 });
 

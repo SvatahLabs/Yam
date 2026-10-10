@@ -16,12 +16,12 @@
  * service, a raw call. The MCP server still checks earlier, with the same
  * functions, for a faster answer; it is never the only place.
  */
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
-import { decide, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { decide, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
@@ -215,18 +215,24 @@ export function checksFor(operation: BrokerOperation, args: Record<string, unkno
     if (action === "navigate") {
       for (const url of urlsIn(actArgs["url"])) checks.push({ permission: "web.open", target: url });
     }
-    if (action === "upload") checks.push({ permission: "file.upload", target: uploadTarget(actArgs) });
+    for (const path of action === "upload" ? uploadTargets(actArgs) : []) checks.push({ permission: "file.upload", target: path });
     // D2: script in a page asks, as `SF-15` required and nothing enforced.
     if (action === "evaluate") checks.push({ permission: "web.script", target: "this page" });
   }
   return checks;
 }
 
-function uploadTarget(actArgs: Record<string, unknown>): string {
-  const paths = actArgs["paths"] ?? actArgs["path"] ?? actArgs["files"];
-  if (typeof paths === "string") return paths;
-  if (Array.isArray(paths) && typeof paths[0] === "string") return paths[0];
-  return "*";
+/**
+ * Every local file an upload names, under every name an adapter reads it by,
+ * resolved where the broker resolves it (W1B-19): the first of one name was
+ * checked while an adapter uploaded every file of another. `*` when it names
+ * no file, which only a wildcard grant covers.
+ */
+function uploadTargets(actArgs: Record<string, unknown>): string[] {
+  const named = [actArgs["paths"], actArgs["path"], actArgs["files"]].flatMap((one) =>
+    typeof one === "string" ? [one] : Array.isArray(one) ? one.filter((each): each is string => typeof each === "string") : [],
+  );
+  return named.length === 0 ? ["*"] : named.map((one) => resolve(one));
 }
 
 /** Whether a check's target is Yam itself, by name or by the process that owns it (design §10.2). */
@@ -447,6 +453,19 @@ export function previewOf(check: Check): string {
   }
 }
 
+/**
+ * What a waiting call's request shows (W1B-19). Its scope is the program, so
+ * allowing it until the agent disconnects, or for a while, allows the program
+ * with any arguments; the call it waits on, which *once* allows alone, is
+ * said beside that rather than in its place.
+ */
+function waitingPreview(check: Check): string {
+  if (check.permission === "program.start" && check.args !== undefined && check.args.length > 0) {
+    return `start ${check.target}, with any arguments (it asked to run: ${[check.target, ...check.args].join(" ")})`;
+  }
+  return previewOf(check);
+}
+
 export type Asked =
   | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" } }
   | { readonly refused: Record<string, unknown> };
@@ -480,12 +499,13 @@ export async function decideAsking(
   if (!waitable || agent === undefined || ctx.requests === undefined) {
     return { refused: refusal(asDeny(decision), check, session) };
   }
+  const scope = normalizeScope(check.permission, check.target) ?? check.target;
   const made = ctx.requests.ask(
     { agent: agent.id, configuration: agent.configuration, label: agent.label },
     {
-      asks: [{ permission: check.permission, scope: [check.target] }],
+      asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),
-      preview: [previewOf(check)],
+      preview: [waitingPreview({ ...check, target: scope })],
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
     },
   );

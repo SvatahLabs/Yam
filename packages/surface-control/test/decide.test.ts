@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Grant, Permission, Principal } from "@svatah/yam-contract";
-import { capPolicy, decide, launchGrants, type Check, type DecisionContext } from "../src/index.js";
+import { capPolicy, decide, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
 
 const AGENT: Principal = { id: "p_agent", kind: "agent", label: "Claude Code (MCP)", transport: "stdio" };
 const OTHER_AGENT: Principal = { id: "p_other", kind: "agent", label: "Cursor (MCP)", transport: "stdio" };
@@ -188,5 +188,32 @@ describe("launch grants and nested servers (design §3.5, §5.3)", () => {
     // A parent's '*' does not cover Yam, so a nested server cannot name it into being (design §10.2).
     expect(capPolicy({ allowApps: ["Yam", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
     expect(capPolicy({ allowApps: ["Yam"] }, { allowApps: ["Yam"] }).allowApps).toEqual(["Yam"]);
+  });
+});
+
+/*
+ * W1B-19: a scope covers what it reads as, wherever it was written — an
+ * agent's request, which the broker normalises before a person reads it, or
+ * the person's own policy file, which it does not. Before: an empty entry
+ * was a prefix of every address and, with "/" added, of every path; an
+ * address or a path with dot segments reached past the place it named; and a
+ * host was a prefix of every longer host.
+ */
+describe("a scope covers what it reads as (W1B-19)", () => {
+  const cases: Array<[Permission, string, string, boolean]> = [
+    ["web.open", "", "https://example.com/", false],
+    ["web.open", "   ", "https://example.com/", false],
+    ["file.upload", "", "/etc/hosts", false],
+    ["project.run", "", "/etc", false],
+    ["web.open", "file:///Users/me/proj/report.html", "file:///Users/me/proj/report.html/../../../../etc/hosts", false],
+    ["web.open", "https://docs.example.com", "https://docs.example.com.evil.example/", false],
+    ["web.open", "https://docs.example.com", "https://docs.example.com/guide", true],
+    ["web.open", "https://docs.example.com/guide/", "https://docs.example.com/guide/a/../b", true],
+    ["file.upload", "/Users/me/proj", "/Users/me/proj/../.ssh/id_rsa", false],
+    ["file.upload", "/Users/me/proj/", "/Users/me/proj/a.txt", true],
+    ["program.start", " * ", "/bin/sh", true],
+  ];
+  it.each(cases)("%s %j covering %j is %s", (permission, entry, target, covers) => {
+    expect(scopeCovers(permission, entry, { permission, target })).toBe(covers);
   });
 });

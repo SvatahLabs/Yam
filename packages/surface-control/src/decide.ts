@@ -17,6 +17,7 @@
  * existing permission refuses with today's message, byte for byte (design §4):
  * the launch-refusal fixture holds that.
  */
+import { normalize, sep } from "node:path";
 import type { ErrorNext, Grant, Permission, Principal } from "@svatah/yam-contract";
 import { permissionByName } from "@svatah/yam-contract";
 import {
@@ -107,24 +108,61 @@ function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | 
 
 const isWildcard = (entry: string): boolean => entry.includes("*");
 
+/** An address as it is, with its dot segments resolved; what is not one, as it was given. */
+const addressOf = (target: string): string => {
+  try {
+    return new URL(target).href;
+  } catch {
+    return target;
+  }
+};
+
+/**
+ * A scope entry as it is granted and shown (W1B-19): trimmed, and a path or an
+ * address with its dot segments resolved, so what a person reads is what it
+ * covers. `/usr/bin/git/../../../bin/sh` is `/bin/sh`, and `" *"` is `*`. An
+ * entry that reads as nothing is no entry: `undefined`, which covers nothing.
+ */
+export function normalizeScope(permission: Permission, entry: string): string | undefined {
+  const trimmed = entry.trim();
+  if (trimmed === "") return undefined;
+  if (trimmed === "*") return "*";
+  switch (permission) {
+    case "web.open":
+      return /^[a-z][a-z0-9+.-]*:$/i.test(trimmed) ? trimmed.toLowerCase() : addressOf(trimmed);
+    case "program.start": {
+      const [program, ...args] = trimmed.split(/\s+/);
+      return [/[\\/]/.test(program!) ? normalize(program!) : program!, ...args].join(" ");
+    }
+    case "file.upload":
+    case "project.run":
+    case "project.edit":
+      return normalize(trimmed);
+    default:
+      return trimmed;
+  }
+}
+
 /** Whether one scope entry covers a check's target, by the permission's scope type. */
 export function scopeCovers(permission: Permission, entry: string, check: Check): boolean {
-  if (entry === "*") return true;
+  const scope = normalizeScope(permission, entry);
+  if (scope === undefined) return false;
+  if (scope === "*") return true;
   switch (permission) {
     case "web.open": {
-      // `file:` names a scheme; anything else is a prefix of the address.
-      if (/^[a-z][a-z0-9+.-]*:$/i.test(entry)) {
+      // `file:` names a scheme; anything else is a prefix of the address, both with their dot segments resolved.
+      if (/^[a-z][a-z0-9+.-]*:$/.test(scope)) {
         try {
-          return new URL(check.target).protocol === entry.toLowerCase();
+          return new URL(check.target).protocol === scope;
         } catch {
           return false;
         }
       }
-      return check.target.startsWith(entry);
+      return addressOf(check.target).startsWith(scope);
     }
     case "program.start": {
       // `git` covers git with any arguments; `git status` covers `git status …` only.
-      const [program, ...required] = entry.split(/\s+/).filter((one) => one !== "");
+      const [program, ...required] = scope.split(/\s+/).filter((one) => one !== "");
       if (program === undefined || !programAllowed(check.target, [program])) return false;
       return required.every((arg, at) => check.args?.[at] === arg);
     }
@@ -133,13 +171,15 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
     case "input.pointer":
     case "input.keyboard":
     case "window.manage":
-      return entry.trim().toLowerCase() === check.target.trim().toLowerCase();
+      return scope.toLowerCase() === check.target.trim().toLowerCase();
     case "file.upload":
     case "project.run":
-    case "project.edit":
-      return check.target === entry || check.target.startsWith(entry.endsWith("/") ? entry : `${entry}/`);
+    case "project.edit": {
+      const target = normalize(check.target);
+      return target === scope || target.startsWith(scope.endsWith(sep) ? scope : `${scope}${sep}`);
+    }
     default:
-      return entry === check.target;
+      return scope === check.target;
   }
 }
 

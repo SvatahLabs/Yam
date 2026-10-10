@@ -184,6 +184,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `NEW_PER_MINUTE` | variable | `NEW_PER_MINUTE = 10` | New requests a minute, across every agent (§7.4). |
 | `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
 | `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |
+| `normalizeScope` | function | `export function normalizeScope(permission: Permission, entry: string): string \| undefined` | A scope entry as it is granted and shown (W1B-19): trimmed, and a path or an |
 | `NOT_STOPPED` | variable | `NOT_STOPPED: StopState = { global: false, agents: [] }` |  |
 | `offeredActions` | function | `declare function offeredActions(kind: SurfaceKind, capabilities?: Partial<Record<CapabilityFlag, boolean>>): readonly ActionForm[];` | The actions this surface can actually perform, in offer order (SF-09). |
 | `openAccessEvents` | function | `export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal): Promise<Response>` | Open the broker's event stream (design §16.4), as a person view. Answers the |

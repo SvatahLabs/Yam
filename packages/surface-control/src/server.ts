@@ -66,6 +66,7 @@ import {
   visibleTo,
   type AccessPointContext,
 } from "./access-point.js";
+import { normalizeScope } from "./decide.js";
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
@@ -567,12 +568,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request names what it asks for, each a permission and a scope, and a reason.")];
       }
       const asked = parsed.data as { asks: Array<{ permission: Permission; scope: string[] }>; reason: string };
+      // Asked as it will be granted and shown: trimmed, dot segments resolved, and no entry that reads as nothing (W1B-19).
+      const asks = asked.asks.map((one) => ({ permission: one.permission, scope: one.scope.map((entry) => normalizeScope(one.permission, entry)) }));
+      if (asks.some((one) => one.scope.length === 0 || one.scope.some((entry) => entry === undefined))) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
+      }
       const made = requests.ask(
         { agent: agent.id, configuration: agent.configuration, label: agent.label },
         {
-          asks: asked.asks,
+          asks: asks as Array<{ permission: Permission; scope: string[] }>,
           // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
-          preview: asked.asks.map((one) => previewOf({ permission: one.permission, target: one.scope.map((each) => (each === "*" ? "anything (*)" : each)).join(", ") })),
+          preview: asks.map((one) => previewOf({ permission: one.permission, target: (one.scope as string[]).map((each) => (each === "*" ? "anything (*)" : each)).join(", ") })),
           reason: asked.reason,
         },
       );
