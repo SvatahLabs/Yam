@@ -366,15 +366,23 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    */
   let shown: string | undefined;
   let replacedAt = 0;
+  /*
+   * When the request on screen went. One that arrives within the guard of
+   * that is a replacement too (W1B-24): a request withdrawn, or answered
+   * elsewhere, left nothing shown, and the next was taken for a first one,
+   * so a key pressed as it appeared answered it.
+   */
+  let goneAt = 0;
   const show = (): void => {
     const first = [...waiting.values()][0];
     if (first === undefined) {
+      if (shown !== undefined) goneAt = Date.now();
       shown = undefined;
       human.out("Nothing is waiting for you.");
       return;
     }
     if (first.request.id !== shown) {
-      replacedAt = shown === undefined ? 0 : Date.now();
+      replacedAt = shown !== undefined || Date.now() - goneAt < REPLACED_GUARD_MS ? Date.now() : 0;
       shown = first.request.id;
     }
     human.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);

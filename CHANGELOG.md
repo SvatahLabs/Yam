@@ -144,7 +144,7 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   waits for you says that allowing it for a while allows its program with any
   arguments; an upload is checked file by file; and a key
   in `yam access watch` answers the request on screen, never one that took its
-  place less than a moment before.
+  place less than a moment before — or arrived just as the one before it went.
 
 - **One action stops every agent.** `yam stop` (or `yam stop --agent <id>`),
   `^x` in `yam access watch`, and `SIGUSR2` to the broker stop agents: their

@@ -326,4 +326,31 @@ describe.skipIf(!posix)("asking a person (PA-07)", () => {
     view.press("t");
     await view.seen(`Allowed ${second}.`);
   }, 60_000);
+
+  /*
+   * W1B-24, from the independent re-check of W1B-09 (2026-10-10): the guard
+   * held only when one request replaced another on screen. A request that
+   * went — withdrawn by the agent, or answered elsewhere — left nothing
+   * shown, and the next to arrive was taken for a first request, so a key
+   * pressed as it appeared answered it.
+   */
+  it("does not let a key answer a request that arrived just as the one before it went", async () => {
+    await freshBroker();
+    const view = await watching();
+    const asker = await agent("withdrawer");
+    const ask = async (program: string): Promise<string> =>
+      ((await asker.tool("access_request", { asks: [{ permission: "program.start", scope: [program] }], reason: `run ${program}` })) as unknown as {
+        request: { id: string };
+      }).request.id;
+    const first = await ask("ls");
+    await view.seen("start ls");
+    await asPerson(["deny", "--id", first, "--registry", registry]);
+    await view.seen("Nothing is waiting for you.");
+    const second = await ask("pwd");
+    await view.seen("start pwd");
+    view.press("t");
+    await view.seen("Another request just took the place of the one you were reading");
+    const pending = JSON.parse(await asPerson(["requests", "--json", "--registry", registry])) as { requests: Array<{ id: string }> };
+    expect(pending.requests.map((one) => one.id)).toEqual([second]);
+  }, 60_000);
 });
