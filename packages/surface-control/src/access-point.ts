@@ -27,6 +27,7 @@ import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
+import { withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
@@ -219,7 +220,9 @@ export function checksFor(operation: BrokerOperation, args: Record<string, unkno
     // D2: script in a page asks, as `SF-15` required and nothing enforced.
     if (action === "evaluate") checks.push({ permission: "web.script", target: "this page" });
   }
-  return checks;
+  // What the call declared secret goes with each check, so no record of it keeps one (W1B-22).
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  return secrets.length === 0 ? checks : checks.map((one) => ({ ...one, secrets }));
 }
 
 /**
@@ -388,13 +391,13 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
-  // Every access decision, with its source (design §9).
+  // Every access decision, with its source (design §9), and never a secret the call declared (W1B-22).
   ctx.audit?.append({
     kind: "decision",
     principal: auditPrincipal(connection),
     decision: {
       permission: check.permission,
-      target: check.target,
+      target: withoutSecrets(check.target, check.secrets ?? []),
       effect: decision.effect,
       source: decision.grant?.id ?? (decision.effect === "allow" ? decision.because : "default"),
       ...(decision.effect === "deny" ? { code: decision.code, kind: decision.kind } : {}),
@@ -505,7 +508,8 @@ export async function decideAsking(
     {
       asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),
-      preview: [waitingPreview({ ...check, target: scope })],
+      preview: [withoutSecrets(waitingPreview({ ...check, target: scope }), check.secrets ?? [])],
+      ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
     },
   );

@@ -165,4 +165,18 @@ describe("a secret typed key by key (PA-13, W1B-12)", () => {
     expect(withholdSecrets({ key: "ctrl+s" }, { secrets: ["Hunter2"] })?.["key"]).toBe("ctrl+s");
     expect(withholdSecrets({ key: "Enter" }, { secrets: ["Hunter2"] })?.["key"]).toBe("Enter");
   });
+
+  /*
+   * W1B-22: spelled with spaces, which the AX adapter trims; a numpad
+   * operator; and a key under Alt, Option or AltGr, which types a character
+   * on macOS and on many layouts — each was kept by name, key by key.
+   */
+  it("withholds a key that types a character however it is spelled, and still keeps Control and Meta shortcuts", () => {
+    for (const key of ["Shift + H", "NumpadAdd", "NumpadMultiply", "Alt+s", "Option+e", "AltGr+q", "Shift+Alt+KeyH"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    for (const key of ["Control+a", "Meta+v", "Alt+Control+Delete", "F5"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe(key);
+    }
+  });
 });

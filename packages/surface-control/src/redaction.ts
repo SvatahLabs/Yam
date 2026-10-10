@@ -162,7 +162,23 @@ export function withholdSecrets(
 }
 
 /** A key code that types a character (the `KeyboardEvent.code` names adapters accept). */
-const TYPING_CODE = /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+const TYPING_CODE =
+  /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Numpad(?:Add|Subtract|Multiply|Divide|Decimal|Comma|Equal)|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+/** Modifiers under which a key still types a character: Shift, and Alt, Option or AltGr, which type a layout's second set. */
+const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
+
+/**
+ * Text with every declared secret withheld, as written and as an address
+ * carries it percent-encoded (W1B-22). An empty secret withholds nothing.
+ */
+export function withoutSecrets(text: string, secrets: readonly string[]): string {
+  let out = text;
+  for (const secret of secrets) {
+    if (secret === "") continue;
+    for (const form of new Set([secret, encodeURIComponent(secret), encodeURI(secret)])) out = out.split(form).join("[secret]");
+  }
+  return out;
+}
 
 /**
  * A key that types a character, as against a named key or a shortcut: one
@@ -174,10 +190,16 @@ const TYPING_CODE = /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Space|Minus|Equal|BracketL
 export function isPrintableKey(key: unknown): key is string {
   if (typeof key !== "string") return false;
   if ([...key].length === 1) return true;
-  const parts = key.split("+");
+  /*
+   * However it is spelled (W1B-22): `Shift + H` with spaces, which the AX
+   * adapter trims, a numpad operator, and a key under Alt, Option or AltGr,
+   * which types a character on macOS and on many layouts — each was kept by
+   * name, key by key. A chord with Control or Meta is a shortcut.
+   */
+  const parts = key.split("+").map((one) => one.trim());
   const last = parts[parts.length - 1]!;
   const types = [...last].length === 1 || TYPING_CODE.test(last) || /^space$/i.test(last);
-  return types && parts.slice(0, -1).every((one) => one.toLowerCase() === "shift");
+  return types && parts.slice(0, -1).every((one) => TYPING_MODIFIER.test(one));
 }
 
 /**

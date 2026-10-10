@@ -130,6 +130,54 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
     }
   }, 120_000);
 
+  /*
+   * W1B-22, from the independent re-check of W1B-12 (2026-10-10). The
+   * operation's entry withheld a declared secret in an address, but the
+   * decision entry beside it kept the address whole; a request made for a
+   * call kept it in its audit entry, its event and its preview; a secret that the
+   * address carried percent-encoded matched nothing; and a key that types a
+   * character under another spelling — `Shift + H`, `NumpadAdd`, `Alt+s` —
+   * was kept by name, key by key.
+   */
+  it("keeps a declared secret out of decisions, requests and their events, however it is spelled (W1B-22)", async () => {
+    const encoded = "SYNTH3TIC s3cret/+=9q";
+    const built = await buildMcpServer({ sessionId: "audit-secret-2", transport: "http", allowPrograms: ["bash"], io, brokerRegistry: join(state, "registry") });
+    const client = new Client({ name: "addresser", version: "0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    const tool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }> };
+      return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
+    };
+    try {
+      const web = ((await tool("surface_connect", { url: "about:blank" }))["result"] as { sessionId: string }).sessionId;
+      await tool("surface_act", { session: web, action: "navigate", args: { url: `https://example.invalid/account?token=${SECRET}&k=${encodeURIComponent(encoded)}#${SECRET}` }, secrets: [SECRET, encoded] });
+      // An upload is asked for: a request, with nobody to ask.
+      await tool("surface_act", { session: web, action: "upload", ref: "e1", args: { files: [`/tmp/${SECRET}/a.txt`] }, secrets: [SECRET] });
+      // What a person is shown of the request; its scope, which the grant matches, is the agent's own to read back.
+      const requests = JSON.stringify(((await tool("access_status", {}))["requests"] as Array<{ preview: string[] }>).map((one) => one.preview));
+      await tool("surface_close", { session: web });
+
+      const shell = ((await tool("surface_connect", { app: "bash", adapter: "process" }))["result"] as { sessionId: string }).sessionId;
+      for (const key of ["Shift + H", "NumpadAdd", "Alt+s", "AltGr+q", "NumpadMultiply"]) {
+        await tool("surface_act", { session: shell, action: "press", args: { key }, secrets: [SECRET] });
+      }
+      await tool("surface_close", { session: shell });
+
+      const audit = everything(join(state, "audit"));
+      expect(audit, "the audit kept the secret").not.toContain(SECRET);
+      expect(audit, "the audit kept the secret percent-encoded").not.toContain(encodeURIComponent(encoded));
+      expect(requests, "no request was made for the upload").toContain("put files from /tmp/[secret]/a.txt into a page");
+      expect(requests, "the request shown kept the secret").not.toContain(SECRET);
+      for (const key of ["Shift + H", "NumpadAdd", "Alt+s", "AltGr+q", "NumpadMultiply"]) {
+        expect(audit, `the audit kept ${key} by name`).not.toContain(`"key":"${key}"`);
+      }
+    } finally {
+      await client.close().catch(() => undefined);
+      await built.close();
+    }
+  }, 120_000);
+
   it("says the chain is intact from a person's terminal, and names an edited entry in a changed copy", async () => {
     const intact = await asPerson(["log", "--verify"]);
     expect(intact.code, intact.out).toBe(0);

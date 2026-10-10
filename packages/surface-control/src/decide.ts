@@ -42,6 +42,8 @@ export interface Check {
   readonly excluded?: string;
   /** The hash of the call this check is part of: what an *allow once* is bound to (design §5.1). */
   readonly batch?: string;
+  /** What the call declared secret: kept out of every record of this check (W1B-22). */
+  readonly secrets?: readonly string[];
 }
 
 export interface DecisionContext {

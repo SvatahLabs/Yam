@@ -174,9 +174,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and an end that was cut off — or a log whose record of its last entry is
   gone, so that cannot be told; `--export <file>` writes it out. Typed text and
   printable keys are kept as their length — a key that types a character counts
-  as printable whatever its name, `Shift+H`, `KeyH` or `Space` — so a secret
-  typed key by key is not kept one key at a time; a key pressed in a call that declares secrets is
-  withheld from the session's steps and the trajectory too. It keeps 30 days
+  as printable whatever its name, `Shift+H`, `Shift + H`, `KeyH`, `Space`,
+  `NumpadAdd` or `Alt+s` — so a secret typed key by key is not kept one key at
+  a time; a key pressed in a call that declares secrets is withheld from the
+  session's steps and the trajectory too. A declared secret is withheld from
+  every entry and event about the call, its decisions and any request it
+  makes, as written and percent-encoded in an address. It keeps 30 days
   and 100 MB unless your policy file says otherwise. An entry keeps at most
   512 characters of any value a caller chose, so no call can fill the log and
   have the size limit remove the days before it. A damaged day file — one

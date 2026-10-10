@@ -66,6 +66,8 @@ export interface AskInput {
   readonly batch?: string;
   readonly preview: readonly string[];
   readonly reason?: string;
+  /** What the call it waits on declared secret: held in memory, never written, and withheld from its records (W1B-22). */
+  readonly secrets?: readonly string[];
 }
 
 export type Asked =
@@ -106,6 +108,8 @@ export interface RequestEvent {
   readonly kind: "access.requested" | "access.decided";
   readonly request: AccessRequest;
   readonly by?: string;
+  /** What the call the request waits on declared secret, to withhold from the event and the audit (W1B-22). */
+  readonly secrets?: readonly string[];
 }
 
 export interface RequestsOptions {
@@ -119,6 +123,7 @@ interface Kept {
   request: AccessRequest;
   readonly asker: Asker;
   readonly waiters: Set<(request: AccessRequest) => void>;
+  readonly secrets?: readonly string[];
 }
 
 export class AccessRequests {
@@ -187,7 +192,7 @@ export class AccessRequests {
     this.save(kept);
     for (const waiter of kept.waiters) waiter(kept.request);
     kept.waiters.clear();
-    this.onEvent?.({ kind: "access.decided", request: kept.request, ...(by === undefined ? {} : { by }) });
+    this.onEvent?.({ kind: "access.decided", request: kept.request, ...(by === undefined ? {} : { by }), ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }) });
   }
 
   /** Every request, or one agent configuration's; newest last. */
@@ -267,10 +272,10 @@ export class AccessRequests {
       createdAt: new Date(at).toISOString(),
       expiresAt: new Date(at + REQUEST_LIFETIME_MS).toISOString(),
     });
-    const kept: Kept = { request, asker, waiters: new Set() };
+    const kept: Kept = { request, asker, waiters: new Set(), ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }) };
     this.kept.set(request.id, kept);
     this.save(kept);
-    this.onEvent?.({ kind: "access.requested", request });
+    this.onEvent?.({ kind: "access.requested", request, ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }) });
     return { request, created: true };
   }
 

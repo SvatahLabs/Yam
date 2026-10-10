@@ -67,6 +67,7 @@ import {
   type AccessPointContext,
 } from "./access-point.js";
 import { normalizeScope } from "./decide.js";
+import { withoutSecrets } from "./redaction.js";
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
@@ -293,13 +294,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     stateDir,
     ...(options.now === undefined ? {} : { now: options.now }),
     onEvent: (event) => {
-      views.broadcast(event.kind, { request: event.request, ...(event.by === undefined ? {} : { by: event.by }) });
+      // The request as it may be told: a secret the call declared is in no event and no entry (W1B-22).
+      const secrets = event.secrets ?? [];
+      const asks = event.request.asks.map((one) => ({ ...one, scope: one.scope.map((entry) => withoutSecrets(entry, secrets)) }));
+      const request = secrets.length === 0 ? event.request : { ...event.request, asks, preview: event.request.preview.map((line) => withoutSecrets(line, secrets)) };
+      views.broadcast(event.kind, { request, ...(event.by === undefined ? {} : { by: event.by }) });
       record("access", {
         event: event.kind,
         request: event.request.id,
         agent: event.request.principal,
         status: event.request.status,
-        asks: event.request.asks,
+        asks,
         ...(event.by === undefined ? {} : { by: event.by }),
       });
     },
