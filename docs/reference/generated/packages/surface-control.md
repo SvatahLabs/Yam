@@ -168,9 +168,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
-| `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | One character a key types, as against a named key or a chord. |
+| `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | A key that types a character, as against a named key or a shortcut: one |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
-| `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined): boolean` | Whether a principal is stopped by this state. |
+| `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined, configuration?: string): boolean` | Whether a principal is stopped by this state: everyone, its connection, or |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
 | `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. A server |
