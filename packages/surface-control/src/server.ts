@@ -434,7 +434,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * looked at (the coordination store).
    */
   const sweep = async (): Promise<string[]> => {
-    audit.prune();
+    // On its own: a damaged audit file kept every sweep from expiring a session (W1B-21).
+    try {
+      audit.prune();
+    } catch {
+      // Tried again at the next sweep; `yam access log --verify` names what is wrong.
+    }
     const expired = await sessions.expireSessions();
     for (const id of expired) {
       references.invalidateSession(id);
@@ -1190,7 +1195,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ),
         );
       }
-    })();
+    })().catch((error: unknown) => {
+      /*
+       * A route that throws answers, and the broker goes on (W1B-21): an
+       * unhandled rejection ends a Node process, and a damaged audit file
+       * under a person's `yam access log --verify`, or a state directory that
+       * could not hold a stop, ended the broker every agent and view was using.
+       */
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      const text = JSON.stringify(
+        failedEnvelope(makeRequestId(), undefined, "OUTCOME_UNKNOWN", `Yam could not finish this: ${error instanceof Error ? error.message : String(error)}. Whether any of it took effect is unknown.`),
+      );
+      response.writeHead(500, { "content-type": "application/json", "content-length": Buffer.byteLength(text) });
+      response.end(text);
+    });
   });
 
   await new Promise<void>((done, fail) => {

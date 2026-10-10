@@ -179,7 +179,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   withheld from the session's steps and the trajectory too. It keeps 30 days
   and 100 MB unless your policy file says otherwise. An entry keeps at most
   512 characters of any value a caller chose, so no call can fill the log and
-  have the size limit remove the days before it.
+  have the size limit remove the days before it. A damaged day file — one
+  that cannot be read, a directory in its place, or a line that is no entry —
+  is named by `--verify`, and neither ends the broker nor keeps it from
+  closing sessions past their limits.
 
 - **Every broker on your account is one you can see and stop.** A broker
   registers itself in a registry found from your account, not from the

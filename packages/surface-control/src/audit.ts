@@ -141,6 +141,18 @@ export interface VerifyProblem {
   readonly sentence: string;
 }
 
+/** One line as an entry, or `undefined` when it is not one: not JSON, cut short, or JSON that is no entry. */
+function entryOf(line: string): AuditEntry | undefined {
+  try {
+    const parsed = JSON.parse(line) as unknown;
+    if (parsed === null || typeof parsed !== "object") return undefined;
+    const entry = parsed as Partial<AuditEntry>;
+    return typeof entry.seq === "number" && typeof entry.hash === "string" && typeof entry.prev === "string" ? (entry as AuditEntry) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class AuditLog {
   readonly dir: string;
   private readonly now: () => number;
@@ -160,19 +172,26 @@ export class AuditLog {
     if (process.platform !== "win32") chmodSync(this.dir, 0o700);
   }
 
-  /** The day files, oldest first. */
+  /** The day files, oldest first: files, not whatever else carries a day's name (W1B-21). */
   files(): string[] {
     if (!existsSync(this.dir)) return [];
-    return readdirSync(this.dir)
-      .filter((name) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(name))
+    return readdirSync(this.dir, { withFileTypes: true })
+      .filter((one) => one.isFile() && /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(one.name))
+      .map((one) => one.name)
       .sort();
   }
 
-  /** The head as written: the latest sequence number and hash. */
+  /** The head as written: the latest sequence number and hash; none when it cannot be read. */
   head(): { seq: number; hash: string } | undefined {
     const path = join(this.dir, "head");
     if (!existsSync(path)) return undefined;
-    const [seq, hash] = readFileSync(path, "utf8").trim().split(/\s+/);
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch {
+      return undefined;
+    }
+    const [seq, hash] = text.trim().split(/\s+/);
     return seq === undefined || hash === undefined ? undefined : { seq: Number(seq), hash };
   }
 
@@ -200,21 +219,28 @@ export class AuditLog {
     return entry;
   }
 
-  /** Every entry, oldest first, and the lines that would not parse. */
+  /**
+   * Every entry, oldest first, and what would not read: a file (`name`) or a
+   * line (`name:line`). A file that cannot be read, or a line that is valid
+   * JSON but no entry — a `null` — is named, never thrown (W1B-21).
+   */
   read(): { entries: AuditEntry[]; unreadable: string[] } {
     const entries: AuditEntry[] = [];
     const unreadable: string[] = [];
     for (const name of this.files()) {
-      readFileSync(join(this.dir, name), "utf8")
-        .split("\n")
-        .forEach((line, at) => {
-          if (line.trim() === "") return;
-          try {
-            entries.push(JSON.parse(line) as AuditEntry);
-          } catch {
-            unreadable.push(`${name}:${String(at + 1)}`);
-          }
-        });
+      let text: string;
+      try {
+        text = readFileSync(join(this.dir, name), "utf8");
+      } catch {
+        unreadable.push(name);
+        continue;
+      }
+      text.split("\n").forEach((line, at) => {
+        if (line.trim() === "") return;
+        const entry = entryOf(line);
+        if (entry === undefined) unreadable.push(`${name}:${String(at + 1)}`);
+        else entries.push(entry);
+      });
     }
     return { entries, unreadable };
   }
@@ -226,7 +252,11 @@ export class AuditLog {
    */
   verify(): { ok: boolean; entries: number; problems: VerifyProblem[] } {
     const { entries, unreadable } = this.read();
-    const problems: VerifyProblem[] = unreadable.map((where) => ({ kind: "unreadable", where, sentence: `The line at ${where} is not an entry.` }));
+    const problems: VerifyProblem[] = unreadable.map((where) => ({
+      kind: "unreadable",
+      where,
+      sentence: where.includes(":") ? `The line at ${where} is not an entry.` : `The file ${where} cannot be read: its entries are not checked.`,
+    }));
     const cuts = new Set(entries.filter((one) => one.kind === "retention-cut").map((one) => String(one.detail?.["cutFrom"] ?? "")));
     let previous: AuditEntry | undefined;
     for (const entry of entries) {
@@ -295,15 +325,15 @@ export class AuditLog {
        * The last entry the file holds whole: a line a crash cut short is not
        * one (W1B-10), and reading it threw inside the broker's sweep.
        */
-      const lines = readFileSync(join(this.dir, name), "utf8").trim().split("\n");
-      let lastOfFile: AuditEntry | undefined;
-      for (let at = lines.length - 1; at >= 0 && lastOfFile === undefined; at -= 1) {
-        try {
-          lastOfFile = JSON.parse(lines[at]!) as AuditEntry;
-        } catch {
-          // Cut short; the line before it is the last whole one.
-        }
+      let lines: string[] = [];
+      try {
+        lines = readFileSync(join(this.dir, name), "utf8").trim().split("\n");
+      } catch {
+        // Unreadable: it is cut all the same, and the cut says so.
       }
+      let lastOfFile: AuditEntry | undefined;
+      // Cut short, or not an entry at all (a `null`): the line before it is the last whole one.
+      for (let at = lines.length - 1; at >= 0 && lastOfFile === undefined; at -= 1) lastOfFile = entryOf(lines[at]!);
       total -= sizeOf(name);
       rmSync(join(this.dir, name), { force: true });
       removed.push(name);
