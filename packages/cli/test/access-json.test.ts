@@ -71,6 +71,8 @@ const COMMANDS: Record<string, readonly string[]> = {
   "access grant": ["access", "grant", "--permission", "program.start", "--scope", "tail", "--agent", "a_none", "--until", "1h"],
   "access revoke": ["access", "revoke", "--id", "g_none"],
   "access share": ["access", "share", "--session", "s_none", "--agent", "a_none"],
+  "access shares": ["access", "shares"],
+  "access unshare": ["access", "unshare", "--session", "s_none", "--agent", "a_none"],
   "access confirm": ["access", "confirm", "--configuration", "cfg_none"],
   stop: ["stop"],
   "access resume": ["access", "resume"],

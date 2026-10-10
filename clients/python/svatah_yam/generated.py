@@ -23,6 +23,7 @@ from typing import Any, Iterator, Optional
 ENDPOINTS = [
     {"id": "deleteAccessAgentsById", "verb": "delete", "path": "/access/agents/{id}"},
     {"id": "deleteAccessGrantsById", "verb": "delete", "path": "/access/grants/{id}"},
+    {"id": "deleteAccessShares", "verb": "delete", "path": "/access/shares"},
     {"id": "deleteSessionsBySession", "verb": "delete", "path": "/sessions/{session}"},
     {"id": "getAccess", "verb": "get", "path": "/access"},
     {"id": "getAccessAgents", "verb": "get", "path": "/access/agents"},
@@ -30,6 +31,7 @@ ENDPOINTS = [
     {"id": "getAccessLog", "verb": "get", "path": "/access/log"},
     {"id": "getAccessOs", "verb": "get", "path": "/access/os"},
     {"id": "getAccessRequests", "verb": "get", "path": "/access/requests"},
+    {"id": "getAccessShares", "verb": "get", "path": "/access/shares"},
     {"id": "getAgentsClients", "verb": "get", "path": "/agents/clients"},
     {"id": "getApi", "verb": "get", "path": "/api"},
     {"id": "getBindings", "verb": "get", "path": "/bindings"},
@@ -161,6 +163,10 @@ class GeneratedClient:
         """`DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own)"""
         return self._call("delete", f"/access/grants/{id}")
 
+    def delete_access_shares(self) -> Any:
+        """`DELETE /access/shares` — Take back a session shared with an agent (person)"""
+        return self._call("delete", f"/access/shares")
+
     def delete_sessions_by_session(self, session) -> Any:
         """`DELETE /sessions/{session}` — Close a surface session (SF-05)"""
         return self._call("delete", f"/sessions/{session}")
@@ -188,6 +194,10 @@ class GeneratedClient:
     def get_access_requests(self) -> Any:
         """`GET /access/requests` — Requests waiting for a person (person)"""
         return self._call("get", f"/access/requests")
+
+    def get_access_shares(self) -> Any:
+        """`GET /access/shares` — The sessions a person has shared, and with which agent (person)"""
+        return self._call("get", f"/access/shares")
 
     def get_agents_clients(self) -> Any:
         """`GET /agents/clients` — Who is connected over MCP right now"""

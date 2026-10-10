@@ -191,6 +191,54 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(first, "close", { session });
   });
 
+  /*
+   * W1B-18 (owner, 2026-10-10: revoking a share is added). A share ended only
+   * with its session; now a person lists and revokes one, the agent's next
+   * call on the session is refused and what it held there is released.
+   */
+  it("lets a person list and revoke a share, and the agent is refused from then on (W1B-18)", async () => {
+    const first = agent(100, "sharer");
+    const second = agent(200, "sharee");
+    const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    const surface = `surface-${opening}`;
+    const sharee = await idOf(second);
+    expect((await share(session, sharee)).status).toBe(200);
+    expect((await op(second, "control", { session, action: "take" })).status).toBe("succeeded");
+
+    const asPerson = async (method: string, query = ""): Promise<Response> => {
+      const { connection } = await helloBroker(person());
+      return await fetch(`${broker.url}/access/shares${query}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, [CONNECTION_HEADER]: connection },
+      });
+    };
+    const listed = (await (await asPerson("GET")).json()) as { shares: Array<{ session: string; agent: string }> };
+    expect(listed.shares).toContainEqual(expect.objectContaining({ session, agent: sharee }));
+
+    // Nobody but a person revokes it: not the agent, not a script.
+    for (const who of [second, unattributed()]) {
+      const { connection } = await helloBroker(who);
+      const refused = await fetch(`${broker.url}/access/shares?session=${session}&agent=${sharee}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}`, [CONNECTION_HEADER]: connection },
+      });
+      expect(refused.status).toBe(403);
+    }
+    const revoked = await asPerson("DELETE", `?session=${session}&agent=${sharee}`);
+    expect(revoked.status, await revoked.clone().text()).toBe(200);
+
+    acted.length = 0;
+    const after = await op(second, "act", { session, action: "navigate", args: { url: "https://example.com/next" } });
+    expect(after.status, JSON.stringify(after)).toBe("refused");
+    expect(acted.filter((one) => one.session === surface), "the agent's act reached the adapter").toEqual([]);
+    // What it held there is the owner's to take again.
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBeUndefined();
+    expect(((await (await asPerson("GET")).json()) as { shares: unknown[] }).shares).not.toContainEqual(expect.objectContaining({ session, agent: sharee }));
+    // Revoking what is not shared says so.
+    expect((await asPerson("DELETE", `?session=${session}&agent=${sharee}`)).status).toBe(404);
+    await op(first, "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

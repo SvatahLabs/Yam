@@ -83,17 +83,29 @@ export function stoppedRefusal(session: string | undefined): Record<string, unkn
 
 /**
  * Sessions a person has shared with an agent (PA-15, `yam access share`). In
- * the broker's memory, as its sessions are: a share ends with the session.
+ * the broker's memory, as its sessions are: a share ends with the session, or
+ * when a person takes it back (`yam access unshare`, W1B-18).
  */
 export class Shares {
-  private readonly bySession = new Map<string, Set<string>>();
-  add(session: string, agent: string): void {
-    const agents = this.bySession.get(session) ?? new Set<string>();
-    agents.add(agent);
+  /** Session → agent → when it was shared. */
+  private readonly bySession = new Map<string, Map<string, string>>();
+  add(session: string, agent: string, at = new Date().toISOString()): void {
+    const agents = this.bySession.get(session) ?? new Map<string, string>();
+    if (!agents.has(agent)) agents.set(agent, at);
     this.bySession.set(session, agents);
   }
   has(session: string, agent: string): boolean {
     return this.bySession.get(session)?.has(agent) === true;
+  }
+  /** Take one back (W1B-18); whether there was one. */
+  remove(session: string, agent: string): boolean {
+    const agents = this.bySession.get(session);
+    const had = agents?.delete(agent) === true;
+    if (agents !== undefined && agents.size === 0) this.bySession.delete(session);
+    return had;
+  }
+  list(): Array<{ session: string; agent: string; at: string }> {
+    return [...this.bySession].flatMap(([session, agents]) => [...agents].map(([agent, at]) => ({ session, agent, at })));
   }
   forget(session: string): void {
     this.bySession.delete(session);

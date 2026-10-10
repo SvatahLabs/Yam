@@ -516,8 +516,31 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (sessions.get(session) === undefined) {
         return [404, failedEnvelope(makeRequestId(), session, "SESSION_NOT_FOUND", `There is no session ${session} on this broker.`)];
       }
-      shares.add(session, agent);
+      shares.add(session, agent, new Date((options.now ?? Date.now)()).toISOString());
       record("access", { event: "access.shared", session, agent }, _connection);
+      return [200, { ok: true, session, agent }];
+    },
+    shares: async () => [200, { shares: shares.list() }],
+    /*
+     * Take a share back (W1B-18, owner 2026-10-10). The agent's next call on
+     * the session is refused as any other agent's is, and what it held there
+     * is released, so the session's owner can take it again.
+     */
+    unshare: async (connection, input) => {
+      const session = typeof input["session"] === "string" ? input["session"] : undefined;
+      const agent = typeof input["agent"] === "string" ? input["agent"] : undefined;
+      if (session === undefined || agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the session and the agent to take it back from.")];
+      }
+      if (!shares.remove(session, agent)) {
+        return [404, failedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", `Session ${session} is not shared with ${agent}.`)];
+      }
+      const held = sessions.get(session) === undefined ? undefined : coordination.getControl(sessions.targetKeyOf(session));
+      if (held !== undefined && principals.holdersOf(agent).has(held.holder)) {
+        coordination.releaseControl(held.targetKey, held.holder, true);
+        views.broadcast("control.changed", { target: held.targetKey, from: held.holder, released: "unshared" });
+      }
+      record("access", { event: "access.unshared", session, agent }, connection);
       return [200, { ok: true, session, agent }];
     },
 

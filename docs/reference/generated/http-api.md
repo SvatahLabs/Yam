@@ -65,7 +65,9 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `GET` | `/access/grants` | Every grant, by agent and permission (person) |
 | `POST` | `/access/grants` | Grant a permission to an agent (person) |
 | `DELETE` | `/access/grants/{id}` | Revoke a grant (person; an agent its own) |
+| `GET` | `/access/shares` | The sessions a person has shared, and with which agent (person) |
 | `POST` | `/access/shares` | Share a session with an agent (person) |
+| `DELETE` | `/access/shares` | Take back a session shared with an agent (person) |
 | `POST` | `/access/confirmations` | Confirm an agent configuration's launch grants, once (person) |
 | `POST` | `/access/stop` | Stop every agent, or one, now (anyone: a stop only lowers access) |
 | `POST` | `/access/resume` | Let agents act again after a stop (person) |

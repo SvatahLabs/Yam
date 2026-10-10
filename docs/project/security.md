@@ -27,8 +27,9 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   marked ` (MCP)`; it cannot name another holder, force a handoff, or close a
   session somebody else holds.
 - **An agent uses its own sessions.** It acts on, reads and screenshots the
-  sessions it opened and the ones you share with it (`yam access share`), and
-  no other; it lists only those. Two sessions on one running application are
+  sessions it opened and the ones you share with it (`yam access share`, until
+  you take one back with `yam access unshare`), and no other; it lists only
+  those. Two sessions on one running application are
   one target, so a hold on one holds both. Sessions close after thirty minutes
   unused or eight hours in all, and a hold lapses after two hours, unless your
   policy file says otherwise.

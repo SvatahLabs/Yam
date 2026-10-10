@@ -22,6 +22,7 @@ export interface ServiceEndpoint {
 export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "deleteAccessAgentsById", verb: "delete", path: "/access/agents/{id}", summary: "Forget an agent and its grants (person)" },
   { id: "deleteAccessGrantsById", verb: "delete", path: "/access/grants/{id}", summary: "Revoke a grant (person; an agent its own)" },
+  { id: "deleteAccessShares", verb: "delete", path: "/access/shares", summary: "Take back a session shared with an agent (person)" },
   { id: "deleteSessionsBySession", verb: "delete", path: "/sessions/{session}", summary: "Close a surface session (SF-05)" },
   { id: "getAccess", verb: "get", path: "/access", summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)" },
   { id: "getAccessAgents", verb: "get", path: "/access/agents", summary: "Every agent, connected or gone (person)" },
@@ -29,6 +30,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "getAccessLog", verb: "get", path: "/access/log", summary: "The audit, verified with ?verify=true (person)" },
   { id: "getAccessOs", verb: "get", path: "/access/os", summary: "The operating system's permissions (person)" },
   { id: "getAccessRequests", verb: "get", path: "/access/requests", summary: "Requests waiting for a person (person)" },
+  { id: "getAccessShares", verb: "get", path: "/access/shares", summary: "The sessions a person has shared, and with which agent (person)" },
   { id: "getAgentsClients", verb: "get", path: "/agents/clients", summary: "Who is connected over MCP right now" },
   { id: "getApi", verb: "get", path: "/api", summary: "Named API requests" },
   { id: "getBindings", verb: "get", path: "/bindings", summary: "The bindings store" },
@@ -155,6 +157,11 @@ export class GeneratedClient {
     return await this.call("delete", `/access/grants/${encodeURIComponent(id)}`, { });
   }
 
+  /** `DELETE /access/shares` — Take back a session shared with an agent (person) */
+  async deleteAccessShares(): Promise<unknown> {
+    return await this.call("delete", `/access/shares`, { });
+  }
+
   /** `DELETE /sessions/{session}` — Close a surface session (SF-05) */
   async deleteSessionsBySession(session: string): Promise<unknown> {
     return await this.call("delete", `/sessions/${encodeURIComponent(session)}`, { });
@@ -188,6 +195,11 @@ export class GeneratedClient {
   /** `GET /access/requests` — Requests waiting for a person (person) */
   async getAccessRequests(): Promise<unknown> {
     return await this.call("get", `/access/requests`, { });
+  }
+
+  /** `GET /access/shares` — The sessions a person has shared, and with which agent (person) */
+  async getAccessShares(): Promise<unknown> {
+    return await this.call("get", `/access/shares`, { });
   }
 
   /** `GET /agents/clients` — Who is connected over MCP right now */

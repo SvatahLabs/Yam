@@ -29,6 +29,7 @@ public class GeneratedClient {
   public static final List<String> ENDPOINTS = List.of(
       "DELETE /access/agents/{id}",
       "DELETE /access/grants/{id}",
+      "DELETE /access/shares",
       "DELETE /sessions/{session}",
       "GET /access",
       "GET /access/agents",
@@ -36,6 +37,7 @@ public class GeneratedClient {
       "GET /access/log",
       "GET /access/os",
       "GET /access/requests",
+      "GET /access/shares",
       "GET /agents/clients",
       "GET /api",
       "GET /bindings",
@@ -208,6 +210,11 @@ public class GeneratedClient {
     return call("delete", "/access/grants/" + segment(id), null, "application/json");
   }
 
+  /** {@code DELETE /access/shares} — Take back a session shared with an agent (person) */
+  public String deleteAccessShares() {
+    return call("delete", "/access/shares", null, "application/json");
+  }
+
   /** {@code DELETE /sessions/{session}} — Close a surface session (SF-05) */
   public String deleteSessionsBySession(String session) {
     return call("delete", "/sessions/" + segment(session), null, "application/json");
@@ -241,6 +248,11 @@ public class GeneratedClient {
   /** {@code GET /access/requests} — Requests waiting for a person (person) */
   public String getAccessRequests() {
     return call("get", "/access/requests", null, "application/json");
+  }
+
+  /** {@code GET /access/shares} — The sessions a person has shared, and with which agent (person) */
+  public String getAccessShares() {
+    return call("get", "/access/shares", null, "application/json");
   }
 
   /** {@code GET /agents/clients} — Who is connected over MCP right now */

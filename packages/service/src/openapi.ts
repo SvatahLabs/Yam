@@ -876,10 +876,24 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
       },
       "/access/shares": {
+        get: {
+          summary: "The sessions a person has shared, and with which agent (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
         post: {
           summary: "Share a session with an agent (person)",
           security: bearer,
           requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        delete: {
+          summary: "Take back a session shared with an agent (person)",
+          security: bearer,
+          parameters: [
+            { name: "session", in: "query", required: true, schema: { type: "string" } },
+            { name: "agent", in: "query", required: true, schema: { type: "string" } },
+          ],
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },

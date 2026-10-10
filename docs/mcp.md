@@ -125,8 +125,9 @@ client to consent. An agent has at most three requests waiting, however often
 it reconnects.
 
 An agent uses the sessions it opened, and the ones a person shares with it
-(`yam access share`). Another's session is refused, with the command that would
-share it, and is not in its `surface_sessions`.
+(`yam access share`) until the person takes them back (`yam access unshare`).
+Another's session is refused, with the command that would share it, and is not
+in its `surface_sessions`.
 
 ### When an action cannot be done
 

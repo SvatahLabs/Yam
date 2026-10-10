@@ -205,6 +205,30 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     outputSchema: ok,
   },
   {
+    name: "shares",
+    description: "The sessions a person has shared, and with which agent",
+    caller: "person",
+    mutation: false,
+    cli: { command: "access shares", flags: [] },
+    service: { method: "GET", path: "/access/shares" },
+    inputSchema: z.object({}),
+    outputSchema: z.object({ shares: z.array(z.object({ session: z.string(), agent: z.string(), at: z.string().optional() })) }),
+  },
+  {
+    /*
+     * W1B-18 (owner, 2026-10-10): a share ended only with its session. A
+     * person takes one back; the agent's holds there are released with it.
+     */
+    name: "unshare",
+    description: "Take back a session shared with an agent",
+    caller: "person",
+    mutation: true,
+    cli: { command: "access unshare", flags: [flag("session", "string", "The session", true), flag("agent", "string", "The agent it was shared with", true)] },
+    service: { method: "DELETE", path: "/access/shares" },
+    inputSchema: z.object({ session: z.string(), agent: z.string() }),
+    outputSchema: ok,
+  },
+  {
     name: "confirm",
     description: "Confirm an agent configuration's launch grants, once",
     caller: "person",

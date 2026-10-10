@@ -125,6 +125,13 @@ function sentenceFor(name: string, status: number, body: unknown): string {
     }
     case "share":
       return `Shared ${String(answer["session"])} with ${String(answer["agent"])}.`;
+    case "shares": {
+      const shares = (answer["shares"] ?? []) as Array<{ session: string; agent: string; at?: string }>;
+      if (shares.length === 0) return "No session is shared. yam access share shares one with an agent.";
+      return shares.map((one) => `${one.session}  shared with ${one.agent}${one.at === undefined ? "" : `  since ${one.at}`}`).join("\n");
+    }
+    case "unshare":
+      return `Took back ${String(answer["session"])} from ${String(answer["agent"])}.`;
     case "confirm":
       return `Confirmed ${String(answer["configuration"])}.`;
     case "rename-agent":
