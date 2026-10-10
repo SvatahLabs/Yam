@@ -44,8 +44,10 @@
 import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -54,6 +56,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { developerSettingPath } from "../src/main/debugging";
 
 /*
  * `process.cwd()`, not `import.meta.url`: `apps/desktop` is not `"type": "module"`
@@ -180,6 +183,15 @@ let app: { origin: string; child: ChildProcess };
 let project: string;
 let desktopApp: ChildProcess;
 
+/**
+ * This suite's own profile (W1B-31). A packaged Yam refuses a debugging port
+ * unless the developer setting is on in its profile (design §10.2, D11), so the
+ * suite starts it on a throwaway profile with the setting on, as a person
+ * setting up a test would — never the person's own, whose setting, recent
+ * projects and window it would otherwise read and write.
+ */
+const PROFILE_DIR = join(tmpdir(), `yam-profile-desktop-${String(process.pid)}`);
+
 /** This suite's own broker, so it shares none with the packages beside it. */
 const BROKER_STATE_DIR = join(tmpdir(), `yam-broker-desktop-${String(process.pid)}`);
 let browser: Browser;
@@ -294,7 +306,13 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
     "utf8",
   );
 
-  desktopApp = spawn(executable, [`--remote-debugging-port=${DEBUG_PORT}`], {
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
+  mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
+  const setting = developerSettingPath(PROFILE_DIR);
+  writeFileSync(setting, `${JSON.stringify({ allowDebugging: true })}\n`, { mode: 0o600 });
+  chmodSync(setting, 0o600);
+
+  desktopApp = spawn(executable, [`--user-data-dir=${PROFILE_DIR}`, `--remote-debugging-port=${DEBUG_PORT}`], {
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
@@ -380,6 +398,7 @@ test.afterAll(async () => {
     /* Already gone, or never started. */
   }
   rmSync(BROKER_STATE_DIR, { recursive: true, force: true });
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
   if (project !== undefined) rmSync(project, { recursive: true, force: true });
 });
 

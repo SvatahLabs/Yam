@@ -27,6 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { startSampleApp } from "sample-web";
+import { throwawayProfile } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -147,7 +148,9 @@ process.stderr.write(
     : `writing screenshots to ${OUT} (pass --update to refresh the committed set)\n`,
 );
 
-const desktopApp = spawn(executable, [`--remote-debugging-port=${PORT}`], {
+// A profile of its own with the developer setting on, never the person's (W1B-31).
+const profile = throwawayProfile({ prefix: "yam-shoot-profile-" });
+const desktopApp = spawn(executable, [...profile.args, `--remote-debugging-port=${PORT}`], {
   stdio: ["ignore", "pipe", "pipe"],
   env: {
     ...process.env,
@@ -323,4 +326,5 @@ try {
   desktopApp.kill("SIGTERM");
   await app.close();
   rmSync(project, { recursive: true, force: true });
+  profile.remove();
 }

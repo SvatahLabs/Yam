@@ -12,8 +12,13 @@
  * The setting is a file of its own beside the preferences, not a preference:
  * the window writes preferences, and nothing the window does should turn this
  * on. It counts only when it is the account's own and nobody else can write
- * it. `yam eval self`, which drives the packaged app over its debugging port,
- * turns it on for its run when a person runs it, and puts it back.
+ * it. The setting is per profile: every harness that drives the packaged app
+ * over its debugging port (`yam eval self`, the desktop's Playwright suite,
+ * the yam-on-yam suite and the scripts beside it) starts it with a throwaway
+ * `--user-data-dir` that has the setting on, and never touches the person's
+ * own (W1B-31, owner 2026-10-10). That opens the port on that instance only;
+ * that any program of the user's could do the same is the same-user residual
+ * design §17 T1 names.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

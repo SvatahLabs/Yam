@@ -33,13 +33,11 @@
  */
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { boolOption, stringOption, EXIT, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
-import { helloBroker } from "@svatah/yam-surface-control";
-import { connectToBroker } from "./surface-control.js";
 
 /* ── the catalogue ────────────────────────────────────────────────────────── */
 
@@ -110,11 +108,6 @@ interface RunContext {
   readonly catalogueDir: string;
   readonly projects: readonly string[];
   readonly io: CommandIo;
-  /**
-   * Whether a person is running this, as the broker judged it (design §3.3):
-   * only a person turns on the packaged app's debugging port (D11).
-   */
-  readonly person?: boolean;
 }
 
 const ok = (evidence: string): SideResult => ({ verdict: "pass", evidence });
@@ -187,7 +180,7 @@ function readable(word: string, cwd: string): string {
 function yamSource(project: string, options: { attach?: boolean } = {}): SourceSpec {
   return {
     what: `yam run ${project}`,
-    run({ root, catalogueDir, io, person }): SourceAnswers {
+    run({ root, catalogueDir, io }): SourceAnswers {
       const directory = resolve(catalogueDir, project);
       const cli = join(root, "packages", "cli", "dist", "bin.js");
       if (!existsSync(join(directory, "yam.config.yaml"))) {
@@ -210,7 +203,7 @@ function yamSource(project: string, options: { attach?: boolean } = {}): SourceS
        * one, points `YAM_CDP_URL` at it, and stops it afterwards.
        */
       const runs = join(directory, "runs");
-      const desktopApp = options.attach === true ? startAppWithDebugging(root, io, person === true) : undefined;
+      const desktopApp = options.attach === true ? startAppWithDebugging(root, io) : undefined;
       if (desktopApp?.error !== undefined) {
         return {
           byName: new Map(),
@@ -323,7 +316,6 @@ function yamSource(project: string, options: { attach?: boolean } = {}): SourceS
 function startAppWithDebugging(
   root: string,
   io: CommandIo,
-  person: boolean,
 ): { url?: string; error?: string; stop: () => void } {
   const bundle = join(root, "apps", "desktop", "out", "Yam-darwin-arm64", "Yam.app");
   const executable = join(bundle, "Contents", "MacOS", "Yam");
@@ -354,33 +346,29 @@ function startAppWithDebugging(
   };
 
   /*
-   * A packaged Yam refuses a debugging port unless a person turned on the
-   * developer setting (design §10.2, D11). Running this gate is a person
-   * turning it on — for this run, and only from a person's own terminal: an
-   * agent that runs `yam eval self` does not open Yam's renderer to itself.
-   * What was there before is put back when the app is stopped.
+   * A packaged Yam refuses a debugging port unless the developer setting is on
+   * in its profile (design §10.2, D11). This run starts it on a throwaway
+   * profile with the setting on (owner, 2026-10-10, W1B-31), never the
+   * person's own: the port opens on this instance only, the person's setting,
+   * recent projects and window are not touched, and so it runs off a person
+   * channel — in CI — as well as from a person's terminal. The profile's Recent
+   * list holds the fixtures project, which the self flows open through it.
    */
-  if (!person) {
-    return {
-      ...noop,
-      error:
-        "attaching to the app's renderer needs its debugging port, which only a person can allow; " +
-        "run `yam eval self` in your own terminal",
-    };
-  }
-  const setting = join(homedir(), "Library", "Application Support", "Yam", "developer.json");
-  const previous = existsSync(setting) ? readFileSync(setting, "utf8") : undefined;
-  mkdirSync(dirname(setting), { recursive: true, mode: 0o700 });
+  const profile = mkdtempSync(join(tmpdir(), "yam-self-profile-"));
+  chmodSync(profile, 0o700);
+  const setting = join(profile, "developer.json");
   writeFileSync(setting, `${JSON.stringify({ allowDebugging: true })}\n`, { mode: 0o600 });
   chmodSync(setting, 0o600);
-  const putBack = (): void => {
-    if (previous === undefined) rmSync(setting, { force: true });
-    else writeFileSync(setting, previous, { mode: 0o600 });
-  };
+  writeFileSync(
+    join(profile, "preferences.json"),
+    `${JSON.stringify({ theme: "system", window: { width: 1440, height: 900 }, recentProjects: [join(root, "evals", "fixtures")] }, null, 2)}\n`,
+    { mode: 0o600 },
+  );
   const stopAndPutBack = (): void => {
     stop();
-    putBack();
+    rmSync(profile, { recursive: true, force: true });
   };
+  io.err(`  the app runs on a profile of its own (${profile}), with debugging allowed in it only`);
 
   stop();
   const port = 9400 + Math.floor(Math.random() * 90);
@@ -403,9 +391,9 @@ function startAppWithDebugging(
   })) {
     open.push("--env", `${name}=${value}`);
   }
-  open.push("-a", bundle, "--args", `--remote-debugging-port=${port}`);
+  open.push("-a", bundle, "--args", `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`);
   if (spawnSync("open", open, { encoding: "utf8" }).status !== 0) {
-    putBack();
+    rmSync(profile, { recursive: true, force: true });
     return { ...noop, error: `\`open\` refused to launch ${bundle}` };
   }
   io.err(`  started the app with a DevTools endpoint on ${port}…`);
@@ -418,17 +406,6 @@ function startAppWithDebugging(
   }
   stopAndPutBack();
   return { ...noop, error: `the app published no DevTools endpoint on ${port} within 60 s` };
-}
-
-/** Whether the broker judges this process a person at their own terminal (design §3.3). */
-async function provenPerson(io: CommandIo): Promise<boolean> {
-  try {
-    const broker = await connectToBroker(io);
-    const { principal } = await helloBroker({ url: broker.url, token: broker.token });
-    return (principal as { kind?: unknown } | undefined)?.kind === "person";
-  } catch {
-    return false;
-  }
 }
 
 /** Playwright's JSON reporter, mapped test title → verdict. */
@@ -733,14 +710,7 @@ export async function evalSelfCommand(args: ParsedArgs, io: CommandIo): Promise<
     }
   }
 
-  /*
-   * Whether a person is running this (D11): asked of the broker only when a
-   * source will start the packaged app with its debugging port, which is the
-   * one thing here a person has to allow.
-   */
-  const person =
-    process.platform === "darwin" && [...wanted].some((one) => one.startsWith("yam-cdp")) ? await provenPerson(io) : false;
-  const runContext: RunContext = { ...context, person };
+  const runContext: RunContext = context;
 
   const answers = new Map<string, SourceAnswers>();
   const sources = sourcesFor(catalogue, reportsDir);

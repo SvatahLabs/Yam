@@ -39,6 +39,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { throwawayProfile } from "../../../scripts/lib/app-profile.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -164,7 +165,12 @@ export function running() {
 
 /** Quit it the way a person would, then insist. */
 export function quit() {
-  if (running().length === 0) return;
+  if (running().length > 0) stopApp();
+  profile?.remove();
+  profile = undefined;
+}
+
+function stopApp() {
   spawnSync("osascript", ["-e", `tell application id "${BUNDLE_ID}" to quit`], {
     encoding: "utf8",
   });
@@ -174,6 +180,13 @@ export function quit() {
   }
   if (running().length > 0) spawnSync("pkill", ["-f", EXECUTABLE], { encoding: "utf8" });
 }
+
+/**
+ * The profile the application was started with (W1B-31): a throwaway one with
+ * the developer setting on, so a packaged Yam opens its debugging port, and the
+ * person's own profile is never read or written. Gone when the app is.
+ */
+let profile;
 
 /**
  * Open the packaged application with a DevTools endpoint, projectless.
@@ -198,7 +211,8 @@ export async function launchPackagedYam({ port } = {}) {
   })) {
     args.push("--env", `${name}=${value}`);
   }
-  args.push("-a", BUNDLE, "--args", `--remote-debugging-port=${debugPort}`);
+  profile = throwawayProfile({ prefix: "yam-on-yam-profile-" });
+  args.push("-a", BUNDLE, "--args", ...profile.args, `--remote-debugging-port=${debugPort}`);
   const opened = spawnSync("open", args, { encoding: "utf8" });
   if (opened.status !== 0) {
     return {
