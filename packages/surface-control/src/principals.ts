@@ -98,6 +98,8 @@ interface AgentRecord {
    * reused as a new leader is nobody's.
    */
   readonly sessions: Map<number, string>;
+  /** When it introduced itself, for the Access screen (design §16.1). */
+  readonly since: string;
   live: boolean;
 }
 
@@ -204,6 +206,7 @@ export class Principals {
       verified: one.principal.process?.verified === true,
       paired: one.principal.agent !== undefined,
       holder: one.holder,
+      since: one.since,
       ...(one.principal.configuration === undefined ? {} : { configuration: one.principal.configuration }),
       ...(one.principal.host === undefined ? {} : { host: one.principal.host.executable }),
       ...(one.principal.attributedFrom === undefined ? {} : { attributedFrom: one.principal.attributedFrom }),
@@ -255,6 +258,21 @@ export class Principals {
    * The grants a connection's flags made: its own agent's, or, for a
    * connection attributed to an agent, that agent's (design §5.3).
    */
+  /** The launch grants of every agent still connected, for a person's view of who may do what. */
+  liveLaunchGrants(): readonly Grant[] {
+    return [...this.agents.values()].filter((one) => one.live).flatMap((one) => one.grants);
+  }
+
+  /** A name a person can read for a grant's principal: an agent, a configuration, every script. */
+  labelFor(principal: string): string {
+    if (principal === "unattributed") return "every script";
+    if (principal === "agent:*") return "every agent";
+    const byId = this.agents.get(principal);
+    if (byId !== undefined) return byId.principal.label;
+    const byConfiguration = [...this.agents.values()].find((one) => one.principal.configuration === principal);
+    return byConfiguration?.principal.label ?? principal;
+  }
+
   launchGrantsFor(connection: Connection): readonly Grant[] {
     const id = connection.principal.actingFor ?? connection.principal.id;
     return this.agents.get(id)?.grants ?? [];
@@ -447,6 +465,7 @@ export class Principals {
         ...(hostIdentity === undefined ? {} : { host: hostIdentity }),
         launched: new Set(),
         sessions: new Map(),
+        since: new Date().toISOString(),
         live: true,
       });
       this.onAgentConnected?.(principal);
@@ -695,6 +714,7 @@ export class Principals {
       launch: {},
       grants: [],
       launched: new Set(),
+      since: new Date().toISOString(),
       sessions: new Map(),
       live: false,
     };

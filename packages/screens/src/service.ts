@@ -153,6 +153,47 @@ export interface ScreenService {
    */
   postSessionsBySessionRequest(session: string, body?: unknown): Promise<unknown>;
 
+  /*
+   * Access (PA-10, PA-11, computer-control design §14.1; CA-U02). The broker's
+   * own routes, through the service: what the broker answers is what a person
+   * sees, and who is asking is the service's to say (the app's secret makes
+   * it the person on the app channel; anything else is not a person).
+   */
+  /** `GET /access` — the status; to a person, everything the Access screen shows. */
+  getAccess(): Promise<unknown>;
+  /** `GET /access/agents` */
+  getAccessAgents(): Promise<unknown>;
+  /** `GET /access/os` — the operating system's permissions, measured where the broker runs. */
+  getAccessOs(): Promise<unknown>;
+  /** `GET /access/log` */
+  getAccessLog(): Promise<unknown>;
+  /** `POST /access/requests/{id}/approve` */
+  postAccessRequestsByIdApprove(id: string, body?: unknown): Promise<unknown>;
+  /** `POST /access/requests/{id}/deny` */
+  postAccessRequestsByIdDeny(id: string, body?: unknown): Promise<unknown>;
+  /** `POST /access/grants` */
+  postAccessGrants(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/grants/{id}` */
+  deleteAccessGrantsById(id: string): Promise<unknown>;
+  /** `POST /access/shares` */
+  postAccessShares(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/shares/{session}/{agent}` (W1B-18) */
+  deleteAccessSharesBySessionByAgent(session: string, agent: string): Promise<unknown>;
+  /** `POST /access/confirmations` */
+  postAccessConfirmations(body?: unknown): Promise<unknown>;
+  /** `POST /access/stop` */
+  postAccessStop(body?: unknown): Promise<unknown>;
+  /** `POST /access/resume` */
+  postAccessResume(body?: unknown): Promise<unknown>;
+  /** `POST /access/os/{permission}` */
+  postAccessOsByPermission(permission: string, body?: unknown): Promise<unknown>;
+  /** `PATCH /access/agents/{id}` */
+  patchAccessAgentsById(id: string, body?: unknown): Promise<unknown>;
+  /** `DELETE /access/agents/{id}` */
+  deleteAccessAgentsById(id: string): Promise<unknown>;
+  /** `POST /access/broker/adopt` */
+  postAccessBrokerAdopt(body?: unknown): Promise<unknown>;
+
   /** The event stream, as `GET /events/sse` carries it. Returns an unsubscribe. */
   subscribe(listener: (event: ServiceEventLike) => void): () => void;
   /** Who is connected over MCP (TV-M05, SF-13). Optional: an older service has none. */

@@ -130,6 +130,8 @@ const instructs = (text: string): boolean =>
 const GOOD_NEWS: Readonly<Record<string, string>> = {
   "this project compiles clean": "an empty diagnostics list is the outcome, not a dead end",
   "every exposed story is idempotent": "an empty warnings list, likewise",
+  // Computer-control design §16.1's own exemption: no request waiting is the outcome a person wants.
+  "nothing is waiting for you.": "no request waiting for a person is the outcome, not a dead end (design §16.1)",
 };
 
 describe("every zero state names an action (AX-07, CX-04)", () => {

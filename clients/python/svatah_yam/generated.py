@@ -23,7 +23,7 @@ from typing import Any, Iterator, Optional
 ENDPOINTS = [
     {"id": "deleteAccessAgentsById", "verb": "delete", "path": "/access/agents/{id}"},
     {"id": "deleteAccessGrantsById", "verb": "delete", "path": "/access/grants/{id}"},
-    {"id": "deleteAccessShares", "verb": "delete", "path": "/access/shares"},
+    {"id": "deleteAccessSharesBySessionByAgent", "verb": "delete", "path": "/access/shares/{session}/{agent}"},
     {"id": "deleteSessionsBySession", "verb": "delete", "path": "/sessions/{session}"},
     {"id": "getAccess", "verb": "get", "path": "/access"},
     {"id": "getAccessAgents", "verb": "get", "path": "/access/agents"},
@@ -163,9 +163,9 @@ class GeneratedClient:
         """`DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own)"""
         return self._call("delete", f"/access/grants/{id}")
 
-    def delete_access_shares(self) -> Any:
-        """`DELETE /access/shares` — Take back a session shared with an agent (person)"""
-        return self._call("delete", f"/access/shares")
+    def delete_access_shares_by_session_by_agent(self, session, agent) -> Any:
+        """`DELETE /access/shares/{session}/{agent}` — Take back a session shared with an agent (person)"""
+        return self._call("delete", f"/access/shares/{session}/{agent}")
 
     def delete_sessions_by_session(self, session) -> Any:
         """`DELETE /sessions/{session}` — Close a surface session (SF-05)"""

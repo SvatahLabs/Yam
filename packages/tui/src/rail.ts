@@ -54,6 +54,7 @@ const JUMP: Readonly<Partial<Record<ScreenId, string>>> = {
   data: "d",
   import: "i",
   runs: "r",
+  access: "c",
   settings: "t",
 };
 

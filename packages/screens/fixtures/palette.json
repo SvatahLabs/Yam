@@ -276,6 +276,125 @@
       "cli": "yam trajectory compile <trajectory.jsonl>"
     },
     {
+      "id": "access.approve",
+      "label": "Allow the request",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access approve <request> --until <once|disconnect|2h>"
+    },
+    {
+      "id": "access.deny",
+      "label": "Deny the request",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access deny <request>"
+    },
+    {
+      "id": "access.revoke",
+      "label": "Revoke the grant",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access revoke <grant>"
+    },
+    {
+      "id": "access.grant",
+      "label": "Grant a permission",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access grant <permission> <scope> --agent <agent> --until <until>"
+    },
+    {
+      "id": "access.share",
+      "label": "Share a session",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access share --session <session> --agent <agent>"
+    },
+    {
+      "id": "access.unshare",
+      "label": "Take back a shared session",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access unshare --session <session> --agent <agent>"
+    },
+    {
+      "id": "access.confirm",
+      "label": "Confirm a configuration",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access confirm <configuration>"
+    },
+    {
+      "id": "access.stop",
+      "label": "Stop every agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam stop"
+    },
+    {
+      "id": "access.stop-agent",
+      "label": "Stop one agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam stop --agent <agent>"
+    },
+    {
+      "id": "access.resume",
+      "label": "Let agents act again",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access resume"
+    },
+    {
+      "id": "access.os-recheck",
+      "label": "Check the OS permissions again",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os"
+    },
+    {
+      "id": "access.os-request",
+      "label": "Ask the OS for a permission",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os --request <permission>"
+    },
+    {
+      "id": "access.os-settings",
+      "label": "Open the permission's setting",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os --open <permission>"
+    },
+    {
+      "id": "access.forget-agent",
+      "label": "Forget an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --forget <agent>"
+    },
+    {
+      "id": "access.rename-agent",
+      "label": "Rename an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --rename <agent> --name <name>"
+    },
+    {
+      "id": "access.export-log",
+      "label": "Export the access log",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access log --export <file>"
+    },
+    {
+      "id": "access.adopt-broker",
+      "label": "Move the broker under Yam",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access adopt-broker"
+    },
+    {
       "id": "go.session",
       "label": "Go to Session",
       "group": "Go to",
@@ -334,6 +453,12 @@
       "label": "Go to Import prototype database",
       "group": "Go to",
       "screen": "import"
+    },
+    {
+      "id": "go.access",
+      "label": "Go to Access",
+      "group": "Go to",
+      "screen": "access"
     },
     {
       "id": "go.settings",

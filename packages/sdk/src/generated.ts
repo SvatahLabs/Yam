@@ -22,7 +22,7 @@ export interface ServiceEndpoint {
 export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "deleteAccessAgentsById", verb: "delete", path: "/access/agents/{id}", summary: "Forget an agent and its grants (person)" },
   { id: "deleteAccessGrantsById", verb: "delete", path: "/access/grants/{id}", summary: "Revoke a grant (person; an agent its own)" },
-  { id: "deleteAccessShares", verb: "delete", path: "/access/shares", summary: "Take back a session shared with an agent (person)" },
+  { id: "deleteAccessSharesBySessionByAgent", verb: "delete", path: "/access/shares/{session}/{agent}", summary: "Take back a session shared with an agent (person)" },
   { id: "deleteSessionsBySession", verb: "delete", path: "/sessions/{session}", summary: "Close a surface session (SF-05)" },
   { id: "getAccess", verb: "get", path: "/access", summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)" },
   { id: "getAccessAgents", verb: "get", path: "/access/agents", summary: "Every agent, connected or gone (person)" },
@@ -157,9 +157,9 @@ export class GeneratedClient {
     return await this.call("delete", `/access/grants/${encodeURIComponent(id)}`, { });
   }
 
-  /** `DELETE /access/shares` — Take back a session shared with an agent (person) */
-  async deleteAccessShares(): Promise<unknown> {
-    return await this.call("delete", `/access/shares`, { });
+  /** `DELETE /access/shares/{session}/{agent}` — Take back a session shared with an agent (person) */
+  async deleteAccessSharesBySessionByAgent(session: string, agent: string): Promise<unknown> {
+    return await this.call("delete", `/access/shares/${encodeURIComponent(session)}/${encodeURIComponent(agent)}`, { });
   }
 
   /** `DELETE /sessions/{session}` — Close a surface session (SF-05) */

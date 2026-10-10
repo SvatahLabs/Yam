@@ -1,5 +1,5 @@
  yam Flows  yam-fixtures  http://127.0.0.1:55702         7 files · 22 stories · 30 bindings, 1 unverified  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌───────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌──────────────────────────────────┐
 │ 1 Flows                   │┃ 2 flows/guards-and-compensation.flow                ┃│ 3 Inspect                        │
 │ booking-compe… not run    │┃ ▌  1   // Guards and compensation, end to end (T5…▓ ┃│ no step selected · press ↑↓ to … │

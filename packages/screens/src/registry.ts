@@ -1193,6 +1193,325 @@ const ACTIONS_ONLY: readonly Action[] = [
   },
 ];
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * Access (PA-10, PA-11, computer-control design §16.1, §14.1; CA-U02)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Who this view is to the broker, as the Access state says. */
+const youOf = (state: ScreenStateBase): { channel?: string; decides?: boolean; reason?: string } =>
+  ((state as unknown as Record<string, unknown>)["you"] ?? {}) as { channel?: string; decides?: boolean; reason?: string };
+
+const NOT_A_PERSON = "Only a person decides, and this view is not a person's: open Yam, or run yam ui in a terminal of your own.";
+
+/** What only a person may do: unavailable off a person channel, with why. */
+const personOnly = (state: ScreenStateBase): string | undefined => {
+  if (!loaded(state)) return "Access did not load.";
+  const you = youOf(state);
+  return you.channel === "app" || you.channel === "terminal" ? undefined : (you.reason ?? NOT_A_PERSON);
+};
+
+/**
+ * What raises access: a person's, and inert in the app while an agent may
+ * drive Yam (design §10.2) — an agent that can click could answer for you.
+ * Lowering access (deny, revoke, take back, stop) is never inert.
+ */
+const raising = (state: ScreenStateBase): string | undefined => {
+  const notAPerson = personOnly(state);
+  if (notAPerson !== undefined) return notAPerson;
+  const you = youOf(state);
+  return you.decides === false ? (you.reason ?? "An agent can use Yam right now; answer from a terminal with yam access approve.") : undefined;
+};
+
+/** What the broker answered, as an outcome: a refusal's own sentence, or `done`. */
+async function accessCall(call: () => Promise<unknown>, done: string, extra: Partial<ActionOutcome> = {}): Promise<ActionOutcome> {
+  try {
+    const value = await call();
+    const error = (value as { error?: { message?: string } } | undefined)?.error;
+    if (error?.message !== undefined) return refused(error.message);
+    return ok(done, { value, ...extra });
+  } catch (cause) {
+    const body = (cause as { body?: { error?: { message?: string } } }).body;
+    return refused(body?.error?.message ?? (cause instanceof Error ? cause.message : String(cause)));
+  }
+}
+
+const argText = (args: ActionArgs, ...names: string[]): string | undefined => {
+  for (const name of names) {
+    const value = args[name];
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return undefined;
+};
+
+/** One access action: available when its gate says so, and saying why when not. */
+function accessAction(
+  action: Omit<Action, "group" | "screen" | "availableWhen" | "unavailable">,
+  gate: (state: ScreenStateBase) => string | undefined,
+): Action {
+  return {
+    ...action,
+    group: "Actions",
+    screen: "access",
+    availableWhen: (state) => gate(state) === undefined,
+    unavailable: gate,
+  };
+}
+
+const ACCESS_ACTIONS: readonly Action[] = [
+  accessAction(
+    {
+      id: "access.approve",
+      label: "Allow the request",
+      cli: "yam access approve <request> --until <once|disconnect|2h>",
+      needs: [{ name: "until", label: "For how long: once, until it disconnects, or a time such as 2h", placeholder: "disconnect" }],
+      async run(service, args) {
+        const id = argText(args, "request", "selected");
+        if (id === undefined) return refused("Choose a request to allow first.");
+        const until = argText(args, "until") ?? "disconnect";
+        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until }), `Allowed ${id}.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.deny",
+      label: "Deny the request",
+      cli: "yam access deny <request>",
+      needs: [{ name: "for", label: "Once, or always", placeholder: "once" }],
+      async run(service, args) {
+        const id = argText(args, "request", "selected");
+        if (id === undefined) return refused("Choose a request to deny first.");
+        return await accessCall(() => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always" }), `Denied ${id}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.revoke",
+      label: "Revoke the grant",
+      cli: "yam access revoke <grant>",
+      async run(service, args) {
+        const id = argText(args, "grant", "selected");
+        if (id === undefined) return refused("Choose a grant to revoke first.");
+        return await accessCall(() => service.deleteAccessGrantsById(id), `Revoked ${id}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.grant",
+      label: "Grant a permission",
+      cli: "yam access grant <permission> <scope> --agent <agent> --until <until>",
+      needs: [
+        { name: "agent", label: "Which agent, or unattributed for every script", placeholder: "p_…" },
+        { name: "permission", label: "Which permission", placeholder: "app.drive" },
+        { name: "scope", label: "On what, comma-separated", placeholder: "TextEdit" },
+        { name: "until", label: "For how long: disconnect, or a time such as 2h", placeholder: "2h" },
+      ],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        const permission = argText(args, "permission");
+        if (agent === undefined || permission === undefined) return refused("Name the agent and the permission.");
+        const scope = (argText(args, "scope") ?? "*").split(",").map((one) => one.trim()).filter((one) => one !== "");
+        return await accessCall(
+          () => service.postAccessGrants({ agent, permission, scope, until: argText(args, "until") ?? "disconnect" }),
+          `Granted ${permission} to ${agent}.`,
+        );
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.share",
+      label: "Share a session",
+      cli: "yam access share --session <session> --agent <agent>",
+      needs: [
+        { name: "session", label: "Which session" },
+        { name: "agent", label: "With which agent" },
+      ],
+      async run(service, args) {
+        const session = argText(args, "session");
+        const agent = argText(args, "agent");
+        if (session === undefined || agent === undefined) return refused("Name the session and the agent.");
+        return await accessCall(() => service.postAccessShares({ session, agent }), `Shared ${session} with ${agent}.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.unshare",
+      label: "Take back a shared session",
+      cli: "yam access unshare --session <session> --agent <agent>",
+      needs: [
+        { name: "session", label: "Which session" },
+        { name: "agent", label: "From which agent" },
+      ],
+      async run(service, args) {
+        const session = argText(args, "session");
+        const agent = argText(args, "agent");
+        if (session === undefined || agent === undefined) return refused("Name the session and the agent.");
+        return await accessCall(() => service.deleteAccessSharesBySessionByAgent(session, agent), `Took back ${session} from ${agent}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.confirm",
+      label: "Confirm a configuration",
+      cli: "yam access confirm <configuration>",
+      needs: [{ name: "configuration", label: "Which configuration", placeholder: "cfg_…" }],
+      async run(service, args) {
+        const configuration = argText(args, "configuration");
+        if (configuration === undefined) return refused("Name the configuration.");
+        return await accessCall(() => service.postAccessConfirmations({ configuration }), `Confirmed ${configuration}.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.stop",
+      label: "Stop every agent",
+      cli: "yam stop",
+      async run(service) {
+        return await accessCall(() => service.postAccessStop({}), "Stopped every agent.");
+      },
+    },
+    // Anyone may stop: a stop only lowers access (design §5.3).
+    () => undefined,
+  ),
+  accessAction(
+    {
+      id: "access.stop-agent",
+      label: "Stop one agent",
+      cli: "yam stop --agent <agent>",
+      needs: [{ name: "agent", label: "Which agent" }],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        if (agent === undefined) return refused("Name the agent to stop.");
+        return await accessCall(() => service.postAccessStop({ agent }), `Stopped ${agent}.`);
+      },
+    },
+    () => undefined,
+  ),
+  accessAction(
+    {
+      id: "access.resume",
+      label: "Let agents act again",
+      cli: "yam access resume",
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        return await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.os-recheck",
+      label: "Check the OS permissions again",
+      cli: "yam access os",
+      async run(service) {
+        return await accessCall(() => service.getAccessOs(), "Checked the operating system's permissions again.");
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.os-request",
+      label: "Ask the OS for a permission",
+      cli: "yam access os --request <permission>",
+      needs: [
+        { name: "permission", label: "Which permission", placeholder: "screen-recording" },
+        { name: "confirm", label: "macOS asks only once per program; type yes to ask now", placeholder: "yes" },
+      ],
+      async run(service, args) {
+        const permission = argText(args, "permission");
+        if (permission === undefined) return refused("Name the permission.");
+        if (argText(args, "confirm") !== "yes") return refused("Nothing was asked: macOS asks only once per program, so Yam asks only when you say yes.");
+        return await accessCall(() => service.postAccessOsByPermission(permission, {}), `Asked the operating system for ${permission}.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.os-settings",
+      label: "Open the permission's setting",
+      cli: "yam access os --open <permission>",
+      needs: [{ name: "permission", label: "Which permission", placeholder: "screen-recording" }],
+      async run(service, args) {
+        const permission = argText(args, "permission");
+        if (permission === undefined) return refused("Name the permission.");
+        return await accessCall(() => service.postAccessOsByPermission(permission, { open: true }), `Opened the setting for ${permission}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.forget-agent",
+      label: "Forget an agent",
+      cli: "yam access agents --forget <agent>",
+      needs: [{ name: "agent", label: "Which agent" }],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        if (agent === undefined) return refused("Name the agent to forget.");
+        return await accessCall(() => service.deleteAccessAgentsById(agent), `Forgot ${agent} and its grants.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.rename-agent",
+      label: "Rename an agent",
+      cli: "yam access agents --rename <agent> --name <name>",
+      needs: [
+        { name: "agent", label: "Which agent" },
+        { name: "name", label: "A name you will recognise" },
+      ],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        const name = argText(args, "name");
+        if (agent === undefined || name === undefined) return refused("Name the agent and its new name.");
+        return await accessCall(() => service.patchAccessAgentsById(agent, { name }), `Renamed ${agent} to ${name}.`);
+      },
+    },
+    // A name is what a person reads before answering, so an agent that can click must not choose it.
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.export-log",
+      label: "Export the access log",
+      cli: "yam access log --export <file>",
+      async run(service) {
+        return await accessCall(() => service.getAccessLog(), "Read the access log; yam access log --export writes it to a file.");
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.adopt-broker",
+      label: "Move the broker under Yam",
+      cli: "yam access adopt-broker",
+      async run(service) {
+        return await accessCall(() => service.postAccessBrokerAdopt({}), "The broker now runs under Yam, which holds the operating system's permissions.");
+      },
+    },
+    raising,
+  ),
+];
+
 /**
  * The palette's second group: one row per screen (LLD §13.7).
  *
@@ -1212,6 +1531,7 @@ const GO_TO_LABEL: Readonly<Record<ScreenId, string>> = {
   api: "API",
   data: "Data",
   import: "Import prototype database",
+  access: "Access",
   settings: "Settings",
 };
 
@@ -1227,7 +1547,7 @@ const GO_TO: readonly Action[] = SCREEN_IDS.map((id) => ({
 }));
 
 /** Every action, in palette order: Actions first, then Go to (LLD §13.7). */
-export const ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...GO_TO];
+export const ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO];
 
 /** One action by id, or `undefined`. The renderers and the SDK both use this. */
 export function actionById(id: string): Action | undefined {

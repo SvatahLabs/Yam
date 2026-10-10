@@ -12,6 +12,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
+| `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
 | `Action` | interface | `export interface Action` | One action (LLD §13.7). |
 | `ActionArgs` | interface | `export interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
 | `actionById` | function | `export function actionById(id: string): Action \| undefined` | One action by id, or `undefined`. The renderers and the SDK both use this. |
@@ -20,7 +22,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ActionCommands` | interface | `export interface ActionCommands` |  |
 | `ActionInput` | interface | `export interface ActionInput` | One thing an action must be given before it runs. |
 | `ActionOutcome` | interface | `export interface ActionOutcome` | What an action answered with. Renderers show `message`; agents read the rest. |
-| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
+| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
 | `actionsForScreen` | function | `export function actionsForScreen(screen: ScreenId): readonly Action[]` | The actions a screen offers, in registry order. |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
@@ -32,6 +34,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `apiResponseView` | function | `export function apiResponseView(value: unknown): ApiResponseView \| undefined` | A response object → what the screen shows of it. |
 | `ApiResponseView` | interface | `export interface ApiResponseView` | What `POST /api/request` answered, when one has been sent on this screen. |
 | `ApiState` | interface | `export interface ApiState extends ScreenStateBase` |  |
+| `applyAccessEvent` | function | `export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState` | Fold one of the broker's access events into the state (design §16.4), as |
 | `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state (LLD §13.5's stream, §13.7's live screen). |
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
 | `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |

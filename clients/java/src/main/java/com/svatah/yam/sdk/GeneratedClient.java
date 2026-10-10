@@ -29,7 +29,7 @@ public class GeneratedClient {
   public static final List<String> ENDPOINTS = List.of(
       "DELETE /access/agents/{id}",
       "DELETE /access/grants/{id}",
-      "DELETE /access/shares",
+      "DELETE /access/shares/{session}/{agent}",
       "DELETE /sessions/{session}",
       "GET /access",
       "GET /access/agents",
@@ -210,9 +210,9 @@ public class GeneratedClient {
     return call("delete", "/access/grants/" + segment(id), null, "application/json");
   }
 
-  /** {@code DELETE /access/shares} — Take back a session shared with an agent (person) */
-  public String deleteAccessShares() {
-    return call("delete", "/access/shares", null, "application/json");
+  /** {@code DELETE /access/shares/{session}/{agent}} — Take back a session shared with an agent (person) */
+  public String deleteAccessSharesBySessionByAgent(String session, String agent) {
+    return call("delete", "/access/shares/" + segment(session) + "/" + segment(agent), null, "application/json");
   }
 
   /** {@code DELETE /sessions/{session}} — Close a surface session (SF-05) */

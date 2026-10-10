@@ -45,6 +45,7 @@ export const SCREEN_IDS = [
   "api",
   "data",
   "import",
+  "access",
   "settings",
 ] as const;
 
@@ -255,6 +256,14 @@ export interface Action {
   readonly modes?: readonly SessionMode[];
   /** Whether this action can run against this state. The palette greys the rest. */
   availableWhen(state: ScreenStateBase): boolean;
+  /**
+   * Why it cannot, in a sentence a person can act on (computer-control design
+   * §16.1, CA-U02): "This view is not a person's…", "An agent can use Yam right
+   * now; answer from a terminal…". A greyed control that does not say why is a
+   * control a person cannot get past. Absent: the action has no reason to give
+   * beyond its screen not having loaded.
+   */
+  unavailable?(state: ScreenStateBase): string | undefined;
   run(service: ScreenService, args: ActionArgs): Promise<ActionOutcome>;
 }
 

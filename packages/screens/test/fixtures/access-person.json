@@ -1,0 +1,54 @@
+{
+  "$comment": "What the broker answers a person on the app channel (computer-control design §16.1; CA-U02): the shapes are the ones a live broker gave `yam access status --json` and `yam access agents --json` on 2026-10-10, with the values written to be deterministic — fixed times, fixed ids — so the goldens and the screenshot of the Access screen do not move. Recorded fixtures (fixtures-project.json) cannot hold a person's view: the recorder is not one.",
+  "status": {
+    "you": { "kind": "person", "label": "You (Yam)", "channel": "app" },
+    "stopped": false,
+    "brokers": [
+      { "pid": 4121, "stateDir": "<home>/Library/Application Support/yam", "canonical": true, "startedAt": "2026-09-09T18:00:00.000Z", "startedBy": "Yam.app 0.2.0", "thisOne": true },
+      { "pid": 5022, "stateDir": "/tmp/agent-state", "canonical": false, "startedAt": "2026-09-09T18:20:00.000Z", "startedBy": "@svatah/yam 0.2.0" }
+    ],
+    "watched": true,
+    "stop": { "global": false, "agents": [] },
+    "views": { "app": true, "cockpit": 1, "watch": 0 },
+    "holds": [{ "target": "app:TextEdit", "holder": "Claude Code (MCP)" }],
+    "shares": [{ "session": "s_19", "agent": "p_cursor", "at": "2026-09-09T18:12:00.000Z" }],
+    "recent": [
+      { "at": "2026-09-09T09:00:00.000Z", "kind": "retention-cut", "detail": { "file": "2026-08-09.jsonl", "reason": "age", "cutFrom": "sha256:0", "through": 12 } },
+      { "at": "2026-09-09T18:12:00.000Z", "kind": "access", "who": "You (Yam)", "detail": { "event": "access.shared", "session": "s_19", "agent": "p_cursor" } },
+      { "at": "2026-09-09T18:40:00.000Z", "kind": "access", "detail": { "event": "access.decided", "request": "ar_31d0", "agent": "p_cursor", "status": "denied", "by": "You (Yam)" } },
+      { "at": "2026-09-09T18:41:00.000Z", "kind": "access", "detail": { "event": "access.decided", "request": "ar_29aa", "agent": "p_claude", "status": "approved", "by": "You (Yam)" } }
+    ],
+    "yamDrivers": [],
+    "grants": [
+      { "id": "g_textedit", "principal": "p_claude", "permission": "app.drive", "scope": ["TextEdit"], "effect": "allow", "lifetime": { "kind": "disconnect" }, "attendance": "attended", "origin": "approval", "createdBy": "You (Yam)", "createdAt": "2026-09-09T18:41:00.000Z" },
+      { "id": "g_launch_1", "principal": "p_claude", "permission": "program.start", "scope": ["bash"], "effect": "allow", "lifetime": { "kind": "disconnect" }, "attendance": "attended", "origin": "launch", "createdBy": "configuration", "createdAt": "2026-09-09T18:02:00.000Z" },
+      { "id": "g_docs", "principal": "p_cursor", "permission": "web.open", "scope": ["https://docs.example.com"], "effect": "allow", "lifetime": { "kind": "until", "until": "2026-09-09T20:00:00.000Z" }, "attendance": "attended", "origin": "policy", "createdBy": "You (Yam)", "createdAt": "2026-09-09T18:30:00.000Z" }
+    ],
+    "requests": [
+      {
+        "id": "ar_7f3c",
+        "principal": "p_claude",
+        "asks": [{ "permission": "program.start", "scope": ["bash -c npm run build"] }],
+        "preview": ["start bash -c npm run build"],
+        "risk": "high",
+        "reason": { "text": "run the build to check it", "by": "agent" },
+        "status": "pending",
+        "createdAt": "2026-09-09T18:41:30.000Z",
+        "expiresAt": "2026-09-09T18:51:30.000Z"
+      }
+    ]
+  },
+  "agents": {
+    "agents": [
+      { "id": "p_claude", "label": "Claude Code (MCP)", "connected": true, "transport": "stdio", "verified": true, "paired": true, "holder": "Claude Code (MCP)", "since": "2026-09-09T18:02:00.000Z", "configuration": "cfg_claude" },
+      { "id": "p_cursor", "label": "cursor (MCP)", "connected": true, "transport": "http", "verified": false, "paired": false, "holder": "cursor (MCP)", "since": "2026-09-09T18:10:00.000Z", "configuration": "cfg_cursor" }
+    ]
+  },
+  "os": {
+    "platform": "darwin",
+    "rows": [
+      { "permission": "Accessibility", "state": "granted", "holder": { "program": "Yam", "path": "/Applications/Yam.app", "isYam": true }, "enables": ["pointing and typing in other applications"], "canRequest": false },
+      { "permission": "Screen Recording", "state": "denied", "holder": { "program": "Yam", "path": "/Applications/Yam.app", "isYam": true }, "enables": ["screenshots of other applications"], "fix": "Turn on Screen Recording for Yam in System Settings.", "canRequest": true, "settings": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" }
+    ]
+  }
+}

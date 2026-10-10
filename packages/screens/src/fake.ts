@@ -68,6 +68,13 @@ export interface FakeResponses {
    * which is what an older service is.
    */
   readonly agentTest?: unknown;
+  /**
+   * The broker's access answers through the service (CA-U02): `GET /access`,
+   * `GET /access/agents`, `GET /access/os`, `GET /access/log`. Absent, each
+   * refuses as a route a view may not read does, and the Access screen loads
+   * as a view that is not a person's.
+   */
+  readonly access?: { readonly status?: unknown; readonly agents?: unknown; readonly os?: unknown; readonly log?: unknown };
 }
 
 /** What the fake was asked, in order. A test asserts on the screen rule with it. */
@@ -127,6 +134,23 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     },
 
     getAgentsClients: () => answer("getAgentsClients", responses.agentClients ?? {}, "GET /agents/clients"),
+    getAccess: () => answer("getAccess", responses.access?.status, "GET /access"),
+    getAccessAgents: () => answer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
+    getAccessOs: () => answer("getAccessOs", responses.access?.os, "GET /access/os"),
+    getAccessLog: () => answer("getAccessLog", responses.access?.log, "GET /access/log"),
+    postAccessRequestsByIdApprove: (id, body) => wrote("postAccessRequestsByIdApprove", id, body),
+    postAccessRequestsByIdDeny: (id, body) => wrote("postAccessRequestsByIdDeny", id, body),
+    postAccessGrants: (body) => wrote("postAccessGrants", body),
+    deleteAccessGrantsById: (id) => wrote("deleteAccessGrantsById", id),
+    postAccessShares: (body) => wrote("postAccessShares", body),
+    deleteAccessSharesBySessionByAgent: (session, agent) => wrote("deleteAccessSharesBySessionByAgent", session, agent),
+    postAccessConfirmations: (body) => wrote("postAccessConfirmations", body),
+    postAccessStop: (body) => wrote("postAccessStop", body),
+    postAccessResume: (body) => wrote("postAccessResume", body),
+    postAccessOsByPermission: (permission, body) => wrote("postAccessOsByPermission", permission, body),
+    patchAccessAgentsById: (id, body) => wrote("patchAccessAgentsById", id, body),
+    deleteAccessAgentsById: (id) => wrote("deleteAccessAgentsById", id),
+    postAccessBrokerAdopt: (body) => wrote("postAccessBrokerAdopt", body),
     getProject: () => answer("getProject", responses.project, "GET /project"),
     getPlan: () => answer("getPlan", responses.plan, "GET /plan"),
     postCompile: () => answer("postCompile", responses.compile, "POST /compile"),

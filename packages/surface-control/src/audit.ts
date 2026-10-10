@@ -318,6 +318,30 @@ export class AuditLog {
   }
 
   /**
+   * The last entries, newest last, read from the newest files back until there
+   * are enough — what the Access screen's Recent shows, without reading a log
+   * that may be a hundred megabytes on every view.
+   */
+  tail(count: number, keep: (entry: AuditEntry) => boolean = () => true): AuditEntry[] {
+    const kept: AuditEntry[] = [];
+    for (const name of [...this.files()].reverse()) {
+      let text: string;
+      try {
+        text = readFileSync(join(this.dir, name), "utf8");
+      } catch {
+        continue;
+      }
+      const lines = text.split("\n").filter((line) => line.trim() !== "");
+      for (let at = lines.length - 1; at >= 0 && kept.length < count; at -= 1) {
+        const entry = entryOf(lines[at]!);
+        if (entry !== undefined && keep(entry)) kept.push(entry);
+      }
+      if (kept.length >= count) break;
+    }
+    return kept.reverse();
+  }
+
+  /**
    * Walk the chain (`yam access log --verify`): each entry's hash recomputed,
    * each linked to the one before, the numbers in order, and the last equal to
    * the head kept apart. Names what is wrong, and where.

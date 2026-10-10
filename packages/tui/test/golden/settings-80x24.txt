@@ -1,5 +1,5 @@
  yam Settings  yam-fixtures  htt… yam-fixtures · test · playwright  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  t Settings
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Settings                   │┃ 2 Settings                                   ┃
 │ Project                      │┃ ▌PROJECT▓                                    ┃

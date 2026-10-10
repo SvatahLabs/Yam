@@ -121,6 +121,7 @@ export type {
 } from "./screens/secondary.js";
 
 export { fakeService, FakeNotFound } from "./fake.js";
+export { applyAccessEvent, type AccessState, type AccessRequestRow } from "./screens/access.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";
@@ -133,6 +134,7 @@ import { flowsScreen } from "./screens/flows.js";
 import { runScreen } from "./screens/run.js";
 import { AUTHORING_SCREENS } from "./screens/authoring.js";
 import { SECONDARY_SCREENS } from "./screens/secondary.js";
+import { ACCESS_SCREENS } from "./screens/access.js";
 import { sessionScreen } from "./screens/session.js";
 import { SCREEN_IDS, type Screen, type ScreenId, type ScreenStateBase } from "./types.js";
 
@@ -151,6 +153,7 @@ export const SCREENS: readonly Screen<ScreenStateBase>[] = [
   runScreen as Screen<ScreenStateBase>,
   ...(AUTHORING_SCREENS as readonly Screen<ScreenStateBase>[]),
   ...(SECONDARY_SCREENS as readonly Screen<ScreenStateBase>[]),
+  ...(ACCESS_SCREENS as readonly Screen<ScreenStateBase>[]),
 ];
 
 /** One screen by id. Throws rather than answering `undefined`: ids are a union. */
@@ -194,7 +197,12 @@ export const SECTIONS: readonly Section[] = [
   { id: "session", label: "Session", rail: ["session"] },
   { id: "automations", label: "Automations", rail: ["flows", "bindings", "agents", "api", "data", "import"] },
   { id: "activity", label: "Activity", rail: ["runs"] },
-  { id: "settings", label: "Settings", rail: ["settings"] },
+  /*
+   * Access first under Settings (computer-control design §16.1, PA-10): it
+   * needs no project, and it is where a person goes under pressure, so the
+   * Settings section opens on it and the rail keeps its four destinations.
+   */
+  { id: "settings", label: "Settings", rail: ["access", "settings"] },
 ];
 
 /** The section a screen belongs to, including the palette-only screens. */
@@ -257,6 +265,7 @@ const RAIL_LABEL: Readonly<Record<ScreenId, string>> = {
   api: "API",
   data: "Data",
   import: "Import prototype database",
+  access: "Access",
   settings: "Settings",
   run: "Run",
   heal: "Heal review",

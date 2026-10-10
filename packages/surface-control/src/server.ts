@@ -66,7 +66,7 @@ import {
   visibleTo,
   type AccessPointContext,
 } from "./access-point.js";
-import { normalizeScope } from "./decide.js";
+import { YAM_NAMES, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { readPolicy, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
@@ -539,6 +539,40 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * a body; the caller check above has already run.
    */
   type AccessHandler = (connection: Connection, input: Record<string, unknown>) => Promise<[number, unknown]>;
+  /*
+   * What only a person is shown beside the status (design §16.1): the stop as
+   * it stands, the live views, who holds what, what is shared, the last
+   * decisions and retention cuts (W1B-26), and who may drive Yam — while
+   * anyone may, the app's own decision controls are inert (§10.2).
+   */
+  const forAPerson = (): Record<string, unknown> => {
+    const stop = stopOnDisk();
+    const now = (options.now ?? Date.now)();
+    const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    const yamDrivers = [...new Set(
+      [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]
+        .filter(
+          (grant) =>
+            grant.permission === "app.drive" &&
+            grant.effect === "allow" &&
+            live(grant) &&
+            grant.scope.some((entry) => !entry.includes("*") && YAM_NAMES.test(entry.trim())),
+        )
+        .map((grant) => principals.labelFor(grant.principal)),
+    )];
+    const quiet = new Set(["agent.connected", "agent.left"]);
+    return {
+      stop: { global: stop.global, agents: stop.agents, ...(stop.by === undefined ? {} : { by: stop.by }), ...(stop.at === undefined ? {} : { at: stop.at }) },
+      views: views.counts(),
+      holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder })),
+      shares: shares.list(),
+      recent: audit
+        .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
+        .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
+      yamDrivers,
+    };
+  };
+
   const ACCESS_HANDLERS: Record<string, AccessHandler> = {
     /*
      * Share a session with an agent (PA-15): it may then use it as its own.
@@ -606,7 +640,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       return [
         200,
         {
-          you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
+          you: {
+            kind: connection.principal.kind,
+            label: connection.principal.label,
+            ...(agent === undefined ? {} : { id: agent.id }),
+            ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
+          },
           stopped: isStopped(stopOnDisk(), agent?.id, agent?.configuration),
           /*
            * Every broker on this account (PA-21), for a person: one whose state
@@ -626,6 +665,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               }
             : {}),
           watched: views.live() > 0,
+          ...(everything ? forAPerson() : {}),
           grants,
           requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
         },
@@ -1116,7 +1156,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         if (access_.name === "watch") {
           // A person view (design §7.1): the stream is the registration, and ends with it.
-          views.open(response, connection.principal.channel ?? "terminal", { requests: requests.list({ status: "pending" }) });
+          const asked = new URL(request.url ?? "/", "http://broker").searchParams.get("view");
+          views.open(
+            response,
+            connection.principal.channel ?? "terminal",
+            { requests: requests.list({ status: "pending" }) },
+            asked === "cockpit" ? "cockpit" : "watch",
+          );
           return;
         }
         const handler = ACCESS_HANDLERS[access_.name];
@@ -1134,7 +1180,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         const query = new URL(request.url ?? "/", "http://broker").searchParams;
         for (const [name, value] of query) input[name] ??= value;
-        const id = /\/(?:requests|grants|agents)\/([^/]+)/.exec(request.url ?? "")?.[1];
+        const id = /\/(?:requests|grants|agents)\/([^/?]+)/.exec(request.url ?? "")?.[1];
+        // `DELETE /access/shares/:session/:agent` (W1B-18): the generated clients send no query.
+        const shared = /^\/access\/shares\/([^/?]+)\/([^/?]+)/.exec(request.url ?? "");
+        if (shared !== null) input = { ...input, session: decodeURIComponent(shared[1]!), agent: decodeURIComponent(shared[2]!) };
         if (id !== undefined) input["id"] ??= decodeURIComponent(id);
         const [code, body] = await handler(connection, input);
         // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.

@@ -1,5 +1,5 @@
  yam Heal review  yam-fixtures  http://127.0.0.1:55702                                                                                                               1 run with a failure  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Runs with a failure          │┃ 2 Heal comp                                                                                                          ┃│ 3 Proposal                                 │
 │ ▸ comp   1 failed   12 h ago   │┃ press h to heal the selected run                                                                                     ┃│ no proposal yet · press h to heal the sel… │

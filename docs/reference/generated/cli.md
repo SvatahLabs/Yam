@@ -166,21 +166,21 @@ Exit codes: 0 ok · 7 some unrepaired · 64 usage
 ### `yam ui`
 
 ```text
-yam ui [dir] [--screen flows|run] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
+yam ui [dir] [--screen <screen>] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
 
 The terminal cockpit: four panes, the same screens and actions as Yam.app. --tmux opens the workspace: the cockpit, a shell, the audit tail and your editor in one tmux session.
 
 Appearance follows the terminal: YAM_THEME=light|dark states it outright, and COLORFGBG is read when it does not — so the cockpit and Yam.app are on the same theme as the machine. YAM_COLOR=24bit|256|none says how much colour to send, and NO_COLOR is honoured.
 
-  --screen flows|run  open on a screen
-  --flow <file>       open on a flow
-  --run <id>          open on a run
-  --story <name>      open on a story
-  --url <url>         attach to a service that is already running
-  --token <t>         that service's bearer token
-  --tmux              the workspace, in a tmux session named for the project
-  --capture <ms>      draw for that long, then quit; for scripts
-  --json              one JSON document on stdout, nothing else
+  --screen <screen>  open on a screen: session, flows, run, access, settings…
+  --flow <file>      open on a flow
+  --run <id>         open on a run
+  --story <name>     open on a story
+  --url <url>        attach to a service that is already running
+  --token <t>        that service's bearer token
+  --tmux             the workspace, in a tmux session named for the project
+  --capture <ms>     draw for that long, then quit; for scripts
+  --json             one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 64 usage
 ```
@@ -209,6 +209,227 @@ Stop every agent now, on every broker on this account, or one agent with --agent
   --json        one JSON document on stdout, nothing else
 
 Exit codes: 0 ok
+```
+
+### `yam access status`
+
+```text
+yam access status [--json]
+
+Who you are to the broker, whether agents are stopped, whether anyone is watching, and — to a person — every grant, request and broker on this account.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam access watch`
+
+```text
+yam access watch [--json]
+
+The smallest person view: requests as they arrive, answered with a key — o once, t until it disconnects, n deny, N deny for good — and ^x to stop every agent.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access requests`
+
+```text
+yam access requests [--json]
+
+Requests waiting for a person.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access approve`
+
+```text
+yam access approve <request> [--until once|disconnect|2h] [--json]
+
+Allow a request: once, until the agent disconnects, or for a time. Always is for paired agents only.
+
+  --until <once|disconnect|2h>  how long (default: until it disconnects)
+  --json                        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access deny`
+
+```text
+yam access deny <request> [--always] [--json]
+
+Deny a request; --always denies it for good.
+
+  --always  deny it for good
+  --json    one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access grants`
+
+```text
+yam access grants [--json]
+
+Every grant, by agent and permission.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access grant`
+
+```text
+yam access grant <permission> <scope> --agent <id|unattributed> [--until <2h|disconnect|always>] [--unattended --display <id>] [--json]
+
+Grant a permission. A grant of a shell, a terminal or an interpreter is a grant of everything you can do.
+
+  --agent <id>                 an agent, unattributed for every script, or *
+  --until <when>               how long
+  --unattended --display <id>  usable with nobody watching, on that display only
+  --json                       one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access revoke`
+
+```text
+yam access revoke <grant> [--json]
+
+Revoke a grant; an agent may give up its own.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access share`
+
+```text
+yam access share --session <id> --agent <id> [--json]
+
+Let an agent use a session someone else opened.
+
+  --session <id>  the session
+  --agent <id>    the agent
+  --json          one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access shares`
+
+```text
+yam access shares [--json]
+
+The sessions shared with agents, and since when.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access unshare`
+
+```text
+yam access unshare --session <id> --agent <id> [--json]
+
+Take back a shared session; what the agent held there is released.
+
+  --session <id>  the session
+  --agent <id>    the agent
+  --json          one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access confirm`
+
+```text
+yam access confirm <configuration> [--json]
+
+Confirm an agent configuration's launch grants, once.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access resume`
+
+```text
+yam access resume [--agent <id>] [--json]
+
+Let agents act again after a stop, everywhere on this account.
+
+  --agent <id>  only this agent
+  --json        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access log`
+
+```text
+yam access log [--verify] [--export <file>] [--json]
+
+The access log: what was asked, decided and done, and the days retention removed. --verify walks the chain and says where it breaks.
+
+  --verify         check the chain
+  --export <file>  write it to a file, readable only by you
+  --json           one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access os`
+
+```text
+yam access os [--request <permission>] [--open <permission>] [--json]
+
+The operating system's permissions, measured where the broker runs, and which program holds each. --request asks for one (macOS asks only once per program); --open opens its setting.
+
+  --request <permission>  ask the operating system for it
+  --open <permission>     open its system setting
+  --json                  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access agents`
+
+```text
+yam access agents [--rename <id> --name <name>] [--forget <id>] [--json]
+
+Agents that have connected, paired or not; rename one, or forget one and its grants.
+
+  --rename <id>  give an agent a name you will recognise
+  --name <name>  the name, with --rename
+  --forget <id>  forget an agent and its grants
+  --json         one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access adopt-broker`
+
+```text
+yam access adopt-broker [--json]
+
+Move the broker under Yam, so Yam holds the operating system's permissions rather than the terminal that started it.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
 ```
 
 ### `yam workspace`

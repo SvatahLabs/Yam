@@ -218,13 +218,13 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     // Nobody but a person revokes it: not the agent, not a script.
     for (const who of [second, unattributed()]) {
       const { connection } = await helloBroker(who);
-      const refused = await fetch(`${broker.url}/access/shares?session=${session}&agent=${sharee}`, {
+      const refused = await fetch(`${broker.url}/access/shares/${session}/${sharee}`, {
         method: "DELETE",
         headers: { authorization: `Bearer ${token}`, [CONNECTION_HEADER]: connection },
       });
       expect(refused.status).toBe(403);
     }
-    const revoked = await asPerson("DELETE", `?session=${session}&agent=${sharee}`);
+    const revoked = await asPerson("DELETE", `/${session}/${sharee}`);
     expect(revoked.status, await revoked.clone().text()).toBe(200);
 
     acted.length = 0;
@@ -235,7 +235,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBeUndefined();
     expect(((await (await asPerson("GET")).json()) as { shares: unknown[] }).shares).not.toContainEqual(expect.objectContaining({ session, agent: sharee }));
     // Revoking what is not shared says so.
-    expect((await asPerson("DELETE", `?session=${session}&agent=${sharee}`)).status).toBe(404);
+    expect((await asPerson("DELETE", `/${session}/${sharee}`)).status).toBe(404);
     await op(first, "close", { session });
   });
 

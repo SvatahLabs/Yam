@@ -30,6 +30,7 @@ import {
   type ScreenParams,
   type ScreenStateBase,
   type SettingsState,
+  type AccessState,
   type SessionState,
   type SurfaceView,
 } from "@svatah/yam-screens";
@@ -123,6 +124,8 @@ export function paneModel(state: ScreenStateBase, now: number = Date.now()): Pan
       return session(state as SessionState);
     case "import":
       return importing(state as ImportState);
+    case "access":
+      return access(state as AccessState);
     case "settings":
       return settings(state as SettingsState);
     default:
@@ -732,29 +735,12 @@ function heal(state: HealState, now: number): PaneModel {
 
 function agents(state: AgentsState): PaneModel {
   const chosen = state.tools.find((one) => one.selected);
-  const driving = state.clients.filter((one) => one.holds !== undefined);
   return {
     tree: {
-      /*
-       * Who is connected, above what they may call (TV-M05, TV-13). An agent
-       * driving a target is the fact a person needs before a handoff means
-       * anything, and it was in neither renderer.
-       */
-      title:
-        state.clients.length === 0
-          ? `Tools · ${state.tools.length}`
-          : `${state.clients.length} connected · ${state.tools.length} tools`,
+      // Who is connected is on Access now (D3; CA-U02); this is what they may call.
+      title: `Tools · ${state.tools.length}`,
       empty: "no story is exposed as a tool · run `yam tool serve --expose` to choose them",
       lines: [
-        ...state.clients.map((one) => ({
-          key: `client:${one.id}`,
-          cells: [
-            text(one.name, { grow: true }),
-            dim(one.transport, { width: 6 }),
-            pill(one.pill, 10),
-          ],
-          select: { selected: one.id },
-        })),
         ...state.tools.map((one) => ({
         key: one.name,
         cells: [
@@ -770,10 +756,7 @@ function agents(state: AgentsState): PaneModel {
       ],
     },
     main: {
-      title:
-        driving.length === 0
-          ? "Invocations"
-          : `Invocations · ${driving[0]!.name} is driving ${driving[0]!.holds ?? ""}`,
+      title: "Invocations",
       empty: "no agent has called a tool yet · run `yam tool serve` to expose them",
       lines: state.invocations.map((one, at) => ({
         key: `invocation-${at}`,
@@ -1183,6 +1166,69 @@ function importing(state: ImportState): PaneModel {
             ...(note.needsDecision ? { tone: "abort" as const } : {}),
           },
         ],
+      })),
+    },
+  };
+}
+
+/*
+ * Access (PA-10, computer-control design §16.3; CA-U02, CA-U05): the sections
+ * and who is connected, the selected section's rows — requests first, they
+ * are what waits — the selection, and recent decisions. A view that is not a
+ * person's says so where the decisions would be.
+ */
+function access(state: AccessState): PaneModel {
+  const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  return {
+    tree: {
+      title: state.stop.global ? "Access · stopped" : `Access · ${state.agents.filter((one) => one.connected).length} connected`,
+      empty: "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
+      lines: state.agents.map((one) => ({
+        key: `agent:${one.id}`,
+        cells: [text(one.label, { grow: true }), dim(one.paired ? "paired" : "unpaired", { width: 9 }), pill(one.pill, 12)],
+      })),
+    },
+    main: {
+      title: state.requests.length === 0 ? `Grants · ${state.grants.length}` : `Requests · ${state.requests.length} waiting`,
+      empty: "No agent may do anything beyond the defaults. Run yam access grant to allow one.",
+      lines: [
+        ...state.requests.map((one) => ({
+          key: `request:${one.id}`,
+          cells: [text(one.agent, { width: 20 }), text(one.preview[0] ?? one.asks[0] ?? "", { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: one.risk }, 8)],
+          select: { selected: one.id },
+        })),
+        ...(state.requests.length === 0 ? [] : [heading(`grants · ${state.grants.length}`)]),
+        ...state.grants.map((one) => ({
+          key: `grant:${one.id}`,
+          cells: [text(one.agent, { width: 20 }), text(`${one.permission} ${one.scope.join(", ")}`, { grow: true }), dim(one.suspended ? "suspended" : one.lifetime, { width: 22 })],
+        })),
+        ...(state.shares.length === 0 ? [] : [heading("shared sessions"), ...state.shares.map((one) => kv(one.session, `shared with ${one.agent}`))]),
+      ],
+    },
+    inspector: {
+      title: request === undefined ? "You" : `Request ${request.id}`,
+      empty: "Nothing is waiting for you.",
+      lines:
+        request === undefined
+          ? [
+              kv("deciding", state.you.channel === "none" ? "not here" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
+              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })] }]),
+              kv("watching", `${state.views.app ? "Yam · " : ""}${state.views.cockpit} cockpit, ${state.views.watch} watch`),
+            ]
+          : [
+              kv("who", request.agent),
+              ...request.preview.map((line, at) => kv(at === 0 ? "wants" : "", line)),
+              ...(request.reason === undefined ? [] : [kv("in its words", `"${request.reason}"`)]),
+              kv("risk", request.risk, request.risk === "high" ? "fail" : "abort"),
+              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })] }]),
+            ],
+    },
+    audit: {
+      title: "Recent",
+      empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
+      lines: state.recent.map((one, at) => ({
+        key: `recent-${at}`,
+        cells: [dim(one.at.slice(11, 16), { width: 6 }), text(one.agent, { width: 22 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 26 })],
       })),
     },
   };

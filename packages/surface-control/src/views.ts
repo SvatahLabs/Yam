@@ -33,6 +33,8 @@ export interface PersonView {
   readonly id: number;
   /** Which person channel holds it: what the Access screen counts (design §16.1). */
   readonly channel: "app" | "terminal";
+  /** Which view it is: the app, the cockpit, or `yam access watch` (design §16.1's `views`). */
+  readonly kind: "app" | "cockpit" | "watch";
   readonly since: string;
 }
 
@@ -50,13 +52,13 @@ export class PersonViews {
   }
 
   /** Open a stream to a person; answers its view. */
-  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>): PersonView {
+  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>, kind?: "cockpit" | "watch"): PersonView {
     response.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-store",
       connection: "keep-alive",
     });
-    const view: PersonView = { id: this.next++, channel, since: new Date().toISOString() };
+    const view: PersonView = { id: this.next++, channel, kind: channel === "app" ? "app" : (kind ?? "watch"), since: new Date().toISOString() };
     this.streams.set(response, view);
     response.on("close", () => this.streams.delete(response));
     this.write(response, "access.snapshot", first);
@@ -70,6 +72,16 @@ export class PersonViews {
 
   list(): PersonView[] {
     return [...this.streams.values()];
+  }
+
+  /** The live views by kind (design §16.1). */
+  counts(): { app: boolean; cockpit: number; watch: number } {
+    const views = this.list();
+    return {
+      app: views.some((one) => one.kind === "app"),
+      cockpit: views.filter((one) => one.kind === "cockpit").length,
+      watch: views.filter((one) => one.kind === "watch").length,
+    };
   }
 
   /** Every live view sees it, at once. */

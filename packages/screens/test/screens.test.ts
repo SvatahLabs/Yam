@@ -31,6 +31,7 @@ import {
   type FakeResponses,
   type FlowsState,
   type ScreenId,
+  type AccessState,
   type AgentsState,
   type RunState,
   loadRecord,
@@ -44,17 +45,18 @@ const FIXTURES = JSON.parse(
 
 const service = (): ReturnType<typeof fakeService> => fakeService(FIXTURES);
 
-describe("who is connected over MCP (TV-M05, TV-13)", () => {
+describe("who is connected over MCP (TV-M05, TV-13), on Access since D3", () => {
   it("has an empty list when the service does not answer", async () => {
-    const state = (await screenById("agents").load(service(), {})) as AgentsState;
-    expect(state.clients).toEqual([]);
+    const state = (await screenById("access").load(service(), {})) as AccessState;
+    expect(state.agents).toEqual([]);
   });
 
-  it("says an agent is driving when it holds a target", async () => {
+  it("says an agent is controlling when it holds a target, to a view the broker lists no agents to", async () => {
     /*
      * The screen knew what was exposed and what had been called, and nothing
      * about who was connected — so neither renderer could say an agent was
-     * driving, which SF-13 requires before a handoff means anything.
+     * driving, which SF-13 requires before a handoff means anything. Who is
+     * connected moved from Agents and tools to Access (D3, CA-U02).
      */
     const fake = fakeService({
       ...FIXTURES,
@@ -72,10 +74,11 @@ describe("who is connected over MCP (TV-M05, TV-13)", () => {
         ],
       },
     } as FakeResponses);
-    const state = (await screenById("agents").load(fake, {})) as AgentsState;
-    expect(state.clients.map((one) => one.name)).toEqual(["claude-code", "cursor"]);
-    expect(state.clients[0]!.pill.label).toBe("driving");
-    expect(state.clients[1]!.pill.label).toBe("connected");
+    const state = (await screenById("access").load(fake, {})) as AccessState;
+    expect(state.agents.map((one) => one.label)).toEqual(["claude-code", "cursor"]);
+    expect(state.agents[0]!.pill.label).toBe("controlling");
+    expect(state.agents[1]!.pill.label).toBe("connected");
+    expect("clients" in ((await screenById("agents").load(fake, {})) as AgentsState)).toBe(false);
   });
 });
 

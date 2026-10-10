@@ -224,7 +224,8 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     caller: "person",
     mutation: true,
     cli: { command: "access unshare", flags: [flag("session", "string", "The session", true), flag("agent", "string", "The agent it was shared with", true)] },
-    service: { method: "DELETE", path: "/access/shares" },
+    // In the path, not a query: the generated clients send none.
+    service: { method: "DELETE", path: "/access/shares/:session/:agent" },
     inputSchema: z.object({ session: z.string(), agent: z.string() }),
     outputSchema: ok,
   },
@@ -300,7 +301,11 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     mutation: false,
     cli: {
       command: "access agents",
-      flags: [flag("rename", "string", "Give an agent a name you will recognise"), flag("forget", "string", "Forget an agent and its grants")],
+      flags: [
+        flag("rename", "string", "Give an agent a name you will recognise: its id"),
+        flag("name", "string", "The name, with --rename"),
+        flag("forget", "string", "Forget an agent and its grants"),
+      ],
     },
     service: { method: "GET", path: "/access/agents" },
     inputSchema: z.object({}),

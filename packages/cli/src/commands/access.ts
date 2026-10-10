@@ -158,8 +158,11 @@ export function accessSentence(name: string, status: number, body: unknown): str
     case "confirm":
       return `Confirmed ${String(answer["configuration"])}.`;
     case "rename-agent":
+      return "Renamed.";
     case "forget-agent":
-      return "Done.";
+      return "Forgotten, with its grants.";
+    case "os-request":
+      return String(answer["note"] ?? "Asked.");
     case "os":
       return String(answer["note"] ?? JSON.stringify(answer["rows"]));
     case "approve":
@@ -206,6 +209,30 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
   if (operation.name === "resume") return await resume(stringOption(args, "agent"), json, io);
   const broker = await connectToBroker(io);
   if (operation.name === "watch") return await watch(broker, io, json);
+  /*
+   * The commands that are one of two routes (design §14.1): `agents --rename
+   * <id> --name <name>` and `--forget <id>` change an agent, and `os --request
+   * <permission>` and `--open <permission>` ask the operating system. They
+   * were sent as a query to the listing, which ignored them, so a rename or a
+   * forget answered with the list and changed nothing.
+   */
+  const renaming = operation.name === "agents" ? stringOption(args, "rename") : undefined;
+  const forgetting = operation.name === "agents" ? stringOption(args, "forget") : undefined;
+  const requesting = operation.name === "os" ? (stringOption(args, "request") ?? stringOption(args, "open")) : undefined;
+  if (renaming !== undefined || forgetting !== undefined || requesting !== undefined) {
+    const changed =
+      renaming !== undefined
+        ? { name: "rename-agent", answer: await accessBroker(broker, "PATCH", `/access/agents/${encodeURIComponent(renaming)}`, { name: stringOption(args, "name") ?? "" }) }
+        : forgetting !== undefined
+          ? { name: "forget-agent", answer: await accessBroker(broker, "DELETE", `/access/agents/${encodeURIComponent(forgetting)}`) }
+          : {
+              name: "os-request",
+              answer: await accessBroker(broker, "POST", `/access/os/${encodeURIComponent(requesting!)}`, stringOption(args, "open") === undefined ? {} : { open: true }),
+            };
+    if (json) io.out(JSON.stringify(changed.answer.body, null, 2));
+    else io.out(accessSentence(changed.name, changed.answer.status, changed.answer.body));
+    return exitFor(changed.answer.status, changed.answer.body);
+  }
   const { path, body } = requestFor(operation, args);
   const answer = await accessBroker(broker, operation.service.method, path.replace(/([?&])export=[^&]*&?/, "$1").replace(/[?&]$/, ""), body);
   /*
