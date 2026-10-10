@@ -160,9 +160,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   Stopping one agent stops its configuration as well as its connection, so it
   is still stopped when it comes back as a new one. A stop also refuses a
   project's run (`yam_run`, `yam_record`, `yam_heal`, and the service's runs)
-  to anyone but the app, because a run starts browsers and applications, and a
-  call that was waiting for your answer when the stop came is refused even if
-  you approve it.
+  to anyone but the app, because a run starts browsers and applications —
+  never the stopping of a run, a recording or a capture — and a call that was
+  waiting for your answer when the stop came is refused even if you approve it.
 
 - **An audit that outlives the broker.** Every access decision, every
   operation an agent or a script makes (reads included), every attempt by one

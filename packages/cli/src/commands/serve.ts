@@ -86,7 +86,7 @@ export function readAppSecret(env: NodeJS.ProcessEnv = process.env): string | un
  * T15): the routes `DECIDED_ELSEWHERE` lists, asked as the app's person when
  * the request came from the app's renderer and as the service otherwise.
  */
-async function decideServiceRoute(
+export async function decideServiceRoute(
   route: string,
   project: string,
   caller: { readonly person: boolean },

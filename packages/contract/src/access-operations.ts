@@ -331,21 +331,26 @@ export interface DecidedElsewhere {
  * asks `POST /decide` and enforces the answer (CA-F04). A repository check
  * reads the service's routes and the MCP server's tools and fails on one that
  * is not here, so a new route cannot quietly skip the decision point.
+ *
+ * A route that only stops what is running names no permission: a stop only
+ * lowers, and a stop of agents, which refuses `project.run` to all but the
+ * app, must not keep anyone from stopping a run, a recording or a capture
+ * (W1B-20).
  */
 export const DECIDED_ELSEWHERE: readonly DecidedElsewhere[] = [
   { where: "service", operation: "PUT /flows/*", permissions: ["project.edit"] },
   { where: "service", operation: "POST /compile", permissions: ["project.run"] },
   { where: "service", operation: "POST /run", permissions: ["project.run"] },
-  { where: "service", operation: "POST /runs/:id/stop", permissions: ["project.run"] },
+  { where: "service", operation: "POST /runs/:id/stop", permissions: [] },
   { where: "service", operation: "PUT /data", permissions: ["project.edit"] },
   { where: "service", operation: "PUT /api/:name", permissions: ["project.edit"] },
   { where: "service", operation: "POST /api/request", permissions: ["project.run", "http.request"] },
   { where: "service", operation: "POST /record", permissions: ["project.run", "project.edit"] },
   { where: "service", operation: "POST /record/:id/decision", permissions: ["project.edit"] },
-  { where: "service", operation: "POST /record/:id/stop", permissions: ["project.run"] },
+  { where: "service", operation: "POST /record/:id/stop", permissions: [] },
   { where: "service", operation: "POST /surface/:session/snapshot", permissions: ["project.edit"] },
   { where: "service", operation: "POST /capture", permissions: ["project.run", "project.edit"] },
-  { where: "service", operation: "POST /capture/:id/stop", permissions: ["project.run"] },
+  { where: "service", operation: "POST /capture/:id/stop", permissions: [] },
   { where: "service", operation: "POST /migrate", permissions: ["project.edit"] },
   { where: "service", operation: "POST /bindings/verify", permissions: ["project.run"] },
   { where: "service", operation: "POST /heal", permissions: ["project.run", "project.edit"] },
