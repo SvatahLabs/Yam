@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
@@ -351,6 +351,36 @@ describe("what a stop does in the broker (design §8)", () => {
    * its configuration (W1B-05). Nothing here calls the stop route: the file
    * is written as `yam stop` writes it, and the broker finds it.
    */
+  /*
+   * W1B-13, once. A trigger writes the file and then tells the broker. A
+   * broker that read the file in between did the stop then, and did it again
+   * when it was told: two entries in the audit, two events for every view.
+   * The same for one agent, whose stop names its connection and its
+   * configuration.
+   */
+  it("does a stop once, though it reads the file before the trigger tells it (W1B-13)", async () => {
+    const logged = (): number =>
+      (existsSync(join(state, "audit")) ? readdirSync(join(state, "audit")) : [])
+        .filter((name) => name.endsWith(".jsonl"))
+        .reduce((count, name) => count + readFileSync(join(state, "audit", name), "utf8").split("\n").filter((line) => line.includes('"access.stopped"')).length, 0);
+    let before = logged();
+    writeStop(state, { by: "yam stop" });
+    expect((await op(agent(100, "once"), "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", {})).status).toBe(200);
+    expect(logged() - before, "everyone's stop").toBe(1);
+    expect((await resume()).status).toBe(200);
+
+    const one = agent(100, "once-alone");
+    const id = await idOf(one);
+    before = logged();
+    writeStop(state, { agent: id, by: "yam stop" });
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
+    expect(logged() - before, "one agent's stop").toBe(1);
+    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    expect(readStop(state)).toEqual({ global: false, agents: [] });
+  });
+
   it("does all of one agent's stop that it only finds on disk, its configuration included (W1B-13)", async () => {
     const one = agent(100, "from-disk");
     const id = await idOf(one);

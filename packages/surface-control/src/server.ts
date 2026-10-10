@@ -369,10 +369,6 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
     record("access", { event: "access.stopped", global: state.global, agents: state.agents, by: state.by ?? "someone", revoked: revoked.map((one) => one.id) });
   };
-  if (options.stopOnSignal === true && process.platform !== "win32") {
-    process.on("SIGUSR2", () => applyStop(writeStop(stateDir, { by: "a signal to the broker" })));
-  }
-
   /*
    * A stop this broker only finds on disk (W1B-13). Every trigger writes the
    * file and then tells the broker, and gives up on one that does not answer
@@ -383,20 +379,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * logged it or told the person's views. So a stop on disk that this broker
    * has not done is done when it is found: at every read of the stop, on a
    * watch of the file that a broker held still hears as soon as it runs
-   * again, and at start. A stop of one agent names its configuration on disk
-   * too, as the route does.
+   * again, and at start. The route and the signal go through here too, so a
+   * stop is done once, by whichever finds it first. A stop of one agent names
+   * its configuration on disk too, as the route does, and is done once for
+   * the configuration and every connection it has made.
    */
   const stopOnDisk = (): StopState => {
     let state = readStop(stateDir);
     const was = actedOn;
     actedOn = state;
     if (state.global) {
-      if (!was.global || (state.at !== undefined && state.at !== was.at)) applyStop(state);
+      if (!was.global) applyStop(state);
       return state;
     }
+    const done = new Set<string>();
     for (const agent of state.agents.filter((one) => !was.agents.includes(one))) {
-      const configuration = principals.agentOfId(agent)?.configuration;
-      if (configuration !== undefined && !state.agents.includes(configuration)) {
+      const configuration = principals.agentOfId(agent)?.configuration ?? agent;
+      if (done.has(configuration)) continue;
+      done.add(configuration);
+      if (configuration !== agent && !state.agents.includes(configuration)) {
         try {
           state = writeStop(stateDir, { agent: configuration, by: state.by ?? "someone" });
         } catch {
@@ -418,6 +419,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   watchFile(stopFile, { interval: 250, persistent: false }, onStopFile);
   // A stop that outlived the broker before this one: there is nothing it was running, but it is logged and shown.
   onStopFile();
+  if (options.stopOnSignal === true && process.platform !== "win32") {
+    process.on("SIGUSR2", () => {
+      writeStop(stateDir, { by: "a signal to the broker" });
+      onStopFile();
+    });
+  }
 
   /*
    * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
@@ -665,9 +672,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // One agent is its configuration as well as this connection, which a reconnect replaces (W1B-05).
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       if (configuration !== undefined) writeStop(stateDir, { agent: configuration, by: connection.principal.label });
-      const state = writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), by: connection.principal.label });
-      applyStop(state, agent);
-      return [200, { ok: true, stop: state }];
+      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), by: connection.principal.label });
+      // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
+      return [200, { ok: true, stop: stopOnDisk() }];
     },
 
     /*
