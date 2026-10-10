@@ -228,6 +228,12 @@ const connectInputSchema = z
       .strict()
       .optional(),
     intent: z.string().optional(),
+    /**
+     * Values that must never come back in a result, an event, a trajectory or
+     * the audit, as for `act` (W1B-32): a token in the address it opens, the
+     * endpoint it joins or the program it starts.
+     */
+    secrets: z.array(z.string().min(1)).optional(),
   })
   .refine(
     (one) => [one.url, one.app, one.attach].filter((v) => v !== undefined).length <= 1,
@@ -501,6 +507,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { name: "headed", type: "boolean", required: false, description: "Run in headed mode" },
         { name: "launch", type: "string", required: false, description: "How to start the target, as JSON: {\"args\":[…],\"path\":\"…\",\"env\":{…},\"size\":[w,h]}" },
         { name: "input", type: "file", required: false, description: "The same launch object as a JSON file or stdin, for one with a secret in it" },
+        { name: "secret", type: "string", required: false, description: "A value that must never come back in a result, event, trajectory or the audit; repeatable" },
       ],
       exitCodes: [
         { code: CLI_EXIT_CODES.OK, meaning: "Connected" },

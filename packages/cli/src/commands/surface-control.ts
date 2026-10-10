@@ -574,6 +574,8 @@ function operationFor(
            * exists to carry "without shell quoting hazards" (SF-06).
            */
           launch: launchFor(args),
+          // `--secret <value>`, repeatable, as for `act`: a token in the address, the endpoint or the program's arguments (W1B-32).
+          secrets: stringOptions(args, "secret").length === 0 ? undefined : stringOptions(args, "secret"),
         }),
       };
 

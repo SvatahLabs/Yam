@@ -978,12 +978,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           })
           .optional()
           .describe("How to start the target"),
+        secrets: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            "Values that must never be echoed or recorded, such as a token in the url, the " +
+              "endpoint or the program's arguments.",
+          ),
         intent: OPTIONAL_INTENT,
       },
     },
     // `intent` is accepted and unused here: connect starts a session, and a
     // sentence describes a step. Taking it keeps one shape across the tools.
-    async ({ url, app, attach, adapter, headed, launch }) => {
+    async ({ url, app, attach, adapter, headed, launch, secrets }) => {
       /*
        * What this server's flags do not allow is the broker's to answer, not
        * this server's (PA-07): with a person watching it is asked rather than
@@ -1019,7 +1026,16 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
        * holds a model credential or a service token.
        */
       const started = adapter === "process" ? { ...(launch ?? {}), inheritEnv: false } : launch;
-      const result = await call("connect", { url, app, attach, adapter, headed, launch: started });
+      // What it declared secret goes to the broker with it, which keeps it out of every record (W1B-32).
+      const result = await call("connect", {
+        url,
+        app,
+        attach,
+        adapter,
+        headed,
+        launch: started,
+        ...(secrets === undefined ? {} : { secrets }),
+      });
       const opened = (result as { result?: { sessionId?: string } }).result?.sessionId;
       if (opened !== undefined) io.err(`surface session opened: ${opened}`);
       return text(result);

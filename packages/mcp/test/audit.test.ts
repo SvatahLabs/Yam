@@ -178,6 +178,34 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
     }
   }, 120_000);
 
+  /*
+   * W1B-32: `surface_connect` took no `secrets`, so a token in the address it
+   * opened or the endpoint it joined was kept in the decision and operation
+   * entries. The address here is refused a connection — what is recorded is
+   * recorded before the browser is reached.
+   */
+  it("keeps a token surface_connect was told is secret out of the audit (W1B-32)", async () => {
+    const built = await buildMcpServer({ sessionId: "audit-secret-3", transport: "http", io, brokerRegistry: join(state, "registry") });
+    const client = new Client({ name: "connector", version: "0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    const tool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }> };
+      return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
+    };
+    const token = `${SECRET}-connect`;
+    try {
+      await tool("surface_connect", { url: `http://127.0.0.1:9/start?token=${token}`, secrets: [token] });
+      await tool("surface_connect", { attach: `ws://127.0.0.1:9/devtools/browser/${token}`, secrets: [token] });
+      const audit = everything(join(state, "audit"));
+      expect(audit, "nothing was recorded of the connects").toContain("127.0.0.1:9");
+      expect(audit, "the audit kept the token").not.toContain(token);
+    } finally {
+      await client.close().catch(() => undefined);
+      await built.close();
+    }
+  }, 120_000);
+
   it("says the chain is intact from a person's terminal, and names an edited entry in a changed copy", async () => {
     const intact = await asPerson(["log", "--verify"]);
     expect(intact.code, intact.out).toBe(0);
