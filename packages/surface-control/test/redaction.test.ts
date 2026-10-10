@@ -9,6 +9,7 @@ import {
   forgetSecrets,
   withholdFieldValues,
   withholdSecrets,
+  withoutSecrets,
 } from "../src/redaction.js";
 
 describe("redaction (T09, SF-15)", () => {
@@ -178,5 +179,31 @@ describe("a secret typed key by key (PA-13, W1B-12)", () => {
     for (const key of ["Control+a", "Meta+v", "Alt+Control+Delete", "F5"]) {
       expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe(key);
     }
+  });
+});
+
+/*
+ * W1B-22, from the independent re-check of its fix (2026-10-10): an address
+ * carries a secret encoded more ways than `encodeURIComponent` writes it — a
+ * space as `+` in a query, hexadecimal in lower case, or encoded twice — and
+ * each was kept verbatim.
+ */
+describe("a declared secret is withheld however an address encodes it (W1B-22)", () => {
+  it("withholds it written, percent-encoded in either case, with + for a space, and encoded twice", () => {
+    const secret = "my s3cret/key";
+    for (const form of [
+      "my s3cret/key",
+      "my%20s3cret%2Fkey",
+      "my%20s3cret%2fkey",
+      "my+s3cret%2Fkey",
+      "my%2520s3cret%252Fkey",
+    ]) {
+      expect(withoutSecrets(`https://example.com/a?q=${form}&next=1`, [secret]), form).toBe("https://example.com/a?q=[secret]&next=1");
+    }
+  });
+
+  it("leaves what is not the secret as it was", () => {
+    expect(withoutSecrets("https://example.com/my+other/thing", ["my s3cret/key"])).toBe("https://example.com/my+other/thing");
+    expect(withoutSecrets("no secret here", [""])).toBe("no secret here");
   });
 });

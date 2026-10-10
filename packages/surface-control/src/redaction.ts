@@ -168,16 +168,32 @@ const TYPING_CODE =
 const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
 
 /**
- * Text with every declared secret withheld, as written and as an address
- * carries it percent-encoded (W1B-22). An empty secret withholds nothing.
+ * Text with every declared secret withheld, as written and however an address
+ * encodes it (W1B-22): each character as itself or percent-encoded, in either
+ * case, once or twice, and a space as `+` too. An empty secret withholds
+ * nothing.
  */
 export function withoutSecrets(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const secret of secrets) {
-    if (secret === "") continue;
-    for (const form of new Set([secret, encodeURIComponent(secret), encodeURI(secret)])) out = out.split(form).join("[secret]");
+    if (secret !== "") out = out.replace(secretPattern(secret), "[secret]");
   }
   return out;
+}
+
+/** One byte percent-encoded, in either case, or encoded twice (`%2F`, `%2f`, `%252F`). */
+const encodedByte = (byte: number): string =>
+  `%(?:25)?${[...byte.toString(16).padStart(2, "0")].map((digit) => (/[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit)).join("")}`;
+
+/** A secret, character by character, in every form `withoutSecrets` withholds. */
+function secretPattern(secret: string): RegExp {
+  const encoder = new TextEncoder();
+  const parts = [...secret].map((char) => {
+    const literal = char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const encoded = [...encoder.encode(char)].map(encodedByte).join("");
+    return `(?:${literal}|${encoded}${char === " " ? "|\\+" : ""})`;
+  });
+  return new RegExp(parts.join(""), "g");
 }
 
 /**
