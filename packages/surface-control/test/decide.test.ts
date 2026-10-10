@@ -8,7 +8,10 @@
  * stop, and what `ask` becomes with nobody to ask. Each row is written as the
  * situation a person would describe.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Grant, Permission, Principal } from "@svatah/yam-contract";
 import { capPolicy, decide, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
 
@@ -215,5 +218,43 @@ describe("a scope covers what it reads as (W1B-19)", () => {
   ];
   it.each(cases)("%s %j covering %j is %s", (permission, entry, target, covers) => {
     expect(scopeCovers(permission, entry, { permission, target })).toBe(covers);
+  });
+});
+
+/*
+ * W1B-33: an upload is judged where the operating system will read it. A
+ * path inside a granted folder that is a link to a file outside it was
+ * covered by where it lay, and the adapter then uploaded the file it pointed
+ * at. The scope is judged by its own real path too, so a grant written as
+ * `/tmp/x` on macOS — where `/tmp` is `/private/tmp` — still covers its files.
+ */
+describe("an upload is judged by its real path (W1B-33)", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "yam-upload-")));
+  const granted = join(root, "granted");
+  const outside = join(root, "outside");
+  mkdirSync(granted);
+  mkdirSync(outside);
+  writeFileSync(join(outside, "secret.txt"), "x");
+  writeFileSync(join(granted, "photo.png"), "x");
+  symlinkSync(join(outside, "secret.txt"), join(granted, "link.txt"));
+  symlinkSync(outside, join(granted, "door"));
+  symlinkSync(granted, join(root, "alias"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const covers = (entry: string, target: string): boolean => scopeCovers("file.upload", entry, { permission: "file.upload", target });
+
+  it("a link inside the folder to a file outside it is not covered", () => {
+    expect(covers(granted, join(granted, "link.txt"))).toBe(false);
+  });
+  it("nor is a file reached through a linked folder inside it", () => {
+    expect(covers(granted, join(granted, "door", "secret.txt"))).toBe(false);
+  });
+  it("a file in the folder is covered, whichever name the folder was granted by", () => {
+    expect(covers(granted, join(granted, "photo.png"))).toBe(true);
+    expect(covers(join(root, "alias"), join(granted, "photo.png"))).toBe(true);
+    expect(covers(granted, join(root, "alias", "photo.png"))).toBe(true);
+  });
+  it("an agent with the folder granted is refused the link, end to end", () => {
+    const decision = decide(AGENT, check("file.upload", join(granted, "link.txt")), ctx([grant("p_agent", "file.upload", [granted])]));
+    expect(decision.effect).toBe("deny");
   });
 });

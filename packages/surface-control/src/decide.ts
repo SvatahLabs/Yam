@@ -17,7 +17,8 @@
  * existing permission refuses with today's message, byte for byte (design §4):
  * the launch-refusal fixture holds that.
  */
-import { normalize, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { ErrorNext, Grant, Permission, Principal } from "@svatah/yam-contract";
 import { permissionByName } from "@svatah/yam-contract";
 import {
@@ -145,6 +146,23 @@ export function normalizeScope(permission: Permission, entry: string): string | 
   }
 }
 
+/**
+ * A path as the operating system will open it (W1B-33): through every link,
+ * as far as it exists, and the rest as written. An upload named a link inside
+ * a granted folder and was judged there, while the adapter read the file it
+ * pointed at outside it. A path that is not absolute is left alone — `*`, the
+ * upload that names no file, is one.
+ */
+function realPath(path: string): string {
+  if (!isAbsolute(path)) return path;
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : `${realPath(parent).replace(/[\\/]$/, "")}${sep}${basename(path)}`;
+  }
+}
+
 /** Whether one scope entry covers a check's target, by the permission's scope type. */
 export function scopeCovers(permission: Permission, entry: string, check: Check): boolean {
   const scope = normalizeScope(permission, entry);
@@ -174,7 +192,12 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
     case "input.keyboard":
     case "window.manage":
       return scope.toLowerCase() === check.target.trim().toLowerCase();
-    case "file.upload":
+    case "file.upload": {
+      // Both by their real paths: the file the adapter will read, and the folder as it is (on macOS `/tmp` is `/private/tmp`).
+      const target = realPath(normalize(check.target));
+      const root = realPath(scope.length > 1 ? scope.replace(/[\\/]+$/, "") : scope);
+      return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+    }
     case "project.run":
     case "project.edit": {
       const target = normalize(check.target);
