@@ -413,13 +413,22 @@ export class Principals {
         ...base,
         kind: "agent",
         label,
-        configuration: configurationOf({
-          client: clientName,
-          transport: declared.transport,
-          launch: launchFor,
-          ...(declared.project === undefined ? {} : { project: declared.project }),
-          chain,
-        }),
+        /*
+         * A server started inside another agent's tree is that agent (§3.4;
+         * W1B-28, owner 2026-10-10): its configuration is the parent's, so
+         * the parent's quotas, timed approvals, deny-always and stops are
+         * its own. With one of its own, a stop of the parent did not reach
+         * it, and a new server was a way to a fresh quota.
+         */
+        configuration:
+          attributed?.principal.configuration ??
+          configurationOf({
+            client: clientName,
+            transport: declared.transport,
+            launch: launchFor,
+            ...(declared.project === undefined ? {} : { project: declared.project }),
+            chain,
+          }),
         ...(host === undefined ? {} : { host: { pid: host.pid, executable: host.executable } }),
         // A server started inside another agent's tree is that agent's too (§3.4, nested servers).
         ...(attributed === undefined ? {} : { attributedFrom: `started inside ${attributed.principal.label}` }),

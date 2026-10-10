@@ -141,7 +141,7 @@ For agent and unattributed connections the `holder` argument is ignored, and hol
 
 **Over HTTP** the process that connects to the broker is the HTTP MCP server, which a person started; the agents are its MCP sessions. Each MCP session handshakes separately through the server, carrying the client's declared name, and is unverified unless it presents a paired agent's credential (PA-16).
 
-**Nested servers.** An MCP server started from inside an agent's process tree is attributed to that agent, and the launch grants it forwards are capped at what that agent holds.
+**Nested servers.** An MCP server started from inside an agent's process tree is attributed to that agent, and the launch grants it forwards are capped at what that agent holds. It is that agent's configuration (§5.3), not one of its own: the agent's quotas, timed approvals, deny-always and stops are its own too, so a stop of the agent reaches it and a new server is no way to a fresh quota (W1B-28, owner's decision 2026-10-10).
 
 ## 4. The permission catalogue
 

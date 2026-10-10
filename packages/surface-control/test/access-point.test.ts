@@ -26,7 +26,9 @@ import {
   helloBroker,
   policyPath,
   startBroker,
+  readStop,
   stopPath,
+  writeStop,
   writePolicy,
   type ProcessFacts,
   type ProcessTable,
@@ -483,6 +485,36 @@ describe.skipIf(!posix)("what only a person may do is refused to anyone else, an
 });
 
 describe("a server started inside an agent's tree hands out no more than that agent holds (design §3.5)", () => {
+  /*
+   * W1B-28 (owner, 2026-10-10: a nested server shares its parent agent's
+   * configuration). A `yam mcp` started inside an agent's tree had a
+   * configuration of its own, so a person's stop of that agent — which names
+   * its configuration (W1B-05) — did not reach it, and it had quotas,
+   * approvals and deny-always of its own as well.
+   */
+  it("is its parent's agent: one configuration, so a stop of the parent reaches it (W1B-28)", async () => {
+    const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+      pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 0,
+      foreground: -1, stdinTerminal: false, stdoutTerminal: false, ...extra,
+    });
+    const tree = [proc(1, 0), proc(90, 1, { executable: "/usr/bin/claude" }), proc(100, 90), proc(400, 90), proc(410, 400)];
+    const table: ProcessTable = { verifies: true, read: async (pid) => tree.find((one) => one.pid === pid), ownsConnection: async () => true };
+    const principals = new Principals({ table, brokerPid: 7 });
+    const socket = { clientPort: 1, serverPort: 2 };
+    const parent = await principals.hello({ kind: "agent", transport: "stdio", client: { name: "parent" }, pid: 100, launch: { allowPrograms: ["bash"] } }, socket);
+    const nested = await principals.hello({ kind: "agent", transport: "stdio", client: { name: "nested" }, pid: 410, launch: { allowPrograms: ["bash"] } }, socket);
+    if ("refused" in parent || "refused" in nested) throw new Error("refused");
+    expect(nested.connection.principal.configuration).toBe(parent.connection.principal.configuration);
+
+    // A person stops the parent, by its id and its configuration, as `yam stop --agent` does.
+    const stateDir = mkdtempSync(join(tmpdir(), "yam-nested-"));
+    writeStop(stateDir, { agent: parent.connection.principal.id, configuration: parent.connection.principal.configuration!, by: "a person" });
+    const ctx = { principals, stateDir, sessions: createSessionStore(), table, personViewLive: () => false, stop: () => readStop(stateDir) };
+    const answer = await admit(ctx, nested.connection, "connect", { app: "bash", adapter: "process" });
+    expect("refused" in answer && JSON.stringify(answer.refused)).toContain("ACCESS_STOPPED");
+    rmSync(ctx.stateDir, { recursive: true, force: true });
+  });
+
   it("caps a nested server's flags at its parent's", async () => {
     const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
       pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 0,
