@@ -183,6 +183,13 @@ export interface SurfaceSessionView {
 export interface SurfaceAgentSetup {
   /** The configuration, ready to copy into a client. */
   readonly config: string;
+  /**
+   * The same, for an agent that may ask to use this computer: `--profile
+   * computer` (computer-control design §16.5 step 1, CA-U03). The profile's
+   * tools arrive with computer control (CC-14); until then it is the surface
+   * profile, and the agent asks for an application with `access_request`.
+   */
+  readonly computerConfig: string;
   /** The server command in that configuration, as one line: what the connection test starts. */
   readonly command: string;
   /** Whether the broker an agent would share answered just now. */
@@ -1051,6 +1058,11 @@ export async function loadSurface(
          */
         config: JSON.stringify(
           { mcpServers: { yam: { command: AGENT_SERVER.command, args: [...AGENT_SERVER.args] } } },
+          null,
+          2,
+        ),
+        computerConfig: JSON.stringify(
+          { mcpServers: { yam: { command: AGENT_SERVER.command, args: [...AGENT_SERVER.args, "--profile", "computer"] } } },
           null,
           2,
         ),

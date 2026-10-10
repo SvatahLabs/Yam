@@ -261,6 +261,12 @@ export function AskOverlay(props: {
   readonly id: string;
   readonly label: string;
   readonly placeholder?: string;
+  /**
+   * What the submitting button says (computer-control design §16.2, CA-U03).
+   * It said "Connect" whatever was being asked — a duration for an approval,
+   * a name for an agent — so the button named something it did not do.
+   */
+  readonly submitLabel?: string;
   readonly onSubmit: (value: string) => void;
   readonly onCancel: () => void;
 }): React.JSX.Element {
@@ -290,10 +296,10 @@ export function AskOverlay(props: {
           autoFocus
           {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })}
         />
-        <button type="submit" className="sv-btn sv-btn-primary">
-          Connect
+        <button type="submit" id={`${props.id}-submit`} className="sv-btn sv-btn-primary">
+          {props.submitLabel ?? "Connect"}
         </button>
-        <button type="button" className="sv-btn" onClick={props.onCancel}>
+        <button type="button" id={`${props.id}-cancel`} className="sv-btn" onClick={props.onCancel}>
           Cancel
         </button>
       </form>

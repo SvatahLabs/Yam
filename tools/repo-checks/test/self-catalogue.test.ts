@@ -85,7 +85,7 @@ describe("the catalogue and the suites agree (T11.4)", () => {
       // removed the Surface explorer; Surfaces is walked by its own cases.
       ...[
         "surfaces", "flows", "runs", "bindings", "agents", "api", "data", "import",
-        "settings", "record", "run", "heal",
+        "access", "settings", "record", "run", "heal",
       ].map((one) => `${one} opens and every control on it is named and id'd`),
     ]);
     const invented = checks

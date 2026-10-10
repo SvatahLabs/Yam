@@ -24,6 +24,7 @@ import {
   InspectorSection,
   KeyValues,
   Pill,
+  Switch,
   Table,
 } from "@svatah/yam-ui";
 import {
@@ -968,6 +969,9 @@ function AgentPanel(
 ): React.JSX.Element {
   const { agent } = props.state;
   const [copied, setCopied] = useState(false);
+  // Whether the agent may ask to use this computer (design §16.5 step 1): which configuration is copied.
+  const [computer, setComputer] = useState(false);
+  const config = computer ? agent.computerConfig : agent.config;
   /*
    * What the last test verified, when there has been one; until then, what
    * loading checked and what it did not (T16). The words are the model's.
@@ -1001,15 +1005,25 @@ function AgentPanel(
         Any compatible MCP client reaches these same sessions with this configuration. An agent and
         a person share one broker, so a session either opens is one both can see.
       </p>
+      <Switch
+        id="agent-computer-profile"
+        label="It may ask to use this computer"
+        checked={computer}
+        hint="Screen, pointer and keys, one application at a time, each asked of you first."
+        onChange={(on) => {
+          setComputer(on);
+          setCopied(false);
+        }}
+      />
       <pre className="sv-block" id="agent-mcp-config" aria-label="MCP configuration">
-        {agent.config}
+        {config}
       </pre>
       <div className="sv-inspector-actions">
         <Button
           id="agent-copy-config"
           label={copied ? "Copied" : "Copy configuration"}
           onPress={() => {
-            void navigator.clipboard?.writeText(agent.config).catch(() => undefined);
+            void navigator.clipboard?.writeText(config).catch(() => undefined);
             setCopied(true);
           }}
         />

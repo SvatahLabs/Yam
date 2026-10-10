@@ -65,7 +65,13 @@ export const NAMED_COMPONENTS = [
   "Table",
   "RailItem",
   "TabStrip",
+  "ConfirmDialog",
+  "Switch",
 ] as const;
+
+/* What the Access screen needs (computer-control CA-U03). */
+export { ConfirmDialog, Switch } from "./components/access.js";
+export type { ConfirmDialogProps, SwitchProps } from "./components/access.js";
 
 /* The primitives Session needs (TV-A03). */
 export { Tree, Log, ModeStrip, PickerOverlay, AskOverlay, Toast, Split } from "./components/session.js";

@@ -1020,6 +1020,7 @@ test.describe("every screen (T10.1, T10.2)", () => {
     ["api", "API"],
     ["data", "Data"],
     ["import", "Import prototype database"],
+    ["access", "Access"],
     ["settings", "Settings"],
     ["run", "Run"],
     ["heal", "Heal review"],
@@ -2001,4 +2002,181 @@ test("an empty connect form asks for the target (TV-06)", async () => {
   await expect(page.locator("#sv-ask")).toBeVisible();
   await expect(page.locator("#sv-ask")).toContainText("URL, application name, or endpoint");
   await page.keyboard.press("Escape");
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Access, from wherever a person is (PA-09, PA-10; computer-control CA-U03)
+ *
+ * An agent of this suite's own — this process, introduced to the suite's broker
+ * as an MCP server over HTTP introduces each of its sessions — asks for
+ * something, and a person answers it on Session without going anywhere. What
+ * each answer did is read from the broker, as the agent sees it, and from the
+ * audit the broker wrote: never from what the screen said.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** The suite's broker, from its descriptor. */
+function suiteBroker(): { url: string; token: string } {
+  return JSON.parse(readFileSync(join(BROKER_STATE_DIR, "broker.json"), "utf8")) as { url: string; token: string };
+}
+
+async function brokerFetch(path: string, init: { method?: string; connection?: string; body?: unknown } = {}): Promise<Record<string, unknown>> {
+  const broker = suiteBroker();
+  const answer = await fetch(`${broker.url}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      authorization: `Bearer ${broker.token}`,
+      "content-type": "application/json",
+      ...(init.connection === undefined ? {} : { "x-yam-connection": init.connection }),
+    },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  });
+  return (await answer.json()) as Record<string, unknown>;
+}
+
+/** An agent, as its MCP server introduces it; `launch` is that server's flags. */
+async function introduceAgent(name: string, launch: Record<string, unknown> = {}): Promise<string> {
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name }, pid: process.pid, launch } });
+  return String(hello["connection"]);
+}
+
+/** The agent asks, once, with a reason; answers the request's id. */
+async function raise(connection: string, program: string): Promise<string> {
+  const made = await brokerFetch("/access/requests", { method: "POST", connection, body: { asks: [{ permission: "program.start", scope: [program] }], reason: `check ${program}` } });
+  return String((made["request"] as { id: string }).id);
+}
+
+/** What the agent sees of its own request, grants and stop. */
+async function asTheAgent(connection: string): Promise<{ status: (id: string) => string | undefined; grants: Array<{ id: string; permission: string; scope: string[] }>; stopped: boolean }> {
+  const status = await brokerFetch("/access", { connection });
+  const requests = (status["requests"] ?? []) as Array<{ id: string; status: string }>;
+  return {
+    status: (id) => requests.find((one) => one.id === id)?.status,
+    grants: (status["grants"] ?? []) as Array<{ id: string; permission: string; scope: string[] }>,
+    stopped: status["stopped"] === true,
+  };
+}
+
+/** Every entry the suite's broker wrote to its audit. */
+function audited(): Array<{ kind: string; principal?: { label?: string; kind?: string }; detail?: Record<string, unknown> }> {
+  const dir = join(BROKER_STATE_DIR, "audit");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((one) => one.endsWith(".jsonl"))
+    .flatMap((one) => readFileSync(join(dir, one), "utf8").split("\n"))
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as { kind: string; detail?: Record<string, unknown> });
+}
+
+/** Wait out the panel's click guard, as a person reading it would. */
+const readIt = async (): Promise<void> => await new Promise((done) => setTimeout(done, 900));
+
+test("a request on Session takes no focus, ignores a click in its first 750 ms, and is allowed there (CA-U03)", async () => {
+  await goTo("session", "Session");
+  await page.locator("#toolbar-title").focus();
+  const agent = await introduceAgent("e2e-asker");
+  const request = await raise(agent, "uptime");
+  await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#request-panel")).toContainText("check uptime");
+  // Arriving takes nothing from the person: focus is where they left it.
+  expect(await page.evaluate(() => document.activeElement?.id ?? "")).toBe("toolbar-title");
+  // A click the moment it appears — a person mid-click, or an agent timing one — is no answer.
+  await page.evaluate(() => (document.getElementById("request-panel-allow-disconnect") as HTMLButtonElement | null)?.click());
+  await new Promise((done) => setTimeout(done, 300));
+  expect((await asTheAgent(agent)).status(request)).toBe("pending");
+  await readIt();
+  await page.locator("#request-panel-allow-disconnect").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
+  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  const decided = audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request);
+  expect(decided?.detail?.["status"]).toBe("approved");
+  expect(String(decided?.detail?.["by"] ?? "")).toContain("Yam");
+});
+
+test("a person revokes what they just allowed, on Session (CA-U03)", async () => {
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-revoked");
+  const request = await raise(agent, "hostname");
+  await expect(page.locator("#request-panel")).toContainText("check hostname", { timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-allow-disconnect").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
+  const granted = (await asTheAgent(agent)).grants.find((one) => one.permission === "program.start" && one.scope.includes("hostname"));
+  expect(granted, "the approval granted nothing").toBeDefined();
+  const revoke = page.locator(`#receipt-revoke-${granted!.id.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}`);
+  await expect(revoke).toBeVisible({ timeout: 20_000 });
+  await revoke.click();
+  await expect.poll(async () => (await asTheAgent(agent)).grants.some((one) => one.id === granted!.id), { timeout: 20_000 }).toBe(false);
+  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  expect(audited().some((one) => one.detail?.["event"] === "access.revoked" && one.detail?.["grant"] === granted!.id)).toBe(true);
+});
+
+test("a request on Session is denied there (CA-U03)", async () => {
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-denied");
+  const request = await raise(agent, "whoami");
+  await expect(page.locator("#request-panel")).toContainText("check whoami", { timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");
+  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  expect(audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request)?.detail?.["status"]).toBe("denied");
+});
+
+test("the chip stops every agent and resumes them, on Session (CA-U03)", async () => {
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-stopped");
+  await expect(page.locator("#access-chip-stop")).toBeVisible({ timeout: 30_000 });
+  await page.locator("#access-chip-stop").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
+  await expect(page.locator("#access-chip")).toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  await page.locator("#access-chip-resume").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
+  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  const events = audited().map((one) => String(one.detail?.["event"] ?? ""));
+  expect(events.lastIndexOf("access.resumed")).toBeGreaterThan(events.lastIndexOf("access.stopped"));
+});
+
+test("one key stops every agent from any screen (CA-U03)", async () => {
+  await goTo("flows", "Flows");
+  const agent = await introduceAgent("e2e-chord");
+  await page.keyboard.press("Control+Alt+Shift+Escape");
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
+  await expect(page.locator("#access-chip-resume")).toBeVisible({ timeout: 20_000 });
+  await page.locator("#access-chip-resume").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
+});
+
+test("every control on a request is named and id'd, and a key reaches it (CA-U03)", async () => {
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-named");
+  const request = await raise(agent, "date");
+  await expect(page.locator("#request-panel")).toContainText("check date", { timeout: 30_000 });
+  const unnamed = await unnamedControls();
+  expect(unnamed, unnamed.join("\n")).toEqual([]);
+  await expect(page.locator("#request-panel [aria-live='polite']")).toContainText("e2e-named");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+A" : "Control+Shift+A");
+  expect(await page.evaluate(() => document.activeElement?.closest("#request-panel") !== null)).toBe(true);
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");
+});
+
+test("while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)", async () => {
+  await goTo("session", "Session");
+  // Its server's flags name Yam (`--allow-app Yam`): it may drive this window, so it could click Allow.
+  const driver = await introduceAgent("e2e-yam-driver", { allowApps: ["Yam"] });
+  const asker = await introduceAgent("e2e-asker-inert");
+  const request = await raise(asker, "id");
+  await expect(page.locator("#request-panel")).toContainText("check id", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-allow-disconnect")).toBeDisabled({ timeout: 30_000 });
+  await expect(page.locator("#request-panel-inert")).toContainText("from a terminal");
+  await expect(page.locator("#request-panel-inert")).toContainText(`yam access approve ${request}`);
+  // Lowering access is never inert.
+  await expect(page.locator("#request-panel-deny")).toBeEnabled();
+  // The grant goes when the agent does; the answers come back.
+  await brokerFetch("/goodbye", { method: "POST", connection: driver });
+  await expect(page.locator("#request-panel-allow-disconnect")).toBeEnabled({ timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(asker)).status(request), { timeout: 20_000 }).toBe("denied");
 });

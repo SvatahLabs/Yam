@@ -24,6 +24,8 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `Column` | interface | `export interface Column<Row>` |  |
 | `CommandPalette` | function | `export function CommandPalette(props: PaletteProps): React.JSX.Element` |  |
 | `ComponentSheet` | function | `export function ComponentSheet(): React.JSX.Element` | The whole sheet: every component, both themes, on one page. |
+| `ConfirmDialog` | function | `export function ConfirmDialog(props: ConfirmDialogProps): React.JSX.Element \| null` | Ask before doing something that cannot be taken back quietly — asking macOS |
+| `ConfirmDialogProps` | interface | `export interface ConfirmDialogProps extends Named` |  |
 | `Field` | function | `export function Field(props: FieldProps): React.JSX.Element` | A labelled text field. |
 | `FieldProps` | interface | `export interface FieldProps extends Named` |  |
 | `InspectorSection` | function | `export function InspectorSection(` | One section of the right inspector: a heading and its rows. |
@@ -47,6 +49,8 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `SelectOption` | interface | `export interface SelectOption` |  |
 | `SelectProps` | interface | `export interface SelectProps extends Named` |  |
 | `Split` | function | `export function Split(props:` | Two panes and a handle between them. |
+| `Switch` | function | `export function Switch(props: SwitchProps): React.JSX.Element` | On or off, said as a switch (`role="switch"`, `aria-checked`): a setting |
+| `SwitchProps` | interface | `export interface SwitchProps extends Named` |  |
 | `Table` | function | `export function Table<Row>(props: TableProps<Row>): React.JSX.Element` | A table with a caption that is its accessible name. |
 | `TableProps` | interface | `export interface TableProps<Row> extends Named` |  |
 | `TabsProps` | interface | `export interface TabsProps extends Named` |  |

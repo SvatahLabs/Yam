@@ -68,7 +68,9 @@ describe("the app renders the model and nothing else (T3.7, T10.1, T10.2)", () =
      * A file per screen would be a chance for them to drift. What the next case
      * checks is that every *id* has a body.
      */
+    // `Access.tsx` holds the Access screen and the two things it puts on every other: the chip and the request panel (CA-U03).
     expect(screens.map((one) => one.name).sort()).toEqual([
+      "Access.tsx",
       "Bindings.tsx",
       "Flows.tsx",
       "Heal.tsx",

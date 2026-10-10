@@ -80,6 +80,8 @@ export interface AccessState extends ScreenStateBase {
     readonly attendance: string;
     readonly origin: string;
     readonly suspended: boolean;
+    /** When a person made it: an approval just made can be taken back where it was made. */
+    readonly createdAt?: string;
   }>;
   readonly shares: ReadonlyArray<{ readonly session: string; readonly agent: string; readonly at?: string }>;
   readonly holds: ReadonlyArray<{ readonly target: string; readonly holder: string }>;
@@ -249,6 +251,7 @@ const accessScreen: Screen<AccessState> = {
       origin: text(one["origin"]),
       // A persistent grant is suspended while its agent, or everyone, is stopped (design §8 step 4).
       suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
+      ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
     }));
     const holds = list(status["holds"]).map((one) => ({ target: text(one["target"]), holder: text(one["holder"]) }));
     const agents = agentRows.map((one) => {

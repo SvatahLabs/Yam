@@ -216,7 +216,12 @@ try {
        * not about the project, and a fixture that recorded a desk's answer failed
        * the check on every host without one (Draft 2.22).
        */
-      { cwd: ROOT, env: { ...process.env, YAM_BASE_URL: app.origin, CI: "1" } },
+      /*
+       * A broker of this recording's own (CA-U02): `/access` reaches one, and
+       * without this it would be the person's own — started, registered, and
+       * asked on every check.
+       */
+      { cwd: ROOT, env: { ...process.env, YAM_BASE_URL: app.origin, CI: "1", YAM_BROKER_STATE_DIR: join(workspace, "broker") } },
     );
     serve = child;
     let buffer = "";
@@ -250,6 +255,9 @@ try {
     }
   };
 
+  /** The service's label names its pid, which is new at every recording. */
+  const withoutPid = (status) => JSON.parse(JSON.stringify(status).replace(/pid \d+/g, "pid <pid>"));
+
   const flows = {};
   const project = await call("/project");
   for (const file of project.flows ?? []) {
@@ -276,6 +284,13 @@ try {
     data: await call("/data"),
     api: await call("/api"),
     tools: await call("/tools"),
+    /*
+     * What the broker tells this service, which is not a person (CA-U02): the
+     * status about itself. The person's routes — agents, the OS, the log —
+     * refuse it, and the fixture leaves them out, as a view that is not a
+     * person's is left without them.
+     */
+    access: { status: withoutPid(await call("/access")) },
     flows,
     runById: {
       [RUN_ID]: {
@@ -314,13 +329,15 @@ try {
           `The first difference is at line ${at + 1}.\ncommitted:\n${around(was)}\nnow:\n${around(now)}\n` +
           "Run `node scripts/record-screen-fixtures.mjs` and read the diff.\n",
       );
-      process.exit(1);
+      // Not `process.exit`, which skips the `finally` below and left the service and its broker running.
+      process.exitCode = 1;
+    } else {
+      process.stdout.write(
+        `${path} matches the service: ${(project.flows ?? []).length} flow(s), ` +
+          `${(project.stories ?? []).length} stories, ${fixtures.bindings.length} bindings, ` +
+          `run ${RUN_ID} exit ${fixtures.runById[RUN_ID].summary.exitCode}\n`,
+      );
     }
-    process.stdout.write(
-      `${path} matches the service: ${(project.flows ?? []).length} flow(s), ` +
-        `${(project.stories ?? []).length} stories, ${fixtures.bindings.length} bindings, ` +
-        `run ${RUN_ID} exit ${fixtures.runById[RUN_ID].summary.exitCode}\n`,
-    );
   } else {
     mkdirSync(OUT, { recursive: true });
     writeFileSync(path, text, "utf8");
@@ -333,6 +350,13 @@ try {
 } finally {
   serve?.kill("SIGTERM");
   await app.close();
+  // The recording's broker, by the pid in its own descriptor (never by matching a command line).
+  try {
+    const descriptor = JSON.parse(readFileSync(join(workspace, "broker", "broker.json"), "utf8"));
+    if (typeof descriptor.pid === "number") process.kill(descriptor.pid, "SIGTERM");
+  } catch {
+    // None was started, or it is gone.
+  }
   // The copy is the point: nothing this script did touched `evals/fixtures`,
   // and nothing it left behind can change what the next `--check` answers.
   rmSync(workspace, { recursive: true, force: true });

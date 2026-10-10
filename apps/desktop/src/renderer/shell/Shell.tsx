@@ -48,9 +48,11 @@ import {
   type PaletteRow,
 } from "@svatah/yam-ui";
 import {
+  applyAccessEvent,
   applyHealEvent,
   applyRecordEvent,
   SCREEN_IDS,
+  type AccessState,
   type AgentsState,
   type ApiState,
   type BindingsState,
@@ -65,6 +67,7 @@ import {
 } from "@svatah/yam-screens";
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
+import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "./Access.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -153,6 +156,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
   >(undefined);
   const [evidence, setEvidence] = useState<string | undefined>(undefined);
   const latest = useRef(0);
+  /*
+   * Access, on every screen (PA-09, PA-10; CA-U03): the chip in the top bar and
+   * the request panel over whatever is showing are drawn from this, loaded
+   * beside the screen rather than as it, and folded with the broker's access
+   * events as they arrive — the service passes them to the app only, which is
+   * the person on the app channel.
+   */
+  const [access, setAccess] = useState<AccessState | undefined>(undefined);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const loadAccess = useCallback(async (): Promise<void> => {
+    setAccess((await screenById("access").load(props.client, {})) as AccessState);
+  }, [props.client]);
+  useEffect(() => {
+    void loadAccess();
+    // What an event cannot carry — a new agent's grants, a share — arrives with a load now and then.
+    const timer = setInterval(() => void loadAccess(), 15_000);
+    return () => clearInterval(timer);
+  }, [loadAccess]);
 
   const screen: ScreenId = showing;
 
@@ -228,8 +249,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
           return { ...session, record: applyRecordEvent(session.record, event) };
         }
         if (before.screen === "heal") return applyHealEvent(before as HealState, event);
+        if (before.screen === "access") return applyAccessEvent(before as AccessState, event);
         return before;
       });
+      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
+        setAccess((before) => (before === undefined ? before : applyAccessEvent(before, event)));
+        // A new agent, a stop or a resume changes more than the event says; read it again.
+        if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
+      }
       /*
        * When the run ends, load the screen again from the files it wrote.
        *
@@ -259,7 +286,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void load("run", next);
       }
     });
-  }, [load, props.client]);
+  }, [load, loadAccess, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */
 
@@ -351,6 +378,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         });
         setMessage(outcome.message);
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value });
+        if (id.startsWith("access.")) void loadAccess();
         const goTo = outcome.goTo;
         if (goTo !== undefined) {
           setParams({ ...params, ...outcome.params });
@@ -363,7 +391,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         setMessage(cause instanceof Error ? cause.message : String(cause));
       }
     },
-    [load, params, props.client, screen, state],
+    [load, loadAccess, params, props.client, screen, state],
   );
 
   /*
@@ -386,6 +414,25 @@ export function Shell(props: ShellProps): React.JSX.Element {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      /*
+       * Stop, in one key from anywhere in the window (PA-08, PA-10): the chord
+       * the main process also registers for the whole desktop (CA-U04). First,
+       * so nothing open — the palette, a field — can swallow it.
+       */
+      if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
+        event.preventDefault();
+        void runAction("access.stop");
+        return;
+      }
+      // ⌘⇧A moves focus to a waiting request; nothing else ever does (design §16.2).
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "a") {
+        if (panelRef.current !== null) {
+          event.preventDefault();
+          const first = panelRef.current.querySelector<HTMLElement>("button:not([disabled])");
+          (first ?? panelRef.current).focus();
+        }
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((open) => !open);
@@ -590,6 +637,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return <DataScreen state={state as DataState} {...shared} />;
       case "import":
         return <ImportScreen state={state as ImportState} {...shared} />;
+      case "access":
+        return <AccessScreen state={state as AccessState} {...shared} />;
       case "settings":
         return <SettingsScreen state={state as SettingsState} {...shared} />;
       default:
@@ -633,6 +682,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return <DataInspector state={state as DataState} {...shared} />;
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
+      case "access":
+        return <AccessInspector state={state as AccessState} {...shared} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
       default:
@@ -737,6 +788,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
             onChange={(value) => props.theme?.choose(value as "system" | "light" | "dark")}
           />
         )}
+        <AccessChip
+          state={access}
+          onOpen={() => {
+            setParams({});
+            setShowing("access");
+          }}
+          onAction={(id, args) => void runAction(id, args)}
+        />
         <span className="sv-chip" id="service-chip">
           <span className="sv-dot sv-tone-pass" aria-hidden="true" />
           service {props.serviceUrl.replace(/^https?:\/\//, "")}
@@ -799,6 +858,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
               }}
             >
               {section.label}
+              {section.id === "settings" && (access?.requests.length ?? 0) > 0 ? (
+                <span className="sv-rail-waiting" id="rail-request-waiting" title="A request is waiting for you" />
+              ) : null}
             </button>
             {section.rail.map((one) => (
               <RailItem
@@ -869,10 +931,20 @@ export function Shell(props: ShellProps): React.JSX.Element {
         </span>
       </footer>
 
+      {/*
+        A waiting request, over whatever screen is open (PA-10). Not on Access,
+        whose inspector holds the same request with the same answers.
+      */}
+      {access === undefined || showing === "access" ? null : (
+        <RequestPanel state={access} panelRef={panelRef} onAction={(id, args) => void runAction(id, args)} />
+      )}
+
       {asking === undefined ? null : (
         <AskOverlay
           id="sv-ask"
           label={asking.label}
+          // The button says what it will do, not "Connect" whatever was asked (CA-U03).
+          submitLabel={actionById(asking.action)?.label ?? "Continue"}
           {...(asking.placeholder === undefined ? {} : { placeholder: asking.placeholder })}
           onCancel={() => setAsking(undefined)}
           onSubmit={(value) => {

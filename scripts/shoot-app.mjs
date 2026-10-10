@@ -21,7 +21,7 @@
  * (LLD §13.6).
  */
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -150,10 +150,17 @@ process.stderr.write(
 
 // A profile of its own with the developer setting on, never the person's (W1B-31).
 const profile = throwawayProfile({ prefix: "yam-shoot-profile-" });
+/*
+ * A broker of the shots' own (CA-U03): the Access screen is drawn from the
+ * broker the app's service reaches, and without this it was the person's own —
+ * their agents, their grants, in a committed screenshot.
+ */
+const brokerState = join(project, ".broker");
 const desktopApp = spawn(executable, [...profile.args, `--remote-debugging-port=${PORT}`], {
   stdio: ["ignore", "pipe", "pipe"],
   env: {
     ...process.env,
+    YAM_BROKER_STATE_DIR: brokerState,
     YAM_APP_PROJECT: project,
     YAM_A11Y: "1",
     YAM_CLI: CLI,
@@ -188,8 +195,8 @@ try {
    * row and screenshotted the wrong screen.
    */
   const goTo = async (screen) => {
-    /* `session-record` is Session with its Record mode chosen, not a rail row. */
-    const target = screen === "session-record" ? "session" : screen;
+    /* `session-record` and `session-request` are Session, not rail rows. */
+    const target = screen === "session-record" || screen === "session-request" ? "session" : screen;
     const rail = page.locator(`#rail-${target}`);
     if ((await rail.count()) > 0) {
       await rail.click();
@@ -264,6 +271,27 @@ try {
      * screenshot of whatever the app happened to be showing.
      */
     ["session", async () => undefined],
+    /*
+     * A request over Session (CA-U03): an agent of the shots' own, introduced to
+     * their broker, asks for something, and the panel appears where the person
+     * is. Shot after its click guard, as a person would see it.
+     */
+    ["session-request", async () => {
+      const broker = JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8"));
+      const call = async (path, body, connection) =>
+        await (
+          await fetch(`${broker.url}${path}`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${broker.token}`, "content-type": "application/json", ...(connection === undefined ? {} : { "x-yam-connection": connection }) },
+            body: JSON.stringify(body),
+          })
+        ).json();
+      const hello = await call("/hello", { kind: "agent", transport: "http", client: { name: "Claude Code" }, pid: process.pid });
+      await call("/access/requests", { asks: [{ permission: "program.start", scope: ["npm run build"] }], reason: "run the build to check it" }, hello.connection);
+      await page.locator("#request-panel").waitFor({ timeout: 30_000 });
+      await sleep(900);
+    }],
+    ["access", async () => undefined],
     ["import", async () => undefined],
     ["settings", async () => undefined],
   ];
@@ -325,6 +353,12 @@ try {
 } finally {
   desktopApp.kill("SIGTERM");
   await app.close();
+  // The shots' broker, by the pid in its own descriptor.
+  try {
+    process.kill(JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")).pid, "SIGTERM");
+  } catch {
+    // None was started, or it is gone.
+  }
   rmSync(project, { recursive: true, force: true });
   profile.remove();
 }

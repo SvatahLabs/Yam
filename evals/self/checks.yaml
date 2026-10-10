@@ -551,3 +551,52 @@ checks:
     external:
       source: "cli-vitest"
       name: "yam explore (REQ-AGT-5) > an exploration over the MCP surface becomes a proposal the front door names"
+  - id: "app.a-request-on-session-takes-no-focus"
+    says: "A request raised on Session takes no focus, ignores a click in its first 750 ms, and is allowed there without navigating."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a request on Session takes no focus, ignores a click in its first 750 ms, and is allowed there (CA-U03)"
+  - id: "app.a-person-revokes-what-they-just-allowed"
+    says: "What a person just allowed on Session is revoked on Session."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a person revokes what they just allowed, on Session (CA-U03)"
+  - id: "app.a-request-on-session-is-denied-there"
+    says: "A request raised on Session is denied there."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a request on Session is denied there (CA-U03)"
+  - id: "app.the-chip-stops-and-resumes"
+    says: "The chip stops every agent and resumes them, from Session."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "the chip stops every agent and resumes them, on Session (CA-U03)"
+  - id: "app.one-key-stops-every-agent"
+    says: "One key stops every agent from any screen."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "one key stops every agent from any screen (CA-U03)"
+  - id: "app.every-control-on-a-request-is-named"
+    says: "Every control on a request is named and id'd, and a key reaches it."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "every control on a request is named and id'd, and a key reaches it (CA-U03)"
+  - id: "app.answers-are-inert-while-an-agent-may-drive-yam"
+    says: "While an agent may drive Yam, a request's answers are inert and point to a terminal."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)"
