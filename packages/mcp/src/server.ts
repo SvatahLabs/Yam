@@ -24,7 +24,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unwatchFile, watchFile } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -64,9 +64,15 @@ import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
   accessBroker,
+  brokerStateDir,
   callBroker,
   decideBroker,
   goodbyeBroker,
+  helloBroker,
+  isStopped,
+  readStop,
+  registerHelper,
+  stopPath,
   type BrokerAddress,
   type BrokerDescriptor,
   type BrokerOperation,
@@ -141,6 +147,55 @@ export function agentHolder(clientName: string | undefined): string {
 export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } from "@svatah/yam-surface-control";
 
 /** A refusal, in the envelope every surface tool answers with. */
+/*
+ * A stop reaches a run this process is doing (W1B-27, PA-08, design §8 step 3).
+ *
+ * A project run is in the MCP server's own process, not the broker's: the
+ * broker cancels the calls it is running when a person stops, and this one
+ * it never saw. So while a run goes, this process is a helper, as a driver's
+ * is — registered in the broker's state, so every trigger signals it directly
+ * with SIGUSR2 — and it watches the stop file besides, where there are no
+ * signals. A stop that names this agent, or everyone, aborts the run: the
+ * executor skips every step after the one under way, and the agent is told
+ * at once that it was ended and that what the last step did is unknown.
+ */
+const running = new Set<() => void>();
+let unregisterHelper: (() => void) | undefined;
+const onStopSignal = (): void => {
+  for (const check of running) check();
+};
+function watching(stateDir: string, check: () => void): () => void {
+  if (running.size === 0) {
+    unregisterHelper = registerHelper(stateDir, { pid: process.pid, kind: "mcp-run", startedAt: new Date().toISOString() });
+    process.on("SIGUSR2", onStopSignal);
+  }
+  running.add(check);
+  watchFile(stopPath(stateDir), { interval: 100 }, check);
+  return () => {
+    unwatchFile(stopPath(stateDir), check);
+    running.delete(check);
+    if (running.size === 0) {
+      process.off("SIGUSR2", onStopSignal);
+      unregisterHelper?.();
+      unregisterHelper = undefined;
+    }
+  };
+}
+
+/** What the agent is told of a run a person stopped (design §7.3, §8). */
+const STOPPED_RUN = {
+  schemaVersion: "1.0",
+  status: "failed",
+  error: {
+    code: "OUTCOME_UNKNOWN",
+    message:
+      "A person stopped agents while this run was going, so it was ended. The steps after the one under way were not run; " +
+      "whether that one finished is unknown. Nothing will be retried.",
+    retryable: false,
+    next: { kind: "do-not-retry" },
+  },
+};
+
 function refusal(code: string, message: string, session?: string): Record<string, unknown> {
   return {
     schemaVersion: "1.0",
@@ -624,12 +679,36 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         const refused = await decideProject("yam_run");
         if (refused !== undefined) return text(refused);
         const { runProject } = await import("@svatah/yam");
-        const outcome = await runProject(await project(), {
-          ...(flows === undefined ? {} : { flows }),
-          ...(stories === undefined ? {} : { stories }),
-          ...(inputs === undefined ? {} : { inputs }),
-          log: (message) => io.err(`  ${message}`),
-        });
+        // Who a stop would name: this agent's connection and its configuration (W1B-27).
+        const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string };
+        const stateDir = brokerStateDir();
+        const controller = new AbortController();
+        let stopped!: () => void;
+        const ended = new Promise<"stopped">((done) => (stopped = () => done("stopped")));
+        const check = (): void => {
+          if (!controller.signal.aborted && isStopped(readStop(stateDir), me.id, me.configuration)) {
+            controller.abort();
+            stopped();
+          }
+        };
+        const unwatch = watching(stateDir, check);
+        let outcome: Awaited<ReturnType<typeof runProject>>;
+        try {
+          const run = runProject(await project(), {
+            ...(flows === undefined ? {} : { flows }),
+            ...(stories === undefined ? {} : { stories }),
+            ...(inputs === undefined ? {} : { inputs }),
+            log: (message) => io.err(`  ${message}`),
+            signal: controller.signal,
+          });
+          // A run ended by a stop still finishes its step and writes its results; nothing waits on it.
+          run.catch(() => undefined);
+          const first = await Promise.race([run, ended]);
+          if (first === "stopped") return text(STOPPED_RUN);
+          outcome = first;
+        } finally {
+          unwatch();
+        }
         return text({
           runId: outcome.runId,
           directory: outcome.directory,
