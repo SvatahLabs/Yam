@@ -40,8 +40,10 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   host's own shell tool), anything left in the job your shell made for that
   host, and anything in a session they created is that agent. Only the app, and
   a terminal in the foreground that no agent started, are you; on Windows only
-  the app. A program written on purpose to leave its session and its job and
-  fabricate a terminal escapes this; giving an agent a shell gives it that.
+  the app. A process that leaves its session and its job and has a terminal
+  of its own escapes this, and that takes no special program: on macOS one
+  line of the system's own tools, typed in an agent's shell, is enough. Giving
+  an agent a shell gives it that.
 - **An agent starts and drives only what a person allowed.** An agent starts
   no program unless its server's `--allow-program` names it, drives no running
   application unless `--allow-app` names it, opens `http`, `https` and `about:`
