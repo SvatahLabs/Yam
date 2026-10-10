@@ -155,8 +155,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   The stop is a file the broker reads on every call, written by the trigger
   itself before it tells the broker, so a broker that is busy cannot delay it,
   and it survives a restart. A broker too busy to hear a stop does the rest of
-  it — cancels, revokes, releases and logs — the moment it finds the file. A
-  stop file that cannot be read stops everyone.
+  it — cancels, revokes, releases and logs — the moment it finds the file.
+  `yam stop` that cannot write into a broker's state, or read the list of
+  brokers, still stops every broker it can, names what it could not reach and
+  exits failed. A stop file that cannot be read stops everyone.
   Stopping one agent stops its configuration as well as its connection, so it
   is still stopped when it comes back as a new one. A stop also refuses a
   project's run (`yam_run`, `yam_record`, `yam_heal`, and the service's runs)

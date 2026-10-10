@@ -70,9 +70,31 @@ describe.skipIf(!posix)("yam stop reaches every broker it can (PA-08)", () => {
 
     const stopped = await run(["stop", "--registry", registry, "--json"], { YAM_BROKER_STATE_DIR: broken });
     expect(existsSync(stopPath(good)), stopped.out).toBe(true);
-    expect(stopped.code).toBe(0);
-    const answer = JSON.parse(stopped.out.slice(stopped.out.indexOf("{"))) as { told: number; failed?: Array<{ stateDir: string }> };
+    // A stop that did not reach everything is not reported done (W1B-23): it exits failed, and says so.
+    expect(stopped.code).toBe(1);
+    const answer = JSON.parse(stopped.out.slice(stopped.out.indexOf("{"))) as { ok: boolean; told: number; failed?: Array<{ stateDir: string }> };
+    expect(answer.ok).toBe(false);
     expect(answer.told).toBe(1);
     expect(answer.failed?.map((one) => one.stateDir)).toEqual([broken]);
+    rmSync(stopPath(good), { force: true });
+  }, 60_000);
+
+  /*
+   * W1B-23, from the independent re-check of W1B-11 (2026-10-10): a registry
+   * that cannot be read threw out of `yam stop` before it wrote a stop
+   * anywhere, the command's own broker's state included, and it exited 1 on
+   * an uncaught error.
+   */
+  it("still stops its own broker when the registry cannot be read, and says the registry could not be", async () => {
+    const notADirectory = join(root, "registry-file");
+    writeFileSync(notADirectory, "not a directory\n");
+    rmSync(stopPath(good), { force: true });
+    const stopped = await run(["stop", "--registry", notADirectory, "--json"], { YAM_BROKER_STATE_DIR: good });
+    expect(existsSync(stopPath(good)), stopped.out).toBe(true);
+    expect(stopped.code).toBe(1);
+    const answer = JSON.parse(stopped.out.slice(stopped.out.indexOf("{"))) as { ok: boolean; failed?: Array<{ stateDir: string; reason: string }> };
+    expect(answer.ok).toBe(false);
+    expect(answer.failed?.map((one) => one.stateDir)).toEqual([notADirectory]);
+    rmSync(stopPath(good), { force: true });
   }, 60_000);
 });

@@ -23,6 +23,7 @@ import {
   helloBroker,
   openAccessEvents,
   registeredBrokers,
+  registryDir,
   signalHelpers,
   writeStop,
   type BrokerAddress,
@@ -202,16 +203,36 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
  */
 let registryFlag: string | undefined;
 
-function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+/**
+ * Every broker on the account, and the registry's own failure when it cannot
+ * be read (W1B-23): a registry path that is a file threw out of `yam stop`
+ * before it wrote a stop anywhere, this command's own broker's state included.
+ */
+function brokersOnAccount(): {
+  readonly brokers: Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>;
+  readonly unreadable?: { readonly stateDir: string; readonly reason: string };
+} {
   const seen = new Map<string, { address: BrokerAddress; stateDir: string; canonical: boolean }>();
-  for (const one of registryFlag === undefined ? registeredBrokers() : registeredBrokers(registryFlag)) {
-    seen.set(one.stateDir, { address: { url: one.url, token: one.token }, stateDir: one.stateDir, canonical: one.canonical });
+  let unreadable: { stateDir: string; reason: string } | undefined;
+  try {
+    for (const one of registryFlag === undefined ? registeredBrokers() : registeredBrokers(registryFlag)) {
+      seen.set(one.stateDir, { address: { url: one.url, token: one.token }, stateDir: one.stateDir, canonical: one.canonical });
+    }
+  } catch (error) {
+    unreadable = {
+      stateDir: registryFlag ?? registryDir(),
+      reason: `the list of brokers there could not be read, so the brokers it names were neither stopped nor told (${error instanceof Error ? error.message : String(error)})`,
+    };
   }
   const own = discoverBroker();
   if (own !== undefined && !seen.has(brokerStateDir())) {
     seen.set(brokerStateDir(), { address: { url: own.url, token: own.token }, stateDir: brokerStateDir(), canonical: false });
   }
-  return [...seen.values()];
+  return { brokers: [...seen.values()], ...(unreadable === undefined ? {} : { unreadable }) };
+}
+
+function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+  return brokersOnAccount().brokers;
 }
 
 /** Ask a broker something, briefly: one that is busy or gone is not waited for. */
@@ -232,7 +253,7 @@ export async function triggerStop(
   agent: string | undefined,
   by: string,
 ): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
-  const brokers = everyBroker();
+  const { brokers, unreadable } = brokersOnAccount();
   const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
   let written = new Date().toISOString();
   /*
@@ -240,7 +261,7 @@ export async function triggerStop(
    * an agent's configuration chooses its broker's — threw out of this loop, so
    * every broker after it was neither stopped on disk nor told.
    */
-  const failed: Array<{ stateDir: string; reason: string }> = [];
+  const failed: Array<{ stateDir: string; reason: string }> = unreadable === undefined ? [] : [unreadable];
   for (const dir of stateDirs) {
     try {
       written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;
@@ -257,10 +278,12 @@ export async function triggerStop(
 
 async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
   const done = await triggerStop(agent, "yam stop");
+  // A stop that did not reach everything is not reported done (W1B-23).
+  const whole = done.failed.length === 0;
   if (json) {
     io.out(
       JSON.stringify(
-        { ok: true, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(done.failed.length === 0 ? {} : { failed: done.failed }) },
+        { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) },
         null,
         2,
       ),
@@ -272,7 +295,7 @@ async function stop(agent: string | undefined, json: boolean, io: CommandIo): Pr
     );
     for (const one of done.failed) io.err(`The stop could not be written into ${one.stateDir}: ${one.reason}`);
   }
-  return EXIT.ok;
+  return whole ? EXIT.ok : EXIT.failed;
 }
 
 /** Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person. */
@@ -391,11 +414,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           .catch((error: unknown) => human.out(`The stop did not finish: ${error instanceof Error ? error.message : String(error)}`));
         continue;
       }
+      // The view outlives an answer or a resume that went wrong, and says so (W1B-23).
+      const failed = (error: unknown): void => human.out(`That did not go through: ${error instanceof Error ? error.message : String(error)}`);
       if (key === "R") {
-        void resumeEverywhere(undefined).then((done) => human.out(done.refused ?? "Agents may act again."));
+        void resumeEverywhere(undefined)
+          .then((done) => human.out(done.refused ?? "Agents may act again."))
+          .catch(failed);
         continue;
       }
-      if ("otnN".includes(key)) void answer(key);
+      if ("otnN".includes(key)) void answer(key).catch(failed);
     }
   };
   if (stdin.isTTY) stdin.setRawMode(true);
