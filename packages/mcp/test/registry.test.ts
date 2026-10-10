@@ -7,10 +7,12 @@
  * status` lists it, with a warning; its agent's requests reach the person's
  * `yam access watch`; and `yam stop` stops it.
  *
- * The brokers here register in a registry of this file's own (`--registry`,
- * which nothing that ships sets): a stop that reached every broker on the
- * machine would stop the other suites running beside this one. That the
- * account's registry is found from the account and not the environment is
+ * The brokers here are listed in a registry of this file's own as well as the
+ * account's (`--registry`, which nothing that ships sets), and every view and
+ * stop here reads only that one: a stop that reached every broker on the
+ * machine would stop the other suites running beside this one. The flag never
+ * keeps a broker out of the account's registry (W1B-01). That the account's
+ * registry is found from the account and not the environment is
  * `packages/surface-control/test/registry.test.ts`.
  *
  * And the first client's `PATH` and `PYTHONPATH` choose nothing the broker
@@ -26,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
-import { discoverBroker, stopPath } from "@svatah/yam-surface-control";
+import { discoverBroker, isProcessAlive, registeredBrokers, stopPath } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -161,6 +163,48 @@ describe.skipIf(!posix)("a broker of its own (PA-21, scenario 13)", () => {
       await built.close();
     }
   }, 120_000);
+
+  /*
+   * W1B-01. An agent's configuration names a command, and a command that is a
+   * shell can start `yam surface broker --registry <elsewhere>`, with a state
+   * of its own, before `yam mcp` — which then finds that broker by its state.
+   * `--registry` exists so a suite's views and stops keep to its own brokers;
+   * it listed such a broker *only* there, so the person's `yam access status`
+   * never showed it and their `yam stop` never wrote into its state. Every
+   * broker the command line starts is in the account's registry now, and the
+   * one it names lists it as well. Not shown by running `yam stop`: against the
+   * account's registry that would stop every broker on the machine, the
+   * person's own among them; `everyBroker()` reads this same registry.
+   */
+  it("is in the account's registry even when its command line names another (W1B-01)", async () => {
+    const elsewhere = join(root, "elsewhere-registry");
+    const state = join(root, "elsewhere-state");
+    const started = spawn(process.execPath, [CLI, "surface", "broker", "--registry", elsewhere], {
+      stdio: "ignore",
+      env: { ...process.env, YAM_BROKER_STATE_DIR: state },
+    });
+    killLater.push(started.pid!);
+    const until = Date.now() + 30_000;
+    while (discoverBroker(state) === undefined) {
+      if (Date.now() > until) throw new Error("the broker never published its descriptor");
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    const broker = discoverBroker(state)!;
+    const listed = (dir?: string): Array<{ pid: number; stateDir: string; canonical: boolean }> =>
+      registeredBrokers(dir).map((one) => ({ pid: one.pid, stateDir: one.stateDir, canonical: one.canonical }));
+    expect(listed(), "the person's yam access status and yam stop would not find it").toContainEqual({ pid: broker.pid, stateDir: state, canonical: false });
+    expect(listed(elsewhere)).toContainEqual({ pid: broker.pid, stateDir: state, canonical: false });
+
+    // And it leaves both when it goes.
+    process.kill(broker.pid, "SIGTERM");
+    const gone = Date.now() + 15_000;
+    while (isProcessAlive(broker.pid)) {
+      if (Date.now() > gone) throw new Error("the broker did not exit");
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(listed().map((one) => one.pid)).not.toContain(broker.pid);
+    expect(listed(elsewhere).map((one) => one.pid)).not.toContain(broker.pid);
+  }, 60_000);
 
   /*
    * A `PATH` that puts a fake `expect` and `python3` first, and a `PYTHONPATH`

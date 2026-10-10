@@ -463,7 +463,14 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     idleMs: IDLE_MS,
     // Its own process: `SIGUSR2` stops every agent (design §8), and every view and stop can find it (PA-21).
     stopOnSignal: true,
-    register: registry === undefined ? true : { dir: registry },
+    /*
+     * In the account's registry whatever the command line says (W1B-01).
+     * `--registry` lists it in a suite's own registry as well, so that suite's
+     * views and stops keep to its brokers; it never takes it out of the one the
+     * person's `yam access status` and `yam stop` read, because an agent's
+     * configuration can name a command that passes the flag.
+     */
+    register: registry === undefined ? true : { dir: registry, account: true },
     /*
      * How long an agent's call waits for a person (design §7.3). Never longer
      * than the 25 seconds the broker allows; shorter only for a test that

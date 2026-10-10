@@ -180,7 +180,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   registers itself in a registry found from your account, not from the
   environment, so one an agent's configuration starts with a state directory of
   its own is still listed by `yam access status` — with a warning — watched by
-  `yam access watch`, and stopped by `yam stop`. A broker now starts with an
+  `yam access watch`, and stopped by `yam stop`; so is one started with
+  `yam surface broker --registry`, a flag for test suites that lists a broker
+  in a registry of their own as well, never instead. A broker now starts with an
   environment of its own: the names it needs and a `PATH` of fixed
   directories, so the first program to need one no longer chooses, through its
   `PATH`, `PYTHONPATH` or `NODE_OPTIONS`, what the broker runs.

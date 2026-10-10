@@ -142,9 +142,13 @@ export interface BrokerOptions {
   /**
    * Register in the per-user broker registry (PA-21), so every view lists it
    * and every stop reaches it. A broker that is its own process does; one a
-   * test starts inside itself need not.
+   * test starts inside itself need not. `dir` lists it in a registry of a
+   * suite's own, whose views and stops keep to their own brokers, and is the
+   * registry `GET /access` reads; `account` keeps it in the account's as well,
+   * which a broker that is its own process always is (W1B-01): a flag on its
+   * command line is something an agent's configuration can set.
    */
-  readonly register?: boolean | { readonly dir: string };
+  readonly register?: boolean | { readonly dir: string; readonly account?: boolean };
 }
 
 export interface RunningBroker {
@@ -1124,20 +1128,28 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   touch();
 
   const { port } = server.address() as AddressInfo;
-  const unregister =
+  const registries =
     options.register === undefined || options.register === false
-      ? undefined
-      : registerBroker(
-          {
-            pid: process.pid,
-            url: `http://127.0.0.1:${port}`,
-            token: options.token,
-            stateDir,
-            startedAt: new Date().toISOString(),
-            ...(options.startedBy === undefined ? {} : { startedBy: options.startedBy }),
-          },
-          registryOf(),
-        );
+      ? []
+      : [
+          ...new Set([
+            registryOf(),
+            ...(typeof options.register === "object" && options.register.account === true ? [registryDir()] : []),
+          ]),
+        ];
+  const unregisters = registries.map((dir) =>
+    registerBroker(
+      {
+        pid: process.pid,
+        url: `http://127.0.0.1:${port}`,
+        token: options.token,
+        stateDir,
+        startedAt: new Date().toISOString(),
+        ...(options.startedBy === undefined ? {} : { startedBy: options.startedBy }),
+      },
+      dir,
+    ),
+  );
   return {
     url: `http://127.0.0.1:${port}`,
     server,
@@ -1148,7 +1160,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);
       views.close();
-      unregister?.();
+      for (const unregister of unregisters) unregister();
       await sessions.closeAll();
       await new Promise<void>((done) => server.close(() => done()));
     },
