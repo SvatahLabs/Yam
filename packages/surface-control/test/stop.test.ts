@@ -342,6 +342,42 @@ describe("what a stop does in the broker (design §8)", () => {
     await op(one, "close", { session });
   });
 
+  /*
+   * W1B-13, for one agent. `yam stop --agent` writes the agent's id into the
+   * file and gives up on a broker that does not answer in two seconds. The
+   * broker did nothing more about it: it refused that connection, but kept
+   * its hold, kept what it was allowed for a while, logged nothing, and the
+   * same agent introduced again was not stopped, because only the route named
+   * its configuration (W1B-05). Nothing here calls the stop route: the file
+   * is written as `yam stop` writes it, and the broker finds it.
+   */
+  it("does all of one agent's stop that it only finds on disk, its configuration included (W1B-13)", async () => {
+    const one = agent(100, "from-disk");
+    const id = await idOf(one);
+    // The same agent, introduced again, holds a target: the stop names the first connection.
+    const twin = agent(100, "from-disk");
+    const session = (await op(twin, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
+    expect((await op(twin, "control", { session, action: "take" })).status).toBe("succeeded");
+    const made = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as {
+      request: { id: string };
+    };
+    expect((await accessBroker(person(), "POST", `/access/requests/${made.request.id}/approve`, { until: "2h" })).status).toBe(200);
+
+    writeStop(state, { agent: id, by: "yam stop" });
+    const until = Date.now() + 5_000;
+    while (readStop(state).agents.length < 2) {
+      if (Date.now() > until) throw new Error("the broker never acted on the stop it found on disk");
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder, "the agent's other connection kept its hold").toBeUndefined();
+    expect((await op(agent(100, "from-disk"), "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+    const grants = ((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((grant) => grant.origin);
+    expect(grants, "an approval for a while outlived the stop").not.toContain("approval");
+    expect(readStop(state)).toEqual({ global: false, agents: [] });
+    await op(twin, "close", { session });
+  });
+
   it("suspends a persistent grant while stopped, and it holds again after resume", async () => {
     const one = agent(100, "persistent");
     const id = await idOf(one);

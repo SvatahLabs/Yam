@@ -20,7 +20,7 @@
  * written owner-only into the user's state directory, never into the project.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -71,7 +71,7 @@ import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditLog, auditArgs } from "./audit.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
-import { isStopped, readStop, signalHelpers, writeResume, writeStop, type StopState } from "./stop.js";
+import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Grant, Permission } from "@svatah/yam-contract";
 import { OPERATIONS, PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
@@ -328,8 +328,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     requests,
     askWaitMs: Math.min(options.askWaitMs ?? ASK_WAIT_MS, ASK_WAIT_MS),
     ...(options.now === undefined ? {} : { now: options.now }),
-    // Read on every call: a stop written while this broker was busy is in force the moment it is free.
-    stop: () => readStop(stateDir),
+    // Read on every call: a stop written while this broker was busy is in force the moment it is free, and the rest of it is done then (W1B-13).
+    stop: () => stopOnDisk(),
     audit,
   };
 
@@ -340,12 +340,24 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * the person can take any target, and tell every person view.
    */
   const running = new Map<string, Set<AbortController>>();
+  /** The stop this broker has done all of (W1B-13, below). */
+  let actedOn: StopState = NOT_STOPPED;
   const applyStop = (state: StopState, agent?: string): void => {
+    actedOn = state;
+    /*
+     * One agent is its configuration (W1B-05): every connection it has made,
+     * whether the stop named one of them or the configuration itself.
+     */
+    const configuration = agent === undefined ? undefined : (principals.agentOfId(agent)?.configuration ?? agent);
+    const stopsOne = (id: string): boolean => id === agent || principals.agentOfId(id)?.configuration === configuration;
     for (const [owner, calls] of running) {
-      if (agent !== undefined && owner !== agent) continue;
+      if (agent !== undefined && !stopsOne(owner)) continue;
       for (const call of calls) call.abort();
     }
-    const stoppedAgents = agent === undefined ? undefined : [agent, ...[principals.agentOfId(agent)?.configuration ?? []].flat()];
+    const stoppedAgents =
+      agent === undefined
+        ? undefined
+        : [...new Set([agent, configuration!, ...principals.knownAgents().filter((one) => stopsOne(one.id)).map((one) => one.id)])];
     const revoked = requests.revoke(stoppedAgents);
     const holders = principals.holdersOf(agent);
     for (const held of coordination.listControls()) {
@@ -360,6 +372,52 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   if (options.stopOnSignal === true && process.platform !== "win32") {
     process.on("SIGUSR2", () => applyStop(writeStop(stateDir, { by: "a signal to the broker" })));
   }
+
+  /*
+   * A stop this broker only finds on disk (W1B-13). Every trigger writes the
+   * file and then tells the broker, and gives up on one that does not answer
+   * — `yam stop` waits two seconds. A broker busy for longer was stopped by
+   * the file alone: it refused every call once it was free, and did none of
+   * the rest of design §8 — what it was running went on, what agents were
+   * allowed for a while outlived the stop, their holds stayed, and nothing
+   * logged it or told the person's views. So a stop on disk that this broker
+   * has not done is done when it is found: at every read of the stop, on a
+   * watch of the file that a broker held still hears as soon as it runs
+   * again, and at start. A stop of one agent names its configuration on disk
+   * too, as the route does.
+   */
+  const stopOnDisk = (): StopState => {
+    let state = readStop(stateDir);
+    const was = actedOn;
+    actedOn = state;
+    if (state.global) {
+      if (!was.global || (state.at !== undefined && state.at !== was.at)) applyStop(state);
+      return state;
+    }
+    for (const agent of state.agents.filter((one) => !was.agents.includes(one))) {
+      const configuration = principals.agentOfId(agent)?.configuration;
+      if (configuration !== undefined && !state.agents.includes(configuration)) {
+        try {
+          state = writeStop(stateDir, { agent: configuration, by: state.by ?? "someone" });
+        } catch {
+          // The connection's own stop is on disk already; the decision point reads it.
+        }
+      }
+      applyStop(state, agent);
+    }
+    return state;
+  };
+  const stopFile = stopPath(stateDir);
+  const onStopFile = (): void => {
+    try {
+      stopOnDisk();
+    } catch {
+      // The next read of the stop does it.
+    }
+  };
+  watchFile(stopFile, { interval: 250, persistent: false }, onStopFile);
+  // A stop that outlived the broker before this one: there is nothing it was running, but it is logged and shown.
+  onStopFile();
 
   /*
    * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
@@ -462,7 +520,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         200,
         {
           you: { kind: connection.principal.kind, label: connection.principal.label, ...(agent === undefined ? {} : { id: agent.id }) },
-          stopped: isStopped(readStop(stateDir), agent?.id, agent?.configuration),
+          stopped: isStopped(stopOnDisk(), agent?.id, agent?.configuration),
           /*
            * Every broker on this account (PA-21), for a person: one whose state
            * is somewhere of its own is marked, because a view or a stop that
@@ -773,6 +831,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       if (configuration !== undefined) writeResume(stateDir, { agent: configuration });
       const state = writeResume(stateDir, agent === undefined ? {} : { agent });
+      actedOn = state;
       views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
       record("access", { event: "access.resumed", ...(agent === undefined ? {} : { agent }) }, connection);
       return [200, { ok: true, stop: state }];
@@ -1159,6 +1218,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     async close() {
       if (idle !== undefined) clearTimeout(idle);
       clearInterval(sweeper);
+      unwatchFile(stopFile, onStopFile);
       views.close();
       for (const unregister of unregisters) unregister();
       await sessions.closeAll();

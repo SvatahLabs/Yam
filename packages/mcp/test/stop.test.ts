@@ -15,12 +15,12 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
-import { callBroker, discoverBroker, stopPath, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, callBroker, discoverBroker, stopPath, type BrokerAddress } from "@svatah/yam-surface-control";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -189,4 +189,60 @@ describe.skipIf(!posix)("stop, with the broker's event loop held (PA-08)", () =>
     expect(opened.status).toBe("succeeded");
     await callBroker(agent(), "close", { session: opened.result!.sessionId });
   }, 120_000);
+
+  /*
+   * W1B-13. A trigger writes the stop and only then tells the broker, and it
+   * gives up on a broker that does not answer: `yam stop` waits two seconds.
+   * A broker busy for longer refused every call once it was free, because it
+   * reads the stop on every call, but did none of the rest of design §8: what
+   * an agent had been allowed for two hours outlived the stop, and nothing
+   * logged it. Nothing here calls the broker between the stop and the check:
+   * a broker that is free again acts on a stop it finds on disk by itself.
+   */
+  it("does everything a stop does when the broker only finds it on disk (W1B-13)", async () => {
+    const address = agent();
+    const made = (await accessBroker(address, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["sh"] }], reason: "W1B-13" }))
+      .body as { request: { id: string } };
+    const approved = await asPerson(["approve", made.request.id, "--until", "2h"]);
+    expect(approved.code, approved.out).toBe(0);
+    const grantsOf = async (): Promise<string[]> =>
+      ((await accessBroker(address, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((one) => one.origin);
+    expect(await grantsOf()).toContain("approval");
+    const logged = (): number => {
+      const dir = join(state, "audit");
+      if (!existsSync(dir)) return 0;
+      return readdirSync(dir)
+        .filter((name) => name.endsWith(".jsonl"))
+        .reduce((count, name) => count + readFileSync(join(dir, name), "utf8").split("\n").filter((line) => line.includes('"access.stopped"')).length, 0);
+    };
+    const before = logged();
+
+    // Busy for longer than `yam stop` waits: only the file reaches it.
+    const broker = discoverBroker(state)!;
+    process.kill(broker.pid, "SIGSTOP");
+    let stopped: { out: string; code: number | null };
+    try {
+      stopped = await new Promise((done) => {
+        const child = spawn(process.execPath, [CLI, "stop", "--registry", registry], { stdio: ["ignore", "pipe", "pipe"] });
+        let out = "";
+        child.stdout.on("data", (chunk) => (out += String(chunk)));
+        child.stderr.on("data", (chunk) => (out += String(chunk)));
+        child.on("exit", (code) => done({ out, code }));
+      });
+      expect(existsSync(stopPath(state))).toBe(true);
+    } finally {
+      process.kill(broker.pid, "SIGCONT");
+    }
+    expect(stopped.code, stopped.out).toBe(0);
+
+    const until = Date.now() + 10_000;
+    while (logged() === before) {
+      if (Date.now() > until) throw new Error("the broker never acted on the stop it found on disk: nothing logged it");
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    const typed = await asPerson(["resume"]);
+    expect(typed.code, typed.out).toBe(0);
+    expect(await grantsOf(), "an approval for a while outlived the stop").not.toContain("approval");
+    expect(await grantsOf()).toContain("launch");
+  }, 60_000);
 });

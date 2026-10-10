@@ -266,9 +266,18 @@ export class Principals {
     return record === undefined ? undefined : { ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }) };
   }
 
-  /** The holder names agents act under — every agent's, or one's — so a stop can release their holds (design §8). */
+  /**
+   * The holder names agents act under — every agent's, or one's — so a stop
+   * can release their holds (design §8). One agent is its configuration: the
+   * id of any connection it made, or the configuration's own (W1B-05, W1B-13).
+   */
   holdersOf(agent?: string): Set<string> {
-    return new Set([...this.agents.values()].filter((one) => agent === undefined || one.principal.id === agent).map((one) => one.holder));
+    const configuration = agent === undefined ? undefined : (this.agents.get(agent)?.principal.configuration ?? agent);
+    return new Set(
+      [...this.agents.values()]
+        .filter((one) => agent === undefined || one.principal.id === agent || one.principal.configuration === configuration)
+        .map((one) => one.holder),
+    );
   }
 
   /** Every agent this broker has seen, live or gone, for the views and for attribution. */
