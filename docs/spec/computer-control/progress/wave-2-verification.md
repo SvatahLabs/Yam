@@ -69,7 +69,7 @@ It also ran the packaged Linux app under Xvfb in Docker for residency. Five fix 
 
 | Package | macOS | Linux | Why |
 |---|---|---|---|
-| `apps/desktop` | 55 | 55 | `shell.spec.ts` runs only with a packaged build, which a clean checkout has none of; run separately against one (above) |
+| `apps/desktop` | 55 (56 at `ef2954e`) | 55 (56) | `shell.spec.ts` runs only with a packaged build, which a clean checkout has none of; run separately against one (above) |
 | `packages/adapter-ax` | 1 | 11 | macOS: the one case that runs on other hosts. Linux: the AX bridge's and the grant's macOS-only cases |
 | `packages/cli` | 2 | 1 | macOS: `workspace.test.ts`'s two tmux cases (no tmux here). Linux: `access-os.test.ts`'s macOS holder case |
 | `packages/surface-control` | 0 | 3 | Linux: `process-table.test.ts`'s macOS live cases |
