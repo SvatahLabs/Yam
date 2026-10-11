@@ -298,6 +298,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
   Session. It now wraps onto the rows under it, and so does the reason a view
   of Access gives for not being able to decide, with where you can.
+- **`^o` in a cockpit that cannot see your requests says so.** A cockpit the
+  broker does not take for you — its output piped, or started inside an
+  agent's tree — is shown nothing that waits for you, and `^o` there said
+  "Nothing is waiting for you." while requests waited. It now says that this
+  view cannot see or answer them, and to open Yam or run `yam ui` in a
+  terminal of your own. A message too long for the terminal wraps onto a
+  second and third row rather than being cut.
 - **The broker no longer waits on a child.** Probing what is installed,
   launching or quitting an application, opening a terminal and asking macOS
   about its permissions each held the broker for as long as the command ran —

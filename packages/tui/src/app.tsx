@@ -539,7 +539,19 @@ export function App(props: AppProps): React.JSX.Element {
       const first = access?.requests[0];
       // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
       if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
-      else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
+      /*
+       * Off a person channel the broker shows a view only what is about itself
+       * (design §3.3), so an empty list here is not good news (W2-28): it said
+       * "Nothing is waiting for you." with four requests waiting. It says what
+       * this view cannot see, and where they can be seen and answered.
+       */
+      else if (first === undefined && access?.you.channel === "none") {
+        setUi({
+          ...ui,
+          message: "This view is not a person's, so it cannot see the requests waiting for you or answer them. Open Yam, or run yam ui in a terminal of your own.",
+          messageTone: "abort",
+        });
+      } else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
       else setOverlay({ id: first.id, shownAt: Date.now(), top: 0 });
       return;
     }
@@ -877,8 +889,18 @@ export function App(props: AppProps): React.JSX.Element {
    * The frame is exactly the terminal (TV-04). One row for the status bar, one
    * for the footer, one for a message when there is one, and everything else is
    * the regions — which fill it, rather than being as tall as they happen to be.
+   *
+   * A message is a sentence, and its end is often where to go next (W2-28):
+   * one too long for the terminal wraps onto a second and a third row rather
+   * than being cut at the edge, and only past three is it cut.
    */
-  const messageRows = ui.message === undefined && !busy ? 0 : 1;
+  const messageTone: StatusTone = busy ? "info" : (ui.messageTone ?? "neutral");
+  const messageLines =
+    ui.message === undefined && !busy
+      ? []
+      : wrap(busy ? "working…" : (ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
+  const messageShown = messageLines.length <= 3 ? messageLines : [...messageLines.slice(0, 2), messageLines.slice(2).join(" ")];
+  const messageRows = messageShown.length;
   const typingRows = ui.typing === undefined ? 0 : 1;
   /*
    * The palette takes its rows from the body, not from beyond the bottom of the
@@ -1020,12 +1042,11 @@ export function App(props: AppProps): React.JSX.Element {
         </Text>
       )}
 
-      {messageRows === 0 ? null : (
-        <Text color={colourOf(busy ? "info" : (ui.messageTone ?? "neutral"))} wrap="truncate-end">
-          {`${STATUS[busy ? "info" : (ui.messageTone ?? "neutral")].glyph} `}
-          {busy ? "working…" : ui.message}
+      {messageShown.map((line, at) => (
+        <Text key={`message-${String(at)}`} color={colourOf(messageTone)} wrap="truncate-end">
+          {line}
         </Text>
-      )}
+      ))}
 
       <Box width={ui.layout.columns}>
         <Text {...ink(CHROME.dim)} wrap="truncate-end">

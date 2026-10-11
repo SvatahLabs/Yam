@@ -294,6 +294,35 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
   });
 });
 
+/* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
+
+describe("^o in a view that is not a person's (W2-28)", () => {
+  const NOT_A_PERSON = { ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } };
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`says it cannot see or answer requests, and where to, never that nothing is waiting, at ${columns}×${rows}`, async () => {
+      const one = await cockpit("session", NOT_A_PERSON, { columns, rows });
+      await one.press(String.fromCharCode(15));
+      const frame = plain(one.frame());
+      expect(frame).not.toContain("Nothing is waiting for you");
+      const read = squash(frame);
+      expect(read, frame).toContain(squash("This view is not a person's, so it cannot see the requests waiting for you or answer them."));
+      expect(read, frame).toContain(squash("Open Yam, or run yam ui in a terminal of your own."));
+      const lines = frame.replace(/\n$/, "").split("\n");
+      expect(lines.length).toBe(rows);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(columns);
+    });
+  }
+
+  it("still says nothing is waiting to a person, when nothing is", async () => {
+    const one = await cockpit("session", QUIET, { columns: 80, rows: 24 });
+    await one.press(String.fromCharCode(15));
+    expect(plain(one.frame())).toContain("Nothing is waiting for you.");
+  });
+});
+
 /* ── a zero state names its next action, and a person can read it (design §16.1; W2-25) ── */
 
 /** The rows inside one pane's border, read down from the row its title is on. */
