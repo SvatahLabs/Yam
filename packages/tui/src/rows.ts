@@ -1268,6 +1268,8 @@ function access(state: AccessState): PaneModel {
                   row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort",
                 ),
               ),
+              // None to show: why, and what to do — the model's sentence, the app's zero state too (W2-27).
+              ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
             ]
           : [
               kv("who", request.agent),

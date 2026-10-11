@@ -34,6 +34,7 @@ import {
   actionsForScreen,
   fakeService,
   screenById,
+  type AccessState,
   type FakeResponses,
   type ScreenId,
 } from "@svatah/yam-screens";
@@ -157,6 +158,28 @@ describe("every zero state names an action (AX-07, CX-04)", () => {
       .map((one) => `${one.where}: "${one.text}"`);
     expect(silent, silent.join("\n")).toEqual([]);
   });
+
+  /*
+   * W2-27: a zero state the model writes, because what it says depends on why
+   * the section is empty, is in no renderer's source for the scan above. The
+   * Access screen's OS permissions are one: the app's sentence was a template
+   * literal the scan never saw, and it named nothing to do. Each reason is
+   * loaded here instead, and its sentence held to the same rule.
+   */
+  const PERSON = { you: { kind: "person", label: "You (Yam)", channel: "app" }, requests: [], grants: [] };
+  const OS_EMPTY: ReadonlyArray<readonly [string, FakeResponses["access"]]> = [
+    ["a view that may not read them", { status: { you: { kind: "unattributed", label: "Unattributed service" } } }],
+    ["a broker that did not measure them", { status: PERSON, os: { rows: [], platform: "darwin", note: "unmeasured" } }],
+    ["an operating system with none to ask for", { status: PERSON, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "none" } }],
+  ];
+  for (const [why, access] of OS_EMPTY) {
+    it(`ends the OS permissions' zero state in something to do: ${why} (W2-27)`, async () => {
+      const state = (await screenById("access").load(fakeService({ access }), {})) as AccessState;
+      expect(state.os, why).toEqual([]);
+      expect(state.osNote, `${why}: the model says nothing`).toBeDefined();
+      expect(instructs(state.osNote ?? ""), `${why}: "${state.osNote ?? ""}"`).toBe(true);
+    });
+  }
 
   it("does not accept a guarantee as an instruction: shown to bite (EX-N3)", () => {
     /*

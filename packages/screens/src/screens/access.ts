@@ -94,7 +94,12 @@ export interface AccessState extends ScreenStateBase {
     readonly canRequest: boolean;
     readonly settings?: string;
   }>;
-  /** Why the OS rows are empty, when they are: a platform with nothing to ask, or a view that may not read them. */
+  /**
+   * What the OS permissions section says when it has no rows: why, and what to
+   * do (W2-27) — a view that may not read them, a broker that did not measure
+   * them, or an operating system with none to ask for. Absent while there are
+   * rows to show, and when Access did not load, which says so itself (W2-26).
+   */
   readonly osNote?: string;
   /** Requests and answers, retention cuts and refused writers (W1B-26), newest last. */
   readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string }>;
@@ -195,6 +200,19 @@ const NOT_A_PERSON =
 const UNREACHED =
   "Yam could not reach the broker or its service, so this view cannot show who may use your computer or what is waiting for you. " +
   "Run yam access status in a terminal of your own to see why; yam stop still stops every agent.";
+
+/*
+ * Why the OS permissions section has no rows, each said with what to do
+ * (W2-27). The app put "Computer control is not available here yet:" in front
+ * of whatever note there was — a view that is not a person's, a broker without
+ * the doctor's checks — which was the reason for none of them. These say what
+ * the broker's answer says, and are the model's, so the app, the cockpit and
+ * the empty-state rule read the same sentence.
+ */
+const OS_REFUSED = "This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.";
+const OS_UNMEASURED =
+  "This broker was started without the doctor's checks, so it cannot say which permissions Yam has here. Run yam surface doctor to see them.";
+const OS_NONE = "This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.";
 
 const accessScreen: Screen<AccessState> = {
   id: "access",
@@ -327,6 +345,13 @@ const accessScreen: Screen<AccessState> = {
         ...(typeof one["settings"] === "string" ? { settings: one["settings"] } : {}),
       };
     });
+    /*
+     * The OS section's zero state (W2-27): refused to this view; answered by a
+     * broker that never measured them — it says when it measured; or measured,
+     * with nothing on this operating system to ask for.
+     */
+    const osNote =
+      os.length > 0 || failed ? undefined : osAnswered.refused ? OS_REFUSED : typeof osAnswer["measuredAt"] === "string" ? OS_NONE : OS_UNMEASURED;
     const chord = stop["chord"] as Raw | undefined;
     const selected = params.selected ?? requests[0]?.id;
     return {
@@ -363,7 +388,7 @@ const accessScreen: Screen<AccessState> = {
       shares: list(status["shares"]).map((one) => ({ session: text(one["session"]), agent: label(text(one["agent"])), ...(typeof one["at"] === "string" ? { at: one["at"] } : {}) })),
       holds,
       os,
-      ...(typeof osAnswer["note"] === "string" ? { osNote: osAnswer["note"] } : !person && !statusAnswer.failed ? { osNote: NOT_A_PERSON } : {}),
+      ...(osNote === undefined ? {} : { osNote }),
       recent: list(status["recent"]).map((one) => recentRow(one, label)),
       yamDrivers,
       ...(selected === undefined ? {} : { selected }),

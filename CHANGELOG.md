@@ -276,6 +276,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   broker or its service, and to run `yam access status` to see why; `yam stop`
   still stops every agent. `yam ui --json` exits 1 for a screen that could not
   load.
+- **The OS permissions say why there are none to show.** With no rows, the
+  Access screen put "Computer control is not available here yet:" in front of
+  any reason — a view that may not read them, a broker started without the
+  doctor's checks — which was not why. It now says the reason and what to run,
+  and the cockpit, which showed nothing there, says the same.
 - **The broker no longer waits on a child.** Probing what is installed,
   launching or quitting an application, opening a terminal and asking macOS
   about its permissions each held the broker for as long as the command ran —

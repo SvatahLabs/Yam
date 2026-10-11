@@ -5,10 +5,10 @@
 │ No agent is connected. Choose… │┃ No agent may do anything beyond the defaults. Run yam access grant to allow one.                                     ┃│ deciding      not here                     │
 │                                │┃                                                                                                                      ┃│ This view is not a person's, so it shows … │
 │                                │┃                                                                                                                      ┃│ watching      0 cockpit, 0 watch           │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│ This view may not read the operating       │
+│                                │┃                                                                                                                      ┃│ system's permissions. Run yam access       │
+│                                │┃                                                                                                                      ┃│ os in a terminal of your own to see        │
+│                                │┃                                                                                                                      ┃│ them.                                      │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │

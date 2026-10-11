@@ -363,7 +363,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             label="OS permissions · measured where the broker runs"
             rows={[...state.os]}
             rowKey={(row) => row.permission}
-            empty={`Computer control is not available here yet: ${(state.osNote ?? "nothing to ask on this platform").replace(/\.$/, "")}. See the support matrix in the docs.`}
+            // Why there are none, and what to do: the model's sentence, which the empty-state rule reads (W2-27).
+            empty={state.osNote ?? "—"}
             columns={[
               { key: "permission", header: "permission", cell: (row) => row.permission },
               { key: "state", header: "state", cell: (row) => <Pill tone={row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "neutral"} label={row.state} /> },

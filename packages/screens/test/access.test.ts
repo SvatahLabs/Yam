@@ -170,6 +170,24 @@ describe("the Access screen (CA-U02)", () => {
     expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not reach/);
   });
 
+  /*
+   * W2-27: the OS permissions' zero state was the app's — a template literal
+   * that put "Computer control is not available here yet:" in front of
+   * whatever note there was, a view that is not a person's included. The model
+   * says why the section is empty, in a sentence that names what to do.
+   */
+  it("says why there are no OS permissions to show, and what to do, for each reason (W2-27)", async () => {
+    const person = { ...FIXTURE.status, requests: [] };
+    const refused = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] } });
+    expect(refused.osNote).toBe("This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.");
+    const unmeasured = await load({ status: person, agents: FIXTURE.agents, os: { rows: [], platform: "darwin", note: "This broker was started without the doctor's checks; yam surface doctor reports them." } });
+    expect(unmeasured.osNote).toBe("This broker was started without the doctor's checks, so it cannot say which permissions Yam has here. Run yam surface doctor to see them.");
+    const none = await load({ status: person, agents: FIXTURE.agents, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "This operating system has no permission for Yam to ask for." } });
+    expect(none.osNote).toBe("This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.");
+    // Rows to show need no sentence.
+    expect((await load({ status: person, agents: FIXTURE.agents, os: FIXTURE.os })).osNote).toBeUndefined();
+  });
+
   it("is a view that is not a person's when the broker refuses, and no failure (W2-26)", async () => {
     const refused = Object.assign(new Error("/access/agents answered 403"), { status: 403 });
     const state = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] }, agents: refused, os: refused });

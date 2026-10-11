@@ -184,4 +184,19 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     expect(lines).toContain("Accessibility granted, Yam");
     expect(lines).toContain("Screen Recording denied, Terminal (not Yam)");
   });
+
+  /* W2-27: the cockpit drew no OS zero state; with no rows, the section was simply not there. */
+  it("says why there are none to show, where they would be (W2-27)", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    for (const access of [
+      { status: { you: { kind: "unattributed", label: "Unattributed service" } } },
+      { status: { ...PERSON.status, requests: [] }, agents: PERSON.agents, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "This operating system has no permission for Yam to ask for." } },
+    ]) {
+      const state = (await screenById("access").load(fakeService({ access }))) as { osNote?: string };
+      const said = paneModel(state as never).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join(" ");
+      expect(state.osNote).toBeDefined();
+      expect(said).toContain(state.osNote);
+    }
+  });
 });
