@@ -250,6 +250,44 @@ export const drawnWidth = (sizes: readonly number[]): number => {
   return drawn.reduce((sum, one) => sum + one, 0) + Math.max(0, drawn.length - 1);
 };
 
+/**
+ * Text as lines no wider than `width`, every character of it kept (W2-14).
+ *
+ * The cockpit cut what did not fit with an ellipsis, which is right for a row
+ * in a table and wrong for a sentence a person acts on: the request overlay
+ * drew the first thing a request asked for and cut it at the edge, so the end
+ * of a program's arguments — an address it would send to — and the second and
+ * third things asked for were never on the screen, and a key allowed them all.
+ *
+ * A line is broken at a space where there is one, and inside a word only when
+ * the word is wider than the line: a path or an address is one word, and it is
+ * shown whole across lines rather than shortened. The spaces a line is broken
+ * at are the only characters that are not drawn.
+ */
+export function wrap(text: string, width: number): string[] {
+  const room = Math.max(1, Math.floor(width));
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(" ")) {
+      const joined = line === "" ? word : `${line} ${word}`;
+      if (joined.length <= room) {
+        line = joined;
+        continue;
+      }
+      if (line !== "") lines.push(line);
+      let rest = word;
+      while (rest.length > room) {
+        lines.push(rest.slice(0, room));
+        rest = rest.slice(room);
+      }
+      line = rest;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
 /** One entry of the cockpit's footer: the key, and what it does. */
 export interface FooterKey {
   readonly key: string;

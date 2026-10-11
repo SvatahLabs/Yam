@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { render } from "ink";
-import { SCREEN_IDS, fakeService, type FakeResponses, type ScreenId } from "@svatah/yam-screens";
+import { SCREEN_IDS, fakeService, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -70,12 +70,13 @@ class FakeStdin extends EventEmitter {
 
 const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 60));
 
-/** Draw one screen at one size, with the colour taken back out. */
-async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES): Promise<string> {
+/** Draw one screen at one size, with the colour taken back out — after an event arrived, when there is one. */
+async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike): Promise<string> {
   const stdout = new FakeStdout(columns, rows);
+  const service = fakeService(fixtures);
   const instance = render(
     <App
-      service={fakeService(fixtures)}
+      service={service}
       connection={CONNECTION}
       screen={screen}
       params={PARAMS[screen] ?? {}}
@@ -90,6 +91,10 @@ async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures
   );
   await settle();
   await settle();
+  if (event !== undefined) {
+    service.emit(event);
+    await settle();
+  }
   const frame = stdout.last();
   instance.unmount();
   /* Taking the colour back out is the point: a golden is about the words. */
@@ -114,9 +119,36 @@ const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["controlling", asPerson(PERSON.status)],
   ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
 ];
-const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses }> = [
+/*
+ * A request raised while the person is on Session, as the overlay draws it
+ * (design §16.3; W2-14): three asks, the first a program line long enough to
+ * wrap, every one of them drawn whole.
+ */
+const REQUESTED: ServiceEventLike = {
+  kind: "access.requested",
+  request: {
+    id: "ar_three",
+    principal: "p_cursor",
+    asks: [
+      { permission: "program.start", scope: ["/opt/homebrew/bin/node --inspect=0.0.0.0:9229 /Users/someone/work/build.js --report https://reports.example.com/upload"] },
+      { permission: "app.drive", scope: ["Terminal"] },
+      { permission: "file.upload", scope: ["/Users/someone/.ssh"] },
+    ],
+    preview: [
+      "start /opt/homebrew/bin/node --inspect=0.0.0.0:9229 /Users/someone/work/build.js --report https://reports.example.com/upload",
+      "use Terminal",
+      "put files from /Users/someone/.ssh into a page",
+    ],
+    risk: "high",
+    reason: { text: "run the build and send its report", by: "agent" },
+    status: "pending",
+    expiresAt: "2026-09-09T18:51:30.000Z",
+  },
+};
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
 ];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {
@@ -189,7 +221,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   for (const extra of GOLDEN_EXTRA) {
     it(`${extra.name}`, async () => {
       const [columns, rows] = extra.size;
-      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures);
+      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event);
       const lines = drawn.split("\n");
       expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
       for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);

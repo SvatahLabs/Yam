@@ -31,6 +31,7 @@ import {
   everythingSentence,
   modeFrom,
   screenById,
+  type AccessRequestRow,
   type AccessState,
   type ScreenId,
   type ScreenParams,
@@ -52,7 +53,7 @@ import {
   type Pane,
   type UiState,
 } from "./model.js";
-import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf } from "./layout.js";
+import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, wrap } from "./layout.js";
 import { Regions, viewFor } from "./views.js";
 import { RailStrip, StatusBar } from "./widgets.js";
 import { CHROME, STATUS, ink } from "./theme.js";
@@ -86,6 +87,45 @@ export interface AppProps {
 const paletteRows = (ui: UiState): PaletteRow[] =>
   rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents });
 
+/** One row of the request overlay, and which of the request's asks it draws part of. */
+interface OverlayRow {
+  readonly text: string;
+  readonly kind: "head" | "ask" | "said" | "warn";
+  readonly ask?: number;
+}
+
+/**
+ * A waiting request as the rows a person reads before answering it (design
+ * §7.1, §16.3; W2-14): who asks, every one of its asks — each whole, wrapped
+ * under the one before — the agent's own words under a label, what a shell
+ * would allow, and why this view cannot answer, when it cannot.
+ *
+ * The overlay drew `preview[0]` on one line cut at the edge, so a request that
+ * asked for three things showed the first, and not its end: an address a
+ * program would send to, Terminal, a folder of keys. `o` and `t` allowed all
+ * three. `yam access watch` and the app's panel showed every ask; this was the
+ * one view that did not.
+ */
+function requestRows(request: AccessRequestRow, width: number, why: string | undefined): OverlayRow[] {
+  const rows: OverlayRow[] = wrap(`Request · ${request.agent} · ${request.risk}`, width).map((text) => ({ text, kind: "head" }));
+  // Who asks, under its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself.
+  if (request.paired === undefined) rows.push(...wrap(NOT_PAIRED, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  // Why this view cannot answer goes first, where it is read before anything is pressed.
+  if (why !== undefined) rows.push(...wrap(why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  const asks = request.preview.length > 0 ? request.preview : request.asks;
+  const lead = "wants to ";
+  const mark = asks.length > 1 ? "· " : "";
+  asks.forEach((ask, at) => {
+    const first = `${at === 0 ? lead : " ".repeat(lead.length)}${mark}`;
+    const hang = " ".repeat(first.length);
+    wrap(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
+  });
+  if (request.reason !== undefined) rows.push(...wrap(`in its words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  const everything = everythingSentence(request);
+  if (everything !== undefined) rows.push(...wrap(everything, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  return rows;
+}
+
 export function App(props: AppProps): React.JSX.Element {
   const { exit } = useApp();
   const { stdout } = useStdout();
@@ -109,8 +149,19 @@ export function App(props: AppProps): React.JSX.Element {
    * because it opens the broker's stream as a person view itself.
    */
   const [access, setAccess] = useState<AccessState | undefined>(undefined);
-  /** The waiting request on show, and when it appeared: a key inside the guard is no answer. */
-  const [overlay, setOverlay] = useState<{ id: string; shownAt: number } | undefined>(undefined);
+  /**
+   * The waiting request on show, when it appeared — a key inside the guard is
+   * no answer — and the first of its rows on screen, when it has more than fit.
+   */
+  const [overlay, setOverlay] = useState<{ id: string; shownAt: number; top: number } | undefined>(undefined);
+  /*
+   * What the overlay last drew of a request, and the requests whose every row
+   * has been on screen (W2-14). An allow key answers only a request read to
+   * its end. Reported by the frame that drew them rather than recomputed, as
+   * the boxes are for the mouse: what counts is what was in front of a person.
+   */
+  const overlayDrawn = useRef<{ id: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
+  const readToEnd = useRef(new Set<string>());
   const loadAccess = useCallback(async (): Promise<void> => {
     try {
       setAccess((await screenById("access").load(props.service, {})) as AccessState);
@@ -244,7 +295,7 @@ export function App(props: AppProps): React.JSX.Element {
           const request = (event as { request?: { id?: unknown; status?: unknown } }).request;
           if (event.kind === "access.requested" && typeof request?.id === "string" && (request.status === undefined || request.status === "pending")) {
             const id = request.id;
-            setOverlay((open) => open ?? { id, shownAt: Date.now() });
+            setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
           }
           if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
         }
@@ -489,7 +540,7 @@ export function App(props: AppProps): React.JSX.Element {
       // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
       if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
       else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
-      else setOverlay({ id: first.id, shownAt: Date.now() });
+      else setOverlay({ id: first.id, shownAt: Date.now(), top: 0 });
       return;
     }
     if (overlay !== undefined) {
@@ -503,6 +554,14 @@ export function App(props: AppProps): React.JSX.Element {
         void reload("access", { selected: request.id });
         return;
       }
+      /* A request with more rows than the overlay has: `j` and `k` read on and back (W2-14). */
+      if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
+        const drawn = overlayDrawn.current;
+        const last = drawn === undefined || drawn.id !== request.id ? 0 : Math.max(0, drawn.rows - drawn.shown);
+        const by = input === "j" || key.downArrow ? 1 : -1;
+        setOverlay((open) => (open === undefined ? open : { ...open, top: Math.max(0, Math.min(last, open.top + by)) }));
+        return;
+      }
       if (input === "o" || input === "t" || input === "n") {
         // Decision keys are a person's (design §3.3): off a person channel the overlay says why, and answers nothing.
         if (access?.you.channel === "none") return;
@@ -512,6 +571,17 @@ export function App(props: AppProps): React.JSX.Element {
           return;
         }
         if (input !== "n" && access?.you.decides === false) return;
+        /*
+         * What a person approves is what they read (design §7.1; W2-14): an
+         * allow key answers a request only once every row of it has been on
+         * screen. No is never held back.
+         */
+        if (input !== "n" && !readToEnd.current.has(request.id)) {
+          const below = overlayDrawn.current?.id === request.id ? overlayDrawn.current.asksBelow : 0;
+          const more = below === 0 ? "there is more below" : below === 1 ? "1 more ask below" : `${String(below)} more asks below`;
+          setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
+          return;
+        }
         setOverlay(undefined);
         if (input === "n") void accessKey("access.deny", { request: request.id, for: "once" });
         else void accessKey("access.approve", { request: request.id, until: input === "o" ? "once" : "disconnect" });
@@ -802,7 +872,6 @@ export function App(props: AppProps): React.JSX.Element {
           ? `● ${chip.words} · ^o`
           : `● ${chip.words} · ^x stop`;
   const request = overlay === undefined ? undefined : access?.requests.find((one) => one.id === overlay.id);
-  const overlayRows = request === undefined ? 0 : 7;
 
   /*
    * The frame is exactly the terminal (TV-04). One row for the status bar, one
@@ -825,6 +894,37 @@ export function App(props: AppProps): React.JSX.Element {
   const drawnRows = ui.layout.rows - (props.inline === true ? 1 : 0);
   /* The rail costs one row, and says so here rather than in the layout maths. */
   const railRows = 1;
+
+  /*
+   * The request overlay (design §16.3; W2-14): as tall as the request, up to
+   * three fifths of the terminal — the screen behind keeps three rows at the
+   * least — and never shorter than the seven rows it always had. Its rows are
+   * every ask, whole; a request with more than fit is read with `j` and `k`,
+   * and a row under the asks says how many are still below.
+   */
+  const why =
+    access?.you.channel === "none" ? (access.you.reason ?? "Only a person answers.") : access?.you.decides === false ? access.you.reason : undefined;
+  const asked = request === undefined ? [] : requestRows(request, ui.layout.columns - 4, why);
+  const overlayRoom = drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - 3;
+  const overlayCap = Math.max(7, Math.min(overlayRoom, Math.floor(drawnRows * 0.6)));
+  // Two borders and the keys' row, and when the request is longer than that leaves, a row that says so.
+  const fits = asked.length + 3 <= overlayCap;
+  const shownRows = fits ? asked.length : Math.max(1, overlayCap - 4);
+  const top = fits || overlay === undefined ? 0 : Math.max(0, Math.min(overlay.top, asked.length - shownRows));
+  const overlayRows = request === undefined ? 0 : fits ? asked.length + 3 : overlayCap;
+  const asksBelow = new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask]))).size;
+  if (request !== undefined) {
+    overlayDrawn.current = { id: request.id, rows: asked.length, shown: shownRows, asksBelow };
+    if (top + shownRows >= asked.length) readToEnd.current.add(request.id);
+  }
+  const decides = access?.you.channel !== "none" && access?.you.decides !== false;
+  const readOn =
+    fits || request === undefined
+      ? undefined
+      : top + shownRows >= asked.length
+        ? "↑ k reads back · you have read it all"
+        : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(request.id) ? " · allowing waits until you have read them" : ""}`;
+
   const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
 
   return (
@@ -870,24 +970,41 @@ export function App(props: AppProps): React.JSX.Element {
       />
 
       {request === undefined ? null : (
-        <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows}>
-          <Text wrap="truncate-end">
-            <Text color="yellow">Request</Text> · {request.agent} · <Text {...ink(CHROME.dim)}>{request.risk}</Text>
-            {/* Who asks, beside its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself. */}
-            {request.paired === undefined ? <Text color="yellow"> · {NOT_PAIRED}</Text> : null}
-          </Text>
-          <Text wrap="truncate-end">wants to {request.preview[0] ?? request.asks[0] ?? ""}</Text>
-          <Text wrap="truncate-end" {...ink(CHROME.dim)}>
-            {request.reason === undefined ? "" : `in its words: "${request.reason}"`}
-          </Text>
-          <Text wrap="truncate-end" color="yellow">
-            {everythingSentence(request) ?? ""}
-          </Text>
+        /*
+         * Never shrunk to make room: a status line too long for the terminal
+         * took its row from here, and the row it took was who was asking.
+         */
+        <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows} flexShrink={0}>
+          {asked.slice(top, top + shownRows).map((row, at) => {
+            const index = top + at;
+            if (row.kind !== "head") {
+              return (
+                <Text key={index} wrap="truncate-end" {...(row.kind === "said" ? ink(CHROME.dim) : row.kind === "warn" ? { color: "yellow" } : {})}>
+                  {row.text}
+                </Text>
+              );
+            }
+            // The title: "Request" in the overlay's colour, the risk dimmed, the agent as it is.
+            const lead = index === 0 && row.text.startsWith("Request") ? "Request" : "";
+            const tail = asked[index + 1]?.kind !== "head" && row.text.endsWith(` · ${request.risk}`) ? request.risk : "";
+            return (
+              <Text key={index} wrap="truncate-end">
+                <Text color="yellow">{lead}</Text>
+                {row.text.slice(lead.length, row.text.length - tail.length)}
+                <Text {...ink(CHROME.dim)}>{tail}</Text>
+              </Text>
+            );
+          })}
+          {readOn === undefined ? null : (
+            <Text wrap="truncate-end" color="yellow">
+              {readOn}
+            </Text>
+          )}
           <Text wrap="truncate-end" {...ink(CHROME.dim)}>
             {access?.you.channel === "none"
-              ? `${access.you.reason ?? "Only a person answers."}  v view  esc`
+              ? "v view  esc"
               : access?.you.decides === false
-                ? `${access.you.reason ?? ""}  n deny  v view  esc`
+                ? "n deny  v view  esc"
                 : "o once  t until it disconnects  n deny  v view  esc"}
           </Text>
         </Box>

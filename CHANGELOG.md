@@ -180,7 +180,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   about for five. Nothing the agent's own client answers counts. What you
   approve is exactly what you read: a request is shown whole — a `*` as
   "anything (*)", a path or an address with its `..` resolved, and never an
-  empty entry — or, longer than 500 characters, not made at all; a call that
+  empty entry — or, longer than 500 characters, not made at all; the cockpit's
+  request overlay (`^o` in `yam ui`) draws every one of a request's asks,
+  wrapped rather than cut, and when there are more than it has room for it
+  says how many are below and takes no allow key until you have read on to
+  the last (`j`), while no is always a key away; a call that
   waits for you says that allowing it for a while allows its program with any
   arguments; a call that declares as a secret the program it starts, the file
   it uploads or where an address goes is not asked about, since you would read

@@ -27,6 +27,7 @@ import {
   footerFor,
   layoutFor,
   sizeOf,
+  wrap,
   type Sized,
 } from "../src/layout.js";
 
@@ -219,5 +220,25 @@ describe("the footer fits the terminal (P10-F9)", () => {
     const keys = footerFor(100, actions);
     expect(keys.length).toBeGreaterThan(7);
     expect(keys.length).toBeLessThan(7 + actions.length);
+  });
+});
+
+describe("text that does not fit is wrapped, never cut (W2-14)", () => {
+  it("never draws a line wider than it was given, and keeps every character but the spaces it broke at", () => {
+    const next = random(14);
+    const words = ["start", "/opt/homebrew/Cellar/node/22.0/bin/node", "--target", "https://good.example@evil.example/collect", "a", "", "use", "Terminal"];
+    for (let run = 0; run < 2_000; run += 1) {
+      const text = Array.from({ length: 1 + Math.floor(next() * 12) }, () => words[Math.floor(next() * words.length)]!).join(" ");
+      const width = 1 + Math.floor(next() * 60);
+      const lines = wrap(text, width);
+      for (const line of lines) expect(line.length, `${width}: "${line}"`).toBeLessThanOrEqual(width);
+      expect(lines.join("").replace(/ /g, ""), `${width}: "${text}"`).toBe(text.replace(/ /g, ""));
+    }
+  });
+
+  it("breaks at a space where there is one, and inside a word only when the word is wider than the line", () => {
+    expect(wrap("use Terminal and Safari", 12)).toEqual(["use Terminal", "and Safari"]);
+    expect(wrap("open https://good.example@evil.example/collect", 20)).toEqual(["open", "https://good.example", "@evil.example/collec", "t"]);
+    expect(wrap("", 10)).toEqual([""]);
   });
 });
