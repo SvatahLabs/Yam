@@ -314,13 +314,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * name as their principal.
    */
   const budget = new AuditBudget({ ...(options.now === undefined ? {} : { now: options.now }), ...options.auditBudget });
-  const writers = new Map<string, string>();
-  const writerOf = (connection: Connection): string | undefined => {
-    const principal = connection.principal;
-    if (principal.kind === "person") return undefined;
-    const writer = principal.kind === "unattributed" ? "unattributed" : (principal.configuration ?? principal.actingFor ?? principal.id);
-    writers.set(principal.id, writer);
-    return writer;
+  const writers = new Map<string, readonly string[]>();
+  /* Every budget the connection's entries count against (W2-17): `principals.writersOf` says which. */
+  const writersOf = (connection: Connection): readonly string[] => {
+    const mine = principals.writersOf(connection);
+    if (mine.length > 0) writers.set(connection.principal.id, mine);
+    return mine;
   };
   const audit = new AuditLog({
     stateDir,
@@ -329,8 +328,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     ...(chosen.auditMaxMegabytes === undefined ? {} : { maxBytes: chosen.auditMaxMegabytes * 1024 * 1024 }),
     ...(chosen.auditFloorDays === undefined ? {} : { floorDays: chosen.auditFloorDays }),
     onAppend: (entry, bytes) => {
-      const writer = entry.principal === undefined ? undefined : writers.get(entry.principal.id);
-      if (writer !== undefined) budget.charge(writer, bytes);
+      for (const writer of entry.principal === undefined ? [] : (writers.get(entry.principal.id) ?? [])) budget.charge(writer, bytes);
     },
   });
   /** The window each limited writer was last told of, so the audit says it once a window, not once a call. */
@@ -1473,9 +1471,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * never refused — anyone may stop, and a stop only lowers access — nor is
        * an agent asking about itself, or saying goodbye.
        */
-      const writer = writerOf(connection);
+      const mine = writersOf(connection);
       const exempt = access_?.name === "stop" || access_?.name === "status" || request.url === "/goodbye";
-      const limitedUntil = writer === undefined || exempt ? undefined : budget.over(writer);
+      // Past any of its budgets, it waits for the last of them to open again.
+      const limits = exempt ? [] : mine.map((one) => ({ writer: one, until: budget.over(one) })).filter((one) => one.until !== undefined);
+      const latest = limits.sort((a, b) => b.until!.getTime() - a.until!.getTime())[0];
+      const writer = latest?.writer;
+      const limitedUntil = latest?.until;
       if (writer !== undefined && limitedUntil !== undefined) {
         const until = limitedUntil.toISOString();
         if (limitedSaid.get(writer) !== until) {

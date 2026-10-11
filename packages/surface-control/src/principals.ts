@@ -192,6 +192,8 @@ type Why = "launched" | "host" | "job" | "session" | "unconfirmed";
 export class Principals {
   private readonly byToken = new Map<string, Connection>();
   private readonly agents = new Map<string, AgentRecord>();
+  /** The POSIX sessions a person has proved a terminal in: a script there is the person's own (W2-17). */
+  private readonly personSessions = new Set<number>();
   private readonly table: ProcessTable;
   private readonly brokerPid: number;
   private readonly isYamApp: (executable: string) => Promise<boolean>;
@@ -250,6 +252,30 @@ export class Principals {
     }
     this.onAgentGone?.(id);
     return true;
+  }
+
+  /**
+   * Whose budget a connection's audit entries are charged to (W1B-26, W2-17):
+   * nobody's, for a person; for an agent, its configuration, and for one that
+   * is not paired its server's process as well — an unpaired client's
+   * configuration is the name it gives itself, and a new name each time got a
+   * new budget; for a script, the budget of the person's terminals when it runs
+   * in a session a person proved, or else the one every other unattributed
+   * caller shares — so an agent that drops its attribution and leaves the
+   * terminal cannot spend the person's scripts' budget.
+   */
+  writersOf(connection: Connection): string[] {
+    const principal = connection.principal;
+    if (principal.kind === "person") return [];
+    if (principal.kind === "unattributed") {
+      const session = principal.process?.session;
+      return session !== undefined && session > 1 && this.personSessions.has(session) ? ["unattributed:your-terminals"] : ["unattributed"];
+    }
+    const id = principal.actingFor ?? principal.id;
+    const writers = [principal.configuration ?? id];
+    const record = this.agents.get(id);
+    if (record !== undefined && record.principal.agent === undefined && record.server !== undefined) writers.push(`server:${String(record.server.pid)}:${record.server.start}`);
+    return writers;
   }
 
   /** The agent a connection is or acts for, when it is one this broker knows. */
@@ -556,6 +582,7 @@ export class Principals {
         channel,
         label: channel === "app" ? "You (Yam)" : "You (terminal)",
       };
+      if (channel !== "app" && self !== undefined && self.session > 1) this.personSessions.add(self.session);
       // The person's terminal holds as the person, never as "yam cli", which every script sends too (W2-38).
       return this.issue({ token, principal, holder: channel === "app" ? "Yam desktop" : "You (terminal)" });
     }
