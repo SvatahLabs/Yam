@@ -83,8 +83,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   serves, are refused too. Naming Yam (`--allow-app Yam`) still allows it, which
   is what Yam's own self-test suite now does. While a grant names Yam for an
   agent — to drive it, or to see, point or type in it, which is what allowing
-  an agent to *use Yam* gives — Yam's own answers to requests are off, and you
-  answer from a terminal with `yam access approve`.
+  an agent to *use Yam* gives — or a session on Yam you opened is shared with
+  one, Yam's own answers to requests are off, and you answer from a terminal
+  with `yam access approve`.
 - **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
   adapters' keyboard and click fallbacks post input to whatever is in front;
   they now send nothing unless the application in front, or the one under the

@@ -40,10 +40,15 @@ let opening = 0;
 
 function fakeSurface(): AgentSurface {
   const mine = `surface-${(opening += 1)}`;
+  let name: unknown;
   return {
     kind: "web",
     capabilities: () => ({}),
-    open: async () => undefined,
+    open: async (init: Record<string, unknown>) => {
+      name = init["processName"];
+    },
+    // What an application called "Electron" turns out to be, once looked up: Yam's own process (500).
+    targetProcesses: async () => (name === "Electron" ? [500] : []),
     close: async () => undefined,
     snapshot: async () => ({ tree: "", hash: "h", nodes: [] }),
     act: async (action: string) => {
@@ -74,7 +79,7 @@ function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): P
   };
 }
 
-/** The person's terminal (30), two agents' servers (100, 200, 300), and a script on a pipe (40). */
+/** The person's terminal (30), two agents' servers (100, 200, 300), a script on a pipe (40), and Yam (500). */
 const TREE = [
   proc(1, 0, { session: 1, terminal: 0 }),
   proc(10, 1, { executable: "/bin/bash" }),
@@ -83,12 +88,15 @@ const TREE = [
   proc(100, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
   proc(300, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(500, 1, { session: 500, terminal: 0, stdinTerminal: false, stdoutTerminal: false, executable: "/Applications/Yam.app/Contents/MacOS/Yam" }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
 const table: ProcessTable = {
   verifies: true,
   read: async (pid) => byPid.get(pid),
   ownsConnection: async (pid) => byPid.has(pid),
+  // Yam's process serves a debugging port, 9333.
+  listenerOf: async (port) => (port === 9333 ? 500 : undefined),
 };
 
 let clock = 1_000_000;
@@ -314,6 +322,50 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     expect(await drivers()).toEqual(["uses-yam (MCP)"]);
     await goodbyeBroker(asker);
     expect(await drivers()).toEqual([]);
+  });
+
+  /*
+   * W2-12, from the same attack ("Gap B"). The broker asks whether a session
+   * drives Yam when an agent opens one, and an agent uses a session a person
+   * shared with it as its own (PA-15), with no question asked again: a session
+   * on Yam that a person shared let the agent drive Yam while the app's
+   * answers stayed live. Sharing it is naming Yam for that agent, so it counts
+   * while the share lasts — whatever name the session was opened by.
+   */
+  it("makes the app's answers inert while a session on Yam is shared with an agent (W2-12)", async () => {
+    const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
+    const sharee = agent(200, "yam-sharee");
+    const id = await idOf(sharee);
+    const open = async (args: Record<string, unknown>): Promise<string> => (await op(person(), "connect", args)).result!.sessionId!;
+    const unshare = async (session: string): Promise<number> => (await accessBroker(person(), "DELETE", `/access/shares/${session}/${id}`)).status;
+
+    // A session on anything else, shared, is not Yam.
+    const notes = await open({ app: "Notes", adapter: DESKTOP });
+    expect((await share(notes, id)).status).toBe(200);
+    expect(await drivers()).toEqual([]);
+
+    // Yam by its name: shared, the answers are off; taken back, they are on.
+    const byName = await open({ app: "Yam", adapter: DESKTOP });
+    expect((await share(byName, id)).status).toBe(200);
+    expect(await drivers(), "a session on Yam, by its name").toEqual(["yam-sharee (MCP)"]);
+    expect(await unshare(byName)).toBe(200);
+    expect(await drivers()).toEqual([]);
+
+    // Yam by the process another name turned out to be: until the session is closed.
+    const byProcess = await open({ app: "Electron", adapter: DESKTOP });
+    expect((await share(byProcess, id)).status).toBe(200);
+    expect(await drivers(), "a session on Yam's process").toEqual(["yam-sharee (MCP)"]);
+    await op(person(), "close", { session: byProcess });
+    expect(await drivers()).toEqual([]);
+
+    // Yam's renderer, by the debugging port Yam's process serves.
+    const byPort = await open({ attach: "http://127.0.0.1:9333" });
+    expect((await share(byPort, id)).status).toBe(200);
+    expect(await drivers(), "a browser session on Yam's debugging port").toEqual(["yam-sharee (MCP)"]);
+    expect(await unshare(byPort)).toBe(200);
+    expect(await drivers()).toEqual([]);
+
+    for (const session of [notes, byName, byPort]) await op(person(), "close", { session });
   });
 
   /*

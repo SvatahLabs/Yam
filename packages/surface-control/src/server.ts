@@ -58,6 +58,7 @@ import {
   accessRouteOf,
   admit,
   decideAsking,
+  drivesYam,
   excludedSession,
   auditPrincipal,
   ownerOf,
@@ -283,6 +284,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     ...(options.now === undefined ? {} : { now: options.now }),
   });
   const shares = new Shares();
+  /*
+   * The sessions a person shared that drive Yam, found as they shared them
+   * (W2-12): while one is shared, the agent it is shared with may drive Yam,
+   * and the app's own answers are inert (design §10.2).
+   */
+  const sharedOnYam = new Set<string>();
   const events = createEventStore();
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
@@ -543,6 +550,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     for (const id of expired) {
       references.invalidateSession(id);
       shares.forget(id);
+      sharedOnYam.delete(id);
       events.emit({ sessionId: id, kind: "session.closed", operationName: "expire", data: { reason: "expired" } });
     }
     return expired;
@@ -615,8 +623,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * any of them naming Yam left the app's answers live.
      */
     const seesOrDrives = (permission: Permission): boolean => permission === "app.drive" || permissionByName(permission)?.computerControl === true;
-    const yamDrivers = [...new Set(
-      [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]
+    const yamDrivers = [...new Set([
+      ...[...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]
         .filter(
           (grant) =>
             seesOrDrives(grant.permission) &&
@@ -625,7 +633,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             grant.scope.some((entry) => !entry.includes("*") && YAM_NAMES.test(entry.trim())),
         )
         .map((grant) => principals.labelFor(grant.principal)),
-    )];
+      // A session on Yam a person shared with an agent, while it is shared and open (W2-12).
+      ...shares
+        .list()
+        .filter((one) => sharedOnYam.has(one.session) && sessions.get(one.session) !== undefined)
+        .map((one) => principals.labelFor(one.agent)),
+    ])];
     const quiet = new Set(["agent.connected", "agent.left"]);
     return {
       stop: {
@@ -676,10 +689,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (session === undefined || agent === undefined) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the session and the agent to share it with.")];
       }
-      if (sessions.get(session) === undefined) {
+      const entry = sessions.get(session);
+      if (entry === undefined) {
         return [404, failedEnvelope(makeRequestId(), session, "SESSION_NOT_FOUND", `There is no session ${session} on this broker.`)];
       }
       shares.add(session, agent, new Date((options.now ?? Date.now)()).toISOString());
+      /*
+       * A session on Yam, shared, is the person naming Yam for that agent
+       * (W2-12). The agent will use it with nothing asked again, so whether it
+       * drives Yam is asked here, as it is of a session an agent opens.
+       */
+      if (await drivesYam(access, entry)) sharedOnYam.add(session);
       record("access", { event: "access.shared", session, agent }, _connection);
       return [200, { ok: true, session, agent }];
     },

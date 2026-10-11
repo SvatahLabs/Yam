@@ -31,7 +31,7 @@ import { withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
-import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
+import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { CoordinationStore } from "./coordination.js";
 
 export interface AccessPointContext {
@@ -310,6 +310,32 @@ export async function excludedSession(
     if (decision.effect !== "allow") return refusal(asDeny(decision), { ...check, ...(app === undefined ? {} : { target: app }) }, undefined);
   }
   return undefined;
+}
+
+/**
+ * Whether a session drives Yam (design §10.2), judged as an agent's own is: its
+ * application named as Yam, a process it drives that is Yam's, or a browser
+ * joined at a port Yam's own process serves. The broker asks this when an agent
+ * opens a session, never when a person hands it one; a person who shares a
+ * session on Yam names Yam for that agent, and while the share lasts the app's
+ * own answers are inert (W2-12).
+ */
+export async function drivesYam(ctx: AccessPointContext, session: SessionEntry): Promise<boolean> {
+  const target = session.targetId ?? "";
+  if (target.startsWith("app:") && YAM.test(target.slice("app:".length).trim())) return true;
+  const port = /^attach:loopback:(\d+)$/.exec(target)?.[1];
+  if (port !== undefined && (await exclusionOf({ permission: "web.attach", target: `http://127.0.0.1:${port}` }, ctx.table)) !== undefined) return true;
+  let pids: readonly number[];
+  try {
+    pids = (await session.surface.targetProcesses?.()) ?? [];
+  } catch {
+    pids = [];
+  }
+  for (const pid of pids) {
+    const facts = await ctx.table.read(pid);
+    if (facts !== undefined && isYamProcess(facts)) return true;
+  }
+  return false;
 }
 
 /**
