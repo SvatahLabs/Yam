@@ -107,8 +107,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **A packaged Yam refuses debugging switches.** `--remote-debugging-port`,
   `--remote-debugging-pipe` and the inspector switches let any program on the
   computer control Yam; the packaged app now refuses to start with them unless
-  a person turned on the developer setting. `yam eval self` turns it on for its
-  run, only from a person's own terminal, and puts it back.
+  a person turned on the developer setting. `yam eval self` starts the app on a
+  throwaway profile with the setting on and a broker of its own, so it runs in
+  CI as well, and it never touches your profile, your setting or your broker.
 - **What only a person may do is refused to anyone else.** The broker's access
   routes — approving, granting, resuming, writing policy — refuse an agent and
   an unattributed process before they are built; they arrive with the next

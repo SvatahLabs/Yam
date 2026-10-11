@@ -16,7 +16,8 @@
  * rather than on the first machine with a packaged build.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { fromRoot } from "../src/repo.js";
 
 /** Every place the desktop app is started with a debugging port. */
@@ -51,5 +52,45 @@ describe("the app's debugging port opens only on a profile of its own (W1B-31)",
     const source = readFileSync(fromRoot(path), "utf8");
     expect(source).not.toMatch(/"Application Support",\s*"Yam"/);
     expect(source).not.toMatch(/homedir\(\)[^\n]*developer\.json/);
+  });
+});
+
+/**
+ * A profile of its own is not a broker of its own (W2-10).
+ *
+ * On macOS the person's broker state is `~/Library/Application Support/yam`,
+ * the folder Yam's own profile is in, and the app's service starts its broker
+ * there unless `YAM_BROKER_STATE_DIR` says otherwise. A harness that moved only
+ * the profile still ran the app's broker on the person's state: its calls in
+ * their audit, its broker in their registry, and its Stop — which, like
+ * `yam stop`, reaches every broker on the account unless `YAM_STOP_REGISTRY`
+ * narrows it — stopping every agent they had. `open` passes the app none of
+ * the caller's environment, so a LaunchServices launch has to name both.
+ */
+describe("every harness gives the app a broker of its own (W2-10)", () => {
+  it.each(HARNESSES)("%s gives the app a broker state and a stop registry of its own", (path) => {
+    const source = readFileSync(fromRoot(path), "utf8");
+    expect(source, `${path}: the app's broker runs on the person's broker state`).toMatch(/YAM_BROKER_STATE_DIR|profile\.(env|openEnv)\b/);
+    expect(source, `${path}: the app's Stop reaches every broker on the person's account`).toMatch(/YAM_STOP_REGISTRY|profile\.(env|openEnv)\b/);
+  });
+
+  it("a throwaway profile carries both, inside itself, and its removal leaves nothing", async () => {
+    const { throwawayProfile } = (await import(pathToFileURL(fromRoot("scripts", "lib", "app-profile.mjs")).href)) as {
+      throwawayProfile(options?: { prefix?: string }): { dir: string; env?: Record<string, string>; openEnv?: string[]; remove(): void };
+    };
+    const profile = throwawayProfile({ prefix: "yam-profile-w2-10-" });
+    try {
+      expect(profile.env?.["YAM_BROKER_STATE_DIR"]?.startsWith(profile.dir)).toBe(true);
+      expect(profile.env?.["YAM_STOP_REGISTRY"]?.startsWith(profile.dir)).toBe(true);
+      expect(profile.openEnv).toEqual([
+        "--env",
+        `YAM_BROKER_STATE_DIR=${profile.env?.["YAM_BROKER_STATE_DIR"]}`,
+        "--env",
+        `YAM_STOP_REGISTRY=${profile.env?.["YAM_STOP_REGISTRY"]}`,
+      ]);
+    } finally {
+      profile.remove();
+    }
+    expect(existsSync(profile.dir)).toBe(false);
   });
 });

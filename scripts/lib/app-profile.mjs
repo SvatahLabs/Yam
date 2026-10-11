@@ -20,15 +20,25 @@
  * is not refused, but it would otherwise share the person's profile, so it gets
  * one of these all the same.
  */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /**
  * Make a throwaway profile with the developer setting on.
  *
+ * It carries a broker of its own too (W2-10): `env` for a spawned app, and
+ * `openEnv` for one `open` starts, since LaunchServices hands the app none of
+ * the caller's environment. On macOS the person's broker state is
+ * `~/Library/Application Support/yam` — the folder Yam's own profile is in —
+ * and the app's service starts its broker there unless `YAM_BROKER_STATE_DIR`
+ * moves it, so a profile alone still ran the harness's app on the person's
+ * broker: its calls in their audit, its broker in their registry. And the
+ * app's Stop, like `yam stop`, reaches every broker on the account unless
+ * `YAM_STOP_REGISTRY` names a registry of its own.
+ *
  * @param {{ recentProjects?: string[], prefix?: string }} [options]
- * @returns {{ dir: string, args: string[], remove: () => void }}
+ * @returns {{ dir: string, args: string[], env: Record<string, string>, openEnv: string[], remove: () => void }}
  */
 export function throwawayProfile(options = {}) {
   const dir = mkdtempSync(join(tmpdir(), options.prefix ?? "yam-profile-"));
@@ -52,9 +62,20 @@ export function throwawayProfile(options = {}) {
       { mode: 0o600 },
     );
   }
+  const env = { YAM_BROKER_STATE_DIR: join(dir, "broker"), YAM_STOP_REGISTRY: join(dir, "stop-registry") };
   return {
     dir,
     args: [`--user-data-dir=${dir}`],
-    remove: () => rmSync(dir, { recursive: true, force: true }),
+    env,
+    openEnv: Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
+    remove: () => {
+      // The app's broker can outlive the app's service by a moment: gone first, so it does not write into a removed state.
+      try {
+        process.kill(JSON.parse(readFileSync(join(env.YAM_BROKER_STATE_DIR, "broker.json"), "utf8")).pid, "SIGTERM");
+      } catch {
+        // No broker started, or it went with the app.
+      }
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }

@@ -82,6 +82,8 @@ const child = spawn(
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
+      // A broker of its own, not the person's (W2-10).
+      ...profile.env,
       YAM_CLI: cli,
       YAM_A11Y: "1",
       ...(variant === "0" ? {} : { YAM_A11Y_VARIANT: variant }),

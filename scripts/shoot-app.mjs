@@ -161,6 +161,8 @@ const desktopApp = spawn(executable, [...profile.args, `--remote-debugging-port=
   env: {
     ...process.env,
     YAM_BROKER_STATE_DIR: brokerState,
+    // Its Stop reaches its own broker, not every one on the person's account (W2-10).
+    YAM_STOP_REGISTRY: profile.env.YAM_STOP_REGISTRY,
     YAM_APP_PROJECT: project,
     YAM_A11Y: "1",
     YAM_CLI: CLI,

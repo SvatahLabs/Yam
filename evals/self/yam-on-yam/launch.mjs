@@ -212,6 +212,8 @@ export async function launchPackagedYam({ port } = {}) {
     args.push("--env", `${name}=${value}`);
   }
   profile = throwawayProfile({ prefix: "yam-on-yam-profile-" });
+  // And a broker of its own: `open` passes no environment of ours (W2-10).
+  args.push(...profile.openEnv);
   args.push("-a", BUNDLE, "--args", ...profile.args, `--remote-debugging-port=${debugPort}`);
   const opened = spawnSync("open", args, { encoding: "utf8" });
   if (opened.status !== 0) {

@@ -364,8 +364,23 @@ function startAppWithDebugging(
     `${JSON.stringify({ theme: "system", window: { width: 1440, height: 900 }, recentProjects: [join(root, "evals", "fixtures")] }, null, 2)}\n`,
     { mode: 0o600 },
   );
+  /*
+   * And a broker of its own (W2-10). The person's broker state is where their
+   * profile is, `~/Library/Application Support/yam` on macOS, and the app's
+   * service starts its broker there unless told otherwise: this run's calls
+   * would be in the person's audit, its broker in their registry, and its Stop
+   * would reach every broker on their account. `open` passes none of this
+   * process's environment, so both are named for it.
+   */
+  const brokerState = join(profile, "broker");
+  const stopRegistry = join(profile, "stop-registry");
   const stopAndPutBack = (): void => {
     stop();
+    try {
+      process.kill((JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")) as { pid: number }).pid, "SIGTERM");
+    } catch {
+      // No broker started, or it went with the app.
+    }
     rmSync(profile, { recursive: true, force: true });
   };
   io.err(`  the app runs on a profile of its own (${profile}), with debugging allowed in it only`);
@@ -388,6 +403,8 @@ function startAppWithDebugging(
     YAM_A11Y: "1",
     YAM_APP_DEBUG: "1",
     YAM_CLI: join(root, "packages", "cli", "dist", "bin.js"),
+    YAM_BROKER_STATE_DIR: brokerState,
+    YAM_STOP_REGISTRY: stopRegistry,
   })) {
     open.push("--env", `${name}=${value}`);
   }
