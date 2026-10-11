@@ -140,8 +140,8 @@ export const JOURNEY_CHECKS = [
   "the packaged application opens into Session",
   "the connect form offers a URL to fill",
   "the sample application's URL is typed into it",
-  "Connect surface is offered",
-  "Connect surface is pressed",
+  "Connect is offered",
+  "Connect is pressed",
   "the packaged application connects to the sample app and shows its tree",
   "a control of the sample app is selected",
   "selecting a text field opens on Fill field, not a dead end",
@@ -192,7 +192,7 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
     const surfacesRail = findNode(rail.envelope, { role: "button", name: "Session" });
     const { node: urlField, snapshot: full } = await waitFor(driver, session, {
       role: "textbox",
-      contains: "URL",
+      contains: "Address",
     });
     check(
       "the packaged application opens into Session",
@@ -210,26 +210,26 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
     );
     if (urlField === undefined) return { reached: false, session };
 
-    const typed = await actOn(driver, session, { role: "textbox", contains: "URL" }, "type", {
+    const typed = await actOn(driver, session, { role: "textbox", contains: "Address" }, "type", {
       value: sampleUrl,
     });
     check("the sample application's URL is typed into it", succeeded(typed.answer),
       JSON.stringify(typed.answer?.envelope?.result ?? typed.answer?.envelope?.error ?? {}).slice(0, 200));
 
-    /* 4 — press Connect surface, and wait for the inner session to appear. */
+    /* 4 — press Connect, and wait for the inner session to appear. */
     const pressedConnect = await actOn(
       driver,
       session,
-      { role: "button", name: "Connect surface" },
+      { role: "button", name: "Connect" },
       "click",
     );
-    check("Connect surface is offered", pressedConnect.node !== undefined,
+    check("Connect is offered", pressedConnect.node !== undefined,
       pressedConnect.node === undefined
         ? nodeSummary(pressedConnect.snapshot?.envelope, 30)
         : `ref=${pressedConnect.node.ref}`);
     if (pressedConnect.node === undefined) return { reached: false, session };
 
-    check("Connect surface is pressed", succeeded(pressedConnect.answer),
+    check("Connect is pressed", succeeded(pressedConnect.answer),
       JSON.stringify(
         pressedConnect.answer?.envelope?.result ?? pressedConnect.answer?.envelope?.error ?? {},
       ).slice(0, 200));
@@ -386,7 +386,7 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
       for (let tries = 0; tries < 30 && backToConnect === undefined; tries += 1) {
         await new Promise((done) => setTimeout(done, 500));
         const now = await driver.call("snapshot", { session, maxNodes: 900 });
-        backToConnect = findNode(now.envelope, { role: "button", name: "Connect surface" });
+        backToConnect = findNode(now.envelope, { role: "button", name: "Connect" });
       }
       check(
         "disconnecting returns the application to its connect form",
@@ -417,7 +417,7 @@ export async function primaryJourney({ driver, connect, sampleUrl, record, label
        */
       const state = await driver.call("snapshot", { session, maxNodes: 900 });
       const disconnect = findNode(state.envelope, { role: "button", name: "Disconnect" });
-      const connectForm = findNode(state.envelope, { role: "button", name: "Connect surface" });
+      const connectForm = findNode(state.envelope, { role: "button", name: "Connect" });
       if (disconnect !== undefined && connectForm === undefined) {
         await driver.call("act", { session, action: "click", ref: disconnect.ref });
       }

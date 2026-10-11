@@ -52,7 +52,7 @@ export type {
   RunsState,
 } from "./screens/authoring.js";
 
-export { sessionScreen, modeFrom, SESSION_MODES } from "./screens/session.js";
+export { sessionScreen, modeFrom, SESSION_MODES, SESSION_MODE_WORDS } from "./screens/session.js";
 export type {
   SessionState,
   SessionMode,
@@ -126,6 +126,7 @@ export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";
 export { ago } from "./format.js";
+export { ADAPTER_WORDS, CONNECT_KINDS, adapterWords, connectArgs, notReadyWords, sessionKindWord, sessionName, type ConnectKind, type ConnectKindWords } from "./connect.js";
 export { PERMISSION_IDS, WORDS_RULES, wordsFindings, type WordsFinding, type WordsRule } from "./words.js";
 export { parseBinding } from "./bindings.js";
 

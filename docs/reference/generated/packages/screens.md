@@ -24,6 +24,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ActionOutcome` | interface | `export interface ActionOutcome` | What an action answered with. Renderers show `message`; agents read the rest. |
 | `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
 | `actionsForScreen` | function | `export function actionsForScreen(screen: ScreenId): readonly Action[]` | The actions a screen offers, in registry order. |
+| `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
+| `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
@@ -51,6 +53,10 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped";` | The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. |
 | `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number }` | Which of the five the state is in. "Controlling" is an agent holding a |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
+| `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
+| `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person |
+| `ConnectKind` | typealias | `export type ConnectKind = "page" \| "app" \| "api" \| "program";` | The four things the form offers, in the order a new person meets them. |
+| `ConnectKindWords` | interface | `export interface ConnectKindWords` |  |
 | `DataResponse` | interface | `export interface DataResponse` |  |
 | `DataRow` | interface | `export interface DataRow` |  |
 | `DataState` | interface | `export interface DataState extends ScreenStateBase` |  |
@@ -79,6 +85,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
 | `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent |
+| `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). The broker's |
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
@@ -131,8 +138,11 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SECTIONS` | variable | `SECTIONS: readonly Section[] = [` |  |
 | `ServiceConnectionInfo` | interface | `export interface ServiceConnectionInfo` | Where the connection is, for the renderers' chrome and for `--json`. |
 | `ServiceEventLike` | interface | `export interface ServiceEventLike` | One line of the event stream, as far as a screen cares. |
+| `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does |
 | `SESSION_MODES` | variable | `SESSION_MODES = ["record", "say", "do"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
+| `sessionKindWord` | function | `export function sessionKindWord(kind: string, adapter: string): string` | What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". |
 | `SessionMode` | typealias | `export type SessionMode = (typeof SESSION_MODES)[number];` |  |
+| `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". The label is |
 | `sessionScreen` | variable | `sessionScreen: Screen<SessionState> ` |  |
 | `SessionState` | interface | `export interface SessionState extends ScreenStateBase` |  |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |

@@ -34,6 +34,7 @@ import type { Action, ActionArgs, ActionOutcome, ScreenId, ScreenStateBase } fro
 import { SCREEN_IDS } from "./types.js";
 import type { ScreenService } from "./service.js";
 import { DESKTOP_HOLDER } from "./holder.js";
+import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
 
 /** Most actions are available whenever their screen loaded at all. */
@@ -179,7 +180,8 @@ const ACTIONS_ONLY: readonly Action[] = [
   /* ── surfaces: connect, disconnect, recheck (T14, SF-02, SF-04, SF-05) ───── */
   {
     id: "surface.connect",
-    label: "Connect surface",
+    /* "Connect", not "Connect surface": a person connects to a page or an app, not to a surface (CA-X03, the glossary). */
+    label: "Connect",
     group: "Actions",
     screen: "session",
     cli: "yam surface connect [--url <url> | --app <name> | --attach <endpoint>]",
@@ -215,7 +217,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     needs: [
       {
         name: "target",
-        label: "URL, application name, or endpoint",
+        label: "What to connect to: a page's address or an app's name",
         placeholder: "https://example.com",
         /* The three the CLI has and the app's form already sends. */
         satisfiedBy: ["url", "app", "attach"],
@@ -228,8 +230,8 @@ const ACTIONS_ONLY: readonly Action[] = [
       const named = namedTarget(target, url, args);
       if (named === undefined) {
         return refused(
-          "Name a target: a URL launches a browser, an endpoint joins one already " +
-            "running, an application name drives one already running.",
+          "Say what to connect to: a page's address opens it in a browser, an app's name uses an " +
+            "app that is already open, and an API's address sends it requests.",
         );
       }
       const adapter = typeof args.adapter === "string" && args.adapter !== "" ? args.adapter : undefined;
@@ -256,9 +258,9 @@ const ACTIONS_ONLY: readonly Action[] = [
         return refused(message ?? "Could not connect.");
       }
       const sessionId = typeof result["sessionId"] === "string" ? result["sessionId"] : undefined;
-      // The adapter the service *used*, never the one asked for (SF-04).
-      const used = typeof result["adapter"] === "string" ? result["adapter"] : (adapter ?? "the default adapter");
-      return ok(`Connected with the ${used} adapter${headed ? ", and the window is visible" : " (no window)"}.`, {
+      /* What it connected to, in words; the adapter it used is the session's, not the sentence's (CA-X03, EX-04). */
+      const what = "url" in named ? named.url.replace(/^(https?|wss?):\/\//, "").replace(/[?#].*$/, "") : "app" in named ? named.app : "the browser that was already running";
+      return ok(`Connected to ${what}${"url" in named ? (headed ? ", in a window you can see" : ", without a window") : ""}.`, {
         value: answer,
         goTo: "session",
         /*
@@ -335,7 +337,7 @@ const ACTIONS_ONLY: readonly Action[] = [
   },
   {
     id: "surface.discover",
-    label: "Recheck targets",
+    label: "Check again",
     group: "Actions",
     screen: "session",
     cli: "yam surface targets",
@@ -347,10 +349,10 @@ const ACTIONS_ONLY: readonly Action[] = [
       // what refreshes the screen, so this only reports what it found.
       const answer = await service.getTargets();
       const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not reach the surface broker.");
+      if (!succeeded) return refused(message ?? "Yam could not ask this computer what it can connect to.");
       const adapters = Array.isArray(result["adapters"]) ? result["adapters"] : [];
       const ready = adapters.filter((one) => (one as { available?: unknown }).available === true).length;
-      return ok(`${ready} of ${adapters.length} adapters ready.`, { value: answer, goTo: "session" });
+      return ok(ready === 0 ? "Nothing here is ready to connect to yet." : `${plural(ready, "way")} to connect ${ready === 1 ? "is" : "are"} ready here.`, { value: answer, goTo: "session" });
     },
   },
   /* ── T15: the selected-target action inspector (SF-09, SF-10, SF-11) ────── */

@@ -128,7 +128,7 @@ const session = (sessionId: string, adapter: string, kind: string, extra: Raw = 
 const SURFACE_EMPTY: NonNullable<FakeResponses["surface"]> = { targets: TARGETS, sessions: ok({ sessions: [] }) };
 const SURFACE_ONE: NonNullable<FakeResponses["surface"]> = {
   targets: TARGETS,
-  sessions: ok({ sessions: [session("s_1a2b3c4d5e6f", "playwright", "web")] }),
+  sessions: ok({ sessions: [session("s_1a2b3c4d5e6f", "playwright", "web", { label: "http://127.0.0.1:4173/checkout" })] }),
   connect: ok({ sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web" }),
   capabilities: CAPS,
   snapshot: SNAPSHOT,
@@ -137,12 +137,12 @@ const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
   ...SURFACE_ONE,
   sessions: ok({
     sessions: [
-      session("s_1a2b3c4d5e6f", "playwright", "web"),
-      session("s_2b3c4d5e6f7a", "ax", "native", { mode: "attach", targetId: "app:TextEdit" }),
-      session("s_3c4d5e6f7a8b", "http", "http"),
-      session("s_4d5e6f7a8b9c", "process", "process"),
-      session("s_5e6f7a8b9c0d", "appium", "native", { targetId: "device:Pixel_9_Pro_API_36_with_a_very_long_emulator_name" }),
-      session("s_6f7a8b9c0d1e", "playwright", "web", { controller: "Claude Code (MCP)" }),
+      session("s_1a2b3c4d5e6f", "playwright", "web", { label: "http://127.0.0.1:4173/checkout" }),
+      session("s_2b3c4d5e6f7a", "ax", "native", { mode: "attach", targetId: "app:TextEdit", label: "TextEdit" }),
+      session("s_3c4d5e6f7a8b", "http", "http", { label: "https://api.example.com/v2/orders" }),
+      session("s_4d5e6f7a8b9c", "process", "process", { label: "python3" }),
+      session("s_5e6f7a8b9c0d", "appium", "native", { targetId: "device:Pixel_9_Pro_API_36_with_a_very_long_emulator_name", label: "Pixel_9_Pro_API_36_with_a_very_long_emulator_name" }),
+      session("s_6f7a8b9c0d1e", "playwright", "web", { controller: "Claude Code (MCP)", label: "https://shop.example.com/a/very/long/path/to/the/checkout/confirmation/page" }),
     ],
   }),
 };

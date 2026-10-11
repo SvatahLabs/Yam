@@ -948,11 +948,7 @@ body {
   outline-offset: -2px;
 }
 
-/* The screen's title, when focus lands on it after a control went away (SF-18). */
-.sv-toolbar-title:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+
 
 /* A row reached by keyboard shows where focus is (SF-18). */
 .sv-row:focus-visible {
@@ -1287,4 +1283,114 @@ body {
   min-height: var(--control-h);
   text-align: left;
   max-width: 100%;
+}
+
+/* ── Session, task first (CA-X03) ─────────────────────────────────────────── */
+
+.sv-surfaces-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* What to connect to: four choices in words, one chosen. */
+.sv-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sv-kinds-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+  margin-right: 4px;
+}
+.sv-kind {
+  min-height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--bg1);
+  color: var(--fg2);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: default;
+}
+.sv-kind.active {
+  border-color: var(--yam);
+  background: var(--yam-soft);
+  color: var(--fg);
+  font-weight: 500;
+}
+.sv-kind:disabled {
+  opacity: 0.5;
+}
+.sv-kind:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sv-advanced > summary {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: default;
+}
+.sv-advanced-body {
+  padding: 8px 0 0;
+}
+
+/* What can be connected to here: each kind, ready or not, in words. */
+.sv-kind-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sv-kind-list li {
+  display: grid;
+  grid-template-columns: minmax(12rem, max-content) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+}
+.sv-kind-name {
+  font-weight: 500;
+}
+
+/* The mode strip, and the line that says what the chosen mode does. */
+.sv-modes-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 20px 0;
+}
+.sv-modes-explain {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A live badge on the chosen mode reads in the mode's ink, not green on green. */
+.sv-mode.active .sv-mode-live {
+  color: var(--yam-ink);
+}
+.sv-mode.active .sv-mode-dot {
+  background: var(--yam-ink);
+}
+
+/*
+ * The screen's title, when focus lands on it after a control went away (SF-18):
+ * a keyboard user sees where focus is, as an accent underline rather than a box
+ * that made the heading look like a field a person could type in (CA-X03).
+ */
+.sv-toolbar-title:focus-visible {
+  outline: none;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
 }

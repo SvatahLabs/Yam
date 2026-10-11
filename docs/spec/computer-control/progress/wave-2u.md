@@ -190,3 +190,39 @@ cd tools/repo-checks && npx vitest run test/words-permissions.test.ts test/self-
 - *A rule in the pass was wrong, and is corrected here.* The clip rule kept walking past a box that scrolls to an outer box that hides its overflow. So text reachable by scrolling, such as the lower rows of Access's sections, counted as cut. It stops at the first box that scrolls now. The CA-X01 baseline was measured with the old rule. The end of this record re-measures `559ff10` with the final rules, so the before and after are compared like for like (EX-N3).
 - Draft 2.12 §13.7 says "a long title truncates". EX-03 (nothing is cut unless its whole is a hover away and can be copied) is the newer P0 and wins: a long title wraps.
 - Appearance moved from the top bar to Settings.
+
+### CA-X03 — Session, task first
+
+**Status: done**, except the people half of the Done line ("the connect task succeeds unaided for four of five people"), which is CA-X08's.
+
+| What the task has to answer | Answer |
+|---|---|
+| The connect form's words and order | **What do you want to connect to?** with four choices in words: *A page*, *An app on this computer*, *An API*, *A program*. Below them is one line on what Yam will do with the choice. Then the field, labelled for the choice (*Address of the page*, *Name of the app*, *Address of the API*, *Program to run*), and **Connect**, the one primary action. *Show the browser while Yam works* appears for a page. **Advanced** comes last. In tree order: the four choices, the field, Connect, the option, then Advanced (`first-task.test.tsx`, AX-01). A choice is disabled only when the broker answered and nothing for it is ready. With no answer every kind stays offered, and connecting says what happens. |
+| What *Advanced* holds | **Connect using**: only the ways that suit the chosen kind, named in words (`ADAPTER_WORDS`: *Browser*, *A browser that is already running*, *This Mac's accessibility features*, *Web API*, *Program in a terminal*, *Phone or emulator*). It defaults to *Chosen for you*, the first of the kind's ways that is ready. |
+| How the open-sessions list names a session | By what it is: *Page · 127.0.0.1:4173/checkout*, *App · TextEdit*, *API · api.example.com/v2/orders*, *Program · python3* (`sessionName`). The broker now keeps a `label` for each session: an address without its query, fragment or credentials (W1B-32), an app's name, or a joined browser's endpoint. Who has it is a second line under the name. The id is in the inspector, behind *Copy id* (EX-04). |
+| What a session whose browser did not start shows | **It is not listed.** `dispatchConnect` made the store's record before it opened the surface, and when the open threw it returned the error and left the record, which every list showed as *ready* (the owner's screenshot). It now removes the record and closes the surface. The failure itself is the status line's to say in words; that is CA-X05. |
+| Modes | Kept, as the owner chose: *Record*, *Say*, *Do*. Each says what it does beside the strip (`SESSION_MODE_WORDS`): "Yam writes down what you do, as steps you can run again"; "Tell Yam a step in words, and it finds what you mean"; "Connect, look and act, without writing anything down". |
+| The breadcrumb | "Session", once. It was "Session / Session" (CA-X02's shell change). |
+
+The subtitle says what is connected ("Nothing connected yet", "Page · 127.0.0.1:4173/checkout"), with the mode in words where it changes what Yam does ("· ready to record", "· saying steps in words"). It used to say "nothing connected · do". The action labels are now "Connect" (was "Connect surface") and "Check again" (was "Recheck targets"). The palette fixture is edited by hand to match, as it is meant to be. **What you can connect to here** lists the four kinds, ready or not, in words. **Not ready on this computer** says what each of the rest needs, in words (`notReadyWords`), with the install command where the broker has one. The cockpit says the same (`rows.ts`): sessions by name, the kinds with *ready*, *not here* or *unknown*, and **Ways to connect** in words.
+
+**Shown failing.**
+
+- *At the base:* `packages/surface-control/test/connect-honest.test.ts` (3 cases).
+  - "a session that did not open is not a session": with `559ff10`'s dispatcher, `sessions.list()` still held the session.
+  - "a session carries what it was opened on": the labels were `undefined`.
+  - "never keeps an address's query…": the label kept no query.
+
+  All pass after the change.
+- *On the packaged app:* `shell.spec.ts` "a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)" chooses *A page*, types the sample app's address, presses Connect with Advanced closed, and finds *Page · 127.0.0.1:<port>/booking* in the list and in the inspector, with *Browser* and not `playwright`.
+  - Against the workspace's broker built before this change, the list said "Page 1, Page 2": no label, and the session whose open failed was still there.
+  - It passes after a rebuild.
+- "a filled connect form connects" additionally checks that the failed connect to port 65535 leaves no session listed.
+
+**Measured** (CA-X01's passes, this Mac, load 8–17): the fixture leg went from 95 to 58 findings, the packaged leg from 37 to 25. No Session finding is left but the status line's exception (CA-X05) and the chip's target key (CA-X04). The cockpit's words findings for Session are gone.
+
+**Deviations.**
+
+- *A program*: the broker's connect takes a program's name and no arguments (`app` with the process adapter). The field says *Program to run*, and arguments go in a project's `app.launch.args`, as the adapter already says.
+- After Connect, the packaged app does not always select the new session, so the case selects its row as a person would. This is recorded, not changed.
+- The guide (`docs/guides/use-the-app.md`) is brought into line for Session. Its wave 5 pictures are marked as from before this redesign; the contact sheet (CA-X07) is the screen as it is.

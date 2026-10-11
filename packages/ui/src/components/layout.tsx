@@ -86,7 +86,6 @@ export function Shortened(props: ShortenedProps): React.JSX.Element {
         className={props.monospace === true ? "sv-shortened-value sv-mono" : "sv-shortened-value"}
         title={props.value}
         tabIndex={0}
-        aria-label={shown === props.value ? props.value : `${shown} (${props.value})`}
       >
         {shown}
       </span>

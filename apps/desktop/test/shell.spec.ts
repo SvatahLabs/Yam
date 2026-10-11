@@ -1368,12 +1368,15 @@ async function atWidth<T>(px: number, read: () => Promise<T>): Promise<T> {
  * listbox a person can open with the keyboard is operable, whatever a
  * synthesised press does.
  *
- * It matters because Adapter is part of the **first task**. A control on the
- * only thing a new person can do that cannot be operated is not a styling
- * question.
+ * It matters because it is part of the **first task**, behind Advanced since
+ * CA-X03 as "Connect using". A control on the only thing a new person can do
+ * that cannot be operated is not a styling question.
  */
 test("the adapter chooser opens and chooses, from the keyboard (SF-18)", async () => {
   await goTo("session", "Session");
+  /* "Connect using" is behind Advanced since CA-X03: the adapter is chosen for a person, and choosable. */
+  const advanced = page.locator("#surfaces-advanced");
+  if ((await advanced.getAttribute("open")) === null) await page.locator("#surfaces-advanced-summary").click();
   const chooser = page.locator("#surfaces-adapter");
   await expect(chooser).toBeVisible({ timeout: 60_000 });
 
@@ -1385,7 +1388,7 @@ test("the adapter chooser opens and chooses, from the keyboard (SF-18)", async (
    * placeholder — and the first task's form invited a decision nobody has to
    * make.
    */
-  await expect(chooser).toContainText("Automatic");
+  await expect(chooser).toContainText("Chosen for you");
 
   await chooser.focus();
   await page.keyboard.press("Enter");
@@ -2012,9 +2015,36 @@ test("a filled connect form connects, and does not ask again (P-W2-F11)", async 
    * would prove it never did.
    */
   await expect(page.locator("#sv-ask")).toHaveCount(0);
-  await expect(page.locator("#status-context")).not.toContainText("URL, application name", {
+  await expect(page.locator("#status-context")).not.toContainText("What to connect to", {
     timeout: 15_000,
   });
+  /*
+   * And a session that did not open is not listed (CA-X03, EX-05): the broker
+   * made its record before it opened the page, and left it — *ready* — when the
+   * open threw.
+   */
+  await expect(page.locator("#status-context")).not.toHaveText("", { timeout: 30_000 });
+  await expect(page.locator("#surfaces-sessions")).not.toContainText("65535");
+});
+
+test("a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)", async () => {
+  test.setTimeout(120_000);
+  await goToMode("do");
+  await page.locator("#connect-kind-page").click();
+  await expect(page.locator("#connect-kind-page")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#surfaces-advanced")).not.toHaveAttribute("open", "");
+  const address = `${app.origin}/booking`;
+  await page.locator("#surfaces-url").fill(address);
+  await page.locator("#action-surface-connect").click();
+  const named = `Page · ${address.replace(/^https?:\/\//, "")}`;
+  await expect(page.locator("#surfaces-sessions")).toContainText(named, { timeout: 60_000 });
+  // Chosen, the inspector says the same, and the adapter only in words (EX-04).
+  await page.locator("#surfaces-sessions tbody tr").filter({ hasText: named }).first().click();
+  await expect(page.locator("#inspector-session")).toContainText(named, { timeout: 30_000 });
+  await expect(page.locator("#inspector-session")).toContainText("Browser");
+  await expect(page.locator("#inspector-session")).not.toContainText("playwright");
+  await page.locator("#action-surface-disconnect").click();
+  await expect(page.locator("#surfaces-sessions")).not.toContainText(named, { timeout: 30_000 });
 });
 
 test("an empty connect form asks for the target (TV-06)", async () => {
@@ -2023,7 +2053,7 @@ test("an empty connect form asks for the target (TV-06)", async () => {
   await page.locator("#surfaces-url").fill("");
   await page.locator("#action-surface-connect").click();
   await expect(page.locator("#sv-ask")).toBeVisible();
-  await expect(page.locator("#sv-ask")).toContainText("URL, application name, or endpoint");
+  await expect(page.locator("#sv-ask")).toContainText("What to connect to");
   await page.keyboard.press("Escape");
 });
 

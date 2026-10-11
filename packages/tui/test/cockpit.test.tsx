@@ -444,7 +444,7 @@ describe("the palette (^K) is the app's list (T9.4, REQ-ADE-10)", () => {
      * first page — which is what the palette should show first when connecting
      * to something is the primary journey.
      */
-    expect(frame).toContain("Connect surface");
+    expect(frame).toContain("Connect");
     expect(frame).toContain("yam surface connect");
 
     // And a row further down is still there, one filter away.
@@ -914,7 +914,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     const instance = await cockpit("session");
     instance.stdin.write("c");
     await settle();
-    expect(instance.lastFrame()).toContain("URL, application name, or endpoint");
+    expect(instance.lastFrame()).toContain("What to connect to");
     expect(instance.lastFrame()).not.toContain("Enter a URL to connect to");
     instance.unmount();
   });
@@ -930,7 +930,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     const frame = instance.lastFrame();
     expect(frame).toContain("shop.example");
     /* `s` would have refreshed the surface tree and `p` re-picked, without this. */
-    expect(frame).toContain("URL, application name, or endpoint");
+    expect(frame).toContain("What to connect to");
     instance.unmount();
   });
 
@@ -940,7 +940,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     await settle();
     instance.stdin.write("\u001b");
     await settle();
-    expect(instance.lastFrame()).not.toContain("URL, application name, or endpoint");
+    expect(instance.lastFrame()).not.toContain("What to connect to");
     instance.unmount();
   });
 });

@@ -26,10 +26,17 @@ import {
   Pill,
   Switch,
   Table,
+  FieldRow,
+  Shortened,
 } from "@svatah/yam-ui";
 import {
+  CONNECT_KINDS,
   actionCommands,
+  adapterWords,
   agentTestView,
+  connectArgs,
+  notReadyWords,
+  type ConnectKind,
   refAt,
   surfaceOutcomeView,
   type ScreenStateBase,
@@ -90,6 +97,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * raced selection.
    */
   const [url, setUrl] = useState("");
+  const [kind, setKind] = useState<ConnectKind>("page");
   const [adapter, setAdapter] = useState(AUTOMATIC);
   /*
    * Visible by default (TV-A09).
@@ -113,15 +121,25 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * `AUTOMATIC` is mapped back to "say nothing" on the way to the action, which
    * is what the runtime reads as "choose for me".
    */
+  /*
+   * What can be connected to, in words, and the adapter chosen for the person
+   * (CA-X03). "Connect using" offers only the ways that suit the kind chosen,
+   * named in words, behind Advanced; Automatic picks the first that is ready.
+   */
+  const allAdapters = state.groups.flatMap((group) => group.adapters);
+  const ready = allAdapters.filter((one) => one.available).map((one) => one.adapter);
+  const kindWords = CONNECT_KINDS.find((one) => one.id === kind) ?? CONNECT_KINDS[0]!;
+  /* Unknown is not "not ready": with no answer from the broker every kind stays offered, and connecting says what happens. */
+  const kindReady = (one: (typeof CONNECT_KINDS)[number]): boolean => state.discovery !== "ready" || one.adapters.some((name) => ready.includes(name));
   const adapterOptions = [
-    { value: AUTOMATIC, label: "Automatic" },
-    ...state.groups.flatMap((group) =>
-      group.adapters.map((one) => ({
+    { value: AUTOMATIC, label: "Chosen for you" },
+    ...allAdapters
+      .filter((one) => kindWords.adapters.includes(one.adapter))
+      .map((one) => ({
         value: one.adapter,
-        label: one.available ? one.adapter : `${one.adapter} (unavailable)`,
+        label: one.available ? adapterWords(one.adapter) : `${adapterWords(one.adapter)} — not ready here`,
         disabled: !one.available,
       })),
-    ),
   ];
 
   const connect = props.actions.find((one) => one.id === "surface.connect");
@@ -166,8 +184,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
   const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id));
   const doConnect = (): void =>
     props.onAction("surface.connect", {
-      url,
-      adapter: adapter === AUTOMATIC ? "" : adapter,
+      ...connectArgs(kind, url, ready, adapter === AUTOMATIC ? undefined : adapter),
       headed,
     });
 
@@ -186,45 +203,84 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
       <Toolbar state={state} actions={toolbarActions} onAction={props.onAction} />
 
       {connected ? null : (
-        <div className="sv-surfaces-connect" role="group" aria-label="Connect a surface">
-          <Field
-            id="surfaces-url"
-            label="URL"
-            value={url}
-            placeholder="http://127.0.0.1:4173"
-            monospace
-            onChange={setUrl}
-            onSubmit={doConnect}
-          />
-          <Chooser
-            id="surfaces-adapter"
-            label="Adapter"
-            value={adapter}
-            options={adapterOptions}
-            onChange={setAdapter}
-          />
-          <Checkbox
-            id="surfaces-headed"
-            label="Show the browser"
-            hint="Off runs it hidden, as a scheduled run does."
-            checked={headed}
-            onChange={setHeaded}
-          />
-          <Button
-            id="action-surface-connect"
-            label="Connect surface"
-            variant="primary"
-            {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
-            disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
-            onPress={doConnect}
-          />
+        <div className="sv-surfaces-connect" role="group" aria-label="Connect">
+          {/*
+            What to connect to, chosen in words (CA-X03): a page, an app on this
+            computer, an API, a program. The form had "URL" and "Adapter", and
+            the URL field ran under the Adapter menu (W2-33).
+          */}
+          <div className="sv-kinds" role="radiogroup" aria-label="What do you want to connect to?" id="connect-kinds">
+            <span className="sv-kinds-label" aria-hidden="true">
+              What do you want to connect to?
+            </span>
+            {CONNECT_KINDS.map((one) => (
+              <button
+                key={one.id}
+                type="button"
+                role="radio"
+                id={`connect-kind-${one.id}`}
+                aria-checked={kind === one.id}
+                className={kind === one.id ? "sv-kind active" : "sv-kind"}
+                disabled={!kindReady(one)}
+                title={kindReady(one) ? one.explain : "Not ready on this computer"}
+                onClick={() => {
+                  setKind(one.id);
+                  setAdapter(AUTOMATIC);
+                }}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+          <p className="sv-hint" id="connect-kind-explain">
+            {kindWords.explain}
+          </p>
+          <FieldRow id="connect-row" label="Connect" actionsEnd>
+            <Field
+              id="surfaces-url"
+              label={kindWords.field}
+              value={url}
+              placeholder={kindWords.placeholder}
+              monospace={kind !== "app"}
+              onChange={setUrl}
+              onSubmit={doConnect}
+            />
+            <Button
+              id="action-surface-connect"
+              label="Connect"
+              variant="primary"
+              {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
+              disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
+              onPress={doConnect}
+            />
+          </FieldRow>
+          {kind === "page" ? (
+            <Checkbox
+              id="surfaces-headed"
+              label="Show the browser while Yam works"
+              hint="Off works without a window, as a scheduled run does."
+              checked={headed}
+              onChange={setHeaded}
+            />
+          ) : null}
+          <details className="sv-disclosure sv-advanced" id="surfaces-advanced">
+            <summary id="surfaces-advanced-summary">Advanced</summary>
+            <div className="sv-advanced-body">
+              <Chooser
+                id="surfaces-adapter"
+                label="Connect using"
+                value={adapter}
+                options={adapterOptions}
+                onChange={setAdapter}
+              />
+            </div>
+          </details>
         </div>
       )}
 
       {state.discoveryMessage === undefined ? null : (
         <Alert id="surfaces-discovery-error" tone="abort">
-          {state.discoveryMessage} Press <b>Recheck targets</b> to try again — the connect form still
-          works and starts the broker when you use it.
+          {state.discoveryMessage}
         </Alert>
       )}
 
@@ -270,37 +326,30 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
              * have not moved. A zero state's job is to say what is missing from
              * the thing it is inside, and which action changes that.
              */
-            empty="No session is open. One appears here the moment you connect, and stays until you disconnect."
+            empty="No session is open yet. One appears here when you connect, and stays until you disconnect."
             columns={[
               {
                 key: "session",
-                header: "session",
+                header: "What",
+                floor: 140,
+                /*
+                 * Named by what it is (CA-X03): "Page · shop.example.com/pay",
+                 * not its id and adapter — and who has it, under the name, so
+                 * the list is two columns that fit its pane.
+                 */
                 cell: (row) => (
                   <span className="sv-flow-row">
-                    <span className="sv-flow-name sv-mono">{row.sessionId}</span>
-                    <span className="sv-flow-meta">
-                      {row.adapter}
-                      {row.kind === "" ? "" : ` · ${row.kind}`}
-                    </span>
+                    <span className="sv-flow-name">{row.name}</span>
+                    {row.controller === undefined ? null : (
+                      <span className="sv-flow-meta">in use by {row.heldByYou ? "you" : row.controller}</span>
+                    )}
                   </span>
                 ),
               },
               {
                 key: "status",
-                header: "status",
+                header: "State",
                 cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} />,
-              },
-              {
-                // Who is driving (SF-13, T16). A shared target is only safe to
-                // look at when a person can see who has it.
-                key: "control",
-                header: "control",
-                cell: (row) =>
-                  row.controller === undefined ? (
-                    <span className="sv-muted">{row.control}</span>
-                  ) : (
-                    <Pill tone={row.heldByYou ? "pass" : "info"} label={row.control} />
-                  ),
               },
             ]}
           />
@@ -335,13 +384,13 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
   const discover = props.actions.find((one) => one.id === "surface.discover");
   const all = state.groups.flatMap((group) => group.adapters);
-  const ready = all.filter((one) => one.available);
+  const ready = new Set(all.filter((one) => one.available).map((one) => one.adapter));
   const rest = all.filter((one) => !one.available);
 
   return (
     <div className="sv-editor sv-scroll" id="surfaces-discovery" aria-label="What you can connect to">
       <div className="sv-panel-head">
-        <h2 id="surfaces-discovery-heading">Ready here</h2>
+        <h2 id="surfaces-discovery-heading">What you can connect to here</h2>
         <span className="sv-spacer" />
         {discover === undefined ? null : (
           <Button
@@ -358,45 +407,48 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
         <p className="sv-empty" id="surfaces-discovery-empty">
           {state.discoveryEmpty}
         </p>
-      ) : ready.length === 0 ? (
-        <p className="sv-empty" id="surfaces-ready-none">
-          Nothing on this machine is ready to drive yet. Open <b>Other ways to connect</b> below —
-          each one names the command that installs it.
-        </p>
       ) : (
-        <p id="surfaces-ready">
-          {ready.map((one) => one.adapter).join(", ")} — enter a target above and press{" "}
-          <b>Connect surface</b>. Connecting opens it and brings you back here.
-        </p>
+        /*
+         * The four kinds, each ready or not, in words (CA-X03, AX-06): what a
+         * person can connect to, not which adapters exist. "playwright, http,
+         * ax, appium, process — enter a target above" was the old sentence.
+         */
+        <ul className="sv-kind-list" id="surfaces-ready">
+          {CONNECT_KINDS.map((one) => {
+            const can = one.adapters.some((name) => ready.has(name));
+            return (
+              <li key={one.id} id={`surfaces-ready-${one.id}`}>
+                <span className="sv-kind-name">{one.label}</span>
+                <Pill tone={can ? "pass" : "neutral"} label={can ? "ready" : "not here"} />
+                <span className="sv-muted">{one.explain}</span>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {rest.length === 0 ? null : (
         <details className="sv-disclosure" id="surfaces-other-ways">
           {/* The summary is the control a person presses, so it is what carries an id (REQ-SURF-3). */}
-          <summary id="surfaces-other-ways-summary">Other ways to connect ({rest.length})</summary>
+          <summary id="surfaces-other-ways-summary">Not ready on this computer ({rest.length})</summary>
           <Table<SurfaceAdapterRow>
             id="surfaces-adapters-other"
-            label="Adapters that need something first"
+            label="Ways to connect that need something first"
             rows={[...rest]}
             rowKey={(row) => row.adapter}
-            empty="Nothing else to offer: every adapter this build has is ready. Enter a target above and press Connect surface."
+            empty="Every way to connect is ready here."
             columns={[
-              { key: "adapter", header: "adapter", monospace: true, cell: (row) => row.adapter },
-              {
-                key: "status",
-                header: "status",
-                cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} />,
-              },
+              { key: "adapter", header: "Way to connect", floor: 140, cell: (row) => adapterWords(row.adapter) },
               {
                 key: "needs",
-                header: "to use it",
+                header: "What it needs",
                 cell: (row) =>
                   row.install === undefined ? (
-                    <span className="sv-muted">
-                      {row.reason ?? row.prerequisites.join(", ") ?? "not available here"}
-                    </span>
+                    <span className="sv-muted">{notReadyWords(row)}</span>
                   ) : (
-                    <code className="sv-mono">{row.install}</code>
+                    <span>
+                      {notReadyWords(row)} <code className="sv-mono" data-command="true">{row.install}</code>
+                    </span>
                   ),
               },
             ]}
@@ -714,8 +766,8 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
           rather than repeating what it is inside.
         */}
         <EmptyInspector id="inspector-empty" title="Nothing selected">
-          Choose an open session to inspect it, or connect a new surface. Nothing here needs a
-          project.
+          Choose an open session to see it here, or connect to a page, an app, an API or a program.
+          Nothing here needs a project.
         </EmptyInspector>
         <AgentPanel {...props} collapsed />
       </>
@@ -754,12 +806,16 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
       <InspectorSection id="inspector-session" title="Session">
         <KeyValues
           rows={[
-            { key: "Session", value: <span className="sv-mono">{session.sessionId}</span> },
-            { key: "Adapter", value: <span className="sv-mono">{session.adapter}</span> },
-            { key: "Kind", value: session.kind === "" ? "—" : session.kind },
-            { key: "Status", value: <Pill tone={session.pill.tone} label={session.pill.label} /> },
+            { key: "What", value: session.name },
+            { key: "Connected using", value: adapterWords(session.adapter) },
+            { key: "State", value: <Pill tone={session.pill.tone} label={session.pill.label} /> },
             {
-              key: "Control",
+              key: "For a script",
+              // The id, for a script or a report, a hover away and behind Copy (EX-04).
+              value: <Shortened id="inspector-session-copy-id" label="Copy id" value={session.sessionId} shown="this session's id" />,
+            },
+            {
+              key: "In use by",
               value: (
                 <Pill tone={session.heldByYou ? "pass" : session.controller === undefined ? "neutral" : "info"}
                   label={session.control} />

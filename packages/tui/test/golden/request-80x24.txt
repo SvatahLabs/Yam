@@ -1,9 +1,9 @@
- yam Session  ya… ● 1 request waiting · ^o  nothing connected · do  live  80×24
+ yam Session  yam… ● 1 request waiting · ^o  Nothing connected yet  live  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ 4 Adapters                                                                   │
-│ none reported · press s to refresh the surface                               │
+│ 4 Ways to connect                                                            │
+│ none reported · press s to check again                                       │
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘

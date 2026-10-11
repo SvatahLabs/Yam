@@ -74,6 +74,9 @@ export function measure(options) {
       if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
       if (Number(style.opacity) === 0) return false;
     }
+    // The contents of a closed disclosure are laid out and not drawn; only its summary shows.
+    const closed = element.closest("details:not([open])");
+    if (closed !== null && element.closest("summary") === null) return false;
     const box = element.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) return false; // the visually-hidden pattern: a 1 px box
     return true;

@@ -31,6 +31,7 @@
  */
 import { offeredActions, defaultActionForRole, type ActionForm } from "@svatah/yam-schema/action-forms";
 import type { CapabilityFlag, SurfaceKind } from "@svatah/yam-schema";
+import { sessionName } from "../connect.js";
 import { DESKTOP_HOLDER } from "../holder.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { Pill, ScreenParams, ScreenStateBase } from "../types.js";
@@ -94,6 +95,10 @@ export interface SurfaceSessionRow {
   readonly sessionId: string;
   readonly adapter: string;
   readonly kind: string;
+  /** What the broker kept of what it was opened on (an address without its query, an app's name). */
+  readonly label?: string;
+  /** The session named by what it is: "Page · shop.example.com/pay" (CA-X03). */
+  readonly name: string;
   readonly status: string;
   readonly targetId?: string;
   readonly createdAt?: string;
@@ -168,6 +173,8 @@ export interface SurfaceActionOffer {
 /** The session the inspector is about. */
 export interface SurfaceSessionView {
   readonly sessionId: string;
+  /** "Page · shop.example.com/pay" (CA-X03). */
+  readonly name: string;
   readonly adapter: string;
   readonly kind: string;
   readonly status: string;
@@ -302,6 +309,8 @@ export interface SurfaceView {
    * lazily — so this is drawn as an alert *within* Surfaces with a Recheck.
    */
   readonly discoveryMessage?: string;
+  /** What the broker said when it could not list, word for word: for *Details*, never the sentence (EX-05, SF-17). */
+  readonly discoveryDetails?: string;
   /**
    * What the discovery pane says when it has nothing to list (SF-17).
    *
@@ -376,11 +385,11 @@ function sessionPill(status: string): Pill {
   }
 }
 
-/** An adapter's readiness → its pill: ready, or the honest unavailable word. */
+/** An adapter's readiness → its pill: ready, or the honest word for not (CA-X03). */
 function adapterPill(available: boolean, registered: boolean): Pill {
   if (available) return { tone: "pass", label: "ready" };
-  if (!registered) return { tone: "skip", label: "not installed" };
-  return { tone: "abort", label: "unavailable" };
+  if (!registered) return { tone: "skip", label: "not in this copy" };
+  return { tone: "abort", label: "not ready" };
 }
 
 /** The `result` of a succeeded envelope, or `undefined` for a failure/refusal. */
@@ -509,14 +518,19 @@ function sessionRows(
 ): SurfaceSessionRow[] {
   const sessions = result?.["sessions"];
   if (!Array.isArray(sessions)) return [];
-  return sessions.map((one) => {
+  return sessions.map((one, at) => {
     const row = (typeof one === "object" && one !== null ? one : {}) as Record<string, unknown>;
     const sessionId = String(row["sessionId"] ?? "");
     const status = String(row["status"] ?? "");
+    const adapter = String(row["adapter"] ?? "");
+    const kind = String(row["kind"] ?? "");
+    const label = typeof row["label"] === "string" ? row["label"] : undefined;
     return {
       sessionId,
-      adapter: String(row["adapter"] ?? ""),
-      kind: String(row["kind"] ?? ""),
+      adapter,
+      kind,
+      ...(label === undefined ? {} : { label }),
+      name: sessionName({ kind, adapter, ...(label === undefined ? {} : { label }) }, at),
       status,
       ...(typeof row["targetId"] === "string" ? { targetId: row["targetId"] } : {}),
       ...(typeof row["createdAt"] === "string" ? { createdAt: row["createdAt"] } : {}),
@@ -871,8 +885,7 @@ export async function loadSurface(
 
     const discoveryError =
       discovery === "error"
-        ? (envelopeError(targets) ??
-          "Could not reach the surface broker. `yam surface targets` shows the same list from a terminal.")
+        ? "Yam could not ask this computer what it can connect to, so nothing is listed. Press Check again. Connecting still works, and starts what it needs."
         : undefined;
 
     /*
@@ -881,8 +894,8 @@ export async function loadSurface(
      */
     const discoveryEmpty =
       discovery === "error"
-        ? "Nothing could be listed, because Yam could not ask. This is not a statement about what you have installed. Press Recheck targets to ask again; the connect form works either way and starts the broker when you use it."
-        : "No adapter is installed. `yam surface targets` shows the same list from a terminal.";
+        ? "Nothing could be listed, because Yam could not ask. This says nothing about what this computer has. Press Check again; connecting works either way."
+        : "This copy of Yam has no way to connect to anything. Run yam surface targets in a terminal to see why.";
 
     /* ── the connected surface (T15) ─────────────────────────────────────── */
 
@@ -914,6 +927,7 @@ export async function loadSurface(
 
       session = {
         sessionId: chosen.sessionId,
+        name: chosen.name,
         adapter: String(capsResult?.["adapter"] ?? chosen.adapter),
         kind,
         status: chosen.status,
@@ -1014,11 +1028,10 @@ export async function loadSurface(
 
     const subtitle =
       session === undefined
-        ? dotted(
-            plural(rows.length, "session"),
-            `${adapters.filter((one) => one.available).length} of ${adapters.length} adapters ready`,
-          )
-        : dotted(session.adapter, session.kind, `${tree.length} controls`);
+        ? rows.length === 0
+          ? "Nothing connected yet"
+          : `${plural(rows.length, "session")} open`
+        : dotted(session.name, plural(tree.length, "control"));
 
     return {
       ...sources.envelope(
@@ -1039,8 +1052,8 @@ export async function loadSurface(
                * machines. What is ready is named by the discovery panel, which
                * asks the host rather than the copy.
                */
-              "Nothing is connected. Enter a URL, an application name or an endpoint above, then press Connect surface."
-            : `${plural(rows.length, "open session")}`
+              "Nothing is connected yet. Choose what to connect to — a page, an app on this computer, an API or a program — and press Connect."
+            : `${plural(rows.length, "session")} open. Choose one to work in it.`
           : (element?.name ?? "Click a control, or search its name."),
       ),
       groups,
@@ -1048,6 +1061,7 @@ export async function loadSurface(
       ...(params.selected === undefined ? {} : { selected: params.selected }),
       discovery,
       ...(discoveryError === undefined ? {} : { discoveryMessage: discoveryError }),
+      ...(discovery === "error" && envelopeError(targets) !== undefined ? { discoveryDetails: envelopeError(targets)! } : {}),
       discoveryEmpty,
       anyConnectable,
       agent: {

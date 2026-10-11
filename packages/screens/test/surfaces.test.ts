@@ -74,8 +74,9 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
     expect(families).toContain("Browser");
     expect(families).toContain("API");
     expect(families).toContain("Native app");
-    // "2 of 3 adapters ready" — the subtitle is the count, not a guess.
-    expect(state.subtitle).toContain("2 of 3 adapters ready");
+    // What is ready is the discovery panel's, in words (CA-X03); the subtitle says what is connected.
+    expect(state.subtitle).toBe("Nothing connected yet");
+    expect(state.groups.flatMap((one) => one.adapters).filter((one) => one.available)).toHaveLength(2);
     expect(state.anyConnectable).toBe(true);
   });
 
@@ -84,7 +85,7 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
     const native = state.groups.find((one) => one.family === "Native app")!;
     const uia = native.adapters.find((one) => one.adapter === "uia")!;
     expect(uia.available).toBe(false);
-    expect(uia.pill.label).toBe("unavailable");
+    expect(uia.pill.label).toBe("not ready");
     // The reason is the service's own words, and the prerequisite is spelled out.
     expect(uia.reason).toContain("requires win32");
     expect(uia.prerequisites).toContain("Windows UI Automation runtime");
@@ -96,13 +97,12 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
     /*
      * `EX-05`, `B18`. The old line was on the screen four times and promised a
      * device this machine has no driver for. What is checked now is that the
-     * status names the three things the field takes and the control that acts
-     * on them — the claim, rather than one particular wording of it.
+     * status names the things a person can connect to, in their words, and the
+     * control that does it (CA-X03) — the claim, rather than one wording of it.
      */
-    expect(state.status).toMatch(/URL/);
-    expect(state.status).toMatch(/application name/);
-    expect(state.status).toMatch(/endpoint/);
-    expect(state.status).toMatch(/Connect surface/);
+    expect(state.status).toMatch(/a page, an app on this computer, an API or a program/);
+    expect(state.status).toMatch(/press Connect/);
+    expect(state.status).not.toMatch(/surface|adapter|endpoint/i);
   });
 
   it("carries a discovery failure inline, never blanks the screen (SF-17)", async () => {
@@ -112,7 +112,9 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
       sessions: ok({ sessions: [] }),
     });
     expect(state.discovery).toBe("error");
-    expect(state.discoveryMessage).toBe("broker down");
+    // The sentence is a person's; the broker's own words are kept for Details (EX-05, SF-17).
+    expect(state.discoveryMessage).toMatch(/could not ask this computer/);
+    expect(state.discoveryDetails).toBe("broker down");
     // The base error is *not* set, so the shell still draws the connect form.
     expect(state.error).toBeUndefined();
   });
@@ -138,8 +140,8 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
     });
     expect(state.groups).toEqual([]);
     expect(state.discoveryEmpty).toMatch(/could not ask/i);
-    expect(state.discoveryEmpty).toMatch(/not a statement about what you have installed/i);
-    expect(state.discoveryEmpty).not.toMatch(/no adapter is installed/i);
+    expect(state.discoveryEmpty).toMatch(/says nothing about what this computer has/i);
+    expect(state.discoveryEmpty).not.toMatch(/no way to connect/i);
   });
 
   it("says nothing is installed only when the broker answered and listed nothing", async () => {
@@ -149,7 +151,7 @@ describe("Surfaces discovery, grouped by platform with honest states (SF-04, SF-
     });
     expect(state.discovery).toBe("ready");
     expect(state.groups).toEqual([]);
-    expect(state.discoveryEmpty).toMatch(/no adapter is installed/i);
+    expect(state.discoveryEmpty).toMatch(/no way to connect/i);
   });
 });
 
@@ -189,7 +191,7 @@ describe("Surfaces actions run against the broker (SF-04, SF-05)", () => {
     const service = fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }) } });
     const outcome = await actionById("surface.connect")!.run(service, {});
     expect(outcome.ok).toBe(false);
-    expect(outcome.message).toContain("Name a target");
+    expect(outcome.message).toContain("Say what to connect to");
     expect(service.calls.some((one) => one.method === "postSessions")).toBe(false);
   });
 
@@ -200,7 +202,8 @@ describe("Surfaces actions run against the broker (SF-04, SF-05)", () => {
     });
     const outcome = await actionById("surface.connect")!.run(service, { url: "http://127.0.0.1:4173" });
     expect(outcome.ok).toBe(true);
-    expect(outcome.message).toBe("Connected with the bidi adapter, and the window is visible.");
+    // What it connected to, in words; which adapter it used is the session's (CA-X03).
+    expect(outcome.message).toBe("Connected to 127.0.0.1:4173, in a window you can see.");
     expect(outcome.goTo).toBe("session");
     expect(outcome.params?.selected).toBe("s_new");
     const call = service.calls.find((one) => one.method === "postSessions");
@@ -220,7 +223,7 @@ describe("Surfaces actions run against the broker (SF-04, SF-05)", () => {
       url: "http://127.0.0.1:4173",
       headed: false,
     });
-    expect(outcome.message).toContain("no window");
+    expect(outcome.message).toContain("without a window");
     const call = service.calls.find((one) => one.method === "postSessions");
     expect((call?.args[0] as { headed?: boolean }).headed).toBe(false);
   });
@@ -260,7 +263,7 @@ describe("Surfaces actions run against the broker (SF-04, SF-05)", () => {
     const service = fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }) } });
     const outcome = await actionById("surface.discover")!.run(service, {});
     expect(outcome.ok).toBe(true);
-    expect(outcome.message).toBe("2 of 3 adapters ready.");
+    expect(outcome.message).toBe("2 ways to connect are ready here.");
     expect(outcome.goTo).toBe("session");
   });
 });

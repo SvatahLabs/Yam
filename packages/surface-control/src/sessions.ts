@@ -39,6 +39,12 @@ export interface SessionEntry {
   mode: SessionMode;
   targetId?: string;
   owner?: SessionOwner;
+  /**
+   * What the session was opened on, as the caller named it: a page's address,
+   * an application's name, a joined browser's endpoint (CA-X03). A list of
+   * sessions could name each only by its id and its adapter.
+   */
+  label?: string;
   createdAt: string;
   lastActivity: string;
   ttlMs?: number;
@@ -48,7 +54,7 @@ export interface SessionStore {
   create(
     surface: AgentSurface,
     adapter: string,
-    options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner },
+    options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner; label?: string },
   ): string;
   get(sessionId: string): SessionEntry | undefined;
   touch(sessionId: string): void;
@@ -60,6 +66,7 @@ export interface SessionStore {
     mode: SessionMode;
     targetId?: string;
     owner?: SessionOwner;
+    label?: string;
     createdAt: string;
     lastActivity: string;
   }>;
@@ -86,7 +93,7 @@ export function createSessionStore(limits: SessionLimits = {}): SessionStore {
     create(
       surface: AgentSurface,
       adapter: string,
-      options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner },
+      options?: { mode?: SessionMode; ttlMs?: number; targetId?: string; owner?: SessionOwner; label?: string },
     ): string {
       const sessionId = `s_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
       const at = new Date(now()).toISOString();
@@ -98,6 +105,7 @@ export function createSessionStore(limits: SessionLimits = {}): SessionStore {
         mode: options?.mode ?? "launch",
         ...(options?.targetId === undefined ? {} : { targetId: options.targetId }),
         ...(options?.owner === undefined ? {} : { owner: options.owner }),
+        ...(options?.label === undefined ? {} : { label: options.label }),
         createdAt: at,
         lastActivity: at,
         ttlMs: options?.ttlMs ?? idleMs,
@@ -123,6 +131,7 @@ export function createSessionStore(limits: SessionLimits = {}): SessionStore {
         mode: e.mode,
         targetId: e.targetId,
         ...(e.owner === undefined ? {} : { owner: e.owner }),
+        ...(e.label === undefined ? {} : { label: e.label }),
         createdAt: e.createdAt,
         lastActivity: e.lastActivity,
       }));

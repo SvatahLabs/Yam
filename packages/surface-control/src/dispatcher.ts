@@ -212,6 +212,20 @@ export async function dispatchTargets(
   return successEnvelope(requestId, undefined, { targets, adapters }, elapsed);
 }
 
+/**
+ * A page's name for a list: its origin and path, never its query, its
+ * fragment or any credentials in it — where a token in an address lives
+ * (W1B-32). An address that will not parse is named by what it was.
+ */
+function pageName(address: string): string {
+  try {
+    const url = new URL(address);
+    return `${url.protocol}//${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+  } catch {
+    return address.replace(/[?#].*$/, "");
+  }
+}
+
 export async function dispatchConnect(
   ctx: DispatchContext,
   input: {
@@ -238,6 +252,13 @@ export async function dispatchConnect(
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
+  /*
+   * The session made for this connect, until it is known to have opened
+   * (CA-X03, EX-05). The store's record is made first, so an open that throws
+   * — a browser that will not launch — must take it out again: it was left,
+   * and every list showed it *ready* for a browser that never started.
+   */
+  let opening: { sessionId: string; surface: AgentSurface } | undefined;
   try {
     /*
      * One target, named once (SF-04, T18).
@@ -299,11 +320,14 @@ export async function dispatchConnect(
       ...(input.app === undefined ? {} : { app: input.app }),
       ...(input.attach === undefined ? {} : { attach: input.attach }),
     });
+    const label = input.url !== undefined ? pageName(input.url) : input.attach !== undefined ? pageName(input.attach) : input.app;
     const sessionId = ctx.sessions.create(surface, adapterName, {
       mode,
       ...(targetId === undefined ? {} : { targetId }),
       ...(input.owner === undefined ? {} : { owner: input.owner }),
+      ...(label === undefined ? {} : { label }),
     });
+    opening = { sessionId, surface };
 
     /*
      * `SessionInit` already carried all three of these; nothing but the
@@ -337,6 +361,7 @@ export async function dispatchConnect(
       await surface.act("navigate", undefined, { url: input.url });
     }
 
+    opening = undefined;
     const caps = surface.capabilities();
     const elapsed = Date.now() - start;
     ctx.events?.emit({
@@ -353,6 +378,10 @@ export async function dispatchConnect(
     }, elapsed);
     return maybeRedact(ctx, envelope, sessionId);
   } catch (err) {
+    if (opening !== undefined) {
+      ctx.sessions.remove(opening.sessionId);
+      await opening.surface.close().catch(() => undefined);
+    }
     const elapsed = Date.now() - start;
     return handleError(requestId, undefined, err, elapsed, true);
   }

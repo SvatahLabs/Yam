@@ -635,3 +635,10 @@ checks:
     external:
       source: "app-playwright"
       name: "what a person sees on the packaged app, at both sizes and in both themes (EX-03, EX-04, CA-X01)"
+  - id: "app.connect-by-kind"
+    says: "A page connected from Session's form, chosen in words and without opening Advanced, is listed by what it is (Page · its address), and the inspector names how it was reached in words, never the adapter's name."
+    yam:
+      unreachable: "The case connects the packaged app's own Session to the suite's sample page and reads the list and the inspector; a self flow drives the app's tree but has no sentence for starting an inner browser session through the app it is driving and waiting for its name to appear."
+    external:
+      source: "app-playwright"
+      name: "a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)"

@@ -4,7 +4,7 @@ The desktop app is an Electron client for the local service, and the service's
 reference client. Every screen renders a service response or a project file, and
 nothing the command line cannot produce.
 
-**It opens on Surfaces**: connect to something, look at it, act on it, check
+**It opens on Session**: connect to something, look at it, act on it, check
 what happened. No project is needed for any of that, and none is opened until
 you ask for one.
 
@@ -22,19 +22,32 @@ Set `YAM_APP_PROJECT=<dir>` to open a project at start, and `YAM_NODE` to name
 the Node runtime the packaged app should use when none of Node 22 is on `PATH`.
 
 With no project named, the app starts a service on a private workspace of its
-own and comes up on Surfaces. That workspace is not a project: nothing is
+own and comes up on Session. That workspace is not a project: nothing is
 written to it, it is not remembered, and the screens that need a project say so
 rather than pretending it is one.
 
-## Surfaces
+## Session
 
-![Surfaces with nothing connected](../spec/surface-first/evidence/wave-5/surfaces-empty-1440x1000.png)
+Choose what you want to connect to — **a page**, **an app on this computer**,
+**an API** or **a program** — type its address or its name, and press
+**Connect**. Yam chooses how to reach it; **Advanced** holds **Connect using**,
+if you want to choose yourself. A page opens in a window you can see unless you
+untick **Show the browser while Yam works**.
 
-Type a URL, press **Connect surface**, and the session appears in the list with
-the adapter the service actually used — not the one you asked for. Discovery
-below it is grouped by what a thing *is* — a browser, an app, a device, an API —
-and anything unavailable shows the exact prerequisite it is missing rather than
-being hidden.
+The session appears in the list named by what it is — *Page ·
+shop.example.com/pay*, *App · TextEdit* — and a connection that fails says what
+went wrong and what to do; it is never listed as ready. Below the form, **What
+you can connect to here** says which of the four this computer is ready for,
+and **Not ready on this computer** says what each of the rest needs.
+
+The three modes above it each say what they do: **Record** writes down what you
+do as steps you can run again, **Say** takes a step in words, and **Do**
+connects, looks and acts without writing anything down.
+
+The pictures below are from before the wave 2U redesign (2026-10); the
+contact sheet in `reports/` is the screen as it is.
+
+![Session with nothing connected](../spec/surface-first/evidence/wave-5/surfaces-empty-1440x1000.png)
 
 ![A connected surface, with its tree and the action inspector](../spec/surface-first/evidence/wave-5/surfaces-connected-1440x1000.png)
 

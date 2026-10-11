@@ -22,7 +22,7 @@
   "actions": [
     {
       "id": "surface.connect",
-      "label": "Connect surface",
+      "label": "Connect",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface connect [--url <url> | --app <name> | --attach <endpoint>]"
@@ -36,7 +36,7 @@
     },
     {
       "id": "surface.discover",
-      "label": "Recheck targets",
+      "label": "Check again",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface targets"

@@ -75,12 +75,25 @@ describe("the first task is first (AX-01)", () => {
     expect(order.length, "the screen drew no controls at all").toBeGreaterThan(0);
 
     /*
-     * The four controls that do the only available thing. The first of them is
+     * The controls that do the only available thing. The first of them is
      * the first control on the screen; the rest follow it without anything
      * else in between, because a task split by unrelated controls is a task
      * somebody loses their place in.
      */
-    const task = ["surfaces-url", "surfaces-adapter", "surfaces-headed", "action-surface-connect"];
+    /*
+     * What to connect to, chosen in words; where it is; Connect; then the
+     * options (CA-X03). "Connect using" is behind Advanced, last.
+     */
+    const task = [
+      "connect-kind-page",
+      "connect-kind-app",
+      "connect-kind-api",
+      "connect-kind-program",
+      "surfaces-url",
+      "action-surface-connect",
+      "surfaces-headed",
+      "surfaces-adapter",
+    ];
     const at = order.indexOf(task[0]!);
     expect(at, `${task[0]!} is not on the screen — order was ${order.join(", ")}`).toBeGreaterThan(
       -1,

@@ -19,7 +19,7 @@
  */
 import { useState } from "react";
 import { Alert, Button, Field, Pill, Table } from "@svatah/yam-ui";
-import type { SessionMode, SessionState } from "@svatah/yam-screens";
+import { SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -60,6 +60,7 @@ export function ModeStrip(props: {
   readonly connected?: boolean;
 }): React.JSX.Element {
   return (
+    <div className="sv-modes-row">
     <div className="sv-modes" role="tablist" aria-label="Session mode">
       {(["record", "say", "do"] as const).map((one) => (
         <button
@@ -78,7 +79,7 @@ export function ModeStrip(props: {
           className={props.mode === one ? "sv-mode active" : "sv-mode"}
           onClick={() => props.onMode(one)}
         >
-          {one === "record" ? "Record" : one === "say" ? "Say" : "Do"}
+          {SESSION_MODE_WORDS[one].label}
           {one === "record" && props.capturing === true ? (
             <span className="sv-mode-live" id="session-recording">
               <span className="sv-mode-dot" aria-hidden="true" />
@@ -93,6 +94,11 @@ export function ModeStrip(props: {
           ) : null}
         </button>
       ))}
+    </div>
+      {/* What the chosen mode does, said where it is chosen (CA-X03; the glossary keeps the names). */}
+      <p className="sv-modes-explain" id="session-mode-explain">
+        {SESSION_MODE_WORDS[props.mode].explain}
+      </p>
     </div>
   );
 }
@@ -179,11 +185,11 @@ function ConnectFirst(
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-surface`}>
       {props.mode === "record"
-        ? "Nothing is connected, so there is nothing to watch."
-        : "Nothing is connected, so a sentence has nothing to act on."}{" "}
+        ? "Nothing is connected, so there is nothing to watch yet."
+        : "Nothing is connected, so a step said in words has nothing to act on yet."}{" "}
       <Button
         id={`session-${props.mode}-connect`}
-        label="Connect a surface"
+        label="Choose what to connect"
         variant="ghost"
         onPress={() => props.onParams({ ...props.params, mode: "do" })}
       />

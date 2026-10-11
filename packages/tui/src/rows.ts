@@ -16,7 +16,9 @@
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
 import {
+  CONNECT_KINDS,
   NOT_PAIRED,
+  adapterWords,
   ago,
   type AgentsState,
   type ApiState,
@@ -530,8 +532,8 @@ function record(state: RecordView): PaneModel {
         state.sessionId === undefined
           ? "Record · nothing connected"
           : state.capturing
-            ? `Recording what you do · ${state.sessionId}`
-            : `Session ${state.sessionId}`,
+            ? "Recording what you do"
+            : "Ready to record",
       empty:
         state.sessionId === undefined
           ? "press c to connect something to watch, then ^s to start capturing"
@@ -982,7 +984,7 @@ function session(state: SessionState): PaneModel {
       empty: "nothing connected · press c to connect something",
       lines: state.surface.sessions.map((one) => ({
         key: one.sessionId,
-        cells: [text(one.sessionId, { width: 10 }), dim(one.adapter, { grow: true }), pill(one.pill)],
+        cells: [text(one.name, { grow: true }), pill(one.pill)],
         select: { selected: one.sessionId },
       })),
     },
@@ -1032,7 +1034,7 @@ function surfaces(state: SurfaceView): PaneModel {
   const offer = state.offers.find((one) => one.chosen);
   return {
     tree: {
-      title: session === undefined ? "What you can connect to" : "Current surface",
+      title: session === undefined ? "Can connect to" : "What is on it",
       empty:
         session === undefined
           ? // The model's sentence, which says whether nothing is installed or
@@ -1040,21 +1042,24 @@ function surfaces(state: SurfaceView): PaneModel {
             // exactly as the desktop did (SF-17).
             state.discoveryEmpty
           : state.httpSurface
-            ? "an HTTP surface has no controls"
+            ? "an API has no controls to show · send it a request"
             : "press S to take a fresh snapshot",
       lines:
         session === undefined
-          ? state.groups.flatMap((group) => [
-              heading(group.family),
-              ...group.adapters.map((one) => ({
-                key: `adapter-${one.adapter}`,
+          ? // The four kinds, ready or not, in words (CA-X03), as the app draws them.
+            CONNECT_KINDS.map((one) => {
+              const ready = state.groups.some((group) => group.adapters.some((each) => each.available && one.adapters.includes(each.adapter)));
+              /* Unknown is not "not here": with no answer from the broker, nothing is claimed either way. */
+              const known = state.discovery === "ready";
+              return {
+                key: `kind-${one.id}`,
                 cells: [
-                  text(one.adapter, { width: 12 }),
-                  pill(one.pill, 13),
-                  dim(one.available ? "" : (one.reason ?? one.prerequisites.join(", ")), { grow: true }),
+                  text(one.label, { width: 24 }),
+                  pill({ tone: ready ? "pass" : "neutral", label: ready ? "ready" : known ? "not here" : "unknown" }, 10),
+                  dim(one.explain, { grow: true }),
                 ],
-              })),
-            ])
+              };
+            })
           : state.tree.map((line) => ({
               key: `node-${line.ref}`,
               cells: [
@@ -1068,16 +1073,15 @@ function surfaces(state: SurfaceView): PaneModel {
             })),
     },
     main: {
-      title: session === undefined ? "Sessions" : `Session ${session.sessionId}`,
+      title: session === undefined ? "Sessions" : session.name,
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
       lines: state.sessions.map((one) => ({
         key: `session-${one.sessionId}`,
         cells: [
-          text(one.selected ? `▸ ${one.sessionId}` : `  ${one.sessionId}`, { width: 20 }),
-          text(one.adapter, { width: 12 }),
-          dim(one.kind, { width: 8 }),
-          pill(one.pill, 14),
+          text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
+          pill(one.pill, 10),
+          dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : one.controller}`, { width: 22 }),
         ],
         select: { selected: one.sessionId, ref: undefined },
       })),
@@ -1092,7 +1096,7 @@ function surfaces(state: SurfaceView): PaneModel {
         state.element === undefined
           ? session === undefined
             ? []
-            : [kv("adapter", session.adapter), kv("kind", session.kind)]
+            : [kv("what", session.name), kv("connected using", adapterWords(session.adapter))]
           : [
               kv("what", state.element.summary),
               kv("reference", state.element.ref),
@@ -1103,12 +1107,12 @@ function surfaces(state: SurfaceView): PaneModel {
             ],
     },
     audit: {
-      title: "Adapters",
-      empty: "none reported · press s to refresh the surface",
+      title: "Ways to connect",
+      empty: "none reported · press s to check again",
       lines: state.groups.flatMap((group) =>
         group.adapters.map((one) => ({
           key: `cap-${one.adapter}`,
-          cells: [dim(group.family, { width: 12 }), text(one.adapter, { width: 12 }), pill(one.pill, 13)],
+          cells: [text(adapterWords(one.adapter), { grow: true }), pill(one.pill, 18)],
         })),
       ),
     },

@@ -152,17 +152,29 @@ function sayFrom(record: RecordView): SayView {
   };
 }
 
-/** What the status bar says, which is the mode and the session it is about. */
+/**
+ * The three ways of working, each with the line that says what it does
+ * (CA-X03; the glossary keeps the names and explains them). "Do" alone, in a
+ * subtitle that read "nothing connected · do", told a person nothing.
+ */
+export const SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> = {
+  record: { label: "Record", explain: "Yam writes down what you do, as steps you can run again." },
+  say: { label: "Say", explain: "Tell Yam a step in words, and it finds what you mean." },
+  do: { label: "Do", explain: "Connect, look and act, without writing anything down." },
+};
+
+/** What the status bar says: what is connected, and what the mode is doing with it (CA-X03). */
 function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView): string {
-  const session = surface.session?.sessionId ?? surface.selected;
-  const where = session === undefined ? "nothing connected" : session;
+  const selected = surface.session?.name ?? surface.sessions.find((one) => one.sessionId === surface.selected)?.name;
+  const where = selected ?? "Nothing connected yet";
   switch (mode) {
+    /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     case "record":
-      return record.capturing ? `${where} · recording` : `${where} · record`;
+      return record.capturing ? `${where} · recording` : `${where} · ready to record`;
     case "say":
-      return `${where} · say`;
+      return `${where} · saying steps in words`;
     default:
-      return surface.element === undefined ? `${where} · do` : `${where} · ${surface.element.ref}`;
+      return surface.element === undefined ? where : `${where} · ${surface.element.name ?? surface.element.role}`;
   }
 }
 
