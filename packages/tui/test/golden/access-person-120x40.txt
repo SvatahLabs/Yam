@@ -3,11 +3,11 @@
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Access · 2 connected      │┃ 2 Requests · 1 waiting                     ┃│ 3 Request ar_7f3c                       │
 │ Claude Code (… controlling  │┃ ▌Claude Code (… start bash -c np… high     ┃│ who           Claude Code (MCP)         │
-│ cursor (MCP)   connected    │┃ GRANTS · 3                                 ┃│ wants         start bash -c npm run bu… │
-│                             │┃ Claude Code (… app.drive Tex… disconnect   ┃│ in its words  "run the build to check … │
-│                             │┃ Claude Code (… program.start… disconnect   ┃│ risk          high                      │
-│                             │┃ cursor (MCP)   web.open http… until 20:00  ┃│                                         │
-│                             │┃ SHARED SESSIONS                            ┃│                                         │
+│ cursor (MCP)   connected    │┃ GRANTS · 3                                 ┃│ wants         start bash -c npm run     │
+│                             │┃ Claude Code (… app.drive Tex… disconnect   ┃│               build                     │
+│                             │┃ Claude Code (… program.start… disconnect   ┃│ in its words  "run the build to check   │
+│                             │┃ cursor (MCP)   web.open http… until 20:00  ┃│               it"                       │
+│                             │┃ SHARED SESSIONS                            ┃│ risk          high                      │
 │                             │┃ s_19          shared with cursor (MCP)     ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

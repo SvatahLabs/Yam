@@ -1280,11 +1280,18 @@ function access(state: AccessState): PaneModel {
               ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
             ]
           : [
-              kv("who", request.agent),
+              /*
+               * Where `v` brings a request to be read, and `a` answers it
+               * (design §16.3; W2-14): who asks and every ask whole, wrapped
+               * under its key, and each ask a row of its own — every one after
+               * the first had the same key, and React wrote its warning into
+               * the frame of any request asking for three things.
+               */
+              { ...kv("who", request.agent), wrap: true },
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
-              ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired" }] : []),
-              ...request.preview.map((line, at) => kv(at === 0 ? "wants" : "", line)),
-              ...(request.reason === undefined ? [] : [kv("in its words", `"${request.reason}"`)]),
+              ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
+              ...request.preview.map((line, at) => ({ ...kv(at === 0 ? "wants" : "", line), key: `wants-${String(at)}`, wrap: true })),
+              ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
               kv("risk", request.risk, request.risk === "high" ? "fail" : "abort"),
               ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
             ],

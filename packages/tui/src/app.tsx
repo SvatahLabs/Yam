@@ -929,9 +929,9 @@ export function App(props: AppProps): React.JSX.Element {
   /*
    * The request overlay (design §16.3; W2-14): as tall as the request, up to
    * three fifths of the terminal — the screen behind keeps three rows at the
-   * least — and never shorter than the seven rows it always had. Its rows are
-   * every ask, whole; a request with more than fit is read with `j` and `k`,
-   * and a row under the asks says how many are still below.
+   * least — and always allowed the seven rows it had before, however short the
+   * terminal. Its rows are every ask, whole; a request with more than fit is
+   * read with `j` and `k`, and a row under the asks says how many are below.
    */
   const why =
     access?.you.channel === "none" ? (access.you.reason ?? "Only a person answers.") : access?.you.decides === false ? access.you.reason : undefined;

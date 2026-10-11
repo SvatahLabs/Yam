@@ -294,6 +294,52 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
   });
 });
 
+/*
+ * `v` opens the request on Access (design §16.3), where it is read in the
+ * inspector — and answered with `a`. There each ask was a row cut at the
+ * pane's edge, and every ask after the first had the same key, so React wrote
+ * a warning into the frame of any request asking for three things or more.
+ */
+describe("`v` shows the request whole on Access (W2-14)", () => {
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`draws every ask in the inspector, wrapped, and no warning, at ${columns}×${rows}`, async () => {
+      const complaints: string[] = [];
+      const real = console.error;
+      console.error = (...args: unknown[]) => complaints.push(args.map(String).join(" "));
+      try {
+        const one = await cockpit("access", { ...QUIET, requests: [THREE_ASKS] }, { columns, rows });
+        /*
+         * The inspector is a column from 120 on. Narrower, its number opens it
+         * below, a third of the screen high, and `j` reads down it: every row
+         * it shows on the way is kept, in the order it came into view.
+         */
+        const seen: string[] = [];
+        const take = (): void => {
+          for (const row of paneOf(one.frame(), "3 Request ar_three").slice(1)) {
+            const text = row.replace(/[▌▓░]/g, "").trimEnd();
+            if (text.trim() !== "" && !seen.includes(text)) seen.push(text);
+          }
+        };
+        if (columns < 120) await one.press("3");
+        take();
+        for (let row = 0; columns < 120 && row < 8; row += 1) {
+          await one.press("j");
+          take();
+        }
+        const read = squash(seen.join(" "));
+        for (const ask of THREE_ASKS.preview) expect.soft(read, `${columns}×${rows}:\n${seen.join("\n")}`).toContain(squash(ask));
+        expect.soft(seen.filter((line) => line.includes("…")), `${columns}×${rows} cut a line`).toEqual([]);
+      } finally {
+        console.error = real;
+      }
+      expect(complaints.filter((one) => one.includes("same key")), complaints.join("\n")).toEqual([]);
+    });
+  }
+});
+
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {
