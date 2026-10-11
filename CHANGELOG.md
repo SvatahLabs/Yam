@@ -193,7 +193,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   it — cancels, revokes, releases and logs — the moment it finds the file.
   `yam stop` that cannot write into a broker's state, or read the list of
   brokers, still stops every broker it can, names what it could not reach and
-  exits failed. A stop file that cannot be read stops everyone.
+  exits failed. A stop file that cannot be read stops everyone, and a broker
+  whose state cannot hold the stop `SIGUSR2` asks for keeps it, and does it,
+  until you resume, rather than ending.
   Stopping one agent stops its configuration as well as its connection, so it
   is still stopped when it comes back as a new one, and resuming it resumes
   both, even after the broker restarted. Stopping a paired agent by its

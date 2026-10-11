@@ -437,6 +437,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const running = new Map<string, Set<AbortController>>();
   /** The stop this broker has done all of (W1B-13, below). */
   let actedOn: StopState = NOT_STOPPED;
+  /**
+   * A stop of everyone that a signal asked for and the state directory could
+   * not hold (W2-20, below): this broker keeps it, read with the file's on
+   * every call, until a person resumes.
+   */
+  let unwritten: StopState | undefined;
   const applyStop = (state: StopState, agent?: string): void => {
     actedOn = state;
     /*
@@ -510,7 +516,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * the configuration and every connection it has made.
    */
   const stopOnDisk = (): StopState => {
-    let state = readStop(stateDir);
+    const onDisk = readStop(stateDir);
+    // With the stop this broker holds, when a signal's could not be written (W2-20).
+    let state = unwritten === undefined || onDisk.global ? onDisk : { ...onDisk, global: true, by: unwritten.by, at: unwritten.at };
     const was = actedOn;
     actedOn = state;
     if (state.global) {
@@ -546,7 +554,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   onStopFile();
   if (options.stopOnSignal === true && process.platform !== "win32") {
     process.on("SIGUSR2", () => {
-      writeStop(stateDir, { by: "a signal to the broker" });
+      const by = "a signal to the broker";
+      try {
+        writeStop(stateDir, { by });
+      } catch {
+        /*
+         * A state directory that cannot hold the stop — its `access` a file,
+         * say (W2-20). The write threw out of this handler and ended the
+         * broker every agent and view was using, where the route, meeting the
+         * same damage, answers and goes on (W1B-21). A signal has nobody to
+         * answer, so the broker keeps the stop itself and does all of it.
+         */
+        unwritten = { global: true, agents: [], by, at: new Date((options.now ?? Date.now)()).toISOString() };
+      }
       onStopFile();
     });
   }
@@ -1247,6 +1267,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       if (configuration !== undefined) writeResume(stateDir, { agent: configuration });
       const state = writeResume(stateDir, agent === undefined ? {} : { agent });
+      // A stop this broker held for want of a state that could (W2-20) is everyone's, and ends with everyone's resume.
+      if (agent === undefined) unwritten = undefined;
       actedOn = state;
       views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
       record("access", { event: "access.resumed", ...(agent === undefined ? {} : { agent }) }, connection);
