@@ -355,6 +355,12 @@ export async function triggerStop(
   agent: string | undefined,
   by: string,
   registry?: string,
+  /**
+   * Who each broker is told the stop is from: this process, as a command line
+   * introduces itself, unless the caller says (W2-09) — the service, which
+   * tells the brokers as the app when the person made the stop in Yam.
+   */
+  hello?: BrokerAddress["hello"],
 ): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
   const { brokers, unreadable } = brokersOnAccount(registry);
   const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
@@ -374,7 +380,9 @@ export async function triggerStop(
     }
   }
   const answers = await Promise.all(
-    brokers.map((one) => briefly(accessBroker(one.address, "POST", "/access/stop", agent === undefined ? {} : { agent }))),
+    brokers.map((one) =>
+      briefly(accessBroker(hello === undefined ? one.address : { ...one.address, hello }, "POST", "/access/stop", agent === undefined ? {} : { agent })),
+    ),
   );
   return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length, failed };
 }

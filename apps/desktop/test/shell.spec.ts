@@ -2141,6 +2141,9 @@ test("the chip stops every agent and resumes them, on Session (CA-U03)", async (
   await expect(page.locator("#crumb-screen")).toHaveText("Session");
   const events = audited().map((one) => String(one.detail?.["event"] ?? ""));
   expect(events.lastIndexOf("access.resumed")).toBeGreaterThan(events.lastIndexOf("access.stopped"));
+  // The stop is the person's, made in Yam (W2-09): the service told the broker it was an unattributed command line.
+  const stopped = audited().filter((one) => one.detail?.["event"] === "access.stopped").at(-1);
+  expect(stopped?.detail?.["by"]).toBe("You (Yam)");
 });
 
 test("one key stops every agent from any screen (CA-U03)", async () => {

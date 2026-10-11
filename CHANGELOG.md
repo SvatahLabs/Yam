@@ -189,15 +189,18 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   place less than a moment before — or arrived just as the one before it went.
 
 - **One action stops every agent.** `yam stop` (or `yam stop --agent <id>`),
-  `^x` in `yam access watch`, and `SIGUSR2` to the broker stop agents: their
-  running calls are cancelled, what they were allowed for a while is revoked,
-  their holds are released, and every later call of theirs that would act —
-  and any program start, by anyone but the app — is refused `ACCESS_STOPPED`
-  (exit 24) until you resume with `yam access resume`, which only you can.
-  The stop is a file the broker reads on every call, written by the trigger
-  itself before it tells the broker, so a broker that is busy cannot delay it,
-  and it survives a restart. A broker too busy to hear a stop does the rest of
-  it — cancels, revokes, releases and logs — the moment it finds the file.
+  `^x` in `yam access watch`, Yam's Stop — on its chip, in its tray, or
+  ⌃⌥⇧⎋ from anywhere while it runs — and `SIGUSR2` to the broker stop agents:
+  their running calls are cancelled, what they were allowed for a while is
+  revoked, their holds are released, and every later call of theirs that would
+  act — and any program start, by anyone but the app — is refused
+  `ACCESS_STOPPED` (exit 24) until you resume with `yam access resume`, which
+  only you can. The stop is a file the broker reads on every call, written by
+  the trigger itself before it tells the broker, so a broker that is busy
+  cannot delay it, and it survives a restart. The log and the Access screen say
+  who stopped: a stop made in Yam is yours. A broker too busy to hear a stop
+  does the rest of it — cancels, revokes, releases and logs — the moment it
+  finds the file.
   `yam stop` that cannot write into a broker's state, or read the list of
   brokers, still stops every broker it can, names what it could not reach and
   exits failed. A stop file that cannot be read stops everyone, and a broker

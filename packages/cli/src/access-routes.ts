@@ -57,8 +57,19 @@ export function accessRoutes(
          * test suite that must not stop the person's own brokers, the brokers
          * in a registry of its own (`YAM_STOP_REGISTRY`, as `yam stop
          * --registry`). The app never sets it.
+         *
+         * Each broker is told as every other route tells it (W2-09): as the app
+         * when the caller is the person, as the service otherwise. Told the
+         * way a command line introduces itself, a broker took the service for
+         * an unattributed command line, wrote that over the stop and logged
+         * the person's chord, tray or Stop as made by it.
          */
-        const done = await triggerStop(agent, caller.person ? "You (Yam)" : "the service", process.env["YAM_STOP_REGISTRY"]);
+        const done = await triggerStop(
+          agent,
+          caller.person ? "You (Yam)" : "the service",
+          process.env["YAM_STOP_REGISTRY"],
+          caller.person ? AS_APP : AS_SERVICE,
+        );
         const whole = done.failed.length === 0;
         return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };
       }
