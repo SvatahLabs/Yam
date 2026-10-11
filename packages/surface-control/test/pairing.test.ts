@@ -232,6 +232,19 @@ describe("an agent keeps its name (PA-16, CA-U07)", () => {
     expect(await decided(agent(301, "claude-code", paired.credential), "program.start", "python3")).toBe("allow");
   });
 
+  it("a paired agent stopped by its record is told so by its own status, and a client of the same name is not (W2-37)", async () => {
+    const stoppedAs = async (address: Address): Promise<unknown> => ((await accessBroker(address, "GET", "/access")).body as { stopped?: unknown }).stopped;
+    await accessBroker(person(), "POST", "/access/stop", { agent: paired.id });
+    try {
+      // Its calls are refused (above); what it is told must agree, or an agent reads "not stopped" and keeps trying.
+      expect(await stoppedAs(agent(301, "a name it has not used", paired.credential)), "the paired agent's own status").toBe(true);
+      expect(await stoppedAs(agent(200, "Claude Code")), "a client of the same name without the credential").toBe(false);
+    } finally {
+      await accessBroker(person(), "POST", "/access/resume", { agent: paired.id });
+    }
+    expect(await stoppedAs(agent(301, "claude-code", paired.credential))).toBe(false);
+  });
+
   it("renaming keeps the record, and forgetting ends the pairing and its grants", async () => {
     expect((await accessBroker(person(), "PATCH", `/access/agents/${paired.id}`, { name: "the build agent" })).status).toBe(200);
     expect((await principalOf(agent(100, "claude-code", paired.credential))).label).toMatch(/^the build agent \(MCP\)/);

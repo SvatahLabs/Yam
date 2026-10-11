@@ -802,6 +802,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const grants = [...readPolicy(access.stateDir).grants, ...principals.launchGrantsFor(connection), ...requests.grants()].filter(
         (grant) => everything || mine(grant) || forScripts(grant),
       );
+      /*
+       * Stopped as the decision point stops it: by its connection, its
+       * configuration, or its paired record (W2-37). A paired agent stopped
+       * by its record had every call refused and was told it was not stopped.
+       */
+      const stop = stopOnDisk();
+      const stopped = isStopped(stop, agent?.id, agent?.configuration) || (agent?.paired !== undefined && stop.agents.includes(agent.paired));
       return [
         200,
         {
@@ -811,7 +818,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             ...(agent === undefined ? {} : { id: agent.id }),
             ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
           },
-          stopped: isStopped(stopOnDisk(), agent?.id, agent?.configuration),
+          stopped,
           /*
            * Every broker on this account (PA-21), for a person: one whose state
            * is somewhere of its own is marked, because a view or a stop that
