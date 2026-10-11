@@ -61,7 +61,12 @@ const posix = process.platform === "linux" || process.platform === "darwin";
 const NO_SESSION = "s_000000000000";
 const made: string[] = [];
 afterAll(() => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  /*
+   * A browser the broker opened for one of these cases can still be writing
+   * its profile here as the file ends (seen on Linux, W2-08: `ENOTEMPTY` on
+   * `Default`); `rmSync` retries exactly that.
+   */
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 const scratch = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "yam-refusals-"));
