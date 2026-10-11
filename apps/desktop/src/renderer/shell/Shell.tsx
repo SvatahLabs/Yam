@@ -68,6 +68,7 @@ import {
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "./Access.js";
+import { useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -163,17 +164,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * events as they arrive — the service passes them to the app only, which is
    * the person on the app channel.
    */
-  const [access, setAccess] = useState<AccessState | undefined>(undefined);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const loadAccess = useCallback(async (): Promise<void> => {
-    setAccess((await screenById("access").load(props.client, {})) as AccessState);
-  }, [props.client]);
-  useEffect(() => {
-    void loadAccess();
-    // What an event cannot carry — a new agent's grants, a share — arrives with a load now and then.
-    const timer = setInterval(() => void loadAccess(), 15_000);
-    return () => clearInterval(timer);
-  }, [loadAccess]);
+  // Kept newest: a load that set out before an event is not put back over it (W2-51).
+  const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
+  const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
 
   const screen: ScreenId = showing;
 
@@ -253,7 +247,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return before;
       });
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
-        setAccess((before) => (before === undefined ? before : applyAccessEvent(before, event)));
+        applyAccess(event);
         // A new agent, a stop or a resume changes more than the event says; read it again.
         if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
       }
