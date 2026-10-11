@@ -48,7 +48,22 @@ describe("the Access screen (CA-U02)", () => {
     ]);
     // W1B-26: the person is told when retention cut a day.
     expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "retention removed 2026-08-09", outcome: "older than the log keeps" });
-    for (const id of [...RAISING, ...LOWERING]) expect(action(id).availableWhen(state), id).toBe(true);
+    for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker")) expect(action(id).availableWhen(state), id).toBe(true);
+    // Yam already holds the permissions here, so there is nothing to move (CA-U06).
+    expect(action("access.adopt-broker").unavailable?.(state)).toBe("The broker already runs under Yam.");
+  });
+
+  it("asks the OS only for a permission Yam would hold, and offers to move the broker otherwise (CA-U06)", async () => {
+    const terminal = { program: "Terminal", path: "/System/Applications/Utilities/Terminal.app", isYam: false };
+    const rows = (FIXTURE.os as { rows: Array<Record<string, unknown>> }).rows.map((one) => ({ ...one, holder: terminal, canRequest: false }));
+    const state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: { ...(FIXTURE.os as object), rows } });
+    expect(action("access.os-request").availableWhen(state)).toBe(false);
+    expect(action("access.os-request").unavailable?.(state)).toBe(
+      "macOS would attach Screen Recording to Terminal, not to Yam. Move the broker under Yam first (yam access adopt-broker).",
+    );
+    expect(action("access.adopt-broker").availableWhen(state)).toBe(true);
+    // Opening the setting is a person's whoever holds it.
+    expect(action("access.os-settings").availableWhen(state)).toBe(true);
   });
 
   it("loads for a view that is not a person's, and says why it decides nothing", async () => {

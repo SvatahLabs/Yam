@@ -120,6 +120,32 @@ Two consequences worth knowing before you click:
 Use `yam surface grant --dry-run` to see what would be asked without spending
 that one chance.
 
+### With the Yam app
+
+Opened from the Dock, the Finder or Spotlight, the Yam app is the program macOS
+holds responsible for the surface broker it starts, so the permissions are
+Yam's own and the Access screen lists them under **OS permissions**: each
+one's state, the program that holds it, and *Request* or *Open the setting*.
+The same rows are on the command line, measured in the broker's process — the
+one that reads and drives the screen — not in the command's:
+
+```bash
+yam access os
+```
+
+```
+Accessibility: granted, held by Yam
+Screen Recording: denied, held by Yam
+  yam access os --request "Screen Recording" asks macOS, which asks a program once. …
+```
+
+A broker an editor or an MCP client started first is held by that program,
+and Yam will not ask macOS on its behalf — that would spend the program's one
+prompt on it. `yam access adopt-broker`, or *Move the broker under Yam* on the
+Access screen, ends that broker once no session is open, and the app starts the
+next one under itself. `yam access os --open "<permission>"` opens the setting,
+whoever holds it.
+
 ## 4. Drive a browser
 
 No project and no configuration. Open a session, and it stays open between

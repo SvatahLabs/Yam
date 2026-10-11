@@ -56,6 +56,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { developerSettingPath } from "../src/main/debugging";
 
 /*
@@ -2192,4 +2193,29 @@ test("the Access screen says whether the stop chord is registered (CA-U04)", asy
   // Registered by the main process when the service opened, or not and why: either way, said here.
   await expect(page.locator("#inspector-you")).toContainText(/Stop chord.*(registered|not registered: )/s, { timeout: 30_000 });
   await expect(page.locator("#inspector-you")).not.toContainText("not registered by this app");
+});
+
+test("the OS permissions are measured where the app's broker runs (CA-U06)", async () => {
+  test.skip(process.platform !== "darwin", "macOS attaches its permissions to a program; elsewhere the row is AT-SPI's bus or UI Automation");
+  /*
+   * Whom macOS holds responsible for the broker the app's service started:
+   * the program its permissions are attached to. This suite starts the
+   * executable directly, and macOS hands responsibility down only from an
+   * application launchd started, so here that is the broker's own Node; a
+   * person's launch, through LaunchServices, makes it the app
+   * (`scripts/os-holder.mjs`, the CA-U06 evidence in progress/wave-2.md).
+   * Either way the screen must say what macOS says of the broker — not of
+   * the app, nor of the renderer that draws the row.
+   */
+  const { responsibleProgram, isYamProgram } = (await import(pathToFileURL(join(ROOT, "packages", "adapter-ax", "dist", "index.js")).href)) as {
+    responsibleProgram(options: { pid: number }): Promise<{ name: string; bundlePath?: string }>;
+    isYamProgram(who: { name: string; bundlePath?: string }): boolean;
+  };
+  await goTo("access", "Access");
+  const table = page.locator("#access-os");
+  await expect(table).toContainText("Accessibility", { timeout: 60_000 });
+  await expect(table).toContainText("Screen Recording");
+  const { pid } = JSON.parse(readFileSync(join(BROKER_STATE_DIR, "broker.json"), "utf8")) as { pid: number };
+  const broker = await responsibleProgram({ pid });
+  await expect(table).toContainText(`${broker.name}${isYamProgram(broker) ? "" : ", not Yam"}`);
 });

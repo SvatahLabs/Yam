@@ -197,6 +197,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `OsPermissionRow` | interface | `export interface OsPermissionRow` | One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). |
 | `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). An agent's sessions are its |
 | `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
 | `parseUntil` | function | `export function parseUntil(text: string \| undefined, now: number): Until \| { readonly invalid: string }` | Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. |

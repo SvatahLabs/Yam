@@ -18,6 +18,7 @@
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import { triggerStop } from "./commands/access.js";
+import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
@@ -30,7 +31,13 @@ export interface AccessRoute {
 }
 
 /** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
-export function accessRoutes(start: () => Promise<{ url: string; token: string }>): AccessRoute[] {
+export function accessRoutes(
+  start: () => Promise<{ url: string; token: string }>,
+  /** For a test: the broker call, and what opens a setting. */
+  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean } = {},
+): AccessRoute[] {
+  const call = seams.call ?? accessBroker;
+  const open = seams.open ?? ((url: unknown) => openSetting(url));
   return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
     name: operation.name,
     method: operation.service.method,
@@ -63,11 +70,17 @@ export function accessRoutes(start: () => Promise<{ url: string; token: string }
         delete rest[key];
       }
       const address: BrokerAddress = { ...broker, hello: caller.person ? AS_APP : AS_SERVICE };
+      /* Opening a setting is the service's to spawn, for the app: never the renderer's (CA-U06). */
+      if (operation.name === "os-request" && rest["open"] === true) {
+        const named = await call(address, "POST", path, rest);
+        if (named.status !== 200) return named;
+        return { status: 200, body: { ...(named.body as object), opened: open((named.body as { settings?: unknown }).settings) } };
+      }
       if (operation.service.method === "GET" || operation.service.method === "DELETE") {
         const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
-        return await accessBroker(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`);
+        return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`);
       }
-      return await accessBroker(address, operation.service.method, path, rest);
+      return await call(address, operation.service.method, path, rest);
     },
   }));
 }

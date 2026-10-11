@@ -1222,6 +1222,34 @@ const raising = (state: ScreenStateBase): string | undefined => {
   return you.decides === false ? (you.reason ?? "An agent can use Yam right now; answer from a terminal with yam access approve.") : undefined;
 };
 
+type OsRows = ReadonlyArray<{ readonly permission: string; readonly state: string; readonly canRequest?: boolean; readonly holder?: { readonly program: string; readonly isYam: boolean } }>;
+const osOf = (state: ScreenStateBase): OsRows => (((state as { os?: unknown }).os ?? []) as OsRows);
+
+/**
+ * Asking the OS (PA-12, CA-U06): raising, and only for a permission Yam would
+ * hold — macOS asks a program once, and asking for a terminal would spend that
+ * once on the terminal.
+ */
+const requestable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const rows = osOf(state);
+  if (rows.some((one) => one.canRequest === true)) return undefined;
+  const elsewhere = rows.find((one) => one.state !== "granted" && one.holder !== undefined && !one.holder.isYam);
+  return elsewhere !== undefined
+    ? `macOS would attach ${elsewhere.permission} to ${elsewhere.holder!.program}, not to Yam. Move the broker under Yam first (yam access adopt-broker).`
+    : "Nothing is missing that Yam can ask for.";
+};
+
+/** Moving the broker under the app: only when a program other than Yam holds its permissions. */
+const adoptable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const rows = osOf(state);
+  if (rows.length === 0) return "This platform attaches no permission to a program.";
+  return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "The broker already runs under Yam.";
+};
+
 /** What the broker answered, as an outcome: a refusal's own sentence, or `done`. */
 async function accessCall(call: () => Promise<unknown>, done: string, extra: Partial<ActionOutcome> = {}): Promise<ActionOutcome> {
   try {
@@ -1439,7 +1467,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.postAccessOsByPermission(permission, {}), `Asked the operating system for ${permission}.`);
       },
     },
-    raising,
+    requestable,
   ),
   accessAction(
     {
@@ -1508,7 +1536,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.postAccessBrokerAdopt({}), "The broker now runs under Yam, which holds the operating system's permissions.");
       },
     },
-    raising,
+    adoptable,
   ),
 ];
 

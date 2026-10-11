@@ -133,7 +133,9 @@ describe.skipIf(!posix)("--json is the result alone on standard output (PA-11)",
   });
 
   it("as the person, in a terminal", async () => {
-    for (const [name, args] of Object.entries(COMMANDS)) {
+    // Adopting ends the broker (CA-U06), so it goes last, after the status that counts the brokers.
+    const last = "access adopt-broker";
+    for (const [name, args] of Object.entries(COMMANDS).filter(([name]) => name !== last)) {
       const answer = await run(args, true);
       const parsed = alone(answer.out, `yam ${name} --json (person)`) as Record<string, unknown>;
       expect(parsed, name).toBeTypeOf("object");
@@ -142,6 +144,7 @@ describe.skipIf(!posix)("--json is the result alone on standard output (PA-11)",
     const status = alone((await run(COMMANDS["access status"]!, true)).out, "status") as { you: { kind: string }; brokers?: unknown[] };
     expect(status.you.kind).toBe("person");
     expect(status.brokers).toHaveLength(1);
+    expect(alone((await run(COMMANDS[last]!, true)).out, `yam ${last} --json (person)`), last).toBeTypeOf("object");
   }, 180_000);
 
   it("on pipes, refused or not", async () => {

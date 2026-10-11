@@ -1224,6 +1224,14 @@ function access(state: AccessState): PaneModel {
               kv("deciding", state.you.channel === "none" ? "not here" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
               ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })] }]),
               kv("watching", `${state.views.app ? "Yam · " : ""}${state.views.cockpit} cockpit, ${state.views.watch} watch`),
+              // The OS permissions, measured where the broker runs (PA-12, CA-U06): what yam access os says.
+              ...state.os.map((row) =>
+                kv(
+                  row.permission,
+                  `${row.state}${row.holder === undefined ? "" : `, ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`}`,
+                  row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort",
+                ),
+              ),
             ]
           : [
               kv("who", request.agent),

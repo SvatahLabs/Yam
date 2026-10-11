@@ -229,6 +229,7 @@ export {
   type BrokerState,
   type BrokerOperation,
   type BrokerOptions,
+  type OsPermissionRow,
   type RunningBroker,
 } from "./server.js";
 

@@ -42,6 +42,7 @@ macOS Accessibility adapter: the Yam agent surface over AXUIElement
 | `insideList` | function | `export function insideList(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a list (see `roleOf`). |
 | `insidePopUp` | function | `export function insidePopUp(nodes: readonly AxNode[], index: number): boolean` | Whether this node is inside a pop-up button's menu (see `roleOf`). |
 | `isTextual` | function | `export function isTextual(node: AxNode): boolean` |  |
+| `isYamProgram` | function | `export function isYamProgram(who: ResponsibleProgram): boolean` | Whether a responsible program is Yam itself: the app, or the test build. |
 | `keyChord` | function | `export function keyChord(key: string): { text: string; code?: number; using: string[] }` | A key name → what System Events sends. |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` | The literal a `ValueRef` names; an unresolved one is a caller mistake (LLD §8.2). |
 | `LOGIN_WINDOW` | variable | `LOGIN_WINDOW = "loginwindow"` | The process that owns the screen when nobody is at it. |

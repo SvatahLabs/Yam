@@ -62,6 +62,13 @@ export interface SurfaceCheck {
    * "the probe did not answer" is not one.
    */
   readonly state?: string;
+  /**
+   * The program macOS attaches this permission to, and whether it is Yam
+   * (PA-12, design §13.6; CA-U06): the doctor and the Access screen say the
+   * same, because the Access screen's rows are these, measured in the
+   * broker's process.
+   */
+  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
 }
 
 /**
@@ -89,13 +96,50 @@ export async function surfaceDoctorCommand(
   io: CommandIo,
 ): Promise<ExitCode> {
   const only = stringOption(args, "adapter");
-  const checks: SurfaceCheck[] = [];
 
   if (only !== undefined && !(ADAPTERS as readonly string[]).includes(only)) {
     io.err(`"${only}" is not an adapter. Yam ships: ${ADAPTERS.join(", ")}.`);
     return EXIT.usage;
   }
+  const checks = await surfaceChecks(only);
 
+  if (boolOption(args, "json")) {
+    io.out(JSON.stringify({ checks }, null, 2));
+  } else {
+    for (const check of checks) {
+      const mark =
+        check.skipped === true ? "skip" : check.ok ? "ok  " : check.advisory === true ? "warn" : "FAIL";
+      io.out(`${mark}  ${`${check.adapter}/${check.name}`.padEnd(22)} ${check.detail}`);
+      if (!check.ok && check.skipped !== true && check.fix !== undefined) {
+        for (const line of wrap(check.fix)) io.out(`      → ${line}`);
+      }
+    }
+  }
+
+  return checks.every((check) => check.ok || check.skipped === true || check.advisory === true)
+    ? EXIT.ok
+    : EXIT.failed;
+}
+
+/**
+ * Every check the doctor makes, in this process (CA-U06): the command prints
+ * them, and the broker runs the same function in its own process to answer
+ * the Access screen's OS permissions — one reporter, measured where the
+ * injecting process runs.
+ */
+export async function surfaceChecks(
+  only?: string,
+  /**
+   * Without anything macOS could answer with a prompt (CA-U06): the broker's
+   * OS rows are read whenever a renderer loads Access — for its chip, at every
+   * agent event — and the doctor's Accessibility check scripts System Events,
+   * which asks for Automation the first time a program does it. Quietly, the
+   * Accessibility row is `AXIsProcessTrusted`, which shows nothing, and the
+   * login-session row, which is not a permission, is left out.
+   */
+  options: { readonly quiet?: boolean } = {},
+): Promise<SurfaceCheck[]> {
+  const checks: SurfaceCheck[] = [];
   checks.push({
     adapter: "-",
     name: "platform",
@@ -157,26 +201,78 @@ export async function surfaceDoctorCommand(
             ? {}
             : { fix: `Driven here against ${probe.range}.` }),
     });
-    if (adapter === "ax" && probe.present) checks.push(...(await axChecks()));
+    if (adapter === "ax" && probe.present) checks.push(...(await (options.quiet === true ? quietAxChecks() : axChecks())));
     if (adapter === "uia" && probe.present) checks.push(...(await uiaChecks()));
   }
+  return checks;
+}
 
-  if (boolOption(args, "json")) {
-    io.out(JSON.stringify({ checks }, null, 2));
-  } else {
-    for (const check of checks) {
-      const mark =
-        check.skipped === true ? "skip" : check.ok ? "ok  " : check.advisory === true ? "warn" : "FAIL";
-      io.out(`${mark}  ${`${check.adapter}/${check.name}`.padEnd(22)} ${check.detail}`);
-      if (!check.ok && check.skipped !== true && check.fix !== undefined) {
-        for (const line of wrap(check.fix)) io.out(`      → ${line}`);
-      }
-    }
+/** One OS permission as the Access screen shows it (design §16.1's `os`). */
+export interface AccessOsRow {
+  readonly permission: string;
+  readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
+  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly enables: readonly string[];
+  readonly fix?: string;
+  readonly canRequest: boolean;
+  readonly settings?: string;
+  /** The doctor's row it is, `adapter/name`: what "agree row for row" is checked by. */
+  readonly check: string;
+}
+
+const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: string[]; settings?: string }>> = {
+  "ax/accessibility": {
+    permission: "Accessibility",
+    enables: ["reading and pressing controls in other applications", "pointing and typing in them"],
+    settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+  },
+  "ax/screen-recording": {
+    permission: "Screen Recording",
+    enables: ["screenshots of other applications"],
+    settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+  },
+  "uia/ui-automation": { permission: "UI Automation", enables: ["reading and pressing controls in other applications"] },
+  "atspi/reachable": { permission: "AT-SPI accessibility bus", enables: ["reading and pressing controls in other applications"] },
+};
+
+/**
+ * The doctor's checks as the Access screen's OS rows (PA-12, CA-U06): one row
+ * per permission the platform's desktop adapter needs, with its state, its
+ * holder, what it enables, the fix, and whether Yam may ask — only when Yam
+ * holds it, because macOS asks a program only once, and asking for another
+ * program would spend that once on it.
+ */
+export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
+  const rows: AccessOsRow[] = [];
+  for (const check of checks) {
+    const key = `${check.adapter}/${check.name}`;
+    const shape = PERMISSION_ROWS[key];
+    if (shape === undefined || check.skipped === true) continue;
+    const state: AccessOsRow["state"] =
+      check.ok
+        ? "granted"
+        : check.state === "prompt-pending"
+          ? "prompt-pending"
+          : check.state === "unsupported"
+            ? "not-applicable"
+            : check.name === "reachable"
+              // AT-SPI's bus not answering is not a refusal; the fix says what to start.
+              ? "unknown"
+            : check.state === "unknown" || /could not be asked/.test(check.detail)
+              ? "unknown"
+              : "denied";
+    rows.push({
+      permission: shape.permission,
+      state,
+      ...(check.holder === undefined ? {} : { holder: check.holder }),
+      enables: shape.enables,
+      ...(check.fix === undefined || check.ok ? {} : { fix: check.fix }),
+      canRequest: !check.ok && check.holder?.isYam === true && shape.settings !== undefined,
+      ...(shape.settings === undefined ? {} : { settings: shape.settings }),
+      check: key,
+    });
   }
-
-  return checks.every((check) => check.ok || check.skipped === true || check.advisory === true)
-    ? EXIT.ok
-    : EXIT.failed;
+  return rows;
 }
 
 /**
@@ -209,6 +305,35 @@ function runtimeCheck(): SurfaceCheck {
   };
 }
 
+/** Who macOS attaches this process's permissions to (CA-U06): the same for every row. */
+async function holderHere(): Promise<NonNullable<SurfaceCheck["holder"]>> {
+  const { responsibleProgram, isYamProgram } = await import("@svatah/yam-adapter-ax");
+  const who = await responsibleProgram();
+  const path = who.bundlePath ?? who.executable;
+  return { program: who.name, ...(path === undefined ? {} : { path }), isYam: isYamProgram(who) };
+}
+
+/** The Accessibility and Screen Recording rows, asked of macOS without a prompt (CA-U06). */
+async function quietAxChecks(): Promise<SurfaceCheck[]> {
+  const { accessibilityGranted, responsibleProgram, nameFor } = await import("@svatah/yam-adapter-ax");
+  const [granted, holder, who] = await Promise.all([accessibilityGranted(), holderHere(), responsibleProgram()]);
+  return [
+    {
+      adapter: "ax",
+      name: "accessibility",
+      ok: granted === true,
+      ...(granted === undefined ? { state: "unknown" } : {}),
+      holder,
+      detail: granted === true ? "granted" : granted === false ? "not granted" : "could not be asked",
+      fix:
+        `macOS attaches Accessibility to ${nameFor(who)}. Open System Settings → Privacy & Security → ` +
+        `Accessibility, switch it on for ${who.isApplication ? who.name : "the program running Yam"}, and restart it — ` +
+        "macOS does not re-read the setting for a process that is already running.",
+    },
+    { ...(await screenRecordingCheck()), holder },
+  ];
+}
+
 /** The macOS Accessibility permission (REQ-ADP-7). */
 async function axChecks(): Promise<SurfaceCheck[]> {
   // Only reached when `ax/reachable` said this is macOS and the API answered,
@@ -216,6 +341,8 @@ async function axChecks(): Promise<SurfaceCheck[]> {
   const { osascriptBridge } = await import("@svatah/yam-adapter-ax");
   const bridge = osascriptBridge({ process: "System Events" });
   const permission = await bridge.permission();
+  // Who the permission is attached to, as macOS says: the same for every row here (CA-U06).
+  const holder = await holderHere();
   /*
    * The login session (Draft 2.12 §7.5, P9-F7).
    *
@@ -237,6 +364,8 @@ async function axChecks(): Promise<SurfaceCheck[]> {
       adapter: "ax",
       name: "accessibility",
       ok: permission.state === "granted",
+      state: permission.state,
+      holder,
       detail: permission.state + (permission.detail === undefined ? "" : ` — ${permission.detail}`),
       fix: permission.advice,
     },
@@ -249,7 +378,7 @@ async function axChecks(): Promise<SurfaceCheck[]> {
       detail: session.detail,
       fix: session.advice,
     },
-    await screenRecordingCheck(),
+    { ...(await screenRecordingCheck()), holder },
   ];
 }
 
@@ -319,4 +448,30 @@ function wrap(text: string, width = 88): string[] {
   }
   if (line !== "") lines.push(line);
   return lines;
+}
+
+/** The desktop adapter this platform's OS permissions belong to. */
+function platformAdapter(platform: NodeJS.Platform): string | undefined {
+  return platform === "darwin" ? "ax" : platform === "win32" ? "uia" : platform === "linux" ? "atspi" : undefined;
+}
+
+/**
+ * What `yam surface broker` hands its broker so that `/access/os` is the
+ * doctor's answer, measured in the broker's own process (PA-12, CA-U06): the
+ * rows and the ask.
+ */
+export function brokerOsHooks(platform: NodeJS.Platform = process.platform): {
+  osPermissions: () => Promise<AccessOsRow[]>;
+  requestOsPermission: (check: string) => Promise<boolean | undefined>;
+} {
+  const adapter = platformAdapter(platform);
+  return {
+    osPermissions: async () => (adapter === undefined ? [] : accessOsRows(await surfaceChecks(adapter, { quiet: true }))),
+    async requestOsPermission(check) {
+      const { requestAccessibility, requestScreenRecording } = await import("@svatah/yam-adapter-ax");
+      if (check === "ax/accessibility") return await requestAccessibility();
+      if (check === "ax/screen-recording") return await requestScreenRecording();
+      return undefined;
+    },
+  };
 }

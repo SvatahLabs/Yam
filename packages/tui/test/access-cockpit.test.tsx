@@ -150,3 +150,17 @@ describe("the cockpit's access (CA-U05)", () => {
     }
   });
 });
+
+describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
+  it("shows each permission, its state and who holds it, when nothing is waiting", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const terminal = { program: "Terminal", isYam: false };
+    const rows = (PERSON.os as { rows: Array<Record<string, unknown>> }).rows.map((one, at) => (at === 1 ? { ...one, holder: terminal } : one));
+    const status = { ...PERSON.status, requests: [] };
+    const state = await screenById("access").load(fakeService({ access: { status, agents: PERSON.agents, os: { ...(PERSON.os as object), rows } } }));
+    const lines = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => ("text" in cell ? cell.text : "")).join(" "));
+    expect(lines).toContain("Accessibility granted, Yam");
+    expect(lines).toContain("Screen Recording denied, Terminal (not Yam)");
+  });
+});

@@ -14,6 +14,7 @@
  * `yam access watch` is the smallest person view there is (design §7.1): it
  * lists requests as they arrive and answers them with a key.
  */
+import { openSetting } from "../open-setting.js";
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
@@ -162,9 +163,26 @@ export function accessSentence(name: string, status: number, body: unknown): str
     case "forget-agent":
       return "Forgotten, with its grants.";
     case "os-request":
-      return String(answer["note"] ?? "Asked.");
-    case "os":
-      return String(answer["note"] ?? JSON.stringify(answer["rows"]));
+      return answer["settings"] !== undefined
+        ? answer["opened"] === true
+          ? `Opened the setting for ${String(answer["permission"])}.`
+          : `Open ${String(answer["settings"])} for ${String(answer["permission"])}.`
+        : `${String(answer["permission"])}: ${String(answer["state"] ?? "asked")}.`;
+    case "os": {
+      // One line per permission, as the Access screen's table (PA-12, CA-U06).
+      const rows = (answer["rows"] ?? []) as Array<{ permission: string; state: string; holder?: { program: string; isYam: boolean }; fix?: string; canRequest?: boolean }>;
+      if (rows.length === 0) return String(answer["note"] ?? "No OS permission to show.");
+      return rows
+        .map(
+          (row) =>
+            `${row.permission}: ${row.state}` +
+            (row.holder === undefined ? "" : `, held by ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`) +
+            (row.state === "granted" || row.fix === undefined ? "" : `\n  ${row.canRequest === true ? `yam access os --request "${row.permission}" asks macOS, which asks a program once. ` : ""}${row.fix}`),
+        )
+        .join("\n");
+    }
+    case "adopt-broker":
+      return String(answer["note"] ?? "The broker is going; Yam starts the next one.");
     case "approve":
       return `Approved ${(answer["request"] as { id: string }).id}.`;
     case "deny":
@@ -229,6 +247,10 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
               name: "os-request",
               answer: await accessBroker(broker, "POST", `/access/os/${encodeURIComponent(requesting!)}`, stringOption(args, "open") === undefined ? {} : { open: true }),
             };
+    // `--open`: the broker named the setting; this command, the one a person typed, opens it (CA-U06).
+    if (changed.name === "os-request" && changed.answer.status === 200 && stringOption(args, "open") !== undefined) {
+      changed.answer.body = { ...(changed.answer.body as object), opened: openSetting((changed.answer.body as { settings?: unknown }).settings) };
+    }
     if (json) io.out(JSON.stringify(changed.answer.body, null, 2));
     else io.out(accessSentence(changed.name, changed.answer.status, changed.answer.body));
     return exitFor(changed.answer.status, changed.answer.body);

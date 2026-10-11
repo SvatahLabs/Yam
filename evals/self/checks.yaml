@@ -607,3 +607,10 @@ checks:
     external:
       source: "app-playwright"
       name: "the Access screen says whether the stop chord is registered (CA-U04)"
+  - id: "app.os-permissions-are-the-brokers"
+    says: "The Access screen's OS permissions name the program macOS holds responsible for the broker, measured where the broker runs."
+    yam:
+      unreachable: "The answer is macOS's, about the broker's process: the case asks macOS for the broker's responsible program and checks the screen says the same. A self flow reads the screen but cannot ask macOS who holds another process, which is the half that matters."
+    external:
+      source: "app-playwright"
+      name: "the OS permissions are measured where the app's broker runs (CA-U06)"

@@ -99,6 +99,26 @@ export type BrokerOperation =
   | "request"
   | "screenshot";
 
+/** One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). */
+export interface OsPermissionRow {
+  readonly permission: string;
+  readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
+  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly enables: readonly string[];
+  readonly fix?: string;
+  readonly canRequest: boolean;
+  readonly settings?: string;
+  /** The doctor's check it is, `adapter/name`. */
+  readonly check: string;
+}
+
+/** A permission named as a person names it: "Screen Recording", "screen-recording" or "ax/screen-recording". */
+function matchesPermission(row: OsPermissionRow, asked: string): boolean {
+  const plain = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const wanted = plain(asked);
+  return wanted !== "" && [row.permission, row.check, row.check.split("/").pop() ?? ""].some((one) => plain(one) === wanted);
+}
+
 export interface BrokerOptions {
   readonly token: string;
   readonly factory: AdapterFactoryFn;
@@ -130,6 +150,21 @@ export interface BrokerOptions {
   readonly limits?: { readonly sessionIdleMs?: number; readonly sessionMaxMs?: number; readonly holdMaxMs?: number };
   /** The clock the limits run on, so a test can drive one past. */
   readonly now?: () => number;
+  /**
+   * The operating system's permissions, measured in this process (PA-12,
+   * CA-U06): the command line passes the doctor's own checks as rows, so the
+   * Access screen and `yam surface doctor --json` say the same thing about the
+   * process that will inject. Without it the broker says where to look.
+   */
+  readonly osPermissions?: () => Promise<ReadonlyArray<OsPermissionRow>>;
+  /** Ask the operating system for one permission, on this process's behalf. */
+  readonly requestOsPermission?: (check: string) => Promise<boolean | undefined>;
+  /**
+   * Go, so that the app starts the next broker under itself (`yam access
+   * adopt-broker`, CA-U06). Called before the answer is sent: stop being
+   * found at once, and close after.
+   */
+  readonly onAdopt?: () => void;
   /** What one writer may add to the audit (W1B-26); the defaults are `AUDIT_WRITER_BYTES_PER_*`. */
   readonly auditBudget?: { readonly perHourBytes?: number; readonly perDayBytes?: number };
   /**
@@ -581,6 +616,26 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     };
   };
 
+  /*
+   * Both renderers load the whole Access state for their chip, at every agent
+   * event, so a measurement is kept for thirty seconds and one in flight is
+   * shared. An ask measures afresh: who holds the permission is read at the
+   * moment it would be spent. A setting a person changes takes effect when the
+   * program restarts, which is a new broker and a new measurement.
+   */
+  let osMeasured: { at: number; rows: Promise<ReadonlyArray<OsPermissionRow>> } | undefined;
+  const osRows = async (fresh = false): Promise<ReadonlyArray<OsPermissionRow>> => {
+    const now = Date.now();
+    if (fresh || osMeasured === undefined || now - osMeasured.at > 30_000) {
+      const rows = (options.osPermissions?.() ?? Promise.resolve([])).catch(() => {
+        osMeasured = undefined;
+        return [] as ReadonlyArray<OsPermissionRow>;
+      });
+      osMeasured = { at: now, rows };
+    }
+    return await osMeasured.rows;
+  };
+
   const ACCESS_HANDLERS: Record<string, AccessHandler> = {
     /*
      * Share a session with an agent (PA-15): it may then use it as its own.
@@ -955,21 +1010,88 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
 
     /*
      * The operating system's permissions, which program holds each, and the
-     * fix (PA-12): the Access screen's, wave 2 (CA-U06). Until then this says
-     * where they are reported today, rather than inventing rows.
+     * fix (PA-12, CA-U06): the doctor's checks, run in this process, because
+     * the broker is what injects and a permission is held per program.
      */
-    os: async () => [
-      200,
-      { rows: [], platform: process.platform, note: "OS permissions are listed here from wave 2. yam surface doctor reports them today." },
-    ],
-    "os-request": async () => [
-      501,
-      failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "Asking the operating system from here arrives with the Access screen. Run yam surface grant."),
-    ],
-    "adopt-broker": async () => [
-      501,
-      failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "Moving the broker under the app arrives with the Access screen."),
-    ],
+    os: async () => {
+      if (options.osPermissions === undefined) {
+        return [200, { rows: [], platform: process.platform, note: "This broker was started without the doctor's checks; yam surface doctor reports them." }];
+      }
+      const rows = await osRows();
+      return [200, { rows, platform: process.platform, measuredAt: new Date(osMeasured?.at ?? Date.now()).toISOString(), ...(rows.length === 0 ? { note: "This operating system has no permission for Yam to ask for." } : {}) }];
+    },
+
+    /*
+     * Ask, or open the setting. macOS asks a program once, ever: asking on
+     * behalf of a terminal would spend that once on the terminal, so the broker
+     * asks only when Yam is the program that holds the permission, and says how
+     * to make it so otherwise (PA-12).
+     */
+    "os-request": async (connection, input) => {
+      const asked = typeof input["permission"] === "string" ? input["permission"] : "";
+      const rows = await osRows(input["open"] !== true);
+      const row = rows.find((one) => matchesPermission(one, asked));
+      if (row === undefined) {
+        return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no OS permission "${asked}" here; yam access os lists them.`)];
+      }
+      /*
+       * Opening the setting is the caller's: the app's service, or the command
+       * a person typed — never the renderer (CA-U06) and never a process a
+       * person is not sitting at. The broker names the setting and records it.
+       */
+      if (input["open"] === true) {
+        if (row.settings === undefined) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${row.permission} has no setting to open here. ${row.fix ?? ""}`.trim())];
+        }
+        record("access", { event: "os.setting-opened", permission: row.permission }, connection);
+        return [200, { ok: true, permission: row.permission, settings: row.settings }];
+      }
+      if (row.state === "granted") return [200, { ok: true, permission: row.permission, state: "granted" }];
+      if (row.holder?.isYam !== true || options.requestOsPermission === undefined) {
+        const holder = row.holder?.program ?? "the program running the broker";
+        return [
+          409,
+          refusedEnvelope(
+            makeRequestId(),
+            undefined,
+            "PERMISSION_REQUIRED",
+            `Nothing was asked: macOS would attach ${row.permission} to ${holder}, not to Yam, and it asks a program only once. ` +
+              "Move the broker under Yam (yam access adopt-broker) and ask again, or open the setting (yam access os --open).",
+            { kind: "os", permissions: [] },
+          ),
+        ];
+      }
+      const granted = await options.requestOsPermission(row.check);
+      osMeasured = undefined;
+      record("access", { event: "os.requested", permission: row.permission, granted: granted === true }, connection);
+      return [200, { ok: true, permission: row.permission, state: granted === true ? "granted" : granted === false ? "denied" : "unknown" }];
+    },
+
+    /*
+     * Go, so that the app's service starts the next broker under the app,
+     * which then holds the operating system's permissions (CA-U06). Refused
+     * while sessions are open: going closes them, and that is the person's to
+     * do first, not a side effect of a settings button.
+     */
+    "adopt-broker": async (connection) => {
+      if (options.onAdopt === undefined) {
+        return [501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "This broker cannot hand itself over; stop it and let the app start one.")];
+      }
+      const open = sessions.list().length;
+      if (open > 0) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${open === 1 ? "A session is" : `${open} sessions are`} open here; moving the broker would close ${open === 1 ? "it" : "them"}. Close ${open === 1 ? "it" : "them"} first.`)];
+      }
+      record("access", { event: "broker.adopted", by: connection.principal.label }, connection);
+      /*
+       * Out of every registry before the answer, so that no view lists it and
+       * the next command starts its successor rather than finding this one
+       * on its way out; the command line removes its descriptor in `onAdopt`
+       * and closes it once the answer is sent.
+       */
+      for (const unregister of unregisters) unregister();
+      options.onAdopt();
+      return [200, { ok: true, note: "This broker is going; the next call through Yam starts one under the app." }];
+    },
 
     /* Only a person resumes (PA-08); the caller check above has seen to that. */
     resume: async (connection, input) => {
@@ -1201,6 +1323,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const shared = /^\/access\/shares\/([^/?]+)\/([^/?]+)/.exec(request.url ?? "");
         if (shared !== null) input = { ...input, session: decodeURIComponent(shared[1]!), agent: decodeURIComponent(shared[2]!) };
         if (id !== undefined) input["id"] ??= decodeURIComponent(id);
+        // `POST /access/os/:permission` (CA-U06).
+        const permission = /^\/access\/os\/([^/?]+)/.exec(request.url ?? "")?.[1];
+        if (permission !== undefined) input["permission"] ??= decodeURIComponent(permission);
         const [code, body] = await handler(connection, input);
         // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.
         if (code === 403 && connection.principal.kind !== "person") {

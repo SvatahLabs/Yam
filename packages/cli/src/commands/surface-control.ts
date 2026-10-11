@@ -55,6 +55,7 @@ import {
 import { createSurface, listAdapters } from "@svatah/yam-surface";
 import { registerAllAdapters } from "../adapters.js";
 import { yamBin } from "./ui.js";
+import { brokerOsHooks } from "./surface-doctor.js";
 
 /**
  * What this build calls itself when it starts a broker (PK-08).
@@ -477,6 +478,13 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
      * cannot wait that long.
      */
     ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
+    // The doctor's own checks, in this process: the one that injects (PA-12, CA-U06).
+    ...brokerOsHooks(),
+    // `yam access adopt-broker`: go, so that the app's service starts the next one under the app.
+    onAdopt: () => {
+      removeBrokerDescriptor();
+      setTimeout(() => void broker.close().then(() => process.exit(0)), 100);
+    },
     onIdle: () => {
       /*
        * Nothing has been asked for a quarter of an hour. Close the sessions

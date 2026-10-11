@@ -6,8 +6,10 @@
  * have started the test runner.
  */
 import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
 import {
   accessibilityGranted,
+  isYamProgram,
   nameFor,
   requestAccessibility,
   responsibleProgram,
@@ -129,13 +131,31 @@ describe("asking TCC (native-feedback D6)", () => {
   it("checks without prompting when it is only asked the question", async () => {
     const scripts: string[] = [];
     const runner: GrantRunner = {
-      run: (_command, args) => {
+      run: (command, args) => {
         scripts.push(args[args.length - 1] ?? "");
-        return { status: 0, stdout: "true" };
+        // Without the developer tools' Python, or when it cannot say, osascript.
+        return command.endsWith("python3") ? { status: 1, stdout: "" } : { status: 0, stdout: "true" };
       },
     };
-    await accessibilityGranted({ platform: "darwin", runner });
-    expect(scripts[0]).toContain("numberWithBool(false)");
+    expect(await accessibilityGranted({ platform: "darwin", runner })).toBe(true);
+    const asked = scripts.filter((one) => one.includes("AXIsProcessTrusted"));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const one of asked) expect(one).not.toContain("numberWithBool(true)");
+    expect(asked.at(-1)).toContain("numberWithBool(false)");
+  });
+
+  it.runIf(process.platform === "darwin")("asks AXIsProcessTrusted through the developer tools' Python first (CA-U06)", async () => {
+    const commands: string[] = [];
+    const runner: GrantRunner = {
+      run: (command) => {
+        commands.push(command);
+        // osascript's call ended with no status under the app's responsibility.
+        return command.endsWith("python3") ? { status: 0, stdout: "false\n" } : { status: null, stdout: "" };
+      },
+    };
+    const python = ["/Library/Developer/CommandLineTools/usr/bin/python3", "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"].some((one) => existsSync(one));
+    expect(await accessibilityGranted({ platform: "darwin", runner })).toBe(python ? false : undefined);
+    if (python) expect(commands).toEqual([expect.stringMatching(/python3$/)]);
   });
 
   it("answers `undefined` when it could not ask, never `false`", async () => {
@@ -148,5 +168,28 @@ describe("asking TCC (native-feedback D6)", () => {
     expect(
       await screenRecordingGranted({ platform: "darwin", runner: answering("not a boolean") }),
     ).toBeUndefined();
+  });
+});
+
+describe("who macOS holds responsible, asked of macOS (CA-U06)", () => {
+  it.runIf(process.platform === "darwin")("names the application the kernel names, even for a process whose parents are gone", async () => {
+    const runner = {
+      run: (command: string) =>
+        command.endsWith("python3")
+          ? { status: 0, stdout: "4242\n/Applications/Yam.app/Contents/MacOS/Yam\n" }
+          : { status: 0, stdout: "  77     1 /usr/local/bin/node\n" },
+    };
+    const who = await responsibleProgram({ runner, pid: 77, platform: "darwin" });
+    expect(who).toMatchObject({ name: "Yam", bundlePath: "/Applications/Yam.app", isApplication: true });
+    expect(isYamProgram(who)).toBe(true);
+  });
+
+  it.runIf(process.platform === "darwin")("names a responsible program that is no application, as a shell is", async () => {
+    const runner = { run: (command: string) => (command.endsWith("python3") ? { status: 0, stdout: "501\n/bin/zsh\n" } : { status: 1, stdout: "" }) };
+    const who = await responsibleProgram({ runner, pid: 77, platform: "darwin" });
+    expect(who).toMatchObject({ name: "zsh", isApplication: false });
+    expect(isYamProgram(who)).toBe(false);
+    expect(isYamProgram({ name: "Yam Test", bundlePath: "/tmp/out-test/Yam Test.app", isApplication: true })).toBe(true);
+    expect(isYamProgram({ name: "iTerm", bundlePath: "/Applications/iTerm.app", isApplication: true })).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam`](cli.md) | 67 | The yam CLI and MCP server |
 | [`@svatah/yam-adapter-appium`](adapter-appium.md) | 43 | Appium adapter: Android Chrome and native |
 | [`@svatah/yam-adapter-atspi`](adapter-atspi.md) | 30 | Linux AT-SPI accessibility adapter |
-| [`@svatah/yam-adapter-ax`](adapter-ax.md) | 54 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
+| [`@svatah/yam-adapter-ax`](adapter-ax.md) | 55 | macOS Accessibility adapter: the Yam agent surface over AXUIElement |
 | [`@svatah/yam-adapter-bidi`](adapter-bidi.md) | 42 | WebDriver BiDi adapter (independence proof) |
 | [`@svatah/yam-adapter-http`](adapter-http.md) | 22 | HTTP/API adapter |
 | [`@svatah/yam-adapter-playwright`](adapter-playwright.md) | 41 | Default web adapter: AgentSurface on Playwright |
@@ -36,7 +36,7 @@ One page per workspace package, generated from its entry point. `@svatah/yam` is
 | [`@svatah/yam-spec`](spec.md) | 54 | Flow reader, grammar, target dictionary, signatures |
 | [`@svatah/yam-steps`](steps.md) | 31 | defineStep API and the Tier 0 matcher |
 | [`@svatah/yam-surface`](surface.md) | 113 | The published AgentSurface interface, adapter registry and wire schemas |
-| [`@svatah/yam-surface-control`](surface-control.md) | 298 | Shared surface operation dispatcher, session lifecycle and operation catalogue |
+| [`@svatah/yam-surface-control`](surface-control.md) | 299 | Shared surface operation dispatcher, session lifecycle and operation catalogue |
 | [`@svatah/yam-tool`](tool.md) | 17 | MCP tool server exposing stories as deterministic tools |
 | [`@svatah/yam-trajectory`](trajectory.md) | 19 | Trajectory capture and compile to proposals |
 | [`@svatah/yam-tui`](tui.md) | 78 | `yam ui` — the terminal cockpit, a second renderer of the screen model (REQ-TUI-1) |
