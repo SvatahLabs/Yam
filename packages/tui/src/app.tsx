@@ -741,6 +741,24 @@ export function App(props: AppProps): React.JSX.Element {
         void editOpenFlow();
         return;
       }
+      /*
+       * Allowing from Access is allowing what was read (design §7.1; W2-42).
+       * Under 120 columns the inspector is folded and the list draws a
+       * request's first ask, cut at the pane's edge, and `a` allowed all of it
+       * from there. A request not yet read whole opens in the overlay instead,
+       * which shows every ask and allows with o or t once the last has been on
+       * screen (W2-14). From 120 on, the inspector draws the request whole
+       * beside the list, and `a` asks for how long as it did.
+       */
+      if (bound === "access.approve" && ui.screen === "access" && ui.layout.columns < INSPECTOR_MIN_COLUMNS) {
+        const selected = (ui.state as AccessState).selected;
+        const request = access?.requests.find((one) => one.id === selected) ?? access?.requests[0];
+        if (request !== undefined && !readToEnd.current.has(request.id)) {
+          setOverlay({ id: request.id, shownAt: Date.now(), top: 0 });
+          setUi({ ...ui, message: "Read the whole request here first: o or t allows it once every ask has been on screen.", messageTone: "abort" });
+          return;
+        }
+      }
       void run(bound);
       return;
     }

@@ -341,6 +341,33 @@ describe("`v` shows the request whole on Access (W2-14)", () => {
   }
 });
 
+/*
+ * W2-42: `a` on Access allowed the selected request from wherever the person
+ * was. Under 120 columns the inspector is folded and the list draws a
+ * request's first ask, cut at the pane's edge, so `a` there allowed three asks
+ * of which one was half shown. A request not read whole now opens in the
+ * overlay, which allows once every ask has been on screen.
+ */
+describe("`a` on Access allows only a request read whole (W2-42)", () => {
+  it("at 80×24 opens the request in the overlay rather than allowing what the list cut", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [THREE_ASKS] }, { columns: 80, rows: 24 });
+    await settle(900);
+    await one.press("a");
+    await settle(150);
+    expect(one.frame(), "a asked for how long, to allow a request it never showed whole").not.toMatch(/For how long/);
+    expect(decisions(one.service)).toEqual([]);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request · ");
+  });
+
+  it("at 120×40, where the inspector draws it whole, asks for how long as before", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [THREE_ASKS] }, { columns: 120, rows: 40 });
+    await settle(900);
+    await one.press("a");
+    await settle(150);
+    expect(one.frame()).toMatch(/For how long/);
+  });
+});
+
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {

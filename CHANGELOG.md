@@ -188,7 +188,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   wrapped rather than cut, and when there are more than it has room for it
   says how many are below and takes no allow key until you have read on to
   the last (`j`), while no is always a key away, and Access, where `v` takes
-  it, shows it whole as well; a call that
+  it, shows it whole as well — in a terminal too narrow for Access to show it
+  whole, `a` opens it in the overlay first; a call that
   waits for you says that allowing it for a while allows its program with any
   arguments; a call that declares as a secret the program it starts, the file
   it uploads or where an address goes is not asked about, since you would read
