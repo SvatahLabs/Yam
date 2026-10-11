@@ -283,6 +283,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Connect an agent stays open.** On Session, with nothing selected, the
+  *Connect an agent* disclosure closed itself whenever the inspector drew
+  again — an agent connecting, a request, any answer — so it could shut while
+  you were pairing an agent. It stays as you left it.
 - **Access that could not load says so.** When the broker or the service did
   not answer, the Access screen, the cockpit and the chip were drawn as if
   there were nothing — "Nothing is waiting for you", "No agent is connected",

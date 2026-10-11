@@ -998,19 +998,14 @@ function AgentPanel(
    * and it opens itself once a session exists — which is the moment the
    * configuration describes something real.
    */
-  const Section = ({ children }: { children: React.ReactNode }): React.JSX.Element =>
-    props.collapsed === true ? (
-      <details className="sv-disclosure" id="inspector-agent">
-        <summary id="inspector-agent-summary">Connect an agent</summary>
-        {children}
-      </details>
-    ) : (
-      <InspectorSection id="inspector-agent" title="Connect an agent">
-        {children}
-      </InspectorSection>
-    );
-  return (
-    <Section>
+  /*
+   * The wrapper is chosen here, not by a component made in this render
+   * (W2-49): one made here is a new component each render, so React replaced
+   * the disclosure whenever the inspector drew again — an agent connecting, a
+   * request, any answer — and it closed under a person who had opened it.
+   */
+  const body = (
+    <>
       <p className="sv-card">
         Any compatible MCP client reaches these same sessions with this configuration. An agent and
         a person share one broker, so a session either opens is one both can see.
@@ -1074,6 +1069,16 @@ function AgentPanel(
           ...checks.map((one, at) => ({ key: at === 0 ? "Checked" : " ", value: one })),
         ]}
       />
-    </Section>
+    </>
+  );
+  return props.collapsed === true ? (
+    <details className="sv-disclosure" id="inspector-agent">
+      <summary id="inspector-agent-summary">Connect an agent</summary>
+      {body}
+    </details>
+  ) : (
+    <InspectorSection id="inspector-agent" title="Connect an agent">
+      {body}
+    </InspectorSection>
   );
 }
