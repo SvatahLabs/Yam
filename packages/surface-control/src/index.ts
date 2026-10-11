@@ -229,6 +229,7 @@ export {
   type BrokerState,
   type BrokerOperation,
   type BrokerOptions,
+  pairedConfiguration,
   type OsPermissionRow,
   type RunningBroker,
 } from "./server.js";
@@ -249,6 +250,8 @@ export {
   cleanName,
   PRINCIPAL_VARIABLE,
   AGENT_SUFFIX,
+  AGENT_KEY_VARIABLE,
+  AGENT_KEY_HEADER,
   type Connection,
   type HelloDeclaration,
   type PrincipalsOptions,
@@ -322,4 +325,18 @@ export {
   type HelperRecord,
 } from "./stop.js";
 export { PersonViews, ACCESS_EVENT_KINDS, type AccessEventKind, type PersonView } from "./views.js";
-export { readPolicy, writePolicy, policyPath, POLICY_SCHEMA_VERSION, policySettingsSchema, type PolicyRead, type PolicySettings } from "./policy.js";
+export {
+  readPolicy,
+  writePolicy,
+  policyPath,
+  POLICY_SCHEMA_VERSION,
+  policySettingsSchema,
+  pairAgent,
+  pairedByCredential,
+  renamePaired,
+  forgetPaired,
+  pairedAgentSchema,
+  type PairedAgent,
+  type PolicyRead,
+  type PolicySettings,
+} from "./policy.js";

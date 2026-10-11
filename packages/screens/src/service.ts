@@ -193,6 +193,8 @@ export interface ScreenService {
   deleteAccessAgentsById(id: string): Promise<unknown>;
   /** `POST /access/broker/adopt` */
   postAccessBrokerAdopt(body?: unknown): Promise<unknown>;
+  /** `POST /access/agents` — pair an agent (PA-16, CA-U07). */
+  postAccessAgents(body?: unknown): Promise<unknown>;
 
   /** The event stream, as `GET /events/sse` carries it. Returns an unsubscribe. */
   subscribe(listener: (event: ServiceEventLike) => void): () => void;

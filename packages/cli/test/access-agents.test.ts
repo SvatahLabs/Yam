@@ -74,4 +74,22 @@ describe("yam access agents --rename, --forget (CA-U02)", () => {
     asPerson("agents", "--forget", agentId);
     expect(labels()).not.toContain("the build agent");
   }, 120_000);
+
+  it.runIf(posix)("pairs an agent and prints the configuration that carries its credential (PA-16, CA-U07)", () => {
+    const made = JSON.parse(asPerson("agents", "--pair", "the paired one", "--profile", "computer")) as {
+      agent: { id: string; name: string };
+      credential: string;
+      configuration: { mcpServers: { yam: { command: string; args: string[]; env: Record<string, string> } } };
+    };
+    expect(made.agent).toMatchObject({ name: "the paired one" });
+    expect(made.agent.id).toMatch(/^a_/);
+    expect(made.configuration.mcpServers.yam).toEqual({
+      command: "npx",
+      args: ["-y", "@svatah/yam-mcp", "--profile", "computer"],
+      env: { YAM_AGENT_KEY: made.credential },
+    });
+    expect(labels()).toContain("the paired one (MCP)");
+    asPerson("agents", "--forget", made.agent.id);
+    expect(labels()).not.toContain("the paired one (MCP)");
+  }, 120_000);
 });

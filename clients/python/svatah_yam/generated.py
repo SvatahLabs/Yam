@@ -56,6 +56,7 @@ ENDPOINTS = [
     {"id": "getTargets", "verb": "get", "path": "/targets"},
     {"id": "getTools", "verb": "get", "path": "/tools"},
     {"id": "patchAccessAgentsById", "verb": "patch", "path": "/access/agents/{id}"},
+    {"id": "postAccessAgents", "verb": "post", "path": "/access/agents"},
     {"id": "postAccessBrokerAdopt", "verb": "post", "path": "/access/broker/adopt"},
     {"id": "postAccessChord", "verb": "post", "path": "/access/chord"},
     {"id": "postAccessConfirmations", "verb": "post", "path": "/access/confirmations"},
@@ -295,6 +296,10 @@ class GeneratedClient:
     def patch_access_agents_by_id(self, id, body: Any = None) -> Any:
         """`PATCH /access/agents/{id}` — Rename an agent (person)"""
         return self._call("patch", f"/access/agents/{id}", body=body)
+
+    def post_access_agents(self, body: Any = None) -> Any:
+        """`POST /access/agents` — Pair an agent: a record with its own credential, and the configuration that carries it (person)"""
+        return self._call("post", f"/access/agents", body=body)
 
     def post_access_broker_adopt(self, body: Any = None) -> Any:
         """`POST /access/broker/adopt` — Move the broker under the app (person)"""

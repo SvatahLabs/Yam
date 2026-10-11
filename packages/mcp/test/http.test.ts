@@ -37,6 +37,7 @@ import {
   PINNED_PROTOCOL_VERSION,
   type RunningHttpMcp,
 } from "../src/http.js";
+import { AGENT_KEY_HEADER, forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { MCP_CORPUS, answer } from "./corpus.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -632,4 +633,45 @@ describe("a client is listed under its own name, as an agent (CA-F03)", () => {
       await listed.close();
     }
   });
+});
+
+describe("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)", () => {
+  /*
+   * Over HTTP the server is a person's program and its MCP sessions are the
+   * agents, so the credential is each session's: the header on the request
+   * that initializes it. Two sessions declaring one name are then the paired
+   * agent and an unpaired client — told apart by the credential, not the name.
+   */
+  it("gives the session that sent the paired agent's key that agent, and the other its declared name", async () => {
+    const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+    const { agent, credential } = pairAgent(state, { name: "the reviewer", by: "http.test.ts" });
+    const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
+    const open = async (key?: string): Promise<{ client: Client; holder: string }> => {
+      const transport = new StreamableHTTPClientTransport(new URL(twins.url), {
+        requestInit: { headers: { authorization: `Bearer ${twins.token}`, ...(key === undefined ? {} : { [AGENT_KEY_HEADER]: key }) } },
+      });
+      const client = new Client({ name: "same-name", version: "0" });
+      await client.connect(transport);
+      const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
+        result: { sessionId: string };
+      };
+      const taken = answer(
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } }),
+      ) as { result: { holder: string } };
+      await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+      await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+      return { client, holder: taken.result.holder };
+    };
+    const paired = await open(credential);
+    const plain = await open();
+    try {
+      expect(paired.holder).toBe("the reviewer (MCP)");
+      expect(plain.holder).toBe("same-name (MCP)");
+    } finally {
+      await paired.client.close();
+      await plain.client.close();
+      await twins.close();
+      forgetPaired(state, agent.id);
+    }
+  }, 120_000);
 });

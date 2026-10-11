@@ -58,6 +58,8 @@ export interface Asker {
   /** Its configuration (design §5.3): what quotas and cool-downs are kept by. */
   readonly configuration: string;
   readonly label: string;
+  /** The paired agent it is (PA-16): what *always* and deny-always name. */
+  readonly paired?: string;
 }
 
 export interface AskInput {
@@ -309,12 +311,18 @@ export class AccessRequests {
     if (until === "once" && kept.request.batch === undefined) {
       return { refused: "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time." };
     }
-    if (until === "always") {
+    if (until === "always" && kept.asker.paired === undefined) {
       return { refused: "Always is only for a paired agent, and this one is not paired. Allow it until it disconnects, or for a time." };
     }
     const at = new Date(this.now()).toISOString();
     const lifetime: Grant["lifetime"] =
-      until === "once" ? { kind: "once", batch: kept.request.batch! } : until === "disconnect" ? { kind: "disconnect" } : { kind: "until", until: until.until };
+      until === "always"
+        ? { kind: "always" }
+        : until === "once"
+          ? { kind: "once", batch: kept.request.batch! }
+          : until === "disconnect"
+            ? { kind: "disconnect" }
+            : { kind: "until", until: until.until };
     const asks = new Map<string, { permission: Permission; scope: string[] }>();
     for (const one of kept.request.asks) {
       const bundle = USE_APPLICATION.includes(one.permission) ? USE_APPLICATION : [one.permission];
@@ -322,8 +330,8 @@ export class AccessRequests {
     }
     const grants: Grant[] = [...asks.values()].map((one) => ({
       id: `g_${randomBytes(9).toString("base64url")}`,
-      // Until it disconnects: this connection's agent. For a time: its configuration, which a reconnect keeps.
-      principal: lifetime.kind === "until" ? kept.asker.configuration : kept.asker.agent,
+      // Until it disconnects: this connection's agent. For a time: its configuration, which a reconnect keeps. Always: the paired agent.
+      principal: lifetime.kind === "always" ? kept.asker.paired! : lifetime.kind === "until" ? kept.asker.configuration : kept.asker.agent,
       permission: one.permission,
       scope: one.scope,
       effect: "allow",
@@ -333,7 +341,8 @@ export class AccessRequests {
       createdBy: by,
       createdAt: at,
     }));
-    this.approvals.push(...grants);
+    // Always is the person's policy, which the caller writes; everything else lives here.
+    if (lifetime.kind !== "always") this.approvals.push(...grants);
     this.settle(kept, "approved", by);
     return { request: kept.request, grants };
   }

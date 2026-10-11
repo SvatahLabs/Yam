@@ -291,7 +291,15 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             empty="No agent is connected. Choose Connect an agent on Session to set one up, or run yam access agents."
             columns={[
               { key: "label", header: "agent", cell: (row) => row.label },
-              { key: "how", header: "how", cell: (row) => `${row.transport} · ${row.paired ? "paired" : "unpaired"} · ${row.verified ? "verified" : "named only by itself"}` },
+              {
+                key: "how",
+                header: "how",
+                // A paired agent's record (PA-16): its credential names it, connected or not.
+                cell: (row) =>
+                  row.id.startsWith("a_")
+                    ? `paired · its credential names it${row.connected ? ", connected" : ""}`
+                    : `${row.transport} · ${row.paired ? "paired" : "unpaired"} · ${row.verified ? "verified" : "named only by itself"}`,
+              },
               { key: "state", header: "state", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
               {
                 key: "stop",

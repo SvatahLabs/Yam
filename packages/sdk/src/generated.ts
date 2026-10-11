@@ -55,6 +55,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "getTargets", verb: "get", path: "/targets", summary: "Discover available targets and adapter readiness (SF-04)" },
   { id: "getTools", verb: "get", path: "/tools", summary: "The tools this project exposes, and every invocation served" },
   { id: "patchAccessAgentsById", verb: "patch", path: "/access/agents/{id}", summary: "Rename an agent (person)" },
+  { id: "postAccessAgents", verb: "post", path: "/access/agents", summary: "Pair an agent: a record with its own credential, and the configuration that carries it (person)" },
   { id: "postAccessBrokerAdopt", verb: "post", path: "/access/broker/adopt", summary: "Move the broker under the app (person)" },
   { id: "postAccessChord", verb: "post", path: "/access/chord", summary: "Say whether the app's global stop chord is registered (person, the app)" },
   { id: "postAccessConfirmations", verb: "post", path: "/access/confirmations", summary: "Confirm an agent configuration's launch grants, once (person)" },
@@ -321,6 +322,11 @@ export class GeneratedClient {
   /** `PATCH /access/agents/{id}` — Rename an agent (person) */
   async patchAccessAgentsById(id: string, body?: unknown): Promise<unknown> {
     return await this.call("patch", `/access/agents/${encodeURIComponent(id)}`, { body, });
+  }
+
+  /** `POST /access/agents` — Pair an agent: a record with its own credential, and the configuration that carries it (person) */
+  async postAccessAgents(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/agents`, { body, });
   }
 
   /** `POST /access/broker/adopt` — Move the broker under the app (person) */

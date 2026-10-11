@@ -614,3 +614,10 @@ checks:
     external:
       source: "app-playwright"
       name: "the OS permissions are measured where the app's broker runs (CA-U06)"
+  - id: "app.pairs-an-agent"
+    says: "A person pairs an agent from Session, and the configuration it copies carries that agent's credential."
+    yam:
+      unreachable: "What the configuration is worth is the broker's answer to an MCP server presenting it, which the case reads by introducing one to the suite's broker with the copied credential. A self flow can press Pair and read the text, but has no sentence for being an MCP server of the broker's."
+    external:
+      source: "app-playwright"
+      name: "a person pairs an agent from Session, and its configuration carries the agent's credential (CA-U07)"

@@ -76,6 +76,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `GET` | `/access/os` | The operating system's permissions (person) |
 | `POST` | `/access/os/{permission}` | Ask the operating system for a permission (person) |
 | `GET` | `/access/agents` | Every agent, connected or gone (person) |
+| `POST` | `/access/agents` | Pair an agent: a record with its own credential, and the configuration that carries it (person) |
 | `PATCH` | `/access/agents/{id}` | Rename an agent (person) |
 | `DELETE` | `/access/agents/{id}` | Forget an agent and its grants (person) |
 | `POST` | `/access/broker/adopt` | Move the broker under the app (person) |

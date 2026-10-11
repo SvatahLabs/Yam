@@ -2219,3 +2219,25 @@ test("the OS permissions are measured where the app's broker runs (CA-U06)", asy
   const broker = await responsibleProgram({ pid });
   await expect(table).toContainText(`${broker.name}${isYamProgram(broker) ? "" : ", not Yam"}`);
 });
+
+test("a person pairs an agent from Session, and its configuration carries the agent's credential (CA-U07)", async () => {
+  await goTo("session", "Session");
+  // Shut until a session exists (AX-06): opened here, as a person would.
+  const shut = await page.locator("#inspector-agent").evaluate((element) => element instanceof HTMLDetailsElement && !element.open);
+  if (shut) await page.locator("#inspector-agent-summary").click();
+  await page.locator("#action-access-pair").click();
+  await expect(page.locator("#sv-ask")).toBeVisible();
+  await page.locator("#sv-ask input").fill("e2e paired agent");
+  await page.locator("#sv-ask-submit").click();
+  await expect(page.locator("#agent-pairing")).toContainText("Paired as e2e paired agent", { timeout: 30_000 });
+  const configuration = JSON.parse((await page.locator("#agent-mcp-config").textContent()) ?? "{}") as { mcpServers?: { yam?: { env?: Record<string, string> } } };
+  const credential = configuration.mcpServers?.yam?.env?.["YAM_AGENT_KEY"];
+  expect(credential).toMatch(/^yam_agent_/);
+  // What the broker makes of the configuration: an MCP server presenting it is the paired agent, whatever its client says.
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "anything at all" }, pid: process.pid, credential } });
+  const principal = hello["principal"] as { agent?: string; label?: string };
+  expect(principal.agent).toMatch(/^a_/);
+  expect(principal.label).toMatch(/^e2e paired agent \(MCP\)/);
+  // The credential is in the configuration only: the policy keeps its hash.
+  expect(readFileSync(join(BROKER_STATE_DIR, "access", "policy.json"), "utf8")).not.toContain(credential!);
+});

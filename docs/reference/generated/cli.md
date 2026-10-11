@@ -408,14 +408,16 @@ Exit codes: 0 ok · 10 refused
 ### `yam access agents`
 
 ```text
-yam access agents [--rename <id> --name <name>] [--forget <id>] [--json]
+yam access agents [--pair <name> [--profile computer]] [--rename <id> --name <name>] [--forget <id>] [--json]
 
-Agents that have connected, paired or not; rename one, or forget one and its grants.
+Agents that have connected, paired or not; pair one, rename one, or forget one and its grants. --pair prints the configuration that carries the paired agent's credential; its grants then follow it, and only a paired agent can be allowed always.
 
-  --rename <id>  give an agent a name you will recognise
-  --name <name>  the name, with --rename
-  --forget <id>  forget an agent and its grants
-  --json         one JSON document on stdout, nothing else
+  --pair <name>        pair an agent by the name you give it
+  --profile <profile>  with --pair: the tool profile its configuration starts (computer for computer control)
+  --rename <id>        give an agent a name you will recognise
+  --name <name>        the name, with --rename
+  --forget <id>        forget an agent and its grants, or end a pairing
+  --json               one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 10 refused
 ```

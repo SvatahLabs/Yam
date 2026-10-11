@@ -13,6 +13,7 @@
  * 1b; when one does, it is a person-only access operation, and no MCP tool
  * reaches it.
  */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { grantSchema, type Grant } from "@svatah/yam-contract";
@@ -38,15 +39,35 @@ export const policySettingsSchema = z.object({
 });
 export type PolicySettings = z.infer<typeof policySettingsSchema>;
 
+/**
+ * A paired agent (PA-16, design §3.1, §6; CA-U07): a name the person gave it
+ * and a credential its configuration carries, kept here as a hash. An MCP
+ * server that presents the credential is this agent whatever its client calls
+ * itself, so its grants — *always* among them, which only a paired agent can
+ * have — follow it across restarts and host programs.
+ */
+export const pairedAgentSchema = z.object({
+  id: z.string().regex(/^a_[A-Za-z0-9_-]+$/),
+  name: z.string().min(1).max(200),
+  /** SHA-256 of the credential, hex. The credential itself is in the agent's configuration only. */
+  credential: z.string().regex(/^[0-9a-f]{64}$/),
+  /** The profile its configuration was copied with ("computer" for computer control). */
+  profile: z.string().optional(),
+  createdAt: z.string(),
+  createdBy: z.string(),
+});
+export type PairedAgent = z.infer<typeof pairedAgentSchema>;
+
 const policySchema = z.object({
   schemaVersion: z.literal(POLICY_SCHEMA_VERSION),
   grants: z.array(grantSchema),
   settings: policySettingsSchema.optional(),
+  agents: z.array(pairedAgentSchema).optional(),
 });
 
 export type PolicyRead =
-  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings }
-  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly reason: string };
+  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings; readonly agents: readonly PairedAgent[] }
+  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly agents: readonly []; readonly reason: string };
 
 export function policyPath(stateDir: string): string {
   return join(stateDir, "access", "policy.json");
@@ -69,34 +90,90 @@ function ownersOnly(path: string, mode: number): string | undefined {
 /** The person's grants, or the reason there are none: the file is refused, and the defaults apply. */
 export function readPolicy(stateDir: string): PolicyRead {
   const path = policyPath(stateDir);
-  if (!existsSync(path)) return { ok: true, grants: [], settings: {} };
+  if (!existsSync(path)) return { ok: true, grants: [], settings: {}, agents: [] };
   const refused = ownersOnly(dirname(path), 0o700) ?? ownersOnly(path, 0o600);
-  if (refused !== undefined) return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${refused}` };
+  if (refused !== undefined) return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${refused}` };
   try {
     const parsed = policySchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     if (!parsed.success) {
-      return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${path} is not a policy this build understands.` };
+      return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${path} is not a policy this build understands.` };
     }
-    return { ok: true, grants: parsed.data.grants, settings: parsed.data.settings ?? {} };
+    return { ok: true, grants: parsed.data.grants, settings: parsed.data.settings ?? {}, agents: parsed.data.agents ?? [] };
   } catch (error) {
-    return { ok: false, grants: [], settings: {}, reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
 
-/** Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. */
-export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void {
+/**
+ * Replace the person's grants, keeping their settings and paired agents unless
+ * given new ones: owner-only, whole, atomically.
+ */
+export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings, agents?: readonly PairedAgent[]): void {
   const path = policyPath(stateDir);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(dir, 0o700);
   const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
-  const kept = settings ?? (readPolicy(stateDir).settings);
+  const before = settings === undefined || agents === undefined ? readPolicy(stateDir) : undefined;
+  const kept = settings ?? before!.settings;
+  const paired = agents ?? before!.agents;
   const body = {
     schemaVersion: POLICY_SCHEMA_VERSION,
     grants: grants.map((one) => grantSchema.parse(one)),
     ...(Object.keys(kept).length === 0 ? {} : { settings: policySettingsSchema.parse(kept) }),
+    ...(paired.length === 0 ? {} : { agents: paired.map((one) => pairedAgentSchema.parse(one)) }),
   };
   writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   if (process.platform !== "win32") chmodSync(temporary, 0o600);
   renameSync(temporary, path);
+}
+
+const hashOf = (credential: string): string => createHash("sha256").update(credential, "utf8").digest("hex");
+
+/**
+ * Pair an agent (PA-16): a record, and the credential its configuration will
+ * carry — answered once, here, and kept only as its hash.
+ */
+export function pairAgent(stateDir: string, input: { readonly name: string; readonly profile?: string; readonly by: string; readonly now?: number }): { readonly agent: PairedAgent; readonly credential: string } {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) throw new Error(policy.reason);
+  const credential = `yam_agent_${randomBytes(32).toString("base64url")}`;
+  const agent: PairedAgent = {
+    id: `a_${randomBytes(9).toString("base64url")}`,
+    name: input.name,
+    credential: hashOf(credential),
+    ...(input.profile === undefined ? {} : { profile: input.profile }),
+    createdAt: new Date(input.now ?? Date.now()).toISOString(),
+    createdBy: input.by,
+  };
+  writePolicy(stateDir, policy.grants, policy.settings, [...policy.agents, agent]);
+  return { agent, credential };
+}
+
+/** The paired agent a credential names, compared in constant time; none for anything else. */
+export function pairedByCredential(stateDir: string, credential: string | undefined): PairedAgent | undefined {
+  if (typeof credential !== "string" || credential === "") return undefined;
+  const given = Buffer.from(hashOf(credential), "hex");
+  return readPolicy(stateDir).agents.find((one) => timingSafeEqual(Buffer.from(one.credential, "hex"), given));
+}
+
+/** Rename a paired agent; whether there was one. */
+export function renamePaired(stateDir: string, id: string, name: string): boolean {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok || !policy.agents.some((one) => one.id === id)) return false;
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents.map((one) => (one.id === id ? { ...one, name } : one)));
+  return true;
+}
+
+/** Forget a paired agent: its record, its credential and every grant naming it. Whether there was one. */
+export function forgetPaired(stateDir: string, id: string): boolean {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok || !policy.agents.some((one) => one.id === id)) return false;
+  writePolicy(
+    stateDir,
+    policy.grants.filter((one) => one.principal !== id),
+    policy.settings,
+    policy.agents.filter((one) => one.id !== id),
+  );
+  return true;
 }

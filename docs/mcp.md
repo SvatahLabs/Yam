@@ -124,6 +124,30 @@ client answers counts as the person's answer: Yam never asks the agent's own
 client to consent. An agent has at most three requests waiting, however often
 it reconnects.
 
+### A paired agent keeps its name
+
+Unpaired, an agent is the name its client gives — which any client can give.
+Pair it, and it is a record of its own: *Pair an agent* under *Connect an
+agent* in Yam, or
+
+```bash
+yam access agents --pair "Claude Code" --profile computer
+```
+
+prints a configuration whose `env` carries the agent's credential,
+`YAM_AGENT_KEY`. An MCP server started with it is that agent whatever its client
+calls itself: what you allowed it for a time, what you refused for good, its
+quota and a stop that names it follow it across restarts and host programs, and
+*Allow always* is offered for it and for nothing else. Over `--http` the
+credential is each MCP session's: the client sends it as the
+`x-yam-agent-key` header on the request that initializes the session, and the
+HTTP server's own environment is nobody's. An unpaired HTTP client is still
+known by the name it declares, so two unpaired sessions that give one name share
+their timed approvals and refusals. `yam access agents --rename` and `--forget`
+change or end a pairing; forgetting removes its grants, and a configuration that
+still carries the credential is an unpaired client from then on. The policy
+keeps the credential's hash, not the credential.
+
 An agent uses the sessions it opened, and the ones a person shares with it
 (`yam access share`) until the person takes them back (`yam access unshare`).
 Another's session is refused, with the command that would share it, and is not

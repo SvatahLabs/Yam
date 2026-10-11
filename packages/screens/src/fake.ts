@@ -151,6 +151,7 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     patchAccessAgentsById: (id, body) => wrote("patchAccessAgentsById", id, body),
     deleteAccessAgentsById: (id) => wrote("deleteAccessAgentsById", id),
     postAccessBrokerAdopt: (body) => wrote("postAccessBrokerAdopt", body),
+    postAccessAgents: (body) => wrote("postAccessAgents", body),
     getProject: () => answer("getProject", responses.project, "GET /project"),
     getPlan: () => answer("getPlan", responses.plan, "GET /plan"),
     postCompile: () => answer("postCompile", responses.compile, "POST /compile"),

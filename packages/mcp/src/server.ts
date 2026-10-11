@@ -69,6 +69,7 @@ import {
   decideBroker,
   goodbyeBroker,
   helloBroker,
+  AGENT_KEY_VARIABLE,
   isStopped,
   readStop,
   registerHelper,
@@ -227,6 +228,13 @@ export interface McpServerOptions extends LaunchPolicy {
    * configuration starts is always in the account's own registry.
    */
   readonly brokerRegistry?: string;
+  /**
+   * A paired agent's credential (PA-16, CA-U07), presented when this server
+   * introduces its agent to the broker. Over stdio, the `YAM_AGENT_KEY` its
+   * configuration gives it; over HTTP, each MCP session's own header — never
+   * the HTTP server's environment, which is the person's.
+   */
+  readonly agentKey?: string;
 }
 
 /**
@@ -366,6 +374,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
         ...(root === undefined ? {} : { project: root }),
         ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
+        // Paired (PA-16): the credential names the agent; the client's name does not.
+        ...(options.agentKey === undefined || options.agentKey === "" ? {} : { credential: options.agentKey }),
       },
     };
   };
@@ -1559,11 +1569,16 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
    * no project at all.
    */
   const root = args.command[0];
+  const key = process.env[AGENT_KEY_VARIABLE];
+  // Read once and out of the environment: nothing this server starts is handed the credential.
+  delete process.env[AGENT_KEY_VARIABLE];
   const built = await buildMcpServer({
     ...(root === undefined ? {} : { root }),
     io,
     // Its own process, started by its host over stdio: the host is its parent (design §3.4).
     transport: "stdio",
+    // A paired agent's credential, from the configuration its host started it with (PA-16).
+    ...(key === undefined || key === "" ? {} : { agentKey: key }),
     ...policyFrom(args),
     ...(stringOption(args, "trajectory") === undefined
       ? {}

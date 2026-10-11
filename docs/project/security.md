@@ -26,6 +26,15 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
 - **An agent acts as itself.** Over MCP its holder is the name its client gave,
   marked ` (MCP)`; it cannot name another holder, force a handoff, or close a
   session somebody else holds.
+- **A paired agent keeps its name; an unpaired one is the name it gives.** A
+  person pairs an agent (`yam access agents --pair`, or *Pair an agent* in Yam),
+  and its configuration carries a credential of its own, which the policy keeps
+  only as a hash. What a person decides for a paired agent — *always* among it,
+  which nothing else can be given — follows the credential, not the client's
+  name. An unpaired client, over HTTP especially, is told apart only by the name
+  it declares, so two of them that give one name share what was decided for it.
+  The credential is a file of yours like the policy: a program running as you
+  can read it from the agent's configuration.
 - **An agent uses its own sessions.** It acts on, reads and screenshots the
   sessions it opened and the ones you share with it (`yam access share`, until
   you take one back with `yam access unshare`), and no other; it lists only

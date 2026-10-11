@@ -38,6 +38,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `addSecretPattern` | function | `export function addSecretPattern(policy: RedactionPolicy, pattern: RegExp): void` |  |
 | `Admission` | typealias | `export type Admission ` |  |
 | `admit` | function | `export async function admit(` | Whether an operation may go ahead, and with what arguments (design §1, §4, §18). |
+| `AGENT_KEY_HEADER` | variable | `AGENT_KEY_HEADER = "x-yam-agent-key"` |  |
+| `AGENT_KEY_VARIABLE` | variable | `AGENT_KEY_VARIABLE = "YAM_AGENT_KEY"` | Where a paired agent's credential travels (PA-16, CA-U07): the environment |
 | `AGENT_SUFFIX` | variable | `AGENT_SUFFIX = " (MCP)"` | The suffix that marks an agent's holder, so no spelling passes for a person's client. |
 | `AgentClient` | interface | `export interface AgentClient` | One connected MCP client, as a person reads it. |
 | `ancestry` | function | `export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]>` | The chain from a process up to the first one the table cannot read, nearest first. |
@@ -143,6 +145,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `EventStore` | interface | `export interface EventStore` |  |
 | `excludedSession` | function | `export async function excludedSession(` | Whether the application an agent's new session drives is Yam, whatever name |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
+| `forgetPaired` | function | `export function forgetPaired(stateDir: string, id: string): boolean` | Forget a paired agent: its record, its credential and every grant naming it. Whether there was one. |
 | `forgetProbes` | function | `export function forgetProbes(): void` | For a test that wants a fresh answer. |
 | `forgetSecrets` | function | `export function forgetSecrets(policy: RedactionPolicy, session: string): void` | Forget what a session declared, when it closes. |
 | `gate` | function | `export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult` |  |
@@ -199,6 +202,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
 | `OsPermissionRow` | interface | `export interface OsPermissionRow` | One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). |
 | `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). An agent's sessions are its |
+| `pairAgent` | function | `export function pairAgent(stateDir: string, input: { readonly name: string; readonly profile?: string; readonly by: string; readonly now?: number }): { readonly` | Pair an agent (PA-16): a record, and the credential its configuration will |
+| `PairedAgent` | typealias | `export type PairedAgent = z.infer<typeof pairedAgentSchema>;` |  |
+| `pairedAgentSchema` | variable | `pairedAgentSchema = z.object(` | A paired agent (PA-16, design §3.1, §6; CA-U07): a name the person gave it |
+| `pairedByCredential` | function | `export function pairedByCredential(stateDir: string, credential: string \| undefined): PairedAgent \| undefined` | The paired agent a credential names, compared in constant time; none for anything else. |
+| `pairedConfiguration` | function | `export function pairedConfiguration(credential: string, profile?: string): Record<string, unknown>` | The configuration a paired agent is given (PA-16, design §16.5): the server |
 | `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
 | `parseUntil` | function | `export function parseUntil(text: string \| undefined, now: number): Until \| { readonly invalid: string }` | Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. |
 | `parseWindowsProcesses` | function | `export function parseWindowsProcesses(text: string): WindowsRaw[]` | `ConvertTo-Json` writes one object without the array around it. |
@@ -252,6 +260,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform): string` | The registry: beside the canonical state, wherever any broker's state is. |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
+| `renamePaired` | function | `export function renamePaired(stateDir: string, id: string, name: string): boolean` | Rename a paired agent; whether there was one. |
 | `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
@@ -307,7 +316,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
-| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings): void` | Replace the person's grants, keeping their settings unless given new ones: owner-only, whole, atomically. |
+| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings, agents?: readonly PairedAgent[]): void` | Replace the person's grants, keeping their settings and paired agents unless |
 | `writeResume` | function | `export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState` | Resume everyone, or one agent. A person's to do; the caller has checked. |
 | `writeStop` | function | `export function writeStop(` | Stop everyone, or one agent, on disk now. Widens what is there and never |
 | `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |

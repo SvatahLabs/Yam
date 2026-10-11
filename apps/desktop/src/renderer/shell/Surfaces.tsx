@@ -971,7 +971,17 @@ function AgentPanel(
   const [copied, setCopied] = useState(false);
   // Whether the agent may ask to use this computer (design §16.5 step 1): which configuration is copied.
   const [computer, setComputer] = useState(false);
-  const config = computer ? agent.computerConfig : agent.config;
+  /*
+   * Paired (PA-16, design §16.5): the configuration the broker answered, bound
+   * to an agent record with its own credential. Until the person pairs one,
+   * the bare configuration, which connects an unpaired agent.
+   */
+  const pairing =
+    props.lastOutcome?.id === "access.pair" && props.lastOutcome.ok
+      ? (props.lastOutcome.value as { agent?: { id?: string; name?: string }; configuration?: unknown } | undefined)
+      : undefined;
+  const config =
+    pairing?.configuration !== undefined ? JSON.stringify(pairing.configuration, null, 2) : computer ? agent.computerConfig : agent.config;
   /*
    * What the last test verified, when there has been one; until then, what
    * loading checked and what it did not (T16). The words are the model's.
@@ -1015,6 +1025,11 @@ function AgentPanel(
           setCopied(false);
         }}
       />
+      <p className="sv-card" id="agent-pairing">
+        {pairing?.agent?.name !== undefined
+          ? `Paired as ${pairing.agent.name}. This configuration carries its credential: keep it in that agent's own settings. Its grants follow it across restarts, and only a paired agent can be allowed always.`
+          : "Unpaired, an agent is known by the name its client gives, which any client can give. Pair it to give it a name of its own and grants that last."}
+      </p>
       <pre className="sv-block" id="agent-mcp-config" aria-label="MCP configuration">
         {config}
       </pre>
@@ -1025,6 +1040,14 @@ function AgentPanel(
           onPress={() => {
             void navigator.clipboard?.writeText(config).catch(() => undefined);
             setCopied(true);
+          }}
+        />
+        <Button
+          id="action-access-pair"
+          label="Pair an agent"
+          onPress={() => {
+            setCopied(false);
+            props.onAction("access.pair", computer ? { profile: "computer" } : {});
           }}
         />
         <Button

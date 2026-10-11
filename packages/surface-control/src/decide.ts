@@ -294,7 +294,9 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
     context.stopped !== undefined &&
     (context.stopped.global ||
       context.stopped.agents.includes(context.actingFor ?? principal.id) ||
-      (context.configuration !== undefined && context.stopped.agents.includes(context.configuration)));
+      (context.configuration !== undefined && context.stopped.agents.includes(context.configuration)) ||
+      // A paired agent stopped by its record (PA-16): every connection it makes, under any name.
+      (principal.agent !== undefined && context.stopped.agents.includes(principal.agent)));
   /*
    * What a stop refuses (PA-08, design §8; W1B-06): anything that touches the
    * display or starts a program — and a project's run starts browsers and

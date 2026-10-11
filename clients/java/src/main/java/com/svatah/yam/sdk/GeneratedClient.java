@@ -62,6 +62,7 @@ public class GeneratedClient {
       "GET /targets",
       "GET /tools",
       "PATCH /access/agents/{id}",
+      "POST /access/agents",
       "POST /access/broker/adopt",
       "POST /access/chord",
       "POST /access/confirmations",
@@ -374,6 +375,11 @@ public class GeneratedClient {
   /** {@code PATCH /access/agents/{id}} — Rename an agent (person) */
   public String patchAccessAgentsById(String id, String body) {
     return call("patch", "/access/agents/" + segment(id), body, "application/json");
+  }
+
+  /** {@code POST /access/agents} — Pair an agent: a record with its own credential, and the configuration that carries it (person) */
+  public String postAccessAgents(String body) {
+    return call("post", "/access/agents", body, "application/json");
   }
 
   /** {@code POST /access/broker/adopt} — Move the broker under the app (person) */

@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { startSampleApp, type SampleServer } from "sample-web";
 import { checkTrajectory, readTrajectory } from "@svatah/yam-trajectory";
 import { parseArgs } from "@svatah/yam-bindings-cli";
@@ -643,6 +644,46 @@ describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
   }
 });
 
+
+/**
+ * A paired agent over stdio (PA-16, CA-U07): the credential its configuration
+ * gives the server in `YAM_AGENT_KEY` names it, whatever its client is called.
+ */
+describe("a paired agent over stdio (PA-16, CA-U07)", () => {
+  it("is the paired agent with the key in its environment, and its declared name without", async () => {
+    const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+    const { agent, credential } = pairAgent(state, { name: "the stdio reviewer", by: "server.test.ts" });
+    const holderWith = async (key?: string): Promise<string> => {
+      const env = { ...(process.env as Record<string, string>) };
+      if (key === undefined) delete env["YAM_AGENT_KEY"];
+      else env["YAM_AGENT_KEY"] = key;
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--allow-program", "bash"],
+        cwd: ROOT,
+        stderr: "ignore",
+        env,
+      });
+      const client = new Client({ name: "stdio-twin", version: "0" });
+      await client.connect(transport);
+      try {
+        const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as { result: { sessionId: string } };
+        const taken = answer(await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } })) as { result: { holder: string } };
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+        await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+        return taken.result.holder;
+      } finally {
+        await client.close().catch(() => undefined);
+      }
+    };
+    try {
+      expect(await holderWith(credential)).toBe("the stdio reviewer (MCP)");
+      expect(await holderWith()).toBe("stdio-twin (MCP)");
+    } finally {
+      forgetPaired(state, agent.id);
+    }
+  }, 240_000);
+});
 
 /**
  * The command line as a person's terminal runs it: outside the agent's process

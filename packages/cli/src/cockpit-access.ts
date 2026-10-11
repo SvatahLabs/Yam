@@ -73,6 +73,7 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
     patchAccessAgentsById: (agent: string, body?: unknown) => call("PATCH", `/access/agents/${id(agent)}`, body),
     deleteAccessAgentsById: (agent: string) => call("DELETE", `/access/agents/${id(agent)}`),
     postAccessBrokerAdopt: (body?: unknown) => call("POST", "/access/broker/adopt", body),
+    postAccessAgents: (body?: unknown) => call("POST", "/access/agents", body),
     /*
      * `^x` is a trigger like `yam stop` (design §8): the stop is written into
      * every broker's state on the account, helpers signalled, then the brokers

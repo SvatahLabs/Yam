@@ -516,7 +516,7 @@ export async function decideAsking(
   }
   const scope = normalizeScope(check.permission, check.target) ?? check.target;
   const made = ctx.requests.ask(
-    { agent: agent.id, configuration: agent.configuration, label: agent.label },
+    { agent: agent.id, configuration: agent.configuration, label: agent.label, ...(agent.paired === undefined ? {} : { paired: agent.paired }) },
     {
       asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),
@@ -588,7 +588,8 @@ export async function admit(
    */
   const agent = ctx.principals.agentOf(connection);
   const stop = ctx.stop?.();
-  if (agent !== undefined && stop !== undefined && isStopped(stop, agent.id, agent.configuration) && actsWhileStopped(operation, args)) {
+  const stoppedHere = agent !== undefined && stop !== undefined && (isStopped(stop, agent.id, agent.configuration) || (agent.paired !== undefined && stop.agents.includes(agent.paired)));
+  if (stoppedHere && actsWhileStopped(operation, args)) {
     return { refused: stoppedRefusal(session) };
   }
 

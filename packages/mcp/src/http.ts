@@ -48,7 +48,7 @@
  */
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { createHash, randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
-import { removeClient, writeClient } from "@svatah/yam-surface-control";
+import { AGENT_KEY_HEADER, removeClient, writeClient } from "@svatah/yam-surface-control";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { LATEST_PROTOCOL_VERSION, type JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
@@ -275,7 +275,15 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
        * A new session: its own server, so two clients are two of everything
        * except the broker they share.
        */
-      const built = await buildMcpServer({ ...options, transport: "http" });
+      /*
+       * Paired, per session (PA-16, W1B-16): the credential this session's
+       * client sent with the request that initializes it. The HTTP server's
+       * own key, if it was given one, is nobody's: every session is its own
+       * agent, and none is the one who started the server.
+       */
+      const { agentKey: _serverKey, ...shared } = options;
+      const presented = request.headers[AGENT_KEY_HEADER];
+      const built = await buildMcpServer({ ...shared, transport: "http", ...(typeof presented === "string" && presented !== "" ? { agentKey: presented } : {}) });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         eventStore: createEventStore(),

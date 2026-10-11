@@ -158,6 +158,16 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return `Took back ${String(answer["session"])} from ${String(answer["agent"])}.`;
     case "confirm":
       return `Confirmed ${String(answer["configuration"])}.`;
+    case "pair": {
+      const agent = answer["agent"] as { id: string; name: string };
+      return [
+        `Paired ${agent.name} (${agent.id}). Put this in its MCP configuration; it carries the agent's credential, so keep it where you keep that agent's settings:`,
+        "",
+        JSON.stringify(answer["configuration"], null, 2),
+        "",
+        `Its grants follow it across restarts and host programs; always is for it alone. yam access agents --forget ${agent.id} ends the pairing.`,
+      ].join("\n");
+    }
     case "rename-agent":
       return "Renamed.";
     case "forget-agent":
@@ -234,6 +244,19 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
    * were sent as a query to the listing, which ignored them, so a rename or a
    * forget answered with the list and changed nothing.
    */
+  /*
+   * `--pair <name>` (PA-16, CA-U07): a paired agent, and the configuration
+   * that carries its credential — printed once, for the person to put in the
+   * agent's own MCP configuration.
+   */
+  const pairing = operation.name === "agents" ? stringOption(args, "pair") : undefined;
+  if (pairing !== undefined) {
+    const profile = stringOption(args, "profile");
+    const answer = await accessBroker(broker, "POST", "/access/agents", { name: pairing, ...(profile === undefined ? {} : { profile }) });
+    if (json) io.out(JSON.stringify(answer.body, null, 2));
+    else io.out(accessSentence("pair", answer.status, answer.body));
+    return exitFor(answer.status, answer.body);
+  }
   const renaming = operation.name === "agents" ? stringOption(args, "rename") : undefined;
   const forgetting = operation.name === "agents" ? stringOption(args, "forget") : undefined;
   const requesting = operation.name === "os" ? (stringOption(args, "request") ?? stringOption(args, "open")) : undefined;

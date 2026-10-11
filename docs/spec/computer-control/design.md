@@ -197,7 +197,7 @@ interface Grant {
 }
 ```
 
-*Always* exists only for paired agents. *Once* carries the hash of the batch it approves — `{principal, session, frame, events}` — and approves nothing else.
+*Always* exists only for paired agents. *Once* carries the hash of the batch it approves — `{principal, session, frame, events}` — and approves nothing else. As built (CA-U07): a paired agent is a record in `policy.json` (`agents`: id `a_…`, the name a person gave, the SHA-256 of its credential, the profile, who paired it and when), made by `POST /access/agents` (`yam access agents --pair`, *Pair an agent* on Session), which answers the credential once with a configuration carrying it as `YAM_AGENT_KEY`. An MCP server presents it at `hello` — from its environment over stdio, from each MCP session's `x-yam-agent-key` header over HTTP — and the broker compares it in constant time. The principal then carries `agent`, its label is the paired name, and its configuration hash is keyed by the record instead of the declared client name, so timed approvals, deny-always (which names the record), quotas and a stop that names the record follow the credential (W1B-16). *Always* is accepted only for a principal that is a paired record, on approval and on `yam access grant`; it is refused for connections, configurations, `unattributed` and `agent:*`. Forgetting a record removes it, its credential and every grant naming it.
 
 ### 5.2 Evaluation
 

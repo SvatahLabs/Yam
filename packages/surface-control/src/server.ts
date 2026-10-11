@@ -49,7 +49,7 @@ import { createEventStore } from "./events.js";
 import { createPromotionStore } from "./promotion.js";
 import { brokerStateDir, isProcessAlive } from "./broker.js";
 import { createScreenshotStore } from "./screenshots.js";
-import { Principals, type Connection, type HelloDeclaration } from "./principals.js";
+import { AGENT_KEY_VARIABLE, AGENT_SUFFIX, Principals, cleanName, type Connection, type HelloDeclaration } from "./principals.js";
 import { processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
 import {
@@ -68,7 +68,7 @@ import {
 } from "./access-point.js";
 import { YAM_NAMES, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { readPolicy, writePolicy } from "./policy.js";
+import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs } from "./audit.js";
@@ -98,6 +98,23 @@ export type BrokerOperation =
   | "events"
   | "request"
   | "screenshot";
+
+/**
+ * The configuration a paired agent is given (PA-16, design §16.5): the server
+ * every agent is told to use, the profile the person chose, and the
+ * credential, in the environment its MCP client starts the server with.
+ */
+export function pairedConfiguration(credential: string, profile?: string): Record<string, unknown> {
+  return {
+    mcpServers: {
+      yam: {
+        command: "npx",
+        args: ["-y", "@svatah/yam-mcp", ...(profile === undefined || profile === "surface" ? [] : ["--profile", profile])],
+        env: { [AGENT_KEY_VARIABLE]: credential },
+      },
+    },
+  };
+}
 
 /** One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). */
 export interface OsPermissionRow {
@@ -379,7 +396,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     },
     onAgentConnected: (agent) => {
       views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport } });
-      record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport });
+      record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { paired: agent.agent }) });
+    },
+    // A paired agent's credential, against the person's policy (PA-16, CA-U07).
+    paired: (credential) => {
+      const found = pairedByCredential(stateDir, credential);
+      return found === undefined ? undefined : { id: found.id, name: found.name };
     },
   });
   const access: AccessPointContext = {
@@ -764,7 +786,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
       }
       const made = requests.ask(
-        { agent: agent.id, configuration: agent.configuration, label: agent.label },
+        { agent: agent.id, configuration: agent.configuration, label: agent.label, ...(agent.paired === undefined ? {} : { paired: agent.paired }) },
         {
           asks: asks as Array<{ permission: Permission; scope: string[] }>,
           // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
@@ -815,6 +837,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
       }
+      // Always is the person's policy, for a paired agent (PA-16): kept on disk, so it outlives the broker.
+      const kept = answered.grants.filter((one) => one.lifetime.kind === "always");
+      if (kept.length > 0) writePolicy(stateDir, [...readPolicy(stateDir).grants, ...kept]);
       return [200, { request: answered.request, grants: answered.grants }];
     },
 
@@ -840,7 +865,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const kept = readPolicy(access.stateDir);
         const refusals: Grant[] = answered.request.asks.map((one) => ({
           id: `g_${randomBytes(9).toString("base64url")}`,
-          principal: answered.asker.configuration,
+          // A paired agent's, whatever name it gives next; otherwise its configuration's (W1B-16).
+          principal: answered.asker.paired ?? answered.asker.configuration,
           permission: one.permission,
           scope: [...one.scope],
           effect: "deny",
@@ -905,15 +931,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const ends = parseUntil(asked.unattended.until, (options.now ?? Date.now)());
         if (typeof ends === "object" && "until" in ends) asked.unattended = { ...asked.unattended, until: ends.until };
       }
-      const principal = asked.agent === "*" ? "agent:*" : asked.agent;
+      const named = asked.agent === "*" ? "agent:*" : asked.agent;
+      const asUntil = asked.until ?? (named.startsWith("p_") ? "disconnect" : undefined);
+      // Always, to a connection of a paired agent, is to the paired agent (PA-16).
+      const principal = asUntil === "always" && named.startsWith("p_") ? (principals.agentOfId(named)?.paired ?? named) : named;
       const until = parseUntil(asked.until ?? (principal.startsWith("p_") ? "disconnect" : undefined), (options.now ?? Date.now)());
       if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
       if (until === "once") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.")];
       if (until === "disconnect" && !principal.startsWith("p_")) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Until it disconnects is for one connected agent; name one with --agent, or give a time with --until.")];
       }
-      if (until === "always" && principal.startsWith("p_")) {
-        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Always is only for a paired agent, and this one is not paired. Give a time with --until.")];
+      /*
+       * Always only for a paired agent (D7, PA-16): every other principal — a
+       * connection, a configuration, every script, every agent — is a name
+       * something else can take, and *always* would follow the name.
+       */
+      if (until === "always" && !readPolicy(stateDir).agents.some((one) => one.id === principal)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Always is only for a paired agent, and this one is not paired. Pair it (yam access agents --pair), or give a time with --until.")];
       }
       const at = new Date((options.now ?? Date.now)()).toISOString();
       const grant: Grant = {
@@ -986,12 +1020,68 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     },
 
     /* Every agent, for a person (design §14.1, §16.1). */
-    agents: async () => [200, { agents: principals.agentList() }],
+    agents: async () => {
+      /*
+       * Every agent: each connection, and each paired agent (PA-16) — the
+       * paired ones listed once more by their record, so one that is not
+       * connected now is still there to rename or forget.
+       */
+      const connected = principals.agentList();
+      const paired = readPolicy(stateDir).agents.map((one) => ({
+        id: one.id,
+        label: `${one.name}${AGENT_SUFFIX}`,
+        connected: connected.some((each) => each["agent"] === one.id && each["connected"] === true),
+        transport: "paired",
+        verified: false,
+        paired: true,
+        agent: one.id,
+        holder: `${one.name}${AGENT_SUFFIX}`,
+        since: one.createdAt,
+        ...(one.profile === undefined ? {} : { profile: one.profile }),
+      }));
+      return [200, { agents: [...paired, ...connected] }];
+    },
+
+    /*
+     * Pair an agent (PA-16, design §16.5): a record with a credential of its
+     * own, and the configuration that carries it — answered once; the policy
+     * keeps the credential's hash only.
+     */
+    pair: async (connection, input) => {
+      const parsed = accessOperationByName("pair")!.inputSchema.safeParse(input);
+      if (!parsed.success) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Pairing names the agent, as you will recognise it.")];
+      const asked = parsed.data as { name: string; profile?: "surface" | "computer" };
+      const name = cleanName(asked.name, 200);
+      if (name === "") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Pairing names the agent, as you will recognise it.")];
+      let made: ReturnType<typeof pairAgent>;
+      try {
+        made = pairAgent(stateDir, { name, ...(asked.profile === undefined ? {} : { profile: asked.profile }), by: connection.principal.label, now: (options.now ?? Date.now)() });
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      record("access", { event: "agent.paired", agent: made.agent.id, name }, connection);
+      views.broadcast("agent.connected", { agent: { id: made.agent.id, label: `${name}${AGENT_SUFFIX}`, transport: "paired" } });
+      return [
+        200,
+        {
+          agent: { id: made.agent.id, name },
+          credential: made.credential,
+          configuration: pairedConfiguration(made.credential, asked.profile),
+        },
+      ];
+    },
 
     "rename-agent": async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
       const name = typeof input["name"] === "string" ? input["name"].trim() : "";
       if (name === "") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Give the agent a name.")];
+      // A paired agent's name is its record's (PA-16): kept, and every connection of it renamed with it.
+      const paired = id.startsWith("a_") ? id : principals.agentOfId(id)?.paired;
+      if (paired !== undefined && renamePaired(stateDir, paired, cleanName(name, 200))) {
+        principals.renamePaired(paired, name);
+        record("access", { event: "agent.renamed", agent: paired }, connection);
+        return [200, { ok: true, agent: paired }];
+      }
       if (!principals.rename(id, name)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
       record("access", { event: "agent.renamed", agent: id }, connection);
       return [200, { ok: true, agent: id }];
@@ -1000,6 +1090,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     /* Forget an agent and its grants (design §14.1). */
     "forget-agent": async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
+      /*
+       * A paired agent (PA-16): its record, its credential and its grants go,
+       * and its connections are unpaired from here — a configuration that
+       * still carries the credential is an unpaired client from now on.
+       */
+      if (id.startsWith("a_")) {
+        if (!forgetPaired(stateDir, id)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+        principals.unpair(id);
+        requests.revoke([id]);
+        record("access", { event: "agent.forgotten", agent: id }, connection);
+        return [200, { ok: true, agent: id }];
+      }
       const configuration = principals.agentOfId(id)?.configuration;
       if (!principals.forgetAgent(id)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
       requests.revoke([id, ...(configuration === undefined ? [] : [configuration])]);

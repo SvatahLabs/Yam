@@ -60,10 +60,24 @@ export interface HelloDeclaration {
    * else the parent ever starts.
    */
   readonly embedded?: boolean;
+  /**
+   * For an agent: the credential its configuration carries when a person
+   * paired it (PA-16, CA-U07). Presented, it makes this the paired agent —
+   * its name, its grants — whatever the client calls itself. Never recorded.
+   */
+  readonly credential?: string;
 }
 
 /** The environment variable every program Yam starts for an agent carries. */
 export const PRINCIPAL_VARIABLE = "YAM_PRINCIPAL";
+
+/**
+ * Where a paired agent's credential travels (PA-16, CA-U07): the environment
+ * its configuration gives its MCP server over stdio, and a header on the
+ * request that initializes each MCP session over HTTP.
+ */
+export const AGENT_KEY_VARIABLE = "YAM_AGENT_KEY";
+export const AGENT_KEY_HEADER = "x-yam-agent-key";
 
 /** The suffix that marks an agent's holder, so no spelling passes for a person's client. */
 export const AGENT_SUFFIX = " (MCP)";
@@ -131,6 +145,8 @@ export interface PrincipalsOptions {
   readonly onAgentGone?: (agent: string) => void;
   /** Told when an agent introduces itself (design §16.4, `agent.connected`). */
   readonly onAgentConnected?: (agent: Principal) => void;
+  /** The paired agent a credential names (PA-16): the person's policy, read when an agent introduces itself. */
+  readonly paired?: (credential: string | undefined) => { readonly id: string; readonly name: string } | undefined;
 }
 
 /** Interpreters a configuration's chain skips: for an `npx` server the parent is `node`, which names nothing (design §5.3). */
@@ -181,6 +197,7 @@ export class Principals {
   private readonly isYamApp: (executable: string) => Promise<boolean>;
   private readonly onAgentGone: ((agent: string) => void) | undefined;
   private readonly onAgentConnected: ((agent: Principal) => void) | undefined;
+  private readonly paired: PrincipalsOptions["paired"];
   /** Programs just started for an agent, still being read (W1A-03). */
   private readonly pending = new Set<Promise<void>>();
 
@@ -190,6 +207,7 @@ export class Principals {
     this.isYamApp = options.isYamApp ?? isYamAppExecutable;
     this.onAgentGone = options.onAgentGone;
     this.onAgentConnected = options.onAgentConnected;
+    this.paired = options.paired;
   }
 
   /**
@@ -205,6 +223,7 @@ export class Principals {
       transport: one.principal.transport,
       verified: one.principal.process?.verified === true,
       paired: one.principal.agent !== undefined,
+      ...(one.principal.agent === undefined ? {} : { agent: one.principal.agent }),
       holder: one.holder,
       since: one.since,
       ...(one.principal.configuration === undefined ? {} : { configuration: one.principal.configuration }),
@@ -235,7 +254,7 @@ export class Principals {
 
   /** The agent a connection is or acts for, when it is one this broker knows. */
   agentOf(connection: Connection):
-    | { readonly id: string; readonly label: string; readonly name: string; readonly configuration: string; readonly live: boolean }
+    | { readonly id: string; readonly label: string; readonly name: string; readonly configuration: string; readonly live: boolean; readonly paired?: string }
     | undefined {
     if (connection.principal.kind !== "agent") return undefined;
     const id = connection.principal.actingFor ?? connection.principal.id;
@@ -246,7 +265,14 @@ export class Principals {
     }
     // `name` is what a sentence calls it: the name its client gave, as a person knows it.
     const name = record.principal.client?.name ?? "an agent";
-    return { id, label: record.principal.label, name, configuration: record.principal.configuration ?? id, live: record.live };
+    return {
+      id,
+      label: record.principal.label,
+      name,
+      configuration: record.principal.configuration ?? id,
+      live: record.live,
+      ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
+    };
   }
 
   /** The connection a token names, if it is one this broker issued. */
@@ -279,9 +305,32 @@ export class Principals {
   }
 
   /** One agent this broker knows, by its id. */
-  agentOfId(id: string): { readonly configuration?: string } | undefined {
+  agentOfId(id: string): { readonly configuration?: string; readonly paired?: string } | undefined {
     const record = this.agents.get(id);
-    return record === undefined ? undefined : { ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }) };
+    return record === undefined
+      ? undefined
+      : {
+          ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }),
+          ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
+        };
+  }
+
+  /** A paired agent renamed (PA-16): every connection it has made is called the new name. */
+  renamePaired(agent: string, name: string): void {
+    for (const [id, record] of this.agents) {
+      if (record.principal.agent !== agent) continue;
+      const label = record.principal.label.replace(/^.*? \(MCP\)/, `${cleanName(name, 200)}${AGENT_SUFFIX}`);
+      this.agents.set(id, { ...record, principal: { ...record.principal, label } });
+    }
+  }
+
+  /** A paired agent forgotten (PA-16): its connections are unpaired from here on, and keep nothing of it. */
+  unpair(agent: string): void {
+    for (const [id, record] of this.agents) {
+      if (record.principal.agent !== agent) continue;
+      const { agent: _gone, ...rest } = record.principal;
+      this.agents.set(id, { ...record, principal: rest });
+    }
   }
 
   /**
@@ -293,7 +342,7 @@ export class Principals {
     const configuration = agent === undefined ? undefined : (this.agents.get(agent)?.principal.configuration ?? agent);
     return new Set(
       [...this.agents.values()]
-        .filter((one) => agent === undefined || one.principal.id === agent || one.principal.configuration === configuration)
+        .filter((one) => agent === undefined || one.principal.id === agent || one.principal.configuration === configuration || one.principal.agent === agent)
         .map((one) => one.holder),
     );
   }
@@ -419,13 +468,20 @@ export class Principals {
     if (declared.kind === "agent") {
       const attributed = await this.attribute(chain);
       /*
+       * A paired agent (PA-16, CA-U07): the credential its configuration
+       * carries names it, and its name is the one the person gave — not the
+       * one its client declares, which any client can declare.
+       */
+      const paired = this.paired?.(declared.credential);
+      /*
        * Over HTTP the server is a program a person started, and its agents are
        * its MCP sessions: what started the server is the person's shell, not
        * an agent's host, and lending it an agent's name would make the person's
        * next command the agent's (design §3.5).
        */
       const host = declared.transport === "http" ? undefined : declared.embedded === true ? chain[0] : this.hostOf(chain);
-      const label = `${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}${self?.cwd === undefined ? "" : ` · ${short(self.cwd)}`}`;
+      const named = paired === undefined ? (clientName === "" ? "an agent" : clientName) : cleanName(paired.name, 200);
+      const label = `${named}${AGENT_SUFFIX}${self?.cwd === undefined ? "" : ` · ${short(self.cwd)}`}`;
       const launchFor = attributed === undefined ? (declared.launch ?? {}) : capPolicy(declared.launch ?? {}, attributed.launch);
       const principal: Principal = {
         ...base,
@@ -441,7 +497,8 @@ export class Principals {
         configuration:
           attributed?.principal.configuration ??
           configurationOf({
-            client: clientName,
+            // A paired agent's configuration is keyed by its record, not by a name any client can declare (W1B-16).
+            client: paired === undefined ? clientName : paired.id,
             transport: declared.transport,
             launch: launchFor,
             ...(declared.project === undefined ? {} : { project: declared.project }),
@@ -450,8 +507,10 @@ export class Principals {
         ...(host === undefined ? {} : { host: { pid: host.pid, executable: host.executable } }),
         // A server started inside another agent's tree is that agent's too (§3.4, nested servers).
         ...(attributed === undefined ? {} : { attributedFrom: `started inside ${attributed.principal.label}` }),
+        // Paired, or nested inside a paired agent: that agent's record (W1B-28's rule, for pairing).
+        ...((paired?.id ?? attributed?.principal.agent) === undefined ? {} : { agent: (paired?.id ?? attributed?.principal.agent)! }),
       };
-      const holder = this.uniqueHolder(`${clientName === "" ? "an agent" : clientName}${AGENT_SUFFIX}`, id);
+      const holder = this.uniqueHolder(`${named}${AGENT_SUFFIX}`, id);
       const hostIdentity = host === undefined ? undefined : { pid: host.pid, start: host.start };
       // A server started inside another agent's tree hands out no more than that agent holds.
       const launch = launchFor;
@@ -483,6 +542,8 @@ export class Principals {
         attributedFrom: this.reason(why, agent),
         actingFor: agent.principal.id,
         ...(agent.principal.configuration === undefined ? {} : { configuration: agent.principal.configuration }),
+        // A paired agent's shell is that agent, and its grants are its own (PA-16).
+        ...(agent.principal.agent === undefined ? {} : { agent: agent.principal.agent }),
       };
       return this.issue({ token, principal, holder: agent.holder });
     }

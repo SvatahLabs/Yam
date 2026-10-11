@@ -960,6 +960,12 @@ export function openApiDocument(version: string): Record<string, unknown> {
           security: bearer,
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
+        post: {
+          summary: "Pair an agent: a record with its own credential, and the configuration that carries it (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
       },
       "/access/agents/{id}": {
         patch: {

@@ -374,6 +374,13 @@
       "cli": "yam access agents --forget <agent>"
     },
     {
+      "id": "access.pair",
+      "label": "Pair an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --pair <name>"
+    },
+    {
       "id": "access.rename-agent",
       "label": "Rename an agent",
       "group": "Actions",

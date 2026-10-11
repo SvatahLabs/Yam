@@ -9,6 +9,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **An agent you pair keeps its name, and only it can be allowed always.**
+  `yam access agents --pair "<name>"`, or *Pair an agent* on Session, gives an
+  agent a record and a credential its MCP configuration carries
+  (`YAM_AGENT_KEY`; over HTTP, each session's `x-yam-agent-key` header). What
+  you decide for it — for a time, for good, a stop — follows the credential
+  across restarts, host programs and whatever name its client gives, and a
+  client giving the same name without it receives none of it. *Always* was
+  accepted on `yam access grant` for configurations, `unattributed` and every
+  agent; it is now refused for anything but a paired agent.
 - **A command line Yam cannot place with a person no longer forces a handoff
   or borrows another holder's name.** A process that has left an agent's tree,
   its session and its `YAM_PRINCIPAL` is unattributed, and it could still run
@@ -139,6 +148,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **The OS permissions computer control needs, in one place.** The Access
+  screen, the cockpit and `yam access os` list each one, its state and the
+  program macOS attaches it to, measured in the broker's process with the
+  doctor's own checks. Yam asks macOS only for a permission Yam would hold;
+  `yam access adopt-broker` hands a broker another program started over to the
+  app, and `--open` opens the setting.
 - **Yam asks you, instead of refusing, when you are there to answer.** What an
   agent's configuration does not allow — a program, an application, an upload,
   a script in a page — becomes a request you answer with `yam access watch`

@@ -1499,6 +1499,25 @@ const ACCESS_ACTIONS: readonly Action[] = [
   ),
   accessAction(
     {
+      id: "access.pair",
+      label: "Pair an agent",
+      cli: "yam access agents --pair <name>",
+      needs: [{ name: "name", label: "Which agent, as you will recognise it", placeholder: "Claude Code" }],
+      async run(service, args) {
+        const name = argText(args, "name");
+        if (name === undefined) return refused("Name the agent to pair.");
+        const profile = argText(args, "profile");
+        return await accessCall(
+          () => service.postAccessAgents({ name, ...(profile === undefined ? {} : { profile }) }),
+          `Paired ${name}. Its configuration carries its credential: put it in the agent's own MCP settings.`,
+        );
+      },
+    },
+    // Pairing hands out a credential a person reads off the screen: an agent that can click must not.
+    raising,
+  ),
+  accessAction(
+    {
       id: "access.rename-agent",
       label: "Rename an agent",
       cli: "yam access agents --rename <agent> --name <name>",

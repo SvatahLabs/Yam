@@ -50,7 +50,7 @@ describe.skipIf(process.platform === "win32")("the policy file (PA-05)", () => {
     writePolicy(dir, [ALLOW_PYTHON]);
     expect(statSync(policyPath(dir)).mode & 0o777).toBe(0o600);
     expect(statSync(dirname(policyPath(dir))).mode & 0o777).toBe(0o700);
-    expect(readPolicy(dir)).toEqual({ ok: true, grants: [ALLOW_PYTHON], settings: {} });
+    expect(readPolicy(dir)).toEqual({ ok: true, grants: [ALLOW_PYTHON], settings: {}, agents: [] });
   });
 
   it("is refused when another account can read it, naming the fix", () => {
