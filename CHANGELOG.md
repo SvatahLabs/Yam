@@ -15,7 +15,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   (`YAM_AGENT_KEY`; over HTTP, each session's `x-yam-agent-key` header). What
   you decide for it — for a time, for good, a stop — follows the credential
   across restarts, host programs and whatever name its client gives, and a
-  client giving the same name without it receives none of it. *Always* was
+  client giving the same name without it receives none of it: its requests
+  are marked "not paired — this is the name it gives itself" in Yam and in the
+  cockpit, and are offered no *Allow always*. *Always* was
   accepted on `yam access grant` for configurations, `unattributed` and every
   agent; it is now refused for anything but a paired agent.
 - **A command line Yam cannot place with a person no longer forces a handoff

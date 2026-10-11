@@ -402,7 +402,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       record("access", { event: "agent.left", agent });
     },
     onAgentConnected: (agent) => {
-      views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport } });
+      // The paired agent it is, by its record, as the agents list says it: a view tells it from a client giving its name by this (W2-13).
+      views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { agent: agent.agent }) } });
       record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { paired: agent.agent }) });
     },
     // A paired agent's credential, against the person's policy (PA-16, CA-U07).
@@ -1139,7 +1140,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
       }
       record("access", { event: "agent.paired", agent: made.agent.id, name }, connection);
-      views.broadcast("agent.connected", { agent: { id: made.agent.id, label: `${name}${AGENT_SUFFIX}`, transport: "paired" } });
+      views.broadcast("agent.connected", { agent: { id: made.agent.id, label: `${name}${AGENT_SUFFIX}`, transport: "paired", agent: made.agent.id } });
       return [
         200,
         {

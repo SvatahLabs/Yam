@@ -621,3 +621,10 @@ checks:
     external:
       source: "app-playwright"
       name: "a person pairs an agent from Session, and its configuration carries the agent's credential (CA-U07)"
+  - id: "app.an-unpaired-asker-is-marked"
+    says: "A client that gives a paired agent's name without its credential is marked not paired on the request, and is offered no Allow always; the paired agent is offered it."
+    yam:
+      unreachable: "What tells the two apart is the broker's record of which connection presented the paired agent's credential, which the case makes by introducing both to the suite's broker and asking as each. A self flow can read the panel but has no sentence for being an MCP session of the broker's, with a credential or without."
+    external:
+      source: "app-playwright"
+      name: "a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)"

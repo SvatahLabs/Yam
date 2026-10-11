@@ -2244,3 +2244,55 @@ test("a person pairs an agent from Session, and its configuration carries the ag
   // The credential is in the configuration only: the policy keeps its hash.
   expect(readFileSync(join(BROKER_STATE_DIR, "access", "policy.json"), "utf8")).not.toContain(credential!);
 });
+
+test("a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)", async () => {
+  /*
+   * The broker labels a client that declares a paired agent's name with that
+   * agent's label, and the panel told them apart by label: it showed the
+   * impostor's request under the paired name, marked nothing, and offered
+   * "Allow always" (the wave 2 verification's attack 2, 1b). A paired agent of
+   * this case's own, paired from Session as a person would; a client that only
+   * gives its name; and the paired agent itself, by its credential.
+   */
+  await goTo("session", "Session");
+  const shut = await page.locator("#inspector-agent").evaluate((element) => element instanceof HTMLDetailsElement && !element.open);
+  if (shut) await page.locator("#inspector-agent-summary").click();
+  await page.locator("#action-access-pair").click();
+  await expect(page.locator("#sv-ask")).toBeVisible();
+  await page.locator("#sv-ask input").fill("e2e twin");
+  await page.locator("#sv-ask-submit").click();
+  await expect(page.locator("#agent-pairing")).toContainText("Paired as e2e twin", { timeout: 30_000 });
+  const configuration = JSON.parse((await page.locator("#agent-mcp-config").textContent()) ?? "{}") as { mcpServers?: { yam?: { env?: Record<string, string> } } };
+  const credential = configuration.mcpServers?.yam?.env?.["YAM_AGENT_KEY"];
+  expect(credential).toMatch(/^yam_agent_/);
+  /** "More answers" open, whatever the last request left it as. */
+  const moreAnswers = async (): Promise<void> => {
+    if (((await page.locator("#request-panel-more").textContent()) ?? "").includes("More")) await page.locator("#request-panel-more").click();
+  };
+
+  // The impostor: an MCP session giving the paired agent's name, without its credential.
+  const twin = await introduceAgent("e2e twin");
+  const asked = await raise(twin, "pwd");
+  await expect(page.locator("#request-panel")).toContainText("check pwd", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-agent")).toContainText("e2e twin");
+  await expect(page.locator("#request-panel-unpaired")).toHaveText("not paired — this is the name it gives itself");
+  await readIt();
+  await moreAnswers();
+  await expect(page.locator("#request-panel-deny-always")).toBeVisible();
+  await expect(page.locator("#request-panel-allow-always")).toHaveCount(0);
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(twin)).status(asked), { timeout: 20_000 }).toBe("denied");
+
+  // The paired agent, by its credential: the same name, no mark, and always is offered.
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "e2e twin" }, pid: process.pid, credential } });
+  const own = String(hello["connection"]);
+  const mine = await raise(own, "uname");
+  await expect(page.locator("#request-panel")).toContainText("check uname", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-agent")).toContainText("e2e twin");
+  await expect(page.locator("#request-panel-unpaired")).toHaveCount(0);
+  await readIt();
+  await moreAnswers();
+  await expect(page.locator("#request-panel-allow-always")).toBeVisible();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(own)).status(mine), { timeout: 20_000 }).toBe("denied");
+});

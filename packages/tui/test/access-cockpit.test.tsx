@@ -155,6 +155,31 @@ describe("the cockpit's access (CA-U05)", () => {
   });
 
   /*
+   * W2-13: a request named its asker by label alone, and a client that gives a
+   * paired agent's name has that agent's label. The request carries the paired
+   * record when its asker is one; one that does not is marked where its name is.
+   */
+  it("marks a request from a client that is not paired, by the record a request carries (W2-13)", async () => {
+    const unpaired = await cockpit("session", QUIET);
+    unpaired.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(120);
+    expect(unpaired.frame()).toContain("Request · cursor (MCP)");
+    expect(unpaired.frame()).toContain("not paired — this is the name it gives itself");
+    const own = await cockpit("session", QUIET);
+    own.service.emit({ kind: "access.requested", request: { ...REQUEST, id: "ar_own", principal: "p_claude", agent: "a_claude" } });
+    await settle(120);
+    expect(own.frame()).toContain("Request · Claude Code (MCP)");
+    expect(own.frame()).not.toContain("not paired");
+    // And on the Access screen, beside its name in the inspector.
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [REQUEST] }, agents: PERSON.agents, os: PERSON.os } }));
+    const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" "));
+    expect(said[0]).toContain("cursor (MCP)");
+    expect(said).toContain(" not paired — this is the name it gives itself");
+  });
+
+  /*
    * W2-26: a broker or a service that did not answer drew every zero state —
    * "No agent is connected", "Nothing has been decided yet", and on ^o
    * "Nothing is waiting for you" — while requests might be waiting.

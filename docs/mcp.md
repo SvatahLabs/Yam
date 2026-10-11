@@ -151,7 +151,9 @@ credential is each MCP session's: the client sends it as the
 `x-yam-agent-key` header on the request that initializes the session, and the
 HTTP server's own environment is nobody's. An unpaired HTTP client is still
 known by the name it declares, so two unpaired sessions that give one name share
-their timed approvals and refusals. `yam access agents --rename` and `--forget`
+their timed approvals and refusals. A request from any unpaired client says so:
+Yam and the cockpit mark it *not paired — this is the name it gives itself*
+beside the name, which may be a paired agent's. `yam access agents --rename` and `--forget`
 change or end a pairing; forgetting removes its grants, and a configuration that
 still carries the credential is an unpaired client from then on. The policy
 keeps the credential's hash, not the credential.

@@ -121,7 +121,7 @@ export type {
 } from "./screens/secondary.js";
 
 export { fakeService, FakeNotFound } from "./fake.js";
-export { applyAccessEvent, chipOf, everythingSentence, type AccessState, type AccessRequestRow, type ChipKind } from "./screens/access.js";
+export { NOT_PAIRED, applyAccessEvent, chipOf, everythingSentence, type AccessState, type AccessRequestRow, type ChipKind } from "./screens/access.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";

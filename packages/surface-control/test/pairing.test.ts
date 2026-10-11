@@ -300,3 +300,32 @@ describe("over HTTP, two sessions of one name are two agents when one is paired 
     expect(one.configuration).toBe(two.configuration);
   });
 });
+
+/*
+ * W2-13: a request said who asked only by a label, and a client declaring a
+ * paired agent's name is labelled as that agent — so the app, which told them
+ * apart by label, showed an impostor under the paired name and offered it
+ * *always*. The request now carries the paired agent's record when its asker
+ * is one, as the agents list does, and a view tells them apart by that.
+ */
+describe("a request says which paired agent asks, by its record (W2-13)", () => {
+  it("carries the record for the paired agent's own request, and none for a client that only gives its name", async () => {
+    // A fresh minute: the asking budget is ten new requests a minute across every agent, and this file has asked before.
+    await broker.close();
+    await start();
+    const made = (await accessBroker(person(), "POST", "/access/agents", { name: "Codex" })).body as { agent: { id: string }; credential: string };
+    const ask = async (address: Address): Promise<{ id: string; agent?: string }> => {
+      const asked = await accessBroker(address, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["date"] }], reason: "check date" });
+      expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+      return (asked.body as { request: { id: string; agent?: string } }).request;
+    };
+    const own = await ask(agent(100, "codex", made.credential));
+    const twin = await ask(agent(300, "Codex", undefined, "http"));
+    expect(own.agent).toBe(made.agent.id);
+    expect(twin.agent, "a name made the client the paired agent").toBeUndefined();
+    // What a person's view reads: the same label on both, and the record only on the paired agent's.
+    const waiting = ((await accessBroker(person(), "GET", "/access")).body as { requests: Array<{ id: string; agent?: string }> }).requests;
+    expect(waiting.find((one) => one.id === own.id)?.agent).toBe(made.agent.id);
+    expect(waiting.find((one) => one.id === twin.id)?.agent).toBeUndefined();
+  });
+});

@@ -265,6 +265,8 @@ export class AccessRequests {
     const request = accessRequestSchema.parse({
       id: `ar_${randomBytes(12).toString("hex")}`,
       principal: asker.agent,
+      // Which paired agent asks, by its record: a view tells it from a client giving its name by this (W2-13).
+      ...(asker.paired === undefined ? {} : { agent: asker.paired }),
       asks: input.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] })),
       ...(input.batch === undefined ? {} : { batch: input.batch }),
       preview,

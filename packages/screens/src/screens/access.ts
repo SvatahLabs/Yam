@@ -30,6 +30,13 @@ export interface AccessRequestRow {
   readonly id: string;
   /** Who asks, as a person reads it. */
   readonly agent: string;
+  /**
+   * The paired agent that asks, by its record (PA-16), when it presented that
+   * agent's credential; absent for every other asker, whatever name it gives.
+   * What a view tells a paired agent from a client using its name by, and
+   * offers *always* by — never the name (design §7.1, D7; W2-13).
+   */
+  readonly paired?: string;
   /** What it would allow, one line each, never cut (W1B-04). */
   readonly asks: readonly string[];
   readonly preview: readonly string[];
@@ -131,6 +138,13 @@ function lifetimeOf(raw: unknown): string {
   }
 }
 
+/**
+ * What a view says beside the name of an asker that is not a paired agent
+ * (design §7.1; W2-13): its name is its own declaration, which any client can
+ * make — a paired agent's included, and in letters that only look the same.
+ */
+export const NOT_PAIRED = "not paired — this is the name it gives itself";
+
 /** One request as the broker keeps it, as a row. */
 function requestRow(raw: Raw, label: (id: string) => string): AccessRequestRow {
   const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
@@ -139,6 +153,8 @@ function requestRow(raw: Raw, label: (id: string) => string): AccessRequestRow {
   return {
     id: text(raw["id"]),
     agent: label(text(raw["principal"])),
+    // By the record the broker put on the request, never by the label (W2-13).
+    ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { paired: raw["agent"] } : {}),
     asks,
     preview: strings(raw["preview"]),
     risk: risk === "low" || risk === "medium" ? risk : "high",
@@ -462,7 +478,8 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
         ...state,
         agents: [
           ...state.agents,
-          { id, label: text(agent["label"]), connected: true, transport: text(agent["transport"]), verified: false, paired: false, holds: [], grants: 0, pending: 0, pill: { tone: "pass", label: "connected" } },
+          // Paired by the record the broker names, as the agents list says it (W2-13).
+          { id, label: text(agent["label"]), connected: true, transport: text(agent["transport"]), verified: false, paired: typeof agent["agent"] === "string", holds: [], grants: 0, pending: 0, pill: { tone: "pass", label: "connected" } },
         ],
       };
     }

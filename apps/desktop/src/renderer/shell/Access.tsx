@@ -20,7 +20,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { chipOf, everythingSentence, type AccessRequestRow, type AccessState, type Action, type ChipKind } from "@svatah/yam-screens";
+import { NOT_PAIRED, chipOf, everythingSentence, type AccessRequestRow, type AccessState, type Action, type ChipKind } from "@svatah/yam-screens";
 import { EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 
@@ -49,7 +49,12 @@ function Decisions(props: {
   const [more, setMore] = useState(false);
   const { request, state } = props;
   const inert = !state.you.decides;
-  const paired = state.agents.find((one) => one.label === request.agent)?.paired === true;
+  /*
+   * Paired by the record the broker put on the request, never by its name
+   * (D7; W2-13): a client that declares a paired agent's name has that
+   * agent's label, and matching labels found the paired record for it.
+   */
+  const paired = request.paired !== undefined;
   // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
   const decide = (id: string, args: Record<string, unknown>) => (): void => {
     if (props.guarded()) return;
@@ -141,7 +146,8 @@ export function RequestPanel(props: {
   return (
     <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.agent}`} tabIndex={-1} ref={props.panelRef}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
-        {request.agent} asks: {request.preview[0] ?? request.asks[0] ?? ""}
+        {request.agent}
+        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks: {request.preview[0] ?? request.asks[0] ?? ""}
       </div>
       <div className="sv-request-top">
         <Pill tone="abort" label="request" />
@@ -152,6 +158,12 @@ export function RequestPanel(props: {
         <span className="sv-spacer" />
         <Pill tone={riskTone(request.risk)} label={request.risk} />
       </div>
+      {/* Who is asking, said beside its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself. */}
+      {request.paired === undefined ? (
+        <div className="sv-request-unpaired" id="request-panel-unpaired">
+          {NOT_PAIRED}
+        </div>
+      ) : null}
       <RequestBody request={request} idPrefix="request-panel" />
       <Decisions prefix="request-panel" state={props.state} request={request} guarded={guarded} onAction={props.onAction} />
       <p className="sv-request-guard">No answer is the default. ⌘⇧A moves here.</p>
@@ -275,7 +287,19 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             onSelect={(selected) => props.onParams({ ...props.params, selected })}
             empty="Nothing is waiting for you."
             columns={[
-              { key: "agent", header: "agent", cell: (row) => row.agent },
+              {
+                key: "agent",
+                header: "agent",
+                // An unpaired asker's name is what it calls itself, and says so here too (W2-13).
+                cell: (row) =>
+                  row.paired === undefined ? (
+                    <>
+                      {row.agent} <span className="sv-request-unpaired">{NOT_PAIRED}</span>
+                    </>
+                  ) : (
+                    row.agent
+                  ),
+              },
               { key: "wants", header: "wants to", cell: (row) => row.preview[0] ?? row.asks[0] ?? "" },
               { key: "risk", header: "risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={row.risk} /> },
             ]}
@@ -441,7 +465,20 @@ export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Elem
         <InspectorSection id="inspector-request" title={`Request ${request.id}`}>
           <KeyValues
             rows={[
-              { key: "Who", value: request.agent },
+              {
+                key: "Who",
+                value:
+                  request.paired === undefined ? (
+                    <>
+                      {request.agent}{" "}
+                      <span className="sv-request-unpaired" id="inspector-request-unpaired">
+                        {NOT_PAIRED}
+                      </span>
+                    </>
+                  ) : (
+                    request.agent
+                  ),
+              },
               { key: "Risk", value: <Pill tone={riskTone(request.risk)} label={request.risk} /> },
               { key: "Expires", value: request.expiresAt },
             ]}

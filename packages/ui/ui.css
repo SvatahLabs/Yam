@@ -954,6 +954,9 @@
 .sv-request-panel { position: fixed; right: calc(var(--inspector-w, 360px) + 16px); bottom: 40px; width: 420px; z-index: 20; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); padding: 12px 14px 14px; font-size: 12.5px; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
 .sv-request-top { display: flex; align-items: center; gap: 8px; }
 .sv-request-who { font-weight: 600; }
+/* An asker that is not a paired agent: its name is only what it calls itself (design §7.1; W2-13). */
+.sv-request-unpaired { color: var(--abort); font-size: 11.5px; }
+.sv-request-panel > .sv-request-unpaired { margin-top: 2px; }
 .sv-request-src { display: block; font-size: 10.5px; color: var(--dim); letter-spacing: 0.06em; margin-top: 8px; }
 .sv-request-said { border-left: 2px solid var(--line2); padding: 2px 8px; color: var(--fg2); }
 .sv-request-risk { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--abort-soft); }

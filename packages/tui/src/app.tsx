@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACTIONS,
+  NOT_PAIRED,
   SESSION_MODES,
   actionById,
   applyAccessEvent,
@@ -872,6 +873,8 @@ export function App(props: AppProps): React.JSX.Element {
         <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows}>
           <Text wrap="truncate-end">
             <Text color="yellow">Request</Text> · {request.agent} · <Text {...ink(CHROME.dim)}>{request.risk}</Text>
+            {/* Who asks, beside its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself. */}
+            {request.paired === undefined ? <Text color="yellow"> · {NOT_PAIRED}</Text> : null}
           </Text>
           <Text wrap="truncate-end">wants to {request.preview[0] ?? request.asks[0] ?? ""}</Text>
           <Text wrap="truncate-end" {...ink(CHROME.dim)}>

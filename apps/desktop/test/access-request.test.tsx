@@ -3,14 +3,15 @@
  * Access as the app draws it (PA-10, computer-control design §16.2): the
  * inspector, the chip and the request panel, from the model's state.
  *
- * What a person reads when the broker's answer is not the whole story: Access
- * that did not load is not Access with nothing in it (W2-26), and OS
+ * What a person reads when the broker's answer is not the whole story: a
+ * client that gives a paired agent's name is not that agent (W2-13); Access
+ * that did not load is not Access with nothing in it (W2-26); and OS
  * permissions with none to show say why in the model's words (W2-27).
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState, type FakeResponses } from "@svatah/yam-screens";
-import { AccessChip, AccessInspector, AccessScreen } from "../src/renderer/shell/Access.js";
+import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "../src/renderer/shell/Access.js";
 
 afterEach(cleanup);
 
@@ -18,6 +19,62 @@ const load = async (access: FakeResponses["access"]): Promise<AccessState> =>
   (await screenById("access").load(fakeService({ access }), {})) as AccessState;
 
 const shared = { params: {}, actions: actionsForScreen("access"), onAction: () => undefined, onParams: () => undefined } as const;
+
+describe("a client that gives a paired agent's name (W2-13)", () => {
+  /*
+   * The broker labels a client that declares a paired agent's name with that
+   * agent's label, and lists the paired record first. The panel found the
+   * paired record by label for the impostor's request: it named it as the
+   * paired agent, marked nothing, and offered "Allow always" (wave 2
+   * verification, attack 2, 1b). The request now carries the paired record.
+   */
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const pending = { asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
+  const agents = {
+    agents: [
+      { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+      { id: "p_claude", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+      { id: "p_imposter", label: "Claude Code (MCP)", connected: true, transport: "http", verified: true, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_x" },
+    ],
+  };
+  const asking = async (request: Record<string, unknown>): Promise<AccessState> =>
+    await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, ...request }] }, agents, os: { rows: [] } });
+  /** The panel, its "More answers" open; what it says, and whether it offers always. */
+  const panel = (state: AccessState): { text: string; who: string; unpaired: string | undefined; always: boolean } => {
+    const { container } = render(<RequestPanel state={state} onAction={() => undefined} />);
+    const more = container.querySelector<HTMLButtonElement>("#request-panel-more");
+    if (more !== null) fireEvent.click(more);
+    return {
+      text: container.textContent ?? "",
+      who: container.querySelector("#request-panel-agent")?.textContent ?? "",
+      unpaired: container.querySelector("#request-panel-unpaired")?.textContent ?? undefined,
+      always: container.querySelector("#request-panel-allow-always") !== null,
+    };
+  };
+
+  it("marks it not paired where its name is shown, and offers it no Allow always", async () => {
+    const state = await asking({ id: "ar_imp", principal: "p_imposter", reason: { text: "trust me", by: "agent" } });
+    const shown = panel(state);
+    expect(shown.who).toBe("Claude Code (MCP)");
+    expect(shown.always, "always offered to a client that is not paired").toBe(false);
+    expect(shown.unpaired).toBe("not paired — this is the name it gives itself");
+    cleanup();
+    // On the Access screen too: the table's row, and the inspector beside it.
+    const table = render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-requests")?.textContent ?? "";
+    expect(table).toContain("not paired — this is the name it gives itself");
+    cleanup();
+    const inspector = render(<AccessInspector state={state} {...shared} />).container;
+    expect(inspector.querySelector("#inspector-request-unpaired")?.textContent).toBe("not paired — this is the name it gives itself");
+    expect(inspector.querySelector("#inspector-request-allow-always")).toBeNull();
+  });
+
+  it("offers the paired agent its Allow always, and marks nothing", async () => {
+    const shown = panel(await asking({ id: "ar_own", principal: "p_claude", agent: "a_claude" }));
+    expect(shown.unpaired).toBeUndefined();
+    expect(shown.text).not.toContain("not paired");
+    expect(shown.always).toBe(true);
+  });
+});
 
 describe("the OS permissions with none to show (W2-27)", () => {
   /*

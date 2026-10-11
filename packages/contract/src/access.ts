@@ -318,6 +318,13 @@ export type Grant = z.infer<typeof grantSchema>;
 export const accessRequestSchema = z.object({
   id: z.string().min(1),
   principal: z.string(),
+  /**
+   * The paired agent the asker is (PA-16), by its record: present only when it
+   * presented that agent's credential. Its name is a label any client can
+   * declare, so this — not the name — is what tells a person which agent asks
+   * (design §7.1; W2-13).
+   */
+  agent: z.string().optional(),
   asks: z.array(z.object({ permission: permissionSchema, scope: z.array(z.string()) })).min(1),
   batch: z.string().optional(),
   preview: z.array(z.string()),

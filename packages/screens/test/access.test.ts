@@ -188,6 +188,41 @@ describe("the Access screen (CA-U02)", () => {
     expect((await load({ status: person, agents: FIXTURE.agents, os: FIXTURE.os })).osNote).toBeUndefined();
   });
 
+  /*
+   * W2-13: a request row carried only the asker's label, and a client that
+   * declares a paired agent's name has that agent's label — the broker lists
+   * the paired record first, so a view matching labels found it for the
+   * impostor. The row carries the paired record the broker put on the request.
+   */
+  it("tells a paired agent's request from a client using its name, by the record the broker gives (W2-13)", async () => {
+    const pending = { asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    const status = {
+      ...FIXTURE.status,
+      holds: [],
+      requests: [
+        { ...pending, id: "ar_imp", principal: "p_imposter", reason: { text: "trust me", by: "agent" } },
+        { ...pending, id: "ar_own", principal: "p_claude", agent: "a_claude" },
+      ],
+    };
+    const agents = {
+      agents: [
+        { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude" },
+        { id: "p_claude", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", configuration: "cfg_claude" },
+        { id: "p_imposter", label: "Claude Code (MCP)", connected: true, transport: "http", verified: true, paired: false, configuration: "cfg_x" },
+      ],
+    };
+    let state = await load({ status, agents, os: FIXTURE.os });
+    expect(state.requests.map((one) => [one.id, one.agent, one.paired])).toEqual([
+      ["ar_imp", "Claude Code (MCP)", undefined],
+      ["ar_own", "Claude Code (MCP)", "a_claude"],
+    ]);
+    // And as the broker's events arrive: a request, and an agent connecting.
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...pending, id: "ar_late", principal: "p_claude", agent: "a_claude" } });
+    expect(state.requests.find((one) => one.id === "ar_late")?.paired).toBe("a_claude");
+    state = applyAccessEvent(state, { kind: "agent.connected", agent: { id: "p_again", label: "Claude Code (MCP)", transport: "stdio", agent: "a_claude" } });
+    expect(state.agents.find((one) => one.id === "p_again")?.paired).toBe(true);
+  });
+
   it("is a view that is not a person's when the broker refuses, and no failure (W2-26)", async () => {
     const refused = Object.assign(new Error("/access/agents answered 403"), { status: 403 });
     const state = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] }, agents: refused, os: refused });

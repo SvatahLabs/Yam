@@ -16,6 +16,7 @@
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
 import {
+  NOT_PAIRED,
   ago,
   type AgentsState,
   type ApiState,
@@ -1273,6 +1274,8 @@ function access(state: AccessState): PaneModel {
             ]
           : [
               kv("who", request.agent),
+              // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
+              ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired" }] : []),
               ...request.preview.map((line, at) => kv(at === 0 ? "wants" : "", line)),
               ...(request.reason === undefined ? [] : [kv("in its words", `"${request.reason}"`)]),
               kv("risk", request.risk, request.risk === "high" ? "fail" : "abort"),

@@ -32,7 +32,9 @@ network. It is a description, not a guarantee: Yam is provided as is, under the
   only as a hash. What a person decides for a paired agent — *always* among it,
   which nothing else can be given — follows the credential, not the client's
   name. An unpaired client, over HTTP especially, is told apart only by the name
-  it declares, so two of them that give one name share what was decided for it.
+  it declares, so two of them that give one name share what was decided for it;
+  a request from one is marked not paired beside that name, which may be a
+  paired agent's, and is offered no *always*.
   The credential is a file of yours like the policy: a program running as you
   can read it from the agent's configuration.
 - **An agent uses its own sessions.** It acts on, reads and screenshots the
