@@ -21,6 +21,8 @@ design that fails them is a design the build cannot be held to. It also asks
 whether a board is drawn by its own stylesheet: wherever a board declares a
 property and `base.css` declares it too, the board's must apply (W2-22: the chip
 board named its top bars `bar`, which is `base.css`'s progress bar, and every chip
-came out a 42 px block).
+came out a 42 px block), and whether a cockpit board's region titles are drawn
+whole (W2-23: `TUI-Access.html` hid what overflowed its regions, and cut every
+title on its border in half).
 
 `pnpm artboards --shoot <dir>` writes a PNG of each one beside the answers.

@@ -19,7 +19,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromRoot, REPO_ROOT } from "../src/repo.js";
@@ -57,6 +57,24 @@ const TERMINAL_BOARD = (broken: "past" | "short" | "none"): string => `
       ? '<div class="r">one row and then nothing</div>'
       : Array.from({ length: 10 }, (_, at) => `<div class="r">row ${at}</div>`).join("")
   }
+</div>
+</div>`;
+
+/** A terminal board with one region, its title on the border as the cockpit boards draw it (W2-23). */
+const REGION_BOARD = (clipped: boolean): string => `
+<div class="tui-board">
+<style>
+.term { width: 60ch; height: 200px; background:#0f1216; color:#e3e8ee;
+        font-size:12.5px; line-height:18px; position:relative; overflow:hidden; }
+.r { padding:0 1ch; white-space:pre; }
+.reg { border:1px solid #2d3830; margin:9px 1px 2px; padding:3px 0; position:relative;${clipped ? " overflow:hidden;" : ""} }
+.reg .ttl { position:absolute; top:-9px; left:2ch; background:#0f1216; padding:0 1ch; font-size:11px; }
+</style>
+<div class="term">
+  <div class="sbar">yam 60x11</div>
+  <div class="reg"><span class="ttl">1 Region</span>
+    ${Array.from({ length: 8 }, (_, at) => `<div class="r">row ${at}</div>`).join("")}
+  </div>
 </div>
 </div>`;
 
@@ -247,5 +265,54 @@ describe("the terminal boards are measured too (TV-T17)", () => {
     const ran = audit(dir);
     expect(ran.status).toBe(1);
     expect(ran.output).toContain("unused");
+  });
+
+  it("passes a region whose title sits whole on its border", () => {
+    const dir = scratch();
+    writeFileSync(join(dir, "Region.html"), REGION_BOARD(false));
+    const ran = audit(dir);
+    expect(ran.status, ran.output).toBe(0);
+  });
+
+  it("catches a region that cuts its own title in half (W2-23)", () => {
+    /*
+     * `TUI-Access.html` hid what overflowed its regions, and a title drawn on
+     * the border is half outside one: every title on the board was cut.
+     */
+    const dir = scratch();
+    writeFileSync(join(dir, "Region.html"), REGION_BOARD(true));
+    const ran = audit(dir);
+    expect(ran.status).toBe(1);
+    expect(ran.output).toContain(`the region title "1 Region" is cut`);
+  });
+});
+
+/**
+ * The cockpit's Access board draws Access at both sizes CA-U01 names (W2-23).
+ *
+ * Its 80×24 frame drew Session with the request overlay, so "the cockpit's
+ * Access screen at 80×24" had no board, and nothing said so: the audit asks
+ * whether a board fits its frame, not what it draws. A frame says what it
+ * draws where the cockpit says it, on the rail, whose current entry (`on`) is
+ * the screen on show; `t80` and `t120` are the frames' columns.
+ */
+describe("the cockpit's Access board draws Access (CA-U01, W2-23)", () => {
+  it("at 80 columns and at 120", () => {
+    const board = readFileSync(join(ARTBOARDS, "TUI-Access.html"), "utf8");
+    const frames = board.split('<div class="term ').slice(1).map((frame) => {
+      const columns = /^t(\d+)\b/.exec(frame)?.[1] ?? "no width";
+      const rail = /<div class="rail"[^>]*>([\s\S]*?)<\/div>/.exec(frame)?.[1] ?? "";
+      const current = (rail.split(/<span class="on"[^>]*>/)[1] ?? "")
+        .replace(/<[^>]+>/g, "")
+        .trim()
+        .split(/\s{2,}/)[0];
+      return `${columns} columns: ${current === undefined || current === "" ? "no screen marked current" : current}`;
+    });
+    for (const columns of ["80", "120"]) {
+      expect(
+        frames.some((one) => one.startsWith(`${columns} columns:`) && /\bAccess\b/.test(one)),
+        `no frame of ${columns} columns draws Access; the frames draw ${JSON.stringify(frames)}`,
+      ).toBe(true);
+    }
   });
 });

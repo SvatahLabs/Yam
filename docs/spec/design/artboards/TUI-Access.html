@@ -9,11 +9,16 @@
 .grid { display:grid; height:100%; }
 .t120 .grid { grid-template-columns:24ch 58ch 38ch; grid-template-rows:18px 18px 1fr 200px 18px; }
 .t80 .grid { grid-template-columns:22ch 58ch; grid-template-rows:18px 18px 1fr 108px 18px 18px; }
+.t80.access .grid { grid-template-columns:32ch 48ch; }
+.t80.access .sbar { gap:0; }
+.t80.access .rail { padding:0; }
+.t80.access .rail .on { color:#7cc9ae; font-weight:600; }
+.t80.access .r.cur { background:#231d3a; box-shadow:none; font-weight:600; }
 .sbar { align-items:center; height:18px; grid-column:1/-1; display:flex; gap:2ch; background:#1e2821; color:#a2aea4; padding:0 1ch; white-space:pre; }
 .sbar b { color:#a3b1f0; font-weight:500; }
 .rail { grid-column:1/-1; color:#7b8a80; padding:0 1ch; white-space:pre; overflow:hidden; }
 .rail .on { color:#e3e9e2; } .rail .k { color:#a3b1f0; }
-.reg { border:1px solid #2d3830; margin:9px 1px 2px; padding:3px 0; position:relative; overflow:hidden; }
+.reg { border:1px solid #2d3830; margin:9px 1px 2px; padding:3px 0; position:relative; }
 .reg.f { border-color:#a3b1f0; }
 .reg .ttl { position:absolute; top:-9px; left:2ch; background:#111613; padding:0 1ch; color:#7b8a80; font-size:11px; }
 .reg.f .ttl { color:#a3b1f0; }
@@ -30,7 +35,7 @@
 .cap { width:120ch; color:#a2aea4; font-size:11.5px; line-height:17px; padding-top:8px; font-family:var(--sans); }
 .cap b { color:#a3b1f0; font-weight:500; }
 </style>
-<div class="ptag"><b>Proposal · TV-20</b> The cockpit's Access screen (design §16.3), drawn before it exists (CA-U01). Once built, the golden frames replace it.</div>
+<div class="ptag"><b>Proposal · TV-20</b> The cockpit's Access screen (design §16.3): at 120×40 as proposed before it existed (CA-U01), at 80×24 as the built cockpit draws it. The golden frames replace the proposal.</div>
 
 <div class="term t120"><div class="grid">
   <div class="sbar"><b>yam</b><span>Access</span><span>yam-fixtures</span><span class="d">127.0.0.1:55702</span><span style="flex:1"></span><span class="y">● 1 request · Claude Code using TextEdit · ^x stop</span><span class="g">live</span><span>120×40</span></div>
@@ -42,6 +47,17 @@
   <div class="foot"><span><b>a</b> allow</span><span><b>d</b> deny</span><span><b>r</b> revoke</span><span><b>G</b> grant</span><span><b>R</b> resume</span><span><b>^x</b> stop all</span><span><b>^o</b> request</span><span><b>^K</b> commands</span><span><b>q</b> quit</span></div>
 </div></div>
 <div class="cap"><b>120×40.</b> Four regions over the same model as the app: sections, the selected section's rows, the selection, recent decisions. The status line carries the chip's state on every screen, which closes TV-13's gap. <span class="mono">^x</span> stops every agent from any screen; <span class="mono">^o</span> opens a waiting request over whatever is on screen.</div>
+
+<div class="term t80 access"><div class="grid">
+  <div class="sbar"><b>yam</b> … ● Claude Code (MCP) controlling app:TextEdit · ^x stop  2 agents · 1</div>
+  <div class="rail"><span class="d">‹</span>p API  d Data  i Import prototype database  r Runs  <span class="on">c Access</span>  t Settings</div>
+  <div class="reg"><span class="ttl">1 Access · 2 connected</span><div class="r">Claude Code (M… <span class="c">controlling</span></div><div class="r">cursor (MCP)    <span class="g">connected</span></div></div>
+  <div class="reg f"><span class="ttl">2 Requests · 1 waiting</span><div class="r cur">▌Claude Code (… start bash -c npm … <span class="b">high</span></div><div class="r d">GRANTS · 3</div><div class="r">Claude Code (… app.drive TextE… <span class="d">disconnect</span></div><div class="r">Claude Code (… program.start b… <span class="d">disconnect</span></div><div class="r">cursor (MCP)   web.open https:… <span class="d">until 20:00</span></div><div class="r d">SHARED SESSIONS</div><div class="r"><span class="d">s_19</span>          shared with cursor (MCP)</div></div>
+  <div class="reg" style="grid-column:1/-1"><span class="ttl">4 Recent</span><div class="r"><span class="d">09:00</span>  Yam                retention removed 2026… <span class="d">older than the log keeps</span></div><div class="r"><span class="d">18:12</span>  You (Yam)          shared s_19 with curso… <span class="d">shared</span></div><div class="r"><span class="d">18:40</span>  cursor (MCP)       request ar_31d0         <span class="d">denied by You (Yam)</span></div></div>
+  <div class="note">inspector collapsed at 80 cols · press its number to open it below</div>
+  <div class="foot"><span><b>^K</b> commands</span><span><b>1-4</b> pane</span><span><b>Tab</b> next</span><span><b>j k</b> move</span><span><b>Enter</b> open</span><span><b>[ ]</b> screen</span><span><b>q</b> quit</span></div>
+</div></div>
+<div class="cap"><b>80×24, the Access screen as the built cockpit draws it:</b> its golden frame, <span class="mono">packages/tui/test/golden/access-person-80x24.txt</span>, a person's view of <span class="mono">access-person.json</span>. Below 120 columns the inspector collapses, and its number opens it under the main region. At this width the chip's state fills the status line: the screen's name is elided, and the line ends at "2 agents · 1".</div>
 
 <div class="term t80"><div class="grid">
   <div class="sbar"><b>yam</b><span>Session</span><span style="flex:1"></span><span class="y">● 1 request · ^o</span><span class="g">live</span><span>80×24</span></div>

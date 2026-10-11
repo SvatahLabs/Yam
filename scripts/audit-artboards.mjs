@@ -193,6 +193,41 @@ for (const file of artboards) {
       }
     }
 
+    /*
+     * A region's title is drawn whole (W2-23).
+     *
+     * The terminal boards draw a region's title on its border, half outside the
+     * box (`.reg .ttl { top:-9px }`), so a region that hides what overflows it
+     * cuts every title in half. `TUI-Access.html` did, on every region, and
+     * every rule here passed it: nothing was past an edge, only hidden.
+     *
+     * It reads `.reg`, the region of the cockpit boards since TV-T17. The
+     * Draft 2.11 board `TUI.html` draws its panes as `.p`, and clips their
+     * titles the same way; it is the approved board, and is not redrawn here.
+     */
+    for (const title of document.querySelectorAll(".reg > .ttl")) {
+      const drawn = box(title);
+      if (drawn.width === 0 && drawn.height === 0) continue;
+      for (let holder = title.parentElement; holder !== null; holder = holder.parentElement) {
+        const style = getComputedStyle(holder);
+        if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+        const edge = box(holder);
+        const top = edge.top + holder.clientTop;
+        const left = edge.left + holder.clientLeft;
+        if (
+          drawn.top < top - 1 ||
+          drawn.left < left - 1 ||
+          drawn.bottom > top + holder.clientHeight + 1 ||
+          drawn.right > left + holder.clientWidth + 1
+        ) {
+          problems.push(
+            `the region title "${(title.textContent ?? "").trim().slice(0, 40)}" is cut by the edge of what holds it`,
+          );
+          break;
+        }
+      }
+    }
+
     const frame = document.querySelector(".app");
     if (frame !== null) {
       const edge = box(frame);
