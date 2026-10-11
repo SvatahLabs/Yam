@@ -20,13 +20,14 @@
  * operations (D4) — scripts keep their own holder names — with two exceptions
  * that close W1A-11 now that the cockpit is a person channel (CA-U05): it
  * cannot force a handoff, and it cannot act under a holder that is someone
- * else's, the app's or an agent's. `env -u YAM_PRINCIPAL setsid -f yam surface
- * control --take --force --holder "Yam desktop"` from an agent's shell left the
- * agent's tree and its variable, and took the person's target.
+ * else's — the app's, an agent's, or one that reads as the person's (W2-32).
+ * `env -u YAM_PRINCIPAL setsid -f yam surface control --take --force --holder
+ * "Yam desktop"` from an agent's shell left the agent's tree and its
+ * variable, and took the person's target.
  */
 import type { BrokerOperation } from "./server.js";
 import { refusedEnvelope, makeRequestId } from "./envelope.js";
-import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, type Connection } from "./principals.js";
+import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, cleanName, type Connection } from "./principals.js";
 
 export type GateResult =
   | { readonly refused: Record<string, unknown> }
@@ -34,6 +35,21 @@ export type GateResult =
 
 /** The holder the app takes targets under (`DESKTOP_HOLDER` in `@svatah/yam-screens`). */
 const DESKTOP_HOLDER = "Yam desktop";
+
+/**
+ * Whether a holder name is someone else's, as a person reads it beside a
+ * target — the views draw it as it is given, so case, spacing and a character
+ * nobody sees change nothing: the app's, an agent's, or one that reads as the
+ * person's. The broker labels a person "You (terminal)" or "You (Yam)", and
+ * the cockpit's stop is "You (the cockpit)"; a script that took a target as
+ * one of them had the person's views show the person holding it (W2-32).
+ * `yam cli`, the command line's own default, is every script's as much as the
+ * person's terminal's (D4), and says nothing of who holds a target.
+ */
+function someoneElses(holder: string): boolean {
+  const read = cleanName(holder, Number.POSITIVE_INFINITY).toLowerCase();
+  return read === DESKTOP_HOLDER.toLowerCase() || read.endsWith(AGENT_SUFFIX.toLowerCase()) || /^you(?: ?\(.*\))?$/.test(read);
+}
 
 export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {
   const principal = connection.principal;
@@ -87,13 +103,13 @@ function gateUnattributed(connection: Connection, operation: BrokerOperation, ar
     };
   }
   const holder = typeof args["holder"] === "string" ? args["holder"].trim() : undefined;
-  if (holder !== undefined && (holder.toLowerCase() === DESKTOP_HOLDER.toLowerCase() || holder.endsWith(AGENT_SUFFIX))) {
+  if (holder !== undefined && someoneElses(holder)) {
     return {
       refused: refusedEnvelope(
         makeRequestId(),
         session,
         "PERMISSION_REQUIRED",
-        `"${holder}" is someone else's name: the app's, or an agent's. A command line Yam cannot place with a person acts under a name of its own. Nothing was done.`,
+        `"${holder}" is someone else's name: a person's, the app's, or an agent's. A command line Yam cannot place with a person acts under a name of its own. Nothing was done.`,
         { kind: "grant", principal: connection.principal.label },
       ),
     };

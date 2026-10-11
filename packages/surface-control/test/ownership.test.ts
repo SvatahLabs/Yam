@@ -398,6 +398,28 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(person(), "close", { session });
   });
 
+  /*
+   * W2-32, from the wave 2 verification's contract run (contract-steps.md,
+   * step 10, F12). W1A-11's fix refused an unattributed client the app's name
+   * and an agent's, and not the person's: an escaped command line took an
+   * unheld target as "You (terminal)", the label the broker gives the person's
+   * terminal, and the person's views then showed the person holding it.
+   */
+  it("refuses an unattributed client a holder name that reads as the person's, however it is written (W2-32)", async () => {
+    const session = (await op(person(), "connect", { url: "https://example.com/" })).result!.sessionId!;
+    for (const holder of ["You (terminal)", "You (Yam)", "You (the cockpit)", "you  (Terminal)", "You(terminal)", "You​ (terminal)", "You"]) {
+      const taken = await op(unattributed(), "control", { session, action: "take", holder });
+      expect(taken.status, JSON.stringify(holder)).toBe("refused");
+      expect(taken.error?.message).toContain("someone else's name");
+    }
+    // Nobody took it under the person's name.
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBeUndefined();
+    // A name of its own still works (D4), one that only begins like it too.
+    expect((await op(unattributed(), "control", { session, action: "take", holder: "Youssef's script" })).status).toBe("succeeded");
+    await op(unattributed(), "control", { session, action: "release", holder: "Youssef's script" });
+    await op(person(), "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
