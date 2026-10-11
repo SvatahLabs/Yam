@@ -97,6 +97,13 @@ export interface Column<Row> {
   readonly header: string;
   readonly align?: "left" | "right";
   readonly monospace?: boolean;
+  /**
+   * The narrowest the column may be, in CSS pixels (CA-X02). A cell wraps
+   * inside it rather than hiding what does not fit; when the floors add up to
+   * more than the room, the table scrolls sideways inside its own box instead
+   * of cutting a column a person needs.
+   */
+  readonly floor?: number;
   readonly cell: (row: Row) => ReactNode;
 }
 
@@ -117,6 +124,9 @@ export interface TableProps<Row> extends Named {
  * the one place a table can carry both. The mockups hide it visually on screens
  * whose heading already says what the table is, which is a stylesheet's job.
  */
+/** A heading in sentence case: its first letter a capital, the rest as written (wave 2U's refresh). */
+const sentence = (text: string): string => (text === "" ? text : text.charAt(0).toUpperCase() + text.slice(1));
+
 export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
   const label = requireNamed("Table", props);
 
@@ -157,8 +167,9 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
   }
 
   return (
+    <div className="sv-table-wrap">
     <table id={props.id} className="sv-table">
-      <caption className="sv-table-caption">{label}</caption>
+      <caption className="sv-table-caption">{sentence(label)}</caption>
       <thead>
         <tr>
           {props.columns.map((column) => (
@@ -166,8 +177,9 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
               key={column.key}
               scope="col"
               className={column.align === "right" ? "sv-num" : undefined}
+              {...(column.floor === undefined ? {} : { style: { minWidth: `${String(column.floor)}px` } })}
             >
-              {column.header}
+              {sentence(column.header)}
             </th>
           ))}
         </tr>
@@ -231,6 +243,7 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 

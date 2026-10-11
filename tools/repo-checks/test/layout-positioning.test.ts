@@ -1,0 +1,59 @@
+/**
+ * No screen positions a control against a sibling (CA-X02, EX-03).
+ *
+ * The request panel was `position: fixed` over the workspace's bottom right,
+ * and its buttons sat on Session's adapter list; the question box was absolute
+ * in the window's corner. Both are laid out now, and the geometry pass (CA-X01)
+ * would see either come back — on the states the fixtures produce. This holds
+ * the stylesheets themselves to it: every rule that takes an element out of the
+ * flow is one of the few below, each with the reason it may.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "..", "..", "..");
+const SHEETS = ["packages/ui/ui.css", "apps/desktop/src/renderer/shell/shell.css"];
+
+/** Every selector allowed out of the flow, and why. */
+const ALLOWED: Record<string, string> = {
+  ".sv-visually-hidden": "a 1 px box read by an accessibility tree and drawn as nothing",
+  ".sv-palette-overlay": "the command palette's scrim: a modal covers the window by intent",
+  ".sv-palette": "the command palette: a modal dialog",
+  ".sv-picker": "a question the app asks (AskOverlay, ConfirmDialog): a modal over a scrim",
+  ".sv-switch-knob::after": "the knob drawn inside its own switch, not beside another control",
+  ".sv-preview-box": "the highlight drawn over the preview picture of a page, not a control (pointer-events: none)",
+};
+
+/** Each rule that sets `position: absolute` or `fixed`, by its selector. */
+function outOfFlow(css: string): string[] {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const found: string[] = [];
+  for (const rule of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/position:\s*(absolute|fixed)/.test(rule[2] ?? "")) found.push((rule[1] ?? "").trim().replace(/\s+/g, " "));
+  }
+  return found;
+}
+
+describe("no screen positions a control against a sibling (CA-X02)", () => {
+  it("takes nothing out of the flow but the allowed few", () => {
+    const found = SHEETS.flatMap((sheet) => outOfFlow(readFileSync(join(ROOT, sheet), "utf8")));
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.filter((selector) => ALLOWED[selector] === undefined)).toEqual([]);
+  });
+
+  it("and no component sets it inline", () => {
+    const dirs = ["apps/desktop/src/renderer", "apps/desktop/src/renderer/shell", "packages/ui/src/components"];
+    const offenders = dirs.flatMap((dir) =>
+      readdirSync(join(ROOT, dir))
+        .filter((file) => file.endsWith(".tsx"))
+        .filter((file) => /position:\s*["'](absolute|fixed)["']/.test(readFileSync(join(ROOT, dir, file), "utf8")))
+        .map((file) => `${dir}/${file}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("bites on a rule that floats a panel", () => {
+    expect(outOfFlow(".sv-request-panel { position: fixed; right: 16px; }")).toEqual([".sv-request-panel"]);
+  });
+});

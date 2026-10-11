@@ -81,9 +81,17 @@ describe("visual styling is never an accessible name (EX-03)", () => {
     }
   });
 
-  it("keeps the small-caps treatment, so this is a fix and not a deletion", () => {
+  it("draws headings in sentence case, not in capitals of any kind (wave 2U's refresh)", () => {
+    /*
+     * This kept the small-caps treatment, so that removing `text-transform`
+     * was a fix and not a deletion. The owner's visual refresh (computer-control
+     * wave 2U, 2026-10-11) retired capitals as a treatment altogether: a heading
+     * is a sentence-case heading at reading size, and 10.5 px small capitals
+     * were what people squinted at. Neither kind of capital comes back.
+     */
     const css = SHEETS.map((one) => readFileSync(one, "utf8")).join("\n");
-    expect(css).toMatch(/font-variant-caps:\s*all-small-caps/);
+    expect(css).not.toMatch(/font-variant-caps:\s*all-small-caps/);
+    expect(css).not.toMatch(/text-transform:\s*uppercase/);
   });
 
   it("writes no label in capitals by hand either", async () => {

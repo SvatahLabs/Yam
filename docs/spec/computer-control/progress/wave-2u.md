@@ -142,3 +142,51 @@ cd tools/repo-checks && npx vitest run test/words-permissions.test.ts test/self-
 
 - The Done line says the geometry pass runs "over the packaged app's DOM … on every screen and every state the screen fixtures produce". The fixture states run in the built renderer in Chromium, which is the same bundle the packaged app loads, because a fake service cannot be put behind the packaged app's real service. The packaged app gets its own pass over the states a live service and broker produce (EX-N1). Both are in the gate.
 - `shell.spec.ts` loads the measurement with `import()`: `apps/desktop` is compiled to CommonJS by Playwright, and the screens package is ES modules only.
+
+### CA-X02 — shapes that cannot overlap, and the visual refresh
+
+**Status: done for geometry.** Every geometry finding is gone from both app ledgers. What is left on them is words, which CA-X03 to CA-X06 own.
+
+**The pieces** (`packages/ui/src/components/layout.tsx`, exported from `@svatah/yam-ui`, on the component sheet under "Layout"):
+
+| Piece | Props | What it replaces | Used by |
+|---|---|---|---|
+| `FieldRow` | `id?`, `label` (the group's name), `actionsEnd?`, children | Ad hoc flex rows whose inputs kept a 200 px minimum inside boxes allowed to shrink (W2-33) | Session's connect form (CA-X03); the component sheet |
+| `Shortened` | `id`, `label` (names the Copy button), `value`, `shown?`, `monospace?` | Values cut with an ellipsis and nothing to get the whole | Ids and paths behind *Copy id* (CA-X04) |
+| `ShedBar` | `id?`, `label`, `onShed`, `watch`; candidates marked `data-shed-order` | The Toolbar's private shedding loop | Every screen's toolbar (`parts.tsx` `Toolbar` keeps its order rules and lets `ShedBar` measure) |
+| `StatusLine` | `id`, `label`, `message`, `tone?`, `details?`, `action?` | A one-line `<span>` that cut a sentence at the window's edge | The shell's status line; errors (CA-X05) |
+| `EmptyState` | `id`, children (the sentence), `action?` | Bare `<p class="sv-empty">` with no button | Zero states (CA-X03 to X05) |
+| `Section` | `id`, `title`, `note?`, `actions?`, children | 10.5 px small-capitals labels over raw tables | Settings' Appearance; Access (CA-X04) |
+
+`Table` gained `Column.floor` and a `.sv-table-wrap` that scrolls sideways when the floors do not fit. Cells wrap, anywhere if a value has no spaces, instead of hiding what does not fit.
+
+**What else moved.**
+
+- **The request panel is docked**, not floating. It was `position: fixed` over the workspace's bottom right, and its buttons sat on Session's adapter list (`overlap · #request-panel-allow-disconnect × #surfaces-adapters-other …`). It now has its own grid row above the work and the inspector, and is hidden by `:empty` when nothing waits and nothing was just allowed.
+- **The question box** (`AskOverlay`, `ConfirmDialog`) is a centred modal over a scrim. It was absolute in the window's corner.
+- **The toolbar** is the title over a subtitle that wraps, with one row of controls beside them that sheds into the palette. The subtitle, where a screen says its state, was cut with an ellipsis whenever the buttons needed the room.
+- **The status line** wraps, and its row is as tall as its sentence.
+- **The top bar** lost two crowding items. The appearance chooser moved to Settings (where a choice made once belongs; the palette still offers it). The service's address became "Yam is running" in the status line, with the address a hover away. The breadcrumb no longer says "Session / Session".
+- **Code and tree lines scroll** sideways instead of being cut. The tree's words had sat in the code line's 44 px number column, and were always cut.
+- **Tab panels** shrink and scroll, so a long flow no longer pushes Lint out of the window.
+- **Toolbar selects** show their whole choice.
+- **The page's 8 px body margin** is gone. It had pushed the 100vh app's bottom 8 px below the window in every screenshot since the first.
+- A repository check (`tools/repo-checks/test/layout-positioning.test.ts`) lists every rule that takes an element out of the flow, each with its reason. Anything else fails, and so does an inline `position: absolute`. The list is the visually-hidden helper, the two modals, a switch's knob, and the preview's highlight box.
+
+**The visual refresh (the owner's answer, 2026-10-11).** This is the same components and tokens, restyled. No component library was added (EX's "Not in scope").
+
+- The density is 14 px text, 32 px controls, 6 and 10 px radii, 9 px row padding, a 52 px top bar and a 34 px status line. It was 13, 28, 4 and 7, with 44 and 28. `METRICS` and `TYPE` are in `@svatah/yam-ui-tokens`, LLD §13.7 says so, and `tokens.test.ts` holds it.
+- Headings, labels, table headers, rail sections and panel heads are in sentence case at reading size. The 10.5 px `all-small-caps` treatment is retired everywhere (`screen-reader.test.tsx` now fails if either kind of capital comes back), and `Table` draws its caption and headers in sentence case.
+- The primary action, the active mode, a checked box and an on switch are in the brand `--yam` with `--yam-ink`. They were the focus `--accent`, which the tokens' own note reserves for focus.
+- Sections are cards with room around them. Pills are in the sans face.
+
+**Shown.** The fixture leg went from 311 findings (geometry: clip 135, overlap 43, reach 9) to 95 (geometry: none). The packaged leg went from 133 (clip 61, overlap 20, reach 3) to 37 (geometry: none). The commands are CA-X01's, run at this commit on this Mac at load 8–17, warm. In the suite on the packaged app:
+
+- "a person revokes what they just allowed" first failed here. Docking the panel had unmounted it with the request, and the receipt with it. It passed once the dock stayed mounted.
+- Three toolbar cases asserted the old 40 px, one-line, title-cut bar. They now assert the rule as it stands: one row of controls, never squeezed, never wrapped, nothing cut, and the title's floor on the heading block.
+
+**Deviations.**
+
+- *A rule in the pass was wrong, and is corrected here.* The clip rule kept walking past a box that scrolls to an outer box that hides its overflow. So text reachable by scrolling, such as the lower rows of Access's sections, counted as cut. It stops at the first box that scrolls now. The CA-X01 baseline was measured with the old rule. The end of this record re-measures `559ff10` with the final rules, so the before and after are compared like for like (EX-N3).
+- Draft 2.12 §13.7 says "a long title truncates". EX-03 (nothing is cut unless its whole is a hover away and can be copied) is the newer P0 and wins: a long title wraps.
+- Appearance moved from the top bar to Settings.

@@ -4,8 +4,11 @@
  * > Dark-first with a light theme, IBM Plex Sans and IBM Plex Mono (OFL), one
  * > accent for chrome and focus, five status colours (pass, fail, skip,
  * > healed, abort/warn/unverified, plus running/info) that never appear without
- * > a word or glyph beside them, 13 px text, 28 px controls, 4 px radii, 7 px
+ * > a word or glyph beside them, 14 px text, 32 px controls, 6 px radii, 9 px
  * > row padding. Tokens are the seed in `docs/spec/design/base.css`.
+ *
+ * (The density was 13, 28, 4 and 7 until the owner's visual refresh of
+ * computer-control wave 2U, 2026-10-11.)
  *
  * ## The values are the product's own site (`EX-01`)
  *
@@ -257,29 +260,37 @@ export const STATUS: Readonly<Record<StatusTone, StatusStyle>> = {
 /**
  * The type ramp (the `Tokens` artboard's "Type" block).
  *
- * Seven sizes and no more. "Density is the default": 13 px body, and the
- * inspector is the only place that breathes.
+ * Seven sizes and no more. 14 px body, so a person reads rather than squints,
+ * and a section's label is a sentence-case heading, not 10.5 px small capitals
+ * (the owner's visual refresh, computer-control wave 2U, 2026-10-11).
  */
 export const TYPE = {
   screenTitle: { size: 20, weight: 600 },
   subject: { size: 18, weight: 600 },
-  toolbarTitle: { size: 14, weight: 600 },
-  body: { size: 13, weight: 400 },
-  mono: { size: 12.5, weight: 400 },
-  meta: { size: 12, weight: 400 },
-  sectionLabel: { size: 10.5, weight: 600 },
+  toolbarTitle: { size: 16, weight: 600 },
+  body: { size: 14, weight: 400 },
+  mono: { size: 13, weight: 400 },
+  meta: { size: 12.5, weight: 400 },
+  sectionLabel: { size: 13, weight: 600 },
 } as const;
 
-/** The measurements every control shares (LLD §13.7: 28 px controls, 4 px radii). */
+/**
+ * The measurements every control shares (LLD §13.7: 32 px controls, 6 px radii).
+ *
+ * The first density (28 px controls, 4 px radii, 7 px rows, a 44 px bar) was
+ * the artboards' and was tight enough that a 24 px target had nothing around
+ * it. The owner asked for a visual refresh with wave 2U (2026-10-11): the same
+ * components, more room.
+ */
 export const METRICS = {
-  controlHeight: 28,
-  radius: 4,
-  radiusLarge: 6,
-  rowPadding: 7,
+  controlHeight: 32,
+  radius: 6,
+  radiusLarge: 10,
+  rowPadding: 9,
   railWidth: 220,
   inspectorWidth: 360,
-  topBarHeight: 44,
-  statusBarHeight: 28,
+  topBarHeight: 52,
+  statusBarHeight: 34,
 } as const;
 
 /**

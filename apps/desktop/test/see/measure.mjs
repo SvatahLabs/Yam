@@ -317,7 +317,9 @@ export function measure(options) {
   for (const run of runs) {
     // The run's own element, or an ancestor, hides overflow and the text runs past it.
     for (let at = run.element; at !== null && at !== document.body; at = at.parentElement) {
-      if (!hides(at) || scrolls(at)) continue;
+      // A box that scrolls can bring the text into view: whatever clips outside it does not cut it.
+      if (scrolls(at)) break;
+      if (!hides(at)) continue;
       if (at.matches("input, textarea, select")) break;
       const edge = at.getBoundingClientRect();
       const style = getComputedStyle(at);
@@ -333,7 +335,7 @@ export function measure(options) {
       if ((past || ellipsis || clamp) && !clipped.has(at)) {
         clipped.add(at);
         if (shortenedWell(at) || shortenedWell(run.element)) break;
-        violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(at.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}"` });
+        violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})` });
         break;
       }
     }
@@ -371,10 +373,20 @@ export function measure(options) {
     const seen = boxes.get(element);
     if (seen === undefined) continue;
     let box = seen.box;
-    // A checkbox or radio inside its label is the label's size.
+    // A checkbox or radio is as big as itself and its label: pressing the label presses it.
     if (element.matches("input[type=checkbox], input[type=radio]")) {
-      const label = element.closest("label");
-      if (label !== null) box = label.getBoundingClientRect();
+      const labels = Array.from(/** @type {HTMLInputElement} */ (element).labels || []);
+      for (const label of labels) {
+        const theirs = label.getBoundingClientRect();
+        box = /** @type {DOMRect} */ ({
+          left: Math.min(box.left, theirs.left),
+          top: Math.min(box.top, theirs.top),
+          right: Math.max(box.right, theirs.right),
+          bottom: Math.max(box.bottom, theirs.bottom),
+          width: Math.max(box.right, theirs.right) - Math.min(box.left, theirs.left),
+          height: Math.max(box.bottom, theirs.bottom) - Math.min(box.top, theirs.top),
+        });
+      }
     }
     if (box.width >= 24 - 0.5 && box.height >= 24 - 0.5) continue;
     // An inline link inside a sentence is excepted.

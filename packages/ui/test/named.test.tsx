@@ -27,6 +27,8 @@ import {
   TabStrip,
   Table,
   UnnamedControlError,
+  Shortened,
+  StatusLine,
 } from "../src/index.js";
 
 /*
@@ -57,6 +59,8 @@ const RENDERERS: Record<string, (named: { label?: string; id?: string }) => Reac
     <ConfirmDialog label={named.label!} id={named.id!} open confirmLabel="Ask" onConfirm={() => undefined} onCancel={() => undefined} />
   ),
   Switch: (named) => <Switch label={named.label!} id={named.id!} checked={false} />,
+  Shortened: (named) => <Shortened label={named.label!} id={named.id!} value="~/Workspace/checkout" />,
+  StatusLine: (named) => <StatusLine label={named.label!} id={named.id!} message="Nothing is connected." />,
   TabStrip: (named) => (
     <TabStrip
       label={named.label!}

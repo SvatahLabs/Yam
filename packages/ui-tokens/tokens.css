@@ -64,18 +64,18 @@
   --motion-quick: 120ms;
   --motion-settle: 220ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
-  --r: 4px;
-  --r2: 6px;
-  --control-h: 28px;
-  --row-pad: 7px;
+  --r: 6px;
+  --r2: 10px;
+  --control-h: 32px;
+  --row-pad: 9px;
   --rail-w: 15vw;
   --rail-min: 150px;
   --rail-max: 220px;
   --inspector-w: 24vw;
   --inspector-min: 250px;
   --inspector-max: 360px;
-  --topbar-h: 44px;
-  --statusbar-h: 28px;
+  --topbar-h: 52px;
+  --statusbar-h: 34px;
   --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 }

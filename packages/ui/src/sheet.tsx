@@ -33,6 +33,7 @@ import {
   Table,
 } from "./components/display.js";
 import { CommandPalette } from "./components/palette.js";
+import { EmptyState, FieldRow, Section, Shortened, StatusLine } from "./components/layout.js";
 
 interface Row {
   element: string;
@@ -117,11 +118,48 @@ function Half({ theme }: { readonly theme: Theme }): React.JSX.Element {
           ))}
         </div>
         <div className="sv-sheet-row">
-          <Chip tone="pass">service 127.0.0.1:55702</Chip>
+          <Chip tone="pass">Yam is running</Chip>
           <Chip>page: all</Chip>
           <Kbd>⌘K</Kbd>
           <Kbd>Esc</Kbd>
         </div>
+      </InspectorSection>
+
+      <InspectorSection id={`sheet-layout${suffix}`} title={named("Layout")}>
+        {/* The shapes that cannot overlap (computer-control CA-X02). */}
+        <div className="sv-sheet-row" style={{ display: "block" }}>
+          <FieldRow id={`sheet-field-row${suffix}`} label="Connect">
+            <Field id={`sheet-address${suffix}`} label="Address of the page" placeholder="https://example.com" />
+            <Chooser
+              id={`sheet-connect-using${suffix}`}
+              label="Connect using"
+              value="auto"
+              options={[
+                { value: "auto", label: "Chosen for you" },
+                { value: "browser", label: "Browser" },
+              ]}
+            />
+            <Button id={`sheet-connect${suffix}`} label="Connect" variant="primary" />
+          </FieldRow>
+        </div>
+        <div className="sv-sheet-row">
+          <Shortened id={`sheet-copy-folder${suffix}`} label="Copy the folder" value="~/Workspace/checkout/flows/a-long-folder-name" />
+        </div>
+        <div className="sv-sheet-row">
+          <StatusLine
+            id={`sheet-status-line${suffix}`}
+            label="Status"
+            tone="fail"
+            message="The browser this build drives is not installed."
+            details="Executable doesn't exist at …"
+            action={{ id: `sheet-install${suffix}`, label: "Install the browser", onPress: () => undefined }}
+          />
+        </div>
+        <Section id={`sheet-section${suffix}`} title={named("Agents")} note="2 connected">
+          <EmptyState id={`sheet-empty${suffix}`} action={{ id: `sheet-pair${suffix}`, label: "Pair an agent", onPress: () => undefined }}>
+            No agent is connected. Pair one, and it can ask you for what it needs.
+          </EmptyState>
+        </Section>
       </InspectorSection>
 
       <InspectorSection id={`sheet-rail${suffix}`} title={named("Rail")}>

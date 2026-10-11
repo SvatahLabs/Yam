@@ -26,8 +26,12 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `ComponentSheet` | function | `export function ComponentSheet(): React.JSX.Element` | The whole sheet: every component, both themes, on one page. |
 | `ConfirmDialog` | function | `export function ConfirmDialog(props: ConfirmDialogProps): React.JSX.Element \| null` | Ask before doing something that cannot be taken back quietly — asking macOS |
 | `ConfirmDialogProps` | interface | `export interface ConfirmDialogProps extends Named` |  |
+| `EmptyState` | function | `export function EmptyState(props: EmptyStateProps): React.JSX.Element` | A zero state that ends in its action (AX-07, CX-04): the sentence, and the button that does it. |
+| `EmptyStateProps` | interface | `export interface EmptyStateProps` |  |
 | `Field` | function | `export function Field(props: FieldProps): React.JSX.Element` | A labelled text field. |
 | `FieldProps` | interface | `export interface FieldProps extends Named` |  |
+| `FieldRow` | function | `export function FieldRow(props: FieldRowProps): React.JSX.Element` | Fields side by side, wrapping rather than overlapping. |
+| `FieldRowProps` | interface | `export interface FieldRowProps` |  |
 | `InspectorSection` | function | `export function InspectorSection(` | One section of the right inspector: a heading and its rows. |
 | `Kbd` | function | `export function Kbd(` | A key, drawn the way the mockups draw one. Decorative by default. |
 | `KeyValues` | function | `export function KeyValues(` | The inspector's key–value grid: `Compiles at`, `Target`, `Binding`. |
@@ -46,12 +50,20 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `RailItem` | function | `export function RailItem(props: RailItemProps): React.JSX.Element` | One row of the left rail. |
 | `RailItemProps` | interface | `export interface RailItemProps extends Named` |  |
 | `requireNamed` | function | `export function requireNamed(component: string, named: Partial<Named>): string` | Throw, in development, when a control has no name or no id. |
+| `Section` | function | `export function Section(props: SectionProps): React.JSX.Element` | A titled card: a heading a person reads, its note, its actions, and its contents. |
+| `SectionProps` | interface | `export interface SectionProps` |  |
 | `SelectOption` | interface | `export interface SelectOption` |  |
 | `SelectProps` | interface | `export interface SelectProps extends Named` |  |
+| `ShedBar` | function | `export function ShedBar(props: ShedBarProps): React.JSX.Element` | A row of actions that hides, last first, what does not fit (P10-F3). |
+| `ShedBarProps` | interface | `export interface ShedBarProps` |  |
+| `Shortened` | function | `export function Shortened(props: ShortenedProps): React.JSX.Element` | A value that may be drawn short, because its whole is a hover or a focus |
+| `ShortenedProps` | interface | `export interface ShortenedProps extends Named` |  |
 | `Split` | function | `export function Split(props:` | Two panes and a handle between them. |
+| `StatusLine` | function | `export function StatusLine(props: StatusLineProps): React.JSX.Element` | One sentence that wraps rather than cuts, the fix beside it, and the raw |
+| `StatusLineProps` | interface | `export interface StatusLineProps extends Named` |  |
 | `Switch` | function | `export function Switch(props: SwitchProps): React.JSX.Element` | On or off, said as a switch (`role="switch"`, `aria-checked`): a setting |
 | `SwitchProps` | interface | `export interface SwitchProps extends Named` |  |
-| `Table` | function | `export function Table<Row>(props: TableProps<Row>): React.JSX.Element` | A table with a caption that is its accessible name. |
+| `Table` | function | `export function Table<Row>(props: TableProps<Row>): React.JSX.Element` |  |
 | `TableProps` | interface | `export interface TableProps<Row> extends Named` |  |
 | `TabsProps` | interface | `export interface TabsProps extends Named` |  |
 | `TabStrip` | function | `export function TabStrip(props: TabsProps): React.JSX.Element` | A tab strip, on Radix's `Tabs`: roving focus, arrow keys, the right roles. |

@@ -339,7 +339,7 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const rest = all.filter((one) => !one.available);
 
   return (
-    <div className="sv-editor" id="surfaces-discovery" aria-label="What you can connect to">
+    <div className="sv-editor sv-scroll" id="surfaces-discovery" aria-label="What you can connect to">
       <div className="sv-panel-head">
         <h2 id="surfaces-discovery-heading">Ready here</h2>
         <span className="sv-spacer" />
@@ -454,7 +454,7 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
               key={line.ref}
               id={`surfaces-node-${slug(line.ref)}`}
               type="button"
-              className={line.selected ? "sv-code-line sv-code-current" : "sv-code-line"}
+              className={line.selected ? "sv-code-line sv-tree-line sv-code-current" : "sv-code-line sv-tree-line"}
               aria-pressed={line.selected}
               onClick={() =>
                 // The control, and the snapshot it was chosen from (SF-10).

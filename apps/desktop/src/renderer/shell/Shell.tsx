@@ -46,6 +46,7 @@ import {
   Kbd,
   RailItem,
   type PaletteRow,
+  StatusLine,
 } from "@svatah/yam-ui";
 import {
   applyAccessEvent,
@@ -634,7 +635,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "access":
         return <AccessScreen state={state as AccessState} {...shared} />;
       case "settings":
-        return <SettingsScreen state={state as SettingsState} {...shared} />;
+        return <SettingsScreen state={state as SettingsState} {...shared} {...(appearance === undefined ? {} : { appearance })} />;
       default:
         return (
           <FlowsScreen state={state as FlowsState} {...shared} tab={tab} onTab={setTab} />
@@ -687,6 +688,31 @@ export function Shell(props: ShellProps): React.JSX.Element {
     }
   }
 
+  const sectionLabel = SECTIONS.find((one) => one.id === sectionOf(showing))?.label ?? "Session";
+
+  /*
+   * Light, dark or follow the machine (`EX-02`), on Settings (CA-X02).
+   *
+   * Three named options rather than a cycling button, because a button that
+   * changes on every press cannot say what the other two are. It sat in the top
+   * bar, where at 1280 px it and the access chip ran into each other; a choice a
+   * person makes once belongs where settings are, and the palette offers it too.
+   */
+  const appearance =
+    props.theme === undefined ? undefined : (
+      <Chooser
+        id="appearance"
+        label="Appearance"
+        value={props.theme.choice}
+        options={[
+          { value: "system", label: "Follow this computer" },
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ]}
+        onChange={(value) => props.theme?.choose(value as "system" | "light" | "dark")}
+      />
+    );
+
   return (
     <div className="sv-app">
       {/* ── top bar ───────────────────────────────────────────────────────── */}
@@ -705,13 +731,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
           <span className="sv-crumb-sep" aria-hidden="true">
             /
           </span>
-          <b id="crumb-section">
-            {SECTIONS.find((one) => one.id === sectionOf(showing))?.label ?? "Session"}
-          </b>
-          <span className="sv-crumb-sep" aria-hidden="true">
-            /
-          </span>
-          <span id="crumb-screen">{state?.title ?? ""}</span>
+          <b id="crumb-section">{sectionLabel}</b>
+          {/*
+            The screen, unless it is the section's own name: "Session / Session"
+            said one thing twice (CA-X03).
+          */}
+          {state === undefined || state.title === sectionLabel ? null : (
+            <>
+              <span className="sv-crumb-sep" aria-hidden="true">
+                /
+              </span>
+              <span id="crumb-screen">{state.title}</span>
+            </>
+          )}
         </nav>
         <span className="sv-spacer" />
         {/*
@@ -760,28 +792,6 @@ export function Shell(props: ShellProps): React.JSX.Element {
           accelerator="⌘K"
           onPress={() => setPaletteOpen(true)}
         />
-        {/*
-          Light, dark or follow the machine (`EX-02`).
-
-          A preference the app has stored since it had preferences and never
-          offered: `preferences.theme` was written by nothing, so "system" was
-          not a default anybody had chosen, it was the only value there had ever
-          been. Three named options rather than a cycling button, because a
-          button that changes on every press cannot say what the other two are.
-        */}
-        {props.theme === undefined ? null : (
-          <Chooser
-            id="appearance"
-            label="Appearance"
-            value={props.theme.choice}
-            options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
-            onChange={(value) => props.theme?.choose(value as "system" | "light" | "dark")}
-          />
-        )}
         <AccessChip
           state={access}
           onOpen={() => {
@@ -790,11 +800,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
           }}
           onAction={(id, args) => void runAction(id, args)}
         />
-        <span className="sv-chip" id="service-chip">
-          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
-          service {props.serviceUrl.replace(/^https?:\/\//, "")}
-        </span>
       </header>
+
+      {/*
+        A waiting request, docked above the work wherever a person is (PA-10,
+        CA-X02): it takes its own row, so it covers nothing and nothing covers
+        it. Not on Access, whose inspector holds the same request with the same
+        answers.
+      */}
+      {access === undefined || showing === "access" ? null : (
+        <div className="sv-request-dock">
+          <RequestPanel state={access} panelRef={panelRef} onAction={(id, args) => void runAction(id, args)} />
+        </div>
+      )}
 
       {/* ── rail ──────────────────────────────────────────────────────────── */}
       {/*
@@ -914,24 +932,26 @@ export function Shell(props: ShellProps): React.JSX.Element {
       </aside>
 
       {/* ── status bar ────────────────────────────────────────────────────── */}
+      {/*
+        One sentence that wraps rather than being cut at the window's edge, with
+        the raw message behind Details (CA-X02, EX-05).
+      */}
       <footer className="sv-statusbar">
-        <span id="status-context">{message ?? state?.status ?? ""}</span>
-        <span className="sv-spacer" />
-        <span>
-          <Kbd>⌘K</Kbd> commands
+        <StatusLine id="status-context" label="Status" message={message ?? state?.status ?? ""} />
+        {/* Whether Yam's service answers; its address is a hover away (EX-04). */}
+        <span className="sv-statusbar-service" id="service-chip" title={props.serviceUrl}>
+          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
+          Yam is running
         </span>
-        <span>
-          <Kbd>?</Kbd> keys
+        <span className="sv-statusbar-keys">
+          <span>
+            <Kbd>⌘K</Kbd> commands
+          </span>
+          <span>
+            <Kbd>?</Kbd> keys
+          </span>
         </span>
       </footer>
-
-      {/*
-        A waiting request, over whatever screen is open (PA-10). Not on Access,
-        whose inspector holds the same request with the same answers.
-      */}
-      {access === undefined || showing === "access" ? null : (
-        <RequestPanel state={access} panelRef={panelRef} onAction={(id, args) => void runAction(id, args)} />
-      )}
 
       {asking === undefined ? null : (
         <AskOverlay

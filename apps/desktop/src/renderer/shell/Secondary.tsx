@@ -12,7 +12,7 @@
  * each goes on a page.
  */
 import { useEffect, useState } from "react";
-import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Table } from "@svatah/yam-ui";
 import type {
   Action,
   AgentsState,
@@ -625,13 +625,18 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
  * Settings
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function SettingsScreen(props: ScreenProps<SettingsState>): React.JSX.Element {
+export function SettingsScreen(props: ScreenProps<SettingsState> & { readonly appearance?: React.ReactNode }): React.JSX.Element {
   const { state } = props;
   const groups = [...new Set(state.rows.map((one) => one.group))];
   return (
     <>
       <Toolbar state={state} actions={props.actions} onAction={props.onAction} />
-      <div className="sv-main" style={{ flexDirection: "column" }}>
+      <div className="sv-main sv-scroll" style={{ flexDirection: "column" }}>
+        {props.appearance === undefined ? null : (
+          <Section id="settings-appearance" title="Appearance">
+            <div className="sv-section-pad">{props.appearance}</div>
+          </Section>
+        )}
         {groups.map((group) => (
           <Table<SettingsState["rows"][number]>
             key={group}

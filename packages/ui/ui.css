@@ -6,9 +6,10 @@
  * than aspirational: no rule here selects on a theme, and
  * `packages/ui/test/theme.test.ts` fails if one starts to.
  *
- * The measurements are the `Tokens` artboard's: 13 px text, 28 px controls,
- * 4 px radii, 7 px row padding. Density is the default; the inspector is the
- * only place that breathes.
+ * The measurements are the refreshed density (computer-control wave 2U, the
+ * owner's visual refresh, 2026-10-11): 14 px text, 32 px controls, 6 px radii,
+ * 9 px row padding, and headings in sentence case. It was the `Tokens`
+ * artboard's 13, 28, 4 and 7, which left a 24 px target nothing around it.
  */
 
 .sv-root,
@@ -16,14 +17,14 @@
   color: var(--fg);
   background: var(--bg0);
   font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 .sv-mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /*
@@ -73,13 +74,13 @@
   align-items: center;
   gap: 6px;
   height: var(--control-h);
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--r);
   border: 1px solid var(--line2);
   background: var(--bg2);
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: default;
   /*
@@ -94,10 +95,16 @@
   white-space: nowrap;
 }
 
+/*
+ * The primary action is the brand (`EX-01`, the tokens' own note): `--yam`
+ * marks the product's mark, its current place and its primary action; the
+ * accent is focus. It was the accent, so the one button a screen most wants
+ * pressed looked like a focus ring.
+ */
 .sv-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--yam);
+  border-color: var(--yam);
+  color: var(--yam-ink);
 }
 
 .sv-btn-danger {
@@ -134,9 +141,9 @@
 }
 
 .sv-btn-primary .sv-kbd {
-  background: var(--accent-soft);
-  border-color: var(--accent-ink);
-  color: var(--accent-ink);
+  background: var(--yam-soft);
+  border-color: var(--yam-ink);
+  color: var(--yam-ink);
 }
 
 /*
@@ -158,37 +165,35 @@
 .sv-field {
   display: inline-flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  /* A field is as wide as its row gives it, and never wider (CA-X02). */
+  width: 16rem;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sv-field-label {
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
   /*
-   * Small caps, not `text-transform` (`EX-03`, `B12`).
-   *
-   * The rule already said "capitals are styling" and the styling was already
-   * CSS — and Chromium puts `text-transform` into the **accessible name**. It
-   * computes the name from rendered text, so `INSPECTOR`, `CONNECT AN AGENT`,
-   * `BROWSER`, `API`, `NATIVE APP` and `DEVICE` are what a screen reader was
-   * handed, and some of them spell capitals out letter by letter.
-   *
-   * `font-variant-caps` is a font feature. It changes which glyphs are drawn
-   * and nothing about the text, so the name stays the sentence that was
-   * written. Chromium synthesises small caps where the face has no `smcp`
-   * table, which IBM Plex Sans does not, so this renders everywhere the old
-   * rule did.
+   * A label in sentence case, at reading size (wave 2U's refresh). It was
+   * 10.5 px small capitals — `font-variant-caps`, which kept the accessible
+   * name a sentence (`EX-03`, `B12`) but drew a label most people squinted at.
    */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
-  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--fg2);
+  font-weight: 500;
 }
 
 .sv-input,
 .sv-select {
   height: var(--control-h);
-  min-width: 200px;
+  /*
+   * As wide as its field, and no wider (CA-X02, W2-33). This was a 200 px
+   * minimum: inside a field the row had let shrink, the input kept its 200 px
+   * and ran under the Adapter menu beside it, in every screenshot from
+   * September to October.
+   */
+  width: 100%;
+  min-width: 0;
   /*
    * A control, not a paragraph (P10-F3, T11.1).
    *
@@ -200,14 +205,15 @@
    * the five similarity measures, and a control that changed width as well as
    * place was measuring the stylesheet rather than the variant.
    */
-  max-width: 260px;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--line2);
   border-radius: var(--r);
   background: var(--bg1);
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
-  padding: 0 8px;
+  font-size: 13.5px;
+  padding: 0 10px;
 }
 
 .sv-select {
@@ -249,12 +255,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 18px;
-  padding: 0 7px;
+  height: 22px;
+  padding: 0 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  font-family: var(--mono);
+  white-space: nowrap;
 }
 
 .sv-tone-pass {
@@ -290,67 +296,64 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 20px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line2);
   color: var(--fg2);
-  font-size: 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 /* ── table ────────────────────────────────────────────────────────────────── */
 
 /*
- * A table fits its column, and a long cell truncates (P10-F4).
+ * A table fits its box, and a long cell wraps (P10-F4, CA-X02).
  *
- * `width: 100%` on a table whose content is wider is a request, not a
- * constraint: the browser grows the table anyway, and inside a fixed-width
- * inspector that means rows running past the edge. Measured on the artboards at
- * 12, 26 and 50 pixels, always the same candidate table with a CSS selector or
- * an XPath in one cell. `table-layout: fixed` makes the width the constraint it
- * looks like, and the cells say what does not fit with an ellipsis instead of
- * pushing the panel open.
+ * It truncated: `table-layout: fixed` with every cell hiding what did not fit
+ * behind an ellipsis, so a long agent name, a selector or a grant's scope was
+ * cut where a person needed to read it, and nothing said where the rest was.
+ * Now a cell wraps — anywhere, if a value has no spaces — each column may have
+ * a floor (`Column.floor`), and when the floors do not fit the table scrolls
+ * sideways inside `.sv-table-wrap` rather than pushing the panel open. The one
+ * allowed short value is `Shortened`, whose whole is a hover away with *Copy*.
  */
+.sv-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .sv-table {
   width: 100%;
-  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .sv-table td,
 .sv-table th {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .sv-table-caption {
   text-align: left;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
-  padding: 0 12px 6px;
+  font-size: 13px;
+  color: var(--fg);
+  padding: 0 14px 8px;
   font-weight: 600;
 }
 
 .sv-table th {
+  /* Sentence case at reading size (wave 2U's refresh); it was 10.5 px small capitals. */
   text-align: left;
   font-weight: 500;
-  color: var(--dim);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
 
 .sv-table td {
-  padding: var(--row-pad) 12px;
+  padding: var(--row-pad) 14px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -366,8 +369,8 @@
 
 .sv-empty {
   color: var(--muted);
-  padding: 24px 16px;
-  font-size: 12.5px;
+  padding: 24px 20px;
+  font-size: 13.5px;
 }
 
 /* ── rail ─────────────────────────────────────────────────────────────────── */
@@ -377,13 +380,14 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 6px 10px;
   border: none;
   border-radius: var(--r);
   background: transparent;
   color: var(--fg2);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: default;
 }
@@ -454,8 +458,25 @@
   margin-bottom: -1px;
 }
 
+/*
+ * A tab strip is a column whose open panel takes the room that is left and
+ * scrolls inside it (CA-X02). Its panel grew with its content instead, so a
+ * long flow in the editor pushed the Lint panel under it out of the window.
+ */
+.sv-tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .sv-tab-panel {
   padding: 10px 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── inspector ────────────────────────────────────────────────────────────── */
@@ -466,22 +487,19 @@
 
 .sv-inspector-heading {
   margin: 0;
-  padding: 14px 16px 6px;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
+  padding: 16px 18px 8px;
+  /* Sentence case at reading size (wave 2U's refresh), as every heading now is. */
+  font-size: 13px;
+  color: var(--fg);
   font-weight: 600;
 }
 
 .sv-kv {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 4px 10px;
-  padding: 0 16px;
-  font-size: 12px;
+  grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 0 18px;
+  font-size: 13px;
   margin: 0;
 }
 
@@ -496,19 +514,18 @@
 .sv-kv-value {
   color: var(--fg);
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 /* ── alert ────────────────────────────────────────────────────────────────── */
 
 .sv-alert {
-  margin: 12px 16px 0;
-  padding: 10px 12px;
+  margin: 12px 20px 0;
+  padding: 12px 14px;
   border: 1px solid var(--line2);
   border-radius: var(--r2);
   color: var(--fg);
-  font-size: 12px;
+  font-size: 13px;
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -581,14 +598,11 @@
 }
 
 .sv-palette-group {
-  padding: 8px 14px 2px;
+  padding: 10px 14px 4px;
   margin: 0;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .sv-palette-row {
@@ -808,8 +822,7 @@
   display: flex;
   gap: 8px;
   align-items: baseline;
-  padding: 2px 8px;
-  white-space: nowrap;
+  padding: 3px 8px;
   cursor: default;
 }
 
@@ -820,7 +833,7 @@
 
 .sv-tree-ref { color: var(--dim); min-width: 4ch; }
 .sv-tree-kind { color: var(--muted); }
-.sv-tree-label { color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+.sv-tree-label { color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
 .sv-tree-state { color: var(--dim); font-size: 11px; }
 
 .sv-log {
@@ -843,19 +856,30 @@
 .sv-log-empty { color: var(--muted); margin: 0; }
 .sv-log-follow { align-self: flex-start; margin: 4px 8px; }
 
+/*
+ * A question the app asks: a modal, centred, over a scrim (CA-X02). It was
+ * absolute in the window's bottom-right corner, over whatever the workspace
+ * had there, and left the rest of the window live beside it.
+ */
 .sv-picker {
-  position: absolute;
-  inset: auto 16px 16px auto;
-  width: 380px;
-  padding: 14px 16px;
-  border: 1px solid var(--accent);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(440px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 18px 20px;
+  border: 1px solid var(--line2);
   border-radius: var(--r2);
   background: var(--bg1);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 100vmax var(--scrim), 0 18px 50px rgba(0, 0, 0, 0.45);
+  z-index: 30;
 }
 
-.sv-picker h2 { font-size: 13px; margin: 0 0 6px; }
-.sv-picker-hint { color: var(--muted); font-size: 11.5px; margin: 0 0 10px; }
+.sv-picker h2 { font-size: 15px; margin: 0 0 8px; }
+.sv-picker-hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 
 .sv-toast {
   display: inline-flex;
@@ -895,25 +919,27 @@
 .sv-check {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  /* Its label is part of its target, and the two are at least 24 px high (WCAG 2.5.8). */
+  min-height: 28px;
 }
 
 .sv-check-box {
-  accent-color: var(--accent);
-  width: 14px;
-  height: 14px;
+  accent-color: var(--yam);
+  width: 16px;
+  height: 16px;
   margin: 0;
 }
 
 .sv-check-label {
-  color: var(--fg2);
-  font-size: 12px;
+  color: var(--fg);
+  font-size: 13.5px;
   cursor: pointer;
 }
 
 .sv-check-hint {
-  color: var(--dim);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 /*
@@ -927,51 +953,191 @@
 
 /* ── Access (computer-control CA-U03, the `Access*` artboards) ───────────── */
 
-.sv-confirm { inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: 440px; border-color: var(--abort); }
-.sv-confirm-body { color: var(--fg2); font-size: 12.5px; margin: 0 0 12px; }
+.sv-confirm { border-color: var(--abort); }
+.sv-confirm-body { color: var(--fg2); font-size: 13.5px; margin: 0 0 14px; }
 .sv-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .sv-switch-row { display: flex; align-items: center; gap: 10px; }
 .sv-switch { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: var(--fg); font: inherit; padding: 2px 0; cursor: default; }
 .sv-switch-knob { width: 28px; height: 16px; border-radius: 999px; background: var(--bg3); border: 1px solid var(--line2); position: relative; }
 .sv-switch-knob::after { content: ""; position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--fg2); transition: left var(--motion-settle) var(--motion-ease); }
-.sv-switch-on .sv-switch-knob { background: var(--accent); border-color: var(--accent); }
-.sv-switch-on .sv-switch-knob::after { left: 13px; background: var(--accent-ink); }
-.sv-switch-hint { color: var(--muted); font-size: 11.5px; }
+.sv-switch-on .sv-switch-knob { background: var(--yam); border-color: var(--yam); }
+.sv-switch-on .sv-switch-knob::after { left: 13px; background: var(--yam-ink); }
+.sv-switch-hint { color: var(--muted); font-size: 12.5px; }
 
 /* The chip: five states, on every screen (PA-09, design §16.2). */
-.sv-access-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 10px; border-radius: 999px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); font-size: 12px; white-space: nowrap; }
-.sv-access-chip-open { background: none; border: none; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; cursor: default; }
-.sv-access-chip .sv-btn { height: 20px; padding: 0 8px; font-size: 11.5px; }
+.sv-access-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); font-size: 13px; white-space: nowrap; flex: none; }
+.sv-access-chip-open { background: none; border: none; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 28px; cursor: default; }
+.sv-access-chip .sv-btn { height: 26px; padding: 0 10px; font-size: 12.5px; }
 .sv-access-chip-quiet { color: var(--fg2); padding: 0 10px; }
 .sv-access-chip-ask { border-color: color-mix(in srgb, var(--abort) 45%, transparent); background: var(--abort-soft); }
 .sv-access-chip-live { border-color: color-mix(in srgb, var(--info) 45%, transparent); background: var(--info-soft); }
 .sv-access-chip-stopped { border-color: color-mix(in srgb, var(--fail) 45%, transparent); background: var(--fail-soft); }
 .sv-rail-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--abort); display: inline-block; margin-left: 6px; }
-@media (max-width: 1360px) { .sv-access-chip-words { display: none; } }
 
 /* The request panel: on whatever screen is open, never taking focus (design §16.2). */
-.sv-request-panel { position: fixed; right: calc(var(--inspector-w, 360px) + 16px); bottom: 40px; width: 420px; z-index: 20; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: 10px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); padding: 12px 14px 14px; font-size: 12.5px; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
+/*
+ * A waiting request, docked above the work (CA-X02, design §7.1). It floated —
+ * `position: fixed`, 420 px, over whatever the workspace had at the bottom
+ * right — so its buttons sat on Session's adapter list, and a click aimed at
+ * one could land on the other. Docked, it takes its own room: the work moves
+ * down while it waits and comes back when it is answered. It never takes focus.
+ */
+.sv-request-panel { background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: var(--r2); padding: 14px 18px 16px; margin: 12px 16px; font-size: 14px; max-height: 45vh; overflow: auto; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
 .sv-request-top { display: flex; align-items: center; gap: 8px; }
 .sv-request-who { font-weight: 600; }
 /* An asker that is not a paired agent: its name is only what it calls itself (design §7.1; W2-13). */
-.sv-request-unpaired { color: var(--abort); font-size: 11.5px; }
+.sv-request-unpaired { color: var(--abort); font-size: 13px; }
 .sv-request-panel > .sv-request-unpaired { margin-top: 2px; }
-.sv-request-src { display: block; font-size: 10.5px; color: var(--dim); letter-spacing: 0.06em; margin-top: 8px; }
+.sv-request-src { display: block; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
 .sv-request-said { border-left: 2px solid var(--line2); padding: 2px 8px; color: var(--fg2); }
 .sv-request-risk { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--abort-soft); }
 .sv-request-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.sv-request-guard { margin-top: 8px; color: var(--dim); font-size: 11px; }
-.sv-request-inert { margin-top: 8px; color: var(--fg2); font-size: 12px; }
+.sv-request-guard { margin-top: 10px; color: var(--muted); font-size: 12.5px; }
+.sv-request-inert { margin-top: 10px; color: var(--fg2); font-size: 13px; }
 
 .sv-access-sections { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
 .sv-access-section { margin: 10px 16px 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg1); }
-.sv-access-section > h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: 0.06em; color: var(--dim); font-weight: 600; }
+.sv-access-section > h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--fg); font-weight: 600; }
 .sv-access-section .sv-empty { padding: 10px 12px; }
 .sv-access-quote { margin: 4px 16px 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--fg2); font-size: 12px; }
 .sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
 .sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
 .sv-access-recent { list-style: none; margin: 0; padding: 0 16px; font-size: 12px; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; }
 .sv-small { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 100vh; box-sizing: border-box; background: var(--bg1); }
-.sv-small .sv-request-panel { position: static; width: auto; box-shadow: none; }
+.sv-small .sv-request-panel { margin: 0; max-height: none; }
 .sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
+
+/* ── shapes that cannot overlap (CA-X02) ──────────────────────────────────── */
+
+/* Fields side by side; the next one wraps onto the next line when they do not fit. */
+.sv-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+}
+.sv-field-row > .sv-field {
+  width: auto;
+  flex: 1 1 14rem;
+}
+.sv-field-row > .sv-field:first-child {
+  flex-grow: 2;
+}
+.sv-field-row > .sv-btn,
+.sv-field-row > .sv-check {
+  flex: none;
+}
+.sv-field-row-end > :last-child {
+  margin-left: auto;
+}
+
+/* A value drawn short, its whole a hover or a focus away, with Copy beside it. */
+.sv-shortened {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.sv-shortened-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-shortened .sv-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+/* A row of actions that sheds what does not fit into the palette. */
+.sv-shed-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px;
+}
+
+/* One sentence that wraps, its fix, and Details. */
+.sv-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sv-status-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sv-status-fail .sv-status-message { color: var(--fail); }
+.sv-status-abort .sv-status-message { color: var(--abort); }
+.sv-status-pass .sv-status-message { color: var(--fg); }
+.sv-status-line .sv-btn {
+  height: 26px;
+  font-size: 12.5px;
+}
+.sv-details-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  margin: 0;
+}
+
+/* A zero state that ends in its action. */
+.sv-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px 20px;
+  max-width: 62ch;
+}
+.sv-empty-state-text {
+  margin: 0;
+  color: var(--fg2);
+  font-size: 14px;
+}
+
+/* A titled card. */
+.sv-section {
+  margin: 16px 20px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--bg1);
+}
+.sv-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  flex: 1 1 auto;
+}
+.sv-section-note {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sv-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sv-section-body > .sv-empty,
+.sv-section-body > .sv-empty-state {
+  padding: 14px 16px;
+}

@@ -25,7 +25,7 @@ The Yam design tokens: two themes, one type ramp, one status set (REQ-ADE-12)
 | `foreground` | function | `export function foreground(hex: string, depth: ColourDepth): string` | The escape that colours the foreground, for this depth. |
 | `hexOf` | variable | `hexOf = (what: StatusTone, appearance: Theme = "dark"): string =>` | The hexadecimal a tone is, for a renderer that colours its own way. |
 | `LIGHT` | variable | `LIGHT: Readonly<Record<TokenName, string>> ` | The light theme (the site's `:root`). |
-| `METRICS` | variable | `METRICS ` | The measurements every control shares (LLD §13.7: 28 px controls, 4 px radii). |
+| `METRICS` | variable | `METRICS ` | The measurements every control shares (LLD §13.7: 32 px controls, 6 px radii). |
 | `RESET` | variable | `RESET = "\u001b[39m"` | And the one that stops. |
 | `rgbOf` | function | `export function rgbOf(hex: string): readonly [number, number, number]` | `#4fc48a` → `[79, 196, 138]`. |
 | `STATUS` | variable | `STATUS: Readonly<Record<StatusTone, StatusStyle>> ` |  |

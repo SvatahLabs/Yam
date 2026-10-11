@@ -741,20 +741,24 @@ test("the Run toolbar keeps its buttons on one line, however long the title", as
     );
   }
 
-  // And when there is not enough room, the bar is still one 40px row of
-  // one-line buttons: what gives is the title.
+  /*
+   * And when there is not enough room, the buttons are still one row of
+   * one-line buttons, and nothing is cut (CA-X02, EX-03). What gives was the
+   * title, cut with an ellipsis (P9-F5); since wave 2U nothing is cut: the
+   * title wraps over its subtitle and the buttons that do not fit are shed
+   * into the palette. So the bar may be two lines of words tall, never a
+   * second row of buttons.
+   */
   expect(cramped.wrap).toBe("nowrap");
-  expect(roomy.height).toBeLessThanOrEqual(41);
-  expect(cramped.height, "the toolbar grew a second row").toBeLessThanOrEqual(41);
+  expect(roomy.height, "the bar is a title over its subtitle, no more").toBeLessThanOrEqual(80);
   for (const button of cramped.buttons) {
-    // A wrapped label turns a 28px control into a 44px one.
-    expect(button.height, `"${button.label}" wrapped onto two lines`).toBeLessThanOrEqual(30);
+    // A wrapped label turns a 32px control into a 50px one.
+    expect(button.height, `"${button.label}" wrapped onto two lines`).toBeLessThanOrEqual(34);
     expect(button.whiteSpace, `"${button.label}" may wrap`).toBe("nowrap");
     expect(button.flexShrink, `"${button.label}" may be squeezed`).toBe("0");
   }
-  expect(cramped.title?.nowrap).toBe("nowrap");
-  expect(cramped.title?.ellipsis).toBe("ellipsis");
-  expect(cramped.title?.clipped, "the title was not the thing that gave").toBe(true);
+  expect(cramped.title?.ellipsis, "the title is cut with an ellipsis").not.toBe("ellipsis");
+  expect(cramped.title?.clipped, "the title was cut").toBe(false);
 });
 
 test("the inspector says each of its headings once", async () => {
@@ -1510,9 +1514,9 @@ test("the Record screen's toolbar keeps its title, its select and availableWhen 
       }),
     );
 
-    // 1. The bar is one row and nothing is off its end.
+    // 1. The bar is one row of controls — a title over its subtitle beside them (CA-X02) — and nothing is off its end.
     expect(measured.barHeight, `${width}px: the toolbar is ${measured.barHeight}px tall`)
-      .toBeLessThanOrEqual(48);
+      .toBeLessThanOrEqual(80);
     expect(measured.overflow, `${width}px: the toolbar overflows by ${measured.overflow}px`)
       .toBeLessThanOrEqual(1);
     for (const button of measured.buttons) {
@@ -1594,8 +1598,14 @@ test("a toolbar that runs out of room sheds into the palette, and says so (P10-F
           )
           .map((one) => one.id),
         shedText: (bar.querySelector(".sv-toolbar-shed")?.textContent ?? "").trim(),
-        titleWidth: title.clientWidth,
-        titleFloor: parseFloat(getComputedStyle(title).minWidth),
+        /* How far apart the tops of the controls still on the bar are: one row is none. */
+        rowSpread: (() => {
+          const tops = buttons.filter((one) => !one.hidden).map((one) => one.getBoundingClientRect().top);
+          return tops.length === 0 ? 0 : Math.max(...tops) - Math.min(...tops);
+        })(),
+        /* The floor is the heading's — the title over its subtitle (CA-X02) — not the title's alone. */
+        titleWidth: (title.closest(".sv-toolbar-heading") as HTMLElement).clientWidth,
+        titleFloor: parseFloat(getComputedStyle(title.closest(".sv-toolbar-heading") as HTMLElement).minWidth),
       };
     });
 
@@ -1655,8 +1665,13 @@ test("a toolbar that runs out of room sheds into the palette, and says so (P10-F
      * for one, and a bar that grows rather than one that hides its controls.
      */
     if (one.width > 960) {
-      expect(one.height, `${one.width}px: the toolbar wrapped to ${one.height}px`)
-        .toBeLessThanOrEqual(48);
+      /*
+       * One row of controls, beside a title over its subtitle (CA-X02). The bar
+       * grows when the subtitle wraps — it is never cut since wave 2U — so its
+       * height is not the measure; a second row of controls is.
+       */
+      expect(one.rowSpread, `${one.width}px: the toolbar's controls wrapped onto a second row`).toBeLessThanOrEqual(2);
+      expect(one.height, `${one.width}px: the toolbar is ${one.height}px tall`).toBeLessThanOrEqual(120);
     } else {
       expect(
         one.overflow,
@@ -2096,7 +2111,7 @@ test("a request on Session takes no focus, ignores a click in its first 750 ms, 
   await readIt();
   await page.locator("#request-panel-allow-disconnect").click();
   await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
-  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
   const decided = audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request);
   expect(decided?.detail?.["status"]).toBe("approved");
   expect(String(decided?.detail?.["by"] ?? "")).toContain("Yam");
@@ -2116,7 +2131,7 @@ test("a person revokes what they just allowed, on Session (CA-U03)", async () =>
   await expect(revoke).toBeVisible({ timeout: 20_000 });
   await revoke.click();
   await expect.poll(async () => (await asTheAgent(agent)).grants.some((one) => one.id === granted!.id), { timeout: 20_000 }).toBe(false);
-  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
   expect(audited().some((one) => one.detail?.["event"] === "access.revoked" && one.detail?.["grant"] === granted!.id)).toBe(true);
 });
 
@@ -2128,7 +2143,7 @@ test("a request on Session is denied there (CA-U03)", async () => {
   await readIt();
   await page.locator("#request-panel-deny").click();
   await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");
-  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
   expect(audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request)?.detail?.["status"]).toBe("denied");
 });
 
@@ -2143,7 +2158,7 @@ test("the chip stops every agent and resumes them, on Session (CA-U03)", async (
   await readIt();
   await page.locator("#access-chip-resume").click();
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
-  await expect(page.locator("#crumb-screen")).toHaveText("Session");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
   const events = audited().map((one) => String(one.detail?.["event"] ?? ""));
   expect(events.lastIndexOf("access.resumed")).toBeGreaterThan(events.lastIndexOf("access.stopped"));
   // The stop is the person's, made in Yam (W2-09): the service told the broker it was an unattributed command line.
