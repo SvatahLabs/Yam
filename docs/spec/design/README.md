@@ -17,6 +17,10 @@ was: a toolbar is one row with nothing past its end, its title keeps twelve
 characters where it is cut at all, an inspector's contents are inside the
 inspector, and nothing is past the edge of the 1440 px frame. Those are the same
 rules `apps/desktop/test/shell.spec.ts` measures on the built application, so a
-design that fails them is a design the build cannot be held to.
+design that fails them is a design the build cannot be held to. It also asks
+whether a board is drawn by its own stylesheet: wherever a board declares a
+property and `base.css` declares it too, the board's must apply (W2-22: the chip
+board named its top bars `bar`, which is `base.css`'s progress bar, and every chip
+came out a 42 px block).
 
 `pnpm artboards --shoot <dir>` writes a PNG of each one beside the answers.

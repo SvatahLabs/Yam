@@ -208,6 +208,81 @@ for (const file of artboards) {
       }
     }
 
+    /*
+     * A board's own stylesheet is what draws the board (W2-22).
+     *
+     * `Access-Chip.html` drew its top bars as `class="bar"`, which is
+     * `base.css`'s progress bar, and `.bar > span` — more specific than the
+     * board's `.acc-chip` — made every chip a 42 px block, filled green in two of
+     * the five states. Nothing above saw it, because nothing was past an edge:
+     * the board was drawn, just not by the rules it wrote. So: wherever a board
+     * declares a property for an element and `base.css` declares it too, the
+     * board's declaration has to be the one that applies.
+     *
+     * Specificity as one number (ids, then classes, then types), for the
+     * selectors `base.css` and the boards write: none uses `:is`, `:not` or
+     * `:where`. A tie goes to the later rule, and a board's come after base.css.
+     */
+    const specificity = (selector) => {
+      let rest = selector;
+      const count = (pattern) => {
+        const found = rest.match(pattern) ?? [];
+        rest = rest.replace(pattern, " ");
+        return found.length;
+      };
+      const ids = count(/#[\w-]+/g);
+      const elements = count(/::[\w-]+/g);
+      const classes = count(/\.[\w-]+|\[[^\]]*\]|:[\w-]+(\([^)]*\))?/g);
+      return ids * 10000 + classes * 100 + elements + count(/(^|[\s>+~])[a-zA-Z][\w-]*/g);
+    };
+    const rulesOf = (list) =>
+      [...list].flatMap((rule) => [
+        ...(rule.selectorText === undefined ? [] : [rule]),
+        ...rulesOf(rule.cssRules ?? []),
+      ]);
+    const branches = [...document.styleSheets].flatMap((sheet) => {
+      const own = sheet.ownerNode?.closest?.("body") != null;
+      return rulesOf(sheet.cssRules).flatMap((rule) =>
+        rule.selectorText.split(/,(?![^(]*\))/).map((selector) => ({
+          selector: selector.trim(),
+          rule,
+          own,
+          declares: new Set([...rule.style]),
+        })),
+      );
+    });
+    branches.forEach((one, order) => {
+      one.rank = specificity(one.selector) * 100000 + order;
+    });
+    const overridden = new Map();
+    for (const element of document.body.querySelectorAll("*")) {
+      const matching = branches.filter((one) => {
+        try {
+          return element.matches(one.selector);
+        } catch {
+          return false;
+        }
+      });
+      if (!matching.some((one) => one.own)) continue;
+      const inline = new Set([...element.style]);
+      for (const property of new Set(matching.flatMap((one) => [...one.declares]))) {
+        if (inline.has(property)) continue;
+        const rank = (one) =>
+          (one.rule.style.getPropertyPriority(property) === "important" ? 1e12 : 0) + one.rank;
+        const declaring = matching
+          .filter((one) => one.declares.has(property))
+          .sort((a, b) => rank(b) - rank(a));
+        const board = declaring.find((one) => one.own);
+        if (declaring[0].own || board === undefined) continue;
+        const pair = `base.css's "${declaring[0].selector}" overrides the board's "${board.selector}"`;
+        if (!overridden.has(pair)) overridden.set(pair, new Set());
+        overridden.get(pair).add(property.replace(/^(background|border|padding|margin)-.*/, "$1"));
+      }
+    }
+    for (const [pair, properties] of overridden) {
+      problems.push(`${pair} (${[...properties].join(", ")})`);
+    }
+
     // One line per problem, and never the same one twice.
     return [...new Set(problems)];
   });

@@ -190,6 +190,30 @@ describe("every rule the audit has bites (P10-F4)", () => {
     expect(ran.status, ran.output).toBe(1);
     expect(ran.output).toContain("past the right edge of the artboard");
   }, 300_000);
+
+  it("catches a board drawn by base.css instead of by its own rules (the chip finding, W2-22)", () => {
+    /*
+     * `Access-Chip.html` named its top bars `bar`, which is base.css's progress
+     * bar: `.bar > span` outranked the board's `.acc-chip`, and every chip was a
+     * green block with nothing past any edge.
+     */
+    const directory = scratch();
+    write(
+      directory,
+      "Collided.html",
+      `<div style="width:600px">
+<style>
+.bar { display:flex; align-items:center; height:44px; }
+.acc-chip { display:inline-flex; height:24px; background:var(--bg2); }
+</style>
+<div class="bar"><span class="acc-chip">no agents</span></div>
+</div>`,
+    );
+    const ran = audit(directory);
+    if (skipUnlessBrowser(ran)) return;
+    expect(ran.status, ran.output).toBe(1);
+    expect(ran.output).toContain(`base.css's ".bar > span" overrides the board's ".acc-chip"`);
+  }, 300_000);
 });
 
 
