@@ -228,6 +228,22 @@ export function AccessChip(props: {
 }): React.JSX.Element {
   const chip = chipOf(props.state);
   const resumable = props.state?.you.decides === true;
+  /*
+   * One button, Stop while agents may act and Resume once they are stopped, in
+   * the same place: React keeps the element and relabels it (W2-50). A press
+   * that lands as it turns does the other — Resume pressed as the chip turned
+   * back to Stop stopped every agent again (the desktop e2e), and Stop pressed
+   * as someone else's stop arrived would resume the agents they stopped. Like
+   * a request's answers (CA-U03), it takes no press for a moment after it
+   * turns.
+   */
+  const stopped = chip.kind === "stopped";
+  const turned = useRef<{ stopped: boolean; at: number }>({ stopped, at: 0 });
+  if (turned.current.stopped !== stopped) turned.current = { stopped, at: Date.now() };
+  const pressed = (id: string) => (): void => {
+    if (Date.now() - turned.current.at < CLICK_GUARD_MS) return;
+    props.onAction(id);
+  };
   return (
     <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind}>
       <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} onClick={props.onOpen}>
@@ -243,10 +259,10 @@ export function AccessChip(props: {
           label="Resume"
           disabled={!resumable}
           {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person resumes." })}
-          onPress={() => props.onAction("access.resume")}
+          onPress={pressed("access.resume")}
         />
       ) : chip.kind === "none" ? null : (
-        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" onPress={() => props.onAction("access.stop")} />
+        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" onPress={pressed("access.stop")} />
       )}
     </span>
   );

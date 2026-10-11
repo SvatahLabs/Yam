@@ -2136,6 +2136,8 @@ test("the chip stops every agent and resumes them, on Session (CA-U03)", async (
   await page.locator("#access-chip-stop").click();
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
   await expect(page.locator("#access-chip")).toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  // The chip's one button has just turned into Resume, and takes no press for a moment (W2-50).
+  await readIt();
   await page.locator("#access-chip-resume").click();
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
   await expect(page.locator("#crumb-screen")).toHaveText("Session");
@@ -2148,10 +2150,17 @@ test("the chip stops every agent and resumes them, on Session (CA-U03)", async (
 
 test("one key stops every agent from any screen (CA-U03)", async () => {
   await goTo("flows", "Flows");
+  /*
+   * The last case's Resume has to have reached the chip, or a "Resume" still
+   * on it from that case is the one pressed here — as the chip turns back to
+   * Stop, which stopped every agent again (W2-50).
+   */
+  await expect(page.locator("#access-chip")).not.toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
   const agent = await introduceAgent("e2e-chord");
   await page.keyboard.press("Control+Alt+Shift+Escape");
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
-  await expect(page.locator("#access-chip-resume")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#access-chip")).toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  await readIt();
   await page.locator("#access-chip-resume").click();
   await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
 });

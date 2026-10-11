@@ -112,3 +112,53 @@ describe("Access that did not load (W2-26)", () => {
     expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("could not reach the broker");
   });
 });
+
+describe("the chip's one button takes no press as it turns between Stop and Resume (W2-50)", () => {
+  /*
+   * The chip has one button: Stop while agents may act, Resume once they are
+   * stopped, in the same place — the same element, relabelled. A press that
+   * landed as it turned did the other: in the desktop e2e, Resume pressed just
+   * as the chip turned back to Stop stopped every agent again; the other way,
+   * Stop pressed as someone else's stop arrived would resume the agents they
+   * had stopped. Like a request's answers, it takes no press for 750 ms after
+   * it turns.
+   */
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const agents = { agents: [{ id: "p_one", label: "one (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "one (MCP)" }] };
+  const status = (stop: Record<string, unknown>): Record<string, unknown> => ({
+    you,
+    stopped: stop["global"] === true,
+    stop,
+    views: { app: true },
+    brokers: [],
+    holds: [],
+    shares: [],
+    recent: [],
+    yamDrivers: [],
+    grants: [],
+    requests: [],
+  });
+
+  it("ignores a press within 750 ms of turning, and takes it after", async () => {
+    const running = await load({ status: status({ global: false, agents: [] }), agents, os: { rows: [] } });
+    const stopped = await load({ status: status({ global: true, agents: [], by: "someone else" }), agents, os: { rows: [] } });
+    const pressed: string[] = [];
+    let now = 1_000_000;
+    const real = Date.now;
+    Date.now = () => now;
+    try {
+      const { container, rerender } = render(<AccessChip state={running} onOpen={() => undefined} onAction={(id) => pressed.push(id)} />);
+      expect(container.querySelector("#access-chip-stop")).not.toBeNull();
+      // Someone else's stop arrives: the button turns into Resume where Stop was.
+      rerender(<AccessChip state={stopped} onOpen={() => undefined} onAction={(id) => pressed.push(id)} />);
+      now += 40;
+      fireEvent.click(container.querySelector("#access-chip-resume")!);
+      expect(pressed, "a press as the button turned was taken").toEqual([]);
+      now += 800;
+      fireEvent.click(container.querySelector("#access-chip-resume")!);
+      expect(pressed).toEqual(["access.resume"]);
+    } finally {
+      Date.now = real;
+    }
+  });
+});
