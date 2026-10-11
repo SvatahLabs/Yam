@@ -99,7 +99,7 @@ export function namedForScripts() {
       one.permission === "app.drive" &&
       one.effect === "allow" &&
       one.principal === "unattributed" &&
-      (one.scope ?? []).some((entry) => /^(yam|yam\.app|com\.svatah\.yam)$/i.test(String(entry).trim())),
+      (one.scope ?? []).some((entry) => ["yam", "yam.app", "com.svatah.yam"].includes(String(entry).trim().toLowerCase())),
   );
   return named
     ? { named: true }
