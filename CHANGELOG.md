@@ -292,6 +292,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   any reason — a view that may not read them, a broker started without the
   doctor's checks — which was not why. It now says the reason and what to run,
   and the cockpit, which showed nothing there, says the same.
+- **The cockpit no longer cuts off what to do next.** A pane with nothing in
+  it says what would change that, and in `yam ui` the sentence was cut to one
+  row, so the part that said what to do was what went: "No agent is
+  connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
+  Session. It now wraps onto the rows under it, and so does the reason a view
+  of Access gives for not being able to decide, with where you can.
 - **The broker no longer waits on a child.** Probing what is installed,
   launching or quitting an application, opening a terminal and asking macOS
   about its permissions each held the broker for as long as the command ran —

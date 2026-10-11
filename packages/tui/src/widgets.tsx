@@ -12,7 +12,7 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget } from "./layout.js";
+import { budget, wrap } from "./layout.js";
 import type { Box } from "./regions.js";
 import type { Cell, Line, PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
@@ -50,6 +50,29 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
       </Text>
     );
   });
+}
+
+/**
+ * One line as the rows it is drawn on (W2-25).
+ *
+ * A line is one row, cut to fit, unless it is a sentence (`wrap`): then its
+ * growing cell is wrapped to the width the budget gives it, and the rows under
+ * the first leave the other cells' columns blank — a hanging indent, so a
+ * `key value` line still reads as one. Each row keeps the first row's widths,
+ * so the budget lays every one of them out the same way.
+ */
+export function rowsOf(line: Line, width: number): readonly Line[] {
+  if (line.wrap !== true || line.cells.length === 0) return [line];
+  const sizes = budget(line.cells, width);
+  const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
+  const at = grows < 0 ? line.cells.length - 1 : grows;
+  const parts = wrap(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
+  if (parts.length <= 1) return [line];
+  return parts.map((part, row) => ({
+    key: row === 0 ? line.key : `${line.key}~${String(row)}`,
+    cells: line.cells.map((cell, index) => ({ ...cell, text: index === at ? part : row === 0 ? cell.text : "", width: sizes[index] ?? 0, grow: false })),
+    ...(row === 0 && line.select !== undefined ? { select: line.select } : {}),
+  }));
 }
 
 /**
@@ -98,9 +121,21 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const footerRows = content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
 
-  const total = content.lines.length;
-  const start = window(props.cursor, total, rows);
-  const shown = content.lines.slice(start, start + rows);
+  /*
+   * The rows the lines are drawn on: one each, and a sentence on as many as
+   * it needs (W2-25). A sentence is laid out a column narrower than the pane,
+   * the column the cursor's bar takes, and two when the scrollbar takes one
+   * too, so the cursor reaching it never cuts it. The cursor is a line's, and
+   * every row of its line is drawn as the cursor's.
+   */
+  const laidOut = (width: number): Array<{ row: Line; line: number }> =>
+    content.lines.flatMap((line, at) => rowsOf(line, width).map((row) => ({ row, line: at })));
+  const narrow = laidOut(inner - 1);
+  const visual = narrow.length > rows ? laidOut(inner - 2) : narrow;
+  const total = visual.length;
+  const cursorRow = visual.findIndex((one) => one.line === props.cursor);
+  const start = window(cursorRow < 0 ? props.cursor : cursorRow, total, rows);
+  const shown = visual.slice(start, start + rows);
   const bar = scrollbar(start, rows, total, rows);
   const gutter = total > rows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
@@ -111,13 +146,24 @@ export function Frame(props: FrameProps): React.JSX.Element {
      * A zero state says what is not here *and what changes it* (TV-06). An empty
      * box that says "no bindings yet" and stops is the dead end SF-17 removes
      * from the app; the cockpit is held to the same rule.
+     *
+     * Wrapped, not cut (design §16.1; W2-25): what changes it is the end of the
+     * sentence, and cut to one row it was the part a person never saw — "No
+     * agent is connected. Choo…" at every size, in a tree pane of 34 columns at
+     * the most. Only a box too short for the whole sentence ends it with `…`.
      */
-    drawn.push(
-      <Text key="empty" {...ink(CHROME.dim)}>
-        {fit(content.empty, inner)}
-      </Text>,
+    const offers = props.next ?? [];
+    const room = Math.max(1, rows - 1 - offers.length);
+    const said = wrap(content.empty, inner);
+    const lines = said.length <= room ? said : [...said.slice(0, room - 1), said.slice(room - 1).join(" ")];
+    lines.forEach((one, at) =>
+      drawn.push(
+        <Text key={at === 0 ? "empty" : `empty-${String(at)}`} {...ink(CHROME.dim)}>
+          {fit(one, inner)}
+        </Text>,
+      ),
     );
-    for (const one of props.next ?? []) {
+    for (const one of offers) {
       drawn.push(
         <Text key={`next-${one.key}`}>
           <Text
@@ -131,12 +177,12 @@ export function Frame(props: FrameProps): React.JSX.Element {
       );
     }
   } else {
-    shown.forEach((line: Line, at) => {
-      const current = props.showCursor !== false && props.focused && start + at === props.cursor;
+    shown.forEach(({ row, line }, at) => {
+      const current = props.showCursor !== false && props.focused && line === props.cursor;
       drawn.push(
-        <Text key={line.key} {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
+        <Text key={row.key} {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
           {current ? "▌" : gutter ? "" : ""}
-          {cells(line.cells, body - (current ? 1 : 0))}
+          {cells(row.cells, body - (current ? 1 : 0))}
           {gutter ? <Text {...ink(CHROME.dim)}>{bar[at] ?? " "}</Text> : null}
         </Text>,
       );

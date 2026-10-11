@@ -53,6 +53,12 @@ export interface Line {
   readonly cells: readonly Cell[];
   /** What `Enter` on this row re-loads the screen with. */
   readonly select?: ScreenParams;
+  /**
+   * A sentence rather than a row of a table: its growing cell is wrapped onto
+   * the rows under it instead of cut (W2-25) — for what a person has to read
+   * to its end, such as why a view cannot decide and what to do instead.
+   */
+  readonly wrap?: boolean;
 }
 
 export interface PaneContent {
@@ -1259,7 +1265,8 @@ function access(state: AccessState): PaneModel {
         request === undefined
           ? [
               kv("deciding", state.you.channel === "none" ? "not here" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
-              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })] }]),
+              // Wrapped, not cut: its last words are where a person can decide instead (design §16.1; W2-25).
+              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
               kv("watching", `${state.views.app ? "Yam · " : ""}${state.views.cockpit} cockpit, ${state.views.watch} watch`),
               // The OS permissions, measured where the broker runs (PA-12, CA-U06): what yam access os says.
               ...state.os.map((row) =>
@@ -1279,7 +1286,7 @@ function access(state: AccessState): PaneModel {
               ...request.preview.map((line, at) => kv(at === 0 ? "wants" : "", line)),
               ...(request.reason === undefined ? [] : [kv("in its words", `"${request.reason}"`)]),
               kv("risk", request.risk, request.risk === "high" ? "fail" : "abort"),
-              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })] }]),
+              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
             ],
     },
     audit: {

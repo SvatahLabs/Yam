@@ -172,6 +172,55 @@ describe("a zero state names the key that changes it (TV-06)", () => {
   });
 });
 
+describe("a sentence is wrapped, not cut (design §16.1; W2-25)", () => {
+  /* Borders, the cursor's bar and every space out: a sentence broken anywhere still reads as one. */
+  const squash = (text: string): string => text.replace(/[\s│┃▌]+/g, "");
+  const said = "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.";
+
+  it("draws a zero state on as many rows as it needs, every word of it", () => {
+    const lines = draw(
+      <Frame box={{ x: 0, y: 0, width: 34, height: 10 }} title="Access" focused={false} content={{ title: "Access", lines: [], empty: said }} cursor={0} />,
+      34,
+      10,
+    );
+    expect(lines.length).toBe(10);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(34);
+    expect(squash(lines.join(""))).toContain(squash(said));
+    expect(lines.join("\n")).not.toContain("…");
+  });
+
+  it("ends one with … only when the box is too short for all of it", () => {
+    const lines = draw(
+      <Frame box={{ x: 0, y: 0, width: 34, height: 4 }} title="Access" focused={false} content={{ title: "Access", lines: [], empty: said }} cursor={0} />,
+      34,
+      4,
+    );
+    expect(lines.length).toBe(4);
+    expect(lines.join("\n")).toContain("…");
+  });
+
+  it("draws a line marked as a sentence whole, under its key, with the cursor on it or not", () => {
+    const why = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
+    const content: PaneContent = {
+      title: "You",
+      empty: "",
+      lines: [
+        { key: "deciding", cells: [{ text: "deciding", width: 13, dim: true }, { text: "not here", grow: true }] },
+        { key: "why", cells: [{ text: "why", width: 13, dim: true }, { text: why, grow: true }], wrap: true },
+        { key: "watching", cells: [{ text: "watching", width: 13, dim: true }, { text: "0 cockpit, 0 watch", grow: true }] },
+      ],
+    };
+    for (const cursor of [0, 1]) {
+      const lines = draw(<Frame box={{ x: 0, y: 0, width: 41, height: 12 }} title="You" focused content={content} cursor={cursor} />, 41, 12);
+      expect(lines.length).toBe(12);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(41);
+      expect(squash(lines.join("")), `cursor on ${String(cursor)}`).toContain(squash(why));
+      expect(lines.join("\n")).not.toContain("…");
+      expect(lines.join("\n")).toContain("0 cockpit, 0 watch");
+    }
+  });
+});
+
 describe("where the window is", () => {
   it("keeps the cursor on screen, and stops at the ends", () => {
     expect(slice(0, 100, 10)).toBe(0);

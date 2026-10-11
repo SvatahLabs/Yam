@@ -2,15 +2,15 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 What you can connect to   │┃ 2 Sessions                                    ┃
-│ Nothing could be listed, b… │┃ no session open · press c to connect somethi… ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
-│                             │┃                                               ┃
+│ Nothing could be listed,    │┃ no session open · press c to connect          ┃
+│ because Yam could not ask.  │┃ something                                     ┃
+│ This is not a statement     │┃                                               ┃
+│ about what you have         │┃                                               ┃
+│ installed. Press Recheck    │┃                                               ┃
+│ targets to ask again; the   │┃                                               ┃
+│ connect form works either   │┃                                               ┃
+│ way and starts the broker   │┃                                               ┃
+│ when you use it.            │┃                                               ┃
 │                             │┃                                               ┃
 │                             │┃                                               ┃
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

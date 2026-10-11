@@ -2,10 +2,10 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Access · 0 connected       │┃ 2 Grants · 0                                 ┃
-│ No agent is connected. Choo… │┃ No agent may do anything beyond the default… ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│ No agent is connected.       │┃ No agent may do anything beyond the          ┃
+│ Choose Connect an agent in   │┃ defaults. Run yam access grant to allow one. ┃
+│ Yam to set one up, or run    │┃                                              ┃
+│ yam access agents.           │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
@@ -16,8 +16,8 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ Nothing has been decided yet. Requests and your answers appear here; run ya… │
-│                                                                              │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam │
+│ access log for the full record.                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
  inspector collapsed at 80 cols · press its number to open it below

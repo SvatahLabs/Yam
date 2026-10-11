@@ -2,14 +2,14 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌──────────────────────────────────────┐
 │ 1 What you can connect to      │┃ 2 Sessions                                                                                                                 ┃│ 3 Selected                           │
-│ Nothing could be listed, beca… │┃ no session open · press c to connect something                                                                             ┃│ no session                           │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
+│ Nothing could be listed,       │┃ no session open · press c to connect something                                                                             ┃│ no session                           │
+│ because Yam could not ask.     │┃                                                                                                                            ┃│                                      │
+│ This is not a statement about  │┃                                                                                                                            ┃│                                      │
+│ what you have installed. Press │┃                                                                                                                            ┃│                                      │
+│ Recheck targets to ask again;  │┃                                                                                                                            ┃│                                      │
+│ the connect form works either  │┃                                                                                                                            ┃│                                      │
+│ way and starts the broker when │┃                                                                                                                            ┃│                                      │
+│ you use it.                    │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │

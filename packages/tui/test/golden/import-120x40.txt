@@ -2,8 +2,8 @@
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Import                    │┃ 2 Import prototype database                ┃│ 3 Where it may write                    │
-│ from          choose a fol… │┃ choose the prototype's electron-db direct… ┃│ reads         —                         │
-│ into          <repo>/evals… │┃                                            ┃│ writes        <repo>/evals/fixtures     │
+│ from          choose a fol… │┃ choose the prototype's electron-db         ┃│ reads         —                         │
+│ into          <repo>/evals… │┃ directory                                  ┃│ writes        <repo>/evals/fixtures     │
 │                             │┃                                            ┃│ refuses       anything outside it       │
 │                             │┃                                            ┃│ THE SAME THING FROM A TERMINAL          │
 │                             │┃                                            ┃│ yam migrate <repo>/evals/fixtures --fr… │

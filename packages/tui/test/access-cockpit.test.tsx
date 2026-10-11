@@ -294,6 +294,51 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
   });
 });
 
+/* ── a zero state names its next action, and a person can read it (design §16.1; W2-25) ── */
+
+/** The rows inside one pane's border, read down from the row its title is on. */
+function paneOf(frame: string, title: string): string[] {
+  const lines = plain(frame).split("\n");
+  const row = lines.findIndex((line) => line.includes(title));
+  if (row < 0) return [];
+  const at = lines[row]!.indexOf(title);
+  const left = Math.max(lines[row]!.lastIndexOf("│", at), lines[row]!.lastIndexOf("┃", at));
+  const right = Math.min(...["│", "┃"].map((one) => lines[row]!.indexOf(one, at)).filter((one) => one >= 0));
+  const out: string[] = [];
+  for (const line of lines.slice(row)) {
+    const cell = line.slice(left, right + 1);
+    if (/^[└┗]/.test(cell)) break;
+    out.push(cell.slice(1, -1));
+  }
+  return out;
+}
+
+describe("Access's zero states and why it cannot decide are read whole (W2-25)", () => {
+  const ZERO = {
+    "1 Access": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
+    "2 Grants": "No agent may do anything beyond the defaults. Run yam access grant to allow one.",
+    "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
+  };
+  const WHY = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+    [200, 50],
+  ] as const) {
+    it(`at ${columns}×${rows}`, async () => {
+      const one = await cockpit("access", undefined, { columns, rows });
+      for (const [title, said] of Object.entries(ZERO)) {
+        const pane = paneOf(one.frame(), title);
+        expect.soft(squash(pane.join(" ")), `${title} at ${columns}×${rows}:\n${pane.join("\n")}`).toContain(squash(said));
+      }
+      // The inspector is a column from 120 on; narrower, its number opens it below.
+      if (columns < 120) await one.press("3");
+      const you = paneOf(one.frame(), "3 You");
+      expect.soft(squash(you.join(" ")), `3 You at ${columns}×${rows}:\n${you.join("\n")}`).toContain(squash(WHY));
+    });
+  }
+});
+
 describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
   it("shows each permission, its state and who holds it, when nothing is waiting", async () => {
     const { paneModel } = await import("../src/rows.js");

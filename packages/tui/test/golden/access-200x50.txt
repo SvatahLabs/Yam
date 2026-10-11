@@ -2,16 +2,16 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Access · 0 connected         │┃ 2 Grants · 0                                                                                                         ┃│ 3 You                                      │
-│ No agent is connected. Choose… │┃ No agent may do anything beyond the defaults. Run yam access grant to allow one.                                     ┃│ deciding      not here                     │
-│                                │┃                                                                                                                      ┃│ This view is not a person's, so it shows … │
+│ No agent is connected. Choose  │┃ No agent may do anything beyond the defaults. Run yam access grant to allow one.                                     ┃│ deciding      not here                     │
+│ Connect an agent in Yam to set │┃                                                                                                                      ┃│ This view is not a person's, so it shows   │
+│ one up, or run yam access      │┃                                                                                                                      ┃│ only what is about itself and decides      │
+│ agents.                        │┃                                                                                                                      ┃│ nothing. Open Yam, or run yam ui in a      │
+│                                │┃                                                                                                                      ┃│ terminal of your own.                      │
 │                                │┃                                                                                                                      ┃│ watching      0 cockpit, 0 watch           │
 │                                │┃                                                                                                                      ┃│ This view may not read the operating       │
 │                                │┃                                                                                                                      ┃│ system's permissions. Run yam access       │
 │                                │┃                                                                                                                      ┃│ os in a terminal of your own to see        │
 │                                │┃                                                                                                                      ┃│ them.                                      │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
