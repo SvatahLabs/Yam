@@ -1042,6 +1042,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (until === "always" && !readPolicy(stateDir).agents.some((one) => one.id === principal)) {
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Always is only for a paired agent, and this one is not paired. Pair it (yam access agents --pair), or give a time with --until.")];
       }
+      /*
+       * A grant that names Yam lasts an hour at most, unless it is to a paired
+       * agent (W2-35, the owner's answer of 2026-10-11): W1B-17's time box for
+       * scripts refused only *always*, so `--until 3650d` named Yam for every
+       * script for ten years. Until it disconnects can last as long, so it is
+       * refused for an unpaired principal too.
+       */
+      const pairedTo = readPolicy(stateDir).agents.some((one) => one.id === principal);
+      const namesYam = asked.scope.some((one) => YAM_NAMES.test(one.trim()));
+      if (namesYam && !pairedTo) {
+        const now = (options.now ?? Date.now)();
+        const ends = until === "disconnect" || until === "always" ? Number.POSITIVE_INFINITY : Date.parse(until.until);
+        if (!(ends - now <= 60 * 60_000)) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.")];
+        }
+      }
       const at = new Date((options.now ?? Date.now)()).toISOString();
       const grant: Grant = {
         id: `g_${randomBytes(9).toString("base64url")}`,

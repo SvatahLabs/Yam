@@ -292,6 +292,38 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 
   /*
+   * W2-35 (the owner's answer of 2026-10-11): a grant that names Yam lasts an
+   * hour at most, unless it is to a paired agent. W1B-17's time box refused
+   * only *always*, so `--until 3650d` named Yam for every script for ten years.
+   */
+  it("names Yam for an hour at most, unless to a paired agent (W2-35)", async () => {
+    const grant = async (body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> => {
+      const { connection } = await helloBroker(person());
+      const answer = await fetch(`${broker.url}/access/grants`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        body: JSON.stringify(body),
+      });
+      return { status: answer.status, body: (await answer.json()) as Record<string, unknown> };
+    };
+    const tenYears = await grant({ permission: "app.drive", scope: ["Yam"], agent: "unattributed", until: "3650d" });
+    expect(tenYears.status, JSON.stringify(tenYears.body)).toBe(400);
+    expect(JSON.stringify(tenYears.body)).toContain("an hour");
+    expect((await grant({ permission: "screen.view", scope: ["Yam"], agent: "unattributed", until: "2h" })).status).toBe(400);
+    // An hour is allowed, and anything that does not name Yam is as it was.
+    const hour = await grant({ permission: "app.drive", scope: ["Yam"], agent: "unattributed", until: "1h" });
+    expect(hour.status).toBe(200);
+    const other = await grant({ permission: "app.drive", scope: ["TextEdit"], agent: "unattributed", until: "3650d" });
+    expect(other.status).toBe(200);
+    // Taken back, so the cases after this one start with nobody named for Yam.
+    const { connection } = await helloBroker(person());
+    for (const made of [hour, other, tenYears]) {
+      const id = (made.body["grant"] as { id?: string } | undefined)?.id;
+      if (id !== undefined) await fetch(`${broker.url}/access/grants/${id}`, { method: "DELETE", headers: { authorization: `Bearer ${token}`, [CONNECTION_HEADER]: connection } });
+    }
+  });
+
+  /*
    * W2-11, from the wave 2 verification's attack on Access (2026-10-10). The
    * app's own answers are inert while an agent may drive Yam (design §10.2),
    * and who may was counted from grants of `app.drive` alone. The approval an
