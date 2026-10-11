@@ -200,11 +200,25 @@ A paired agent is a record in `policy.json`: an `a_…` id, the name a person ga
 
 ## The gate
 
-*Pending: run from a clean clone of the head, with no credential, below.*
+From a clean clone of the branch (`git clone --branch computer-control-wave-2`), with no credential in the environment (`CLAUDE_CODE_MESSAGING_TOKEN`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` unset): `CI=true pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build && pnpm -r typecheck && pnpm -r test && pnpm lint`, then `git status --short` and `pnpm docs:check`, each exit code captured on its own.
+
+| Head | When (local) and load | Result |
+|---|---|---|
+| `b2f4722` | 19:00–19:08, load 8–106 (the typecheck and the first test minutes met another session's burst) | Every step exit 0; tree clean (0 lines); `docs:check` 0. |
+| **`9f6891f`** | 19:28–19:36, load 7–24 | **Every step exit 0**: 5,828 tests passed, 58 skipped, none failed; tree clean (0 lines); `docs:check` 0. |
+
+What skips: `apps/desktop`'s 55 e2e cases, by design, with the reason "no packaged build" — a clean clone has none. They ran against a packaged build of the code: 55/55 at load 15–18 (CA-U07), headless over CDP. The rest are platform skips (`adapter-ax` 1, `cli` 2).
 
 ## The Linux leg
 
-*Pending: Docker (colima), `yam-verify-linux-full`, below.*
+Docker under colima, image `yam-verify-linux-full`, 8 CPUs, the run script of the wave 1b verification (`linux-run.sh`: install, browsers, build, typecheck, `xvfb-run -a pnpm -r --no-bail test`, `git status`), on a clean clone of the head with its `.git`, tarred with `COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs` and put in with `docker cp`.
+
+| Head | Result |
+|---|---|
+| `b2f4722` | install, browsers, build, typecheck 0; **test 1**: every test passed, and `packages/mcp/test/launch-refusals.test.ts` failed in its `afterAll` — `rmSync` of a scratch directory threw `ENOTEMPTY` on `Default`, a Chromium profile a browser the broker opened was still writing (W2-08). |
+| **`9f6891f`** | **install, browsers, build, typecheck, test 0**: 5,816 passed, 70 skipped, none failed; `git status` clean (0 lines). 02:19–02:28 UTC. |
+
+The commit after `9f6891f` changes this document only.
 
 ## Known gaps
 
@@ -221,3 +235,4 @@ Everything the display being locked kept from running: the AX journeys, the firs
 | W2-05 | med | `yam_record` and `yam_heal` take no stop signal (W1B-27's fix covers `yam_run`). |
 | W2-06 | low | The AX side of `yam eval self` launches the app on the person's profile (`evals/self/yam.config.yaml`). |
 | W2-07 | low | The stop route is exempt from the writer budget; a caller can add about 400 bytes a call to the audit through it. |
+| W2-08 | test | `launch-refusals.test.ts`' cleanup raced a browser still writing its profile (Linux leg on `b2f4722`). **Fixed in `9f6891f`**: the removal retries. |
