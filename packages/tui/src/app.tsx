@@ -574,9 +574,18 @@ export function App(props: AppProps): React.JSX.Element {
         setOverlay((open) => (open === undefined ? open : { ...open, top: Math.max(0, Math.min(last, open.top + by)) }));
         return;
       }
-      if (input === "o" || input === "t" || input === "n") {
+      if (input === "o" || input === "t" || input === "n" || input === "A") {
         // Decision keys are a person's (design §3.3): off a person channel the overlay says why, and answers nothing.
         if (access?.you.channel === "none") return;
+        /*
+         * *Always* is a paired agent's answer (D7, PA-16; W2-30), offered by
+         * the record the request was made by: an agent that only gives a
+         * paired agent's name is not offered it, and nothing is sent.
+         */
+        if (input === "A" && !request.paired) {
+          setUi({ ...ui, message: "Always is only for an agent you paired, and this one is not: o or t allows it for now.", messageTone: "skip" });
+          return;
+        }
         // A key that came with the request is no answer to it (design §16.2's guard, as `yam access watch` keeps it).
         if (Date.now() - overlay.shownAt < 750) {
           setUi({ ...ui, message: "That key came as the request arrived; press it again to answer.", messageTone: "skip" });
@@ -596,7 +605,7 @@ export function App(props: AppProps): React.JSX.Element {
         }
         setOverlay(undefined);
         if (input === "n") void accessKey("access.deny", { request: request.id, for: "once" });
-        else void accessKey("access.approve", { request: request.id, until: input === "o" ? "once" : "disconnect" });
+        else void accessKey("access.approve", { request: request.id, until: input === "o" ? "once" : input === "A" ? "always" : "disconnect" });
       }
       // The overlay holds the keyboard while it is open; nothing behind it moves.
       return;
@@ -1027,7 +1036,7 @@ export function App(props: AppProps): React.JSX.Element {
               ? "v view  esc"
               : access?.you.decides === false
                 ? "n deny  v view  esc"
-                : "o once  t until it disconnects  n deny  v view  esc"}
+                : `o once  t until it disconnects  ${request.paired ? "A always  " : ""}n deny  v view  esc`}
           </Text>
         </Box>
       )}

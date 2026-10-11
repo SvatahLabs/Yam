@@ -323,6 +323,75 @@ describe("^o in a view that is not a person's (W2-28)", () => {
   });
 });
 
+/* ── *always*, for a paired agent alone (D7, PA-16; W2-30) ─────────────────── */
+
+describe("the overlay offers always to a paired agent, and to nobody else (W2-30)", () => {
+  /*
+   * Two connections that give the same name: one paired agent, and a client
+   * that only says it is that agent. Told apart by the record each request
+   * was made by, never by the name a person reads.
+   */
+  const IMPOSTOR = { id: "p_impostor", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_impostor" };
+  const AGENTS = { agents: [...(PERSON.agents as { agents: unknown[] }).agents, IMPOSTOR] };
+  const asking = (id: string, principal: string) => ({ ...REQUEST, id, principal, asks: [{ permission: "app.drive", scope: ["TextEdit"] }], preview: ["use TextEdit"] });
+
+  async function withAgents(status: Record<string, unknown> = QUIET): Promise<Awaited<ReturnType<typeof cockpit>>> {
+    const service = fakeService({ ...FIXTURES, access: { status, agents: AGENTS, os: PERSON.os } });
+    const stdout = new FakeStdout(120, 40);
+    const stdin = new FakeStdin();
+    const instance = render(<App service={service} connection={CONNECTION} screen="session" params={{}} />, {
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      debug: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    });
+    mounted.push(instance.unmount);
+    await settle(120);
+    return { service, frame: stdout.lastFrame, press: async (bytes) => (stdin.write(bytes), await settle()) };
+  }
+
+  it("offers A always for the paired agent's request, and A allows it always", async () => {
+    const one = await withAgents();
+    one.service.emit({ kind: "access.requested", request: asking("ar_paired", "p_claude") });
+    await settle(900);
+    expect(overlayOf(one.frame()).at(-1)).toContain("A always");
+    await one.press("A");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_paired", { until: "always" }]]);
+  });
+
+  it("offers it to nobody else — not an unpaired agent, and not one giving the paired agent's name", async () => {
+    for (const [id, principal] of [
+      ["ar_unpaired", "p_cursor"],
+      ["ar_impostor", "p_impostor"],
+    ] as const) {
+      const one = await withAgents();
+      one.service.emit({ kind: "access.requested", request: asking(id, principal) });
+      await settle(900);
+      expect(overlayOf(one.frame()).join("\n"), principal).toContain("Request · ");
+      expect(overlayOf(one.frame()).at(-1), principal).not.toContain("always");
+      await one.press("A");
+      expect(decisions(one.service), principal).toEqual([]);
+    }
+  });
+
+  it("takes A no sooner than o or t: not with the request's arrival, and not off a person channel", async () => {
+    const early = await withAgents();
+    early.service.emit({ kind: "access.requested", request: asking("ar_early", "p_claude") });
+    await settle(30);
+    await early.press("A");
+    expect(decisions(early.service)).toEqual([]);
+    expect(early.frame()).toContain("press it again to answer");
+
+    const notPerson = await withAgents({ ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } });
+    notPerson.service.emit({ kind: "access.requested", request: asking("ar_elsewhere", "p_claude") });
+    await settle(900);
+    expect(overlayOf(notPerson.frame()).at(-1)).not.toContain("always");
+    await notPerson.press("A");
+    expect(decisions(notPerson.service)).toEqual([]);
+  });
+});
+
 /* ── a zero state names its next action, and a person can read it (design §16.1; W2-25) ── */
 
 /** The rows inside one pane's border, read down from the row its title is on. */

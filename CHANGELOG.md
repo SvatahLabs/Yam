@@ -19,7 +19,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   are marked "not paired — this is the name it gives itself" in Yam and in the
   cockpit, and are offered no *Allow always*. *Always* was
   accepted on `yam access grant` for configurations, `unattributed` and every
-  agent; it is now refused for anything but a paired agent.
+  agent; it is now refused for anything but a paired agent. `yam access
+  watch` and the cockpit's request overlay offer it, on `A`, for a request a
+  paired agent made — known by the connection that asked, never by the name
+  it gives — and for no other.
 - **A command line Yam cannot place with a person no longer forces a handoff
   or borrows another holder's name.** A process that has left an agent's tree,
   its session and its `YAM_PRINCIPAL` is unattributed, and it could still run

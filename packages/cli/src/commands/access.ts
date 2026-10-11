@@ -449,11 +449,25 @@ interface Waiting {
 const REPLACED_GUARD_MS = 750;
 
 /**
+ * The connections on a broker that are a paired agent's (PA-16; W2-30), from
+ * its own list of agents: each says whether a credential named a paired
+ * record when it introduced itself. A request names the connection that made
+ * it, so this is read by that id — never by the label, which a client that is
+ * not the agent can give as well. Nothing, when the broker will not say.
+ */
+async function pairedConnections(broker: BrokerAddress): Promise<ReadonlySet<string>> {
+  const listed = await briefly(accessBroker(broker, "GET", "/access/agents"));
+  const agents = (listed?.body as { agents?: Array<{ id?: unknown; paired?: unknown }> } | undefined)?.agents ?? [];
+  return new Set(agents.flatMap((one) => (one.paired === true && typeof one.id === "string" ? [one.id] : [])));
+}
+
+/**
  * The smallest person view (design §7.1, §16.3): requests as they arrive,
  * from every broker on this account (PA-21), answered with a key — `o` once,
- * `t` until the agent disconnects, `n` no, `N` no for good — `^x` to stop every
- * agent, `R` to resume, and `q` to leave. It is a view only where its terminal
- * proves itself; otherwise it says why and stops.
+ * `t` until the agent disconnects, `A` always (a paired agent's request only),
+ * `n` no, `N` no for good — `^x` to stop every agent, `R` to resume, and `q`
+ * to leave. It is a view only where its terminal proves itself; otherwise it
+ * says why and stops.
  */
 async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<ExitCode> {
   /*
@@ -472,7 +486,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const abort = new AbortController();
   const brokers = everyBroker();
   if (!brokers.some((one) => one.address.url === own.url)) brokers.push({ address: own, stateDir: brokerStateDir(), canonical: false });
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress }>();
+  /* Each request with the broker it waits on, and whether a paired agent made it (W2-30). */
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; paired: boolean }>();
   /*
    * The request on screen, and when it took another's place (W1B-09). A key
    * answered whichever request was first when it arrived: one that replaced
@@ -503,7 +518,9 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       shown = first.request.id;
     }
     human.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
-    human.out("  [o] allow once  [t] allow until it disconnects  [n] no  [N] no, for good  [^x] stop every agent  [q] leave");
+    human.out(
+      `  [o] allow once  [t] allow until it disconnects${first.paired ? "  [A] allow always" : ""}  [n] no  [N] no, for good  [^x] stop every agent  [q] leave`,
+    );
   };
   const answer = async (key: string): Promise<void> => {
     const first = shown === undefined ? undefined : waiting.get(shown);
@@ -512,9 +529,19 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       human.out("Another request just took the place of the one you were reading. Read it, then answer.");
       return;
     }
-    const approve = key === "o" || key === "t";
+    /*
+     * *Always* is a paired agent's answer (D7, PA-16; W2-30), and it is offered
+     * with the request, by the record that made it. For any other request `A`
+     * sends nothing: the broker would refuse it, and a person should not have
+     * to find that out from a refusal.
+     */
+    if (key === "A" && !first.paired) {
+      human.out("Always is only for an agent you paired, and this one is not: [o] or [t] allows it for now.");
+      return;
+    }
+    const approve = key === "o" || key === "t" || key === "A";
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
-    const body = approve ? { until: key === "o" ? "once" : "disconnect" } : { always: key === "N" };
+    const body = approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
     const done = await accessBroker(first.broker, "POST", path, body);
     human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : accessSentence("approve", done.status, done.body));
   };
@@ -547,7 +574,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           .catch(failed);
         continue;
       }
-      if ("otnN".includes(key)) void answer(key).catch(failed);
+      if ("otAnN".includes(key)) void answer(key).catch(failed);
     }
   };
   if (stdin.isTTY) stdin.setRawMode(true);
@@ -588,8 +615,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         if (data === undefined) continue;
         const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[] };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
-        if (event.kind === "access.snapshot") for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker });
-        if (event.kind === "access.requested" && event.request !== undefined) waiting.set(event.request.id, { request: event.request, broker });
+        // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
+        if (event.kind === "access.snapshot") {
+          const paired = await pairedConnections(broker);
+          for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker, paired: paired.has(one.principal) });
+        }
+        if (event.kind === "access.requested" && event.request !== undefined) {
+          const paired = await pairedConnections(broker);
+          waiting.set(event.request.id, { request: event.request, broker, paired: paired.has(event.request.principal) });
+        }
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(event.request.id);
         show();
       }

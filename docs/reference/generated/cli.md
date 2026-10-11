@@ -228,7 +228,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam access watch [--json]
 
-The smallest person view: requests as they arrive, answered with a key — o once, t until it disconnects, n deny, N deny for good — and ^x to stop every agent.
+The smallest person view: requests as they arrive, answered with a key — o once, t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent.
 
   --json  one JSON document on stdout, nothing else
 
