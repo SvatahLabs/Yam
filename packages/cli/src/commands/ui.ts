@@ -200,11 +200,16 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
     /*
      * The cockpit reaches the broker as the person at this terminal, when the
      * broker agrees (CA-U05): its access answers and the broker's access
-     * events. `--json` never draws, so it loads as the service answers it.
+     * events. `--json` does too for the Access screen, the one screen that
+     * reads access (W2-29): run by a person in a terminal of their own it is
+     * their view, with what waits for them, not a script's. Anywhere else —
+     * standard input or output not a terminal, which the broker would refuse
+     * as a person anyway — it asks the service, and starts no broker to be told.
      */
-    const reached = asJson
-      ? { service: new YamClient(connection), close: () => undefined }
-      : await (await import("../cockpit-access.js")).withPersonAccess(new YamClient(connection), io);
+    const asPerson = !asJson || (screen === "access" && process.stdin.isTTY === true && process.stdout.isTTY === true);
+    const reached = asPerson
+      ? await (await import("../cockpit-access.js")).withPersonAccess(new YamClient(connection), io)
+      : { service: new YamClient(connection), close: () => undefined };
     closePerson = reached.close;
     if (asJson) {
       const printed = await printJson({

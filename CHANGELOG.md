@@ -278,6 +278,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   broker or its service, and to run `yam access status` to see why; `yam stop`
   still stops every agent. `yam ui --json` exits 1 for a screen that could not
   load.
+- **`yam ui --screen access --json` in your own terminal prints your view.** It
+  asked through the service, which is never you, so it told you to run `yam ui`
+  in a terminal of your own — which you had — and listed none of the requests
+  waiting for you. It now asks the broker as you, as the cockpit does; a
+  script on pipes still gets the view that is not a person's.
 - **The OS permissions say why there are none to show.** With no rows, the
   Access screen put "Computer control is not available here yet:" in front of
   any reason — a view that may not read them, a broker started without the
