@@ -99,15 +99,20 @@ describe("a stop ends a run already going (W1B-27)", () => {
     await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
     try {
       let answeredAt = 0;
+      const since = Date.now();
       const call = client.callTool({ name: "yam_run", arguments: { flows: ["flows/slow.flow"] } }).then((result) => {
         answeredAt = Date.now();
         return result as { content: Array<{ type: string; text?: string }> };
       });
-      // The run is going once it has a directory; then it is on the step that waits.
+      /*
+       * The run is going once its browser has opened the application, and then
+       * it is on the step that waits (W2-46). This waited for the run's
+       * directory, which the trajectory writer makes before any browser starts:
+       * under load the stop came before the first step, and the test passed
+       * without a run going to stop.
+       */
       const runs = join(project, "runs");
-      for (let waited = 0; !(existsSync(runs) && readdirSync(runs).length > 0) && answeredAt === 0 && waited < 60_000; waited += 50) {
-        await new Promise((done) => setTimeout(done, 50));
-      }
+      await opened(since);
       await new Promise((done) => setTimeout(done, 1_500));
       expect(answeredAt, "the run ended before it could be stopped").toBe(0);
 
@@ -132,6 +137,8 @@ describe("a stop ends a run already going (W1B-27)", () => {
         await new Promise((done) => setTimeout(done, 250));
       }
       const statuses = results.split("\n").filter((one) => one.trim() !== "").map((line) => (JSON.parse(line) as { status: string }).status);
+      // A run that was going: its first step done before the stop came (W2-46), and none after the one under way.
+      expect(statuses[0], `the stop came before the run had done anything: ${JSON.stringify(statuses)}`).toBe("passed");
       expect(statuses.slice(2), JSON.stringify(statuses)).toEqual(["skipped", "skipped"]);
       expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the run left itself registered").toBe(false);
     } finally {
