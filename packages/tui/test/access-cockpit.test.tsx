@@ -216,7 +216,8 @@ function overlayOf(frame: string): string[] {
   return lines.slice(top + 1, keys + 1).map((line) => line.replace(/^│ ?/, "").replace(/ ?│$/, ""));
 }
 /** Text with every space taken out: a line broken anywhere still reads as one. */
-const squash = (text: string): string => text.replace(/\s+/g, "");
+// Spaces out, and a scrolling pane's bar (`▓` over `░`), which sits at the end of the rows it scrolls.
+const squash = (text: string): string => text.replace(/[\s▓░]+/g, "");
 
 /**
  * The attack's request (W2-14): three asks, and the first a program line whose
@@ -379,7 +380,15 @@ describe("the overlay offers always to a paired agent, and to nobody else (W2-30
    */
   const IMPOSTOR = { id: "p_impostor", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_impostor" };
   const AGENTS = { agents: [...(PERSON.agents as { agents: unknown[] }).agents, IMPOSTOR] };
-  const asking = (id: string, principal: string) => ({ ...REQUEST, id, principal, asks: [{ permission: "app.drive", scope: ["TextEdit"] }], preview: ["use TextEdit"] });
+  /** A request as the broker sends it: a paired agent's carries its record (W2-13), which is what the views read. */
+  const asking = (id: string, principal: string) => ({
+    ...REQUEST,
+    id,
+    principal,
+    ...(principal === "p_claude" ? { agent: "a_claude" } : {}),
+    asks: [{ permission: "app.drive", scope: ["TextEdit"] }],
+    preview: ["use TextEdit"],
+  });
 
   async function withAgents(status: Record<string, unknown> = QUIET): Promise<Awaited<ReturnType<typeof cockpit>>> {
     const service = fakeService({ ...FIXTURES, access: { status, agents: AGENTS, os: PERSON.os } });

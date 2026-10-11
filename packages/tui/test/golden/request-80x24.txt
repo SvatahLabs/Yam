@@ -1,7 +1,6 @@
  yam Session  ya… ● 1 request waiting · ^o  nothing connected · do  live  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Adapters                                                                   │
 │ none reported · press s to refresh the surface                               │
@@ -11,6 +10,7 @@
  inspector collapsed at 80 cols · press its number to open it below
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request · cursor (MCP) · high                                                │
+│ not paired — this is the name it gives itself                                │
 │ wants to · start /opt/homebrew/bin/node --inspect=0.0.0.0:9229               │
 │            /Users/someone/work/build.js --report                             │
 │            https://reports.example.com/upload                                │
