@@ -25,11 +25,17 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
+import { agentName, lifetimeWords, originWords, said, targetName, whyOf, type SaidAsk } from "./access-words.js";
 
 export interface AccessRequestRow {
   readonly id: string;
-  /** Who asks, as a person reads it. */
+  /** Who asks, as the broker labels it (the whole label: a hover away). */
   readonly agent: string;
+  /** Who asks, as a person reads it: the name, and the folder only when it tells two apart (CA-X04). */
+  readonly name: string;
+  readonly folder?: string;
+  /** The principal that asked, by id: what counts belong to (W2-47), never the label. */
+  readonly principal: string;
   /**
    * The paired agent that asks, by its record (PA-16), when it presented that
    * agent's credential; absent for every other asker, whatever name it gives.
@@ -39,6 +45,10 @@ export interface AccessRequestRow {
   readonly paired?: string;
   /** What it would allow, one line each, never cut (W1B-04). */
   readonly asks: readonly string[];
+  /** The same asks in words, each with its scope exactly as asked (CA-X04, design §7.1). */
+  readonly said: readonly SaidAsk[];
+  /** Why the riskiest ask matters, in the second person. */
+  readonly why: string;
   readonly preview: readonly string[];
   readonly risk: "low" | "medium" | "high";
   /** The agent's own words, cleaned and capped by the broker; shown quoted and labelled. */
@@ -62,10 +72,23 @@ export interface AccessState extends ScreenStateBase {
    */
   readonly you: { readonly channel: "app" | "terminal" | "none"; readonly decides: boolean; readonly reason?: string };
   readonly views: { readonly app: boolean; readonly cockpit: number; readonly watch: number };
-  readonly brokers: ReadonlyArray<{ readonly pid: number; readonly stateDir: string; readonly canonical: boolean; readonly thisOne: boolean; readonly startedBy?: string }>;
+  readonly brokers: ReadonlyArray<{
+    readonly pid: number;
+    readonly stateDir: string;
+    readonly canonical: boolean;
+    readonly thisOne: boolean;
+    readonly startedBy?: string;
+    /** Where this copy keeps its record, in words: "Yam's usual place on this account", or a folder of its own. */
+    readonly place: string;
+    /** Who started it, in words. */
+    readonly by: string;
+  }>;
   readonly agents: ReadonlyArray<{
     readonly id: string;
     readonly label: string;
+    /** The name a person knows it by, and its folder only when two share a name (CA-X04). */
+    readonly name: string;
+    readonly folder?: string;
     readonly connected: boolean;
     readonly transport: string;
     readonly verified: boolean;
@@ -80,8 +103,18 @@ export interface AccessState extends ScreenStateBase {
   readonly grants: ReadonlyArray<{
     readonly id: string;
     readonly agent: string;
+    /** The agent's name, as a person reads it. */
+    readonly name: string;
+    /** The principal it belongs to, by id (W2-47). */
+    readonly principal: string;
     readonly permission: string;
     readonly scope: readonly string[];
+    /** What it lets the agent do, in words, with its scope exactly (CA-X04). */
+    readonly said: SaidAsk;
+    /** When it ends, for one that lasts until a time: the renderer says it relative to now. */
+    readonly untilAt?: string;
+    /** Where it came from, in words. */
+    readonly from: string;
     readonly effect: string;
     readonly lifetime: string;
     readonly attendance: string;
@@ -90,8 +123,8 @@ export interface AccessState extends ScreenStateBase {
     /** When a person made it: an approval just made can be taken back where it was made. */
     readonly createdAt?: string;
   }>;
-  readonly shares: ReadonlyArray<{ readonly session: string; readonly agent: string; readonly at?: string }>;
-  readonly holds: ReadonlyArray<{ readonly target: string; readonly holder: string }>;
+  readonly shares: ReadonlyArray<{ readonly session: string; readonly agent: string; readonly name: string; readonly at?: string }>;
+  readonly holds: ReadonlyArray<{ readonly target: string; readonly holder: string; readonly targetName: string }>;
   readonly os: ReadonlyArray<{
     readonly permission: string;
     readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
@@ -128,7 +161,7 @@ function lifetimeOf(raw: unknown): string {
     case "disconnect":
       return "until it disconnects";
     case "until":
-      return `until ${text(lifetime["until"])}`;
+      return lifetimeWords("until");
     case "always":
       return "always";
     case "once":
@@ -146,13 +179,23 @@ function lifetimeOf(raw: unknown): string {
 export const NOT_PAIRED = "not paired — this is the name it gives itself";
 
 /** One request as the broker keeps it, as a row. */
-function requestRow(raw: Raw, label: (id: string) => string): AccessRequestRow {
+function requestRow(raw: Raw, label: (id: string) => string, labels: readonly string[] = []): AccessRequestRow {
   const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
+  const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"])));
+  const permissions = list(raw["asks"]).map((one) => text(one["permission"]));
+  const riskiest = permissions.find((one) => ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "screen.view", "input.pointer", "input.keyboard"].includes(one)) ?? permissions[0] ?? "";
   const reason = (raw["reason"] ?? {}) as Raw;
   const risk = text(raw["risk"]);
+  const agent = label(text(raw["principal"]));
+  const named = agentName(agent, labels);
   return {
     id: text(raw["id"]),
-    agent: label(text(raw["principal"])),
+    agent,
+    name: named.name,
+    ...(named.folder === undefined ? {} : { folder: named.folder }),
+    principal: text(raw["principal"]),
+    said: saidAsks,
+    why: whyOf(riskiest),
     // By the record the broker put on the request, never by the label (W2-13).
     ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { paired: raw["agent"] } : {}),
     asks,
@@ -163,43 +206,60 @@ function requestRow(raw: Raw, label: (id: string) => string): AccessRequestRow {
   };
 }
 
-/** One audit entry from the status's `recent`, as a line a person reads. */
+/**
+ * One audit entry from the status's `recent`, as a line a person reads
+ * (CA-X04): who, and what happened, in words — no request id, no grant id, no
+ * permission identifier. The ids are the log's (`yam access log`), not a line's.
+ */
 function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
   const detail = (raw["detail"] ?? {}) as Raw;
   const event = text(detail["event"]);
   const who = text(raw["who"]);
   const at = text(raw["at"]);
+  const short = (one: string): string => agentName(one).name;
   if (raw["kind"] === "retention-cut") {
     const day = text(detail["file"]).replace(/\.jsonl$/, "");
-    const why = detail["reason"] === "age" ? "older than the log keeps" : detail["reason"] === "size" ? "the log was over its size" : "removed";
-    return { at, agent: "Yam", summary: `retention removed ${day}`, outcome: why };
+    const why = detail["reason"] === "age" ? "older than the record keeps" : detail["reason"] === "size" ? "the record was over its size" : "removed";
+    return { at, agent: "Yam", summary: `let the record of ${day} go`, outcome: why };
   }
-  const agent = label(text(detail["agent"] ?? "")) || who || "someone";
+  const agent = short(label(text(detail["agent"] ?? "")) || who || "someone");
+  const sentence = (asks: unknown): string =>
+    list(asks)
+      .map((one) => {
+        const parts = said(text(one["permission"]), strings(one["scope"]));
+        return parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`;
+      })
+      .join("; ");
   switch (event) {
     case "access.requested":
-      return { at, agent, summary: `asked: ${list(detail["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`).join("; ")}`, outcome: "waiting" };
-    case "access.decided":
-      return { at, agent, summary: `request ${text(detail["request"])}`, outcome: `${text(detail["status"])}${detail["by"] === undefined ? "" : ` by ${text(detail["by"])}`}` };
-    case "access.granted":
-      return { at, agent: who || "a person", summary: `granted ${text(detail["permission"])} to ${label(text(detail["principal"]))}`, outcome: "granted" };
+      return { at, agent, summary: `asked to ${sentence(detail["asks"])}`, outcome: "waiting" };
+    case "access.decided": {
+      const status = text(detail["status"]);
+      const by = detail["by"] === undefined ? "" : ` by ${short(text(detail["by"]))}`;
+      return { at, agent, summary: status === "approved" ? "its request was allowed" : status === "denied" ? "its request was denied" : "its request was answered", outcome: `${status === "approved" ? "allowed" : status === "denied" ? "denied" : status}${by}` };
+    }
+    case "access.granted": {
+      const parts = said(text(detail["permission"]), strings(detail["scope"]));
+      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`}`, outcome: "allowed" };
+    }
     case "access.revoked":
-      return { at, agent: who || "a person", summary: `revoked ${text(detail["grant"])}`, outcome: "revoked" };
+      return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "taken back" };
     case "access.denied-always":
       return { at, agent, summary: "denied for good", outcome: "denied" };
     case "access.shared":
-      return { at, agent: who || "a person", summary: `shared ${text(detail["session"])} with ${label(text(detail["agent"]))}`, outcome: "shared" };
+      return { at, agent: short(who || "a person"), summary: `shared a session with ${short(label(text(detail["agent"])))}`, outcome: "shared" };
     case "access.unshared":
-      return { at, agent: who || "a person", summary: `took back ${text(detail["session"])} from ${label(text(detail["agent"]))}`, outcome: "taken back" };
+      return { at, agent: short(who || "a person"), summary: `took a session back from ${short(label(text(detail["agent"])))}`, outcome: "taken back" };
     case "access.stopped":
-      return { at, agent: text(detail["by"]) || "someone", summary: detail["global"] === true ? "stopped every agent" : `stopped ${label(text(detail["agent"]))}`, outcome: "stopped" };
+      return { at, agent: short(text(detail["by"]) || "someone"), summary: detail["global"] === true ? "stopped every agent" : `stopped ${short(label(text(detail["agent"])))}`, outcome: "stopped" };
     case "access.resumed":
-      return { at, agent: who || "a person", summary: "let agents act again", outcome: "resumed" };
+      return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "resumed" };
     case "access.confirmed":
-      return { at, agent: who || "a person", summary: "confirmed a configuration", outcome: "confirmed" };
+      return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "confirmed" };
     case "audit.limited":
-      return { at, agent: who || "a writer", summary: `refused until ${text(detail["until"])}: it did more than the log keeps`, outcome: "limited" };
+      return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "limited" };
     default:
-      return { at, agent: who || agent, summary: event || text(raw["kind"]), outcome: "" };
+      return { at, agent: short(who || agent), summary: "something happened that Yam has no words for", outcome: "" };
   }
 }
 
@@ -214,7 +274,7 @@ const NOT_A_PERSON =
  * broker — `yam stop` writes it where every broker reads it — so it still works.
  */
 const UNREACHED =
-  "Yam could not reach the broker or its service, so this view cannot show who may use your computer or what is waiting for you. " +
+  "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
   "Run yam access status in a terminal of your own to see why; yam stop still stops every agent.";
 
 /*
@@ -227,7 +287,7 @@ const UNREACHED =
  */
 const OS_REFUSED = "This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.";
 const OS_UNMEASURED =
-  "This broker was started without the doctor's checks, so it cannot say which permissions Yam has here. Run yam surface doctor to see them.";
+  "This copy of Yam was started without checking this computer's permissions, so it cannot say which ones Yam has. Run yam surface doctor to see them.";
 const OS_NONE = "This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.";
 
 const accessScreen: Screen<AccessState> = {
@@ -259,8 +319,8 @@ const accessScreen: Screen<AccessState> = {
       : !person
         ? NOT_A_PERSON
         : !decides
-          ? `${yamDrivers.join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
-            "Answer from a terminal with yam access approve, or revoke what lets it use Yam."
+          ? `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+            "Answer from a terminal with yam access approve, or take back what lets it use Yam."
           : undefined;
 
     /*
@@ -292,16 +352,25 @@ const accessScreen: Screen<AccessState> = {
       labels.set(text(one["id"]), text(one["label"]));
       if (typeof one["configuration"] === "string") labels.set(one["configuration"], text(one["label"]));
     }
-    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? id));
+    // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
+    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : "an agent Yam does not know")));
 
-    const requests = list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, label));
+    const allLabels = agentRows.map((one) => text(one["label"]));
+    const requests = list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, label, allLabels));
     const stop = (status["stop"] ?? {}) as Raw;
     const stoppedAgents = strings(stop["agents"]);
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
+      name: agentName(label(text(one["principal"])), allLabels).name,
+      principal: text(one["principal"]),
       permission: text(one["permission"]),
       scope: strings(one["scope"]),
+      said: said(text(one["permission"]), strings(one["scope"])),
+      ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "until" && typeof ((one["lifetime"] ?? {}) as Raw)["until"] === "string"
+        ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
+        : {}),
+      from: originWords(text(one["origin"])),
       effect: text(one["effect"]),
       lifetime: lifetimeOf(one["lifetime"]),
       attendance: typeof one["attendance"] === "string" ? one["attendance"] : "unattended",
@@ -310,7 +379,7 @@ const accessScreen: Screen<AccessState> = {
       suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
       ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
     }));
-    const holds = list(status["holds"]).map((one) => ({ target: text(one["target"]), holder: text(one["holder"]) }));
+    const holds = list(status["holds"]).map((one) => ({ target: text(one["target"]), holder: text(one["holder"]), targetName: targetName(text(one["target"])) }));
     const agents = agentRows.map((one) => {
       const id = text(one["id"]);
       const configuration = text(one["configuration"]);
@@ -320,17 +389,21 @@ const accessScreen: Screen<AccessState> = {
       ];
       const stopped = stop["global"] === true || stoppedAgents.includes(id) || (configuration !== "" && stoppedAgents.includes(configuration));
       const connected = one["connected"] === true;
+      const named = agentName(text(one["label"]), allLabels);
       return {
         id,
         label: text(one["label"]),
+        name: named.name,
+        ...(named.folder === undefined ? {} : { folder: named.folder }),
         connected,
         transport: text(one["transport"]),
         verified: one["verified"] === true,
         paired: one["paired"] === true,
         ...(typeof one["since"] === "string" ? { since: one["since"] } : {}),
         holds: held,
-        grants: grants.filter((grant) => grant.agent === text(one["label"])).length,
-        pending: requests.filter((request) => request.agent === text(one["label"])).length,
+        // By the principal's id, or its configuration's — never by the label two clients may share (W2-47).
+        grants: grants.filter((grant) => grant.principal === id || (configuration !== "" && grant.principal === configuration)).length,
+        pending: requests.filter((request) => request.principal === id || (configuration !== "" && request.principal === configuration)).length,
         pill: (stopped
           ? { tone: "fail", label: "stopped" }
           : !connected
@@ -341,13 +414,19 @@ const accessScreen: Screen<AccessState> = {
       };
     });
     const views = (status["views"] ?? {}) as Raw;
-    const brokers = list(status["brokers"]).map((one) => ({
-      pid: Number(one["pid"] ?? 0),
-      stateDir: text(one["stateDir"]),
-      canonical: one["canonical"] === true,
-      thisOne: one["thisOne"] === true,
-      ...(typeof one["startedBy"] === "string" ? { startedBy: one["startedBy"] } : {}),
-    }));
+    const brokers = list(status["brokers"]).map((one) => {
+      const stateDir = text(one["stateDir"]);
+      const startedBy = typeof one["startedBy"] === "string" ? one["startedBy"] : undefined;
+      return {
+        pid: Number(one["pid"] ?? 0),
+        stateDir,
+        canonical: one["canonical"] === true,
+        thisOne: one["thisOne"] === true,
+        ...(startedBy === undefined ? {} : { startedBy }),
+        place: one["canonical"] === true ? "Yam's usual place on this account" : `a folder of its own (${stateDir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "elsewhere"})`,
+        by: startedBy === undefined ? "started by something Yam cannot name" : /Yam(\s|\.app|$)/.test(startedBy) ? "started by the Yam app" : "started from a terminal or a script",
+      };
+    });
     const os = list(osAnswer["rows"]).map((one) => {
       const holder = one["holder"] as Raw | undefined;
       const state = text(one["state"]);
@@ -378,10 +457,10 @@ const accessScreen: Screen<AccessState> = {
         failed
           ? "did not load"
           : dotted(
-              plural(agents.filter((one) => one.connected).length, "agent"),
-              plural(requests.length, "request"),
-              plural(grants.length, "grant"),
-              stop["global"] === true ? "stopped" : undefined,
+              `${plural(agents.filter((one) => one.connected).length, "agent")} connected`,
+              `${plural(requests.length, "request")} waiting`,
+              `${plural(grants.length, "permission")} given`,
+              stop["global"] === true ? "every agent stopped" : undefined,
             ),
         person
           ? "who may use your session, your agents and your computer, and how to take it back"
@@ -401,7 +480,7 @@ const accessScreen: Screen<AccessState> = {
       agents,
       requests,
       grants,
-      shares: list(status["shares"]).map((one) => ({ session: text(one["session"]), agent: label(text(one["agent"])), ...(typeof one["at"] === "string" ? { at: one["at"] } : {}) })),
+      shares: list(status["shares"]).map((one) => ({ session: text(one["session"]), agent: label(text(one["agent"])), name: agentName(label(text(one["agent"])), allLabels).name, ...(typeof one["at"] === "string" ? { at: one["at"] } : {}) })),
       holds,
       os,
       ...(osNote === undefined ? {} : { osNote }),
@@ -429,7 +508,9 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
     case "access.requested": {
       const request = (event["request"] ?? {}) as Raw;
       if (request["status"] !== undefined && request["status"] !== "pending") return state;
-      const row = requestRow(request, labelOf);
+      // Who asks: the agent as listed, or the label the event carries for one not listed yet (W2-36), never its id.
+      const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
+      const row = requestRow(request, (id) => state.agents.find((one) => one.id === id)?.label ?? told ?? "an agent Yam does not know", state.agents.map((one) => one.label));
       if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
       return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
     }
@@ -444,7 +525,12 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
         ...(state.selected === id ? { selected: requests[0]?.id } : {}),
         recent: [
           ...state.recent,
-          { at: text(event["at"]), agent: labelOf(text(request["principal"])), summary: `request ${id}`, outcome: `${text(request["status"])}${event["by"] === undefined ? "" : ` by ${text(event["by"])}`}` },
+          {
+            at: text(event["at"]),
+            agent: agentName(labelOf(text(request["principal"]))).name,
+            summary: request["status"] === "approved" ? "its request was allowed" : request["status"] === "denied" ? "its request was denied" : "its request was answered",
+            outcome: `${request["status"] === "approved" ? "allowed" : request["status"] === "denied" ? "denied" : text(request["status"])}${event["by"] === undefined ? "" : ` by ${agentName(text(event["by"])).name}`}`,
+          },
         ].slice(-30),
       };
     }
@@ -479,7 +565,7 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
         agents: [
           ...state.agents,
           // Paired by the record the broker names, as the agents list says it (W2-13).
-          { id, label: text(agent["label"]), connected: true, transport: text(agent["transport"]), verified: false, paired: typeof agent["agent"] === "string", holds: [], grants: 0, pending: 0, pill: { tone: "pass", label: "connected" } },
+          { id, label: text(agent["label"]), name: agentName(text(agent["label"])).name, connected: true, transport: text(agent["transport"]), verified: false, paired: typeof agent["agent"] === "string", holds: [], grants: 0, pending: 0, pill: { tone: "pass", label: "connected" } },
         ],
       };
     }
@@ -511,15 +597,15 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
  * broker was not reached rather than "no agents".
  */
 export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number } {
-  if (state === undefined) return { kind: "none", words: "no agents", count: 0 };
+  if (state === undefined) return { kind: "none", words: "No agents", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
-  if (state.stop.global) return { kind: "stopped", words: `stopped by ${state.stop.by ?? "a person"}`, count: connected.length };
+  if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
-  if (controlling !== undefined) return { kind: "controlling", words: `${controlling.label.split(" · ")[0]} controlling ${controlling.holds[0]}`, count: connected.length };
+  if (controlling !== undefined) return { kind: "controlling", words: `${controlling.name} is using ${targetName(controlling.holds[0] ?? "")}`, count: connected.length };
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
-  if (state.error !== undefined) return { kind: "none", words: "could not reach the broker", count: 0 };
+  if (state.error !== undefined) return { kind: "none", words: "Access not checked", count: 0 };
   if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
-  return { kind: "none", words: "no agents", count: 0 };
+  return { kind: "none", words: "No agents", count: 0 };
 }
 
 /**

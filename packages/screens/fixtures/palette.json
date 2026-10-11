@@ -291,14 +291,14 @@
     },
     {
       "id": "access.revoke",
-      "label": "Revoke the grant",
+      "label": "Take back a permission",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access revoke <grant>"
     },
     {
       "id": "access.grant",
-      "label": "Grant a permission",
+      "label": "Allow an agent to do something",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access grant <permission> <scope> --agent <agent> --until <until>"
@@ -347,21 +347,21 @@
     },
     {
       "id": "access.os-recheck",
-      "label": "Check the OS permissions again",
+      "label": "Check this computer's permissions again",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access os"
     },
     {
       "id": "access.os-request",
-      "label": "Ask the OS for a permission",
+      "label": "Ask this computer for a permission",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access os --request <permission>"
     },
     {
       "id": "access.os-settings",
-      "label": "Open the permission's setting",
+      "label": "Open a permission's setting",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access os --open <permission>"
@@ -396,7 +396,7 @@
     },
     {
       "id": "access.adopt-broker",
-      "label": "Move the broker under Yam",
+      "label": "Bring this copy of Yam under the app",
       "group": "Actions",
       "screen": "access",
       "cli": "yam access adopt-broker"

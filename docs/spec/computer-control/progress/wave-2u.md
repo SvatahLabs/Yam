@@ -226,3 +226,38 @@ The subtitle says what is connected ("Nothing connected yet", "Page · 127.0.0.1
 - *A program*: the broker's connect takes a program's name and no arguments (`app` with the process adapter). The field says *Program to run*, and arguments go in a project's `app.launch.args`, as the adapter already says.
 - After Connect, the packaged app does not always select the new session, so the case selects its row as a person would. This is recorded, not changed.
 - The guide (`docs/guides/use-the-app.md`) is brought into line for Session. Its wave 5 pictures are marked as from before this redesign; the contact sheet (CA-X07) is the screen as it is.
+
+### CA-X04 — Access, the request, the chip, the tray and the notification, in a person's words
+
+**Status: done for the screens**, in the app and the cockpit. The carried decisions (W2-15, W2-16, W2-17, W2-35, W2-38) follow in commits of their own, recorded below. The people half of the Done line is CA-X08's.
+
+The words live in the model (`packages/screens/src/screens/access-words.ts`), so the app, the cockpit and `--json` say the same thing.
+
+| What the task has to answer | Answer |
+|---|---|
+| A single ask | "**Claude Code** asks you · Wants to *start* `bash -c npm run build` · *high risk* A program runs as you. A program that runs other programs runs anything." Then the agent's own words, quoted under "In its own words", then the everything sentence for a shell. The answers: *Allow until it disconnects*, *Allow once*, *Deny*, *More answers*. "Nothing is allowed unless you answer. It goes away in 7 minutes." The verb comes from `PERMISSION_WORDS`, and the scope is shown exactly as asked in a code face (`data-yours`: never reworded, never cut). |
+| Many asks | Every ask is a line of its own, in the panel, the list and the inspector: "open `https://docs.example.com`", "use the app `TextEdit`", "put files into a page from `~/Documents/invoices`". The panel says "*n* more waiting on Access". |
+| A long ask | The scope wraps at any character and is never cut (`overflow-wrap: anywhere`). In the cockpit it wraps under its verb, and a request longer than the overlay is read with `j`/`k` before `o`/`t` will take an answer (W2-14 and W2-42, kept). |
+| A paired agent | No mark, and *Allow always* is under *More answers* (D7). |
+| An unpaired agent | "not paired — this is the name it gives itself", beside its name everywhere it is named, and no *Allow always*. |
+| A name that looks like another's | Shown as it came ("Claude Cоde", with a Cyrillic о), with the unpaired mark. The broker's record decides paired, never the letters (W2-13). Cockpit frame: `request-lookalike-80x24`. |
+| The chip's five states | "No agents"; "2 agents connected"; "1 request waiting"; "Claude Code is using TextEdit"; "Agents stopped". It is in words at every width: it was a dot below 1360 px, which is the default window. "Access not checked" when Access did not load. |
+| What Access shows by default | **Waiting for you**; **Agents** (name, "Known by" *its pairing* or *the name it gives itself*, state, Stop); **What agents may do** (the permission as a sentence, "For how long" in words with an end time said relative to now, where it came from, *Take back*); **Sessions you shared**; **This computer's permissions** (states in words: allowed, not allowed, not known, waiting for your answer). |
+| What it keeps out of the way | Ids are behind *Copy id* (`Shortened`). Times are relative, with the exact time on hover. An agent's working directory shows only when two agents share a name ("Claude Code in computer-control-wave-2"), and the whole label is on hover. **Copies of Yam on this account** appears only when there is more than one, with why: "Each copy keeps its own record of who may do what, so an agent may be allowed in one and not another. A stop reaches every one." |
+| The cockpit at 80×24 | `request-80x24` (three asks, one long, unpaired), `request-paired-80x24`, `request-lookalike-80x24` and `access-person-80x24`: every ask whole, the same words. With a request open on a short terminal, the screen behind is one line, "The screen is behind this request · esc goes back to it" (W2-41). The status line drops the service's address and gives up the subtitle, then the holder, then the stream's state, but never the chip or the size (W2-43). `^o` with a request open keeps it (W2-40). |
+| The tray and the notification | The tray's lines were already words. The notification names the agent and what it wants (W2-36): "Claude Code asks you" / "It wants to start npm run build. Open Yam to answer; nothing is allowed until you do.". An unpaired client is marked "(not paired: this is the name it gives itself)", and further asks are counted ("…, and 2 more"). The broker's request event now carries the asker's label to the person's views. The first request's notification is also macOS's question whether Yam may notify. What the system answers is kept by the main process: shown means *on*, failed means *off* with the system's reason. Access says it under **You → Notifications**, with what to do when it is off. Electron 44 has no call to read the permission before anything is shown, so it is *not known* until then. |
+
+The action labels became "Take back a permission", "Allow an agent to do something", "Check this computer's permissions again", "Ask this computer for a permission", "Open a permission's setting" and "Bring this copy of Yam under the app". The palette fixture was edited by hand to match. When the app's answers are inert, the note points to `yam access watch`, which shows the request and takes an answer, instead of `yam access approve <id>`, an id to copy by hand.
+
+**W2-47** (the model's per-agent counts by label): they now count by the principal's id or its configuration. `packages/screens/test/access.test.ts` "an agent's counts are its own" makes two agents with one label: with the label-matching code put back, the twin got 2 grants (*expected 2 to be 0*). Restored, it passes.
+
+**Shown failing.**
+
+- The words findings on Access, the chip and the request (ids, ISO times, process ids, paths, permission ids, target keys) were on the CA-X01 ledger and are off it now. The fixture leg went from 58 to 13 findings, the packaged leg from 25 to 19, the cockpit from 38 to 4. None that remain is Access's.
+- `residency.test.ts` "names the agent and what it wants…" fails against `559ff10`'s `notificationFor`: its title was "An agent is asking".
+- The cockpit's W2-40/41/43 cases are its golden frames, read by `see.test.ts`. At `559ff10` they found `request-80x24 · cut-pane` (×2) and `access-person-80x24 · size · status line`, and now find neither.
+
+**Deviations.**
+
+- *Notifications*: on is known only once one has been shown, and off once one has failed. There is no earlier reading in Electron 44, and Yam does not show a notification just to find out.
+- The app no longer offers `yam access approve <id>` on the inert note (EX-04); `yam access watch` does the same job without an id.

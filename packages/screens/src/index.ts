@@ -121,13 +121,14 @@ export type {
 } from "./screens/secondary.js";
 
 export { fakeService, FakeNotFound } from "./fake.js";
+export { PERMISSION_WORDS, agentName, exactly, relative, said, targetName, whyOf, type SaidAsk } from "./screens/access-words.js";
 export { NOT_PAIRED, applyAccessEvent, chipOf, everythingSentence, type AccessState, type AccessRequestRow, type ChipKind } from "./screens/access.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";
 export { ago } from "./format.js";
 export { ADAPTER_WORDS, CONNECT_KINDS, adapterWords, connectArgs, notReadyWords, sessionKindWord, sessionName, type ConnectKind, type ConnectKindWords } from "./connect.js";
-export { PERMISSION_IDS, WORDS_RULES, wordsFindings, type WordsFinding, type WordsRule } from "./words.js";
+export { PERMISSION_IDS, WORDS_RULES, wordsFindings, type PermissionId, type WordsFinding, type WordsRule } from "./words.js";
 export { parseBinding } from "./bindings.js";
 
 export type * from "./shapes.js";

@@ -1,4 +1,4 @@
- yam API  yam-fixtures  http://127.0… 1 named request · api/*.yaml  live  80×24
+ yam API  yam-fixtures                1 named request · api/*.yaml  live  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Requests · 1               │┃ 2 GET active count                           ┃

@@ -1,4 +1,4 @@
- yam Flows  yam-… 7 files · 22 stories · 30 bindings, 1 unverified  live  80×24
+ yam Flows        7 files · 22 stories · 30 bindings, 1 unverified  live  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌──────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Flows                  │┃ 2 flows/guards-and-compensation.flow             ┃

@@ -107,12 +107,15 @@ interface OverlayRow {
  * one view that did not.
  */
 function requestRows(request: AccessRequestRow, width: number, why: string | undefined): OverlayRow[] {
-  const rows: OverlayRow[] = wrap(`Request · ${request.agent} · ${request.risk}`, width).map((text) => ({ text, kind: "head" }));
+  const risk = request.risk === "high" ? "high risk" : request.risk === "medium" ? "some risk" : "low risk";
+  const who = request.folder === undefined ? request.name : `${request.name} in ${request.folder}`;
+  const rows: OverlayRow[] = wrap(`Request from ${who} · ${risk}`, width).map((text) => ({ text, kind: "head" }));
   // Who asks, under its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself.
   if (request.paired === undefined) rows.push(...wrap(NOT_PAIRED, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   // Why this view cannot answer goes first, where it is read before anything is pressed.
   if (why !== undefined) rows.push(...wrap(why, width).map((text): OverlayRow => ({ text, kind: "said" })));
-  const asks = request.preview.length > 0 ? request.preview : request.asks;
+  /* Every ask in words, its scope exactly as asked (CA-X04, design §7.1). */
+  const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${one.scope}`)) : request.asks;
   const lead = "wants to ";
   const mark = asks.length > 1 ? "· " : "";
   asks.forEach((ask, at) => {
@@ -120,7 +123,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
     const hang = " ".repeat(first.length);
     wrap(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
   });
-  if (request.reason !== undefined) rows.push(...wrap(`in its words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
   const everything = everythingSentence(request);
   if (everything !== undefined) rows.push(...wrap(everything, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   return rows;
@@ -536,6 +540,13 @@ export function App(props: AppProps): React.JSX.Element {
 
     /* ── the request overlay (`^o`, design §16.3) ───────────────────────── */
     if (key.ctrl && input === "o") {
+      /*
+       * An open request stays the one on screen (W2-40): `^o` re-aimed the
+       * overlay at the oldest waiting request, so a person half way through
+       * reading one was moved to another, and what `o` or `t` would answer
+       * changed under their eyes.
+       */
+      if (overlay !== undefined && access?.requests.some((one) => one.id === overlay.id) === true) return;
       const first = access?.requests[0];
       // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
       if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
@@ -914,7 +925,7 @@ export function App(props: AppProps): React.JSX.Element {
     chip.kind === "none"
       ? undefined
       : chip.kind === "stopped"
-        ? `● ${chip.words} · R on Access`
+        ? `● ${chip.words} · R on Access resumes`
         : chip.kind === "requests"
           ? `● ${chip.words} · ^o`
           : `● ${chip.words} · ^x stop`;
@@ -994,7 +1005,14 @@ export function App(props: AppProps): React.JSX.Element {
          * dropped "Agents and tools" for a temporary directory's name is a
          * capture of a screen nobody can identify.
          */
-        left={["yam", ui.state.title, ui.connection.project, ui.connection.url]}
+        /* The service's address is not a status (EX-04): the project is where you are. */
+        left={["yam", ui.state.title, ui.connection.project]}
+        /*
+         * What gives first when the line is too long for the terminal (W2-43):
+         * the subtitle, then who holds the target, then the stream's state —
+         * never the chip, never the size (T10.4).
+         */
+        drop={[ui.state.subtitle, ...(holder === undefined ? [] : [holder]), stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r"]}
         right={[
           /*
            * Who holds the target, on every screen (TV-13). An agent taking a
@@ -1014,17 +1032,28 @@ export function App(props: AppProps): React.JSX.Element {
         {...railRow(ui.screen, ui.layout.columns, configured !== false)}
       />
 
-      <Regions
-        view={view}
-        screen={ui.screen}
-        columns={ui.layout.columns}
-        rows={bodyRows}
-        focus={ui.focus}
-        cursor={ui.cursor}
-        onBoxes={(drawn) => {
-          boxes.current = drawn;
-        }}
-      />
+      {request !== undefined && bodyRows < 8 ? (
+        /*
+         * Behind a request on a short terminal, the screen is one line that
+         * says so (W2-41): its panes, given two or three rows, were drawn as
+         * their top borders and nothing else.
+         */
+        <Box height={bodyRows} flexShrink={0}>
+          <Text {...ink(CHROME.dim)}>The screen is behind this request · esc goes back to it</Text>
+        </Box>
+      ) : (
+        <Regions
+          view={view}
+          screen={ui.screen}
+          columns={ui.layout.columns}
+          rows={bodyRows}
+          focus={ui.focus}
+          cursor={ui.cursor}
+          onBoxes={(drawn) => {
+            boxes.current = drawn;
+          }}
+        />
+      )}
 
       {request === undefined ? null : (
         /*

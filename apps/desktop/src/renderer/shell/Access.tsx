@@ -1,6 +1,6 @@
 /**
  * Access, the chip and the request panel (PA-09, PA-10, computer-control
- * design §16.2; CA-U03; the `Access*` artboards).
+ * design §16.2; CA-U03; in a person's words since CA-X04).
  *
  * Every value is the model's `AccessState`; every button is an action from the
  * registry, run by the shell. What this file decides is where each goes on a
@@ -17,10 +17,28 @@
  *   * an agent's own words are shown quoted, under a label saying whose they
  *     are, and a request for a shell or a terminal says it is a request for
  *     everything.
+ *
+ * And, since CA-X04, what it says is a person's: an ask is a sentence — "start
+ * `bash -c npm run build`" — with its scope exactly as asked; a time is "in 6
+ * minutes", with the exact time a hover away; an agent is the name the person
+ * knows, with its folder only when that is what tells two apart; an id is
+ * behind *Copy id*; and the copies of Yam on this account are shown only when
+ * there is more than one, with why that matters.
  */
 import { useEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { NOT_PAIRED, chipOf, everythingSentence, type AccessRequestRow, type AccessState, type Action, type ChipKind } from "@svatah/yam-screens";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
+import {
+  NOT_PAIRED,
+  chipOf,
+  everythingSentence,
+  exactly,
+  relative,
+  type AccessRequestRow,
+  type AccessState,
+  type Action,
+  type ChipKind,
+  type SaidAsk,
+} from "@svatah/yam-screens";
 import { EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 
@@ -34,6 +52,59 @@ const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access
 export const shortName = (label: string): string => label.split(" · ")[0] ?? label;
 
 const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
+const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
+
+/** When, relative to now, with the exact time a hover away (EX-04). */
+function When(props: { readonly at: string | undefined; readonly id?: string }): React.JSX.Element | null {
+  const words = relative(props.at, Date.now());
+  if (words === undefined) return null;
+  return (
+    <span {...(props.id === undefined ? {} : { id: props.id })} title={exactly(props.at)}>
+      {words}
+    </span>
+  );
+}
+
+/**
+ * An agent as a person knows it: its name, its folder when two share a name,
+ * and the mark when the name is only what it calls itself (W2-13). The whole
+ * label is a hover away.
+ */
+function Who(props: { readonly name: string; readonly folder?: string; readonly label: string; readonly paired: boolean; readonly id?: string }): React.JSX.Element {
+  return (
+    <span className="sv-who" title={props.label}>
+      <span className="sv-who-name" {...(props.id === undefined ? {} : { id: props.id })}>
+        {props.name}
+      </span>
+      {props.folder === undefined ? null : <span className="sv-muted"> in {props.folder}</span>}
+      {props.paired ? null : (
+        <>
+          {" "}
+          <span className="sv-request-unpaired" {...(props.id === undefined ? {} : { id: `${props.id.replace(/-agent$/, "")}-unpaired` })}>
+            {NOT_PAIRED}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** One ask as a sentence: the verb in words, and the scope exactly as asked — never cut, never reworded (design §7.1). */
+function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
+  return (
+    <span className="sv-ask">
+      {props.ask.verb}
+      {props.ask.scope === "" ? null : (
+        <>
+          {" "}
+          <span className="sv-ask-scope" data-yours="true">
+            {props.ask.scope}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
 
 /* ────────────────────────────────────────────────────────────────────────────
  * The decision buttons, shared by the panel and the inspector
@@ -66,7 +137,7 @@ function Decisions(props: {
       <div className="sv-request-acts sv-access-decide">
         <Button
           id={`${props.prefix}-allow-disconnect`}
-          label={`Allow until ${shortName(request.agent)} disconnects`}
+          label="Allow until it disconnects"
           disabled={inert}
           {...(why === undefined ? {} : { title: why })}
           onPress={decide("access.approve", { until: "disconnect" })}
@@ -84,25 +155,35 @@ function Decisions(props: {
       ) : null}
       {why === undefined ? null : (
         <p className="sv-request-inert" id={`${props.prefix}-inert`}>
-          {why} <span className="sv-mono">yam access approve {request.id}</span>
+          {why} In a terminal of your own, <code className="sv-mono">yam access watch</code> shows this request and takes your answer.
         </p>
       )}
     </>
   );
 }
 
-/** One request, as a person reads it before answering. */
+/** What a request wants, every ask whole; why it matters; the agent's own words, quoted and labelled; and the everything sentence. */
 function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string }): React.JSX.Element {
   const { request } = props;
   const everything = everythingSentence(request);
   return (
     <>
-      <div id={`${props.idPrefix}-wants`}>
-        wants to {request.preview.join("; ") || request.asks.join("; ")}
+      <div id={`${props.idPrefix}-wants`} className="sv-request-wants">
+        <span className="sv-request-src">Wants to</span>
+        <ul className="sv-asks">
+          {request.said.map((ask, at) => (
+            <li key={at}>
+              <Ask ask={ask} />
+            </li>
+          ))}
+        </ul>
       </div>
+      <p className="sv-request-why" id={`${props.idPrefix}-why`}>
+        <Pill tone={riskTone(request.risk)} label={riskWords(request.risk)} /> {request.why}
+      </p>
       {request.reason === undefined ? null : (
         <>
-          <span className="sv-request-src">In its words</span>
+          <span className="sv-request-src">In its own words</span>
           <div className="sv-request-said" id={`${props.idPrefix}-reason`}>
             “{request.reason}”
           </div>
@@ -114,11 +195,12 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * The request panel: on whatever screen is open
+ * The panel: a waiting request, wherever a person is
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * The first waiting request, over the screen a person is on (PA-10).
+ * The first waiting request, docked above the screen a person is on (PA-10,
+ * CA-X02).
  *
  * It is a region, not a dialog: nothing moves focus to it, and the screen
  * under it keeps working. `⌘⇧A` (`Ctrl+Shift+A`) moves focus to it — the shell
@@ -143,30 +225,25 @@ export function RequestPanel(props: {
   }, [request]);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const guarded = (): boolean => shownAt.current.id !== request.id || Date.now() - shownAt.current.at < CLICK_GUARD_MS;
+  const first = request.said[0];
   return (
-    <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.agent}`} tabIndex={-1} ref={props.panelRef}>
+    <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
-        {request.agent}
-        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks: {request.preview[0] ?? request.asks[0] ?? ""}
+        {request.name}
+        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks to {first === undefined ? "do something" : `${first.verb} ${first.scope}`}
       </div>
       <div className="sv-request-top">
-        <Pill tone="abort" label="request" />
-        <span className="sv-request-who" id="request-panel-agent">
-          {request.agent}
+        <span className="sv-request-title">
+          <Who name={request.name} {...(request.folder === undefined ? {} : { folder: request.folder })} label={request.agent} paired={request.paired !== undefined} id="request-panel-agent" /> asks you
         </span>
-        {props.state.requests.length > 1 ? <span className="sv-mono">+{props.state.requests.length - 1} more</span> : null}
         <span className="sv-spacer" />
-        <Pill tone={riskTone(request.risk)} label={request.risk} />
+        {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
       </div>
-      {/* Who is asking, said beside its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself. */}
-      {request.paired === undefined ? (
-        <div className="sv-request-unpaired" id="request-panel-unpaired">
-          {NOT_PAIRED}
-        </div>
-      ) : null}
       <RequestBody request={request} idPrefix="request-panel" />
       <Decisions prefix="request-panel" state={props.state} request={request} guarded={guarded} onAction={props.onAction} />
-      <p className="sv-request-guard">No answer is the default. ⌘⇧A moves here.</p>
+      <p className="sv-request-guard">
+        Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />. ⌘⇧A moves here.
+      </p>
     </div>
   );
 }
@@ -176,8 +253,8 @@ const RECEIPT_MS = 60_000;
 
 /**
  * What was just allowed, where it was allowed (PA-10): an approval made on
- * Session can be revoked on Session, without going to Access for it. Shown for
- * a minute after a person's approval, while nothing else waits.
+ * Session can be taken back on Session, without going to Access for it. Shown
+ * for a minute after a person's approval, while nothing else waits.
  */
 function JustAllowed(props: {
   readonly state: AccessState;
@@ -198,10 +275,18 @@ function JustAllowed(props: {
       {recent.map((grant) => (
         <div key={grant.id} className="sv-request-top">
           <span>
-            Allowed {shortName(grant.agent)} {grant.permission} {grant.scope.join(", ")} {grant.lifetime}
+            You allowed {grant.name} to <Ask ask={grant.said} />,{" "}
+            {grant.untilAt === undefined ? (
+              grant.lifetime
+            ) : (
+              <>
+                until <When at={grant.untilAt} />
+              </>
+            )}
+            .
           </span>
           <span className="sv-spacer" />
-          <Button id={rowId("receipt-revoke", grant.id)} label={`Revoke ${grant.permission} for ${shortName(grant.agent)}`} onPress={() => props.onAction("access.revoke", { grant: grant.id })} />
+          <Button id={rowId("receipt-revoke", grant.id)} label="Take it back" onPress={() => props.onAction("access.revoke", { grant: grant.id })} />
         </div>
       ))}
     </div>
@@ -209,7 +294,7 @@ function JustAllowed(props: {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * The chip: five states, on every screen
+ * The chip: five states, in words, on every screen
  * ──────────────────────────────────────────────────────────────────────────── */
 
 const CHIP_CLASS: Record<ChipKind, string> = {
@@ -221,6 +306,11 @@ const CHIP_CLASS: Record<ChipKind, string> = {
 };
 const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail" };
 
+/**
+ * The chip (PA-09, design §16.2): its state in words at every width — it was a
+ * dot below 1360 px, which is the default window (CA-X04) — and Stop one press
+ * away, or Resume once stopped.
+ */
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
   readonly onOpen: () => void;
@@ -249,9 +339,6 @@ export function AccessChip(props: {
       <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} onClick={props.onOpen}>
         <span className={`sv-dot sv-tone-${DOT[chip.kind]}`} aria-hidden="true" />
         <span className="sv-access-chip-words">{chip.words}</span>
-        <span className="sv-access-chip-count" aria-hidden="true">
-          {chip.kind === "none" ? "" : String(chip.count)}
-        </span>
       </button>
       {chip.kind === "stopped" ? (
         <Button
@@ -269,8 +356,17 @@ export function AccessChip(props: {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * The Access screen
+ * The screen
  * ──────────────────────────────────────────────────────────────────────────── */
+
+/** An operating system permission's state, in words. */
+const OS_WORDS: Record<AccessState["os"][number]["state"], { tone: "pass" | "fail" | "neutral" | "abort"; label: string }> = {
+  granted: { tone: "pass", label: "allowed" },
+  denied: { tone: "fail", label: "not allowed" },
+  unknown: { tone: "neutral", label: "not known" },
+  "not-applicable": { tone: "neutral", label: "not needed here" },
+  "prompt-pending": { tone: "abort", label: "waiting for your answer" },
+};
 
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
   const { state } = props;
@@ -278,6 +374,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   const toolbar = props.actions.filter((one: Action) => TOOLBAR.has(one.id));
   const action = (id: string): Action | undefined => props.actions.find((one) => one.id === id);
   const lowering = (id: string): boolean => action(id)?.availableWhen(state) === true;
+  const others = state.brokers.length > 1;
   return (
     <>
       <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
@@ -289,11 +386,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         )}
         {state.stop.global ? (
           <div className="sv-access-warn" id="access-stopped" role="status">
-            Every agent is stopped{state.stop.by === undefined ? "" : ` by ${state.stop.by}`}. Running calls were cancelled; grants for a while were revoked, and lasting ones are suspended until you resume.
+            Every agent is stopped{state.stop.by === undefined ? "" : ` by ${shortName(state.stop.by)}`}. What they were doing was cancelled, permissions for a while were taken
+            back, and lasting ones are paused until you let agents act again.
           </div>
         ) : null}
 
-        <section className="sv-access-section">
+        <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
           <Table<AccessRequestRow>
             id="access-requests"
             label="Requests"
@@ -305,78 +403,117 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             columns={[
               {
                 key: "agent",
-                header: "agent",
+                header: "Who",
+                floor: 160,
                 // An unpaired asker's name is what it calls itself, and says so here too (W2-13).
-                cell: (row) =>
-                  row.paired === undefined ? (
-                    <>
-                      {row.agent} <span className="sv-request-unpaired">{NOT_PAIRED}</span>
-                    </>
-                  ) : (
-                    row.agent
-                  ),
+                cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} paired={row.paired !== undefined} />,
               },
-              { key: "wants", header: "wants to", cell: (row) => row.preview[0] ?? row.asks[0] ?? "" },
-              { key: "risk", header: "risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={row.risk} /> },
+              {
+                key: "wants",
+                header: "Wants to",
+                floor: 220,
+                // Every ask, whole: the list is where a person first reads what they would allow (design §7.1, W1B-04).
+                cell: (row) => (
+                  <ul className="sv-asks">
+                    {row.said.map((ask, at) => (
+                      <li key={at}>
+                        <Ask ask={ask} />
+                      </li>
+                    ))}
+                  </ul>
+                ),
+              },
+              { key: "risk", header: "Risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={riskWords(row.risk)} /> },
             ]}
           />
-        </section>
+        </Section>
 
-        <section className="sv-access-section">
+        <Section id="access-agents-section" title="Agents" note={`${state.agents.filter((one) => one.connected).length} connected`}>
           <Table<AccessState["agents"][number]>
             id="access-agents"
-            label="Agents · who is connected"
+            label="Who is connected"
             rows={[...state.agents]}
             rowKey={(row) => row.id}
-            empty="No agent is connected. Choose Connect an agent on Session to set one up, or run yam access agents."
+            empty="No agent is connected. Choose Connect an agent on Session to set one up."
             columns={[
-              { key: "label", header: "agent", cell: (row) => row.label },
+              { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} paired /> },
               {
                 key: "how",
-                header: "how",
+                header: "Known by",
                 // A paired agent's record (PA-16): its credential names it, connected or not.
-                cell: (row) =>
-                  row.id.startsWith("a_")
-                    ? `paired · its credential names it${row.connected ? ", connected" : ""}`
-                    : `${row.transport} · ${row.paired ? "paired" : "unpaired"} · ${row.verified ? "verified" : "named only by itself"}`,
+                cell: (row) => (row.paired || row.id.startsWith("a_") ? "its pairing" : <span className="sv-request-unpaired">the name it gives itself</span>),
               },
-              { key: "state", header: "state", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
+              { key: "state", header: "State", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
               {
                 key: "stop",
                 header: "",
                 cell: (row) =>
                   row.connected ? (
-                    <Button id={rowId("access-stop-agent", row.id)} label={`Stop ${shortName(row.label)}`} variant="ghost" onPress={() => props.onAction("access.stop-agent", { agent: row.id })} />
+                    <Button id={rowId("access-stop-agent", row.id)} label={`Stop ${row.name}`} variant="ghost" onPress={() => props.onAction("access.stop-agent", { agent: row.id })} />
                   ) : null,
               },
             ]}
           />
-        </section>
+        </Section>
 
-        <section className="sv-access-section">
+        <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
           <Table<AccessState["grants"][number]>
             id="access-grants"
-            label="Grants · by agent"
+            label="Permissions"
             rows={[...state.grants]}
             rowKey={(row) => row.id}
-            empty="No agent may do anything beyond the defaults. Choose Grant to allow one, or run yam access grant."
+            empty="No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
             columns={[
-              { key: "agent", header: "who", cell: (row) => row.agent },
-              { key: "what", header: "may", cell: (row) => `${row.effect === "allow" ? "" : `${row.effect} `}${row.permission} ${row.scope.join(", ")}` },
-              { key: "lifetime", header: "for", cell: (row) => (row.suspended ? "suspended" : `${row.lifetime} · ${row.origin}`) },
+              { key: "agent", header: "Agent", cell: (row) => <span title={row.agent}>{row.name}</span> },
+              {
+                key: "what",
+                header: "May",
+                floor: 200,
+                cell: (row) => (
+                  <>
+                    {row.effect === "allow" ? null : <span>not </span>}
+                    <Ask ask={row.said} />
+                  </>
+                ),
+              },
+              {
+                key: "lifetime",
+                header: "For how long",
+                cell: (row) =>
+                  row.suspended ? (
+                    "paused while agents are stopped"
+                  ) : (
+                    <>
+                      {row.untilAt === undefined ? (
+                        row.lifetime
+                      ) : (
+                        <>
+                          until <When at={row.untilAt} />
+                        </>
+                      )}
+                      {row.from === "" ? null : <span className="sv-muted"> · {row.from}</span>}
+                    </>
+                  ),
+              },
               {
                 key: "revoke",
                 header: "",
                 cell: (row) =>
                   row.origin === "launch" ? null : (
-                    <Button id={rowId("access-revoke", row.id)} label={`Revoke ${row.permission} for ${shortName(row.agent)}`} disabled={!lowering("access.revoke")} onPress={() => props.onAction("access.revoke", { grant: row.id })} />
+                    <Button
+                      id={rowId("access-revoke", row.id)}
+                      label="Take back"
+                      title={`Take back what ${row.name} may do`}
+                      disabled={!lowering("access.revoke")}
+                      onPress={() => props.onAction("access.revoke", { grant: row.id })}
+                    />
                   ),
               },
             ]}
           />
-        </section>
+        </Section>
 
-        <section className="sv-access-section">
+        <Section id="access-shares-section" title="Sessions you shared">
           <Table<AccessState["shares"][number]>
             id="access-shares"
             label="Shared sessions"
@@ -384,63 +521,88 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rowKey={(row) => `${row.session}-${row.agent}`}
             empty="No session is shared. Run yam access share to share one with an agent."
             columns={[
-              { key: "session", header: "session", cell: (row) => <span className="sv-mono">{row.session}</span> },
-              { key: "agent", header: "with", cell: (row) => row.agent },
+              { key: "agent", header: "Shared with", cell: (row) => <span title={row.agent}>{row.name}</span> },
+              { key: "when", header: "Since", cell: (row) => <When at={row.at} /> },
+              { key: "session", header: "Session", cell: (row) => <Shortened id={rowId("access-share-copy", `${row.session}-${row.agent}`)} label="Copy id" value={row.session} shown="its id" /> },
               {
                 key: "back",
                 header: "",
                 cell: (row) => (
-                  <Button id={rowId("access-unshare", `${row.session}-${row.agent}`)} label={`Take back ${row.session}`} disabled={!lowering("access.unshare")} onPress={() => props.onAction("access.unshare", { session: row.session, agent: row.agent })} />
+                  <Button
+                    id={rowId("access-unshare", `${row.session}-${row.agent}`)}
+                    label="Take it back"
+                    title={`Take the session back from ${row.name}`}
+                    disabled={!lowering("access.unshare")}
+                    onPress={() => props.onAction("access.unshare", { session: row.session, agent: row.agent })}
+                  />
                 ),
               },
             ]}
           />
-        </section>
+        </Section>
 
-        <section className="sv-access-section">
+        <Section id="access-os-section" title="This computer's permissions" note="what the system lets Yam do here">
           <Table<AccessState["os"][number]>
             id="access-os"
-            label="OS permissions · measured where the broker runs"
+            label="System permissions"
             rows={[...state.os]}
             rowKey={(row) => row.permission}
             // Why there are none, and what to do: the model's sentence, which the empty-state rule reads (W2-27).
             empty={state.osNote ?? "—"}
             columns={[
-              { key: "permission", header: "permission", cell: (row) => row.permission },
-              { key: "state", header: "state", cell: (row) => <Pill tone={row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "neutral"} label={row.state} /> },
-              { key: "holder", header: "held by", cell: (row) => (row.holder === undefined ? "—" : `${row.holder.program}${row.holder.isYam ? "" : ", not Yam"}`) },
+              { key: "permission", header: "Permission", cell: (row) => row.permission },
+              { key: "state", header: "State", cell: (row) => <Pill tone={OS_WORDS[row.state].tone} label={OS_WORDS[row.state].label} /> },
+              { key: "enables", header: "Lets Yam", cell: (row) => row.enables.join("; ") },
+              { key: "holder", header: "Given to", cell: (row) => (row.holder === undefined ? "—" : row.holder.isYam ? "Yam" : `${row.holder.program}, not Yam`) },
               {
                 key: "fix",
                 header: "",
                 cell: (row) =>
                   row.canRequest ? (
-                    <Button id={rowId("access-os-request", row.permission)} label={`Request ${row.permission}`} disabled={action("access.os-request")?.availableWhen(state) !== true} onPress={() => setAsking(row.permission)} />
+                    <Button
+                      id={rowId("access-os-request", row.permission)}
+                      label="Ask for it"
+                      title={`Ask this computer for ${row.permission}`}
+                      disabled={action("access.os-request")?.availableWhen(state) !== true}
+                      onPress={() => setAsking(row.permission)}
+                    />
                   ) : row.settings !== undefined ? (
-                    <Button id={rowId("access-os-settings", row.permission)} label={`Open the ${row.permission} setting`} onPress={() => props.onAction("access.os-settings", { permission: row.permission })} />
+                    <Button id={rowId("access-os-settings", row.permission)} label="Open the setting" title={`Open the ${row.permission} setting`} onPress={() => props.onAction("access.os-settings", { permission: row.permission })} />
                   ) : null,
               },
             ]}
           />
-        </section>
+        </Section>
 
-        <section className="sv-access-section">
-          <Table<AccessState["brokers"][number]>
-            id="access-brokers"
-            label="Brokers · a stop reaches every one"
-            rows={[...state.brokers]}
-            rowKey={(row) => String(row.pid)}
-            empty="This view may not list the brokers on this account. Run yam access status in a terminal of your own to see them."
-            columns={[
-              { key: "pid", header: "broker", cell: (row) => `${row.pid}${row.thisOne ? " · this one" : ""}` },
-              { key: "where", header: "state", cell: (row) => <span className="sv-mono">{row.stateDir}</span> },
-              { key: "canonical", header: "", cell: (row) => <Pill tone={row.canonical ? "pass" : "abort"} label={row.canonical ? "usual place" : "not the usual place"} /> },
-            ]}
-          />
-        </section>
+        {/*
+          The copies of Yam on this account, only when there is more than one,
+          and why that matters (CA-X04): each keeps its own record of who may do
+          what, and a stop reaches every one. One copy is the ordinary case and
+          is nothing to show.
+        */}
+        {others ? (
+          <Section id="access-brokers-section" title="Copies of Yam on this account" note={`${state.brokers.length}`}>
+            <p className="sv-section-pad sv-muted" id="access-brokers-why">
+              Each copy keeps its own record of who may do what, so an agent may be allowed in one and not another. A stop reaches every one.
+            </p>
+            <Table<AccessState["brokers"][number]>
+              id="access-brokers"
+              label="Copies of Yam"
+              rows={[...state.brokers]}
+              rowKey={(row) => String(row.pid)}
+              empty="This view may not list the copies of Yam on this account. Run yam access status in a terminal of your own to see them."
+              columns={[
+                { key: "where", header: "Keeps its record in", cell: (row) => <span title={row.stateDir}>{row.place}</span> },
+                { key: "by", header: "Started", cell: (row) => row.by },
+                { key: "this", header: "", cell: (row) => (row.thisOne ? <Pill tone="pass" label="this window's" /> : null) },
+              ]}
+            />
+          </Section>
+        ) : null}
       </div>
       <ConfirmDialog
         id="access-os-confirm"
-        label={`Ask the operating system for ${asking ?? ""}?`}
+        label={`Ask this computer for ${asking ?? ""}?`}
         open={asking !== undefined}
         body="macOS asks a program for a permission only once. If you answer that dialog with no, Yam cannot ask again: you would turn it on yourself in System Settings."
         confirmLabel="Ask now"
@@ -456,7 +618,17 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   );
 }
 
-export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Element {
+/** Where requests also show, in words: the places that are open, and nothing about the ones that are not. */
+function viewsWords(views: AccessState["views"]): string {
+  const places = [
+    ...(views.app ? ["this window"] : []),
+    ...(views.cockpit > 0 ? [views.cockpit === 1 ? "a terminal (yam ui)" : `${views.cockpit} terminals (yam ui)`] : []),
+    ...(views.watch > 0 ? [views.watch === 1 ? "a terminal watching (yam access watch)" : `${views.watch} terminals watching (yam access watch)`] : []),
+  ];
+  return places.length === 0 ? "nowhere else" : places.join(", ");
+}
+
+export function AccessInspector(props: ScreenProps<AccessState> & { readonly notifications?: "on" | "off" | "unknown" }): React.JSX.Element {
   const { state } = props;
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
   /*
@@ -471,32 +643,23 @@ export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Elem
       </EmptyInspector>
     );
   }
+  const chord = state.stop.chord;
   return (
     <>
       {request === undefined ? (
-        <EmptyInspector id="inspector-request" title="Requests">
-          Nothing is waiting for you.
-        </EmptyInspector>
+        <InspectorSection id="inspector-request" title="Requests">
+          <EmptyState id="inspector-request-empty">Nothing is waiting for you. A request appears here, and above whatever screen you are on, the moment an agent asks.</EmptyState>
+        </InspectorSection>
       ) : (
-        <InspectorSection id="inspector-request" title={`Request ${request.id}`}>
+        <InspectorSection id="inspector-request" title={`Request from ${request.name}`}>
           <KeyValues
             rows={[
               {
                 key: "Who",
-                value:
-                  request.paired === undefined ? (
-                    <>
-                      {request.agent}{" "}
-                      <span className="sv-request-unpaired" id="inspector-request-unpaired">
-                        {NOT_PAIRED}
-                      </span>
-                    </>
-                  ) : (
-                    request.agent
-                  ),
+                value: <Who name={request.name} {...(request.folder === undefined ? {} : { folder: request.folder })} label={request.agent} paired={request.paired !== undefined} id="inspector-request-agent" />,
               },
-              { key: "Risk", value: <Pill tone={riskTone(request.risk)} label={request.risk} /> },
-              { key: "Expires", value: request.expiresAt },
+              { key: "Goes away", value: <When at={request.expiresAt} id="inspector-request-expires" /> },
+              { key: "For a script", value: <Shortened id="inspector-request-copy-id" label="Copy id" value={request.id} shown="this request's id" /> },
             ]}
           />
           <div className="sv-access-quote">
@@ -509,12 +672,25 @@ export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Elem
       <InspectorSection id="inspector-you" title="You">
         <KeyValues
           rows={[
-            { key: "Deciding", value: state.you.channel === "app" ? (state.you.decides ? "you, in Yam" : "not here: answer from a terminal") : state.you.channel === "terminal" ? "you, in a terminal" : "not in this view" },
-            { key: "Watching", value: `${state.views.app ? "Yam, " : ""}${state.views.cockpit} cockpit, ${state.views.watch} watch` },
+            { key: "Who answers", value: state.you.channel === "app" ? (state.you.decides ? "you, here" : "not here: answer from a terminal") : state.you.channel === "terminal" ? "you, in a terminal" : "not this view" },
+            { key: "Requests also show in", value: viewsWords(state.views) },
             {
-              key: "Stop chord",
-              value: state.stop.chord === undefined ? "not registered by this app" : state.stop.chord.registered ? `${state.stop.chord.keys} registered` : `${state.stop.chord.keys} not registered: ${state.stop.chord.reason ?? "another application has it"}`,
+              key: "Stop every agent",
+              value: chord === undefined ? "with Stop on the chip; this window has no key for it" : chord.registered ? `with ${chord.keys}, from anywhere` : `with Stop on the chip: ${chord.keys} is taken by another app`,
             },
+            ...(props.notifications === undefined
+              ? []
+              : [
+                  {
+                    key: "Notifications",
+                    value:
+                      props.notifications === "on"
+                        ? "on: a request tells you when Yam is not in front"
+                        : props.notifications === "off"
+                          ? "off: turn them on for Yam in System Settings, Notifications, or you will see a request only in Yam"
+                          : "not known: Yam asks the first time a request arrives",
+                  },
+                ]),
           ]}
         />
       </InspectorSection>
@@ -525,7 +701,10 @@ export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Elem
           <ul className="sv-access-recent" id="access-recent">
             {state.recent.slice(-12).map((one, at) => (
               <li key={`${one.at}-${at}`}>
-                <span className="sv-mono">{one.at.slice(11, 16)}</span> {one.agent} · {one.summary}
+                <span className="sv-muted">
+                  <When at={one.at} />
+                </span>{" "}
+                {one.agent} {one.summary}
                 {one.outcome === "" ? "" : ` · ${one.outcome}`}
               </li>
             ))}

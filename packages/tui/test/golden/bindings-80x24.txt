@@ -1,4 +1,4 @@
- yam Bindings  yam-fixtures  http://12… 30 elements · 0 unverified  live  80×24
+ yam Bindings  yam-fixtures             30 elements · 0 unverified  live  80×24
 ‹b Bindings  a Agents and tools  p API  d Data  i Import prototype database  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Elements · 0 unverified    │┃ 2 Bindings                                   ┃

@@ -494,11 +494,12 @@ describe("the palette (^K) is the app's list (T9.4, REQ-ADE-10)", () => {
 });
 
 describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
-  it("shows the project and service in its header", async () => {
+  it("shows the project in its header, and not the service's address (EX-04, CA-X04)", async () => {
     const { lastFrame } = track(await cockpit("run", { runId: "comp" }));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("yam-fixtures");
-    expect(frame).toContain("127.0.0.1:55702");
+    // An address is not a status: the service's is `yam serve`'s to print, not the status line's.
+    expect(frame.split("\n")[0]).not.toContain("127.0.0.1:55702");
   });
 
   /*

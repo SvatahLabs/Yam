@@ -1,0 +1,153 @@
+/**
+ * Access in a person's words (CA-X04, EX-04; the glossary).
+ *
+ * The Access screen named a request `AR_45D98AD0EFC6DB0A91ED306C`, an expiry
+ * `2026-10-10T23:52:34.903Z`, a permission `program.start`, a broker `67187 ·
+ * this one` in `/var/folders/…`, and watchers as "Yam, 0 cockpit, 0 watch".
+ * These are the words both renderers use instead: what an agent wants, as a
+ * sentence; how long, in words; when, relative to now with the exact time a
+ * hover away; who, by the name the person knows, with the folder it runs in
+ * only when that is what tells two agents apart.
+ *
+ * What an agent asks for — the scope — is never reworded: a person approves
+ * what they read (design §7.1), so a program line or a path is shown exactly,
+ * beside the words that say what doing it means.
+ */
+import type { PermissionId } from "../words.js";
+
+export interface PermissionWords {
+  /** What it does, as the start of a sentence that ends with the scope: "start", "use the app". */
+  readonly verb: string;
+  /** Why it matters, in the second person (the contract's own sentence). */
+  readonly why: string;
+  /** The same without a scope, for a permission that takes none. */
+  readonly whole?: string;
+}
+
+/** Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. */
+export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> = {
+  "web.open": { verb: "open", why: "It can open and move between pages at these addresses." },
+  "web.attach": { verb: "join the browser at", why: "It joins a browser that is already running, with its signed-in sessions." },
+  "web.script": { verb: "run its own script in", why: "Its own script runs inside these pages, as you." },
+  "program.start": { verb: "start", why: "A program runs as you. A program that runs other programs runs anything." },
+  "app.drive": { verb: "use the app", why: "It uses the app through its accessibility features, as you would." },
+  "file.upload": { verb: "put files into a page from", why: "Files from these folders leave this computer." },
+  "http.request": { verb: "send requests to", why: "It sends requests to these hosts." },
+  "session.observe": { verb: "see the sessions of", why: "It sees sessions another agent or you opened." },
+  "project.run": { verb: "run the flows of", why: "Running, recording and healing a project's flows runs its code.", whole: "run this project's flows" },
+  "project.edit": { verb: "change the flows and data of", why: "It changes this project's flows and data.", whole: "change this project's flows and data" },
+  "screen.view": { verb: "see the windows of", why: "It sees these windows on your screen." },
+  "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps." },
+  "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps." },
+  "input.system": { verb: "press shortcuts your computer keeps for itself", why: "It presses shortcuts your computer keeps for itself, such as opening a launcher.", whole: "press shortcuts your computer keeps for itself" },
+  "clipboard.read": { verb: "read what you copied", why: "It reads or pastes what you last copied.", whole: "read what you last copied" },
+  "clipboard.write": { verb: "replace what is on your clipboard", why: "It copies into or replaces what is on your clipboard.", whole: "replace what is on your clipboard" },
+  "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows." },
+};
+
+/** One ask in words: the verb, and the scope exactly as asked. */
+export interface SaidAsk {
+  readonly verb: string;
+  /** Exactly what was asked for — shown as it is, never reworded or cut. */
+  readonly scope: string;
+}
+
+/** An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". */
+export function said(permission: string, scope: readonly string[]): SaidAsk {
+  const words = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission];
+  const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
+  if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
+  if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };
+  if (joined === "") return { verb: words.whole ?? words.verb, scope: "" };
+  return { verb: words.verb, scope: joined };
+}
+
+/** Why a permission matters, in the second person. */
+export function whyOf(permission: string): string {
+  return (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";
+}
+
+/**
+ * A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". The
+ * exact time is the renderer's to put a hover away (EX-04).
+ */
+export function relative(at: string | undefined, now: number): string | undefined {
+  if (at === undefined) return undefined;
+  const then = Date.parse(at);
+  if (!Number.isFinite(then)) return undefined;
+  const seconds = Math.round((then - now) / 1000);
+  const ahead = seconds > 0;
+  const size = Math.abs(seconds);
+  if (size < 45) return ahead ? "in a moment" : "just now";
+  const unit = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const minutes = Math.round(size / 60);
+  const hours = Math.round(size / 3600);
+  const days = Math.round(size / 86_400);
+  const span = minutes < 60 ? unit(minutes, "minute") : hours < 48 ? unit(hours, "hour") : unit(days, "day");
+  return ahead ? `in ${span}` : `${span} ago`;
+}
+
+/** The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. */
+export function exactly(at: string | undefined): string | undefined {
+  if (at === undefined) return undefined;
+  const then = new Date(at);
+  if (!Number.isFinite(then.getTime())) return undefined;
+  return then.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+}
+
+/**
+ * An agent's label as a person reads it (EX-04). A broker labels an MCP agent
+ * with its client's name and its working directory — "Claude Code (MCP) ·
+ * ~/Workspace/Yam/.claude/worktrees/computer-control-wave-2" — which is noise
+ * unless two agents share a name, when the folder (its last part) is what
+ * tells them apart. The whole label stays a hover away.
+ */
+export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string } {
+  const [head = label, ...rest] = label.split(" · ");
+  const name = head.replace(/\s*\((MCP|mcp)\)$/, "").trim() || head;
+  const where = rest.join(" · ").trim();
+  if (where === "") return { name };
+  const twin = others.some((other) => other !== label && (other.split(" · ")[0] ?? other).replace(/\s*\((MCP|mcp)\)$/, "").trim() === name);
+  if (!twin) return { name };
+  const folder = where.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? where;
+  return { name, folder };
+}
+
+/** A target's name for a sentence: "app:TextEdit" → "TextEdit", a page's address without its scheme. */
+export function targetName(key: string): string {
+  const found = /^(app|device|endpoint|window):(.+)$/.exec(key);
+  if (found !== null) return found[2] ?? key;
+  return key.replace(/^(https?|wss?):\/\//, "");
+}
+
+/** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
+export function lifetimeWords(kind: string): string {
+  switch (kind) {
+    case "disconnect":
+      return "until it disconnects";
+    case "once":
+      return "once";
+    case "always":
+      return "always";
+    case "until":
+      return "for a while";
+    default:
+      return "for as long as Yam decides";
+  }
+}
+
+/** Where a permission came from, in words. */
+export function originWords(origin: string): string {
+  switch (origin) {
+    case "approval":
+      return "you allowed it";
+    case "launch":
+      return "its configuration allows it";
+    case "policy":
+      return "you gave it";
+    case "share":
+      return "you shared a session";
+    default:
+      return origin === "" ? "" : "set elsewhere";
+  }
+}

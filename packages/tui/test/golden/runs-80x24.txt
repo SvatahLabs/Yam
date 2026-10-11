@@ -1,4 +1,4 @@
- yam Runs  yam-fixtures  http://127.0.0.1:55702              1 run  live  80×24
+ yam Runs  yam-fixtures                                      1 run  live  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Filters · 1 of 1           │┃ 2 Runs                                       ┃

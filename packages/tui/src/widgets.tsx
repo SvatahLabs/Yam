@@ -240,14 +240,36 @@ export function StatusBar(props: {
   readonly width: number;
   readonly left: readonly string[];
   readonly right: readonly string[];
+  /**
+   * Right-hand items that may go, first to last, when the line does not fit
+   * (W2-43): at 80 columns with the chip shown the right was wider than the
+   * terminal, and what fell off its end was the size. The size and the chip are
+   * never in this list.
+   */
+  readonly drop?: readonly string[];
 }): React.JSX.Element {
-  const right = props.right.join("  ");
   const name = props.left[0] ?? "";
-  const rest = props.left.slice(1).join("  ");
+  let items = [...props.right];
+  /* The screen's title is kept whole too: room for it is part of fitting (CA-X04). */
+  const title = (props.left[1] ?? "").length;
+  for (const one of props.drop ?? []) {
+    if (items.join("  ").length + name.length + title + 5 <= props.width) break;
+    const at = items.indexOf(one);
+    if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
+  }
+  const right = items.join("  ");
   /* One space each side, two between the halves, and one after the name. */
   const room = Math.max(0, props.width - right.length - name.length - 4);
-  const shown = rest.length <= room ? rest : `${rest.slice(0, Math.max(0, room - 1))}…`;
-  const gap = Math.max(1, props.width - name.length - shown.length - right.length - 3);
+  /*
+   * The left gives up whole parts, last first — the project before the screen's
+   * title — rather than cutting one mid-word (CA-X04): "yam-fixt…" named
+   * nothing. Only a title too long on its own is shortened.
+   */
+  let parts = props.left.slice(1);
+  while (parts.length > 1 && parts.join("  ").length > room) parts = parts.slice(0, -1);
+  const rest = parts.join("  ");
+  const shown = rest.length <= room ? rest : room <= 1 ? "" : `${rest.slice(0, Math.max(0, room - 1))}…`;
+  const gap = Math.max(1, props.width - name.length - (shown === "" ? 0 : shown.length + 1) - right.length - 2);
   return (
     <Text
       {...inkBg(CHROME.barBg)}

@@ -18,6 +18,8 @@ import type { StatusTone } from "@svatah/yam-ui-tokens";
 import {
   CONNECT_KINDS,
   NOT_PAIRED,
+  relative,
+  type SaidAsk,
   adapterWords,
   ago,
   type AgentsState,
@@ -1188,14 +1190,6 @@ function importing(state: ImportState): PaneModel {
  * are what waits — the selection, and recent decisions. A view that is not a
  * person's says so where the decisions would be.
  */
-/** An agent's name without where it runs, for a pane a few dozen columns wide. */
-const shortName = (label: string): string => label.split(" · ")[0] ?? label;
-/** A lifetime as the cockpit has room for it: "until 20:00", "disconnect", "always". */
-const shortLifetime = (lifetime: string): string => {
-  const until = /^until (\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}))/.exec(lifetime);
-  if (until !== null) return `until ${until[2]}`;
-  return lifetime === "until it disconnects" ? "disconnect" : lifetime;
-};
 
 /**
  * A sentence as lines no wider than `width`, broken between words: a pane cuts
@@ -1235,48 +1229,62 @@ function access(state: AccessState): PaneModel {
     };
   }
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  const now = Date.now();
+  const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${one.scope}`);
+  const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
+  const views = [
+    ...(state.views.app ? ["Yam's window"] : []),
+    ...(state.views.cockpit > 0 ? [state.views.cockpit === 1 ? "a terminal" : `${state.views.cockpit} terminals`] : []),
+    ...(state.views.watch > 0 ? [state.views.watch === 1 ? "yam access watch" : `${state.views.watch} watching`] : []),
+  ];
+  const osWords: Record<string, string> = { granted: "allowed", denied: "not allowed", unknown: "not known", "not-applicable": "not needed here", "prompt-pending": "waiting for you" };
+  /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
-      title: state.stop.global ? "Access · stopped" : `Access · ${state.agents.filter((one) => one.connected).length} connected`,
+      title: state.stop.global ? "Agents · stopped" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
       empty: "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
       lines: state.agents.map((one) => ({
         key: `agent:${one.id}`,
-        cells: [text(shortName(one.label), { grow: true }), pill(one.pill, 12)],
+        cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true }), pill(one.pill, 12)],
       })),
     },
     main: {
-      title: state.requests.length === 0 ? `Grants · ${state.grants.length}` : `Requests · ${state.requests.length} waiting`,
-      empty: "No agent may do anything beyond the defaults. Run yam access grant to allow one.",
+      title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
+      empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
       lines: [
         ...state.requests.map((one) => ({
           key: `request:${one.id}`,
-          cells: [text(shortName(one.agent), { width: 14 }), text(one.preview[0] ?? one.asks[0] ?? "", { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: one.risk }, 8)],
+          cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
           select: { selected: one.id },
         })),
-        ...(state.requests.length === 0 ? [] : [heading(`grants · ${state.grants.length}`)]),
+        ...(state.requests.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
         ...state.grants.map((one) => ({
           key: `grant:${one.id}`,
-          cells: [text(shortName(one.agent), { width: 14 }), text(`${one.permission} ${one.scope.join(", ")}`, { grow: true }), dim(one.suspended ? "suspended" : shortLifetime(one.lifetime), { width: 12 })],
+          cells: [
+            text(one.name, { width: 14 }),
+            text(`${one.effect === "allow" ? "" : "not "}${ask(one.said)}`, { grow: true }),
+            dim(one.suspended ? "paused" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
+          ],
           select: { selected: one.id },
         })),
-        ...(state.shares.length === 0 ? [] : [heading("shared sessions"), ...state.shares.map((one) => kv(one.session, `shared with ${one.agent}`))]),
+        ...(state.shares.length === 0 ? [] : [heading("sessions you shared"), ...state.shares.map((one, at) => ({ ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}` }))]),
       ],
     },
     inspector: {
-      title: request === undefined ? "You" : `Request ${request.id}`,
+      title: request === undefined ? "You" : `Request from ${request.name}`,
       empty: "Nothing is waiting for you.",
       lines:
         request === undefined
           ? [
-              kv("deciding", state.you.channel === "none" ? "not here" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
+              kv("who answers", state.you.channel === "none" ? "not this view" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
               // Wrapped, not cut: its last words are where a person can decide instead (design §16.1; W2-25).
               ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
-              kv("watching", `${state.views.app ? "Yam · " : ""}${state.views.cockpit} cockpit, ${state.views.watch} watch`),
-              // The OS permissions, measured where the broker runs (PA-12, CA-U06): what yam access os says.
+              kv("also shows in", views.length === 0 ? "nowhere else" : views.join(", ")),
+              // This computer's permissions, measured where Yam runs (PA-12, CA-U06), in words.
               ...state.os.map((row) =>
                 kv(
                   row.permission,
-                  `${row.state}${row.holder === undefined ? "" : `, ${row.holder.program}${row.holder.isYam ? "" : " (not Yam)"}`}`,
+                  `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
                   row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort",
                 ),
               ),
@@ -1291,13 +1299,14 @@ function access(state: AccessState): PaneModel {
                * the first had the same key, and React wrote its warning into
                * the frame of any request asking for three things.
                */
-              { ...kv("who", request.agent), wrap: true },
+              { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
               ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
-              ...request.preview.map((line, at) => ({ ...kv(at === 0 ? "wants" : "", line), key: `wants-${String(at)}`, wrap: true })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: true })),
+              { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
-              kv("risk", request.risk, request.risk === "high" ? "fail" : "abort"),
-              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
+              kv("goes away", relative(request.expiresAt, now) ?? "soon"),
+              ...(state.you.reason === undefined ? [] : [{ key: "why-not", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
             ],
     },
     audit: {
@@ -1305,7 +1314,7 @@ function access(state: AccessState): PaneModel {
       empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
       lines: state.recent.map((one, at) => ({
         key: `recent-${at}`,
-        cells: [dim(one.at.slice(11, 16), { width: 6 }), text(shortName(one.agent), { width: 18 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 26 })],
+        cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 22 })],
       })),
     },
   };

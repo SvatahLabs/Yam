@@ -39,6 +39,7 @@ import {
   followEvents,
   hasTray,
   notificationFor,
+  type NotificationState,
   onLastWindowClosed,
   reportChord,
   stopEveryAgent,
@@ -264,6 +265,8 @@ const TRAY_ICON =
 let tray: Tray | undefined;
 let small: BrowserWindow | undefined;
 let following: AbortController | undefined;
+/** Whether Yam's notifications reach the person, as the system last answered (W2-36). In memory: it is the system's to say. */
+let notifications: { state: NotificationState; reason?: string } = { state: "unknown" };
 
 const door = (): ServiceDoor | undefined =>
   service === undefined ? undefined : { url: service.connection.url, token: service.connection.token, secret: APP_SECRET };
@@ -372,8 +375,21 @@ function startAccess(): void {
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationFor(event);
       if (said !== undefined && BrowserWindow.getFocusedWindow() === null && Notification.isSupported()) {
+        /*
+         * The first one is also macOS's question whether Yam may notify (W2-36):
+         * what the system answers is the state Access says — shown, or failed,
+         * with the system's reason kept for Details. A test build that is not
+         * signed is refused here, which is why its notification was never seen.
+         */
         const note = new Notification({ title: said.title, body: said.body });
         note.on("click", () => showMainWindow());
+        note.on("show", () => {
+          notifications = { state: "on" };
+        });
+        note.on("failed", (_event, error) => {
+          notifications = { state: "off", reason: error };
+          debug("access.notification-failed", { error });
+        });
         note.show();
       }
     },
@@ -617,7 +633,9 @@ ipcMain.handle("app:pickFile", async (_event, kind: unknown) => {
 
 ipcMain.handle("app:preferences", (_event, next: unknown) => {
   if (next !== undefined && next !== null) {
-    preferences = { ...preferences, ...(next as Partial<Preferences>) };
+    // The notification state is the system's, never the window's to set (W2-36).
+    const { notifications: _ignored, notificationReason: _alsoIgnored, ...chosen } = next as Partial<Preferences> & { notifications?: unknown; notificationReason?: unknown };
+    preferences = { ...preferences, ...chosen };
     writePreferences(preferencesPath(app.getPath("userData")), preferences);
     applyTheme();
   }
@@ -628,7 +646,12 @@ ipcMain.handle("app:preferences", (_event, next: unknown) => {
    * today may be gone tomorrow, and rewriting the stored list would throw away
    * a project that is merely on a volume nobody has mounted yet.
    */
-  return personsProjects(preferences, app.getPath("userData"), existsSync);
+  return {
+    ...personsProjects(preferences, app.getPath("userData"), existsSync),
+    // Read-only, beside the preferences: whether a request's notification reaches the person (W2-36).
+    notifications: notifications.state,
+    ...(notifications.reason === undefined ? {} : { notificationReason: notifications.reason }),
+  };
 });
 
 /**

@@ -52,6 +52,8 @@ export const PERMISSION_IDS = [
   "window.manage",
 ] as const;
 
+export type PermissionId = (typeof PERMISSION_IDS)[number];
+
 const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const WORDS_RULES: readonly WordsRule[] = [

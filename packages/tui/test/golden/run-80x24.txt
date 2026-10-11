@@ -1,4 +1,4 @@
- yam Run comp  yam-… test behavior · invoker user via cli · 9.29 s  live  80×24
+ yam Run comp        test behavior · invoker user via cli · 9.29 s  live  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ 2 Run comp · aborted                                                         ┃

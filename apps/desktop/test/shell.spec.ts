@@ -1517,9 +1517,9 @@ test("the Record screen's toolbar keeps its title, its select and availableWhen 
       }),
     );
 
-    // 1. The bar is one row of controls — a title over its subtitle beside them (CA-X02) — and nothing is off its end.
+    // 1. The bar is one row of controls — a title over a subtitle that may wrap, beside them (CA-X02) — and nothing is off its end.
     expect(measured.barHeight, `${width}px: the toolbar is ${measured.barHeight}px tall`)
-      .toBeLessThanOrEqual(80);
+      .toBeLessThanOrEqual(120);
     expect(measured.overflow, `${width}px: the toolbar overflows by ${measured.overflow}px`)
       .toBeLessThanOrEqual(1);
     for (const button of measured.buttons) {
@@ -2237,7 +2237,8 @@ test("while an agent may drive Yam, a request's answers are inert and point to a
   await expect(page.locator("#request-panel")).toContainText("check id", { timeout: 30_000 });
   await expect(page.locator("#request-panel-allow-disconnect")).toBeDisabled({ timeout: 30_000 });
   await expect(page.locator("#request-panel-inert")).toContainText("from a terminal");
-  await expect(page.locator("#request-panel-inert")).toContainText(`yam access approve ${request}`);
+  // The terminal command that shows this request and takes an answer, without an id to copy by hand (CA-X04, EX-04).
+  await expect(page.locator("#request-panel-inert")).toContainText("yam access watch");
   // Lowering access is never inert.
   await expect(page.locator("#request-panel-deny")).toBeEnabled();
   // The grant goes when the agent does; the answers come back.
@@ -2251,7 +2252,7 @@ test("while an agent may drive Yam, a request's answers are inert and point to a
 test("the Access screen says whether the stop chord is registered (CA-U04)", async () => {
   await goTo("access", "Access");
   // Registered by the main process when the service opened, or not and why: either way, said here.
-  await expect(page.locator("#inspector-you")).toContainText(/Stop chord.*(registered|not registered: )/s, { timeout: 30_000 });
+  await expect(page.locator("#inspector-you")).toContainText(/Stop every agent.*(from anywhere|is taken by another app)/s, { timeout: 30_000 });
   await expect(page.locator("#inspector-you")).not.toContainText("not registered by this app");
 });
 

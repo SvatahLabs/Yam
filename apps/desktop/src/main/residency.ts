@@ -193,10 +193,26 @@ export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEve
   }
 }
 
-/** What a notification of a request says: who, and what, in the broker's own words for it. */
+/**
+ * What a notification of a request says (W2-36): who asks, by the name a
+ * person knows it — marked when it is only the name the client gives itself —
+ * and what it wants, in the broker's own words for each ask, with how many
+ * more. It said "An agent is asking" and the first line, which named nobody.
+ */
 export function notificationFor(event: StreamEvent): { title: string; body: string } | undefined {
   if (event.kind !== "access.requested") return undefined;
-  const request = (event["request"] ?? {}) as { principal?: string; preview?: string[]; status?: string };
+  const request = (event["request"] ?? {}) as { principal?: string; agent?: string; preview?: string[]; status?: string };
   if (request.status !== undefined && request.status !== "pending") return undefined;
-  return { title: "An agent is asking", body: `${(request.preview ?? [])[0] ?? "it wants something"} · open Yam to answer` };
+  const label = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : "An agent";
+  const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
+  const preview = request.preview ?? [];
+  const more = preview.length > 1 ? `, and ${String(preview.length - 1)} more` : "";
+  const unpaired = request.agent === undefined && name !== "An agent" ? " (not paired: this is the name it gives itself)" : "";
+  return {
+    title: `${name} asks you${unpaired}`,
+    body: `It wants to ${preview[0] ?? "do something"}${more}. Open Yam to answer; nothing is allowed until you do.`,
+  };
 }
+
+/** Whether a notification reached the person, as far as the system says (W2-36). */
+export type NotificationState = "on" | "off" | "unknown";

@@ -110,6 +110,8 @@ export interface RequestEvent {
   readonly kind: "access.requested" | "access.decided";
   readonly request: AccessRequest;
   readonly by?: string;
+  /** Who asks, as a person reads it: the asker's label, for a notification to say (W2-36). */
+  readonly label?: string;
   /** What the call the request waits on declared secret, to withhold from the event and the audit (W1B-22). */
   readonly secrets?: readonly string[];
 }
@@ -279,7 +281,8 @@ export class AccessRequests {
     const kept: Kept = { request, asker, waiters: new Set(), ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }) };
     this.kept.set(request.id, kept);
     this.save(kept);
-    this.onEvent?.({ kind: "access.requested", request, ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }) });
+    // With the asker's label, so a notification can say who asks (W2-36): the request names it only by id.
+    this.onEvent?.({ kind: "access.requested", request, label: asker.label, ...(kept.secrets === undefined ? {} : { secrets: kept.secrets }) });
     return { request, created: true };
   }
 

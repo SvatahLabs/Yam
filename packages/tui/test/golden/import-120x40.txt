@@ -1,4 +1,4 @@
- yam Import prototype database  yam-fixtures  … Reads a Yam prototype's electron-db into the open project  live  120×40
+ yam Import prototype database  yam-fixtures    Reads a Yam prototype's electron-db into the open project  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Import                    │┃ 2 Import prototype database                ┃│ 3 Where it may write                    │

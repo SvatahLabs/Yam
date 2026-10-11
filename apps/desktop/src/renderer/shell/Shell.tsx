@@ -136,6 +136,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
+  const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
   /** An action waiting on something it declared it `needs` (TV-06). */
   const [asking, setAsking] = useState<
     { action: string; field: string; label: string; placeholder?: string } | undefined
@@ -169,6 +171,20 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
   const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
+  const waitingCount = access?.requests.length ?? 0;
+  useEffect(() => {
+    if (showing !== "access") return;
+    let current = true;
+    void bridge()
+      .preferences()
+      .then((preferences) => {
+        if (current) setNotifying(preferences.notifications);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [showing, waitingCount]);
 
   const screen: ScreenId = showing;
 
@@ -678,7 +694,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
       case "access":
-        return <AccessInspector state={state as AccessState} {...shared} />;
+        return <AccessInspector state={state as AccessState} {...shared} {...(notifying === undefined ? {} : { notifications: notifying })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
       default:

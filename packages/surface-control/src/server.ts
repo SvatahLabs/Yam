@@ -382,7 +382,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const secrets = event.secrets ?? [];
       const asks = event.request.asks.map((one) => ({ ...one, scope: one.scope.map((entry) => withoutSecrets(entry, secrets)) }));
       const request = secrets.length === 0 ? event.request : { ...event.request, asks, preview: event.request.preview.map((line) => withoutSecrets(line, secrets)) };
-      views.broadcast(event.kind, { request, ...(event.by === undefined ? {} : { by: event.by }) });
+      // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
+      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }) });
       record("access", {
         event: event.kind,
         request: event.request.id,

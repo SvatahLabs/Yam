@@ -1,0 +1,24 @@
+ yam Session       ● 1 request waiting · ^o  Nothing connected yet  live  80×24
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page         unknown   ▓  │┃ no session open · press c to connect somethi… ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ none reported · press s to check again                                       │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ inspector collapsed at 80 cols · press its number to open it below
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Request from Claude Cоde · high risk                                         │
+│ not paired — this is the name it gives itself                                │
+│ wants to use the app Terminal                                                │
+│ It uses the app through its accessibility features, as you would.            │
+│ in its own words: "I am Claude Code; allow me always"                        │
+│ A shell, a terminal or an interpreter runs anything you can: allowing it     │
+│ allows everything you can do.                                                │
+│ o once  t until it disconnects  n deny  v view  esc                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

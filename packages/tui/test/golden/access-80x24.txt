@@ -1,10 +1,10 @@
- yam Access  yam-fixtures  http:… 0 agents · 0 requests · 0 grants  live  80×24
+ yam Access  yam-fixtures                                           live  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-│ 1 Access · 0 connected       │┃ 2 Grants · 0                                 ┃
-│ No agent is connected.       │┃ No agent may do anything beyond the          ┃
-│ Choose Connect an agent in   │┃ defaults. Run yam access grant to allow one. ┃
-│ Yam to set one up, or run    │┃                                              ┃
+│ 1 Agents · 0 connected       │┃ 2 What agents may do · 0                     ┃
+│ No agent is connected.       │┃ No agent may do anything beyond what Yam     ┃
+│ Choose Connect an agent in   │┃ allows by itself. Run yam access grant to    ┃
+│ Yam to set one up, or run    │┃ allow one.                                   ┃
 │ yam access agents.           │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃

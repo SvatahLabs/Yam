@@ -27,6 +27,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
 | `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
+| `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). A broker labels an MCP agent |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
 | `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
@@ -67,6 +68,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
 | `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |
+| `exactly` | function | `export function exactly(at: string \| undefined): string \| undefined` | The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. A test asserts on the screen rule with it. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. Screens treat it as an empty screen. |
 | `FakeResponses` | interface | `export interface FakeResponses` | Every response the fake can give, keyed the way the fixtures file is. |
@@ -89,6 +91,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
+| `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. |
+| `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
 | `Pill` | interface | `export interface Pill` | A pill: a word, and the tone that colours it. The word is never omitted. |
 | `PlanResponse` | interface | `export interface PlanResponse` |  |
 | `PlanStep` | interface | `export interface PlanStep` | One compiled step, as the Plan tab and the editor's gutter read it. |
@@ -108,6 +112,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
 | `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
+| `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". The |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
 | `RunsFilters` | interface | `export interface RunsFilters` | The filter chips the artboard shows. `all` is not a filter. |
@@ -118,6 +123,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `runStateFrom` | function | `export function runStateFrom(` | Build the whole state from a summary, its results and its audit. |
 | `RunStepRow` | interface | `export interface RunStepRow` |  |
 | `RunStoryRow` | interface | `export interface RunStoryRow` |  |
+| `said` | function | `export function said(permission: string, scope: readonly string[]): SaidAsk` | An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". |
+| `SaidAsk` | interface | `export interface SaidAsk` | One ask in words: the verb, and the scope exactly as asked. |
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
 | `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |
 | `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen (LLD §13.7). |
@@ -171,9 +178,11 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
+| `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence: "app:TextEdit" → "TextEdit", a page's address without its scheme. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
 | `wordsFindings` | function | `export function wordsFindings(text: string, where: { code?: boolean; yours?: boolean } = {}, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a string breaks. `code` marks a command a person may type, which |

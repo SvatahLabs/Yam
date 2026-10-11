@@ -1141,3 +1141,53 @@
 .sv-section-body > .sv-empty-state {
   padding: 14px 16px;
 }
+
+/* ── Access in a person's words (CA-X04) ──────────────────────────────────── */
+
+/* Asks, one to a line, each with its scope exactly as asked. */
+.sv-asks {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sv-ask-scope {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: var(--bg3);
+  border-radius: 4px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+.sv-request-title {
+  font-size: 15px;
+}
+.sv-who-name {
+  font-weight: 600;
+}
+.sv-request-why {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--fg2);
+}
+.sv-request-wants .sv-request-src {
+  margin-top: 6px;
+}
+
+/*
+ * Inside a titled section the section's heading says what the table is: the
+ * table's caption stays its accessible name and is not drawn twice (CA-X04).
+ */
+.sv-section .sv-table-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

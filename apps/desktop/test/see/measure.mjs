@@ -73,6 +73,8 @@ export function measure(options) {
       const style = getComputedStyle(at);
       if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
       if (Number(style.opacity) === 0) return false;
+      // The visually-hidden pattern: read by an accessibility tree, drawn as nothing.
+      if (style.position === "absolute" && /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(style.clip)) return false;
     }
     // The contents of a closed disclosure are laid out and not drawn; only its summary shows.
     const closed = element.closest("details:not([open])");
@@ -419,6 +421,14 @@ export function measure(options) {
       const value = element.getAttribute(attribute);
       if (value !== null && value.trim() !== "") strings.push({ text: value.replace(/\s+/g, " ").trim(), where: nameOf(element), source, code, yours });
     }
+  }
+
+  /* What a screen reader reads and an eye does not — a live region, a hidden caption — is still a rendered string (EX-04). */
+  for (const element of Array.from(document.querySelectorAll(".sv-visually-hidden, [aria-live], caption"))) {
+    const whole = (element.textContent || "").replace(/\s+/g, " ").trim();
+    if (whole === "" || whole.length > 400) continue;
+    const yours = element.closest("[data-yours]") !== null;
+    strings.push({ text: whole, where: nameOf(element), source: "text", code: false, yours });
   }
 
   return { violations, strings, size: { width: window.innerWidth, height: window.innerHeight } };

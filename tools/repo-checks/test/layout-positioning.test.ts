@@ -18,6 +18,7 @@ const SHEETS = ["packages/ui/ui.css", "apps/desktop/src/renderer/shell/shell.css
 /** Every selector allowed out of the flow, and why. */
 const ALLOWED: Record<string, string> = {
   ".sv-visually-hidden": "a 1 px box read by an accessibility tree and drawn as nothing",
+  ".sv-section .sv-table-caption": "a table's caption inside a titled section: its accessible name, drawn as nothing (the section's heading says it)",
   ".sv-palette-overlay": "the command palette's scrim: a modal covers the window by intent",
   ".sv-palette": "the command palette: a modal dialog",
   ".sv-picker": "a question the app asks (AskOverlay, ConfirmDialog): a modal over a scrim",

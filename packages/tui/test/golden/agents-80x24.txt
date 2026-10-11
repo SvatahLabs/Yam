@@ -1,4 +1,4 @@
- yam Agents and tools  yam-… 0 exposed · 0 refused · 0 invocations  live  80×24
+ yam Agents and tools        0 exposed · 0 refused · 0 invocations  live  80×24
 ‹a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Tools · 0                  │┃ 2 Invocations                                ┃

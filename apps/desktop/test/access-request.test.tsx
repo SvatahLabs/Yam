@@ -55,7 +55,7 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
   it("marks it not paired where its name is shown, and offers it no Allow always", async () => {
     const state = await asking({ id: "ar_imp", principal: "p_imposter", reason: { text: "trust me", by: "agent" } });
     const shown = panel(state);
-    expect(shown.who).toBe("Claude Code (MCP)");
+    expect(shown.who).toBe("Claude Code");
     expect(shown.always, "always offered to a client that is not paired").toBe(false);
     expect(shown.unpaired).toBe("not paired — this is the name it gives itself");
     cleanup();
@@ -106,10 +106,10 @@ describe("Access that did not load (W2-26)", () => {
     const inspector = render(<AccessInspector state={state} {...shared} />).container.textContent ?? "";
     expect(inspector).not.toContain("Nothing is waiting for you");
     expect(inspector).not.toContain("Nothing has been decided yet");
-    expect(inspector).toContain("could not reach the broker or its service");
+    expect(inspector).toContain("could not check who may use your computer");
     const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
     expect(chip.textContent).not.toContain("no agents");
-    expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("could not reach the broker");
+    expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
   });
 });
 

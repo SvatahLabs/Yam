@@ -38,8 +38,10 @@ describe("the Access screen (CA-U02)", () => {
       expect.objectContaining({ id: "ar_7f3c", agent: "Claude Code (MCP)", preview: ["start bash -c npm run build"], risk: "high", reason: "run the build to check it" }),
     ]);
     expect(state.selected).toBe("ar_7f3c");
-    expect(state.grants.map((one) => `${one.agent} ${one.permission} ${one.lifetime}`)).toContain("cursor (MCP) web.open until 2026-09-09T20:00:00.000Z");
-    expect(state.shares).toEqual([{ session: "s_19", agent: "cursor (MCP)", at: "2026-09-09T18:12:00.000Z" }]);
+    // A permission in words, its scope exactly, and its end a time the renderer says relative to now (CA-X04).
+    const docs = state.grants.find((one) => one.permission === "web.open");
+    expect(docs).toMatchObject({ name: "cursor", said: { verb: "open", scope: "https://docs.example.com" }, untilAt: "2026-09-09T20:00:00.000Z", lifetime: "for a while", from: "you gave it" });
+    expect(state.shares).toEqual([{ session: "s_19", agent: "cursor (MCP)", name: "cursor", at: "2026-09-09T18:12:00.000Z" }]);
     expect(state.views).toEqual({ app: true, cockpit: 1, watch: 0 });
     expect(state.brokers.filter((one) => !one.canonical).map((one) => one.stateDir)).toEqual(["/tmp/agent-state"]);
     expect(state.os.map((one) => [one.permission, one.state, one.holder?.isYam])).toEqual([
@@ -47,7 +49,9 @@ describe("the Access screen (CA-U02)", () => {
       ["Screen Recording", "denied", true],
     ]);
     // W1B-26: the person is told when retention cut a day.
-    expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "retention removed 2026-08-09", outcome: "older than the log keeps" });
+    expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "let the record of 2026-08-09 go", outcome: "older than the record keeps" });
+    // No id and no permission identifier in a line a person reads (EX-04).
+    for (const one of state.recent) expect(`${one.summary} ${one.outcome}`).not.toMatch(/\bar_|\bg_|\bs_\d|[a-z]+\.[a-z]+ /);
     for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker")) expect(action(id).availableWhen(state), id).toBe(true);
     // Yam already holds the permissions here, so there is nothing to move (CA-U06).
     expect(action("access.adopt-broker").unavailable?.(state)).toBe("The broker already runs under Yam.");
@@ -90,7 +94,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = await load({ status: { ...FIXTURE.status, yamDrivers: ["yam-on-yam (MCP)"] }, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(state.you.channel).toBe("app");
     expect(state.you.decides).toBe(false);
-    expect(state.you.reason).toContain("yam-on-yam (MCP) can use Yam right now");
+    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
     expect(state.you.reason).toContain("from a terminal");
     for (const id of RAISING) {
       expect(action(id).availableWhen(state), id).toBe(false);
@@ -115,7 +119,7 @@ describe("the Access screen (CA-U02)", () => {
     state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
     expect(state.requests.map((one) => one.id)).toEqual(["ar_new"]);
     expect(state.selected).toBe("ar_new");
-    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code (MCP)", summary: "request ar_7f3c", outcome: "approved by You (Yam)" });
+    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code", summary: "its request was allowed", outcome: "allowed by You (Yam)" });
     state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit"] });
     expect(state.stop.global).toBe(true);
     expect(state.grants.map((one) => one.id)).not.toContain("g_textedit");
@@ -159,7 +163,7 @@ describe("the Access screen (CA-U02)", () => {
     const failed = Object.assign(new Error("/access answered 500"), { status: 500 });
     for (const why of [unreachable, failed]) {
       const state = await load({ status: why, agents: why, os: why });
-      expect(state.error, why.message).toMatch(/could not reach the broker or its service/);
+      expect(state.error, why.message).toMatch(/could not check who may use your computer/);
       expect(state.error).toMatch(/Run yam access status/);
       expect(state.subtitle).not.toMatch(/0 agents/);
       expect(state.you).toMatchObject({ channel: "none", decides: false });
@@ -167,7 +171,7 @@ describe("the Access screen (CA-U02)", () => {
       expect(chipOf(state).words).not.toBe("no agents");
     }
     // The status answered and one route did not: still not a screen with nothing in it.
-    expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not reach/);
+    expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not check who may use your computer/);
   });
 
   /*
@@ -181,7 +185,7 @@ describe("the Access screen (CA-U02)", () => {
     const refused = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] } });
     expect(refused.osNote).toBe("This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.");
     const unmeasured = await load({ status: person, agents: FIXTURE.agents, os: { rows: [], platform: "darwin", note: "This broker was started without the doctor's checks; yam surface doctor reports them." } });
-    expect(unmeasured.osNote).toBe("This broker was started without the doctor's checks, so it cannot say which permissions Yam has here. Run yam surface doctor to see them.");
+    expect(unmeasured.osNote).toBe("This copy of Yam was started without checking this computer's permissions, so it cannot say which ones Yam has. Run yam surface doctor to see them.");
     const none = await load({ status: person, agents: FIXTURE.agents, os: { rows: [], platform: "freebsd", measuredAt: "2026-09-09T18:41:00.000Z", note: "This operating system has no permission for Yam to ask for." } });
     expect(none.osNote).toBe("This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.");
     // Rows to show need no sentence.
@@ -228,5 +232,20 @@ describe("the Access screen (CA-U02)", () => {
     const state = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] }, agents: refused, os: refused });
     expect(state.error).toBeUndefined();
     expect(state.you.reason).toMatch(/not a person's/);
+  });
+});
+
+describe("an agent's counts are its own, not its name's (W2-47)", () => {
+  it("counts grants and waiting requests by the principal, when two agents share a label", async () => {
+    const twin = { id: "p_twin", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_twin" };
+    const agents = { agents: [...((FIXTURE.agents as { agents: unknown[] }).agents), twin] };
+    const state = await load({ status: FIXTURE.status, agents, os: FIXTURE.os });
+    const real = state.agents.find((one) => one.id === "p_claude")!;
+    const other = state.agents.find((one) => one.id === "p_twin")!;
+    // The fixture's grants and its waiting request are all p_claude's; the twin has the same label and none of them.
+    expect(real.grants).toBeGreaterThan(0);
+    expect(real.pending).toBe(1);
+    expect(other.grants).toBe(0);
+    expect(other.pending).toBe(0);
   });
 });

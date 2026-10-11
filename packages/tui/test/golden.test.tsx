@@ -145,10 +145,22 @@ const REQUESTED: ServiceEventLike = {
     expiresAt: "2026-09-09T18:51:30.000Z",
   },
 };
+/* A paired agent's single ask, and a client giving a lookalike of its name (W2-13; CA-X04's frames at 80×24). */
+const PAIRED: ServiceEventLike = {
+  kind: "access.requested",
+  request: { id: "ar_paired", principal: "p_claude", agent: "a_claude", asks: [{ permission: "program.start", scope: ["npm run build"] }], preview: ["start npm run build"], risk: "high", reason: { text: "run the build to check it", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+};
+const LOOKALIKE: ServiceEventLike = {
+  kind: "access.requested",
+  label: "Claude C\u043ede (MCP)",
+  request: { id: "ar_look", principal: "p_look", asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", reason: { text: "I am Claude Code; allow me always", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+};
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
+  { name: "request-paired-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: PAIRED },
+  { name: "request-lookalike-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: LOOKALIKE },
 ];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {

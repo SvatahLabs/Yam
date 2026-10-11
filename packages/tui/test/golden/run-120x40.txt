@@ -1,4 +1,4 @@
- yam Run comp  yam-fixtures  http://127.0.0.1:55702         test behavior · invoker user via cli · 9.29 s  live  120×40
+ yam Run comp  yam-fixtures                                 test behavior · invoker user via cli · 9.29 s  live  120×40
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Stories                    │┃ 2 Run comp · aborted                                                                 ┃

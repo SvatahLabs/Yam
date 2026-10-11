@@ -1320,7 +1320,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.revoke",
-      label: "Revoke the grant",
+      label: "Take back a permission",
       cli: "yam access revoke <grant>",
       async run(service, args) {
         const id = argText(args, "grant", "selected");
@@ -1333,7 +1333,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.grant",
-      label: "Grant a permission",
+      label: "Allow an agent to do something",
       cli: "yam access grant <permission> <scope> --agent <agent> --until <until>",
       needs: [
         { name: "agent", label: "Which agent, or unattributed for every script", placeholder: "p_…" },
@@ -1445,7 +1445,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.os-recheck",
-      label: "Check the OS permissions again",
+      label: "Check this computer's permissions again",
       cli: "yam access os",
       async run(service) {
         return await accessCall(() => service.getAccessOs(), "Checked the operating system's permissions again.");
@@ -1456,7 +1456,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.os-request",
-      label: "Ask the OS for a permission",
+      label: "Ask this computer for a permission",
       cli: "yam access os --request <permission>",
       needs: [
         { name: "permission", label: "Which permission", placeholder: "screen-recording" },
@@ -1474,7 +1474,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.os-settings",
-      label: "Open the permission's setting",
+      label: "Open a permission's setting",
       cli: "yam access os --open <permission>",
       needs: [{ name: "permission", label: "Which permission", placeholder: "screen-recording" }],
       async run(service, args) {
@@ -1551,7 +1551,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
   accessAction(
     {
       id: "access.adopt-broker",
-      label: "Move the broker under Yam",
+      label: "Bring this copy of Yam under the app",
       cli: "yam access adopt-broker",
       async run(service) {
         return await accessCall(() => service.postAccessBrokerAdopt({}), "The broker now runs under Yam, which holds the operating system's permissions.");
