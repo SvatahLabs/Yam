@@ -441,18 +441,36 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     actedOn = state;
     /*
      * One agent is its configuration (W1B-05): every connection it has made,
-     * whether the stop named one of them or the configuration itself.
+     * whether the stop named one of them or the configuration itself. A paired
+     * agent is its record (PA-16): a stop that names `a_…` is every connection
+     * that presented its credential, under any name and in any configuration —
+     * which neither a connection's id nor its configuration ever equals, so
+     * its running calls went on and its approvals for a while outlived the
+     * stop (W2-19).
      */
     const configuration = agent === undefined ? undefined : (principals.agentOfId(agent)?.configuration ?? agent);
-    const stopsOne = (id: string): boolean => id === agent || principals.agentOfId(id)?.configuration === configuration;
+    const stopsOne = (id: string): boolean => {
+      const known = principals.agentOfId(id);
+      return id === agent || known?.configuration === configuration || (known?.paired !== undefined && known.paired === agent);
+    };
     for (const [owner, calls] of running) {
       if (agent !== undefined && !stopsOne(owner)) continue;
       for (const call of calls) call.abort();
     }
+    // Approvals for a while are its configuration's, so each connection's configuration is revoked with it.
     const stoppedAgents =
       agent === undefined
         ? undefined
-        : [...new Set([agent, configuration!, ...principals.knownAgents().filter((one) => stopsOne(one.id)).map((one) => one.id)])];
+        : [
+            ...new Set([
+              agent,
+              configuration!,
+              ...principals
+                .knownAgents()
+                .filter((one) => stopsOne(one.id))
+                .flatMap((one) => [one.id, ...(one.configuration === undefined ? [] : [one.configuration])]),
+            ]),
+          ];
     const revoked = requests.revoke(stoppedAgents);
     const holders = principals.holdersOf(agent);
     for (const held of coordination.listControls()) {

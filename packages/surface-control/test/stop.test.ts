@@ -429,6 +429,57 @@ describe("what a stop does in the broker (design §8)", () => {
     await op(twin, "close", { session });
   });
 
+  /*
+   * W2-19, from the wave 2 re-check of W1B-13 crossed with pairing (recheck-a,
+   * V2A-01, 2026-10-10). A stop may name a paired agent's record (`a_…`),
+   * which is how a person stops it under any name it connects by (PA-16), and
+   * its next calls were refused. But the broker found the running calls to
+   * cancel and the approvals to revoke by connection and by configuration,
+   * which a record is neither: the paired agent's running call went on, and
+   * what it was allowed for an hour outlived the stop — through the route and
+   * found on disk alike.
+   */
+  it("does all of a stop that names a paired agent's record: its running call, its approvals for a while, its holds (W2-19)", async () => {
+    for (const trigger of ["the route", "the file"] as const) {
+      const made = (await accessBroker(person(), "POST", "/access/agents", { name: `paired, stopped by ${trigger}` })).body as { agent: { id: string }; credential: string };
+      const record = made.agent.id;
+      const address = agent(100, "whatever its client says");
+      const one = { ...address, hello: { ...address.hello, credential: made.credential } };
+      // A hold, an approval for an hour, and a call running when the stop comes.
+      const held = (await op(one, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
+      expect((await op(one, "control", { session: held, action: "take" })).status).toBe("succeeded");
+      const asked = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as {
+        request: { id: string };
+      };
+      expect((await accessBroker(person(), "POST", `/access/requests/${asked.request.id}/approve`, { until: "1h" })).status).toBe(200);
+      const grantsOf = async (): Promise<string[]> =>
+        ((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((grant) => grant.origin);
+      expect(await grantsOf()).toContain("approval");
+      const web = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
+      try {
+        const running = op(one, "act", { session: web, action: "navigate", args: { url: "https://example.com/slow" } });
+        while (slowAct === undefined) await new Promise((done) => setTimeout(done, 5));
+
+        if (trigger === "the route") await accessBroker(person(), "POST", "/access/stop", { agent: record });
+        else writeStop(state, { agent: record, by: "yam stop" });
+        const answer = await Promise.race([running, new Promise<Answer>((done) => setTimeout(() => done({ status: "still running three seconds after the stop" }), 3_000))]);
+        expect(answer.error?.code ?? answer.status, `${trigger}: the paired agent's running call`).toBe("OUTCOME_UNKNOWN");
+        expect(signals.at(-1)?.aborted, `${trigger}: the adapter's signal`).toBe(true);
+        expect((await op(person(), "control", { session: held, action: "status" })).result?.holder, `${trigger}: its hold`).toBeUndefined();
+        expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+
+        expect((await accessBroker(person(), "POST", "/access/resume", { agent: record })).status).toBe(200);
+        expect(await grantsOf(), `${trigger}: an approval for a while outlived the stop`).not.toContain("approval");
+      } finally {
+        slowAct?.();
+        slowAct = undefined;
+        await accessBroker(person(), "POST", "/access/resume", { agent: record });
+        await op(one, "close", { session: held });
+        await op(one, "close", { session: web });
+      }
+    }
+  });
+
   it("suspends a persistent grant while stopped, and it holds again after resume", async () => {
     const one = agent(100, "persistent");
     const id = await idOf(one);
