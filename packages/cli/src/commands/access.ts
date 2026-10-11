@@ -218,9 +218,21 @@ export function accessSentence(name: string, status: number, body: unknown): str
 }
 
 /** One request as a person reads it: who, what, how risky, and the agent's own words, labelled as theirs. */
-function describe(request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string }): string {
+/** What a person beside a terminal is told of an asker that is not a paired agent (design §7.1; W2-13, W2-44). */
+const NOT_PAIRED = "not paired — this is the name it gives itself";
+
+/**
+ * A request on one line: its id, who asks when that is known — and, for an
+ * asker that is not a paired agent, that its name is only what it calls
+ * itself (W2-44) — what it asks, its risk, and its words.
+ */
+function describe(
+  request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string },
+  asker?: { readonly who: string; readonly paired: boolean },
+): string {
   const words = request.reason === undefined ? "" : `\n    in its words: “${request.reason.text}”`;
-  return `${request.id}  ${request.preview.join("; ")}  (risk ${request.risk})${words}`;
+  const who = asker === undefined ? "" : `${asker.who}${asker.paired ? "" : ` (${NOT_PAIRED})`} wants: `;
+  return `${request.id}  ${who}${request.preview.join("; ")}  (risk ${request.risk})${words}`;
 }
 
 export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
@@ -449,16 +461,27 @@ interface Waiting {
 const REPLACED_GUARD_MS = 750;
 
 /**
- * The connections on a broker that are a paired agent's (PA-16; W2-30), from
- * its own list of agents: each says whether a credential named a paired
- * record when it introduced itself. A request names the connection that made
- * it, so this is read by that id — never by the label, which a client that is
- * not the agent can give as well. Nothing, when the broker will not say.
+ * Who each connection on a broker is (PA-16; W2-30, W2-44), from its own list
+ * of agents: the label a person knows it by, and whether a credential named a
+ * paired record when it introduced itself. A request names the connection
+ * that made it, so this is read by that id — never by the label, which a
+ * client that is not the agent can give as well. Nothing, when the broker
+ * will not say.
  */
-async function pairedConnections(broker: BrokerAddress): Promise<ReadonlySet<string>> {
+async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>> {
   const listed = await briefly(accessBroker(broker, "GET", "/access/agents"));
-  const agents = (listed?.body as { agents?: Array<{ id?: unknown; paired?: unknown }> } | undefined)?.agents ?? [];
-  return new Set(agents.flatMap((one) => (one.paired === true && typeof one.id === "string" ? [one.id] : [])));
+  const agents = (listed?.body as { agents?: Array<{ id?: unknown; label?: unknown; paired?: unknown }> } | undefined)?.agents ?? [];
+  return new Map(
+    agents.flatMap((one) =>
+      typeof one.id === "string" ? [[one.id, { label: typeof one.label === "string" && one.label !== "" ? one.label : "an agent", paired: one.paired === true }] as const] : [],
+    ),
+  );
+}
+
+/** Who asked, for the line a request is shown on (design §7.1; W2-44). */
+function askerOf(agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>, principal: string): { who: string; paired: boolean } {
+  const known = agents.get(principal);
+  return { who: known?.label ?? "an agent", paired: known?.paired === true };
 }
 
 /**
@@ -487,7 +510,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const brokers = everyBroker();
   if (!brokers.some((one) => one.address.url === own.url)) brokers.push({ address: own, stateDir: brokerStateDir(), canonical: false });
   /* Each request with the broker it waits on, and whether a paired agent made it (W2-30). */
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; paired: boolean }>();
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean }>();
   /*
    * The request on screen, and when it took another's place (W1B-09). A key
    * answered whichever request was first when it arrived: one that replaced
@@ -517,7 +540,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       replacedAt = shown !== undefined || Date.now() - goneAt < REPLACED_GUARD_MS ? Date.now() : 0;
       shown = first.request.id;
     }
-    human.out(`${describe(first.request)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
+    human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
     human.out(
       `  [o] allow once  [t] allow until it disconnects${first.paired ? "  [A] allow always" : ""}  [n] no  [N] no, for good  [^x] stop every agent  [q] leave`,
     );
@@ -617,12 +640,12 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {
-          const paired = await pairedConnections(broker);
-          for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker, paired: paired.has(one.principal) });
+          const agents = await agentsOn(broker);
+          for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker, ...askerOf(agents, one.principal) });
         }
         if (event.kind === "access.requested" && event.request !== undefined) {
-          const paired = await pairedConnections(broker);
-          waiting.set(event.request.id, { request: event.request, broker, paired: paired.has(event.request.principal) });
+          const agents = await agentsOn(broker);
+          waiting.set(event.request.id, { request: event.request, broker, ...askerOf(agents, event.request.principal) });
         }
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(event.request.id);
         show();

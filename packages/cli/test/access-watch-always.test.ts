@@ -116,6 +116,35 @@ const always = (): Array<{ principal: string; permission: string }> =>
     (one) => one.lifetime?.kind === "always",
   );
 
+/*
+ * W2-44: the watch showed a request's id, its asks, its risk and the agent's
+ * words, and not who asked — design §7.1 puts who asks first, and says when
+ * the name is only what a client calls itself. A client giving a paired
+ * agent's name is labelled exactly as that agent is, so the mark is what
+ * tells them apart.
+ */
+describe("yam access watch names who asks (W2-44)", () => {
+  it.runIf(posix)("names the asker, and marks a client that gives a paired agent's name as not paired", async () => {
+    const made = JSON.parse(asPerson("agents", "--pair", "lister")) as { agent: { id: string }; credential: string };
+    const paired = await ask(agent("anything at all", made.credential));
+    await new Promise((done) => setTimeout(done, 50));
+    const impostor = await ask(agent("lister"));
+    const view = await watching();
+    const line = (id: string): string => view.output().slice(view.output().lastIndexOf(`${id}  `)).split("\n")[0] ?? "";
+    await view.seen(paired);
+    expect(line(paired)).toContain("lister (MCP)");
+    expect(line(paired)).not.toContain("not paired");
+    // No to the first, and the second is on screen: the same name, and the mark.
+    await new Promise((done) => setTimeout(done, 1_000));
+    const before = view.output().length;
+    view.press("n");
+    await view.seen(impostor, before);
+    expect(line(impostor)).toContain("lister (MCP)");
+    expect(line(impostor)).toContain("not paired — this is the name it gives itself");
+    asPerson("deny", impostor);
+  }, 120_000);
+});
+
 describe("yam access watch and always (W2-30)", () => {
   it.runIf(posix)("offers [A] for a paired agent's request and allows it always; offers nothing of it to a client giving its name", async () => {
     const made = JSON.parse(asPerson("agents", "--pair", "reviewer")) as { agent: { id: string }; credential: string };

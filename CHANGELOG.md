@@ -16,8 +16,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   you decide for it — for a time, for good, a stop — follows the credential
   across restarts, host programs and whatever name its client gives, and a
   client giving the same name without it receives none of it: its requests
-  are marked "not paired — this is the name it gives itself" in Yam and in the
-  cockpit, and are offered no *Allow always*. *Always* was
+  are marked "not paired — this is the name it gives itself" in Yam, in the
+  cockpit and in `yam access watch`, which now also says who is asking, and
+  are offered no *Allow always*. *Always* was
   accepted on `yam access grant` for configurations, `unattributed` and every
   agent; it is now refused for anything but a paired agent. `yam access
   watch` and the cockpit's request overlay offer it, on `A`, for a request a
