@@ -268,6 +268,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Access that could not load says so.** When the broker or the service did
+  not answer, the Access screen, the cockpit and the chip were drawn as if
+  there were nothing — "Nothing is waiting for you", "No agent is connected",
+  "no agents" — and `yam ui --screen access --json` printed "0 agents · 0
+  requests · 0 grants" and exited 0. They now say that Yam could not reach the
+  broker or its service, and to run `yam access status` to see why; `yam stop`
+  still stops every agent. `yam ui --json` exits 1 for a screen that could not
+  load.
 - **The broker no longer waits on a child.** Probing what is installed,
   launching or quitting an application, opening a terminal and asking macOS
   about its permissions each held the broker for as long as the command ran —

@@ -186,38 +186,61 @@ const NOT_A_PERSON =
   "This view is not a person's, so it shows only what is about itself and decides nothing. " +
   "Open Yam, or run yam ui in a terminal of your own.";
 
+/**
+ * What a view says when its broker or service did not answer (W2-26). Not the
+ * view of a person who was told there is nothing: nothing was told at all, so
+ * no section may say "nothing is waiting". A stop needs no answer from the
+ * broker — `yam stop` writes it where every broker reads it — so it still works.
+ */
+const UNREACHED =
+  "Yam could not reach the broker or its service, so this view cannot show who may use your computer or what is waiting for you. " +
+  "Run yam access status in a terminal of your own to see why; yam stop still stops every agent.";
+
 const accessScreen: Screen<AccessState> = {
   id: "access",
   title: "Access",
   actions: actionsForScreen("access"),
   async load(service, params: ScreenParams = {}): Promise<AccessState> {
     const sources = new Sources();
-    // Each one optional: a view that is not a person's is refused the person's routes, and still loads.
-    const status = await sources.optional<Raw>("GET /access", () => service.getAccess(), {});
-    const agentsAnswer = await sources.optional<Raw>("GET /access/agents", () => service.getAccessAgents(), {});
-    const osAnswer = await sources.optional<Raw>("GET /access/os", () => service.getAccessOs(), {});
+    /*
+     * A refusal is an answer: a view that is not a person's is refused the
+     * person's routes, and still loads, saying why. No answer is not one
+     * (W2-26): the view says it could not ask, rather than drawing the screen
+     * of a broker that had nothing to say.
+     */
+    const statusAnswer = await sources.answered<Raw>("GET /access", () => service.getAccess(), {});
+    const agentsAnswered = await sources.answered<Raw>("GET /access/agents", () => service.getAccessAgents(), {});
+    const osAnswered = await sources.answered<Raw>("GET /access/os", () => service.getAccessOs(), {});
+    const status = statusAnswer.value;
+    const agentsAnswer = agentsAnswered.value;
+    const osAnswer = osAnswered.value;
 
     const you = (status["you"] ?? {}) as Raw;
     const person = you["kind"] === "person";
     const channel: AccessState["you"]["channel"] = !person ? "none" : you["channel"] === "app" ? "app" : "terminal";
     const yamDrivers = strings(status["yamDrivers"]);
     const decides = person && !(channel === "app" && yamDrivers.length > 0);
-    const reason = !person
-      ? NOT_A_PERSON
-      : !decides
-        ? `${yamDrivers.join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
-          "Answer from a terminal with yam access approve, or revoke what lets it use Yam."
-        : undefined;
+    const reason = statusAnswer.failed
+      ? UNREACHED
+      : !person
+        ? NOT_A_PERSON
+        : !decides
+          ? `${yamDrivers.join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+            "Answer from a terminal with yam access approve, or revoke what lets it use Yam."
+          : undefined;
 
     /*
      * Who is connected, for a view the broker will not list agents to: the MCP
      * clients' own registry, which says who is connected and what they hold,
      * and nothing they may do (TV-M05; moved here from Agents and tools, D3).
      */
-    const clients =
+    const clientsAnswered =
       person || list(agentsAnswer["agents"]).length > 0
-        ? []
-        : list((await sources.optional<Raw>("GET /agents/clients", async () => (service.getAgentsClients === undefined ? {} : await service.getAgentsClients()), {}))["clients"]);
+        ? undefined
+        : await sources.answered<Raw>("GET /agents/clients", async () => (service.getAgentsClients === undefined ? {} : await service.getAgentsClients()), {});
+    const clients = list(clientsAnswered?.value["clients"]);
+    const failed = [statusAnswer, agentsAnswered, osAnswered, clientsAnswered].some((one) => one?.failed === true);
+    if (failed) sources.fail(UNREACHED);
     const agentRows: Raw[] = [
       ...list(agentsAnswer["agents"]),
       ...clients.map((one) => ({
@@ -310,12 +333,15 @@ const accessScreen: Screen<AccessState> = {
       ...sources.base(
         "access",
         "Access",
-        dotted(
-          plural(agents.filter((one) => one.connected).length, "agent"),
-          plural(requests.length, "request"),
-          plural(grants.length, "grant"),
-          stop["global"] === true ? "stopped" : undefined,
-        ),
+        // Counts are what was answered; with no answer there is nothing to count (W2-26).
+        failed
+          ? "did not load"
+          : dotted(
+              plural(agents.filter((one) => one.connected).length, "agent"),
+              plural(requests.length, "request"),
+              plural(grants.length, "grant"),
+              stop["global"] === true ? "stopped" : undefined,
+            ),
         person
           ? "who may use your session, your agents and your computer, and how to take it back"
           : "what this view may do with your session and your computer",
@@ -337,7 +363,7 @@ const accessScreen: Screen<AccessState> = {
       shares: list(status["shares"]).map((one) => ({ session: text(one["session"]), agent: label(text(one["agent"])), ...(typeof one["at"] === "string" ? { at: one["at"] } : {}) })),
       holds,
       os,
-      ...(typeof osAnswer["note"] === "string" ? { osNote: osAnswer["note"] } : !person ? { osNote: NOT_A_PERSON } : {}),
+      ...(typeof osAnswer["note"] === "string" ? { osNote: osAnswer["note"] } : !person && !statusAnswer.failed ? { osNote: NOT_A_PERSON } : {}),
       recent: list(status["recent"]).map((one) => recentRow(one, label)),
       yamDrivers,
       ...(selected === undefined ? {} : { selected }),
@@ -437,6 +463,10 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
  * target: the design's chip says it while input was sent in the last ten
  * seconds, and agents send input only from wave 3 (`input.dispatched`); until
  * then, holding is what controlling means.
+ *
+ * Access that did not load (W2-26) is none of the quiet two: what was answered
+ * — a stop, a hold, a request — still shows, and otherwise the chip says the
+ * broker was not reached rather than "no agents".
  */
 export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number } {
   if (state === undefined) return { kind: "none", words: "no agents", count: 0 };
@@ -445,6 +475,7 @@ export function chipOf(state: AccessState | undefined): { kind: ChipKind; words:
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) return { kind: "controlling", words: `${controlling.label.split(" · ")[0]} controlling ${controlling.holds[0]}`, count: connected.length };
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
+  if (state.error !== undefined) return { kind: "none", words: "could not reach the broker", count: 0 };
   if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
   return { kind: "none", words: "no agents", count: 0 };
 }

@@ -184,7 +184,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
      * Imported lazily, like every other command: `yam run` should not pay
      * for loading Ink and React, and `yam --help` should load nothing.
      */
-    const { runUi, screenFrom } = await import("@svatah/yam-tui");
+    const { printJson, runUi, screenFrom } = await import("@svatah/yam-tui");
     const { YamClient } = await import("@svatah/yam-sdk");
 
     const screen = screenFrom(stringOption(args, "screen"));
@@ -206,12 +206,22 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
       ? { service: new YamClient(connection), close: () => undefined }
       : await (await import("../cockpit-access.js")).withPersonAccess(new YamClient(connection), io);
     closePerson = reached.close;
+    if (asJson) {
+      const printed = await printJson({
+        service: reached.service,
+        connection: { url: connection.url, project },
+        ...(screen === undefined ? {} : { screen }),
+        params,
+        out: (text) => io.out(text),
+      });
+      // A screen that did not load says why in what was printed, and that it did not in the exit code (W2-26).
+      return printed.state.error === undefined ? EXIT.ok : EXIT.failed;
+    }
     await runUi({
       service: reached.service,
       connection: { url: connection.url, project },
       ...(screen === undefined ? {} : { screen }),
       params,
-      json: asJson,
       out: (text) => io.out(text),
       ...(numberOption(args, "capture") === undefined
         ? {}

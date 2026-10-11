@@ -418,6 +418,18 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
 export function AccessInspector(props: ScreenProps<AccessState>): React.JSX.Element {
   const { state } = props;
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  /*
+   * Access that did not load is not Access with nothing in it (W2-26): no
+   * "nothing is waiting", no "nothing decided" — the model's sentence, which
+   * says what happened and what to do.
+   */
+  if (state.error !== undefined && request === undefined) {
+    return (
+      <EmptyInspector id="inspector-request" title="Requests">
+        {state.error}
+      </EmptyInspector>
+    );
+  }
   return (
     <>
       {request === undefined ? (

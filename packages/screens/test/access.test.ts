@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, fakeService, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -146,5 +146,34 @@ describe("the Access screen (CA-U02)", () => {
   it("carries the stop chord as the app reported it, failure and reason included (CA-U04)", async () => {
     const state = await load({ status: { ...FIXTURE.status, stop: { global: false, agents: [], chord: { keys: "⌃⌥⇧⎋", registered: false, reason: "another application already uses it" } } } });
     expect(state.stop.chord).toEqual({ keys: "⌃⌥⇧⎋", registered: false, reason: "another application already uses it" });
+  });
+
+  /*
+   * W2-26: every source was optional, and an optional source swallowed every
+   * failure. A broker or a service that did not answer drew the screen of one
+   * that had nothing to say — "0 agents · 0 requests · 0 grants", "Nothing is
+   * waiting for you" — while requests might be waiting.
+   */
+  it("says it could not reach the broker or its service, and claims nothing, when Access did not load (W2-26)", async () => {
+    const unreachable = new TypeError("fetch failed");
+    const failed = Object.assign(new Error("/access answered 500"), { status: 500 });
+    for (const why of [unreachable, failed]) {
+      const state = await load({ status: why, agents: why, os: why });
+      expect(state.error, why.message).toMatch(/could not reach the broker or its service/);
+      expect(state.error).toMatch(/Run yam access status/);
+      expect(state.subtitle).not.toMatch(/0 agents/);
+      expect(state.you).toMatchObject({ channel: "none", decides: false });
+      expect(state.you.reason).not.toMatch(/not a person's/);
+      expect(chipOf(state).words).not.toBe("no agents");
+    }
+    // The status answered and one route did not: still not a screen with nothing in it.
+    expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not reach/);
+  });
+
+  it("is a view that is not a person's when the broker refuses, and no failure (W2-26)", async () => {
+    const refused = Object.assign(new Error("/access/agents answered 403"), { status: 403 });
+    const state = await load({ status: { you: { kind: "unattributed", label: "Unattributed service" }, requests: [], grants: [] }, agents: refused, os: refused });
+    expect(state.error).toBeUndefined();
+    expect(state.you.reason).toMatch(/not a person's/);
   });
 });

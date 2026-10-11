@@ -1186,7 +1186,43 @@ const shortLifetime = (lifetime: string): string => {
   return lifetime === "until it disconnects" ? "disconnect" : lifetime;
 };
 
+/**
+ * A sentence as lines no wider than `width`, broken between words: a pane cuts
+ * a line at its edge, and a sentence cut there is half a sentence.
+ */
+const wrapped = (sentence: string, width: number): string[] => {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of sentence.split(/\s+/)) {
+    if (line !== "" && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line === "" ? word : `${line} ${word}`;
+  }
+  return line === "" ? lines : [...lines, line];
+};
+
 function access(state: AccessState): PaneModel {
+  /*
+   * Access that did not load (W2-26) is not Access with nothing in it: a
+   * broker or a service that did not answer says nothing about who is
+   * connected or what waits, so no pane draws its zero state. The main pane
+   * says the model's sentence — wrapped to the narrowest it gets, 36 columns
+   * inside a 60-column terminal — and the others claim nothing.
+   */
+  if (state.error !== undefined) {
+    const unknown = (title: string): PaneContent => ({ title, lines: [], empty: "—" });
+    return {
+      tree: unknown("Access"),
+      main: {
+        title: `Access · ${state.subtitle}`,
+        lines: wrapped(state.error, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+        empty: "—",
+      },
+      inspector: unknown("You"),
+      audit: unknown("Recent"),
+    };
+  }
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
   return {
     tree: {

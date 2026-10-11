@@ -25,9 +25,16 @@ interface Subscribable {
   subscribe(listener: Listener): () => void;
 }
 
-/** A refusal, thrown the way a generated client throws one: the broker's envelope as `body`. */
+/**
+ * A refusal, thrown the way a generated client throws one: the broker's
+ * envelope as `body`, and its status — which tells the model a 403, a view
+ * that is not a person's, from a broker that failed (W2-26).
+ */
 class AccessRefused extends Error {
-  constructor(readonly body: unknown) {
+  constructor(
+    readonly body: unknown,
+    readonly status?: number,
+  ) {
     super(((body as { error?: { message?: string } } | undefined)?.error?.message ?? "Refused") as string);
   }
 }
@@ -51,7 +58,7 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
 
   const call = async (method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<unknown> => {
     const answer = await accessBroker(at, method, path, body as Record<string, unknown> | undefined);
-    if (answer.status >= 400) throw new AccessRefused(answer.body);
+    if (answer.status >= 400) throw new AccessRefused(answer.body, answer.status);
     return answer.body;
   };
   const id = (one: string): string => encodeURIComponent(one);

@@ -59,9 +59,13 @@ afterEach(() => {
   mounted = [];
 });
 
-/** The cockpit on a screen, over a service whose access answers are `status`. */
-async function cockpit(screen: "session" | "flows" | "access", status: Record<string, unknown> | undefined): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
-  const service = fakeService({ ...FIXTURES, ...(status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
+/** The cockpit on a screen, over a service whose access answers are `status` — or `access`, every answer given. */
+async function cockpit(
+  screen: "session" | "flows" | "access",
+  status: Record<string, unknown> | undefined,
+  access?: FakeResponses["access"],
+): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
+  const service = fakeService({ ...FIXTURES, ...(access !== undefined ? { access } : status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
   const stdout = new FakeStdout();
   const stdin = new FakeStdin();
   const instance = render(<App service={service} connection={CONNECTION} screen={screen} params={{}} />, {
@@ -148,6 +152,23 @@ describe("the cockpit's access (CA-U05)", () => {
       const one = await cockpit(screen, { ...QUIET, holds: [{ target: "app:TextEdit", holder: "Claude Code (MCP)" }] });
       expect(one.frame().split("\n")[0], screen).toContain("Claude Code (MCP) controlling app:TextEdit · ^x stop");
     }
+  });
+
+  /*
+   * W2-26: a broker or a service that did not answer drew every zero state —
+   * "No agent is connected", "Nothing has been decided yet", and on ^o
+   * "Nothing is waiting for you" — while requests might be waiting.
+   */
+  it("says the broker or its service could not be reached where it would say there is nothing (W2-26)", async () => {
+    const unreachable = new TypeError("fetch failed");
+    const one = await cockpit("access", undefined, { status: unreachable, agents: unreachable, os: unreachable });
+    for (const nothing of ["No agent is connected", "No agent may do anything", "Nothing has been decided yet", "0 agents · 0 requests"]) {
+      expect(one.frame(), nothing).not.toContain(nothing);
+    }
+    expect(one.frame()).toContain("could not reach the broker");
+    await one.press(String.fromCharCode(15));
+    expect(one.frame()).not.toContain("Nothing is waiting for you");
+    expect(one.frame()).toContain("could not reach the broker");
   });
 });
 

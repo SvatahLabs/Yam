@@ -71,8 +71,9 @@ export interface FakeResponses {
   /**
    * The broker's access answers through the service (CA-U02): `GET /access`,
    * `GET /access/agents`, `GET /access/os`, `GET /access/log`. Absent, each
-   * refuses as a route a view may not read does, and the Access screen loads
-   * as a view that is not a person's.
+   * refuses as a route a view may not read does (403), and the Access screen
+   * loads as a view that is not a person's. An `Error` is thrown as it is: a
+   * service that did not answer, or a broker that failed behind it (W2-26).
    */
   readonly access?: { readonly status?: unknown; readonly agents?: unknown; readonly os?: unknown; readonly log?: unknown };
 }
@@ -98,6 +99,18 @@ export class FakeNotFound extends Error {
   }
 }
 
+/**
+ * A route the broker refuses this view, as it refuses a view that is not a
+ * person's the person's routes: with 403, which is an answer (W2-26).
+ */
+class FakeRefused extends Error {
+  readonly status = 403;
+  constructor(what: string) {
+    super(`${what} answered 403: not a person's view.`);
+    this.name = "FakeRefused";
+  }
+}
+
 export function fakeService(responses: FakeResponses = {}): FakeService {
   const calls: FakeCall[] = [];
   const listeners = new Set<(event: ServiceEventLike) => void>();
@@ -110,6 +123,14 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
   const answer = async (method: string, value: unknown, what: string): Promise<unknown> => {
     record(method);
     if (value === undefined) throw new FakeNotFound(what);
+    return value;
+  };
+
+  /** An access answer: what was recorded, a refusal where nothing was, or the failure a test put there. */
+  const accessAnswer = async (method: string, value: unknown, what: string): Promise<unknown> => {
+    record(method);
+    if (value === undefined) throw new FakeRefused(what);
+    if (value instanceof Error) throw value;
     return value;
   };
 
@@ -134,10 +155,10 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     },
 
     getAgentsClients: () => answer("getAgentsClients", responses.agentClients ?? {}, "GET /agents/clients"),
-    getAccess: () => answer("getAccess", responses.access?.status, "GET /access"),
-    getAccessAgents: () => answer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
-    getAccessOs: () => answer("getAccessOs", responses.access?.os, "GET /access/os"),
-    getAccessLog: () => answer("getAccessLog", responses.access?.log, "GET /access/log"),
+    getAccess: () => accessAnswer("getAccess", responses.access?.status, "GET /access"),
+    getAccessAgents: () => accessAnswer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
+    getAccessOs: () => accessAnswer("getAccessOs", responses.access?.os, "GET /access/os"),
+    getAccessLog: () => accessAnswer("getAccessLog", responses.access?.log, "GET /access/log"),
     postAccessRequestsByIdApprove: (id, body) => wrote("postAccessRequestsByIdApprove", id, body),
     postAccessRequestsByIdDeny: (id, body) => wrote("postAccessRequestsByIdDeny", id, body),
     postAccessGrants: (body) => wrote("postAccessGrants", body),

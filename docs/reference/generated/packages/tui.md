@@ -64,7 +64,7 @@
 | `panesOf` | function | `export function panesOf(region: Region): string[]` | Every pane id in a tree, in the order it is laid out. |
 | `place` | function | `export function place(tree: Region, columns: number, rows: number): Placed` | The same solve, as a tree rather than a lookup (TV-T07). |
 | `Placed` | interface | `export interface Placed` | A region and the box it was given, with its children beside it. |
-| `printJson` | function | `export async function printJson(options: UiOptions): Promise<void>` | `--json`: the model's state, and the audit lines, as JSON. |
+| `printJson` | function | `export async function printJson(options: UiOptions): Promise<UiState>` | `--json`: the model's state, and the audit lines, as JSON. |
 | `printKeys` | function | `export function printKeys(out: (text: string) => void = (text) => process.stdout.write(`${text}\n`)): void` | `--keys --json`: the key map, printed and drawn nothing (TV-07). |
 | `Region` | typealias | `export type Region = Pane \| Split;` |  |
 | `Regions` | function | `export function Regions(props: RegionsProps): React.JSX.Element` | Draw a solved tree. |

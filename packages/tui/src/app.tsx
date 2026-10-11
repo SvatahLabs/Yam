@@ -485,7 +485,9 @@ export function App(props: AppProps): React.JSX.Element {
     /* ── the request overlay (`^o`, design §16.3) ───────────────────────── */
     if (key.ctrl && input === "o") {
       const first = access?.requests[0];
-      if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
+      // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
+      if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
+      else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
       else setOverlay({ id: first.id, shownAt: Date.now() });
       return;
     }
