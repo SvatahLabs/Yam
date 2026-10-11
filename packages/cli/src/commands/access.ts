@@ -309,28 +309,34 @@ let registryFlag: string | undefined;
  * Every broker on the account, and the registry's own failure when it cannot
  * be read (W1B-23): a registry path that is a file threw out of `yam stop`
  * before it wrote a stop anywhere, this command's own broker's state included.
+ * And a broker's record in it that cannot be read (W2-34), which was passed
+ * over without a word: the stop answered `ok: true` and the broker the record
+ * names went on.
  */
 function brokersOnAccount(registry: string | undefined = registryFlag): {
   readonly brokers: Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>;
-  readonly unreadable?: { readonly stateDir: string; readonly reason: string };
+  readonly unreadable: ReadonlyArray<{ readonly stateDir: string; readonly reason: string }>;
 } {
   const seen = new Map<string, { address: BrokerAddress; stateDir: string; canonical: boolean }>();
-  let unreadable: { stateDir: string; reason: string } | undefined;
+  const unreadable: Array<{ stateDir: string; reason: string }> = [];
+  const record = (path: string, why: string): void => {
+    unreadable.push({ stateDir: path, reason: `this broker's record could not be read, so the broker it names was neither stopped nor told (${why})` });
+  };
   try {
-    for (const one of registry === undefined ? registeredBrokers() : registeredBrokers(registry)) {
+    for (const one of registeredBrokers(registry, record)) {
       seen.set(one.stateDir, { address: { url: one.url, token: one.token }, stateDir: one.stateDir, canonical: one.canonical });
     }
   } catch (error) {
-    unreadable = {
+    unreadable.push({
       stateDir: registry ?? registryDir(),
       reason: `the list of brokers there could not be read, so the brokers it names were neither stopped nor told (${error instanceof Error ? error.message : String(error)})`,
-    };
+    });
   }
   const own = discoverBroker();
   if (own !== undefined && !seen.has(brokerStateDir())) {
     seen.set(brokerStateDir(), { address: { url: own.url, token: own.token }, stateDir: brokerStateDir(), canonical: false });
   }
-  return { brokers: [...seen.values()], ...(unreadable === undefined ? {} : { unreadable }) };
+  return { brokers: [...seen.values()], unreadable };
 }
 
 function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
@@ -370,7 +376,7 @@ export async function triggerStop(
    * an agent's configuration chooses its broker's — threw out of this loop, so
    * every broker after it was neither stopped on disk nor told.
    */
-  const failed: Array<{ stateDir: string; reason: string }> = unreadable === undefined ? [] : [unreadable];
+  const failed: Array<{ stateDir: string; reason: string }> = [...unreadable];
   for (const dir of stateDirs) {
     try {
       written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;

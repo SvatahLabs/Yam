@@ -8,7 +8,7 @@
  * neither stopped on disk nor told.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -96,5 +96,39 @@ describe.skipIf(!posix)("yam stop reaches every broker it can (PA-08)", () => {
     expect(answer.ok).toBe(false);
     expect(answer.failed?.map((one) => one.stateDir)).toEqual([notADirectory]);
     rmSync(stopPath(good), { force: true });
+  }, 60_000);
+
+  /*
+   * W2-34, from the wave 2 re-check of W1B-23: a broker's record in the
+   * registry that cannot be read — mode 000, or not a record — was passed over
+   * without a word, so `yam stop` answered `ok: true` and exited 0 while the
+   * broker it names went on. A record of a broker that is gone is no failure:
+   * its name is the pid it was written for.
+   */
+  it("says so when a broker's record cannot be read, and not when its broker is gone (W2-34)", async () => {
+    // Named for a process that is running — this one — and that cannot be read, or is no record.
+    const unreadable = join(registry, `${String(process.pid)}.json`);
+    writeFileSync(unreadable, "not a record\n", { mode: 0o000 });
+    // Named for a process that has gone.
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    const stale = join(registry, `${String(gone)}.json`);
+    writeFileSync(stale, "not a record\n", { mode: 0o000 });
+    try {
+      rmSync(stopPath(good), { force: true });
+      const stopped = await run(["stop", "--registry", registry, "--json"], { YAM_BROKER_STATE_DIR: good });
+      // The broker it can find is stopped and told, whatever the record beside it is.
+      expect(existsSync(stopPath(good)), stopped.out).toBe(true);
+      expect(stopped.code, stopped.out).toBe(1);
+      const answer = JSON.parse(stopped.out.slice(stopped.out.indexOf("{"))) as { ok: boolean; told: number; failed?: Array<{ stateDir: string; reason: string }> };
+      expect(answer.ok).toBe(false);
+      expect(answer.told).toBe(1);
+      expect(answer.failed?.map((one) => one.stateDir)).toEqual([unreadable]);
+      // A gone broker's record is removed, as one that can be read is.
+      expect(existsSync(stale), "the record of a broker that is gone was kept").toBe(false);
+    } finally {
+      rmSync(unreadable, { force: true });
+      rmSync(stale, { force: true });
+      rmSync(stopPath(good), { force: true });
+    }
   }, 60_000);
 });

@@ -8,7 +8,7 @@
  * journey — requirements scenario 13 — is `packages/mcp/test/registry.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -62,6 +62,30 @@ describe("registering (PA-21)", () => {
       expect(readdirSync(dir)).toEqual([`${String(process.pid)}.json`]);
       unregister();
       expect(registeredBrokers(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * W2-34: a record that could not be read was passed over without a word,
+   * so `yam stop` answered that it had stopped everything while the broker
+   * the record names went on. A record is named for the pid it was written
+   * for, so one whose process is gone is a gone broker's, as a readable one is.
+   */
+  it("tells the caller of a record it cannot read, and removes one whose process is gone (W2-34)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-registry-"));
+    try {
+      registerBroker({ pid: process.pid, url: "http://127.0.0.1:1", token: "t", stateDir: "/tmp/its-own", startedAt: "2026-10-05T00:00:00Z" }, dir);
+      // Named for a live process (this one's parent) and no record; JSON and no broker's record; named for a gone process.
+      writeFileSync(join(dir, `${String(process.ppid)}.json`), "not a record\n", { mode: 0o600 });
+      writeFileSync(join(dir, "notes.json"), `${JSON.stringify({ pid: process.pid })}\n`, { mode: 0o600 });
+      writeFileSync(join(dir, "99999999.json"), "not a record\n", { mode: 0o600 });
+      const told: string[] = [];
+      const listed = registeredBrokers(dir, (record) => told.push(record));
+      expect(listed.map((one) => one.pid)).toEqual([process.pid]);
+      expect(told.sort()).toEqual([join(dir, `${String(process.ppid)}.json`), join(dir, "notes.json")].sort());
+      expect(existsSync(join(dir, "99999999.json")), "the record of a broker that is gone was kept").toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

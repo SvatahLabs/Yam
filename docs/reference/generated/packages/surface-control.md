@@ -255,7 +255,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `refusedEnvironment` | function | `export function refusedEnvironment(env: Readonly<Record<string, unknown>> \| undefined): string[]` |  |
 | `registerBroker` | function | `export function registerBroker(entry: Omit<RegisteredBroker, "canonical">, dir: string = registryDir()): () => void` | Register a broker; answers how to remove the record. Owner-only, like the descriptor it repeats. |
 | `RegisteredBroker` | interface | `export interface RegisteredBroker` |  |
-| `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir()): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
+| `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
 | `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
 | `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform): string` | The registry: beside the canonical state, wherever any broker's state is. |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |

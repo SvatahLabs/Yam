@@ -60,26 +60,64 @@ export function registerBroker(entry: Omit<RegisteredBroker, "canonical">, dir: 
   return () => rmSync(path, { force: true });
 }
 
-/** Every registered broker that is still running; a record whose process is gone is removed. */
-export function registeredBrokers(dir: string = registryDir()): RegisteredBroker[] {
+/**
+ * Every registered broker that is still running; a record whose process is gone is removed.
+ *
+ * A record that cannot be read is told to `unreadable`, with why (W2-34).
+ */
+export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[] {
   if (!existsSync(dir)) return [];
   const canonical = canonicalStateDir();
   const out: RegisteredBroker[] = [];
+  const remove = (path: string): void => {
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // Removed by a later reading.
+    }
+  };
   for (const name of readdirSync(dir)) {
     if (!name.endsWith(".json")) continue;
     const path = join(dir, name);
+    let entry: Omit<RegisteredBroker, "canonical">;
     try {
-      const entry = JSON.parse(readFileSync(path, "utf8")) as Omit<RegisteredBroker, "canonical">;
-      if (!isProcessAlive(entry.pid)) {
-        rmSync(path, { force: true });
-        continue;
-      }
-      out.push({ ...entry, canonical: entry.stateDir === canonical });
-    } catch {
-      // A record this build cannot read names no broker it can reach.
+      entry = readRecord(path);
+    } catch (error) {
+      /*
+       * A record this build cannot read names no broker it can reach, and it
+       * was passed over without a word: `yam stop` answered that it had
+       * stopped everything while the broker the record names went on (W2-34).
+       * Its name is the pid it was written for, so one whose process is gone
+       * is a gone broker's record and removed as one that can be read is; any
+       * other is the caller's to say.
+       */
+      const pid = /^(\d+)\.json$/.exec(name)?.[1];
+      if (pid !== undefined && !isProcessAlive(Number(pid))) remove(path);
+      else unreadable?.(path, error instanceof Error ? error.message : String(error));
+      continue;
     }
+    if (!isProcessAlive(entry.pid)) {
+      remove(path);
+      continue;
+    }
+    out.push({ ...entry, canonical: entry.stateDir === canonical });
   }
   return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+}
+
+/** A broker's record as it is on disk; throws, saying why, when it is not one this build can read. */
+function readRecord(path: string): Omit<RegisteredBroker, "canonical"> {
+  const entry = JSON.parse(readFileSync(path, "utf8")) as Partial<Omit<RegisteredBroker, "canonical">> | null;
+  if (
+    typeof entry?.pid !== "number" ||
+    typeof entry.url !== "string" ||
+    typeof entry.token !== "string" ||
+    typeof entry.stateDir !== "string" ||
+    typeof entry.startedAt !== "string"
+  ) {
+    throw new Error("it is not a broker's record");
+  }
+  return entry as Omit<RegisteredBroker, "canonical">;
 }
 
 /**
