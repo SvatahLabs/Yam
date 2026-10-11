@@ -508,7 +508,10 @@ describe("what a principal changes about an operation (design §3.5)", () => {
   it("leaves the person as they are, and an unattributed client its own names but no force (D4, W1A-11)", async () => {
     const principals = new Principals({ table: table([...DESK, proc(30, 10, { group: 30, foreground: 30 }), proc(31, 10, { stdoutTerminal: false })]), brokerPid: 7 });
     const forced = { session: "s_1", action: "take", holder: "yam cli", force: true };
-    expect(gate(await whoIs(principals, 30), "control", forced)).toEqual({ args: forced });
+    // The person may force; with the command line's default holder, it holds as the person (W2-38).
+    expect(gate(await whoIs(principals, 30), "control", forced)).toEqual({ args: { ...forced, holder: "You (terminal)" } });
+    const named = { ...forced, holder: "my deploy" };
+    expect(gate(await whoIs(principals, 30), "control", named)).toEqual({ args: named });
     expect("refused" in gate(await whoIs(principals, 31), "control", forced)).toBe(true);
     const own = { session: "s_1", action: "take", holder: "yam cli" };
     expect(gate(await whoIs(principals, 31), "control", own)).toEqual({ args: own });

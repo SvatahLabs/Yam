@@ -452,6 +452,28 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(person(), "close", { session });
   });
 
+  /*
+   * W2-38 (the owner's answer of 2026-10-11): the command line's default
+   * holder, "yam cli", was the person's terminal's and every script's (D4), so
+   * a script acted on a target the person's terminal held. The person's
+   * terminal now holds as "You (terminal)", which W2-32 keeps from scripts.
+   */
+  it("holds a person's terminal's target under the person's name, which a script's default holder cannot act through (W2-38)", async () => {
+    const session = (await op(person(), "connect", { url: "https://example.com/" })).result!.sessionId!;
+    // The person's terminal takes it with the command line's default holder.
+    const taken = await op(person(), "control", { session, action: "take", holder: "yam cli" });
+    expect(taken.status, JSON.stringify(taken)).toBe("succeeded");
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBe("You (terminal)");
+    // A script with the same default is someone else, and is told who has it.
+    const script = await op(unattributed(), "act", { session, action: "navigate", args: { url: "https://example.com/next" }, holder: "yam cli" });
+    expect(script.status, JSON.stringify(script)).toBe("refused");
+    // A holder the person chose is kept as they chose it.
+    await op(person(), "control", { session, action: "release", holder: "yam cli" });
+    expect((await op(person(), "control", { session, action: "take", holder: "my deploy" })).result?.holder).toBe("my deploy");
+    await op(person(), "control", { session, action: "release", holder: "my deploy" });
+    await op(person(), "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

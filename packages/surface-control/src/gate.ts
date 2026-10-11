@@ -36,6 +36,17 @@ export type GateResult =
 /** The holder the app takes targets under (`DESKTOP_HOLDER` in `@svatah/yam-screens`). */
 const DESKTOP_HOLDER = "Yam desktop";
 
+/** The command line's default holder (`CLI_HOLDER` in `@svatah/yam`), which a script sends too. */
+const CLI_DEFAULT_HOLDER = "yam cli";
+
+/**
+ * The holder a person's terminal takes targets under when it names none of its
+ * own (W2-38, the owner's answer of 2026-10-11): "yam cli" was the person's
+ * terminal's and every script's (D4), so a script acted on a target the
+ * person's terminal held. A script may not hold under it (W2-32).
+ */
+export const PERSON_TERMINAL_HOLDER = "You (terminal)";
+
 /**
  * Whether a holder name is someone else's, as a person reads it beside a
  * target — the views draw it as it is given, so case, spacing and a character
@@ -54,6 +65,12 @@ function someoneElses(holder: string): boolean {
 export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {
   const principal = connection.principal;
   if (principal.kind === "unattributed") return gateUnattributed(connection, operation, args);
+  if (principal.kind === "person") {
+    // A person's terminal, with the command line's default or no holder, holds as the person (W2-38).
+    const holder = args["holder"];
+    if (principal.channel !== "app" && (holder === undefined || holder === CLI_DEFAULT_HOLDER)) return { args: { ...args, holder: PERSON_TERMINAL_HOLDER } };
+    return { args };
+  }
   if (principal.kind !== "agent") return { args };
 
   const session = typeof args["session"] === "string" ? args["session"] : undefined;

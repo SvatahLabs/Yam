@@ -556,7 +556,8 @@ export class Principals {
         channel,
         label: channel === "app" ? "You (Yam)" : "You (terminal)",
       };
-      return this.issue({ token, principal, holder: channel === "app" ? "Yam desktop" : "yam cli" });
+      // The person's terminal holds as the person, never as "yam cli", which every script sends too (W2-38).
+      return this.issue({ token, principal, holder: channel === "app" ? "Yam desktop" : "You (terminal)" });
     }
     const principal: Principal = {
       ...base,
