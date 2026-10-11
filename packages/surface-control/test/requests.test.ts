@@ -64,6 +64,28 @@ describe("the request queue (design §7.1, §7.4)", () => {
     }
   });
 
+  it("lets no one agent take more than four of the ten in a minute, so another can still ask (W2-16)", () => {
+    const now = { at: 2_500_000 };
+    const { requests, done } = queue(now);
+    try {
+      // One configuration asks four times in a minute, each answered so the three-waiting limit is not what stops it.
+      for (const program of ["a", "b", "c", "d"]) {
+        const made = requests.ask(AGENT, ask(program));
+        if (!("request" in made)) throw new Error(`refused at ${program}`);
+        const answered = requests.approve(made.request.id, "You (terminal)", "disconnect");
+        if ("refused" in answered) throw new Error(answered.refused);
+      }
+      const fifth = requests.ask(AGENT, ask("e"));
+      expect("refused" in fifth && fifth.why).toBe("rate");
+      // Its rotating names are one configuration; another agent still has room.
+      expect("request" in requests.ask({ agent: "p_other", configuration: "cfg_other", label: "Cursor (MCP)" }, ask("ls"))).toBe(true);
+      now.at += 60_000;
+      expect("request" in requests.ask(AGENT, ask("e"))).toBe(true);
+    } finally {
+      done();
+    }
+  });
+
   it("cools an agent down after three denials in five minutes", () => {
     const now = { at: 3_000_000 };
     const { requests, done } = queue(now);

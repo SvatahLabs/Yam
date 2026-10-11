@@ -184,6 +184,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `looksLikeYamApp` | function | `export function looksLikeYamApp(executable: string): boolean` | Whether a real executable path names Yam's app by its shape alone — the |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
 | `NetstatRow` | interface | `export interface NetstatRow` | One row of `netstat -ano -p TCP`. |
+| `NEW_PER_CONFIGURATION_PER_MINUTE` | variable | `NEW_PER_CONFIGURATION_PER_MINUTE = 4` | Of those, how many one agent configuration may make (W2-16, the owner's |
 | `NEW_PER_MINUTE` | variable | `NEW_PER_MINUTE = 10` | New requests a minute, across every agent (§7.4). |
 | `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
 | `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |

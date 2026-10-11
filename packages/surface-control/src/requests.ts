@@ -36,6 +36,12 @@ export const REQUEST_LIFETIME_MS = 10 * 60_000;
 export const PENDING_PER_CONFIGURATION = 3;
 /** New requests a minute, across every agent (§7.4). */
 export const NEW_PER_MINUTE = 10;
+/**
+ * Of those, how many one agent configuration may make (W2-16, the owner's
+ * answer of 2026-10-11): ten a minute across every agent let one agent's
+ * requests — four rotated names, one configuration — crowd out another's.
+ */
+export const NEW_PER_CONFIGURATION_PER_MINUTE = 4;
 /** Denials in a window that start a cool-down, and the window and the cool-down (§7.4). */
 const DENIALS_BEFORE_COOLDOWN = 3;
 const COOLDOWN_MS = 5 * 60_000;
@@ -137,6 +143,8 @@ export class AccessRequests {
   private readonly kept = new Map<string, Kept>();
   /** When requests were made, for the per-minute limit. */
   private readonly made: number[] = [];
+  /** When each configuration made its requests in the last minute (W2-16). */
+  private readonly madeBy = new Map<string, number[]>();
   /** When each configuration was denied, for the cool-down. */
   private readonly denials = new Map<string, number[]>();
   /** Approvals that live in memory: once, until disconnect, for a time. */
@@ -259,10 +267,16 @@ export class AccessRequests {
       };
     }
     while (this.made.length > 0 && at - this.made[0]! >= 60_000) this.made.shift();
+    const mine = (this.madeBy.get(asker.configuration) ?? []).filter((when) => at - when < 60_000);
+    this.madeBy.set(asker.configuration, mine);
+    if (mine.length >= NEW_PER_CONFIGURATION_PER_MINUTE) {
+      return { refused: "This agent has asked the person four times in the last minute; Yam is not asking for it again yet. Nothing was done.", why: "rate" };
+    }
     if (this.made.length >= NEW_PER_MINUTE) {
       return { refused: "Agents have asked the person too often in the last minute; Yam is not asking again yet. Nothing was done.", why: "rate" };
     }
     this.made.push(at);
+    mine.push(at);
     const reason = input.reason === undefined ? undefined : cleanName(input.reason, REASON_CAP);
     const request = accessRequestSchema.parse({
       id: `ar_${randomBytes(12).toString("hex")}`,
