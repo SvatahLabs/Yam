@@ -2157,7 +2157,13 @@ test("a person revokes what they just allowed, on Session (CA-U03)", async () =>
   await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
   const granted = (await asTheAgent(agent)).grants.find((one) => one.permission === "program.start" && one.scope.includes("hostname"));
   expect(granted, "the approval granted nothing").toBeDefined();
-  const revoke = page.locator(`#receipt-revoke-${granted!.id.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase()}`);
+  /*
+   * The id as the app makes it (`rowId` in parts.tsx), trimmed of a dash at
+   * either end (W2-52): a grant id is random base64url, and one ending in `-`
+   * or `_` made `…-` here while the app's button was `…` — the case waited for
+   * a button that was there under another id, a few runs in a hundred.
+   */
+  const revoke = page.locator(`#receipt-revoke-${granted!.id.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase()}`);
   await expect(revoke).toBeVisible({ timeout: 20_000 });
   await revoke.click();
   await expect.poll(async () => (await asTheAgent(agent)).grants.some((one) => one.id === granted!.id), { timeout: 20_000 }).toBe(false);
