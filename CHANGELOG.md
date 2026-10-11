@@ -169,7 +169,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the same message as before and a sentence the agent can pass on, and
   `yam access requests` and `yam access approve` still answer it. An agent can
   ask once for what a task needs with `access_request`, and see where it
-  stands with `access_status`. Identical requests merge, an agent has at most
+  stands with `access_status`, which lists every grant that applies to it —
+  to its connection, its configuration, every agent, and a paired agent's
+  record, *always* included. Identical requests merge, an agent has at most
   three waiting however often it reconnects, ten a minute are asked across all
   agents, and an agent you refuse three times in five minutes is not asked
   about for five. Nothing the agent's own client answers counts. What you

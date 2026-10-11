@@ -67,7 +67,7 @@ import {
   visibleTo,
   type AccessPointContext,
 } from "./access-point.js";
-import { YAM_NAMES, normalizeScope } from "./decide.js";
+import { YAM_NAMES, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
@@ -780,8 +780,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      */
     status: async (connection) => {
       const agent = principals.agentOf(connection);
-      const mine = (principal: string): boolean =>
-        agent === undefined || principal === agent.id || principal === agent.configuration || principal === connection.principal.id;
+      /*
+       * Every grant that applies to it, by the rule the decision point names
+       * principals by: its connection, the agent it acts for, its
+       * configuration, its paired record and every agent. A paired agent's
+       * own answer listed none of its record's grants — its *always* among
+       * them, which was what allowed it — nor any grant to every agent (W2-31).
+       */
+      const mine = (grant: Grant): boolean =>
+        agent !== undefined && namesPrincipal(grant, connection.principal, connection.principal.actingFor, agent.configuration);
       const everything = connection.principal.kind === "person";
       /*
        * An unattributed caller sees what a person granted every script, while
@@ -793,7 +800,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         grant.principal === "unattributed" &&
         (grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > (options.now ?? Date.now)());
       const grants = [...readPolicy(access.stateDir).grants, ...principals.launchGrantsFor(connection), ...requests.grants()].filter(
-        (grant) => everything || (agent !== undefined && mine(grant.principal)) || forScripts(grant),
+        (grant) => everything || mine(grant) || forScripts(grant),
       );
       return [
         200,

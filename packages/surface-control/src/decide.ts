@@ -98,8 +98,12 @@ const NOBODY_TO_ASK: ErrorNext = {
     "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again.",
 };
 
-/** Whether a grant names this principal: itself, the agent it acts for, its paired agent, or a class. */
-function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined, configuration?: string): boolean {
+/**
+ * Whether a grant names this principal: itself, the agent it acts for, its
+ * configuration, its paired agent, or a class. What `access_status` shows an
+ * agent as its own grants, too (W2-31).
+ */
+export function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined, configuration?: string): boolean {
   if (grant.principal === principal.id) return true;
   if (actingFor !== undefined && grant.principal === actingFor) return true;
   if (configuration !== undefined && grant.principal === configuration) return true;

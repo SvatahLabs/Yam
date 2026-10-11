@@ -192,6 +192,35 @@ describe("an agent keeps its name (PA-16, CA-U07)", () => {
     expect(await decided(agent(200, "Claude Code"), "program.start", "python3")).not.toBe("allow");
   });
 
+  /*
+   * W2-31, from the wave 2 verification's contract run (contract-steps.md,
+   * step 12, F11). `access_status` answers an agent about itself, so it can
+   * ask for what it needs before it fails (design §14.1). A paired agent's
+   * own answer listed no grants while its *always* grant was what allowed it:
+   * the answer took the grants that named its connection or its
+   * configuration, never its record, nor every agent.
+   */
+  it("shows a paired agent every grant that applies to it, its record's always grant among them (W2-31)", async () => {
+    type Seen = { grants: Array<{ id: string; principal: string; permission: string }> };
+    const grantsOf = async (address: Address): Promise<Seen["grants"]> => ((await accessBroker(address, "GET", "/access")).body as Seen).grants;
+    const me = agent(301, "a name of its own", paired.credential);
+    const stranger = agent(200, "Claude Code");
+    // A grant to every agent, and one to the stranger's connection alone.
+    const everyAgent = (await accessBroker(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["Notes"], agent: "*", until: "15m" })).body as { grant: { id: string } };
+    const strangers = (await accessBroker(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["TextEdit"], agent: (await principalOf(stranger)).id })).body as { grant: { id: string } };
+    try {
+      const mine = await grantsOf(me);
+      expect(mine.map((one) => one.principal), "the paired agent's own grants").toContain(paired.id);
+      expect(mine.map((one) => one.id)).toContain(everyAgent.grant.id);
+      expect(mine.map((one) => one.id), "another agent's grant").not.toContain(strangers.grant.id);
+      // And a client of the same name sees none of the paired agent's.
+      expect((await grantsOf(stranger)).map((one) => one.principal)).not.toContain(paired.id);
+    } finally {
+      await accessBroker(person(), "DELETE", `/access/grants/${everyAgent.grant.id}`);
+      await accessBroker(person(), "DELETE", `/access/grants/${strangers.grant.id}`);
+    }
+  });
+
   it("a stop that names the paired agent reaches it under any name, and not a client of the same name", async () => {
     await accessBroker(person(), "POST", "/access/stop", { agent: paired.id });
     try {
