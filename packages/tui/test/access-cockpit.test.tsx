@@ -368,6 +368,22 @@ describe("`a` on Access allows only a request read whole (W2-42)", () => {
   });
 });
 
+/*
+ * W2-45: before Access has loaded, the cockpit knows of no request, which is
+ * not knowing that none waits; `^o` said "Nothing is waiting for you." It
+ * says it has not heard from the broker yet, and where to look.
+ */
+describe("`^o` before Access has loaded (W2-45)", () => {
+  it("does not say that nothing is waiting", async () => {
+    const never = new Promise<never>(() => undefined);
+    const one = await cockpit("session", undefined, undefined, { status: never, agents: never, os: never });
+    await one.press("\u000f");
+    await settle(150);
+    expect(one.frame()).not.toContain("Nothing is waiting for you");
+    expect(squash(one.frame())).toContain(squash("Yam has not heard from the broker yet"));
+  });
+});
+
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {

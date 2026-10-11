@@ -539,6 +539,14 @@ export function App(props: AppProps): React.JSX.Element {
       const first = access?.requests[0];
       // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
       if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
+      // Nor does Access that has not loaded yet (W2-45).
+      else if (access === undefined) {
+        setUi({
+          ...ui,
+          message: "Yam has not heard from the broker yet, so it cannot say whether anything is waiting. Run yam access status in a terminal of your own to see.",
+          messageTone: "abort",
+        });
+      }
       /*
        * Off a person channel the broker shows a view only what is about itself
        * (design §3.3), so an empty list here is not good news (W2-28): it said
