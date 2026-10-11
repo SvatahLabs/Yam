@@ -1,0 +1,138 @@
+/**
+ * Each rule of the geometry pass and the words check bites (CA-X01, EX-N3).
+ *
+ * A check that passes on a broken page measures nothing. Each case below is a
+ * page broken in exactly one way, and the rule that should name it does; the
+ * clean page beside them is named by none. The ledger test (`see.test.ts`)
+ * says what the app does wrong; these say the rules can tell.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { wordsFindings } from "@svatah/yam-screens";
+import { measure } from "./see/measure.mjs";
+import type { Seen } from "./see/measure.d.mts";
+
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+  page = await (await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
+}, 60_000);
+afterAll(async () => {
+  await browser?.close();
+});
+
+const STYLE = `<style>body{margin:0;font:14px/1.4 sans-serif} button{font:inherit;padding:6px 10px}</style>`;
+async function rulesOn(html: string): Promise<string[]> {
+  await page.setContent(`<!doctype html><html><head>${STYLE}</head><body>${html}</body></html>`);
+  const seen = (await page.evaluate(measure, { tolerance: 1 })) as Seen;
+  return [...new Set(seen.violations.map((one) => one.rule))].sort();
+}
+
+describe("the geometry pass", () => {
+  it("names nothing on a clean page", async () => {
+    expect(
+      await rulesOn(`<main style="display:flex;gap:12px;flex-wrap:wrap;padding:16px">
+        <label>Address <input id="a" style="width:200px"></label>
+        <button id="b">Connect</button>
+        <p style="width:300px">A sentence that wraps inside its box and is cut by nothing at all.</p>
+      </main>`),
+    ).toEqual([]);
+  });
+
+  it("overlap: an input that runs under the menu beside it (Session's address field, W2-33)", async () => {
+    expect(
+      await rulesOn(`<div style="display:flex;width:300px">
+        <div style="flex:1 1 auto;min-width:0"><input id="url" style="min-width:200px"></div>
+        <select id="adapter" style="width:200px"><option>Automatic</option></select>
+      </div>`),
+    ).toContain("overlap");
+  });
+
+  it("overlap: a control under a panel that takes its click", async () => {
+    expect(
+      await rulesOn(`<button id="under" style="margin:40px">Allow</button>
+        <div style="position:fixed;left:0;top:0;width:300px;height:200px;background:#fff"><p>A panel</p></div>`),
+    ).toContain("overlap");
+  });
+
+  it("overlap: text drawn over text", async () => {
+    expect(
+      await rulesOn(`<div style="position:relative;height:40px">
+        <span style="position:absolute;left:0;top:0">Could not launch the browser</span>
+        <span style="position:absolute;left:20px;top:2px">Checked</span>
+      </div>`),
+    ).toContain("overlap");
+  });
+
+  it("clip: a label cut by a box that hides its overflow", async () => {
+    expect(await rulesOn(`<div id="cell" style="width:80px;overflow:hidden;white-space:nowrap">Revoke what it may do for Claude Code</div>`)).toContain("clip");
+  });
+
+  it("clip: an ellipsis is a cut too", async () => {
+    expect(await rulesOn(`<div id="cell" style="width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">a long agent name here</div>`)).toContain("clip");
+  });
+
+  it("clip: a shortened value is allowed when its whole is a hover away and it can be copied", async () => {
+    expect(
+      await rulesOn(`<div><span id="v" title="~/Workspace/a/very/long/folder/name" style="display:inline-block;width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">~/Workspace/a/very/long/folder/name</span>
+        <button data-copy style="margin-left:8px">Copy</button></div>`),
+    ).toEqual([]);
+  });
+
+  it("clip: shortened with a title but nothing to copy it with is still a cut", async () => {
+    expect(
+      await rulesOn(`<span id="v" title="~/Workspace/a/very/long/folder/name" style="display:inline-block;width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">~/Workspace/a/very/long/folder/name</span>`),
+    ).toContain("clip");
+  });
+
+  it("reach: a control outside a box that hides its overflow and cannot scroll", async () => {
+    expect(
+      await rulesOn(`<div style="width:200px;height:60px;overflow:hidden"><div style="height:200px"></div><button id="lost">Stop every agent</button></div>`),
+    ).toContain("reach");
+  });
+
+  it("reach: the same control inside a box that scrolls is reachable", async () => {
+    expect(
+      await rulesOn(`<div style="width:200px;height:60px;overflow:auto"><div style="height:200px"></div><button id="found">Stop every agent</button></div>`),
+    ).toEqual([]);
+  });
+
+  it("target: two 16 px buttons side by side", async () => {
+    expect(
+      await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),
+    ).toContain("target");
+  });
+
+  it("target: one 16 px button with room around it is allowed (the spacing exception)", async () => {
+    expect(await rulesOn(`<div style="padding:40px"><button id="x" style="width:16px;height:16px;padding:0">×</button></div>`)).toEqual([]);
+  });
+});
+
+describe("the words check", () => {
+  const rules = (text: string, where: { code?: boolean; yours?: boolean } = {}): string[] => wordsFindings(text, where).map((one) => one.rule);
+
+  it("names nothing in a person's sentence", () => {
+    expect(rules("Claude Code wants to start npm run build. Allow it once, or until it disconnects.")).toEqual([]);
+    expect(rules("Expires in 9 minutes")).toEqual([]);
+    expect(rules("Open http://127.0.0.1:4173/checkout")).toEqual([]);
+  });
+  it("adapter-name", () => expect(rules("playwright, http, ax, appium, process — enter a target above")).toContain("adapter-name"));
+  it("permission-id", () => expect(rules("asked: program.start npm run build")).toContain("permission-id"));
+  it("task-id", () => expect(rules("OS permissions are listed here from wave 2 (CA-U06)")).toContain("task-id"));
+  it("process-id", () => expect(rules("67187 · this one")).toContain("process-id"));
+  it("path", () => expect(rules("/var/folders/k8/c2g_8tx51kg/T/yam-shots-8CPg9d/.broker")).toContain("path"));
+  it("id-as-label", () => expect(rules("Request AR_45D98AD0EFC6DB0A91ED306C")).toContain("id-as-label"));
+  it("target-key", () => expect(rules("Claude Code controlling app:TextEdit")).toContain("target-key"));
+  it("iso-time", () => expect(rules("Expires 2026-10-10T23:52:34.903Z")).toContain("iso-time"));
+  it("exception", () => expect(rules("Could not launch chromium: browserType.launch: Executable doesn't exist at …")).toContain("exception"));
+  it("service-address", () => expect(rules("service 127.0.0.1:61561")).toContain("service-address"));
+  it("a command keeps its command words, not its identifiers", () => {
+    expect(rules("yam surface connect --adapter playwright", { code: true })).toEqual([]);
+    expect(rules("yam access approve ar_7f3c", { code: true })).toContain("id-as-label");
+  });
+  it("the person's own content is theirs", () => {
+    expect(rules("/Users/someone/.ssh", { yours: true })).toEqual([]);
+  });
+});

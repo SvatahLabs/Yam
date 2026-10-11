@@ -628,3 +628,10 @@ checks:
     external:
       source: "app-playwright"
       name: "a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)"
+  - id: "app.what-a-person-sees"
+    says: "On the packaged app's screens, at 1280×800 and 1440×900, light and dark, no control overlaps another or text that is not its own, no text is cut by its box, nothing a person needs is out of reach, every target is at least 24×24 or has room around it, and no rendered string carries internal vocabulary — held to a ledger that only shrinks."
+    yam:
+      unreachable: "The pass reads the boxes the renderer laid out and every string it drew, and compares them pairwise. A self flow reads a tree of named controls, not their geometry; it has no sentence for 'no two of these boxes cross' or 'this text is wider than its box'."
+    external:
+      source: "app-playwright"
+      name: "what a person sees on the packaged app, at both sizes and in both themes (EX-03, EX-04, CA-X01)"

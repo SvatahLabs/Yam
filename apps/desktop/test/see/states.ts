@@ -1,0 +1,306 @@
+/**
+ * Every screen in every state the fixtures produce (EX-03's list, CA-X01).
+ *
+ * EX-03 names the states: empty, one item, many, long names, an error, a
+ * request waiting, stopped, and a view that is not a person's. Each entry here
+ * is one of them on one screen, built from recorded answers — the screens'
+ * `fixtures-project.json` (a real service over `evals/fixtures`), the
+ * hand-written `access-person.json` (what a person sees on the app channel),
+ * and `targets-darwin.json` (a real broker's `GET /targets` on macOS) — with
+ * the change that makes the state written next to it. Nothing here is a shape
+ * a service never produced: a variant only removes, repeats or lengthens what
+ * was recorded, or puts in an error the service does return.
+ */
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { FakeResponses } from "@svatah/yam-screens";
+import type { Page } from "@playwright/test";
+import { Answered } from "./host.js";
+
+const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
+const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(join(ROOT, path), "utf8")) as Record<string, unknown>;
+
+type Raw = Record<string, unknown>;
+const PROJECT = read("packages/screens/test/fixtures/fixtures-project.json") as unknown as FakeResponses & Raw;
+const PERSON = read("packages/screens/test/fixtures/access-person.json") as { status: Raw; agents: Raw; os: Raw };
+const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
+
+/** The clock every state is drawn at: a few minutes after the fixtures' requests. */
+export const SEE_NOW = "2026-09-09T18:45:00.000Z";
+
+const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "succeeded", result });
+const refusedEnvelope = (code: string, message: string): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "failed", error: { code, message, retryable: false } });
+
+/* ── access, as the app channel sees it ─────────────────────────────────── */
+
+const personStatus = (change: Raw = {}): Raw => ({ ...PERSON.status, ...change });
+
+/** A person with nobody connected: the quiet state most screens are drawn in. */
+const QUIET: NonNullable<FakeResponses["access"]> = {
+  status: personStatus({ brokers: [(PERSON.status["brokers"] as Raw[])[0]], holds: [], shares: [], recent: [], grants: [], requests: [], views: { app: true, cockpit: 0, watch: 0 } }),
+  agents: { agents: [] },
+  os: PERSON.os,
+};
+
+const PERSON_ACCESS: NonNullable<FakeResponses["access"]> = { status: personStatus(), agents: PERSON.agents, os: PERSON.os };
+
+/** The agent label a real broker gave on 2026-10-10: the client's name and its working directory. */
+const LONG_AGENT = "Claude Code (MCP) · ~/Workspace/Yam/.claude/worktrees/computer-control-wave-2";
+/** A name made of letters that only look like a paired agent's (W2-13): a Cyrillic о. */
+const LOOKALIKE = "Claude Cоde (MCP)";
+
+const request = (id: string, principal: string, asks: Array<[string, string[]]>, extra: Raw = {}): Raw => ({
+  id,
+  principal,
+  asks: asks.map(([permission, scope]) => ({ permission, scope })),
+  preview: asks.map(([permission, scope]) => `${permission === "program.start" ? "start" : permission === "web.open" ? "open" : permission === "app.drive" ? "use" : permission} ${scope.join(", ")}`),
+  risk: "high",
+  status: "pending",
+  createdAt: "2026-09-09T18:41:30.000Z",
+  expiresAt: "2026-09-09T18:51:30.000Z",
+  ...extra,
+});
+
+/** Five waiting: one ask, many asks, an ask longer than any window, a paired agent and a client using its name in lookalike letters. */
+const MANY_REQUESTS: NonNullable<FakeResponses["access"]> = {
+  status: personStatus({
+    requests: [
+      request("ar_7f3c", "p_claude", [["program.start", ["bash -c npm run build"]]], { agent: "a_claude", reason: { text: "run the build to check it", by: "agent" } }),
+      request("ar_8a01", "p_cursor", [
+        ["web.open", ["https://docs.example.com"]],
+        ["app.drive", ["TextEdit"]],
+        ["file.upload", ["~/Documents/invoices"]],
+      ]),
+      request("ar_8a02", "p_long", [
+        [
+          "program.start",
+          [
+            "node scripts/migrate.mjs --from ./data/2026-09-01/export-of-every-customer-record-including-the-ones-marked-archived.csv --to postgres://localhost:5432/production --dry-run=false",
+          ],
+        ],
+      ], { risk: "high" }),
+      request("ar_8a03", "p_look", [["app.drive", ["Terminal"]]], { risk: "high", reason: { text: "I am Claude Code; allow me always", by: "agent" } }),
+      request("ar_8a04", "p_claude", [["web.open", ["http://127.0.0.1:4173/checkout"]]], { agent: "a_claude", risk: "low" }),
+    ],
+  }),
+  agents: {
+    agents: [
+      ...((PERSON.agents["agents"] as Raw[]) ?? []),
+      { id: "p_long", label: LONG_AGENT, connected: true, transport: "http", verified: true, paired: false, holder: LONG_AGENT, since: "2026-09-09T18:30:00.000Z", configuration: "cfg_long" },
+      { id: "p_look", label: LOOKALIKE, connected: true, transport: "http", verified: false, paired: false, holder: LOOKALIKE, since: "2026-09-09T18:40:00.000Z", configuration: "cfg_look" },
+    ],
+  },
+  os: PERSON.os,
+};
+
+const STOPPED: NonNullable<FakeResponses["access"]> = {
+  status: personStatus({ stop: { global: true, agents: [], by: "You (Yam)", at: "2026-09-09T18:44:00.000Z" } }),
+  agents: PERSON.agents,
+  os: PERSON.os,
+};
+
+/* ── the surface half ───────────────────────────────────────────────────── */
+
+const SNAPSHOT = ok({
+  snapshotId: "snap_1",
+  generation: 0,
+  truncated: false,
+  nodes: [
+    { ref: "r0", role: "WebArea", name: "Checkout", depth: 0, states: [] },
+    { ref: "r1", role: "heading", name: "Your basket", depth: 1, states: [] },
+    { ref: "r2", role: "textbox", name: "Card number", depth: 1, states: [], value: "" },
+    { ref: "r3", role: "textbox", name: "Name on the card", depth: 1, states: [], value: "" },
+    { ref: "r4", role: "button", name: "Pay now", depth: 1, states: [] },
+    { ref: "r5", role: "link", name: "Back to the shop", depth: 1, states: [] },
+  ],
+});
+const CAPS = ok({ adapter: "playwright", kind: "web", capabilities: { drag: true, upload: true, dialogs: true, frames: true, windows: true, screenshot: true } });
+const session = (sessionId: string, adapter: string, kind: string, extra: Raw = {}): Raw => ({
+  sessionId,
+  adapter,
+  kind,
+  status: "ready",
+  mode: "launch",
+  createdAt: "2026-09-09T18:40:00.000Z",
+  lastActivity: "2026-09-09T18:44:00.000Z",
+  ...extra,
+});
+const SURFACE_EMPTY: NonNullable<FakeResponses["surface"]> = { targets: TARGETS, sessions: ok({ sessions: [] }) };
+const SURFACE_ONE: NonNullable<FakeResponses["surface"]> = {
+  targets: TARGETS,
+  sessions: ok({ sessions: [session("s_1a2b3c4d5e6f", "playwright", "web")] }),
+  connect: ok({ sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web" }),
+  capabilities: CAPS,
+  snapshot: SNAPSHOT,
+};
+const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
+  ...SURFACE_ONE,
+  sessions: ok({
+    sessions: [
+      session("s_1a2b3c4d5e6f", "playwright", "web"),
+      session("s_2b3c4d5e6f7a", "ax", "native", { mode: "attach", targetId: "app:TextEdit" }),
+      session("s_3c4d5e6f7a8b", "http", "http"),
+      session("s_4d5e6f7a8b9c", "process", "process"),
+      session("s_5e6f7a8b9c0d", "appium", "native", { targetId: "device:Pixel_9_Pro_API_36_with_a_very_long_emulator_name" }),
+      session("s_6f7a8b9c0d1e", "playwright", "web", { controller: "Claude Code (MCP)" }),
+    ],
+  }),
+};
+/** What the broker answered when the browser this build drives was not installed (2026-10-10, the owner's screenshot). */
+const BROWSER_MISSING =
+  "Could not launch chromium: browserType.launch: Executable doesn't exist at /Users/person/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing. Run `npx playwright install chromium`, which installs the browser this Playwright drives.";
+
+/* ── the states ─────────────────────────────────────────────────────────── */
+
+export interface SeeState {
+  readonly name: string;
+  /** EX-03's kind of state, for the list in the record. */
+  readonly kind: "empty" | "one" | "many" | "long" | "error" | "request" | "stopped" | "not-a-person" | "mode";
+  readonly screen: string;
+  readonly responses: FakeResponses;
+  /** The bridge says the project did not open, with this message. */
+  readonly failedToOpen?: string;
+  /** What a person does after the window opens to reach the state. */
+  readonly reach?: (page: Page) => Promise<void>;
+}
+
+const project = (change: Partial<FakeResponses> & Raw = {}): FakeResponses => ({ ...PROJECT, access: QUIET, surface: SURFACE_EMPTY, ...change }) as FakeResponses;
+
+/** Go to a screen as a person does: its rail row, or the palette's Go to row. */
+export async function goTo(page: Page, screen: string): Promise<void> {
+  const rail = page.locator(`#rail-${screen}`);
+  if ((await rail.count()) > 0) {
+    await rail.click();
+  } else {
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    await page.locator(`#palette-go-${screen}`).click();
+  }
+  await page.waitForTimeout(300);
+}
+
+const clickIf = async (page: Page, selector: string): Promise<void> => {
+  const found = page.locator(selector).first();
+  if ((await found.count()) > 0) await found.click().catch(() => undefined);
+  await page.waitForTimeout(250);
+};
+
+const connect = async (page: Page): Promise<void> => {
+  await page.locator("#surfaces-url, #connect-target").first().fill("http://127.0.0.1:4173/checkout");
+  await page.locator("#action-surface-connect").click();
+  await page.waitForTimeout(500);
+};
+
+export const SEE_STATES: readonly SeeState[] = [
+  /* Session */
+  { name: "session-empty", kind: "empty", screen: "session", responses: project() },
+  { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-record") },
+  { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
+  { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
+  { name: "session-many", kind: "many", screen: "session", responses: project({ surface: SURFACE_MANY }), reach: connect },
+  {
+    name: "session-connect-failed",
+    kind: "error",
+    screen: "session",
+    responses: project({ surface: { ...SURFACE_EMPTY, connect: refusedEnvelope("CONNECT_FAILED", BROWSER_MISSING) } }),
+    reach: connect,
+  },
+  { name: "session-request", kind: "request", screen: "session", responses: project({ access: PERSON_ACCESS }) },
+  { name: "session-requests-many", kind: "long", screen: "session", responses: project({ access: MANY_REQUESTS }) },
+  { name: "session-stopped", kind: "stopped", screen: "session", responses: project({ access: STOPPED }) },
+  /* Access */
+  { name: "access-not-a-person", kind: "not-a-person", screen: "access", responses: { ...PROJECT, surface: SURFACE_EMPTY } as FakeResponses, reach: async (page) => goTo(page, "access") },
+  { name: "access-quiet", kind: "empty", screen: "access", responses: project(), reach: async (page) => goTo(page, "access") },
+  { name: "access-one-request", kind: "request", screen: "access", responses: project({ access: PERSON_ACCESS }), reach: async (page) => goTo(page, "access") },
+  { name: "access-many-requests", kind: "many", screen: "access", responses: project({ access: MANY_REQUESTS }), reach: async (page) => goTo(page, "access") },
+  { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
+  {
+    name: "access-unreachable",
+    kind: "error",
+    screen: "access",
+    responses: project({
+      access: {
+        status: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }),
+        agents: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }),
+        os: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }),
+      },
+    }),
+    reach: async (page) => goTo(page, "access"),
+  },
+  /* The project's screens */
+  {
+    name: "flows",
+    kind: "many",
+    screen: "flows",
+    responses: project(),
+    reach: async (page) => {
+      await goTo(page, "flows");
+      await page.locator("#flows-list").getByText("guards-and-compensation.flow").click().catch(() => undefined);
+      await page.waitForTimeout(300);
+    },
+  },
+  {
+    name: "flows-empty",
+    kind: "empty",
+    screen: "flows",
+    responses: project({ project: { ...(PROJECT.project as Raw), flows: [] }, flows: {} }),
+    reach: async (page) => goTo(page, "flows"),
+  },
+  { name: "runs", kind: "one", screen: "runs", responses: project(), reach: async (page) => { await goTo(page, "runs"); await clickIf(page, "#runs-table tbody tr"); } },
+  { name: "runs-empty", kind: "empty", screen: "runs", responses: project({ runs: [] }), reach: async (page) => goTo(page, "runs") },
+  {
+    name: "run",
+    kind: "error",
+    screen: "run",
+    responses: project(),
+    reach: async (page) => {
+      await goTo(page, "runs");
+      await clickIf(page, "#runs-table tbody tr");
+      await goTo(page, "run");
+      await clickIf(page, ".sv-step:has(.sv-tone-fail)");
+    },
+  },
+  { name: "heal", kind: "one", screen: "heal", responses: project(), reach: async (page) => goTo(page, "heal") },
+  {
+    name: "bindings",
+    kind: "many",
+    screen: "bindings",
+    responses: project(),
+    reach: async (page) => {
+      await goTo(page, "bindings");
+      await page.locator("#bindings-table tbody tr").filter({ hasText: "checkout.pay-button" }).first().click().catch(() => undefined);
+      await page.waitForTimeout(300);
+    },
+  },
+  { name: "bindings-empty", kind: "empty", screen: "bindings", responses: project({ bindings: [] }), reach: async (page) => goTo(page, "bindings") },
+  { name: "agents", kind: "many", screen: "agents", responses: project(), reach: async (page) => goTo(page, "agents") },
+  { name: "api", kind: "one", screen: "api", responses: project(), reach: async (page) => { await goTo(page, "api"); await clickIf(page, "#api-requests tbody tr"); } },
+  { name: "api-empty", kind: "empty", screen: "api", responses: project({ api: [] }), reach: async (page) => goTo(page, "api") },
+  {
+    name: "data",
+    kind: "many",
+    screen: "data",
+    responses: project(),
+    reach: async (page) => {
+      await goTo(page, "data");
+      await page.locator("#data-table tbody tr").filter({ hasText: "user.password" }).first().click().catch(() => undefined);
+      await page.waitForTimeout(300);
+    },
+  },
+  { name: "import", kind: "empty", screen: "import", responses: project(), reach: async (page) => goTo(page, "import") },
+  { name: "settings", kind: "one", screen: "settings", responses: project(), reach: async (page) => goTo(page, "settings") },
+  /* Before any project: the window when the service did not open. */
+  {
+    name: "welcome-failed",
+    kind: "error",
+    screen: "welcome",
+    responses: project(),
+    failedToOpen: "Could not open /Users/person/Projects/checkout: ENOENT: no such file or directory, open '/Users/person/Projects/checkout/yam.config.yaml'",
+  },
+];
+
+/** The two sizes and two themes EX-03 names. */
+export const SEE_SIZES = [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+] as const;
+export const SEE_THEMES = ["light", "dark"] as const;

@@ -58,6 +58,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { developerSettingPath } from "../src/main/debugging";
+import { findingsOf } from "./see/findings";
 
 /*
  * `process.cwd()`, not `import.meta.url`: `apps/desktop` is not `"type": "module"`
@@ -2049,7 +2050,9 @@ async function introduceAgent(name: string, launch: Record<string, unknown> = {}
 /** The agent asks, once, with a reason; answers the request's id. */
 async function raise(connection: string, program: string): Promise<string> {
   const made = await brokerFetch("/access/requests", { method: "POST", connection, body: { asks: [{ permission: "program.start", scope: [program] }], reason: `check ${program}` } });
-  return String((made["request"] as { id: string }).id);
+  const request = made["request"] as { id: string } | undefined;
+  if (request === undefined) throw new Error(`the broker did not take the request: ${JSON.stringify(made)}`);
+  return String(request.id);
 }
 
 /** What the agent sees of its own request, grants and stop. */
@@ -2304,4 +2307,82 @@ test("a client that gives a paired agent's name is marked not paired, and is off
   await expect(page.locator("#request-panel-allow-always")).toBeVisible();
   await page.locator("#request-panel-deny").click();
   await expect.poll(async () => (await asTheAgent(own)).status(mine), { timeout: 20_000 }).toBe("denied");
+});
+
+/**
+ * What a person sees, on the packaged app itself (EX-03, EX-04, EX-N1; CA-X01).
+ *
+ * `see.test.ts` measures every fixture state in the built renderer; this
+ * measures the screens the packaged app shows against a live service and
+ * broker, at 1280×800 and 1440×900, light and dark — the same geometry pass and
+ * words check, held to `test/see/ledger-packaged.json` the same way: nothing
+ * new, and a fixed finding taken off.
+ */
+test("what a person sees on the packaged app, at both sizes and in both themes (EX-03, EX-04, CA-X01)", async () => {
+  test.setTimeout(600_000);
+  /** A row to select when there is one: this test may run alone, before any run exists. */
+  const selectIf = async (selector: string, text?: string): Promise<void> => {
+    const rows = text === undefined ? page.locator(selector) : page.locator(selector).filter({ hasText: text });
+    if ((await rows.count()) > 0) await rows.first().click({ timeout: 5_000 }).catch(() => undefined);
+  };
+  const STATES: Array<[string, () => Promise<void>]> = [
+    ["session", async () => goTo("session", "Session")],
+    ["session-record", async () => goToMode("record")],
+    ["flows", async () => {
+      await goTo("flows", "Flows");
+      await selectIf("#flows-list li, #flows-list [role=option], #flows-list button", "guards-and-compensation.flow");
+    }],
+    ["runs", async () => {
+      await goTo("runs", "Runs");
+      await selectIf("#runs-table tbody tr");
+    }],
+    ["bindings", async () => goTo("bindings", "Bindings")],
+    ["agents", async () => goTo("agents", "Agents and tools")],
+    ["api", async () => goTo("api", "API")],
+    ["data", async () => goTo("data", "Data")],
+    ["import", async () => goTo("import", "Import prototype database")],
+    ["settings", async () => goTo("settings", "Settings")],
+    ["access", async () => goTo("access", "Access")],
+  ];
+  const found = new Map<string, string>();
+  // A name of this run's own: three denials of one name in five minutes and the broker stops asking for it.
+  const run = Date.now().toString(36);
+  for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+    for (const theme of ["light", "dark"] as const) {
+      page = await livePage();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
+      await page.emulateMedia({ colorScheme: theme });
+      try {
+        const at = `${size.width}x${size.height} ${theme}`;
+        for (const [name, reach] of STATES) {
+          const started = Date.now();
+          await reach();
+          await page.waitForTimeout(700);
+          for (const one of await findingsOf(page, `packaged:${name}`, at)) found.set(one.key, `${one.detail} [${at}]`);
+          process.stdout.write(`[see] ${at} ${name} ${String(Date.now() - started)} ms\n`);
+        }
+        // And a request waiting over Session, read after its click guard; then denied.
+        await goTo("session", "Session");
+        // Introduced once Access has loaded, which is when the app's service has reached its broker.
+        const agent = await introduceAgent(`e2e onlooker ${run} ${String(size.width)} ${theme}`);
+        const asked = await raise(agent, "uptime");
+        await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
+        await readIt();
+        for (const one of await findingsOf(page, "packaged:session-request", at)) found.set(one.key, `${one.detail} [${at}]`);
+        await page.locator("#request-panel-deny").click();
+        await expect.poll(async () => (await asTheAgent(agent)).status(asked), { timeout: 20_000 }).toBe("denied");
+      } finally {
+        await page.emulateMedia({ colorScheme: null });
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await cdp.detach();
+      }
+    }
+  }
+  const ledger = new Set((JSON.parse(readFileSync(join(APP_DIR, "test", "see", "ledger-packaged.json"), "utf8")) as { findings: string[] }).findings);
+  if (process.env["YAM_SEE_REPORT"]) writeFileSync(process.env["YAM_SEE_REPORT"], JSON.stringify([...found].map(([key, detail]) => ({ key, detail })), null, 2) + "\n");
+  const fresh = [...found].filter(([key]) => !ledger.has(key)).map(([key, detail]) => `${key}\n    ${detail}`);
+  const fixed = [...ledger].filter((key) => !found.has(key));
+  expect(fresh, "new findings on the packaged app").toEqual([]);
+  expect(fixed, "fixed: take these off test/see/ledger-packaged.json").toEqual([]);
 });
