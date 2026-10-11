@@ -177,7 +177,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "anything (*)", a path or an address with its `..` resolved, and never an
   empty entry — or, longer than 500 characters, not made at all; a call that
   waits for you says that allowing it for a while allows its program with any
-  arguments; an upload is checked file by file; and a key
+  arguments; a call that declares as a secret the program it starts, the file
+  it uploads or where an address goes is not asked about, since you would read
+  `[secret]` in its place — a secret in a program's arguments, or in an
+  address's query, fragment or user part, is still withheld from what you
+  read; an upload is checked file by file; and a key
   in `yam access watch` answers the request on screen, never one that took its
   place less than a moment before — or arrived just as the one before it went.
 

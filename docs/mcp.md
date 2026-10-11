@@ -114,6 +114,14 @@ again then goes ahead. With nobody watching the refusal is immediate, with the
 message it always had and `next.kind: "tell-person"` — a sentence to repeat to
 the person as it is.
 
+A request shows the person what the call would do, with every value in its
+`secrets` withheld. So a call that declares as a secret the program it starts,
+a file it uploads, or an address's scheme, host or path is not asked about: it
+is refused `INVALID_ARGUMENT`, nothing asked, with `next.kind: "do-not-retry"`
+saying what to name instead, because the person would read `[secret]` where it
+is. A secret in a program's arguments, or in an address's query, fragment or
+user part, is withheld and asked about as usual.
+
 | Tool | What it does |
 |---|---|
 | `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching |

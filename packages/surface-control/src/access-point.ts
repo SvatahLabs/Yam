@@ -27,7 +27,7 @@ import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { readPolicy } from "./policy.js";
-import { withoutSecrets } from "./redaction.js";
+import { withheldAt, withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
@@ -507,6 +507,85 @@ function waitingPreview(check: Check): string {
   return previewOf(check);
 }
 
+/**
+ * Where in an address a declared secret may still be withheld from what a
+ * person reads (W2-21): its user part, its query and its fragment, which the
+ * person need not read to know where it goes. Its scheme, host and path they
+ * must read, and every other scope is read whole: a program, a file, an
+ * application.
+ */
+function withholdable(permission: Permission, scope: string): Array<readonly [number, number]> {
+  if (permission !== "web.open" && permission !== "web.attach") return [];
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(scope);
+  if (scheme === null) return [];
+  const spans: Array<readonly [number, number]> = [];
+  let path = scheme[0].length;
+  if (scope.startsWith("//", path)) {
+    const authority = path + 2;
+    const ends = scope.slice(authority).search(/[/?#]/);
+    path = ends < 0 ? scope.length : authority + ends;
+    const user = scope.lastIndexOf("@", path - 1);
+    if (user >= authority) spans.push([authority, user + 1]);
+  }
+  const rest = scope.slice(path).search(/[?#]/);
+  if (rest >= 0) spans.push([path + rest, scope.length]);
+  return spans;
+}
+
+/**
+ * Whether the secrets a call declared would hide, in the request it makes, any
+ * part of what the person is asked to allow (design §7.1; W2-21): a character
+ * of the scope, wherever the preview shows it, that withholding them would
+ * cover — around the words beside it, or through what an earlier secret put in
+ * its place, as much as inside it — but in an address's user part, query or
+ * fragment.
+ */
+function hidesWhatItAllows(preview: string, permission: Permission, scope: string, secrets: readonly string[]): boolean {
+  if (secrets.length === 0 || scope === "") return false;
+  const withheld = withheldAt(preview, secrets);
+  const open = withholdable(permission, scope);
+  for (let at = preview.indexOf(scope); at >= 0; at = preview.indexOf(scope, at + 1)) {
+    for (let index = 0; index < scope.length; index += 1) {
+      if (withheld[at + index] === true && !open.some(([from, to]) => index >= from && index < to)) return true;
+    }
+  }
+  return false;
+}
+
+/** What a request would allow, named for a refusal that must not repeat the secret (W2-21). */
+const WHAT_IT_ALLOWS: Partial<Record<Permission, string>> = {
+  "program.start": "the program it starts",
+  "file.upload": "the file it uploads",
+  "web.open": "the address's scheme, host or path",
+  "web.attach": "the endpoint's scheme, host or path",
+};
+
+/**
+ * Nothing asked, because the person could not read what they would allow
+ * (W2-21). The call's own arguments are what must change, and the same call
+ * will never be asked about; the agent is told what to change.
+ */
+function hiddenRefusal(session: string | undefined, permission: Permission): Record<string, unknown> {
+  const what = WHAT_IT_ALLOWS[permission] ?? "what it asks to use";
+  const envelope = refusedEnvelope(
+    makeRequestId(),
+    session,
+    "INVALID_ARGUMENT",
+    `This call declared as secret part of what it asks the person to allow — ${what} — so they would read "[secret]" in its place ` +
+      "and approve what they cannot see. Nothing was asked, and nothing was done.",
+  ) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return {
+    ...envelope,
+    error: {
+      ...envelope.error,
+      next: {
+        kind: "do-not-retry",
+        sentence: `Call again without declaring ${what} secret: a person allows only what they can read. A secret is for a value such as a password, an argument, or a token in an address's query.`,
+      },
+    },
+  };
+}
+
 export type Asked =
   | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" } }
   | { readonly refused: Record<string, unknown> };
@@ -541,12 +620,21 @@ export async function decideAsking(
     return { refused: refusal(asDeny(decision), check, session) };
   }
   const scope = normalizeScope(check.permission, check.target) ?? check.target;
+  const preview = waitingPreview({ ...check, target: scope });
+  /*
+   * What a person approves is what they read (design §7.1; W2-21). A declared
+   * secret is withheld from the preview (W1B-22), so a call that declared the
+   * program it starts, or a folder of the file it uploads, had the person read
+   * "start [secret]" and approve blind, while the grant and the call used the
+   * real value. Such a call is not asked about at all.
+   */
+  if (hidesWhatItAllows(preview, check.permission, scope, check.secrets ?? [])) return { refused: hiddenRefusal(session, check.permission) };
   const made = ctx.requests.ask(
     { agent: agent.id, configuration: agent.configuration, label: agent.label, ...(agent.paired === undefined ? {} : { paired: agent.paired }) },
     {
       asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),
-      preview: [withoutSecrets(waitingPreview({ ...check, target: scope }), check.secrets ?? [])],
+      preview: [withoutSecrets(preview, check.secrets ?? [])],
       ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
     },

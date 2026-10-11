@@ -167,6 +167,9 @@ const TYPING_CODE =
 /** Modifiers under which a key still types a character: Shift, and Alt, Option or AltGr, which type a layout's second set. */
 const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
 
+/** What a withheld secret reads as. */
+const WITHHELD = "[secret]";
+
 /**
  * Text with every declared secret withheld, as written and however an address
  * encodes it (W1B-22): each character as itself or percent-encoded, in either
@@ -176,9 +179,37 @@ const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
 export function withoutSecrets(text: string, secrets: readonly string[]): string {
   let out = text;
   for (const secret of secrets) {
-    if (secret !== "") out = out.replace(secretPattern(secret), "[secret]");
+    if (secret !== "") out = out.replace(secretPattern(secret), WITHHELD);
   }
   return out;
+}
+
+/**
+ * Which characters of `text` `withoutSecrets` withholds, one flag for each
+ * UTF-16 unit: those a secret matched, and those a later secret matched
+ * together with what an earlier one put in its place — the passes run in
+ * order, as `withoutSecrets` runs them. What a request may not hide is asked
+ * of this (W2-21).
+ */
+export function withheldAt(text: string, secrets: readonly string[]): boolean[] {
+  const withheld = text.split("").map(() => false);
+  // The text as each pass leaves it, every unit knowing where it came from; a placeholder came from nowhere.
+  let units: Array<{ readonly unit: string; readonly from?: number }> = text.split("").map((unit, from) => ({ unit, from }));
+  for (const secret of secrets) {
+    if (secret === "") continue;
+    const current = units.map((one) => one.unit).join("");
+    const next: typeof units = [];
+    let done = 0;
+    for (const match of current.matchAll(secretPattern(secret))) {
+      const end = match.index + match[0].length;
+      next.push(...units.slice(done, match.index));
+      for (const one of units.slice(match.index, end)) if (one.from !== undefined) withheld[one.from] = true;
+      next.push(...WITHHELD.split("").map((unit) => ({ unit })));
+      done = end;
+    }
+    units = [...next, ...units.slice(done)];
+  }
+  return withheld;
 }
 
 /** One byte percent-encoded, in either case, or encoded twice (`%2F`, `%2f`, `%252F`). */

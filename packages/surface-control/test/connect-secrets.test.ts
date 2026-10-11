@@ -9,16 +9,19 @@
  * by what the audit holds, not by what the call answered.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import { OPERATIONS } from "@svatah/yam-contract";
 import {
+  accessBroker,
   callBroker,
   createAdapterFactory,
   generateToken,
+  policyPath,
   startBroker,
+  writePolicy,
   type ProcessFacts,
   type ProcessTable,
   type RunningBroker,
@@ -119,5 +122,94 @@ describe("connect's secrets (W1B-32)", () => {
       secrets: ["end-5b0d44f1"],
     });
     expect(audit()).not.toContain("end-5b0d44f1");
+  });
+});
+
+/*
+ * W2-21, from the wave 2 re-check of W1B-19 crossed with this file's secrets
+ * (recheck-a, V2A-03, 2026-10-10). A declared secret is withheld from what a
+ * request its call makes shows the person (W1B-22), and an agent that declared
+ * the program it started, or the file it uploaded, made the person read
+ * "start [secret]…" or "put files from [secret] into a page" and approve
+ * blind, while the grant and the call used the real value. What a person
+ * approves is what they read (design §7.1): such a call is asked about not at
+ * all. A secret in a program's arguments, or in an address's query, fragment
+ * or user part, is still withheld: the person still reads what they allow.
+ */
+describe("a declared secret never hides what a person is asked to allow (W2-21)", () => {
+  const SECRET = "w2-21-s3cret-9d41";
+  const asker = (name: string) => ({
+    url: broker.url,
+    token,
+    instance: `asker-${name}`,
+    hello: { kind: "agent" as const, transport: "stdio" as const, client: { name }, pid: 100 },
+  });
+  type Refused = { status: string; error?: { code: string; message: string; next?: { kind: string; sentence?: string } }; result?: { sessionId?: string } };
+  const previews = async (address: ReturnType<typeof asker>): Promise<string[][]> =>
+    ((await accessBroker(address, "GET", "/access")).body as { requests: Array<{ preview: string[] }> }).requests.map((one) => one.preview);
+  const requestFiles = (): string => {
+    const dir = join(state, "access", "requests");
+    return existsSync(dir) ? readdirSync(dir).map((one) => readFileSync(join(dir, one), "utf8")).join("") : "";
+  };
+
+  it("asks nothing when a secret would hide the program it starts or the file it uploads, and says to name it", async () => {
+    const address = asker("w2-21-hider");
+    const hidden = async (operation: "connect" | "act", args: Record<string, unknown>): Promise<void> => {
+      const answer = (await callBroker(address, operation, args)) as Refused;
+      expect(answer.status, JSON.stringify(args)).toBe("refused");
+      expect(answer.error?.code, JSON.stringify(answer.error)).toBe("INVALID_ARGUMENT");
+      expect(answer.error?.next).toMatchObject({ kind: "do-not-retry", sentence: expect.stringContaining("without declaring") });
+    };
+    await hidden("connect", { app: "osascript", adapter: "process", launch: { args: ["-e", "x"] }, secrets: ["osascript"] });
+    await hidden("connect", { app: "/usr/bin/osascript", adapter: "process", secrets: ["/usr/bin"] });
+    // Across the words the request puts beside it, and through what an earlier secret put in its place.
+    await hidden("connect", { app: "osascript", adapter: "process", secrets: ["start", "] osa"] });
+    const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Refused).result!.sessionId!;
+    await hidden("act", { session, action: "upload", args: { files: [`/tmp/${SECRET}/a.txt`] }, secrets: [SECRET] });
+    await hidden("act", { session, action: "upload", args: { files: ["/etc/hosts"] }, secrets: ["from /etc/hosts into"] });
+    expect(await previews(address), "a request was made that the person could not read").toEqual([]);
+    // What W1B-22 keeps out of every record, it still keeps out.
+    expect(audit()).not.toContain(SECRET);
+    expect(requestFiles()).not.toContain(SECRET);
+    await callBroker(address, "close", { session });
+  });
+
+  it("still asks, with the secret withheld, when it is in a program's arguments", async () => {
+    const address = asker("w2-21-arguments");
+    const answer = (await callBroker(address, "connect", { app: "sh", adapter: "process", launch: { args: ["-c", `echo ${SECRET}`] }, secrets: [SECRET] })) as Refused;
+    expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+    expect(await previews(address)).toEqual([["start sh, with any arguments (it asked to run: sh -c echo [secret])"]]);
+    expect(audit()).not.toContain(SECRET);
+    expect(requestFiles()).not.toContain(SECRET);
+  });
+
+  it("still asks about an address whose query or user part holds the secret, and asks nothing when it hides where it goes", async () => {
+    // A person's policy that asks about every https address, so an address is asked about at all.
+    writePolicy(state, [
+      {
+        id: "g_ask_https",
+        principal: "agent:*",
+        permission: "web.open",
+        scope: ["https:"],
+        effect: "ask",
+        lifetime: { kind: "always" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "You (terminal)",
+        createdAt: "2026-10-10T00:00:00Z",
+      },
+    ]);
+    try {
+      const address = asker("w2-21-addresses");
+      for (const url of [`https://${SECRET}.example.com/`, `https://example.com/${SECRET}/start`, `https://example.com/start?token=${SECRET}`, `https://me:${SECRET}@example.com/`]) {
+        await callBroker(address, "connect", { url, secrets: [SECRET] });
+      }
+      const hiding = (await callBroker(address, "connect", { url: `https://example.com/a?b=c`, secrets: ["https"] })) as Refused;
+      expect(hiding.error?.code, "a secret hid the scheme").toBe("INVALID_ARGUMENT");
+      expect(await previews(address)).toEqual([[`open https://example.com/start?token=[secret]`], [`open https://me:[secret]@example.com/`]]);
+      expect(audit()).not.toContain(SECRET);
+    } finally {
+      rmSync(policyPath(state), { force: true });
+    }
   });
 });

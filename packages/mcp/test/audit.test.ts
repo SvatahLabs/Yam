@@ -152,8 +152,10 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
     try {
       const web = ((await tool("surface_connect", { url: "about:blank" }))["result"] as { sessionId: string }).sessionId;
       await tool("surface_act", { session: web, action: "navigate", args: { url: `https://example.invalid/account?token=${SECRET}&k=${encodeURIComponent(encoded)}#${SECRET}` }, secrets: [SECRET, encoded] });
-      // An upload is asked for: a request, with nobody to ask.
-      await tool("surface_act", { session: web, action: "upload", ref: "e1", args: { files: [`/tmp/${SECRET}/a.txt`] }, secrets: [SECRET] });
+      // A program this server does not allow is asked for: a request, with nobody to ask, the secret in its arguments.
+      await tool("surface_connect", { app: "sh", adapter: "process", launch: { args: ["-c", `echo ${SECRET}`] }, secrets: [SECRET] });
+      // An upload whose path the secret is part of is asked about not at all: the person could not read what they would allow (W2-21).
+      const hidden = await tool("surface_act", { session: web, action: "upload", ref: "e1", args: { files: [`/tmp/${SECRET}/a.txt`] }, secrets: [SECRET] });
       // What a person is shown of the request; its scope, which the grant matches, is the agent's own to read back.
       const requests = JSON.stringify(((await tool("access_status", {}))["requests"] as Array<{ preview: string[] }>).map((one) => one.preview));
       await tool("surface_close", { session: web });
@@ -167,8 +169,10 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
       const audit = everything(join(state, "audit"));
       expect(audit, "the audit kept the secret").not.toContain(SECRET);
       expect(audit, "the audit kept the secret percent-encoded").not.toContain(encodeURIComponent(encoded));
-      expect(requests, "no request was made for the upload").toContain("put files from /tmp/[secret]/a.txt into a page");
+      expect(requests, "no request was made for the program").toContain("start sh, with any arguments (it asked to run: sh -c echo [secret])");
       expect(requests, "the request shown kept the secret").not.toContain(SECRET);
+      expect((hidden["error"] as { code?: string } | undefined)?.code, "the upload was asked about").toBe("INVALID_ARGUMENT");
+      expect(requests, "a request hid what it would allow").not.toContain("put files from");
       for (const key of ["Shift + H", "NumpadAdd", "Alt+s", "AltGr+q", "NumpadMultiply"]) {
         expect(audit, `the audit kept ${key} by name`).not.toContain(`"key":"${key}"`);
       }
