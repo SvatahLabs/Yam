@@ -35,6 +35,8 @@ let url: string;
 const introduced = new Map<string, Record<string, unknown>>();
 /** The stops the stand-in was told, and on which connection. */
 const told: string[] = [];
+/** What each of those notices said. */
+const said: Array<Record<string, unknown>> = [];
 const before: Record<string, string | undefined> = {};
 
 beforeAll(async () => {
@@ -56,6 +58,7 @@ beforeAll(async () => {
       }
       if (request.method === "POST" && request.url === "/access/stop") {
         told.push(String(request.headers[CONNECTION_HEADER] ?? ""));
+        said.push(JSON.parse(text === "" ? "{}" : text) as Record<string, unknown>);
         reply(200, { ok: true });
         return;
       }
@@ -101,5 +104,17 @@ describe("the service's stop, at every broker (W2-09)", () => {
     await stopRoute().run({}, { person: false });
     expect(told).toHaveLength(2);
     expect(introduced.get(told[1]!), "the broker was told by a command line, not the service").toMatchObject({ kind: "unattributed", transport: "service" });
+  });
+
+  /*
+   * W2-48: the notice says when the stop it tells of was written into the
+   * broker's state, so a broker whose person resumed before the notice came
+   * leaves the stop lifted rather than writing it again.
+   */
+  it("tells each broker when its stop was written (W2-48)", async () => {
+    await stopRoute().run({}, { person: true });
+    const at = (JSON.parse(readFileSync(stopPath(stateDir), "utf8")) as { at?: string }).at;
+    expect(at).toBeDefined();
+    expect(said.at(-1), "the notice did not say when the stop was written").toMatchObject({ written: at });
   });
 });

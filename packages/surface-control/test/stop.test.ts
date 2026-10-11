@@ -263,6 +263,31 @@ describe("what a stop does in the broker (design §8)", () => {
     }
   });
 
+  /*
+   * W2-48: a trigger writes the stop into the broker's state, then tells the
+   * broker, whose route wrote it again. A person who resumed between the two
+   * had their resume undone by the notice: the desktop e2e's chord case, once
+   * the app's notice came as the app (W2-09) and so arrived later.
+   */
+  it("leaves a stop lifted that a person resumed before the trigger's notice of it came (W2-48)", async () => {
+    const one = agent(100, "resumed-before-notice");
+    // The trigger writes the stop first, as `yam stop` and the app's Stop do.
+    const written = writeStop(state, { by: "You (Yam)" }).at!;
+    expect((await resume()).status).toBe(200);
+    // Its notice, late, says when the stop it tells of was written.
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", { written })).status).toBe(200);
+    expect(readStop(state).global, "the late notice stopped every agent again").toBe(false);
+    const fine = await op(one, "connect", { url: "https://example.com/" });
+    expect(fine.status).toBe("succeeded");
+    await op(one, "close", { session: fine.result!.sessionId });
+    // A notice that comes before any resume is the stop it tells of, as before.
+    const again = writeStop(state, { by: "You (Yam)" }).at!;
+    expect((await accessBroker(unattributed(), "POST", "/access/stop", { written: again })).status).toBe(200);
+    expect(readStop(state).global).toBe(true);
+    expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
+    expect((await resume()).status).toBe(200);
+  });
+
   it("is resumed only by a person", async () => {
     const one = agent(100, "resumer");
     await accessBroker(one, "POST", "/access/stop", {});

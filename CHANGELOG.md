@@ -217,7 +217,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   brokers or a broker's record in it, still stops every broker it can, names
   what it could not reach and exits failed. A stop file that cannot be read
   stops everyone, and a broker whose state cannot hold the stop `SIGUSR2`
-  asks for keeps it, and does it, until you resume, rather than ending.
+  asks for keeps it, and does it, until you resume, rather than ending. A
+  resume you make while a stop's notice to a broker is still on its way is
+  kept: the notice says when the stop was written, and a broker leaves a stop
+  you have lifted since then lifted.
   Stopping one agent stops its configuration as well as its connection, so it
   is still stopped when it comes back as a new one, and resuming it resumes
   both, even after the broker restarted. Stopping a paired agent by its

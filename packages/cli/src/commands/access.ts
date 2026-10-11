@@ -389,18 +389,30 @@ export async function triggerStop(
    * every broker after it was neither stopped on disk nor told.
    */
   const failed: Array<{ stateDir: string; reason: string }> = [...unreadable];
+  /** When the stop was written into each state that took it. */
+  const wroteAt = new Map<string, string>();
   for (const dir of stateDirs) {
     try {
-      written = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? written;
+      const at = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? new Date().toISOString();
+      wroteAt.set(dir, at);
+      written = at;
       signalHelpers(dir);
     } catch (error) {
       failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
     }
   }
+  /*
+   * Each broker is told when its stop was written, where it was (W2-48): a
+   * person who resumes before the notice arrives is not stopped again by it.
+   * A broker whose state would not take the stop is told without, and writes
+   * it itself.
+   */
   const answers = await Promise.all(
-    brokers.map((one) =>
-      briefly(accessBroker(hello === undefined ? one.address : { ...one.address, hello }, "POST", "/access/stop", agent === undefined ? {} : { agent })),
-    ),
+    brokers.map((one) => {
+      const at = wroteAt.get(one.stateDir);
+      const body = { ...(agent === undefined ? {} : { agent }), ...(at === undefined ? {} : { written: at }) };
+      return briefly(accessBroker(hello === undefined ? one.address : { ...one.address, hello }, "POST", "/access/stop", body));
+    }),
   );
   return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length, failed };
 }

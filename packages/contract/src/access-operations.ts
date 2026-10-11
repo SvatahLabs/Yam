@@ -246,7 +246,12 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     mutation: true,
     cli: { command: "stop", flags: [AGENT] },
     service: { method: "POST", path: "/access/stop" },
-    inputSchema: z.object({ agent: z.string().optional() }),
+    /*
+     * `written`: when a trigger that has already written this stop into the
+     * broker's state did so (W2-48). A stop a person lifted after that is
+     * left lifted, rather than written again by the notice of it.
+     */
+    inputSchema: z.object({ agent: z.string().optional(), written: z.string().optional() }),
     outputSchema: ok,
   },
   {

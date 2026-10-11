@@ -973,6 +973,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
       // One agent is its configuration as well as this connection, which a reconnect replaces (W1B-05).
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      /*
+       * A trigger's notice of a stop it has written here already says when
+       * (W2-48). If this state no longer carries that stop, a person resumed
+       * between the writing and the notice, and writing it again would undo
+       * their resume: the desktop e2e's chord, then Resume, stopped every
+       * agent again once the app's notice came as the app and so arrived
+       * later (W2-09). The notice is then done with, as the state stands.
+       */
+      if (typeof input["written"] === "string") {
+        const now = readStop(stateDir);
+        if (!(agent === undefined ? now.global : isStopped(now, agent, configuration))) return [200, { ok: true, stop: stopOnDisk(), lifted: true }];
+      }
       writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by: connection.principal.label });
       // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
       return [200, { ok: true, stop: stopOnDisk() }];
