@@ -283,6 +283,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request no longer drops out of sight.** The chip and the request panel
+  could lose a request that had just arrived, or the receipt of something you
+  had just allowed, for up to fifteen seconds, when an older reading of Access
+  came back after it. Yam now keeps the newest.
+- **The chip's Stop and Resume take no press as they change.** They are one
+  button, and a press that landed as it turned did the other — Resume could
+  stop every agent again, and Stop could resume agents someone else had just
+  stopped. Like a request's answers, it waits a moment after it changes.
 - **Connect an agent stays open.** On Session, with nothing selected, the
   *Connect an agent* disclosure closed itself whenever the inspector drew
   again — an agent connecting, a request, any answer — so it could shut while
