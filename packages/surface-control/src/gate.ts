@@ -15,20 +15,29 @@
  *   whatever environment the agent supplied, so whatever that program runs is
  *   still the agent (design §3.4 rule 1).
  *
- * A person and an unattributed client are unchanged: the person is who these
- * rules protect, and unattributed keeps today's behaviour for the fourteen
- * surface operations (D4).
+ * A person is unchanged: the person is who these rules protect. An
+ * unattributed client keeps today's behaviour for the fourteen surface
+ * operations (D4) — scripts keep their own holder names — with two exceptions
+ * that close W1A-11 now that the cockpit is a person channel (CA-U05): it
+ * cannot force a handoff, and it cannot act under a holder that is someone
+ * else's, the app's or an agent's. `env -u YAM_PRINCIPAL setsid -f yam surface
+ * control --take --force --holder "Yam desktop"` from an agent's shell left the
+ * agent's tree and its variable, and took the person's target.
  */
 import type { BrokerOperation } from "./server.js";
 import { refusedEnvelope, makeRequestId } from "./envelope.js";
-import { PRINCIPAL_VARIABLE, type Connection } from "./principals.js";
+import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, type Connection } from "./principals.js";
 
 export type GateResult =
   | { readonly refused: Record<string, unknown> }
   | { readonly args: Record<string, unknown> };
 
+/** The holder the app takes targets under (`DESKTOP_HOLDER` in `@svatah/yam-screens`). */
+const DESKTOP_HOLDER = "Yam desktop";
+
 export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {
   const principal = connection.principal;
+  if (principal.kind === "unattributed") return gateUnattributed(connection, operation, args);
   if (principal.kind !== "agent") return { args };
 
   const session = typeof args["session"] === "string" ? args["session"] : undefined;
@@ -59,4 +68,35 @@ export function gate(connection: Connection, operation: BrokerOperation, args: R
     next["launch"] = { ...launch, env: { ...env, [PRINCIPAL_VARIABLE]: principal.actingFor ?? principal.id } };
   }
   return { args: next };
+}
+
+/** W1A-11: what a client Yam cannot place with anyone may not do (design §3.5). */
+function gateUnattributed(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {
+  const session = typeof args["session"] === "string" ? args["session"] : undefined;
+  const why = connection.notAPerson === undefined ? "" : ` (${connection.notAPerson})`;
+  if (operation === "control" && args["force"] === true) {
+    return {
+      refused: refusedEnvelope(
+        makeRequestId(),
+        session,
+        "PERMISSION_REQUIRED",
+        `Only a person can take a target from whoever holds it, and this command line is not one Yam can place with a person${why}. ` +
+          "Run it in a terminal of your own, or take it in Yam or the cockpit. Nothing was changed.",
+        { kind: "grant", principal: connection.principal.label },
+      ),
+    };
+  }
+  const holder = typeof args["holder"] === "string" ? args["holder"].trim() : undefined;
+  if (holder !== undefined && (holder.toLowerCase() === DESKTOP_HOLDER.toLowerCase() || holder.endsWith(AGENT_SUFFIX))) {
+    return {
+      refused: refusedEnvelope(
+        makeRequestId(),
+        session,
+        "PERMISSION_REQUIRED",
+        `"${holder}" is someone else's name: the app's, or an agent's. A command line Yam cannot place with a person acts under a name of its own. Nothing was done.`,
+        { kind: "grant", principal: connection.principal.label },
+      ),
+    };
+  }
+  return { args };
 }

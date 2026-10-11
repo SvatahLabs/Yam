@@ -25,8 +25,12 @@ import {
   ACTIONS,
   SESSION_MODES,
   actionById,
+  applyAccessEvent,
+  chipOf,
+  everythingSentence,
   modeFrom,
   screenById,
+  type AccessState,
   type ScreenId,
   type ScreenParams,
   type ScreenService,
@@ -97,6 +101,25 @@ export function App(props: AppProps): React.JSX.Element {
    * model rather than the cockpit's connection.
    */
   const [stream, setStream] = useState<"live" | "reconnecting" | "offline">("offline");
+  /*
+   * Access, on every screen (PA-09, PA-10, design §16.3; CA-U05): the chip in
+   * the status line and the request overlay are drawn from this, loaded beside
+   * the screen and folded with the broker's events — which reach the cockpit
+   * because it opens the broker's stream as a person view itself.
+   */
+  const [access, setAccess] = useState<AccessState | undefined>(undefined);
+  /** The waiting request on show, and when it appeared: a key inside the guard is no answer. */
+  const [overlay, setOverlay] = useState<{ id: string; shownAt: number } | undefined>(undefined);
+  const loadAccess = useCallback(async (): Promise<void> => {
+    try {
+      setAccess((await screenById("access").load(props.service, {})) as AccessState);
+    } catch {
+      // Nothing to show is not a crash: the chip says "no agents".
+    }
+  }, [props.service]);
+  useEffect(() => {
+    void loadAccess();
+  }, [loadAccess]);
   /*
    * Whether a project is configured here (`CX-03`).
    *
@@ -210,6 +233,20 @@ export function App(props: AppProps): React.JSX.Element {
         if (stopped) return;
         setStream("live");
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
+        if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
+          setAccess((before) => (before === undefined ? before : applyAccessEvent(before, event)));
+          /*
+           * A request raised elsewhere appears with no key pressed (PA-11):
+           * the overlay opens over whatever screen is showing. Nothing is
+           * answered until a key is, and not in the first moment.
+           */
+          const request = (event as { request?: { id?: unknown; status?: unknown } }).request;
+          if (event.kind === "access.requested" && typeof request?.id === "string" && (request.status === undefined || request.status === "pending")) {
+            const id = request.id;
+            setOverlay((open) => open ?? { id, shownAt: Date.now() });
+          }
+          if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
+        }
       });
       setStream("live");
     } catch {
@@ -219,7 +256,7 @@ export function App(props: AppProps): React.JSX.Element {
       stopped = true;
       unsubscribe?.();
     };
-  }, [props.service, retries]);
+  }, [props.service, retries, loadAccess]);
 
   /*
    * The mouse (TV-10, TV-T15).
@@ -370,7 +407,7 @@ export function App(props: AppProps): React.JSX.Element {
         setUi({
           ...ui,
           paletteOpen: false,
-          typing: { where: { action: actionId, field: missing.name }, label: missing.label, text: "" },
+          typing: { where: { action: actionId, field: missing.name, answers }, label: missing.label, text: "" },
         });
         return;
       }
@@ -420,8 +457,65 @@ export function App(props: AppProps): React.JSX.Element {
     [props.service, reload, ui],
   );
 
+  /** Run an access action from a global key, saying what it did. */
+  const accessKey = useCallback(
+    async (actionId: string, args: Record<string, unknown>): Promise<void> => {
+      const action = actionById(actionId);
+      if (action === undefined) return;
+      const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.message, messageTone: outcome.ok ? "pass" : "abort" }));
+      await loadAccess();
+    },
+    [loadAccess, props.service],
+  );
+
   useInput((input, key) => {
     if (ui === undefined) return;
+
+    /*
+     * `^x` stops every agent, from anywhere, before anything else can take the
+     * key (PA-08, design §16.3): the palette, a sentence, an overlay.
+     */
+    if (key.ctrl && input === "x") {
+      setOverlay(undefined);
+      void accessKey("access.stop", {});
+      return;
+    }
+
+    /* ── the request overlay (`^o`, design §16.3) ───────────────────────── */
+    if (key.ctrl && input === "o") {
+      const first = access?.requests[0];
+      if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
+      else setOverlay({ id: first.id, shownAt: Date.now() });
+      return;
+    }
+    if (overlay !== undefined) {
+      const request = access?.requests.find((one) => one.id === overlay.id);
+      if (key.escape || request === undefined) {
+        setOverlay(undefined);
+        return;
+      }
+      if (input === "v") {
+        setOverlay(undefined);
+        void reload("access", { selected: request.id });
+        return;
+      }
+      if (input === "o" || input === "t" || input === "n") {
+        // Decision keys are a person's (design §3.3): off a person channel the overlay says why, and answers nothing.
+        if (access?.you.channel === "none") return;
+        // A key that came with the request is no answer to it (design §16.2's guard, as `yam access watch` keeps it).
+        if (Date.now() - overlay.shownAt < 750) {
+          setUi({ ...ui, message: "That key came as the request arrived; press it again to answer.", messageTone: "skip" });
+          return;
+        }
+        if (input !== "n" && access?.you.decides === false) return;
+        setOverlay(undefined);
+        if (input === "n") void accessKey("access.deny", { request: request.id, for: "once" });
+        else void accessKey("access.approve", { request: request.id, until: input === "o" ? "once" : "disconnect" });
+      }
+      // The overlay holds the keyboard while it is open; nothing behind it moves.
+      return;
+    }
 
     /* ── the palette (`^K`, LLD §13.7) ───────────────────────────────────── */
     if (ui.paletteOpen) {
@@ -490,7 +584,8 @@ export function App(props: AppProps): React.JSX.Element {
         }
         /* An action asked for something and has been given it. */
         setUi({ ...ui, typing: undefined });
-        if (text.trim() !== "") void run(where.action, { [where.field]: text.trim() });
+        // Every answer so far, not only this one: an action that asks for four needs all four.
+        if (text.trim() !== "") void run(where.action, { ...(where.answers ?? {}), [where.field]: text.trim() });
         return;
       }
       if (input !== "" && !key.ctrl && !key.meta) {
@@ -690,6 +785,21 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const holder = ((ui.state as { surface?: { session?: { control?: string } } }).surface?.session ?? {})
     .control;
+  /*
+   * The chip, in the status line on every screen (PA-09, design §16.3), which
+   * also closes TV-13's gap: who holds a target showed only on Session.
+   */
+  const chip = chipOf(access);
+  const chipText =
+    chip.kind === "none"
+      ? undefined
+      : chip.kind === "stopped"
+        ? `● ${chip.words} · R on Access`
+        : chip.kind === "requests"
+          ? `● ${chip.words} · ^o`
+          : `● ${chip.words} · ^x stop`;
+  const request = overlay === undefined ? undefined : access?.requests.find((one) => one.id === overlay.id);
+  const overlayRows = request === undefined ? 0 : 7;
 
   /*
    * The frame is exactly the terminal (TV-04). One row for the status bar, one
@@ -712,7 +822,7 @@ export function App(props: AppProps): React.JSX.Element {
   const drawnRows = ui.layout.rows - (props.inline === true ? 1 : 0);
   /* The rail costs one row, and says so here rather than in the layout maths. */
   const railRows = 1;
-  const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount);
+  const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
 
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>
@@ -731,6 +841,7 @@ export function App(props: AppProps): React.JSX.Element {
            * session must be visible without changing screen: that is what makes
            * a handoff a handoff rather than a surprise.
            */
+          ...(chipText === undefined ? [] : [chipText]),
           ...(holder === undefined ? [] : [holder]),
           ui.state.subtitle,
           stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r",
@@ -754,6 +865,28 @@ export function App(props: AppProps): React.JSX.Element {
           boxes.current = drawn;
         }}
       />
+
+      {request === undefined ? null : (
+        <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows}>
+          <Text wrap="truncate-end">
+            <Text color="yellow">Request</Text> · {request.agent} · <Text {...ink(CHROME.dim)}>{request.risk}</Text>
+          </Text>
+          <Text wrap="truncate-end">wants to {request.preview[0] ?? request.asks[0] ?? ""}</Text>
+          <Text wrap="truncate-end" {...ink(CHROME.dim)}>
+            {request.reason === undefined ? "" : `in its words: "${request.reason}"`}
+          </Text>
+          <Text wrap="truncate-end" color="yellow">
+            {everythingSentence(request) ?? ""}
+          </Text>
+          <Text wrap="truncate-end" {...ink(CHROME.dim)}>
+            {access?.you.channel === "none"
+              ? `${access.you.reason ?? "Only a person answers."}  v view  esc`
+              : access?.you.decides === false
+                ? `${access.you.reason ?? ""}  n deny  v view  esc`
+                : "o once  t until it disconnects  n deny  v view  esc"}
+          </Text>
+        </Box>
+      )}
 
       {ui.typing === undefined ? null : (
         <Text>

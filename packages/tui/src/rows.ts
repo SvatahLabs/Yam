@@ -1177,6 +1177,15 @@ function importing(state: ImportState): PaneModel {
  * are what waits — the selection, and recent decisions. A view that is not a
  * person's says so where the decisions would be.
  */
+/** An agent's name without where it runs, for a pane a few dozen columns wide. */
+const shortName = (label: string): string => label.split(" · ")[0] ?? label;
+/** A lifetime as the cockpit has room for it: "until 20:00", "disconnect", "always". */
+const shortLifetime = (lifetime: string): string => {
+  const until = /^until (\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}))/.exec(lifetime);
+  if (until !== null) return `until ${until[2]}`;
+  return lifetime === "until it disconnects" ? "disconnect" : lifetime;
+};
+
 function access(state: AccessState): PaneModel {
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
   return {
@@ -1185,7 +1194,7 @@ function access(state: AccessState): PaneModel {
       empty: "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
       lines: state.agents.map((one) => ({
         key: `agent:${one.id}`,
-        cells: [text(one.label, { grow: true }), dim(one.paired ? "paired" : "unpaired", { width: 9 }), pill(one.pill, 12)],
+        cells: [text(shortName(one.label), { grow: true }), pill(one.pill, 12)],
       })),
     },
     main: {
@@ -1194,13 +1203,14 @@ function access(state: AccessState): PaneModel {
       lines: [
         ...state.requests.map((one) => ({
           key: `request:${one.id}`,
-          cells: [text(one.agent, { width: 20 }), text(one.preview[0] ?? one.asks[0] ?? "", { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: one.risk }, 8)],
+          cells: [text(shortName(one.agent), { width: 14 }), text(one.preview[0] ?? one.asks[0] ?? "", { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: one.risk }, 8)],
           select: { selected: one.id },
         })),
         ...(state.requests.length === 0 ? [] : [heading(`grants · ${state.grants.length}`)]),
         ...state.grants.map((one) => ({
           key: `grant:${one.id}`,
-          cells: [text(one.agent, { width: 20 }), text(`${one.permission} ${one.scope.join(", ")}`, { grow: true }), dim(one.suspended ? "suspended" : one.lifetime, { width: 22 })],
+          cells: [text(shortName(one.agent), { width: 14 }), text(`${one.permission} ${one.scope.join(", ")}`, { grow: true }), dim(one.suspended ? "suspended" : shortLifetime(one.lifetime), { width: 12 })],
+          select: { selected: one.id },
         })),
         ...(state.shares.length === 0 ? [] : [heading("shared sessions"), ...state.shares.map((one) => kv(one.session, `shared with ${one.agent}`))]),
       ],
@@ -1228,7 +1238,7 @@ function access(state: AccessState): PaneModel {
       empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
       lines: state.recent.map((one, at) => ({
         key: `recent-${at}`,
-        cells: [dim(one.at.slice(11, 16), { width: 6 }), text(one.agent, { width: 22 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 26 })],
+        cells: [dim(one.at.slice(11, 16), { width: 6 }), text(shortName(one.agent), { width: 18 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 26 })],
       })),
     },
   };

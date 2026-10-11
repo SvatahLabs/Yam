@@ -131,7 +131,8 @@ async function pressed(
    * the whole path a person takes, and the half that was missing — `c` refused
    * with "Enter a URL to connect to" and there was nowhere to enter one.
    */
-  if ((action.needs ?? []).length > 0) {
+  // Each of them, in turn, as a person answers them: Grant asks for four (CA-U05).
+  for (const _need of action.needs ?? []) {
     stdin.write("example.com");
     await settle();
     stdin.write("\r");

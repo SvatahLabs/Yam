@@ -281,6 +281,36 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     expect((await op(unattributed(), "connect", drive)).status).toBe("refused");
   });
 
+  /*
+   * W1A-11 (accepted until CA-U05, closed there): a process that left an
+   * agent's tree, session and variable is unattributed, and could still take
+   * the person's target by force, or act under the app's own name.
+   */
+  it("refuses an unattributed client a forced handoff and someone else's name, and keeps its own (W1A-11)", async () => {
+    const session = (await op(person(), "connect", { url: "https://example.com/" })).result!.sessionId!;
+    const taken = await op(person(), "control", { session, action: "take", holder: "Yam desktop" });
+    expect(taken.status, JSON.stringify(taken)).toBe("succeeded");
+    acted.length = 0;
+    const surface = `surface-${opening}`;
+
+    const forced = await op(unattributed(), "control", { session, action: "take", force: true, holder: "Yam desktop" });
+    expect(forced.status).toBe("refused");
+    expect(forced.error?.code).toBe("PERMISSION_REQUIRED");
+    const borrowed = await op(unattributed(), "act", { session, action: "navigate", holder: "Yam desktop", args: { url: "https://example.com/next" } });
+    expect(borrowed.status).toBe("refused");
+    expect(borrowed.error?.message).toContain("someone else's name");
+    expect((await op(unattributed(), "act", { session, action: "navigate", holder: "Claude Code (MCP)", args: { url: "https://example.com/next" } })).status).toBe("refused");
+    // What reached the target: nothing, and the person still holds it.
+    expect(acted.filter((one) => one.session === surface)).toEqual([]);
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBe("Yam desktop");
+
+    // A script's own name works as it did, on a target nobody holds (D4).
+    await op(person(), "control", { session, action: "release", holder: "Yam desktop" });
+    expect((await op(unattributed(), "control", { session, action: "take", holder: "nightly script" })).status).toBe("succeeded");
+    expect((await op(unattributed(), "act", { session, action: "navigate", holder: "nightly script", args: { url: "https://example.com/next" } })).status).toBe("succeeded");
+    await op(person(), "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

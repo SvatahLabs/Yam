@@ -1,0 +1,40 @@
+ yam Access  yam… ● Claude Code (MCP) controlling app:TextEdit · ^x stop  2 agents · 1 request · 3 grants  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Access · 2 connected      │┃ 2 Requests · 1 waiting                     ┃│ 3 Request ar_7f3c                       │
+│ Claude Code (… controlling  │┃ ▌Claude Code (… start bash -c np… high     ┃│ who           Claude Code (MCP)         │
+│ cursor (MCP)   connected    │┃ GRANTS · 3                                 ┃│ wants         start bash -c npm run bu… │
+│                             │┃ Claude Code (… app.drive Tex… disconnect   ┃│ in its words  "run the build to check … │
+│                             │┃ Claude Code (… program.start… disconnect   ┃│ risk          high                      │
+│                             │┃ cursor (MCP)   web.open http… until 20:00  ┃│                                         │
+│                             │┃ SHARED SESSIONS                            ┃│                                         │
+│                             │┃ s_19          shared with cursor (MCP)     ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ 09:00  Yam                retention removed 2026-08-09                                    older than the log keeps   │
+│ 18:12  You (Yam)          shared s_19 with cursor (MCP)                                   shared                     │
+│ 18:40  cursor (MCP)       request ar_31d0                                                 denied by You (Yam)        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

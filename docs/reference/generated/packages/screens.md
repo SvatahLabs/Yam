@@ -48,6 +48,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
+| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped";` | The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. |
+| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number }` | Which of the five the state is in. "Controlling" is an agent holding a |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `DataResponse` | interface | `export interface DataResponse` |  |
 | `DataRow` | interface | `export interface DataRow` |  |
@@ -58,6 +60,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. The mockups' subtitle style. |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
+| `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. A test asserts on the screen rule with it. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. Screens treat it as an empty screen. |
 | `FakeResponses` | interface | `export interface FakeResponses` | Every response the fake can give, keyed the way the fixtures file is. |

@@ -357,7 +357,7 @@ async function stop(agent: string | undefined, json: boolean, io: CommandIo): Pr
 }
 
 /** Resume on every broker (PA-08, PA-21): each judges for itself that the caller is the person. */
-async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: number; refused: string | undefined }> {
+export async function resumeEverywhere(agent: string | undefined): Promise<{ resumed: number; refused: string | undefined }> {
   let resumed = 0;
   let refused: string | undefined;
   for (const one of everyBroker()) {

@@ -1,0 +1,24 @@
+ yam … ● Claude Code (MCP) controlling app:TextEdit · ^x stop  2 agents · 1
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Access · 2 connected       │┃ 2 Requests · 1 waiting                       ┃
+│ Claude Code (M… controlling  │┃ ▌Claude Code (… start bash -c npm … high     ┃
+│ cursor (MCP)    connected    │┃ GRANTS · 3                                   ┃
+│                              │┃ Claude Code (… app.drive TextE… disconnect   ┃
+│                              │┃ Claude Code (… program.start b… disconnect   ┃
+│                              │┃ cursor (MCP)   web.open https:… until 20:00  ┃
+│                              │┃ SHARED SESSIONS                              ┃
+│                              │┃ s_19          shared with cursor (MCP)       ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+│                              │┃                                              ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ 09:00  Yam                retention removed 2026… older than the log keeps   │
+│ 18:12  You (Yam)          shared s_19 with curso… shared                     │
+│ 18:40  cursor (MCP)       request ar_31d0         denied by You (Yam)        │
+└──────────────────────────────────────────────────────────────────────────────┘
+ inspector collapsed at 80 cols · press its number to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

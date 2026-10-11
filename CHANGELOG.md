@@ -9,6 +9,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A command line Yam cannot place with a person no longer forces a handoff
+  or borrows another holder's name.** A process that has left an agent's tree,
+  its session and its `YAM_PRINCIPAL` is unattributed, and it could still run
+  `yam surface control --take --force --holder "Yam desktop"` and take the
+  person's target. It is now refused a forced take, and refused a holder that
+  is the app's or an agent's; a script keeps its own holder names, as before.
+  Take a target from its holder in Yam, in the cockpit, or in a terminal of
+  your own.
+- **Share revocation, a floor for the audit, and a rate limit on what one
+  writer adds to it.** `yam access unshare` takes back a shared session. Size
+  retention never removes a day in the last seven, and an agent's
+  configuration, or every script together, may add 8 MB an hour and 32 MB a
+  day to the audit; past that its calls are refused until the next window.
+  `yam access log` names every day retention removed.
+
 - **Bearer tokens are compared in constant time.** The broker, the HTTP MCP
   transport and the local service compared a presented token with `!==`, which
   stops at the first character that differs. A repository check now holds all

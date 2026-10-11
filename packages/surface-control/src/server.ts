@@ -1558,9 +1558,10 @@ export async function accessBroker(
  * response, whose body is server-sent events; a caller that is not a person is
  * answered 403 and no stream.
  */
-export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal): Promise<Response> {
+export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal, view?: "cockpit" | "watch"): Promise<Response> {
   const { connection } = await helloBroker(address);
-  return await fetch(`${address.url}/access/events`, {
+  // Which person view this is, for the Access screen's count (design §16.1).
+  return await fetch(`${address.url}/access/events${view === undefined ? "" : `?view=${view}`}`, {
     headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection, accept: "text/event-stream" },
     ...(signal === undefined ? {} : { signal }),
   });

@@ -90,6 +90,14 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
   { key: "m", command: "mode.next", label: "record · say · do" },
   { key: "i", command: "say.open", label: "type a sentence (say mode)" },
   { key: "^r", command: "stream.retry", label: "retry the event stream" },
+  /*
+   * Stop and the waiting request, from every screen (PA-08, PA-10, design
+   * §16.3; CA-U05). `^x` stops every agent on the account, as `yam stop` does;
+   * `^o` opens the waiting request with its own keys. Both work wherever the
+   * cockpit is, so neither may be any screen's.
+   */
+  { key: "^x", command: "access.stop", label: "stop every agent" },
+  { key: "^o", command: "request.open", label: "answer a waiting request" },
   { key: "q", command: "quit", label: "quit" , footer: "quit" },
 ];
 
@@ -105,7 +113,7 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
  * screen wins. What no screen may bind is a key the cockpit spends
  * unconditionally, because that binding could never run.
  */
-export const COCKPIT_ONLY: readonly string[] = ["^k", "?", "1", "2", "3", "4", "\t", "j", "k", "[", "]", "g", "^r", "q"];
+export const COCKPIT_ONLY: readonly string[] = ["^k", "?", "1", "2", "3", "4", "\t", "j", "k", "[", "]", "g", "^r", "^x", "^o", "q"];
 
 const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
   session: [
@@ -169,6 +177,18 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
   ],
   agents: [
     { key: "\r", action: "go.run", label: "Open the invocation's run" },
+  ],
+  /*
+   * Access (design §16.3): chosen against COCKPIT_ONLY — `G`, not `g`, which
+   * is the cockpit's jump. Each runs a person's action, and off a person
+   * channel the action says why it cannot.
+   */
+  access: [
+    { key: "a", action: "access.approve", label: "Allow the request" },
+    { key: "d", action: "access.deny", label: "Deny the request" },
+    { key: "r", action: "access.revoke", label: "Revoke the grant" },
+    { key: "G", action: "access.grant", label: "Grant a permission" },
+    { key: "R", action: "access.resume", label: "Let agents act again" },
   ],
   api: [
     { key: "\r", action: "api.send", label: "Send the request" },

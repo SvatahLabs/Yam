@@ -20,7 +20,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import type { AccessRequestRow, AccessState, Action } from "@svatah/yam-screens";
+import { chipOf, everythingSentence, type AccessRequestRow, type AccessState, type Action, type ChipKind } from "@svatah/yam-screens";
 import { EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 
@@ -29,15 +29,6 @@ export const CLICK_GUARD_MS = 750;
 
 /** The toolbar's share of the screen's actions: the ones a person reaches for here. */
 const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access.os-recheck", "access.export-log", "access.adopt-broker"]);
-
-/** What a request for this would allow, said plainly when it is everything (design §3.4, §17 T1, W1B-15). */
-export function everythingSentence(request: AccessRequestRow): string | undefined {
-  const asked = [...request.asks, ...request.preview].join(" ").toLowerCase();
-  if (/\b(bash|zsh|sh|fish|pwsh|powershell|cmd|python3?|node|ruby|perl|osascript|terminal|iterm2?|konsole|gnome-terminal|xterm|alacritty|kitty|wezterm)\b/.test(asked)) {
-    return "A shell, a terminal or an interpreter runs anything you can: allowing it allows everything you can do.";
-  }
-  return undefined;
-}
 
 /** An agent's name without where it runs: "Claude Code (MCP) · ~/proj" is "Claude Code (MCP)" on a button. */
 export const shortName = (label: string): string => label.split(" · ")[0] ?? label;
@@ -209,25 +200,6 @@ function JustAllowed(props: {
  * The chip: five states, on every screen
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped";
-
-/** Which of the five the state is in (PA-09, design §16.2). */
-export function chipStateOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number } {
-  if (state === undefined) return { kind: "none", words: "no agents", count: 0 };
-  const connected = state.agents.filter((one) => one.connected);
-  if (state.stop.global) return { kind: "stopped", words: `stopped by ${state.stop.by ?? "a person"}`, count: connected.length };
-  /*
-   * "Controlling" is an agent holding a target. The design's chip says it while
-   * input was sent in the last ten seconds, and agents send input only from
-   * wave 3 (`input.dispatched`); until then holding is what controlling means.
-   */
-  const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
-  if (controlling !== undefined) return { kind: "controlling", words: `${controlling.label} controlling ${controlling.holds[0]}`, count: connected.length };
-  if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
-  if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
-  return { kind: "none", words: "no agents", count: 0 };
-}
-
 const CHIP_CLASS: Record<ChipKind, string> = {
   none: "sv-access-chip sv-access-chip-quiet",
   agents: "sv-access-chip",
@@ -242,7 +214,7 @@ export function AccessChip(props: {
   readonly onOpen: () => void;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
-  const chip = chipStateOf(props.state);
+  const chip = chipOf(props.state);
   const resumable = props.state?.you.decides === true;
   return (
     <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind}>

@@ -1,0 +1,152 @@
+/**
+ * The cockpit's access (PA-09, PA-10, PA-11, computer-control design §16.3;
+ * CA-U05).
+ *
+ * A request raised elsewhere appears with no key pressed, over whatever screen
+ * is showing; nothing is answered in its first moment; decision keys are a
+ * person's; `^x` stops from anywhere; the chip is on the status line of every
+ * screen. Read from the frames a person sees and from what reached the service.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "ink";
+import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
+import { App } from "../src/app.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
+const FIXTURES = JSON.parse(readFileSync(join(SCREENS, "fixtures-project.json"), "utf8")) as FakeResponses;
+const PERSON = JSON.parse(readFileSync(join(SCREENS, "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+const CONNECTION = { url: "http://127.0.0.1:55702", project: "yam-fixtures" };
+
+class FakeStdout extends EventEmitter {
+  readonly frames: string[] = [];
+  readonly columns = 120;
+  readonly rows = 40;
+  write = (frame: string): void => {
+    this.frames.push(frame);
+  };
+  lastFrame = (): string => this.frames[this.frames.length - 1] ?? "";
+}
+class FakeStdin extends EventEmitter {
+  isTTY = true;
+  private data: string | null = null;
+  setEncoding(): void {}
+  setRawMode(): void {}
+  resume(): void {}
+  pause(): void {}
+  ref(): void {}
+  unref(): void {}
+  read = (): string | null => {
+    const { data } = this;
+    this.data = null;
+    return data;
+  };
+  write = (data: string): void => {
+    this.data = data;
+    this.emit("readable");
+    this.emit("data", data);
+  };
+}
+
+const settle = (ms = 60): Promise<void> => new Promise((done) => setTimeout(done, ms));
+let mounted: Array<() => void> = [];
+afterEach(() => {
+  for (const one of mounted) one();
+  mounted = [];
+});
+
+/** The cockpit on a screen, over a service whose access answers are `status`. */
+async function cockpit(screen: "session" | "flows" | "access", status: Record<string, unknown> | undefined): Promise<{ service: FakeService; frame: () => string; press: (bytes: string) => Promise<void> }> {
+  const service = fakeService({ ...FIXTURES, ...(status === undefined ? {} : { access: { status, agents: PERSON.agents, os: PERSON.os } }) });
+  const stdout = new FakeStdout();
+  const stdin = new FakeStdin();
+  const instance = render(<App service={service} connection={CONNECTION} screen={screen} params={{}} />, {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  });
+  mounted.push(instance.unmount);
+  await settle(120);
+  return {
+    service,
+    frame: stdout.lastFrame,
+    press: async (bytes) => {
+      stdin.write(bytes);
+      await settle();
+    },
+  };
+}
+
+const QUIET = { ...PERSON.status, requests: [], holds: [] };
+const REQUEST = {
+  id: "ar_new",
+  principal: "p_cursor",
+  asks: [{ permission: "program.start", scope: ["bash"] }],
+  preview: ["start bash"],
+  risk: "high",
+  reason: { text: "look around", by: "agent" },
+  status: "pending",
+  expiresAt: "2026-09-09T18:59:00.000Z",
+};
+const decisions = (service: FakeService): unknown[][] =>
+  service.calls.filter((one) => /^post(AccessRequests|AccessStop)/.test(one.method)).map((one) => [one.method, ...one.args]);
+
+describe("the cockpit's access (CA-U05)", () => {
+  it("draws a request raised elsewhere with no key pressed, over the screen that is showing", async () => {
+    const one = await cockpit("flows", QUIET);
+    expect(one.frame()).not.toContain("Request ·");
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(120);
+    expect(one.frame()).toContain("Request · cursor (MCP)");
+    expect(one.frame()).toContain("wants to start bash");
+    expect(one.frame()).toContain("allowing it allows everything you can do");
+    expect(one.frame()).toContain("o once  t until it disconnects  n deny");
+    // And on the status line, the chip.
+    expect(one.frame().split("\n")[0]).toContain("1 request waiting · ^o");
+  });
+
+  it("answers nothing with a key that came as the request arrived, and answers it after", async () => {
+    const one = await cockpit("session", QUIET);
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(30);
+    await one.press("o");
+    expect(decisions(one.service)).toEqual([]);
+    expect(one.frame()).toContain("press it again to answer");
+    await settle(800);
+    await one.press("o");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "once" }]]);
+  });
+
+  /* Shown failing by mutation: with the channel check removed, `o` approved for a view that is not a person's. */
+  it("takes decision keys only on a person channel", async () => {
+    const one = await cockpit("session", { ...QUIET, you: { kind: "unattributed", label: "Unattributed command line" } });
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(900);
+    expect(one.frame()).toContain("not a person's");
+    await one.press("o");
+    await one.press("t");
+    await one.press("n");
+    expect(decisions(one.service)).toEqual([]);
+  });
+
+  it("stops every agent on ^x, from any screen, with an overlay open or not", async () => {
+    const one = await cockpit("flows", QUIET);
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(120);
+    await one.press(String.fromCharCode(24));
+    expect(decisions(one.service)).toEqual([["postAccessStop", {}]]);
+  });
+
+  it("puts the chip on the status line of every screen", async () => {
+    for (const screen of ["session", "flows", "access"] as const) {
+      const one = await cockpit(screen, { ...QUIET, holds: [{ target: "app:TextEdit", holder: "Claude Code (MCP)" }] });
+      expect(one.frame().split("\n")[0], screen).toContain("Claude Code (MCP) controlling app:TextEdit · ^x stop");
+    }
+  });
+});

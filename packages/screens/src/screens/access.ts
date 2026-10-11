@@ -429,4 +429,38 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
   }
 }
 
+/** The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. */
+export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped";
+
+/**
+ * Which of the five the state is in. "Controlling" is an agent holding a
+ * target: the design's chip says it while input was sent in the last ten
+ * seconds, and agents send input only from wave 3 (`input.dispatched`); until
+ * then, holding is what controlling means.
+ */
+export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number } {
+  if (state === undefined) return { kind: "none", words: "no agents", count: 0 };
+  const connected = state.agents.filter((one) => one.connected);
+  if (state.stop.global) return { kind: "stopped", words: `stopped by ${state.stop.by ?? "a person"}`, count: connected.length };
+  const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
+  if (controlling !== undefined) return { kind: "controlling", words: `${controlling.label.split(" · ")[0]} controlling ${controlling.holds[0]}`, count: connected.length };
+  if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
+  if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
+  return { kind: "none", words: "no agents", count: 0 };
+}
+
+/**
+ * What a request would allow, said plainly when it is everything (design §3.4,
+ * §17 T1; W1B-15): a shell, a terminal or an interpreter runs anything the
+ * person can, and the escape from an agent's tree is one line of the system's
+ * own tools. Never written to imply otherwise.
+ */
+export function everythingSentence(request: AccessRequestRow): string | undefined {
+  const asked = [...request.asks, ...request.preview].join(" ").toLowerCase();
+  if (/\b(bash|zsh|sh|fish|pwsh|powershell|cmd|python3?|node|ruby|perl|osascript|terminal|iterm2?|konsole|gnome-terminal|xterm|alacritty|kitty|wezterm)\b/.test(asked)) {
+    return "A shell, a terminal or an interpreter runs anything you can: allowing it allows everything you can do.";
+  }
+  return undefined;
+}
+
 export const ACCESS_SCREENS = [accessScreen] as const satisfies readonly Screen[];

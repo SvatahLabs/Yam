@@ -56,7 +56,14 @@ export interface UiState {
      * The line was say-mode's alone, which is why `surface.connect` refused with
      * "Enter a URL to connect to" and gave nobody anywhere to enter one.
      */
-    readonly where: "say" | { readonly action: string; readonly field: string };
+    readonly where:
+      | "say"
+      | {
+          readonly action: string;
+          readonly field: string;
+          /** What was answered before this field, carried to the next (CA-U05: Grant asks for four). */
+          readonly answers?: Readonly<Record<string, string>>;
+        };
     readonly label: string;
     readonly text: string;
   };

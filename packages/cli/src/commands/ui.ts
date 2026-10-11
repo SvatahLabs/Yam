@@ -164,6 +164,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
   };
 
   let started: ChildProcess | undefined;
+  let closePerson: () => void = () => undefined;
   let connection: { url: string; token: string };
   try {
     if (given.url !== undefined && given.token !== undefined) {
@@ -196,8 +197,17 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
         : { selected: stringOption(args, "select")! }),
     };
 
+    /*
+     * The cockpit reaches the broker as the person at this terminal, when the
+     * broker agrees (CA-U05): its access answers and the broker's access
+     * events. `--json` never draws, so it loads as the service answers it.
+     */
+    const reached = asJson
+      ? { service: new YamClient(connection), close: () => undefined }
+      : await (await import("../cockpit-access.js")).withPersonAccess(new YamClient(connection), io);
+    closePerson = reached.close;
     await runUi({
-      service: new YamClient(connection),
+      service: reached.service,
       connection: { url: connection.url, project },
       ...(screen === undefined ? {} : { screen }),
       params,
@@ -212,6 +222,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
     io.err(error instanceof Error ? error.message : String(error));
     return EXIT.failed;
   } finally {
+    closePerson();
     // A service this command started is a service this command stops (§13.6).
     started?.kill("SIGTERM");
   }

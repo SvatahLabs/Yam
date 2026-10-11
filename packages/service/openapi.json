@@ -2595,6 +2595,47 @@
         }
       }
     },
+    "/access/chord": {
+      "post": {
+        "summary": "Say whether the app's global stop chord is registered (person, the app)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/access/confirmations": {
       "post": {
         "summary": "Confirm an agent configuration's launch grants, once (person)",

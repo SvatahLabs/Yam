@@ -187,7 +187,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `normalizeScope` | function | `export function normalizeScope(permission: Permission, entry: string): string \| undefined` | A scope entry as it is granted and shown (W1B-19): trimmed, and a path or an |
 | `NOT_STOPPED` | variable | `NOT_STOPPED: StopState = { global: false, agents: [] }` |  |
 | `offeredActions` | function | `declare function offeredActions(kind: SurfaceKind, capabilities?: Partial<Record<CapabilityFlag, boolean>>): readonly ActionForm[];` | The actions this surface can actually perform, in offer order (SF-09). |
-| `openAccessEvents` | function | `export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal): Promise<Response>` | Open the broker's event stream (design §16.4), as a person view. Answers the |
+| `openAccessEvents` | function | `export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal, view?: "cockpit" \| "watch"): Promise<Response>` | Open the broker's event stream (design §16.4), as a person view. Answers the |
 | `operationByCliSubcommand` | function | `declare function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined;` |  |
 | `operationByMcpTool` | function | `declare function operationByMcpTool(toolName: string): OperationDescriptor \| undefined;` |  |
 | `operationByName` | function | `declare function operationByName(name: string): OperationDescriptor \| undefined;` |  |

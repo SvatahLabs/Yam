@@ -664,6 +664,22 @@ function cliOutsideAgent(...args: string[]): { stdout: string } {
   return { stdout: existsSync(out) ? readFileSync(out, "utf8") : "" };
 }
 
+/**
+ * The same, in a terminal of its own: the person (design §3.3). Only a person
+ * may force a handoff (W1A-11, CA-U05): a command line on pipes is not one.
+ */
+function cliAsPerson(...args: string[]): { stdout: string } {
+  const out = join(mkdtempSync(join(tmpdir(), "yam-person-")), "out.json");
+  const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
+  const pty = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
+  const inner = ["/bin/sh", "-c", 'exec "$@" 2>/dev/null', "sh", process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"];
+  const line = ["python3", "-I", pty, ...inner].map(q).join(" ");
+  spawnSync("sh", ["-c", `( CI=true ${line} > ${q(out)}.part; mv ${q(out)}.part ${q(out)} ) &`], { encoding: "utf8" });
+  const until = Date.now() + 60_000;
+  while (!existsSync(out) && Date.now() < until) spawnSync("sleep", ["0.1"]);
+  return { stdout: existsSync(out) ? readFileSync(out, "utf8").replace(/\r\n/g, "\n") : "" };
+}
+
 describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
   /**
    * Verification of wave 3. The server had a session store of its own, so a
@@ -715,7 +731,7 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
       expect(acted.status, JSON.stringify(acted.error)).toBe("succeeded");
 
       // The explicit handoff from the terminal, after which the agent is the one refused.
-      const handed = JSON.parse(cli("control", "--session", sid, "--take", "--force").stdout) as {
+      const handed = JSON.parse(cliAsPerson("control", "--session", sid, "--take", "--force").stdout) as {
         result: { holder: string };
       };
       expect(handed.result.holder).toBe("yam cli");

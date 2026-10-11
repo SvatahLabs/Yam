@@ -210,14 +210,14 @@ describe.skipIf(!posix)("the two coordination refusals, through every path", () 
     broker = await connectToBroker(io);
     const opened = (await callBroker(broker, "connect", { app: "bash", adapter: "process" })) as { result: { sessionId: string } };
     session = opened.result.sessionId;
-    await callBroker(broker, "control", { session, action: "take", holder: "Yam desktop" });
+    await callBroker(broker, "control", { session, action: "take", holder: "the person" });
   }, 60_000);
   afterAll(async () => {
-    await callBroker(broker, "control", { session, action: "release", holder: "Yam desktop" });
+    await callBroker(broker, "control", { session, action: "release", holder: "the person" });
     await callBroker(broker, "close", { session });
   });
 
-  const closeHeld = { ...FIXTURE.templates.closeHeld, message: FIXTURE.templates.closeHeld.message.replace("${holder}", "Yam desktop") };
+  const closeHeld = { ...FIXTURE.templates.closeHeld, message: FIXTURE.templates.closeHeld.message.replace("${holder}", "the person") };
 
   it("an agent may not close a session somebody else holds: MCP, raw, and the attributed command line", async () => {
     const built = await buildMcpServer({ sessionId: "fixture-close", io });
@@ -290,8 +290,8 @@ describe.skipIf(!posix || chromium() === undefined)("a second session on a targe
       const opened = (await callBroker(broker, "connect", { attach: endpoint })) as { status: string; result?: { sessionId: string } };
       expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
       const session = opened.result!.sessionId;
-      await callBroker(broker, "control", { session, action: "take", holder: "Yam desktop" });
-      const held = { ...FIXTURE.templates.heldTarget, message: FIXTURE.templates.heldTarget.message.replace("${holder}", "Yam desktop") };
+      await callBroker(broker, "control", { session, action: "take", holder: "the person" });
+      const held = { ...FIXTURE.templates.heldTarget, message: FIXTURE.templates.heldTarget.message.replace("${holder}", "the person") };
       try {
         const built = await buildMcpServer({ sessionId: "fixture-held", io });
         const client = new Client({ name: "fixture-agent", version: "0" });
@@ -313,7 +313,7 @@ describe.skipIf(!posix || chromium() === undefined)("a second session on a targe
         await hostRun({}, `${q(process.execPath)} ${q(CLI)} surface connect --attach ${q(endpoint)} --json > ${q(join(dir, "held.json"))} 2>/dev/null`);
         expect(shapeOf(JSON.parse(readFileSync(join(dir, "held.json"), "utf8")) as Answer)).toEqual(held);
       } finally {
-        await callBroker(broker, "control", { session, action: "release", holder: "Yam desktop" });
+        await callBroker(broker, "control", { session, action: "release", holder: "the person" });
         await callBroker(broker, "close", { session });
       }
     } finally {

@@ -505,10 +505,13 @@ describe("what a principal changes about an operation (design §3.5)", () => {
     expect(gated.args.launch.env).toEqual({ YAM_PRINCIPAL: one.principal.id, LANG: "C" });
   });
 
-  it("leaves the person and an unattributed client as they are (D4)", async () => {
+  it("leaves the person as they are, and an unattributed client its own names but no force (D4, W1A-11)", async () => {
     const principals = new Principals({ table: table([...DESK, proc(30, 10, { group: 30, foreground: 30 }), proc(31, 10, { stdoutTerminal: false })]), brokerPid: 7 });
-    const args = { session: "s_1", action: "take", holder: "yam cli", force: true };
-    expect(gate(await whoIs(principals, 30), "control", args)).toEqual({ args });
-    expect(gate(await whoIs(principals, 31), "control", args)).toEqual({ args });
+    const forced = { session: "s_1", action: "take", holder: "yam cli", force: true };
+    expect(gate(await whoIs(principals, 30), "control", forced)).toEqual({ args: forced });
+    expect("refused" in gate(await whoIs(principals, 31), "control", forced)).toBe(true);
+    const own = { session: "s_1", action: "take", holder: "yam cli" };
+    expect(gate(await whoIs(principals, 31), "control", own)).toEqual({ args: own });
+    expect("refused" in gate(await whoIs(principals, 31), "act", { session: "s_1", action: "click", holder: "Yam desktop" })).toBe(true);
   });
 });

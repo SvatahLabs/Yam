@@ -86,19 +86,19 @@ async function agentServer(name: string) {
   };
 }
 
-/** A target a person holds, as "Yam desktop", opened by this test process. */
+/** A target a person holds, under a name of its own (a script may not borrow the app's, W1A-11), opened by this test process. */
 async function heldTarget(): Promise<{ session: string; holder: () => Promise<unknown>; close: () => Promise<void> }> {
   const broker = await connectToBroker(io);
   const opened = (await callBroker(broker, "connect", { app: "bash", adapter: "process" })) as { result?: { sessionId: string } };
   if (opened.result === undefined) throw new Error(`The person's target did not open: ${JSON.stringify(opened)}`);
   const session = opened.result.sessionId;
-  const taken = (await callBroker(broker, "control", { session, action: "take", holder: "Yam desktop" })) as { status: string };
+  const taken = (await callBroker(broker, "control", { session, action: "take", holder: "the person" })) as { status: string };
   expect(taken.status).toBe("succeeded");
   return {
     session,
     holder: async () => ((await callBroker(broker, "control", { session, action: "status" })) as { result: { holder?: string } }).result.holder,
     close: async () => {
-      await callBroker(broker, "control", { session, action: "release", holder: "Yam desktop" });
+      await callBroker(broker, "control", { session, action: "release", holder: "the person" });
       await callBroker(broker, "close", { session });
     },
   };
@@ -152,7 +152,7 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
       refusedAs(await waitForJson(join(dir, "setsid.json")), "test-agent");
       refusedAs(await waitForJson(join(dir, "left.json")), "test-agent");
       // What reached the target: the person still holds it.
-      expect(await target.holder()).toBe("Yam desktop");
+      expect(await target.holder()).toBe("the person");
       await agent.tool("surface_close", { session: terminal });
     } finally {
       await agent.close();
@@ -165,7 +165,7 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
     try {
       const out = await hostRun(escalation(target.session, "/dev/stdout").replace(" > '/dev/stdout' 2>&1", ""));
       refusedAs(JSON.parse(out) as Record<string, unknown>, "host-agent");
-      expect(await target.holder()).toBe("Yam desktop");
+      expect(await target.holder()).toBe("the person");
     } finally {
       await target.close();
     }
@@ -189,7 +189,7 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
       // The host stays while its job runs, as a host does while its tool call is out.
       await hostRun(`( /bin/sh ${q(join(dir, "left-host.sh"))} & ); while [ ! -s ${q(out)} ]; do sleep 0.1; done`, { terminal: true });
       refusedAs(await waitForJson(out), "host-agent");
-      expect(await target.holder()).toBe("Yam desktop");
+      expect(await target.holder()).toBe("the person");
     } finally {
       await target.close();
     }
@@ -218,7 +218,7 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
         `${yam} close --session "$S" --json > /dev/null`;
       await hostRun(script);
       refusedAs(await waitForJson(out), "host-agent");
-      expect(await target.holder()).toBe("Yam desktop");
+      expect(await target.holder()).toBe("the person");
     } finally {
       await target.close();
     }

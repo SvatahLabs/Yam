@@ -71,11 +71,11 @@ class FakeStdin extends EventEmitter {
 const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 60));
 
 /** Draw one screen at one size, with the colour taken back out. */
-async function frameOf(screen: ScreenId, columns: number, rows: number): Promise<string> {
+async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES): Promise<string> {
   const stdout = new FakeStdout(columns, rows);
   const instance = render(
     <App
-      service={fakeService(FIXTURES)}
+      service={fakeService(fixtures)}
       connection={CONNECTION}
       screen={screen}
       params={PARAMS[screen] ?? {}}
@@ -97,6 +97,27 @@ async function frameOf(screen: ScreenId, columns: number, rows: number): Promise
 }
 
 const COLOUR = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
+
+/*
+ * A person's view of Access (CA-U05), and the chip's five states on Session
+ * (PA-09: each chip state has a golden frame, Stop a key away). The recorded
+ * fixtures are the service's answer to a view that is not a person's, so these
+ * are drawn from `access-person.json`, the deterministic answer a person gets.
+ */
+const PERSON = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+const asPerson = (status: Record<string, unknown>): FakeResponses => ({ ...FIXTURES, access: { status, agents: PERSON.agents, os: PERSON.os } });
+const QUIET = { ...PERSON.status, requests: [], holds: [] };
+const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
+  ["none", FIXTURES],
+  ["agents", asPerson(QUIET)],
+  ["requests", asPerson({ ...PERSON.status, holds: [] })],
+  ["controlling", asPerson(PERSON.status)],
+  ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
+];
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses }> = [
+  ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
+  ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
+];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {
   it("renders every screen without React complaining", async () => {
@@ -163,5 +184,21 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
         );
       });
     }
+  }
+
+  for (const extra of GOLDEN_EXTRA) {
+    it(`${extra.name}`, async () => {
+      const [columns, rows] = extra.size;
+      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures);
+      const lines = drawn.split("\n");
+      expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
+      for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);
+      const file = join(GOLDEN, `${extra.name}.txt`);
+      if (process.env["UPDATE_GOLDEN"] === "1" || !existsSync(file)) {
+        writeFileSync(file, `${drawn}\n`);
+        return;
+      }
+      expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
+    });
   }
 });
