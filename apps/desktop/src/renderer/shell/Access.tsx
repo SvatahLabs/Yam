@@ -235,6 +235,7 @@ export function RequestPanel(props: {
       <div className="sv-request-top">
         <span className="sv-request-title">
           <Who name={request.name} {...(request.folder === undefined ? {} : { folder: request.folder })} label={request.agent} paired={request.paired !== undefined} id="request-panel-agent" /> asks you
+          {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
         </span>
         <span className="sv-spacer" />
         {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}

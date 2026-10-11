@@ -642,3 +642,10 @@ checks:
     external:
       source: "app-playwright"
       name: "a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)"
+  - id: "app.request-from-another-broker"
+    says: "A request an agent raises on another copy of Yam on this computer appears in the app's request panel, marked as from another copy of Yam, and the person's answer is recorded by the broker that asked."
+    yam:
+      unreachable: "The case starts a second broker of its own and introduces an agent to it; a self flow drives the app's window and has no sentence for starting a broker and being an MCP session of it."
+    external:
+      source: "app-playwright"
+      name: "a request raised on another copy of Yam on this computer is shown, and answered there (W2-15)"

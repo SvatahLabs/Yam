@@ -17,11 +17,34 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
-import { triggerStop } from "./commands/access.js";
+import { accountBrokers, triggerStop } from "./commands/access.js";
 import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
+
+/**
+ * The requests waiting on brokers other than the service's own, by id, and
+ * the broker each waits on (W2-15): what an answer is sent through. Filled by
+ * the person's `GET /access` and by the event streams of every broker.
+ */
+const elsewhere = new Map<string, BrokerAddress>();
+
+/** Every other broker on the account, as `yam access watch` follows them (W2-15). */
+async function otherBrokers(own: { url: string }): Promise<BrokerAddress[]> {
+  try {
+    return accountBrokers(process.env["YAM_STOP_REGISTRY"])
+      .map((one) => one.address)
+      .filter((one) => one.url !== own.url);
+  } catch {
+    return [];
+  }
+}
+
+/** A broker's answer, briefly: one that is busy or gone is not waited for. */
+async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> {
+  return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
+}
 
 export interface AccessRoute {
   readonly name: string;
@@ -33,10 +56,11 @@ export interface AccessRoute {
 /** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
 export function accessRoutes(
   start: () => Promise<{ url: string; token: string }>,
-  /** For a test: the broker call, and what opens a setting. */
-  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean } = {},
+  /** For a test: the broker call, what opens a setting, and the other brokers on the account. */
+  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean; readonly others?: (own: { url: string }) => Promise<BrokerAddress[]> } = {},
 ): AccessRoute[] {
   const call = seams.call ?? accessBroker;
+  const others = seams.others ?? otherBrokers;
   const open = seams.open ?? ((url: unknown) => openSetting(url));
   return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
     name: operation.name,
@@ -81,6 +105,35 @@ export function accessRoutes(
         delete rest[key];
       }
       const address: BrokerAddress = { ...broker, hello: caller.person ? AS_APP : AS_SERVICE };
+      /*
+       * Every broker on the account, for the person (W2-15): a request raised
+       * on another reached neither the app's panel nor the cockpit, which both
+       * read Access here. The person's status carries what waits on each other
+       * broker, marked so, and an answer goes to the broker that asked.
+       */
+      if (operation.name === "status" && caller.person) {
+        const own = await call(address, "GET", path);
+        if (own.status !== 200) return own;
+        const body = own.body as { requests?: unknown[] };
+        const extra: unknown[] = [];
+        for (const other of await others(broker)) {
+          const answer = await briefly(call({ ...other, hello: AS_APP }, "GET", "/access"));
+          if (answer === undefined || answer.status !== 200) continue;
+          for (const request of (answer.body as { requests?: Array<Record<string, unknown>> }).requests ?? []) {
+            if (request["status"] !== undefined && request["status"] !== "pending") continue;
+            if (typeof request["id"] !== "string") continue;
+            elsewhere.set(request["id"], other);
+            extra.push({ ...request, elsewhere: true });
+          }
+        }
+        return { status: 200, body: { ...(own.body as object), requests: [...(body.requests ?? []), ...extra] } };
+      }
+      if ((operation.name === "approve" || operation.name === "deny") && typeof args["id"] === "string" && elsewhere.has(args["id"])) {
+        const asked = elsewhere.get(args["id"])!;
+        const answer = await call({ ...asked, hello: caller.person ? AS_APP : AS_SERVICE }, "POST", path, rest);
+        if (answer.status === 200) elsewhere.delete(args["id"]);
+        return answer;
+      }
       /* Opening a setting is the service's to spawn, for the app: never the renderer's (CA-U06). */
       if (operation.name === "os-request" && rest["open"] === true) {
         const named = await call(address, "POST", path, rest);
@@ -109,31 +162,76 @@ export function subscribeAccess(
 ): (onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void) => Promise<() => void> {
   return async (onEvent) => {
     const broker = await start();
+    const as = startedByTheApp ? AS_APP : ({ kind: "person", channel: "terminal", transport: "service" } as const);
+    /*
+     * Every other broker on the account too (W2-15), each a person view there
+     * for as long as it answers: what an agent asks on another copy of Yam
+     * reaches the app's panel and the cockpit, and its request is remembered
+     * with the broker it waits on, for the answer. One that will not open its
+     * stream is passed over; the service's own is what this must have.
+     */
+    const stops: Array<() => void> = [];
+    const following = new Set<string>();
+    const follow = async (): Promise<void> => {
+      for (const other of await otherBrokers(broker)) {
+        if (following.has(other.url)) continue;
+        following.add(other.url);
+        const away = new AbortController();
+        void briefly(openAccessEvents({ ...other, instance: "service-events-elsewhere", hello: as }, away.signal), 5_000)
+          .then((opened) => {
+            if (opened === undefined || !opened.ok || opened.body === null) {
+              away.abort();
+              following.delete(other.url);
+              return;
+            }
+            stops.push(() => away.abort());
+            void forward(opened.body as unknown as AsyncIterable<Uint8Array>, (event) => {
+              const request = event["request"] as { id?: unknown } | undefined;
+              if (event.kind === "access.requested" && typeof request?.id === "string") elsewhere.set(request.id, other);
+              onEvent({ ...event, elsewhere: true });
+            })
+              .catch(() => undefined)
+              .finally(() => following.delete(other.url));
+          })
+          .catch(() => following.delete(other.url));
+      }
+    };
+    await follow();
+    // A copy of Yam started later is followed too, once it is in the registry.
+    const rescan = setInterval(() => void follow().catch(() => undefined), 15_000);
+    rescan.unref();
+    stops.push(() => clearInterval(rescan));
     const abort = new AbortController();
     const response = await openAccessEvents(
-      { ...broker, instance: "service-events", hello: startedByTheApp ? AS_APP : { kind: "person", channel: "terminal", transport: "service" } },
+      { ...broker, instance: "service-events", hello: as },
       abort.signal,
     );
     if (!response.ok || response.body === null) {
       abort.abort();
+      for (const stop of stops) stop();
       throw new Error(`The broker would not open its event stream to this service (${String(response.status)}).`);
     }
-    void (async () => {
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let at: number;
-        while ((at = buffer.indexOf("\n\n")) >= 0) {
-          const data = buffer.slice(0, at).split("\n").find((line) => line.startsWith("data: "))?.slice(6);
-          buffer = buffer.slice(at + 2);
-          if (data === undefined) continue;
-          const event = JSON.parse(data) as { kind: string };
-          // The opening snapshot is this stream's own; what the service passes on is what happens.
-          if (event.kind !== "access.snapshot") onEvent(event);
-        }
-      }
-    })().catch(() => undefined);
-    return () => abort.abort();
+    void forward(response.body as unknown as AsyncIterable<Uint8Array>, onEvent).catch(() => undefined);
+    return () => {
+      abort.abort();
+      for (const stop of stops) stop();
+    };
   };
+}
+
+/** A broker's event stream, event by event; the opening snapshot is the stream's own and is not passed on. */
+async function forward(body: AsyncIterable<Uint8Array>, onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let at: number;
+    while ((at = buffer.indexOf("\n\n")) >= 0) {
+      const data = buffer.slice(0, at).split("\n").find((line) => line.startsWith("data: "))?.slice(6);
+      buffer = buffer.slice(at + 2);
+      if (data === undefined) continue;
+      const event = JSON.parse(data) as { kind: string };
+      if (event.kind !== "access.snapshot") onEvent(event);
+    }
+  }
 }

@@ -2432,3 +2432,51 @@ test("what a person sees on the packaged app, at both sizes and in both themes (
   expect(fresh, "new findings on the packaged app").toEqual([]);
   expect(fixed, "fixed: take these off test/see/ledger-packaged.json").toEqual([]);
 });
+
+/*
+ * W2-15 (the owner's answer of 2026-10-11): a request raised on a broker other
+ * than the app's reached neither the app's panel nor the cockpit. A second
+ * broker of this suite's own — its own state, listed in the suite's registry,
+ * as `yam surface broker --registry` lists a test's — has an agent ask; the
+ * app shows the request, says it is on another copy of Yam, and the answer
+ * reaches that broker.
+ */
+test("a request raised on another copy of Yam on this computer is shown, and answered there (W2-15)", async () => {
+  test.setTimeout(120_000);
+  const second = mkdtempSync(join(tmpdir(), "yam-second-broker-"));
+  const child = spawn(process.execPath, [CLI, "surface", "broker", "--registry", join(BROKER_STATE_DIR, "registry")], {
+    env: { ...process.env, YAM_BROKER_STATE_DIR: second, YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry") },
+    stdio: "ignore",
+  });
+  try {
+    const descriptor = join(second, "broker.json");
+    await expect.poll(() => existsSync(descriptor), { timeout: 30_000 }).toBe(true);
+    const { url, token } = JSON.parse(readFileSync(descriptor, "utf8")) as { url: string; token: string };
+    const there = async (path: string, init: { method?: string; connection?: string; body?: unknown } = {}): Promise<Record<string, unknown>> =>
+      (await (
+        await fetch(`${url}${path}`, {
+          method: init.method ?? "GET",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init.connection === undefined ? {} : { "x-yam-connection": init.connection }) },
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        })
+      ).json()) as Record<string, unknown>;
+    const hello = await there("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "e2e elsewhere" }, pid: process.pid } });
+    const agent = String(hello["connection"]);
+    const made = await there("/access/requests", { method: "POST", connection: agent, body: { asks: [{ permission: "program.start", scope: ["whoami"] }], reason: "check whoami" } });
+    const request = String((made["request"] as { id: string }).id);
+
+    await goTo("session", "Session");
+    await expect(page.locator("#request-panel")).toContainText("whoami", { timeout: 45_000 });
+    await expect(page.locator("#request-panel-elsewhere")).toContainText("another copy of Yam");
+    await readIt();
+    await page.locator("#request-panel-deny").click();
+    // Answered through the broker that asked: its own record says denied.
+    await expect
+      .poll(async () => ((await there("/access", { connection: agent }))["requests"] as Array<{ id: string; status: string }>).find((one) => one.id === request)?.status, { timeout: 20_000 })
+      .toBe("denied");
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((done) => setTimeout(done, 500));
+    rmSync(second, { recursive: true, force: true });
+  }
+});

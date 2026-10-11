@@ -54,6 +54,8 @@ export interface AccessRequestRow {
   /** The agent's own words, cleaned and capped by the broker; shown quoted and labelled. */
   readonly reason?: string;
   readonly expiresAt: string;
+  /** Raised on another copy of Yam on this account, and answered through it (W2-15). */
+  readonly elsewhere?: boolean;
 }
 
 export interface AccessState extends ScreenStateBase {
@@ -196,6 +198,7 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
     principal: text(raw["principal"]),
     said: saidAsks,
     why: whyOf(riskiest),
+    ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     // By the record the broker put on the request, never by the label (W2-13).
     ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { paired: raw["agent"] } : {}),
     asks,

@@ -18,7 +18,7 @@
 import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
-import { resumeEverywhere, triggerStop } from "./commands/access.js";
+import { accountBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 interface Subscribable {
@@ -63,14 +63,53 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
   };
   const id = (one: string): string => encodeURIComponent(one);
   const streams = new Set<AbortController>();
+  /*
+   * Every other broker on the account (W2-15), as `yam access watch` follows
+   * them: a request raised on another copy of Yam reached neither the cockpit
+   * nor the app. Its waiting requests join this broker's, marked so, and an
+   * answer goes to the broker that asked.
+   */
+  const others = (): BrokerAddress[] => {
+    try {
+      return accountBrokers(process.env["YAM_STOP_REGISTRY"])
+        .map((one): BrokerAddress => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello }))
+        .filter((one) => one.url !== at.url);
+    } catch {
+      return [];
+    }
+  };
+  const elsewhere = new Map<string, BrokerAddress>();
+  const briefly = async <T,>(work: Promise<T>): Promise<T | undefined> =>
+    await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), 2_000).unref())]);
+  const answerAt = async (request: string, verb: "approve" | "deny", body?: unknown): Promise<unknown> => {
+    const asked = elsewhere.get(request);
+    if (asked === undefined) return await call("POST", `/access/requests/${id(request)}/${verb}`, body);
+    const answer = await accessBroker(asked, "POST", `/access/requests/${id(request)}/${verb}`, body as Record<string, unknown> | undefined);
+    if (answer.status >= 400) throw new AccessRefused(answer.body, answer.status);
+    elsewhere.delete(request);
+    return answer.body;
+  };
 
   const overrides = {
-    getAccess: () => call("GET", "/access"),
+    getAccess: async () => {
+      const own = (await call("GET", "/access")) as { requests?: unknown[] };
+      const extra: unknown[] = [];
+      for (const other of others()) {
+        const answer = await briefly(accessBroker(other, "GET", "/access"));
+        if (answer === undefined || answer.status !== 200) continue;
+        for (const request of (answer.body as { requests?: Array<Record<string, unknown>> }).requests ?? []) {
+          if ((request["status"] !== undefined && request["status"] !== "pending") || typeof request["id"] !== "string") continue;
+          elsewhere.set(request["id"], other);
+          extra.push({ ...request, elsewhere: true });
+        }
+      }
+      return { ...own, requests: [...(own.requests ?? []), ...extra] };
+    },
     getAccessAgents: () => call("GET", "/access/agents"),
     getAccessOs: () => call("GET", "/access/os"),
     getAccessLog: () => call("GET", "/access/log"),
-    postAccessRequestsByIdApprove: (request: string, body?: unknown) => call("POST", `/access/requests/${id(request)}/approve`, body),
-    postAccessRequestsByIdDeny: (request: string, body?: unknown) => call("POST", `/access/requests/${id(request)}/deny`, body),
+    postAccessRequestsByIdApprove: (request: string, body?: unknown) => answerAt(request, "approve", body),
+    postAccessRequestsByIdDeny: (request: string, body?: unknown) => answerAt(request, "deny", body),
     postAccessGrants: (body?: unknown) => call("POST", "/access/grants", body),
     deleteAccessGrantsById: (grant: string) => call("DELETE", `/access/grants/${id(grant)}`),
     postAccessShares: (body?: unknown) => call("POST", "/access/shares", body),
@@ -132,6 +171,41 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
           // The stream ended, or the cockpit did.
         }
       })();
+      /* Every other broker's events too (W2-15), each request remembered with the broker it waits on. */
+      for (const other of others()) {
+        void (async () => {
+          try {
+            const response = await openAccessEvents(other, stop.signal, "cockpit");
+            if (!response.ok || response.body === null) return;
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) return;
+              buffer += decoder.decode(value, { stream: true });
+              let end = buffer.indexOf("\n\n");
+              while (end >= 0) {
+                const data = buffer.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
+                buffer = buffer.slice(end + 2);
+                if (data !== undefined) {
+                  try {
+                    const event = JSON.parse(data.slice(6)) as { kind: string; request?: { id?: unknown } };
+                    if (event.kind === "access.snapshot") continue;
+                    if (event.kind === "access.requested" && typeof event.request?.id === "string") elsewhere.set(event.request.id, other);
+                    listener({ ...event, elsewhere: true });
+                  } catch {
+                    // Not an event.
+                  }
+                }
+                end = buffer.indexOf("\n\n");
+              }
+            }
+          } catch {
+            // That broker's stream ended, or the cockpit did.
+          }
+        })();
+      }
       return () => {
         off();
         stop.abort();

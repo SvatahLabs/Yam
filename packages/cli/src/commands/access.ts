@@ -355,6 +355,14 @@ function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateD
   return brokersOnAccount().brokers;
 }
 
+/**
+ * Every broker on the account, for the service to follow (W2-15): the
+ * account's registry, or a registry of a test's own (`YAM_STOP_REGISTRY`).
+ */
+export function accountBrokers(registry?: string): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+  return brokersOnAccount(registry).brokers;
+}
+
 /** Ask a broker something, briefly: one that is busy or gone is not waited for. */
 async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> {
   return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
