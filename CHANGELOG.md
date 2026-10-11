@@ -81,7 +81,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   '*'` no longer covers Yam, by name or by process: an application found under
   another name that is Yam's own process, and a debugging port Yam's process
   serves, are refused too. Naming Yam (`--allow-app Yam`) still allows it, which
-  is what Yam's own self-test suite now does.
+  is what Yam's own self-test suite now does. While a grant names Yam for an
+  agent — to drive it, or to see, point or type in it, which is what allowing
+  an agent to *use Yam* gives — Yam's own answers to requests are off, and you
+  answer from a terminal with `yam access approve`.
 - **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
   adapters' keyboard and click fallbacks post input to whatever is in front;
   they now send nothing unless the application in front, or the one under the

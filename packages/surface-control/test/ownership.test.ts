@@ -14,9 +14,11 @@ import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import {
   CONNECTION_HEADER,
+  accessBroker,
   callBroker,
   createAdapterFactory,
   generateToken,
+  goodbyeBroker,
   helloBroker,
   startBroker,
   writePolicy,
@@ -279,6 +281,39 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     // A wildcard never names Yam (design §10.2), for a script either.
     await access(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["*"], agent: "unattributed", until: "15m" });
     expect((await op(unattributed(), "connect", drive)).status).toBe("refused");
+  });
+
+  /*
+   * W2-11, from the wave 2 verification's attack on Access (2026-10-10). The
+   * app's own answers are inert while an agent may drive Yam (design §10.2),
+   * and who may was counted from grants of `app.drive` alone. The approval an
+   * agent asks for by default, *Use application*, is `screen.view`,
+   * `input.pointer` and `input.keyboard` (D7): a grant of any of them naming
+   * Yam left Approve live in front of an agent that could click it.
+   */
+  it("makes the app's answers inert while a grant names Yam for anything that sees or drives it (W2-11)", async () => {
+    const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
+    expect(await drivers()).toEqual([]);
+    for (const permission of ["app.drive", "screen.view", "input.pointer", "input.keyboard", "input.system", "clipboard.read", "clipboard.write", "window.manage"]) {
+      const granted = await accessBroker(person(), "POST", "/access/grants", { permission, scope: ["Yam"], agent: "*", until: "15m" });
+      expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+      expect(await drivers(), permission).toEqual(["every agent"]);
+      expect((await accessBroker(person(), "DELETE", `/access/grants/${(granted.body as { grant: { id: string } }).grant.id}`)).status).toBe(200);
+      expect(await drivers(), `${permission}, revoked`).toEqual([]);
+    }
+    // A wildcard never names Yam (design §10.2), here either.
+    const wildcard = await accessBroker(person(), "POST", "/access/grants", { permission: "input.keyboard", scope: ["*"], agent: "*", until: "15m" });
+    expect(await drivers()).toEqual([]);
+    await accessBroker(person(), "DELETE", `/access/grants/${(wildcard.body as { grant: { id: string } }).grant.id}`);
+
+    // The way it comes about: an agent asks to use Yam, and a person allows the bundle until it disconnects.
+    const asker = agent(300, "uses-yam");
+    const asked = await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "input.keyboard", scope: ["Yam"] }], reason: "test Yam" });
+    const request = (asked.body as { request: { id: string } }).request.id;
+    expect((await accessBroker(person(), "POST", `/access/requests/${request}/approve`, { until: "disconnect" })).status).toBe(200);
+    expect(await drivers()).toEqual(["uses-yam (MCP)"]);
+    await goodbyeBroker(asker);
+    expect(await drivers()).toEqual([]);
   });
 
   /*

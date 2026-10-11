@@ -76,7 +76,7 @@ import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Grant, Permission } from "@svatah/yam-contract";
-import { OPERATIONS, PERMISSION_NAMES, accessOperationByName } from "@svatah/yam-contract";
+import { OPERATIONS, PERMISSION_NAMES, accessOperationByName, permissionByName } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -599,8 +599,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   /*
    * What only a person is shown beside the status (design §16.1): the stop as
    * it stands, the live views, who holds what, what is shared, the last
-   * decisions and retention cuts (W1B-26), and who may drive Yam — while
-   * anyone may, the app's own decision controls are inert (§10.2).
+   * decisions and retention cuts (W1B-26), and who may see or drive Yam —
+   * while anyone may, the app's own decision controls are inert (§10.2).
    */
   /** The app's stop chord, as it last reported it (CA-U04). */
   let chord: { keys: string; registered: boolean; reason?: string } | undefined;
@@ -608,11 +608,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     const stop = stopOnDisk();
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    /*
+     * Whatever sees or drives an application, not `app.drive` alone (W2-11):
+     * the approval an agent asks for by default, *Use application*, is
+     * `screen.view`, `input.pointer` and `input.keyboard` (D7), and a grant of
+     * any of them naming Yam left the app's answers live.
+     */
+    const seesOrDrives = (permission: Permission): boolean => permission === "app.drive" || permissionByName(permission)?.computerControl === true;
     const yamDrivers = [...new Set(
       [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]
         .filter(
           (grant) =>
-            grant.permission === "app.drive" &&
+            seesOrDrives(grant.permission) &&
             grant.effect === "allow" &&
             live(grant) &&
             grant.scope.some((entry) => !entry.includes("*") && YAM_NAMES.test(entry.trim())),
