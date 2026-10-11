@@ -9,12 +9,17 @@
  *
  *   pnpm -r build && pnpm --filter @svatah/yam-desktop package
  *
- * Its command-line pass over the accessibility tree is a script, and Yam is
- * excluded for scripts until a person names it (W1B-17). To run that pass,
- * first, in your own terminal:
+ * It runs on a broker of its own, never the person's (W2-18): a new one each
+ * run, or the one `YAM_BROKER_STATE_DIR` names.
  *
+ * Its command-line pass over the accessibility tree is a script, and Yam is
+ * excluded for scripts until a person names it (W1B-17) — on the broker the
+ * suite uses. To run that pass, first, in your own terminal:
+ *
+ *   export YAM_BROKER_STATE_DIR=$(mktemp -d)/broker
  *   yam access grant app.drive Yam --agent unattributed --until 30m
  *
+ * and then run the suite from a shell with the same `YAM_BROKER_STATE_DIR`.
  * Without it the pass is reported `blocked`, with that sentence.
  *
  * ## What this is, and what it replaces
@@ -53,6 +58,8 @@ import {
   packagedApp,
   awaitAxWindow,
   stagedContract,
+  stopSuiteBroker,
+  suiteBroker,
   PROCESS_NAME,
 } from "./launch.mjs";
 import { cliDriver, mcpDriver, namedForScripts } from "./drivers.mjs";
@@ -99,39 +106,19 @@ const timed = async (what, run) => {
 console.log("Yam controls the packaged Yam (T18)\n");
 
 /*
- * A broker from *this* build, and no other.
+ * A broker from *this* build, of the suite's own (W2-18).
  *
- * The broker is one process per machine and it outlives the commands that use
- * it — the packaged application starts one of its own, from the copy of the CLI
- * staged inside the bundle. `connectToBroker` now refuses a broker whose
- * contract fingerprint is not this build's and replaces it, but a run that
- * begins by clearing the field is a run whose first measurement is not a
- * broker handover.
- *
- * Machine-wide, and deliberately so — unlike the test suites, which each reap
- * only their own by descriptor pid. This drives the *packaged application*,
- * which uses the machine's broker and cannot be told otherwise, so clearing the
- * machine is the only clearing that means anything. Do not run it beside
- * `pnpm -r test`: it will take those suites' brokers with it.
+ * This used to clear the field with `pkill -f "surface broker"` and
+ * `pkill -f "bin.js serve"`, because the packaged application could only use
+ * the machine's one broker: every broker and service on the machine went, the
+ * person's and every other session's with them. The application now takes a
+ * broker it is told about (W2-10), so the suite chooses one before anything
+ * starts — a new state each run, unless `YAM_BROKER_STATE_DIR` names one — and
+ * there is nothing stale on it to clear. A service a previous run left serving
+ * its private workspace cannot be adopted either: that workspace was in the
+ * previous run's throwaway profile, and `quit()` stops that service by it.
  */
-spawnSync("pkill", ["-f", "surface broker"], { encoding: "utf8" });
-
-/*
- * …and no service left by a previous run either.
- *
- * The application starts a service for the workspace it opens, and **adopts one
- * already serving that directory** rather than starting a second (the lock in
- * the user-data directory). Quitting the application does not stop the service
- * it started, so the next run's application adopts the last run's orphan — and
- * an orphan whose parent is gone is a service nobody will stop.
- *
- * Measured: a run that followed another without this line got eleven checks in
- * and then answered `SESSION_CLOSED — the session has no open page`, with every
- * later pass failing on a CDP protocol error and both AX passes blocked,
- * because the window had gone. None of it was a defect in Yam and all of it
- * looked like one, which is the failure this suite exists to not commit.
- */
-spawnSync("pkill", ["-f", "bin.js serve"], { encoding: "utf8" });
+suiteBroker();
 
 /*
  * …and this build's CLI starts it, before the application is launched (T18).
@@ -514,12 +501,11 @@ try {
   await sample.close();
   launched.stop?.();
   /*
-   * Leave the machine as the run found it. The application is quit above; the
-   * service it started and the broker outlive it, and a leftover of either is
-   * what the next run would drive by mistake.
+   * Leave the machine as the run found it, and only what this run started: the
+   * application and the service for its workspace are stopped by `quit()`, and
+   * the suite's broker here (W2-18).
    */
-  spawnSync("pkill", ["-f", "surface broker"], { encoding: "utf8" });
-  spawnSync("pkill", ["-f", "bin.js serve"], { encoding: "utf8" });
+  stopSuiteBroker();
 }
 
 /* ── what the run found ───────────────────────────────────────────────────── */

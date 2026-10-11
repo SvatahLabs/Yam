@@ -36,12 +36,55 @@
  * `app.launch.bundle`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { throwawayProfile } from "../../../scripts/lib/app-profile.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+/**
+ * The suite's own broker (W2-18).
+ *
+ * One broker for everything the suite starts — its command line, its MCP
+ * server and the application — so the application joins the broker this
+ * build's CLI started, as the preamble in `run.mjs` explains; but the suite's,
+ * never the person's. A run given `YAM_BROKER_STATE_DIR` keeps it (that is how a
+ * person names Yam for the command-line pass first: the grant has to be on the
+ * broker the suite uses); otherwise a new one is made here and removed with
+ * `stopSuiteBroker()`. It is written into this process's environment, which the
+ * command line inherits; the MCP server and the application are handed it
+ * explicitly, because neither inherits it (the SDK's stdio transport and
+ * LaunchServices both start a program with an environment of their own).
+ */
+let ownBroker;
+export function suiteBroker() {
+  if ((process.env["YAM_BROKER_STATE_DIR"] ?? "") === "") {
+    ownBroker = mkdtempSync(join(tmpdir(), "yam-on-yam-broker-"));
+    process.env["YAM_BROKER_STATE_DIR"] = join(ownBroker, "state");
+    process.env["YAM_STOP_REGISTRY"] = join(ownBroker, "registry");
+  }
+  if ((process.env["YAM_STOP_REGISTRY"] ?? "") === "") process.env["YAM_STOP_REGISTRY"] = join(process.env["YAM_BROKER_STATE_DIR"], "registry");
+  return { YAM_BROKER_STATE_DIR: process.env["YAM_BROKER_STATE_DIR"], YAM_STOP_REGISTRY: process.env["YAM_STOP_REGISTRY"] };
+}
+
+/** The suite's broker gone, and its state with it when the suite made it. */
+export function stopSuiteBroker() {
+  const state = process.env["YAM_BROKER_STATE_DIR"];
+  try {
+    if (state !== undefined) process.kill(JSON.parse(readFileSync(join(state, "broker.json"), "utf8")).pid, "SIGTERM");
+  } catch {
+    // None started, or it has gone.
+  }
+  if (ownBroker !== undefined) rmSync(ownBroker, { recursive: true, force: true });
+  ownBroker = undefined;
+}
+
+/** Yam's variables, for a child that is not handed this process's environment. */
+export function yamEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([name, value]) => name.startsWith("YAM_") && value !== undefined));
+}
 export const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 /**
  * The MCP server, which is its own installable now (PK-02).
@@ -166,6 +209,12 @@ export function running() {
 /** Quit it the way a person would, then insist. */
 export function quit() {
   if (running().length > 0) stopApp();
+  /*
+   * And the service it started for its private workspace, which quitting does
+   * not stop: by this run's profile, whose `workspace` is on its command line,
+   * and never every service on the machine (W2-18).
+   */
+  if (profile !== undefined) spawnSync("pkill", ["-f", profile.dir], { encoding: "utf8" });
   profile?.remove();
   profile = undefined;
 }
@@ -212,8 +261,13 @@ export async function launchPackagedYam({ port } = {}) {
     args.push("--env", `${name}=${value}`);
   }
   profile = throwawayProfile({ prefix: "yam-on-yam-profile-" });
-  // And a broker of its own: `open` passes no environment of ours (W2-10).
-  args.push(...profile.openEnv);
+  /*
+   * And not the person's broker: `open` passes no environment of ours (W2-10).
+   * The suite's broker when it has one, so the application joins the broker
+   * this build's CLI started (W2-18); otherwise one of the profile's own.
+   */
+  const broker = (process.env["YAM_BROKER_STATE_DIR"] ?? "") === "" ? profile.env : suiteBroker();
+  for (const [name, value] of Object.entries(broker)) args.push("--env", `${name}=${value}`);
   args.push("-a", BUNDLE, "--args", ...profile.args, `--remote-debugging-port=${debugPort}`);
   const opened = spawnSync("open", args, { encoding: "utf8" });
   if (opened.status !== 0) {

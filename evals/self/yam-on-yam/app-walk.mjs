@@ -24,25 +24,20 @@
  */
 import { spawnSync } from "node:child_process";
 import { mcpDriver } from "./drivers.mjs";
-import { awaitAxWindow, CLI, launchPackagedYam, PROCESS_NAME, quit, ROOT } from "./launch.mjs";
+import { awaitAxWindow, CLI, launchPackagedYam, PROCESS_NAME, quit, ROOT, stopSuiteBroker, suiteBroker } from "./launch.mjs";
 
 /*
- * A clear field, and a broker this terminal's grant applies to.
+ * A broker of the walk's own, started by the binary this terminal's grant
+ * applies to.
  *
- * The same preamble `run.mjs` carries, for the same two reasons. The broker is
- * one process per machine and outlives the commands that use it, so a stale one
- * makes the first measurement a handover; and on macOS the Accessibility
- * permission belongs to a **program**, so whichever binary starts the broker is
- * the one every native session asks on behalf of. Launch the application first
- * and that is `Yam.app`, which nobody granted.
- *
- * Machine-wide, and deliberately so — unlike the test suites, which each reap
- * only their own by descriptor pid. This drives the packaged application, which
- * uses the machine's broker and cannot be told otherwise. Do not run it beside
- * `pnpm -r test`.
+ * The same preamble `run.mjs` carries. On macOS the Accessibility permission
+ * belongs to a **program**, so whichever binary starts the broker is the one
+ * every native session asks on behalf of; launch the application first and
+ * that is `Yam.app`, which nobody granted. And the broker is the walk's, never
+ * the person's: this used to `pkill` every broker and service on the machine
+ * to clear the field (W2-18).
  */
-spawnSync("pkill", ["-f", "surface broker"], { encoding: "utf8" });
-spawnSync("pkill", ["-f", "bin.js serve"], { encoding: "utf8" });
+suiteBroker();
 spawnSync(process.execPath, [CLI, "surface", "sessions", "--json"], { encoding: "utf8", cwd: ROOT });
 
 const transcript = [];
@@ -296,6 +291,7 @@ try {
 } finally {
   await driver.close();
   quit();
+  stopSuiteBroker();
 }
 
 process.exit(code);

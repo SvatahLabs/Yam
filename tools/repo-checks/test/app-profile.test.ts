@@ -16,7 +16,10 @@
  * rather than on the first machine with a packaged build.
  */
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { fromRoot } from "../src/repo.js";
 
@@ -92,5 +95,64 @@ describe("every harness gives the app a broker of its own (W2-10)", () => {
       profile.remove();
     }
     expect(existsSync(profile.dir)).toBe(false);
+  });
+});
+
+/** Every script under a directory, for the rules that hold of all of them. */
+function scriptsUnder(dir: string): string[] {
+  return readdirSync(fromRoot(dir), { recursive: true, encoding: "utf8" })
+    .filter((one) => /\.(mjs|js|ts)$/.test(one) && !one.includes("node_modules"))
+    .map((one) => join(dir, one));
+}
+
+/**
+ * The yam-on-yam suite keeps to a broker of its own (W2-18).
+ *
+ * The suite was written when the packaged app could only use the machine's one
+ * broker, so it cleared the field with `pkill -f "surface broker"` and
+ * `pkill -f "bin.js serve"` — every broker and service on the machine, the
+ * person's and other sessions' alike — and its MCP server, which the SDK starts
+ * with a short list of the caller's variables and none of Yam's, ran on the
+ * person's own broker whatever the run was given: on 2026-10-10 a verification
+ * run wrote 73 entries into the person's audit that way. W2-10 gave the app a
+ * broker it can be told about; the suite now chooses one before anything
+ * starts, gives it to its command line, its MCP server and the app alike, and
+ * stops only what it started.
+ */
+describe("the yam-on-yam suite keeps to a broker of its own (W2-18)", () => {
+  const SUITE = ["evals/self/yam-on-yam/run.mjs", "evals/self/yam-on-yam/app-walk.mjs"] as const;
+
+  it("no eval or script stops a broker or service but its own", () => {
+    const machineWide = [...scriptsUnder("evals"), ...scriptsUnder("scripts")].filter((path) =>
+      /"pkill",\s*\[\s*"-f",\s*"(surface broker|bin\.js serve)"/.test(readFileSync(fromRoot(path), "utf8")),
+    );
+    expect(machineWide, "these kill every broker or service on the machine").toEqual([]);
+  });
+
+  it.each(SUITE)("%s chooses its broker before it starts one", (path) => {
+    expect(readFileSync(fromRoot(path), "utf8")).toMatch(/\bsuiteBroker\(\)/);
+  });
+
+  it("its MCP server is given the suite's broker, which the SDK's default environment leaves out", () => {
+    const source = readFileSync(fromRoot("evals", "self", "yam-on-yam", "drivers.mjs"), "utf8");
+    const transport = source.slice(source.indexOf("new StdioClientTransport("));
+    expect(transport.slice(0, transport.indexOf("});")), "the server starts on the person's broker").toMatch(/\benv:/);
+  });
+
+  it("with no broker given, it chooses a new one, never the person's", () => {
+    const launch = pathToFileURL(fromRoot("evals", "self", "yam-on-yam", "launch.mjs")).href;
+    const environment = { ...process.env };
+    delete environment["YAM_BROKER_STATE_DIR"];
+    delete environment["YAM_STOP_REGISTRY"];
+    const ran = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", `const m = await import(${JSON.stringify(launch)}); const b = m.suiteBroker(); console.log(JSON.stringify(b)); m.stopSuiteBroker();`],
+      { encoding: "utf8", env: environment },
+    );
+    expect(ran.status, ran.stderr).toBe(0);
+    const chosen = JSON.parse(ran.stdout.trim()) as Record<string, string>;
+    expect(chosen["YAM_BROKER_STATE_DIR"]?.startsWith(realpathSync(tmpdir())) || chosen["YAM_BROKER_STATE_DIR"]?.startsWith(tmpdir())).toBe(true);
+    expect(chosen["YAM_STOP_REGISTRY"]).toBeDefined();
+    expect(existsSync(chosen["YAM_BROKER_STATE_DIR"]!), "a broker state the suite made is removed with it").toBe(false);
   });
 });

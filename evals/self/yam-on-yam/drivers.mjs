@@ -20,8 +20,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { CLI, MCP_SERVER, ROOT } from "./launch.mjs";
+import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { CLI, MCP_SERVER, ROOT, yamEnvironment } from "./launch.mjs";
 
 /** The flag spelling a catalogue argument has on the command line. */
 const FLAG = {
@@ -106,8 +106,10 @@ export function namedForScripts() {
     : {
         named: false,
         reason:
-          "no person has named Yam for scripts, and the command-line pass is one; to run it, run " +
-          "`yam access grant app.drive Yam --agent unattributed --until 30m` in your own terminal first",
+          "no person has named Yam for scripts, and the command-line pass is one; to run it, choose the " +
+          "suite's broker (`export YAM_BROKER_STATE_DIR=<a new directory>`), run " +
+          "`yam access grant app.drive Yam --agent unattributed --until 30m` in your own terminal with it, " +
+          "and run the suite with it",
       };
 }
 
@@ -207,6 +209,13 @@ export async function mcpDriver({ transcript, name = "yam-on-yam" }) {
      */
     args: [MCP_SERVER, "--allow-program", "*", "--allow-app", "Yam"],
     cwd: ROOT,
+    /*
+     * The suite's broker (W2-18). The SDK starts the server with a short list
+     * of the caller's variables and none of Yam's, so without this the server
+     * ran on the person's own broker whatever the run was given — and on
+     * 2026-10-10 put 73 entries into their audit.
+     */
+    env: { ...getDefaultEnvironment(), ...yamEnvironment() },
     stderr: "ignore",
   });
   const client = new Client({ name, version: "0" });
