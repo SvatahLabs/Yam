@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pairAgent, pairedConfiguration } from "@svatah/yam-surface-control";
 import { fromRoot, REPO_ROOT } from "../src/repo.js";
 
 const AUDIT = fromRoot("scripts/audit-artboards.mjs");
@@ -312,6 +313,38 @@ describe("the cockpit's Access board draws Access (CA-U01, W2-23)", () => {
       expect(
         frames.some((one) => one.startsWith(`${columns} columns:`) && /\bAccess\b/.test(one)),
         `no frame of ${columns} columns draws Access; the frames draw ${JSON.stringify(frames)}`,
+      ).toBe(true);
+    }
+  });
+});
+
+/**
+ * The first-use board shows the configuration pairing gives (CA-U01, CA-U07).
+ *
+ * Its sample carried the credential as `YAM_AGENT`, which no MCP server reads:
+ * the server reads `YAM_AGENT_KEY`, and what it holds is the credential pairing
+ * answers once, not the record's `a_…` id. Copied from the board, that
+ * configuration would have started a server that introduces itself as nobody.
+ * So the sample is read as the JSON it is and held to what pairing gives.
+ */
+describe("the first-use board shows the configuration pairing gives (CA-U01)", () => {
+  it("names the server, its arguments and the credential's variable as pairing does", () => {
+    type Server = { command: string; args: string[]; env: Record<string, string> };
+    const board = readFileSync(join(ARTBOARDS, "Access-First-Use.html"), "utf8");
+    const sample = /<div class="code">([\s\S]*?)<\/div>/.exec(board)?.[1];
+    expect(sample, "Access-First-Use.html has no configuration sample").toBeDefined();
+    const shown = (JSON.parse(`{${sample!}}`) as { yam: Server }).yam;
+
+    const made = pairAgent(scratch(), { name: "Claude Code", profile: "computer", by: "repo-checks" });
+    const given = (pairedConfiguration(made.credential, "computer") as { mcpServers: { yam: Server } }).mcpServers.yam;
+
+    expect(shown.command).toBe(given.command);
+    expect(shown.args).toEqual(given.args);
+    expect(Object.keys(shown.env), "the variable the credential travels in").toEqual(Object.keys(given.env));
+    for (const [name, value] of Object.entries(shown.env)) {
+      expect(
+        given.env[name]?.startsWith(value.replace(/…$/, "")),
+        `${name} shows "${value}", which is not how a credential pairing makes begins`,
       ).toBe(true);
     }
   });
