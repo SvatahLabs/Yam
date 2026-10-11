@@ -207,6 +207,11 @@ there is nobody at an MCP session to drive. For the same reason `gateway` takes
 `yam_heal` proposes and does not write. `apply: true` writes, and a repair is
 applied only after the story it came from replayed green.
 
+A person's stop ends a `yam_run`, `yam_record` or `yam_heal` that is going.
+The step under way finishes and nothing after it is done — a recording keeps
+only what a step that passed proved, and a heal writes no repair — and the tool
+answers at once with `OUTCOME_UNKNOWN` and `next.kind: "do-not-retry"`.
+
 `workflow` and `tool` are not here: a story called as a function has its own
 server, [`yam tool serve`](behaviors.md), whose tools *are* the stories, with the
 agent recorded as the invoker.

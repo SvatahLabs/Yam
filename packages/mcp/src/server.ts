@@ -159,6 +159,10 @@ export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } 
  * signals. A stop that names this agent, or everyone, aborts the run: the
  * executor skips every step after the one under way, and the agent is told
  * at once that it was ended and that what the last step did is unknown.
+ *
+ * A recording and a heal are in this process too, and took no stop at all
+ * (W2-05): a stop left them driving the application, calling a model and
+ * writing bindings to their end. They go the same way now.
  */
 const running = new Set<() => void>();
 let unregisterHelper: (() => void) | undefined;
@@ -183,19 +187,29 @@ function watching(stateDir: string, check: () => void): () => void {
   };
 }
 
-/** What the agent is told of a run a person stopped (design §7.3, §8). */
-const STOPPED_RUN = {
-  schemaVersion: "1.0",
-  status: "failed",
-  error: {
-    code: "OUTCOME_UNKNOWN",
-    message:
-      "A person stopped agents while this run was going, so it was ended. The steps after the one under way were not run; " +
-      "whether that one finished is unknown. Nothing will be retried.",
-    retryable: false,
-    next: { kind: "do-not-retry" },
-  },
-};
+/** What the agent is told of a project job a person stopped (design §7.3, §8). */
+function stoppedJob(message: string): Record<string, unknown> {
+  return {
+    schemaVersion: "1.0",
+    status: "failed",
+    error: { code: "OUTCOME_UNKNOWN", message, retryable: false, next: { kind: "do-not-retry" } },
+  };
+}
+
+const STOPPED_RUN = stoppedJob(
+  "A person stopped agents while this run was going, so it was ended. The steps after the one under way were not run; " +
+    "whether that one finished is unknown. Nothing will be retried.",
+);
+
+const STOPPED_RECORDING = stoppedJob(
+  "A person stopped agents while this recording was going, so it was ended. The steps after the one under way were not " +
+    "run, and only bindings a step that passed proved are kept; whether that one finished is unknown. Nothing will be retried.",
+);
+
+const STOPPED_HEAL = stoppedJob(
+  "A person stopped agents while this heal was going, so it was ended. No failure after the one under way was healed, " +
+    "and no repair is written after the stop; whether one was written before it is unknown. Nothing will be retried.",
+);
 
 function refusal(code: string, message: string, session?: string): Record<string, unknown> {
   return {
@@ -599,6 +613,37 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     return undefined;
   };
 
+  /*
+   * A project job that a stop reaches while it goes (W1B-27, W2-05): it is
+   * given a signal it hears between its steps, and it is raced against the
+   * stop. Answers what the job answered, or `"stopped"` the moment a stop that
+   * names this agent — by its connection or its configuration — or everyone
+   * is heard; the job finishes the step under way by itself, and nothing here
+   * waits for it.
+   */
+  const untilStopped = async <T>(job: (signal: AbortSignal) => Promise<T>): Promise<T | "stopped"> => {
+    const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string };
+    const stateDir = brokerStateDir();
+    const controller = new AbortController();
+    let stopped!: () => void;
+    const ended = new Promise<"stopped">((done) => (stopped = () => done("stopped")));
+    const check = (): void => {
+      if (!controller.signal.aborted && isStopped(readStop(stateDir), me.id, me.configuration)) {
+        controller.abort();
+        stopped();
+      }
+    };
+    const unwatch = watching(stateDir, check);
+    try {
+      const going = job(controller.signal);
+      // A job ended by a stop still finishes its step and writes what it must; nothing waits on it.
+      going.catch(() => undefined);
+      return await Promise.race([going, ended]);
+    } finally {
+      unwatch();
+    }
+  };
+
   if (root !== undefined) {
     server.registerTool(
       "yam_compile",
@@ -689,36 +734,16 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         const refused = await decideProject("yam_run");
         if (refused !== undefined) return text(refused);
         const { runProject } = await import("@svatah/yam");
-        // Who a stop would name: this agent's connection and its configuration (W1B-27).
-        const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string };
-        const stateDir = brokerStateDir();
-        const controller = new AbortController();
-        let stopped!: () => void;
-        const ended = new Promise<"stopped">((done) => (stopped = () => done("stopped")));
-        const check = (): void => {
-          if (!controller.signal.aborted && isStopped(readStop(stateDir), me.id, me.configuration)) {
-            controller.abort();
-            stopped();
-          }
-        };
-        const unwatch = watching(stateDir, check);
-        let outcome: Awaited<ReturnType<typeof runProject>>;
-        try {
-          const run = runProject(await project(), {
+        const outcome = await untilStopped(async (signal) =>
+          await runProject(await project(), {
             ...(flows === undefined ? {} : { flows }),
             ...(stories === undefined ? {} : { stories }),
             ...(inputs === undefined ? {} : { inputs }),
             log: (message) => io.err(`  ${message}`),
-            signal: controller.signal,
-          });
-          // A run ended by a stop still finishes its step and writes its results; nothing waits on it.
-          run.catch(() => undefined);
-          const first = await Promise.race([run, ended]);
-          if (first === "stopped") return text(STOPPED_RUN);
-          outcome = first;
-        } finally {
-          unwatch();
-        }
+            signal,
+          }),
+        );
+        if (outcome === "stopped") return text(STOPPED_RUN);
         return text({
           runId: outcome.runId,
           directory: outcome.directory,
@@ -776,31 +801,37 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         const refused = await decideProject("yam_record");
         if (refused !== undefined) return text(refused);
         const { serviceRecord } = await import("@svatah/yam");
-        const report = (await serviceRecord(await project(), {
-          ...(flows === undefined ? {} : { flows }),
-          ...(stories === undefined ? {} : { stories }),
-          ...(rebind === undefined ? {} : { rebind }),
-          /*
-           * Never `human`, whatever the host looks like.
-           *
-           * The schema does not offer it, and the default is named here rather
-           * than left to `gatewayForRecording`, whose default reaches for a
-           * person when one could be at the terminal. Under an MCP session
-           * nobody is: the recorder would open a browser and wait for a click
-           * that never comes. Only the credential *probe* is borrowed — which
-           * gateway suits which situation stays where it was.
-           */
-          gateway: gateway ?? (credentialInEnvironment() ? "anthropic" : "fake"),
-          ...(inputs === undefined ? {} : { inputs }),
-          log: (message) => io.err(`  ${message}`),
-        })) as {
-          gateway: { name: string; model: string; real: boolean };
-          totals: Record<string, number>;
-          complete: boolean;
-          stoppedBecause?: string;
-          written: readonly string[];
-          steps: ReadonlyArray<{ story: string; text: string; status: string }>;
-        };
+        // A stop ends it as it ends a run (W2-05): between steps, and before a step acts.
+        const report = await untilStopped(
+          async (signal) =>
+            (await serviceRecord(await project(), {
+              ...(flows === undefined ? {} : { flows }),
+              ...(stories === undefined ? {} : { stories }),
+              ...(rebind === undefined ? {} : { rebind }),
+              /*
+               * Never `human`, whatever the host looks like.
+               *
+               * The schema does not offer it, and the default is named here rather
+               * than left to `gatewayForRecording`, whose default reaches for a
+               * person when one could be at the terminal. Under an MCP session
+               * nobody is: the recorder would open a browser and wait for a click
+               * that never comes. Only the credential *probe* is borrowed — which
+               * gateway suits which situation stays where it was.
+               */
+              gateway: gateway ?? (credentialInEnvironment() ? "anthropic" : "fake"),
+              ...(inputs === undefined ? {} : { inputs }),
+              log: (message) => io.err(`  ${message}`),
+              signal,
+            })) as {
+              gateway: { name: string; model: string; real: boolean };
+              totals: Record<string, number>;
+              complete: boolean;
+              stoppedBecause?: string;
+              written: readonly string[];
+              steps: ReadonlyArray<{ story: string; text: string; status: string }>;
+            },
+        );
+        if (report === "stopped") return text(STOPPED_RECORDING);
         return text({
           /*
            * Which gateway decided, and whether it was a model at all (REQ-PKG-4).
@@ -858,18 +889,24 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         const refused = await decideProject("yam_heal");
         if (refused !== undefined) return text(refused);
         const { serviceHeal } = await import("@svatah/yam");
-        const report = (await serviceHeal(await project(), {
-          runId,
-          ...(apply === undefined ? {} : { apply }),
-          ...(useModel === undefined ? {} : { useModel }),
-          ...(inputs === undefined ? {} : { inputs }),
-        })) as {
-          totals: Record<string, number>;
-          applied: boolean;
-          usedModel: boolean;
-          diff: string;
-          results: ReadonlyArray<{ id: string; phrase?: string; outcome: string; score?: number }>;
-        };
+        // A stop ends it as it ends a run (W2-05): no failure is begun after it, and no repair is written.
+        const report = await untilStopped(
+          async (signal) =>
+            (await serviceHeal(await project(), {
+              runId,
+              ...(apply === undefined ? {} : { apply }),
+              ...(useModel === undefined ? {} : { useModel }),
+              ...(inputs === undefined ? {} : { inputs }),
+              signal,
+            })) as {
+              totals: Record<string, number>;
+              applied: boolean;
+              usedModel: boolean;
+              diff: string;
+              results: ReadonlyArray<{ id: string; phrase?: string; outcome: string; score?: number }>;
+            },
+        );
+        if (report === "stopped") return text(STOPPED_HEAL);
         return text({
           applied: report.applied,
           usedModel: report.usedModel,

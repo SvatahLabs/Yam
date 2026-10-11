@@ -295,6 +295,8 @@ export async function serviceHeal(
     apply?: boolean;
     inputs?: Record<string, unknown>;
     onProposal?: (proposal: unknown) => void;
+    /** A stop (W2-05): no failure is begun after it, and no repair is written. */
+    signal?: AbortSignal;
   },
 ): Promise<unknown> {
   registerAllAdapters();
@@ -342,6 +344,7 @@ export async function serviceHeal(
     testIdAttributes: loaded.config.bindings.testIdAttributes,
     open: async () => (await open(loaded)).surface,
     onProgress: () => undefined,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
 
   /*

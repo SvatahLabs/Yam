@@ -81,6 +81,12 @@ export function reasonOf(outcome: ReplayOutcome): string | undefined {
  */
 export interface ReplayContext {
   readonly inputs?: Readonly<Record<string, unknown>>;
+  /**
+   * A stop, heard between the replay's steps as the executor hears one
+   * (W2-05, computer-control design §8 step 3). A replay it ended did not
+   * reach the failure.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /**

@@ -10,6 +10,11 @@
  * every registered helper signalled — and the agent must be told at once, with
  * the outcome unknown, and the steps after the one under way must not run.
  *
+ * So must a `yam_record` and a `yam_heal` (W2-05), which are in the MCP
+ * server's process too and took no stop at all: each is held up on a step that
+ * waits, stopped, and must answer within PA-08's 200 ms — a recording doing
+ * nothing after the step under way, a heal writing no repair.
+ *
  * On a broker and a registry of this file's own, so a stop here reaches no
  * other suite's broker, and a stop of everyone is safe to make.
  */
@@ -34,16 +39,20 @@ let app: SampleServer;
 let state: string;
 let project: string;
 let before: string | undefined;
+/** Every request the sample application had, and when: what a job did to it. */
+const requests: Array<{ path: string; at: number }> = [];
 
 beforeAll(async () => {
   app = await startSampleApp(0);
+  app.server.on("request", (request: { url?: string }) => requests.push({ path: request.url ?? "", at: Date.now() }));
   before = process.env["YAM_BROKER_STATE_DIR"];
   state = mkdtempSync(join(tmpdir(), "yam-run-stop-"));
   process.env["YAM_BROKER_STATE_DIR"] = state;
   await connectToBroker(io, { registry: join(state, "registry") });
   project = mkdtempSync(join(tmpdir(), "yam-run-stop-project-"));
   for (const entry of ["bindings", "flows", "api"]) cpSync(join(FIXTURES, entry), join(project, entry), { recursive: true });
-  cpSync(join(FIXTURES, "data.yaml"), join(project, "data.yaml"));
+  // The data's base URL is the sample application's too: a recording below calls its API.
+  writeFileSync(join(project, "data.yaml"), readFileSync(join(FIXTURES, "data.yaml"), "utf8").replace(/baseUrl: ".*"/, `baseUrl: "${app.origin}"`));
   writeFileSync(
     join(project, "yam.config.yaml"),
     readFileSync(join(FIXTURES, "yam.config.yaml"), "utf8").replace(/baseUrl: ".*"/, `baseUrl: "${app.origin}"`),
@@ -53,6 +62,16 @@ beforeAll(async () => {
     join(project, "flows", "slow.flow"),
     "story: Wait for what never comes\n  Click the sign in button\n  The schedule heading should be visible\n  Click the login button\n  Click the logout link\n\n" +
       "test: Run the slow story\n  Wait for what never comes\n",
+  );
+  // W2-05: a recording that waits eight seconds and then calls the application.
+  writeFileSync(
+    join(project, "flows", "record-slow.flow"),
+    'story: Wait and count\n  Wait 8 seconds\n  Call the "active count" API and remember the response as count\n\ntest: Record the slow story\n  Wait and count\n',
+  );
+  // W2-05: a run that waits six seconds, opens the page again and fails the step after, so healing that step replays both.
+  writeFileSync(
+    join(project, "flows", "heal-slow.flow"),
+    'story: Wait and sign in\n  Wait 6 seconds\n  Open "/?again"\n  Click the sign in button\n\ntest: Heal the slow story\n  Wait and sign in\n',
   );
 }, 180_000);
 
@@ -121,4 +140,108 @@ describe("a stop ends a run already going (W1B-27)", () => {
       await built.close();
     }
   }, 180_000);
+});
+
+/** PA-08: a stop is in force within 200 ms. */
+const BUDGET_MS = 200;
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** When a job's browser first opened the sample application after `since`: from then it is on its first step. */
+async function opened(since: number): Promise<number> {
+  for (let waited = 0; waited < 90_000; waited += 50) {
+    const first = requests.find((one) => one.at >= since && one.path === "/");
+    if (first !== undefined) return first.at;
+    await sleep(50);
+  }
+  throw new Error("the job never opened the application");
+}
+
+/** An MCP client of this file's own, on a server started on the project. */
+async function agent(name: string): Promise<{ client: Client; close: () => Promise<void> }> {
+  const built = await buildMcpServer({ root: project, sessionId: name, io, brokerRegistry: join(state, "registry") });
+  const client = new Client({ name, version: "0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+  return {
+    client,
+    close: async () => {
+      await client.close().catch(() => undefined);
+      await built.close();
+    },
+  };
+}
+
+/**
+ * Call a tool, stop agents the way `yam stop` does — the file first, then
+ * every helper, directly — once its job has been on its first step for a
+ * moment, and say how long the agent waited for its answer after the stop.
+ */
+async function stopDuring(
+  client: Client,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<{ answer: Record<string, unknown>; latency: number; openedAt: number; stoppedAt: number }> {
+  let answeredAt = 0;
+  const since = Date.now();
+  const call = client.callTool({ name: tool, arguments: args }).then((result) => {
+    answeredAt = Date.now();
+    return result as { content: Array<{ type: string; text?: string }> };
+  });
+  const openedAt = await opened(since);
+  await sleep(1_500);
+  expect(answeredAt, `the ${tool} job ended before it could be stopped`).toBe(0);
+  const stoppedAt = Date.now();
+  writeStop(state, { by: "a person" });
+  signalHelpers(state);
+  const answer = JSON.parse((await call).content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
+  const latency = answeredAt - stoppedAt;
+  process.stderr.write(`W2-05: ${tool} — the agent was told ${String(latency)} ms after the stop\n`);
+  return { answer, latency, openedAt, stoppedAt };
+}
+
+describe("a stop ends a recording or a heal already going (W2-05)", () => {
+  it.runIf(posix)("tells the agent at once that a recording was ended, and does nothing after the step under way", async () => {
+    const { client, close } = await agent("record-stop");
+    try {
+      const { answer, latency, openedAt } = await stopDuring(client, "yam_record", { flows: ["flows/record-slow.flow"], gateway: "fake" });
+      expect((answer["error"] as { code?: string } | undefined)?.code, JSON.stringify(answer)).toBe("OUTCOME_UNKNOWN");
+      expect(latency, "the agent was not told within PA-08's budget").toBeLessThanOrEqual(BUDGET_MS);
+      // The recording ended with the step under way: once that wait is over, the call after it never reaches the application.
+      await sleep(Math.max(0, openedAt + 8_000 + 4_000 - Date.now()));
+      expect(requests.filter((one) => one.at >= openedAt).map((one) => one.path), "the recording went on after the stop").not.toContain("/api/active-count");
+      expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the recording left itself registered").toBe(false);
+    } finally {
+      writeResume(state, {});
+      await close();
+    }
+  }, 180_000);
+
+  it.runIf(posix)("tells the agent at once that a heal was ended, and writes no repair", async () => {
+    const { client, close } = await agent("heal-stop");
+    const binding = join(project, "bindings", "home", "sign-in-button.yaml");
+    const intact = readFileSync(binding, "utf8");
+    try {
+      // Every candidate broken, the fingerprint kept: what relocalization repairs (heal-cycle.test.ts).
+      const end = intact.indexOf("    context:");
+      writeFileSync(binding, intact.slice(0, end).replace(/^(\s+(?:value|name): )"(.*)"$/gm, '$1"$2-GONE"') + intact.slice(end));
+      const broken = readFileSync(binding, "utf8");
+      const ran = (await client.callTool({ name: "yam_run", arguments: { flows: ["flows/heal-slow.flow"] } })) as { content: Array<{ type: string; text?: string }> };
+      const run = JSON.parse(ran.content.find((one) => one.type === "text")?.text ?? "{}") as { runId?: string; steps?: Array<{ failure?: string }> };
+      expect(run.steps?.map((one) => one.failure), JSON.stringify(run)).toContain("locator");
+
+      // Healing it replays the wait and the page opened again before the failing step, and applies what it repairs.
+      const { answer, latency, openedAt, stoppedAt } = await stopDuring(client, "yam_heal", { runId: run.runId, apply: true });
+      expect((answer["error"] as { code?: string } | undefined)?.code, JSON.stringify(answer)).toBe("OUTCOME_UNKNOWN");
+      expect(latency, "the agent was not told within PA-08's budget").toBeLessThanOrEqual(BUDGET_MS);
+      // Once the replay would be over and its repair written: the replay opened nothing after the stop, and the binding is as broken as it was.
+      await sleep(Math.max(0, openedAt + 6_000 + 8_000 - Date.now()));
+      expect(requests.filter((one) => one.at >= stoppedAt).map((one) => one.path), "the replay went on after the stop").not.toContain("/?again");
+      expect(readFileSync(binding, "utf8"), "the heal wrote its repair after the stop").toBe(broken);
+      expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the heal left itself registered").toBe(false);
+    } finally {
+      writeFileSync(binding, intact);
+      writeResume(state, {});
+      await close();
+    }
+  }, 240_000);
 });

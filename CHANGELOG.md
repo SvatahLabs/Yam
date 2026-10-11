@@ -216,6 +216,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   to anyone but the app, because a run starts browsers and applications —
   never the stopping of a run, a recording or a capture — and a call that was
   waiting for your answer when the stop came is refused even if you approve it.
+  An agent's `yam_run`, `yam_record` or `yam_heal` already going ends with the
+  step under way: nothing after it is done, a recording keeps only what a
+  step that passed proved, a heal writes no repair, and the agent is told at
+  once that what the last step did is unknown.
 
 - **An audit that outlives the broker.** Every access decision, every
   operation an agent or a script makes (reads included), every attempt by one
