@@ -36,7 +36,7 @@ describe("yam ui --screen access --json (W2-26)", () => {
         timeout: 60_000,
       });
       const printed = JSON.parse(ran.stdout) as { state: { error?: string; subtitle: string } };
-      expect(printed.state.error).toMatch(/could not reach the broker or its service/);
+      expect(printed.state.error).toMatch(/could not check who may use your computer/);
       expect(printed.state.subtitle).not.toMatch(/0 agents/);
       expect(ran.status, ran.stderr).toBe(1);
     } finally {
