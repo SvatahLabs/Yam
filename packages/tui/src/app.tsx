@@ -571,6 +571,9 @@ export function App(props: AppProps): React.JSX.Element {
           message: "This view is not a person's, so it cannot see the requests waiting for you or answer them. Open Yam, or run yam ui in a terminal of your own.",
           messageTone: "abort",
         });
+      } else if (first === undefined && access?.unreached !== undefined) {
+        // Not "nothing is waiting" while a copy of Yam could not be read (W2U-09): a request may be waiting there.
+        setUi({ ...ui, message: access.unreached.sentence, messageTone: "abort" });
       } else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
       else setOverlay({ id: first.id, shownAt: Date.now(), top: 0 });
       return;

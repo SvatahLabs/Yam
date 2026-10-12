@@ -569,3 +569,29 @@ describe("the cockpit's OS permissions (PA-12, CA-U06)", () => {
     }
   });
 });
+
+/*
+ * W2U-09: the cockpit follows every copy of Yam on the account (W2-15), and
+ * one it could not read was passed over without a word — Access and `^o` said
+ * nothing was waiting while a request might be waiting there.
+ */
+describe("a copy of Yam the cockpit could not read (W2U-09)", () => {
+  const UNREACHED = { ...QUIET, unreachable: [{ stateDir: "/Users/someone/yam-elsewhere", canonical: false, why: "it did not answer within 2 seconds" }] };
+  const SENTENCE = "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.";
+
+  it("says so on Access, where the requests would be", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: UNREACHED, agents: PERSON.agents, os: PERSON.os } }));
+    const said = paneModel(state).main.lines.map((line) => line.cells.map((cell) => ("text" in cell ? cell.text : "")).join(" ")).join(" ");
+    expect(said).toContain(SENTENCE);
+  });
+
+  it("says so on ^o, never that nothing is waiting", async () => {
+    const one = await cockpit("session", UNREACHED, { columns: 120, rows: 40 });
+    await one.press(String.fromCharCode(15));
+    const frame = plain(one.frame());
+    expect(frame).not.toContain("Nothing is waiting for you");
+    expect(squash(frame), frame).toContain(squash(SENTENCE));
+  });
+});

@@ -133,6 +133,73 @@ describe("who may drive Yam on every broker the person follows (W2U-28)", () => 
   });
 });
 
+/*
+ * W2U-09, from the wave 2U verification of the carried decisions
+ * (decisions.md, W2-15). A view follows every other broker on the account,
+ * and one it could not read was passed over without a word: a record pointing
+ * at a port nothing serves was dropped in 7 ms, a busy copy after the two
+ * seconds it is given, and the person's status had no row and no warning. A
+ * request waiting on that copy was invisible behind "Nothing is waiting for
+ * you". Here the registry is the test's own (`YAM_STOP_REGISTRY`), as the
+ * packaged suite gives the app, and the brokers in it are real addresses: one
+ * whose port was closed, and one that takes the connection and never answers.
+ */
+describe("a copy of Yam the person follows and cannot read (W2U-09)", () => {
+  it("is in the person's status: where it keeps its state, and why it could not be read", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { createServer } = await import("node:http");
+    const { registerBroker } = await import("@svatah/yam-surface-control");
+    const listening = async (server: ReturnType<typeof createServer>): Promise<number> =>
+      await new Promise((done) => server.listen(0, "127.0.0.1", () => done((server.address() as { port: number }).port)));
+    // A port that was open and is not: nothing serves it.
+    const closed = createServer();
+    const gonePort = await listening(closed);
+    await new Promise<void>((done) => closed.close(() => done()));
+    // A copy that takes the connection and never answers.
+    const held: Array<{ destroy: () => void }> = [];
+    const busy = createServer((request) => held.push(request.socket));
+    const busyPort = await listening(busy);
+    const registry = mkdtempSync(join(tmpdir(), "yam-unreached-registry-"));
+    const saved = process.env["YAM_STOP_REGISTRY"];
+    try {
+      registerBroker({ pid: process.pid, url: `http://127.0.0.1:${gonePort}`, token: "gone", stateDir: join(registry, "a-copy-that-is-gone"), startedAt: new Date().toISOString() }, registry);
+      // The registry keeps one record a process: the busy copy is another process's.
+      registerBroker({ pid: process.ppid, url: `http://127.0.0.1:${busyPort}`, token: "busy", stateDir: join(registry, "a-copy-that-is-busy"), startedAt: new Date().toISOString() }, registry);
+      process.env["YAM_STOP_REGISTRY"] = registry;
+      const { accessBroker } = await import("@svatah/yam-surface-control");
+      const routes = accessRoutes(async () => OWN, {
+        call: (async (address: { url: string; token: string; hello?: unknown }, method: "GET" | "POST" | "PATCH" | "DELETE", path: string) =>
+          address.url === OWN.url ? { status: 200, body: { requests: [pending("ar_own")], yamDrivers: [] } } : await accessBroker(address as never, method, path)) as never,
+      });
+      const status = (await routes.find((one) => one.name === "status")!.run({}, { person: true })).body as { requests: Array<{ id: string }>; unreachable?: unknown };
+      expect(status.requests.map((one) => one.id), "what the service's own broker answered is still there").toEqual(["ar_own"]);
+      expect(status.unreachable, "the copies that could not be read").toEqual(
+        expect.arrayContaining([
+          { stateDir: join(registry, "a-copy-that-is-gone"), canonical: false, why: "it could not be reached" },
+          { stateDir: join(registry, "a-copy-that-is-busy"), canonical: false, why: "it did not answer within 2 seconds" },
+        ]),
+      );
+      expect(status.unreachable).toHaveLength(2);
+      // One that answers, and will not show this view its requests, is said too.
+      const refusing = accessRoutes(async () => OWN, {
+        call: (async (address: { url: string }) => (address.url === OWN.url ? { status: 200, body: { requests: [] } } : { status: 403, body: {} })) as never,
+        others: async () => [{ ...OTHER, stateDir: "/a/copy/of/its/own", canonical: false }],
+      });
+      expect(((await refusing.find((one) => one.name === "status")!.run({}, { person: true })).body as { unreachable?: unknown }).unreachable).toEqual([
+        { stateDir: "/a/copy/of/its/own", canonical: false, why: "it would not show this view what waits there" },
+      ]);
+    } finally {
+      if (saved === undefined) delete process.env["YAM_STOP_REGISTRY"];
+      else process.env["YAM_STOP_REGISTRY"] = saved;
+      for (const one of held) one.destroy();
+      await new Promise<void>((done) => busy.close(() => done()));
+      rmSync(registry, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("whose brokers a view follows (W2-15; the wave 2U gate)", () => {
   it("a view whose broker keeps a state of its own follows nobody else's, unless it is given a registry", async () => {
     const { mkdtempSync, rmSync } = await import("node:fs");

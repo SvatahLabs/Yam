@@ -120,6 +120,32 @@ describe("Access that did not load (W2-26)", () => {
   });
 });
 
+describe("a copy of Yam that could not be read (W2U-09)", () => {
+  /*
+   * The app follows every copy of Yam on the account (W2-15), and one that did
+   * not answer was passed over without a word: Access said "Nothing is waiting
+   * for you" while a request might be waiting there.
+   */
+  it("says so on Access and in the inspector, with where and why a hover away, and never that nothing is waiting", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const state = await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [], unreachable: [{ stateDir: "/Users/someone/yam-elsewhere", canonical: false, why: "it could not be reached" }] },
+      agents: { agents: [] },
+      os: { rows: [] },
+    });
+    const sentence = "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.";
+    const screen = render(<AccessScreen state={state} {...shared} />).container;
+    const note = screen.querySelector("#access-unreached");
+    expect(note?.textContent).toBe(sentence);
+    expect(note?.getAttribute("title")).toBe("a folder of its own (yam-elsewhere): it could not be reached");
+    expect(screen.querySelector("#access-requests-section")?.textContent).not.toContain("Nothing is waiting for you");
+    cleanup();
+    const inspector = render(<AccessInspector state={state} {...shared} />).container.textContent ?? "";
+    expect(inspector).toContain(sentence);
+    expect(inspector).not.toContain("Nothing is waiting for you");
+  });
+});
+
 describe("the chip's one button takes no press as it turns between Stop and Resume (W2-50)", () => {
   /*
    * The chip has one button: Stop while agents may act, Resume once they are

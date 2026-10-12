@@ -147,6 +147,15 @@ export interface AccessState extends ScreenStateBase {
   readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
+  /**
+   * The other copies of Yam on this computer that this view follows and could
+   * not read (W2U-09): what that means for what waits, in a sentence, and
+   * where each keeps its record and why — a hover away, never a path or a
+   * port in the sentence. Absent when every copy answered. A copy passed over
+   * without a word hid whatever was waiting on it behind "Nothing is waiting
+   * for you".
+   */
+  readonly unreached?: { readonly sentence: string; readonly copies: ReadonlyArray<{ readonly place: string; readonly why: string }> };
   /** The request in focus, the first one by default. */
   readonly selected?: string;
 }
@@ -424,6 +433,8 @@ const accessScreen: Screen<AccessState> = {
       };
     });
     const views = (status["views"] ?? {}) as Raw;
+    const placeOf = (one: Raw): string =>
+      one["canonical"] === true ? "Yam's usual place on this account" : `a folder of its own (${text(one["stateDir"]).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "elsewhere"})`;
     const brokers = list(status["brokers"]).map((one) => {
       const stateDir = text(one["stateDir"]);
       const startedBy = typeof one["startedBy"] === "string" ? one["startedBy"] : undefined;
@@ -433,10 +444,22 @@ const accessScreen: Screen<AccessState> = {
         canonical: one["canonical"] === true,
         thisOne: one["thisOne"] === true,
         ...(startedBy === undefined ? {} : { startedBy }),
-        place: one["canonical"] === true ? "Yam's usual place on this account" : `a folder of its own (${stateDir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "elsewhere"})`,
+        place: placeOf(one),
         by: startedBy === undefined ? "started by something Yam cannot name" : /Yam(\s|\.app|$)/.test(startedBy) ? "started by the Yam app" : "started from a terminal or a script",
       };
     });
+    /* The copies this view follows and could not read (W2U-09), said so rather than passed over. */
+    const unreachable = list(status["unreachable"]).map((one) => ({ place: placeOf(one), why: text(one["why"]) || "it did not answer" }));
+    const unreached =
+      unreachable.length === 0
+        ? undefined
+        : {
+            sentence:
+              unreachable.length === 1
+                ? "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here."
+                : `Yam could not reach ${unreachable.length} other copies of Yam on this computer, so a request waiting on them does not show here.`,
+            copies: unreachable,
+          };
     const os = list(osAnswer["rows"]).map((one) => {
       const holder = one["holder"] as Raw | undefined;
       const state = text(one["state"]);
@@ -496,6 +519,7 @@ const accessScreen: Screen<AccessState> = {
       ...(osNote === undefined ? {} : { osNote }),
       recent: list(status["recent"]).map((one) => recentRow(one, label)),
       yamDrivers,
+      ...(unreached === undefined ? {} : { unreached }),
       ...(selected === undefined ? {} : { selected }),
     };
   },

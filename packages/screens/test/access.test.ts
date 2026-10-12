@@ -251,3 +251,40 @@ describe("an agent's counts are its own, not its name's (W2-47)", () => {
     expect(other.pending).toBe(0);
   });
 });
+
+/*
+ * W2U-09, from the wave 2U verification of the carried decisions (W2-15).
+ * The person's status lists the other copies of Yam it follows and could not
+ * read; they were passed over without a word, so a request waiting on one did
+ * not show and the view said nothing was waiting. The model says it in a
+ * person's words — where the copy keeps its record and why is a hover away,
+ * never a path or a port in the sentence.
+ */
+describe("a copy of Yam Access could not read (W2U-09)", () => {
+  it("says what that means for what waits, with where and why behind it", async () => {
+    const one = await load({
+      status: { ...FIXTURE.status, unreachable: [{ stateDir: "/Users/someone/Library/Application Support/yam-elsewhere", canonical: false, why: "it could not be reached" }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(one.unreached).toEqual({
+      sentence: "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.",
+      copies: [{ place: "a folder of its own (yam-elsewhere)", why: "it could not be reached" }],
+    });
+    const two = await load({
+      status: {
+        ...FIXTURE.status,
+        unreachable: [
+          { stateDir: "/tmp/one", canonical: false, why: "it could not be reached" },
+          { stateDir: "/x/yam", canonical: true, why: "it did not answer within 2 seconds" },
+        ],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(two.unreached?.sentence).toBe("Yam could not reach 2 other copies of Yam on this computer, so a request waiting on them does not show here.");
+    expect(two.unreached?.copies.map((copy) => copy.place)).toEqual(["a folder of its own (one)", "Yam's usual place on this account"]);
+    // Every copy read: nothing to say.
+    expect((await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os })).unreached).toBeUndefined();
+  });
+});

@@ -408,6 +408,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         ) : null}
 
         <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
+          {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}
+          {state.unreached === undefined ? null : (
+            <div className="sv-access-warn" id="access-unreached" role="note" title={state.unreached.copies.map((one) => `${one.place}: ${one.why}`).join("\n")}>
+              {state.unreached.sentence}
+            </div>
+          )}
           <Table<AccessRequestRow>
             id="access-requests"
             label="Requests"
@@ -415,7 +421,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rowKey={(row) => row.id}
             selected={state.selected ?? ""}
             onSelect={(selected) => props.onParams({ ...props.params, selected })}
-            empty="Nothing is waiting for you."
+            empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
             columns={[
               {
                 key: "agent",
@@ -671,7 +677,10 @@ export function AccessInspector(
     <>
       {request === undefined ? (
         <InspectorSection id="inspector-request" title="Requests">
-          <EmptyState id="inspector-request-empty">Nothing is waiting for you. A request appears here, and above whatever screen you are on, the moment an agent asks.</EmptyState>
+          <EmptyState id="inspector-request-empty">
+            {/* Not "nothing is waiting" while a copy of Yam could not be read (W2U-09). */}
+            {state.unreached?.sentence ?? "Nothing is waiting for you."} A request appears here, and above whatever screen you are on, the moment an agent asks.
+          </EmptyState>
         </InspectorSection>
       ) : (
         <InspectorSection id="inspector-request" title={`Request from ${request.name}`}>

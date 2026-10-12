@@ -321,6 +321,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   broker or its service, and to run `yam access status` to see why; `yam stop`
   still stops every agent. `yam ui --json` exits 1 for a screen that could not
   load.
+- **A copy of Yam that does not answer is not passed over.** Yam's window and
+  the cockpit follow every copy of Yam on your account, and one that was gone,
+  or busy for more than two seconds, was left out without a word: Access could
+  say nothing was waiting while a request waited there. Access now says that
+  Yam could not reach it, so a request waiting there does not show here — where
+  it keeps its record, and why, a hover away — and so do the cockpit and `^o`.
 - **`yam ui --screen access --json` in your own terminal prints your view.** It
   asked through the service, which is never you, so it told you to run `yam ui`
   in a terminal of your own — which you had — and listed none of the requests

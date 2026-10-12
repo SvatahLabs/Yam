@@ -19,6 +19,7 @@ import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from 
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
 import { followedBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
+import { withFollowed, type Followed } from "./follow-brokers.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 interface Subscribable {
@@ -69,16 +70,14 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
    * nor the app. Its waiting requests join this broker's, marked so, and an
    * answer goes to the broker that asked.
    */
-  const others = (): BrokerAddress[] => {
+  const others = (): Followed[] => {
     try {
-      return followedBrokers(at.url).map((one): BrokerAddress => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello }));
+      return followedBrokers(at.url).map((one): Followed => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello, stateDir: one.stateDir, canonical: one.canonical }));
     } catch {
       return [];
     }
   };
   const elsewhere = new Map<string, BrokerAddress>();
-  const briefly = async <T,>(work: Promise<T>): Promise<T | undefined> =>
-    await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), 2_000).unref())]);
   const answerAt = async (request: string, verb: "approve" | "deny", body?: unknown): Promise<unknown> => {
     const asked = elsewhere.get(request);
     if (asked === undefined) return await call("POST", `/access/requests/${id(request)}/${verb}`, body);
@@ -89,20 +88,9 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
   };
 
   const overrides = {
-    getAccess: async () => {
-      const own = (await call("GET", "/access")) as { requests?: unknown[] };
-      const extra: unknown[] = [];
-      for (const other of others()) {
-        const answer = await briefly(accessBroker(other, "GET", "/access"));
-        if (answer === undefined || answer.status !== 200) continue;
-        for (const request of (answer.body as { requests?: Array<Record<string, unknown>> }).requests ?? []) {
-          if ((request["status"] !== undefined && request["status"] !== "pending") || typeof request["id"] !== "string") continue;
-          elsewhere.set(request["id"], other);
-          extra.push({ ...request, elsewhere: true });
-        }
-      }
-      return { ...own, requests: [...(own.requests ?? []), ...extra] };
-    },
+    /* The person's status with every other copy's, as the app's (`withFollowed`): its requests, who may drive Yam there, and the copies that could not be read (W2U-09). */
+    getAccess: async () =>
+      await withFollowed((await call("GET", "/access")) as Record<string, unknown>, others(), (other) => accessBroker(other, "GET", "/access"), (request, other) => elsewhere.set(request, other)),
     getAccessAgents: () => call("GET", "/access/agents"),
     getAccessOs: () => call("GET", "/access/os"),
     getAccessLog: () => call("GET", "/access/log"),

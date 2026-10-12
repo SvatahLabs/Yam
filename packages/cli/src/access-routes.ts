@@ -18,6 +18,7 @@
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, triggerStop } from "./commands/access.js";
+import { withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
@@ -30,10 +31,10 @@ const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
  */
 const elsewhere = new Map<string, BrokerAddress>();
 
-/** Every other broker on the account, as `yam access watch` follows them (W2-15). */
-async function otherBrokers(own: { url: string }): Promise<BrokerAddress[]> {
+/** Every other broker on the account, as `yam access watch` follows them (W2-15), with where each keeps its state (W2U-09). */
+async function otherBrokers(own: { url: string }): Promise<Followed[]> {
   try {
-    return followedBrokers(own.url).map((one) => one.address);
+    return followedBrokers(own.url).map((one) => ({ ...one.address, stateDir: one.stateDir, canonical: one.canonical }));
   } catch {
     return [];
   }
@@ -55,7 +56,7 @@ export interface AccessRoute {
 export function accessRoutes(
   start: () => Promise<{ url: string; token: string }>,
   /** For a test: the broker call, what opens a setting, and the other brokers on the account. */
-  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean; readonly others?: (own: { url: string }) => Promise<BrokerAddress[]> } = {},
+  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean; readonly others?: (own: { url: string }) => Promise<Followed[]> } = {},
 ): AccessRoute[] {
   const call = seams.call ?? accessBroker;
   const others = seams.others ?? otherBrokers;
@@ -113,33 +114,19 @@ export function accessRoutes(
        * while any agent may (design §10.2), and each broker knows only its
        * own: an agent named for Yam on another broker drives the same Yam,
        * and the app, answering that broker's requests too, had them live.
+       * And each broker that could not be read, and why (W2U-09): one passed
+       * over without a word hid whatever waited on it.
        */
       if (operation.name === "status" && caller.person) {
         const own = await call(address, "GET", path);
         if (own.status !== 200) return own;
-        const body = own.body as { requests?: unknown[]; yamDrivers?: unknown };
-        const extra: unknown[] = [];
-        const drivers = new Set(Array.isArray(body.yamDrivers) ? body.yamDrivers.filter((one): one is string => typeof one === "string") : []);
-        for (const other of await others(broker)) {
-          const answer = await briefly(call({ ...other, hello: AS_APP }, "GET", "/access"));
-          if (answer === undefined || answer.status !== 200) continue;
-          const theirs = answer.body as { requests?: Array<Record<string, unknown>>; yamDrivers?: unknown };
-          for (const request of theirs.requests ?? []) {
-            if (request["status"] !== undefined && request["status"] !== "pending") continue;
-            if (typeof request["id"] !== "string") continue;
-            elsewhere.set(request["id"], other);
-            extra.push({ ...request, elsewhere: true });
-          }
-          for (const one of Array.isArray(theirs.yamDrivers) ? theirs.yamDrivers : []) if (typeof one === "string") drivers.add(one);
-        }
-        return {
-          status: 200,
-          body: {
-            ...(own.body as object),
-            requests: [...(body.requests ?? []), ...extra],
-            ...(Array.isArray(body.yamDrivers) || drivers.size > 0 ? { yamDrivers: [...drivers] } : {}),
-          },
-        };
+        const body = await withFollowed(
+          own.body as Record<string, unknown>,
+          await others(broker),
+          (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access"),
+          (request, other) => elsewhere.set(request, other),
+        );
+        return { status: 200, body };
       }
       if ((operation.name === "approve" || operation.name === "deny") && typeof args["id"] === "string" && elsewhere.has(args["id"])) {
         const asked = elsewhere.get(args["id"])!;

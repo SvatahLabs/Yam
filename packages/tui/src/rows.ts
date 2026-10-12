@@ -1252,6 +1252,10 @@ function access(state: AccessState): PaneModel {
       title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
       empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
       lines: [
+        // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
+        ...(state.unreached === undefined
+          ? []
+          : wrapped(state.unreached.sentence, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
         ...state.requests.map((one) => ({
           key: `request:${one.id}`,
           cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
