@@ -90,6 +90,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
+| `foldName` | function | `export function foldName(name: string): string` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
 | `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see. |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
@@ -104,6 +105,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
 | `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent |
+| `NOT_PAIRED_NAME` | variable | `NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired"` | What a view says instead when that name is, or reads as, the name of an |
 | `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). The broker's |
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
@@ -206,6 +208,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of |
 | `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |

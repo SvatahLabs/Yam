@@ -16,7 +16,7 @@
  */
 import { openSetting } from "../open-setting.js";
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
-import { HIDDEN_CHARACTERS, hasHidden, said, visibleScope } from "@svatah/yam-screens";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, said, unpairedMark, visibleScope } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -220,17 +220,14 @@ export function accessSentence(name: string, status: number, body: unknown): str
   }
 }
 
-/** One request as a person reads it: who, what, how risky, and the agent's own words, labelled as theirs. */
-/** What a person beside a terminal is told of an asker that is not a paired agent (design §7.1; W2-13, W2-44). */
-const NOT_PAIRED = "not paired — this is the name it gives itself";
-
 /** What a request asks for, as the broker keeps it. */
 type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readonly string[] }>;
 
 /**
  * A request on one line: its id, who asks when that is known — and, for an
  * asker that is not a paired agent, that its name is only what it calls
- * itself (W2-44) — what it asks, its risk, and its words.
+ * itself (W2-44), or the name of an agent the person paired (W2U-32), as the
+ * app and the cockpit say it — what it asks, its risk, and its words.
  *
  * What it asks is said as every view says it, each scope exactly as asked
  * with every character a person could not see drawn as its mark, and a line
@@ -240,10 +237,10 @@ type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readon
  */
 function describe(
   request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string; asks?: Asked },
-  asker?: { readonly who: string; readonly paired: boolean },
+  asker?: { readonly who: string; readonly paired: boolean; readonly mark?: string },
 ): string {
   const words = request.reason === undefined ? "" : `\n    in its words: “${request.reason.text}”`;
-  const who = asker === undefined ? "" : `${asker.who}${asker.paired ? "" : ` (${NOT_PAIRED})`} wants: `;
+  const who = asker === undefined ? "" : `${asker.who}${asker.paired || asker.mark === undefined ? "" : ` (${asker.mark})`} wants: `;
   const asks =
     request.asks === undefined || request.asks.length === 0
       ? request.preview
@@ -601,10 +598,15 @@ async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { re
   );
 }
 
-/** Who asked, for the line a request is shown on (design §7.1; W2-44). */
-function askerOf(agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>, principal: string): { who: string; paired: boolean } {
+/**
+ * Who asked, for the line a request is shown on (design §7.1; W2-44): its
+ * label, whether it is paired, and — when it is not — the mark that says so,
+ * read against the names of the agents the person paired (W2U-32).
+ */
+function askerOf(agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>, principal: string): { who: string; paired: boolean; mark: string } {
   const known = agents.get(principal);
-  return { who: known?.label ?? "an agent", paired: known?.paired === true };
+  const pairedNames = [...agents.values()].filter((one) => one.paired).map((one) => agentName(one.label).name);
+  return { who: known?.label ?? "an agent", paired: known?.paired === true, mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames) };
 }
 
 /**
@@ -639,7 +641,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * screen took its place without the request on screen changing id, so the
    * guard below saw no replacement, and the person's key answered that broker.
    */
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean }>();
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean; mark: string }>();
   /*
    * The request on screen, and when it took another's place (W1B-09). A key
    * answered whichever request was first when it arrived: one that replaced

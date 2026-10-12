@@ -28,7 +28,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
 import {
-  NOT_PAIRED,
   chipOf,
   everythingSentence,
   exactly,
@@ -74,21 +73,22 @@ function When(props: { readonly at: string | undefined; readonly id?: string }):
 
 /**
  * An agent as a person knows it: its name, its folder when two share a name,
- * and the mark when the name is only what it calls itself (W2-13). The whole
- * label is a hover away.
+ * and the model's mark when the name is only what it calls itself (W2-13) —
+ * which says so when that name is, or reads as, a paired agent's (W2U-32).
+ * The whole label is a hover away.
  */
-function Who(props: { readonly name: string; readonly folder?: string; readonly label: string; readonly paired: boolean; readonly id?: string }): React.JSX.Element {
+function Who(props: { readonly name: string; readonly folder?: string; readonly label: string; readonly unpaired?: string; readonly id?: string }): React.JSX.Element {
   return (
     <span className="sv-who" title={props.label}>
       <span className="sv-who-name" {...(props.id === undefined ? {} : { id: props.id })}>
         {props.name}
       </span>
       {props.folder === undefined ? null : <span className="sv-muted"> in {props.folder}</span>}
-      {props.paired ? null : (
+      {props.unpaired === undefined ? null : (
         <>
           {" "}
           <span className="sv-request-unpaired" {...(props.id === undefined ? {} : { id: `${props.id.replace(/-agent$/, "")}-unpaired` })}>
-            {NOT_PAIRED}
+            {props.unpaired}
           </span>
         </>
       )}
@@ -322,12 +322,19 @@ export function RequestPanel(props: {
     <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
         {request.name}
-        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
+        {request.unpaired === undefined ? "" : `, ${request.unpaired},`} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
         {request.stopped === undefined ? "" : `. ${request.stopped}`}
       </div>
       <div className="sv-request-top">
         <span className="sv-request-title">
-          <Who name={request.name} {...(request.folder === undefined ? {} : { folder: request.folder })} label={request.agent} paired={request.paired !== undefined} id="request-panel-agent" /> asks you
+          <Who
+            name={request.name}
+            {...(request.folder === undefined ? {} : { folder: request.folder })}
+            label={request.agent}
+            {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+            id="request-panel-agent"
+          />{" "}
+          asks you
           {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
         </span>
         <span className="sv-spacer" />
@@ -538,7 +545,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 header: "Who",
                 floor: 160,
                 // An unpaired asker's name is what it calls itself, and says so here too (W2-13).
-                cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} paired={row.paired !== undefined} />,
+                cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} />,
               },
               {
                 key: "wants",
@@ -568,14 +575,14 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rowKey={(row) => row.id}
             empty="No agent is connected. Choose Connect an agent on Session to set one up."
             columns={[
-              { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} paired /> },
+              { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} /> },
               {
                 key: "how",
                 header: "Known by",
                 // Room for a phrase to wrap two words to a line, not one (W2U-19).
                 floor: 120,
-                // A paired agent's record (PA-16): its credential names it, connected or not.
-                cell: (row) => (row.paired || row.id.startsWith("a_") ? "its pairing" : <span className="sv-request-unpaired">the name it gives itself</span>),
+                // A paired agent's record (PA-16): its credential names it, connected or not. Any other, the name it gives — and whose that is (W2U-32).
+                cell: (row) => (row.paired ? row.knownBy : <span className="sv-request-unpaired">{row.knownBy}</span>),
               },
               { key: "state", header: "State", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
               {
@@ -811,7 +818,15 @@ export function AccessInspector(
             rows={[
               {
                 key: "Who",
-                value: <Who name={request.name} {...(request.folder === undefined ? {} : { folder: request.folder })} label={request.agent} paired={request.paired !== undefined} id="inspector-request-agent" />,
+                value: (
+                  <Who
+                    name={request.name}
+                    {...(request.folder === undefined ? {} : { folder: request.folder })}
+                    label={request.agent}
+                    {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+                    id="inspector-request-agent"
+                  />
+                ),
               },
               { key: "Goes away", value: <When at={request.expiresAt} id="inspector-request-expires" /> },
               { key: "For a script", value: <Shortened id="inspector-request-copy-id" label="Copy id" value={request.id} shown="this request's id" /> },

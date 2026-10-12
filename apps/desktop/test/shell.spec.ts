@@ -2370,7 +2370,8 @@ test("a client that gives a paired agent's name is marked not paired, and is off
   const asked = await raise(twin, "pwd");
   await expect(page.locator("#request-panel")).toContainText("check pwd", { timeout: 30_000 });
   await expect(page.locator("#request-panel-agent")).toContainText("e2e twin");
-  await expect(page.locator("#request-panel-unpaired")).toHaveText("not paired — this is the name it gives itself");
+  // It gives the paired agent's very name, and the mark says so (W2U-32).
+  await expect(page.locator("#request-panel-unpaired")).toHaveText("not paired — it uses the name of an agent you paired");
   await readIt();
   await moreAnswers();
   await expect(page.locator("#request-panel-deny-always")).toBeVisible();

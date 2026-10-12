@@ -26,6 +26,7 @@ import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
 import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, lifetimeWords, originWords, said, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import { foldName } from "./names.js";
 
 export interface AccessRequestRow {
   readonly id: string;
@@ -43,6 +44,12 @@ export interface AccessRequestRow {
    * offers *always* by — never the name (design §7.1, D7; W2-13).
    */
   readonly paired?: string;
+  /**
+   * For an asker that is not a paired agent, what every view says beside its
+   * name (W2-13): `NOT_PAIRED`, or `NOT_PAIRED_NAME` when the name it gives is,
+   * or reads as, the name of an agent the person paired (W2U-32).
+   */
+  readonly unpaired?: string;
   /** What it would allow, one line each, never cut (W1B-04). */
   readonly asks: readonly string[];
   /** The same asks in words, each with its scope exactly as asked (CA-X04, design §7.1). */
@@ -122,6 +129,8 @@ export interface AccessState extends ScreenStateBase {
     readonly transport: string;
     readonly verified: boolean;
     readonly paired: boolean;
+    /** How a person knows it is who it says, in words: its pairing, or only the name it gives itself — and whether that name is a paired agent's (W2U-32). */
+    readonly knownBy: string;
     readonly since?: string;
     /** What it is using, as a person reads it: an app's name, a page's address (W2U-75). */
     readonly holds: readonly string[];
@@ -245,6 +254,33 @@ function lifetimeOf(raw: unknown): string {
 export const NOT_PAIRED = "not paired — this is the name it gives itself";
 
 /**
+ * What a view says instead when that name is, or reads as, the name of an
+ * agent the person paired (W2U-32): "Claude Code", or "Claude Cоde" with a
+ * Cyrillic о. Every unpaired client was marked alike, and what matters about
+ * this one is that it uses the name of an agent the person trusts.
+ */
+export const NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired";
+
+/** How an agent is known, in the list of agents (W2U-32): beside its name, as the request's mark says it. */
+const KNOWN_BY = { pairing: "its pairing", name: "the name it gives itself", borrowed: "the name of an agent you paired, which it gives itself" } as const;
+
+/** Whether a name is, or reads as, one of the paired agents' (W2U-32): compared as a person reads them (`foldName`). */
+function borrows(name: string, pairedNames: readonly string[]): boolean {
+  const read = foldName(name);
+  return read !== "" && pairedNames.some((one) => foldName(one) === read);
+}
+
+/**
+ * The mark beside an unpaired asker's name, for a view that has the names of
+ * the agents the person paired (W2U-32): `NOT_PAIRED_NAME` when its name is,
+ * or reads as, one of theirs, `NOT_PAIRED` otherwise. `yam access watch` says
+ * the same as the app and the cockpit with it.
+ */
+export function unpairedMark(name: string, pairedNames: readonly string[]): string {
+  return borrows(name, pairedNames) ? NOT_PAIRED_NAME : NOT_PAIRED;
+}
+
+/**
  * Who asks, as a stop names an agent (W2U-12): the connection that asks, its
  * configuration — so a copy that connects again is stopped too — and, for a
  * paired agent, its record, which its row's Stop names (W2-37, W2U-76). The
@@ -262,8 +298,14 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
   };
 }
 
-/** One request as the broker keeps it, as a row. */
-function requestRow(raw: Raw, label: (id: string) => string, labels: readonly string[] = [], stopped: Stopped = () => undefined): AccessRequestRow {
+/** One request as the broker keeps it, as a row: `pairedNames` are the names of the agents the person paired, as a person reads them. */
+function requestRow(
+  raw: Raw,
+  label: (id: string) => string,
+  labels: readonly string[] = [],
+  stopped: Stopped = () => undefined,
+  pairedNames: readonly string[] = [],
+): AccessRequestRow {
   const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
   const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"])));
   const permissions = list(raw["asks"]).map((one) => text(one["permission"]));
@@ -283,8 +325,10 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
     why: whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
-    // By the record the broker put on the request, never by the label (W2-13).
-    ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { paired: raw["agent"] } : {}),
+    // By the record the broker put on the request, never by the label (W2-13); and an unpaired asker's mark says whose name it uses (W2U-32).
+    ...(typeof raw["agent"] === "string" && raw["agent"] !== ""
+      ? { paired: raw["agent"] }
+      : { unpaired: unpairedMark(named.name, pairedNames) }),
     asks,
     preview: strings(raw["preview"]),
     risk: risk === "low" || risk === "medium" ? risk : "high",
@@ -323,6 +367,11 @@ function decidedWords(status: string, by: string | undefined): { summary: string
     default:
       return { summary: "had its request answered", outcome: answeredBy };
   }
+}
+
+/** The names of the paired agents a state lists (W2U-32). */
+function pairedIn(agents: AccessState["agents"]): string[] {
+  return agents.filter((one) => one.paired).map((one) => one.name);
 }
 
 /** A state's requests, said again for a stop that began or ended (W2U-12). */
@@ -537,7 +586,11 @@ const accessScreen: Screen<AccessState> = {
     const stopNow = { global: stop["global"] === true, agents: stoppedAgents };
     const stopped: Stopped = (principal, name, record) =>
       whileStopped(stopNow, { principals: [principal, text(rowOf(principal)?.["configuration"]), record ?? text(rowOf(principal)?.["agent"])], name }, "before");
-    const requests = list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, label, allLabels, stopped));
+    // The names of the agents the person paired, as Access lists them — a paired agent once, by its record (W2U-76) — what an unpaired name is read against (W2U-32).
+    const pairedNames = listed.filter((one) => one["paired"] === true).map((one) => agentName(text(one["label"])).name);
+    const requests = list(status["requests"])
+      .filter((one) => one["status"] === undefined || one["status"] === "pending")
+      .map((one) => requestRow(one, label, allLabels, stopped, pairedNames));
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
@@ -602,6 +655,7 @@ const accessScreen: Screen<AccessState> = {
         transport: record ? text(live[0]?.["transport"] ?? one["transport"]) : text(one["transport"]),
         verified: record ? live.some((each) => each["verified"] === true) : one["verified"] === true,
         paired: one["paired"] === true,
+        knownBy: one["paired"] === true ? KNOWN_BY.pairing : borrows(named.name, pairedNames) ? KNOWN_BY.borrowed : KNOWN_BY.name,
         ...(typeof since === "string" ? { since } : {}),
         holds: held,
         grants: grants.filter((grant) => names(grant.principal)).length,
@@ -759,7 +813,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     case "access.snapshot": {
       const waiting = list(event["requests"])
         .filter((one) => one["status"] === undefined || one["status"] === "pending")
-        .map((one) => requestRow(one, labelOf, [], stoppedIn(state.stop, state.agents)));
+        .map((one) => requestRow(one, labelOf, [], stoppedIn(state.stop, state.agents), pairedIn(state.agents)));
       return { ...state, requests: waiting, selected: state.selected ?? waiting[0]?.id };
     }
     case "access.requested": {
@@ -772,6 +826,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         (id) => agentOf(id)?.label ?? told ?? "an agent Yam does not know",
         state.agents.map((one) => one.label),
         stoppedIn(state.stop, state.agents),
+        pairedIn(state.agents),
       );
       // Listed once, by the first copy that gave its id, as the person's status lists it (W2U-10): a second row of it is one no answer could be told for.
       if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
@@ -862,6 +917,8 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
             transport: text(agent["transport"]),
             verified: false,
             paired: typeof agent["agent"] === "string",
+            knownBy:
+              typeof agent["agent"] === "string" ? KNOWN_BY.pairing : borrows(agentName(text(agent["label"])).name, pairedIn(state.agents)) ? KNOWN_BY.borrowed : KNOWN_BY.name,
             holds: [],
             grants: 0,
             pending: 0,

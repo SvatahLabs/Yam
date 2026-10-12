@@ -139,7 +139,18 @@ export {
   type SaidAsk,
   type ScopePiece,
 } from "./screens/access-words.js";
-export { NOT_PAIRED, applyAccessEvent, chipOf, everythingSentence, type AccessState, type AccessRequestRow, type ChipKind } from "./screens/access.js";
+export {
+  NOT_PAIRED,
+  NOT_PAIRED_NAME,
+  applyAccessEvent,
+  chipOf,
+  everythingSentence,
+  unpairedMark,
+  type AccessState,
+  type AccessRequestRow,
+  type ChipKind,
+} from "./screens/access.js";
+export { foldName } from "./screens/names.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";

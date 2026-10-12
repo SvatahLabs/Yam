@@ -658,3 +658,81 @@ describe("a scope's hidden characters, made visible (W2U-35)", () => {
     expect(state.requests[0]?.said[0]?.scope).toBe(`git ${RLO}hs- o/nib/ ${PDF}status`);
   });
 });
+
+/*
+ * W2U-32: an unpaired client whose name is a paired agent's — or only looks
+ * like it, "Claude Cоde" with a Cyrillic о — was marked as every unpaired
+ * client is, "not paired — this is the name it gives itself". What matters is
+ * that it uses the name of an agent the person paired, and the mark says so.
+ * "Looks like" is a small fold: a compatibility form is its letter, what
+ * draws as nothing is gone, a blank is a space, a Cyrillic or Greek letter
+ * that passes for a Latin one is that letter, and spacing and case are not
+ * read.
+ */
+describe("a name that is, or looks like, a paired agent's (W2U-32)", () => {
+  const ch = (code: number): string => String.fromCodePoint(code);
+  const BORROWED = "not paired — it uses the name of an agent you paired";
+
+  it("reads a name as a person does: lookalike letters, what draws nothing, blanks, spacing and case", async () => {
+    const { foldName } = await import("../src/index.js");
+    const plain = foldName("Claude Code");
+    for (const [why, name] of [
+      ["a Cyrillic o", `Claude C${ch(0x43e)}de`],
+      ["a Greek omicron", `Claude C${ch(0x3bf)}de`],
+      ["a Cyrillic capital C", `${ch(0x421)}laude Code`],
+      ["a zero-width space", `Claude${ch(0x200b)} Code`],
+      ["a right-to-left mark", `Claude Code${ch(0x200f)}`],
+      ["a Hangul filler for the space", `Claude${ch(0x3164)}Code`],
+      ["a fullwidth C", `${ch(0xff23)}laude Code`],
+      ["an accent", `Cla${ch(0x300)}ude Code`],
+      ["case and spacing", "CLAUDE   code"],
+      ["a capital I for an l, a zero for an o", "CIaude C0de"],
+    ] as const) {
+      expect(foldName(name), why).toBe(plain);
+    }
+    expect(foldName("Claude Cod")).not.toBe(plain);
+    expect(foldName("cursor")).not.toBe(plain);
+  });
+
+  it("marks an unpaired asker that uses a paired agent's name, or a lookalike of it, and every other one as before", async () => {
+    const pending = { asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    const agents = {
+      agents: [
+        { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude" },
+        // Its connection, with the folder it runs in, as a broker lists it (W2U-76).
+        { id: "p_claude", label: "Claude Code (MCP) · ~/Workspace/Yam", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", configuration: "cfg_claude" },
+        { id: "p_same", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, configuration: "cfg_same" },
+        { id: "p_look", label: `Claude C${ch(0x43e)}de (MCP) · ~/elsewhere`, connected: true, transport: "http", verified: false, paired: false, configuration: "cfg_look" },
+        { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: false, paired: false, configuration: "cfg_cursor" },
+      ],
+    };
+    const status = {
+      ...FIXTURE.status,
+      holds: [],
+      requests: [
+        { ...pending, id: "ar_own", principal: "p_claude", agent: "a_claude" },
+        { ...pending, id: "ar_same", principal: "p_same" },
+        { ...pending, id: "ar_look", principal: "p_look" },
+        { ...pending, id: "ar_cursor", principal: "p_cursor" },
+      ],
+    };
+    let state = await load({ status, agents, os: FIXTURE.os });
+    expect(state.requests.map((one) => [one.id, one.unpaired])).toEqual([
+      ["ar_own", undefined],
+      ["ar_same", BORROWED],
+      ["ar_look", BORROWED],
+      ["ar_cursor", "not paired — this is the name it gives itself"],
+    ]);
+    // As the broker's events bring one, by the label the event carries for an agent not listed yet.
+    state = applyAccessEvent(state, { kind: "access.requested", label: `Claude C${ch(0x3bf)}de (MCP)`, request: { ...pending, id: "ar_late", principal: "p_new" } });
+    expect(state.requests.find((one) => one.id === "ar_late")?.unpaired).toBe(BORROWED);
+    // And in the list of agents, beside how each is known: the paired agent once, by its record, its connection under it and no mark (W2U-76).
+    expect(state.agents.map((one) => [one.id, one.knownBy])).toEqual([
+      ["a_claude", "its pairing"],
+      ["p_same", "the name of an agent you paired, which it gives itself"],
+      ["p_look", "the name of an agent you paired, which it gives itself"],
+      ["p_cursor", "the name it gives itself"],
+    ]);
+    expect(state.agents[0]?.connections?.map((one) => one.id)).toEqual(["p_claude"]);
+  });
+});

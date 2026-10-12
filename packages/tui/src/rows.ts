@@ -17,7 +17,6 @@
 import type { StatusTone } from "@svatah/yam-ui-tokens";
 import {
   CONNECT_KINDS,
-  NOT_PAIRED,
   relative,
   visibleScope,
   type SaidAsk,
@@ -1354,8 +1353,8 @@ function access(state: AccessState): PaneModel {
                * the frame of any request asking for three things.
                */
               { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
-              // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
-              ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
+              // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
+              ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: request.id, at } })),
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),

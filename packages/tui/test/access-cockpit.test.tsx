@@ -1252,3 +1252,31 @@ describe("a request whose scope has hidden characters (W2U-35)", () => {
     expect(squash(said)).toContain(squash(SENTENCE));
   });
 });
+
+/* ── a name that is, or looks like, a paired agent's (design §7.1; W2U-32) ─── */
+
+describe("a request from a client using a paired agent's name, or a lookalike (W2U-32)", () => {
+  const BORROWED = "not paired — it uses the name of an agent you paired";
+  const lookalike = `Claude C${String.fromCodePoint(0x43e)}de (MCP)`;
+  const LOOK = { ...REQUEST, id: "ar_look", principal: "p_look" };
+
+  it("says so in the overlay, where any other unpaired asker is marked as before", async () => {
+    const one = await cockpit("session", QUIET);
+    one.service.emit({ kind: "access.requested", label: lookalike, request: LOOK });
+    await settle(150);
+    expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash(BORROWED));
+    const other = await cockpit("session", QUIET);
+    other.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(150);
+    expect(squash(overlayOf(other.frame()).join(" "))).toContain(squash("not paired — this is the name it gives itself"));
+  });
+
+  it("says so in Access's inspector", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const agents = { agents: [...(PERSON.agents as { agents: unknown[] }).agents, { id: "p_look", label: lookalike, connected: true, transport: "http", verified: false, paired: false, holder: lookalike, configuration: "cfg_look" }] };
+    const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [LOOK] }, agents, os: PERSON.os } }));
+    const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" "));
+    expect(said).toContain(` ${BORROWED}`);
+  });
+});

@@ -58,16 +58,17 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
     const shown = panel(state);
     expect(shown.who).toBe("Claude Code");
     expect(shown.always, "always offered to a client that is not paired").toBe(false);
-    expect(shown.unpaired).toBe("not paired — this is the name it gives itself");
+    // It gives the paired agent's very name, and the mark says so (W2U-32).
+    expect(shown.unpaired).toBe("not paired — it uses the name of an agent you paired");
     // What a screen reader hears says it too: the live region, on its own (W2U-46) — the mark beside the name made the panel's text say it whatever the live region did.
     expect(shown.announced, "the live region names the impostor as the paired agent").toContain("not paired");
     cleanup();
     // On the Access screen too: the table's row, and the inspector beside it.
     const table = render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-requests")?.textContent ?? "";
-    expect(table).toContain("not paired — this is the name it gives itself");
+    expect(table).toContain("not paired — it uses the name of an agent you paired");
     cleanup();
     const inspector = render(<AccessInspector state={state} {...shared} />).container;
-    expect(inspector.querySelector("#inspector-request-unpaired")?.textContent).toBe("not paired — this is the name it gives itself");
+    expect(inspector.querySelector("#inspector-request-unpaired")?.textContent).toBe("not paired — it uses the name of an agent you paired");
     // Always is behind More answers: opened first, or its absence says nothing (W2U-46).
     fireEvent.click(inspector.querySelector("#inspector-request-more")!);
     expect(inspector.querySelector("#inspector-request-deny-always"), "More answers did not open").not.toBeNull();
@@ -419,5 +420,42 @@ describe("a request while its agent is stopped (W2U-12)", () => {
   it("says nothing of a stop while agents may act", async () => {
     const running = await load({ status: { ...stoppedStatus({ requests: [pending] }), stopped: false, stop: { global: false, agents: [] } }, agents, os: { rows: [] } });
     expect(render(<RequestPanel state={running} onAction={() => undefined} />).container.querySelector("#request-panel-stopped")).toBeNull();
+  });
+});
+
+describe("a client that uses a paired agent's name, or a lookalike of it (W2U-32)", () => {
+  /*
+   * Marked as any unpaired client was — "not paired — this is the name it
+   * gives itself" — though what matters is that the name is, or looks like,
+   * the name of an agent the person paired: "Claude Cоde" with a Cyrillic о.
+   */
+  const BORROWED = "not paired — it uses the name of an agent you paired";
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const pending = { asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
+  const lookalike = `Claude C${String.fromCodePoint(0x43e)}de (MCP)`;
+  const agents = {
+    agents: [
+      { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+      { id: "p_look", label: lookalike, connected: true, transport: "http", verified: false, paired: false, holder: lookalike, configuration: "cfg_look" },
+      { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "cursor (MCP)", configuration: "cfg_cursor" },
+    ],
+  };
+  const asking = async (principal: string): Promise<AccessState> =>
+    await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, id: `ar_${principal}`, principal }] }, agents, os: { rows: [] } });
+
+  it("says it uses the name of an agent you paired, in the panel, the Access table, the inspector and the agents list", async () => {
+    const state = await asking("p_look");
+    expect(render(<RequestPanel state={state} onAction={() => undefined} />).container.querySelector("#request-panel-unpaired")?.textContent).toBe(BORROWED);
+    cleanup();
+    const screen = render(<AccessScreen state={state} {...shared} />).container;
+    expect(screen.querySelector("#access-requests")?.textContent).toContain(BORROWED);
+    expect(screen.querySelector("#access-agents")?.textContent).toContain("the name of an agent you paired, which it gives itself");
+    cleanup();
+    expect(render(<AccessInspector state={state} {...shared} />).container.querySelector("#inspector-request-unpaired")?.textContent).toBe(BORROWED);
+  });
+
+  it("marks any other unpaired client as before", async () => {
+    const shown = render(<RequestPanel state={await asking("p_cursor")} onAction={() => undefined} />).container.querySelector("#request-panel-unpaired")?.textContent;
+    expect(shown).toBe("not paired — this is the name it gives itself");
   });
 });

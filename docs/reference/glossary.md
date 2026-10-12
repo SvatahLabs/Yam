@@ -22,7 +22,7 @@ shown on screen, keeps its own words (`yam surface targets`, `--adapter`).
 | **permission**; the verb is **Allow** (*Allow an agent to do something*, *Take back*) | grant (`yam access grant`, `--until`, `POST /access/grants`) | Something a person allowed an agent to do |
 | A sentence: *start a program*, *use the app*, *open*, *put files into a page from* | permission ids (`program.start`, `app.drive`, `web.open`, `file.upload` …) | What an agent asks to do |
 | **share**, **Stop sharing** | share (`yam access share`) | Handing a session to an agent |
-| **pair**, **Paired**, *not paired — this is the name it gives itself* | pair (`yam access pair`), principal, configuration | Giving an agent a lasting identity |
+| **pair**, **Paired**, *not paired — this is the name it gives itself*; *not paired — it uses the name of an agent you paired* when that name is, or looks like, a paired agent's | pair (`yam access pair`), principal, configuration | Giving an agent a lasting identity |
 | **In use by** (*In use by you, in a terminal*; *Claude Code controls*) | holder (`--holder`, `control --take`); a person's terminal holds as `You (terminal)` | Who has a page or app right now |
 | **an unnamed program** (the process a hover away); for a grant, **scripts** (*every script you run*) | unattributed (`--agent unattributed`) | A caller Yam cannot attribute to an agent |
 | **Request from** *Claude Code* | request (`ar_…`, `yam access approve <request>`) | An agent asking for a permission. The id is behind *Copy id* |

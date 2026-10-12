@@ -23,7 +23,6 @@ import { dirname, join } from "node:path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACTIONS,
-  NOT_PAIRED,
   SESSION_MODES,
   actionById,
   chipOf,
@@ -132,8 +131,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   const risk = request.risk === "high" ? "high risk" : request.risk === "medium" ? "some risk" : "low risk";
   const who = request.folder === undefined ? request.name : `${request.name} in ${request.folder}`;
   const rows: OverlayRow[] = wrap(`Request from ${who} · ${risk}`, width).map((text) => ({ text, kind: "head" }));
-  // Who asks, under its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself.
-  if (request.paired === undefined) rows.push(...wrap(NOT_PAIRED, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  // Who asks, under its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself, and the mark says when it is a paired agent's (W2U-32).
+  if (request.unpaired !== undefined) rows.push(...wrap(request.unpaired, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   // Why this view cannot answer goes first, where it is read before anything is pressed.
   if (why !== undefined) rows.push(...wrap(why, width).map((text): OverlayRow => ({ text, kind: "said" })));
   /*

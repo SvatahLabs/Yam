@@ -103,6 +103,53 @@ const agent = (name: string, credential?: string): BrokerAddress => ({
   hello: { kind: "agent", transport: "http", client: { name }, pid: process.pid, ...(credential === undefined ? {} : { credential }) },
 });
 
+/**
+ * Clients served by a process of their own, as a second MCP server's are
+ * (W2U-07): the broker holds the clients one process serves unpaired to four
+ * requests a minute between them, and every other client this file
+ * introduces is this process. Each introduces itself from that process —
+ * the broker reads which process holds a connection — and asks; the process
+ * stays while the case reads the watch, and answers the requests' ids.
+ */
+async function servedElsewhere(names: readonly string[]): Promise<{ readonly ids: string[]; readonly stop: () => void }> {
+  const script = [
+    'import { accessBroker } from "@svatah/yam-surface-control";',
+    "const broker = JSON.parse(process.env.YAM_ASK_BROKER);",
+    "const ids = [];",
+    "for (const [at, name] of JSON.parse(process.env.YAM_ASK_NAMES).entries()) {",
+    '  const address = { ...broker, instance: `watch-elsewhere-${at}`, hello: { kind: "agent", transport: "http", client: { name }, pid: process.pid } };',
+    '  const asked = await accessBroker(address, "POST", "/access/requests", { asks: [{ permission: "app.drive", scope: ["TextEdit"] }], reason: "edit the notes" });',
+    "  ids.push(asked.body?.request?.id ?? JSON.stringify(asked.body));",
+    "}",
+    "console.log(JSON.stringify(ids));",
+    "setTimeout(() => undefined, 120_000);",
+  ].join("\n");
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: join(HERE, ".."),
+    env: { ...process.env, YAM_ASK_BROKER: JSON.stringify({ url: broker.url, token: broker.token }), YAM_ASK_NAMES: JSON.stringify(names) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const stop = (): void => {
+    child.kill("SIGKILL");
+  };
+  const line = await new Promise<string>((done, fail) => {
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += String(chunk);
+      const end = out.indexOf("\n");
+      if (end >= 0) done(out.slice(0, end));
+    });
+    child.stderr.on("data", (chunk) => (out += String(chunk)));
+    child.on("exit", (code) => fail(new Error(`the other server exited (${String(code)}): ${out}`)));
+  }).catch((error: unknown) => {
+    stop();
+    throw error;
+  });
+  const ids = JSON.parse(line) as string[];
+  for (const id of ids) expect(id, line).toMatch(/^ar_/);
+  return { ids, stop };
+}
+
 async function ask(address: BrokerAddress): Promise<string> {
   const asked = await accessBroker(address, "POST", "/access/requests", { asks: [{ permission: "app.drive", scope: ["TextEdit"] }], reason: "edit the notes" });
   const id = (asked.body as { request?: { id?: string } }).request?.id;
@@ -145,8 +192,34 @@ describe("yam access watch names who asks (W2-44)", () => {
     view.press("n");
     await view.seen(impostor, before);
     expect(line(impostor)).toContain("lister (MCP)");
-    expect(line(impostor)).toContain("not paired — this is the name it gives itself");
+    // It uses the paired agent's very name, and the mark says so (W2U-32).
+    expect(line(impostor)).toContain("not paired — it uses the name of an agent you paired");
     asPerson("deny", impostor);
+  }, 120_000);
+
+  /*
+   * W2U-32: a client giving a lookalike of a paired agent's name — a Cyrillic
+   * і in "lіster" — was marked as any unpaired client is. It is marked as one
+   * using the paired agent's name, and a client with a name of its own as
+   * before.
+   */
+  it.runIf(posix)("marks a client giving a lookalike of a paired agent's name, and any other unpaired client as before", async () => {
+    const served = await servedElsewhere([`l${String.fromCodePoint(0x456)}ster`, "someone else"]);
+    try {
+      const [lookalike = "", other = ""] = served.ids;
+      const view = await watching();
+      const line = (id: string): string => view.output().slice(view.output().lastIndexOf(`${id}  `)).split("\n")[0] ?? "";
+      await view.seen(lookalike);
+      expect(line(lookalike)).toContain("not paired — it uses the name of an agent you paired");
+      await new Promise((done) => setTimeout(done, 1_000));
+      const before = view.output().length;
+      view.press("n");
+      await view.seen(other, before);
+      expect(line(other)).toContain("not paired — this is the name it gives itself");
+      asPerson("deny", other);
+    } finally {
+      served.stop();
+    }
   }, 120_000);
 });
 
