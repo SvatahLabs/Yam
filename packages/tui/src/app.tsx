@@ -26,7 +26,6 @@ import {
   NOT_PAIRED,
   SESSION_MODES,
   actionById,
-  applyAccessEvent,
   chipOf,
   everythingSentence,
   failureLine,
@@ -57,6 +56,7 @@ import {
 import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, wrap } from "./layout.js";
 import { Regions, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
+import { useAccess } from "./access-state.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -151,9 +151,11 @@ export function App(props: AppProps): React.JSX.Element {
    * Access, on every screen (PA-09, PA-10, design §16.3; CA-U05): the chip in
    * the status line and the request overlay are drawn from this, loaded beside
    * the screen and folded with the broker's events — which reach the cockpit
-   * because it opens the broker's stream as a person view itself.
+   * because it opens the broker's stream as a person view itself. Kept newest:
+   * a load that set out before an event is not put back over it (W2U-48).
    */
-  const [access, setAccess] = useState<AccessState | undefined>(undefined);
+  const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.service, {})) as AccessState, [props.service]);
+  const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
   /**
    * The waiting request on show, when it appeared — a key inside the guard is
    * no answer — and the first of its rows on screen, when it has more than fit.
@@ -186,16 +188,6 @@ export function App(props: AppProps): React.JSX.Element {
     });
     for (const [request, rows] of asks) if (rows.every((one) => inspected.current.has(one))) readToEnd.current.add(request);
   }, []);
-  const loadAccess = useCallback(async (): Promise<void> => {
-    try {
-      setAccess((await screenById("access").load(props.service, {})) as AccessState);
-    } catch {
-      // Nothing to show is not a crash: the chip says "no agents".
-    }
-  }, [props.service]);
-  useEffect(() => {
-    void loadAccess();
-  }, [loadAccess]);
   /*
    * Whether a project is configured here (`CX-03`).
    *
@@ -310,7 +302,7 @@ export function App(props: AppProps): React.JSX.Element {
         setStream("live");
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
         if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
-          setAccess((before) => (before === undefined ? before : applyAccessEvent(before, event)));
+          applyAccess(event);
           /*
            * A request raised elsewhere appears with no key pressed (PA-11):
            * the overlay opens over whatever screen is showing. Nothing is
@@ -332,7 +324,7 @@ export function App(props: AppProps): React.JSX.Element {
       stopped = true;
       unsubscribe?.();
     };
-  }, [props.service, retries, loadAccess]);
+  }, [props.service, retries, loadAccess, applyAccess]);
 
   /*
    * The mouse (TV-10, TV-T15).

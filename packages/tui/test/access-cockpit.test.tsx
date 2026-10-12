@@ -473,6 +473,85 @@ describe("`^o` before Access has loaded (W2-45)", () => {
   });
 });
 
+/*
+ * W2U-48, the cockpit's twin of W2-51: the cockpit put whatever a load of
+ * Access answered in place of what it had, so a load that set out before a
+ * request arrived, answering after it, took the request away. Every agent
+ * sends `agent.connected` just before it asks, and that starts a load. In the
+ * real `yam ui` the overlay was drawn for a moment and gone, and `^o` said
+ * "Nothing is waiting for you." while the broker listed the request pending.
+ */
+describe("a load of Access from before a request does not put it out of sight (W2U-48)", () => {
+  /**
+   * The broker as it is now, and loads the test answers when it chooses:
+   * `hold()` makes the next load of Access wait, and `answer(n, …)` answers
+   * the n-th load held, counting from 0 in the order they set out.
+   */
+  function broker(): { access: FakeResponses["access"]; now: { requests: unknown[] }; hold: () => void; answer: (which: number, status: unknown) => void } {
+    const now = { ...QUIET, requests: [] as unknown[] };
+    const held: Array<(status: unknown) => void> = [];
+    let holding = 0;
+    const access = {
+      get status(): unknown {
+        if (holding === 0) return now;
+        holding -= 1;
+        return new Promise((done) => held.push(done));
+      },
+      agents: PERSON.agents,
+      os: PERSON.os,
+    };
+    return {
+      access: access as FakeResponses["access"],
+      now,
+      hold: () => (holding += 1),
+      answer: (which, status) => held[which]?.(status),
+    };
+  }
+
+  it("keeps the request an event brought when a load from before it answers", async () => {
+    const one = broker();
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
+    // An agent connects, which starts a load; it is held.
+    one.hold();
+    shown.service.emit({ kind: "agent.connected", agent: { id: "p_cursor", label: "cursor (MCP)" } });
+    await settle();
+    // It asks: the request is the broker's now, and the overlay opens.
+    one.now.requests = [THREE_ASKS];
+    shown.service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    expect(overlayOf(shown.frame()).join("\n")).toContain("Request from cursor");
+    // The load that set out before the request answers, with the list from before it.
+    one.answer(0, QUIET);
+    await settle(300);
+    expect(overlayOf(shown.frame()).join("\n"), "an older load put the request out of sight").toContain("Request from cursor");
+    expect(plain(shown.frame()).split("\n")[0]).toContain("1 request waiting");
+    // Put aside and asked for again, it is there.
+    await shown.press("\u001b");
+    await shown.press("\u000f");
+    await settle(150);
+    expect(plain(shown.frame()), "^o said nothing waits while a request waited").not.toContain("Nothing is waiting for you");
+    expect(overlayOf(shown.frame()).join("\n")).toContain("Request from cursor");
+  });
+
+  it("keeps the newest load's answer when two come back out of order", async () => {
+    const one = broker();
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
+    // Two loads set out, one after the other: an agent connects, and leaves.
+    one.hold();
+    shown.service.emit({ kind: "agent.connected", agent: { id: "p_cursor", label: "cursor (MCP)" } });
+    one.hold();
+    shown.service.emit({ kind: "agent.left", agent: "p_cursor" });
+    await settle();
+    // The newer answers first, with a request waiting; then the older, from before it.
+    one.answer(1, { ...QUIET, requests: [THREE_ASKS] });
+    await settle(150);
+    expect(plain(shown.frame()).split("\n")[0]).toContain("1 request waiting");
+    one.answer(0, QUIET);
+    await settle(300);
+    expect(plain(shown.frame()).split("\n")[0], "the older load's answer replaced the newer one's").toContain("1 request waiting");
+  });
+});
+
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {

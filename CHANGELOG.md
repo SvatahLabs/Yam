@@ -315,7 +315,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **A request no longer drops out of sight.** The chip and the request panel
   could lose a request that had just arrived, or the receipt of something you
   had just allowed, for up to fifteen seconds, when an older reading of Access
-  came back after it. Yam now keeps the newest.
+  came back after it. Yam now keeps the newest, and so does `yam ui`, whose
+  request overlay could vanish as an agent connected and asked, its `^o` then
+  saying that nothing was waiting.
 - **The chip's Stop and Resume take no press as they change.** They are one
   button, and a press that landed as it turned did the other — Resume could
   stop every agent again, and Stop could resume agents someone else had just
