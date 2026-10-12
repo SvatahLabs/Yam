@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ 10 hours ago    Yam            let the record of 202… older than the record… │
-│ 29 minutes ago  You (Yam)      shared a session with… shared                 │
-│ 1 minute ago    cursor         its request was denied denied by You (Yam)    │
+│ 10 hours ago    Yam            stopped keeping the r… it was older than Yam… │
+│ 29 minutes ago  You            shared a session with…                        │
+│ 1 minute ago    cursor         was refused what it a… by you                 │
 └──────────────────────────────────────────────────────────────────────────────┘
  inspector collapsed at 80 cols · press its number to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

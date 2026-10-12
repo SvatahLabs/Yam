@@ -168,7 +168,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * a shape the model knew and nothing could feed.
    */
   const [lastOutcome, setLastOutcome] = useState<
-    { readonly id: string; readonly ok: boolean; readonly value: unknown } | undefined
+    { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string } | undefined
   >(undefined);
   const [evidence, setEvidence] = useState<string | undefined>(undefined);
   const latest = useRef(0);
@@ -400,7 +400,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           projectless: props.projectless === true,
         });
         say(outcome.message, outcome.ok);
-        setLastOutcome({ id, ok: outcome.ok, value: outcome.value });
+        setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message });
         if (id.startsWith("access.")) void loadAccess();
         const goTo = outcome.goTo;
         if (goTo !== undefined) {
@@ -411,7 +411,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
           void load(screen, params);
         }
       } catch (cause) {
-        say(cause instanceof Error ? cause.message : String(cause), false);
+        const said = cause instanceof Error ? cause.message : String(cause);
+        say(said, false);
+        setLastOutcome({ id, ok: false, value: undefined, message: said });
       }
     },
     [load, loadAccess, params, props.client, say, screen, state],
@@ -621,6 +623,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onAction: (id: string, args?: Readonly<Record<string, unknown>>) =>
         void runAction(id, args),
       onParams: setParams,
+      onFix: fix,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -703,6 +706,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onAction: (id: string, args?: Readonly<Record<string, unknown>>) =>
         void runAction(id, args),
       onParams: setParams,
+      onFix: fix,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -989,7 +993,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         <StatusLine
           id="status-context"
           label="Status"
-          message={message ?? state?.status ?? ""}
+          // A screen's status is a line on its own, so it starts as a sentence does.
+          message={message ?? (state?.status ?? "").replace(/^\p{Ll}/u, (first) => first.toUpperCase())}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined

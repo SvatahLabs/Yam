@@ -49,7 +49,7 @@ describe("the Access screen (CA-U02)", () => {
       ["Screen Recording", "denied", true],
     ]);
     // W1B-26: the person is told when retention cut a day.
-    expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "let the record of 2026-08-09 go", outcome: "older than the record keeps" });
+    expect(state.recent[0]).toEqual({ at: "2026-09-09T09:00:00.000Z", agent: "Yam", summary: "stopped keeping the record of 9 August 2026", outcome: "it was older than Yam keeps" });
     // No id and no permission identifier in a line a person reads (EX-04).
     for (const one of state.recent) expect(`${one.summary} ${one.outcome}`).not.toMatch(/\bar_|\bg_|\bs_\d|[a-z]+\.[a-z]+ /);
     for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker")) expect(action(id).availableWhen(state), id).toBe(true);

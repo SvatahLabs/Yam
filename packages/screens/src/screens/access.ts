@@ -219,11 +219,18 @@ function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent
   const event = text(detail["event"]);
   const who = text(raw["who"]);
   const at = text(raw["at"]);
-  const short = (one: string): string => agentName(one).name;
+  /*
+   * Who, as a person reads it (CA-X07's look at the sheet): the person is
+   * "You", whichever of their views acted — "You (Yam)" read as a second party.
+   */
+  const short = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
+  const lower = (one: string): string => (one === "You" ? "you" : one);
   if (raw["kind"] === "retention-cut") {
-    const day = text(detail["file"]).replace(/\.jsonl$/, "");
-    const why = detail["reason"] === "age" ? "older than the record keeps" : detail["reason"] === "size" ? "the record was over its size" : "removed";
-    return { at, agent: "Yam", summary: `let the record of ${day} go`, outcome: why };
+    const file = text(detail["file"]).replace(/\.jsonl$/, "");
+    const then = new Date(`${file}T00:00:00Z`);
+    const day = Number.isFinite(then.getTime()) ? then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : file;
+    const why = detail["reason"] === "age" ? "it was older than Yam keeps" : detail["reason"] === "size" ? "the record was over its size" : "";
+    return { at, agent: "Yam", summary: `stopped keeping the record of ${day}`, outcome: why };
   }
   const agent = short(label(text(detail["agent"] ?? "")) || who || "someone");
   const sentence = (asks: unknown): string =>
@@ -238,29 +245,29 @@ function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent
       return { at, agent, summary: `asked to ${sentence(detail["asks"])}`, outcome: "waiting" };
     case "access.decided": {
       const status = text(detail["status"]);
-      const by = detail["by"] === undefined ? "" : ` by ${short(text(detail["by"]))}`;
-      return { at, agent, summary: status === "approved" ? "its request was allowed" : status === "denied" ? "its request was denied" : "its request was answered", outcome: `${status === "approved" ? "allowed" : status === "denied" ? "denied" : status}${by}` };
+      const by = detail["by"] === undefined ? "" : `by ${lower(short(text(detail["by"])))}`;
+      return { at, agent, summary: status === "approved" ? "was allowed what it asked" : status === "denied" ? "was refused what it asked" : "had its request answered", outcome: by };
     }
     case "access.granted": {
       const parts = said(text(detail["permission"]), strings(detail["scope"]));
-      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`}`, outcome: "allowed" };
+      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`}`, outcome: "" };
     }
     case "access.revoked":
-      return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "taken back" };
+      return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };
     case "access.denied-always":
-      return { at, agent, summary: "denied for good", outcome: "denied" };
+      return { at, agent, summary: "was refused for good", outcome: "" };
     case "access.shared":
-      return { at, agent: short(who || "a person"), summary: `shared a session with ${short(label(text(detail["agent"])))}`, outcome: "shared" };
+      return { at, agent: short(who || "a person"), summary: `shared a session with ${short(label(text(detail["agent"])))}`, outcome: "" };
     case "access.unshared":
-      return { at, agent: short(who || "a person"), summary: `took a session back from ${short(label(text(detail["agent"])))}`, outcome: "taken back" };
+      return { at, agent: short(who || "a person"), summary: `took a session back from ${short(label(text(detail["agent"])))}`, outcome: "" };
     case "access.stopped":
-      return { at, agent: short(text(detail["by"]) || "someone"), summary: detail["global"] === true ? "stopped every agent" : `stopped ${short(label(text(detail["agent"])))}`, outcome: "stopped" };
+      return { at, agent: short(text(detail["by"]) || "someone"), summary: detail["global"] === true ? "stopped every agent" : `stopped ${short(label(text(detail["agent"])))}`, outcome: "" };
     case "access.resumed":
-      return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "resumed" };
+      return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "" };
     case "access.confirmed":
-      return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "confirmed" };
+      return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "" };
     case "audit.limited":
-      return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "limited" };
+      return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "" };
     default:
       return { at, agent: short(who || agent), summary: "something happened that Yam has no words for", outcome: "" };
   }
@@ -466,8 +473,8 @@ const accessScreen: Screen<AccessState> = {
               stop["global"] === true ? "every agent stopped" : undefined,
             ),
         person
-          ? "who may use your session, your agents and your computer, and how to take it back"
-          : "what this view may do with your session and your computer",
+          ? "Who may use your sessions, your agents and your computer, and how to take it back."
+          : "What this view may do with your sessions and your computer.",
       ),
       screen: "access",
       stop: {

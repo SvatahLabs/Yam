@@ -13,7 +13,7 @@
  */
 import { useEffect, useState } from "react";
 import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
-import { folderOf } from "@svatah/yam-screens";
+import { folderOf, type FailureAction } from "@svatah/yam-screens";
 import type {
   Action,
   AgentsState,
@@ -50,7 +50,9 @@ export interface ScreenProps<S> {
    * function from the model. Surfaces uses it to draw dispatch and verification
    * separately; a screen that does not need it ignores it.
    */
-  readonly lastOutcome?: { readonly id: string; readonly ok: boolean; readonly value: unknown };
+  readonly lastOutcome?: { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string };
+  /** A failure's way out (CA-X05): a registry action, or one of the app's own. */
+  readonly onFix?: (action: FailureAction) => void;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

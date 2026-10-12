@@ -26,6 +26,7 @@ import {
   Pill,
   Switch,
   Table,
+  FailureNotice,
   FieldRow,
   Shortened,
 } from "@svatah/yam-ui";
@@ -35,6 +36,7 @@ import {
   adapterWords,
   agentTestView,
   connectArgs,
+  failureWords,
   notReadyWords,
   type ConnectKind,
   refAt,
@@ -197,6 +199,10 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * way out — the dead end SF-17 exists to forbid. One alert, one id.
    */
   const problem = state.problem ?? surfaceOutcomeView(props.lastOutcome?.value)?.problem;
+  const connectFailure =
+    props.lastOutcome?.id === "surface.connect" && !props.lastOutcome.ok && props.lastOutcome.message !== undefined
+      ? failureWords(props.lastOutcome.message)
+      : undefined;
 
   return (
     <>
@@ -254,6 +260,21 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
               onPress={doConnect}
             />
           </FieldRow>
+          {/*
+            A connect that did not work, said where the person pressed Connect
+            (CA-X07's look at the sheet): it was only on the status line, at the
+            bottom of the window. The same sentence, fix and Details (CA-X05).
+          */}
+          {connectFailure === undefined ? null : (
+            <FailureNotice
+              id="connect-failure"
+              sentence={connectFailure.sentence}
+              {...(connectFailure.action === undefined || props.onFix === undefined
+                ? {}
+                : { action: { id: "connect-failure-fix", label: connectFailure.action.label, onPress: () => props.onFix!(connectFailure.action!) } })}
+              {...(connectFailure.details === connectFailure.sentence ? {} : { details: connectFailure.details })}
+            />
+          )}
           {kind === "page" ? (
             <Checkbox
               id="surfaces-headed"

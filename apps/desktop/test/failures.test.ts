@@ -66,6 +66,9 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("browser Yam drives is not installed");
     await expectNoRaw(page);
     await expect.poll(async () => await page.locator("#status-fix").innerText()).toBe("Install the browser");
+    // And where Connect was pressed, not only on the status line at the bottom of the window.
+    await expect.poll(async () => await page.locator("#connect-failure-sentence").innerText()).toContain("browser Yam drives is not installed");
+    expect(await page.locator("#connect-failure-fix").innerText()).toBe("Install the browser");
     await page.locator("#status-fix").click();
     await expect.poll(() => fake.calls.some((one) => one.method === "postBrowserInstall")).toBe(true);
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The browser is installed");
