@@ -123,6 +123,13 @@ export interface AccessState extends ScreenStateBase {
     readonly untilAt?: string;
     /** Where it came from, in words. */
     readonly from: string;
+    /**
+     * How it is taken back, for one Take back cannot take back: what an agent's
+     * configuration allows (PA-06) is no grant the broker keeps — it ends when
+     * the agent disconnects — and is changed where the agent is configured
+     * (W2U-74). Drawn where Take back would be; absent for every other.
+     */
+    readonly takeBack?: string;
     readonly effect: string;
     readonly lifetime: string;
     readonly attendance: string;
@@ -447,6 +454,7 @@ const accessScreen: Screen<AccessState> = {
         ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
         : {}),
       from: originWords(text(one["origin"])),
+      ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
       effect: text(one["effect"]),
       lifetime: lifetimeOf(one["lifetime"]),
       attendance: typeof one["attendance"] === "string" ? one["attendance"] : "unattended",

@@ -1312,7 +1312,8 @@ function access(state: AccessState): PaneModel {
           cells: [
             text(one.name, { width: 14 }),
             text(`${one.effect === "allow" ? "" : "not "}${ask(one.said)}`, { grow: true }),
-            dim(one.suspended ? "paused" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
+            // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
+            dim(one.suspended ? "paused" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
           ],
           select: { selected: one.id },
         })),

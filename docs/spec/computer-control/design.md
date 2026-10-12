@@ -238,6 +238,8 @@ Ordering by specificity rather than by effect is deliberate: a broad, unconfirme
 
 Launch grants for computer-control permissions are held as `ask` until confirmed (PA-06). A confirmation is recorded against the **configuration fingerprint**: the hash of the server's flags, the environment it was started with, its working directory, and the chain of executables that started it with interpreters (`node`, `npx`, `npm`, `python`) skipped — because for an `npx` server the parent is `node`, which identifies nothing. A changed flag, environment, directory or host is a different configuration.
 
+A person sees what every connected agent's configuration allows, in their status (`GET /access`) and on the Access screen, as *its configuration allows it* (PA-06). A person's status listed only the launch grants of the person's own connection, which no flags started, so no view drew one and only `yam access grants` knew them (W2U-74). Such a row has no *Take back*: the broker keeps no grant there to take back — it ends when the agent disconnects — and it says instead that it is changed where the agent is configured.
+
 CI makes `unattended` grants as part of runner setup, bound to a display and a time: `yam access grant input.pointer '*' --agent '*' --unattended --display :99 --until 2h`. That is the runner owner's decision rather than the agent's, and a self-hosted runner does not end up with a standing grant.
 
 ## 6. Storage

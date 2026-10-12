@@ -562,7 +562,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 key: "revoke",
                 header: "",
                 cell: (row) =>
-                  row.origin === "launch" ? null : (
+                  // What a configuration allows has no Take back: where it is changed instead, said where the button would be (W2U-74).
+                  row.takeBack !== undefined ? (
+                    <span className="sv-muted" id={rowId("access-take-back", row.id)}>
+                      {row.takeBack}
+                    </span>
+                  ) : (
                     <Button
                       id={rowId("access-revoke", row.id)}
                       label="Take back"

@@ -1277,6 +1277,23 @@ const requestable = (state: ScreenStateBase): string | undefined => {
     : "Nothing is missing that Yam can ask for.";
 };
 
+/**
+ * Taking a permission back: a person's, and never for what an agent's
+ * configuration allows (PA-06; W2U-74). The broker keeps no grant there to
+ * take back — it ends when the agent disconnects — and chosen in the cockpit,
+ * `r` asked it anyway and said "There is no grant g_launch_1". What the
+ * model says where Take back would be is why.
+ */
+const takeBackable = (state: ScreenStateBase): string | undefined => {
+  const notAPerson = personOnly(state);
+  if (notAPerson !== undefined) return notAPerson;
+  const selected = (state as { selected?: unknown }).selected;
+  const grants = ((state as { grants?: unknown }).grants ?? []) as ReadonlyArray<{ readonly id: string; readonly name: string; readonly takeBack?: string }>;
+  const chosen = grants.find((one) => one.id === selected && one.takeBack !== undefined);
+  if (chosen?.takeBack === undefined) return undefined;
+  return `Yam cannot take back what ${chosen.name}'s configuration allows: ${chosen.takeBack.charAt(0).toLowerCase()}${chosen.takeBack.slice(1)}.`;
+};
+
 /** Moving the broker under the app: only when a program other than Yam holds its permissions. */
 const adoptable = (state: ScreenStateBase): string | undefined => {
   const raised = raising(state);
@@ -1372,7 +1389,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.deleteAccessGrantsById(id), "Taken back. The agent can no longer do that.");
       },
     },
-    personOnly,
+    takeBackable,
   ),
   accessAction(
     {

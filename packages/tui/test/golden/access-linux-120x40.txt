@@ -3,7 +3,7 @@
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
 │ Claude Code    connected    │┃ ▌Claude Code    use th… until it disconne… ┃│ who answers   you, in Yam               │
-│ cursor         connected    │┃ Claude Code    start g… until it disconne… ┃│ also shows in Yam's window, a terminal  │
+│ cursor         connected    │┃ Claude Code    start g… its configuration  ┃│ also shows in Yam's window, a terminal  │
 │                             │┃ cursor         open ht… until in 1 hour    ┃│ Accessibility allowed                   │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
 │                             │┃ a session     shared with cursor           ┃│                                         │

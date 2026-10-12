@@ -264,6 +264,37 @@ describe("the Access screen (CA-U02)", () => {
   });
 });
 
+/*
+ * W2U-74: a person's status now lists what an agent's configuration allows
+ * (PA-06) — `g_launch_1`, as a broker gives it — and the broker keeps no
+ * grant there to take back: it ends when the agent disconnects, and is
+ * changed where the agent is configured. So its row says that where Take back
+ * would be, and taking it back is not offered for it: chosen in the cockpit,
+ * `r` asked the broker, and said "There is no grant g_launch_1".
+ */
+describe("what an agent's configuration allows (PA-06; W2U-74)", () => {
+  it("says where it is changed, and is not offered to Take back", async () => {
+    const access = { status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os };
+    const state = await load(access);
+    expect(state.grants.find((one) => one.origin === "launch")).toMatchObject({
+      id: "g_launch_1",
+      name: "Claude Code",
+      from: "its configuration allows it",
+      takeBack: "Change it where Claude Code is configured",
+    });
+    // What a person allowed, Take back takes back.
+    expect(state.grants.filter((one) => one.origin !== "launch").map((one) => [one.id, one.takeBack])).toEqual([
+      ["g_textedit", undefined],
+      ["g_docs", undefined],
+    ]);
+    const chosen = async (selected: string): Promise<AccessState> => (await screenById("access").load(fakeService({ access }), { selected })) as AccessState;
+    const launched = await chosen("g_launch_1");
+    expect(action("access.revoke").availableWhen(launched)).toBe(false);
+    expect(action("access.revoke").unavailable?.(launched)).toBe("Yam cannot take back what Claude Code's configuration allows: change it where Claude Code is configured.");
+    expect(action("access.revoke").availableWhen(await chosen("g_docs"))).toBe(true);
+  });
+});
+
 describe("an agent's counts are its own, not its name's (W2-47)", () => {
   it("counts grants and waiting requests by the principal, when two agents share a label", async () => {
     const twin = { id: "p_twin", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_twin" };

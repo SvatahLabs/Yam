@@ -855,9 +855,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         connection.principal.kind === "unattributed" &&
         grant.principal === "unattributed" &&
         (grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > (options.now ?? Date.now)());
-      const grants = [...readPolicy(access.stateDir).grants, ...principals.launchGrantsFor(connection), ...requests.grants()].filter(
-        (grant) => everything || mine(grant) || forScripts(grant),
-      );
+      /*
+       * What a configuration allows (PA-06): an agent's own, and to a person
+       * every connected agent's — what their MCP servers' flags let them do,
+       * which the person sees "from this agent's configuration" (W2U-74).
+       * Asked of the person's own connection, which no flags started, it was
+       * none: no Access screen ever drew one, and only `GET /access/grants`
+       * knew them. Connected ones only, as who may drive Yam reads them: what
+       * a configuration allows ends when its agent disconnects.
+       */
+      const launched = everything ? principals.liveLaunchGrants() : principals.launchGrantsFor(connection);
+      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants()].filter((grant) => everything || mine(grant) || forScripts(grant));
       /*
        * Stopped as the decision point stops it: by its connection, its
        * configuration, or its paired record (W2-37). A paired agent stopped

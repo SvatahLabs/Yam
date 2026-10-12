@@ -574,7 +574,8 @@ export function App(props: AppProps): React.JSX.Element {
             : {
                 ...before,
                 paletteOpen: false,
-                message: `${action.label} is not available here.`,
+                // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
+                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
                 messageTone: "skip" as StatusTone,
               },
         );

@@ -5,7 +5,7 @@
 │ Claude Code    controlling  │┃ ▌Claude Code    start bash -c… high risk   ┃│ who           Claude Code               │
 │ cursor         connected    │┃ WHAT AGENTS MAY DO · 3                     ┃│ wants to      start bash -c npm run     │
 │                             │┃ Claude Code    use the… until it disconne… ┃│               build                     │
-│                             │┃ Claude Code    start g… until it disconne… ┃│ why           high risk: A program      │
+│                             │┃ Claude Code    start g… its configuration  ┃│ why           high risk: A program      │
 │                             │┃ cursor         open ht… until in 1 hour    ┃│               runs as you. A program    │
 │                             │┃ SESSIONS YOU SHARED                        ┃│               that runs other programs  │
 │                             │┃ a session     shared with cursor           ┃│               runs anything.            │

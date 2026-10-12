@@ -921,3 +921,33 @@ describe("the overlay's answer to a request on another copy of Yam (W2U-10)", ()
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect", broker: copy }]]);
   });
 });
+
+/*
+ * W2U-74: what an agent's configuration allows (PA-06) is in a person's status
+ * now, as the broker gives it, and the cockpit draws it as what it is. There
+ * is no grant at the broker to take back — it ends when the agent disconnects,
+ * and is changed where the agent is configured — so `r` on it says that, and
+ * asks the broker nothing: it answered "There is no grant g_launch_1".
+ */
+describe("what an agent's configuration allows, in the cockpit (PA-06; W2U-74)", () => {
+  /** Move the main pane's cursor to the first row saying `words`, and choose it. */
+  const choose = async (one: Awaited<ReturnType<typeof cockpit>>, words: string): Promise<void> => {
+    for (let moved = 0; moved < 12 && !(paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("▌")) ?? "").includes(words); moved += 1) await one.press("j");
+    expect(paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("▌")), `no row says ${words}`).toContain(words);
+    await one.press("\r");
+  };
+
+  it("is drawn as its configuration's, and r on it says where it is changed", async () => {
+    const one = await cockpit("access", PERSON.status);
+    const row = paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("its configuration"));
+    expect(row ?? "", "no row says what a configuration allows").toMatch(/Claude Code\s+start /);
+    await choose(one, "its configuration");
+    await one.press("r");
+    expect(squash(plain(one.frame()))).toContain(squash("Yam cannot take back what Claude Code's configuration allows: change it where Claude Code is configured."));
+    expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById"), "r asked the broker to take it back").toEqual([]);
+    // What a person gave, r takes back.
+    await choose(one, "open h");
+    await one.press("r");
+    expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args)).toEqual([["g_docs"]]);
+  });
+});

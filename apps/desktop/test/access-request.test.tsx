@@ -231,3 +231,39 @@ describe("the chip's one button takes no press as it turns between Stop and Resu
     }
   });
 });
+
+describe("what an agent's configuration allows (PA-06; W2U-74)", () => {
+  /*
+   * A person's status lists it now, as the broker gives it: a grant whose
+   * origin is the agent's launch, by its connection. The broker keeps no grant
+   * there to take back — it ends when the agent disconnects, and is changed
+   * where the agent is configured — so where Take back would be, its row says
+   * that, and the rest keep their Take back.
+   */
+  it("draws it with no Take back, saying where it is changed", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const grant = (id: string, permission: string, scope: string[], origin: string): Record<string, unknown> => ({
+      id,
+      principal: "p_claude",
+      permission,
+      scope,
+      effect: "allow",
+      lifetime: { kind: "disconnect" },
+      attendance: "attended",
+      origin,
+      createdBy: origin === "launch" ? "configuration" : "You (Yam)",
+      createdAt: "2026-09-09T18:02:00.000Z",
+    });
+    const state = await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], requests: [], grants: [grant("g_textedit", "app.drive", ["TextEdit"], "approval"), grant("g_launch_1", "program.start", ["git"], "launch")] },
+      agents: { agents: [{ id: "p_claude", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_claude" }] },
+      os: { rows: [] },
+    });
+    const rows = [...render(<AccessScreen state={state} {...shared} />).container.querySelectorAll("#access-grants tbody tr")];
+    const launched = rows.find((row) => row.textContent?.includes("start git"));
+    expect(launched?.textContent).toContain("its configuration allows it");
+    expect(launched?.querySelector("button"), "Take back offered for what a configuration allows").toBeNull();
+    expect(launched?.querySelector("#access-take-back-g-launch-1")?.textContent).toBe("Change it where Claude Code is configured");
+    expect(rows.find((row) => row.textContent?.includes("TextEdit"))?.querySelector("#access-revoke-g-textedit")?.textContent).toBe("Take back");
+  });
+});
