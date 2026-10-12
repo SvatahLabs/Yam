@@ -75,6 +75,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `FailureAction` | interface | `export interface FailureAction` |  |
 | `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do (EX-05; computer-control CA-X05). |
 | `failureLine` | function | `export function failureLine(raw: string, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the |
+| `FailureRead` | interface | `export interface FailureRead` | What a failure said, taken apart (EX-05; the wave 2U verification, W2U-57). |
 | `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins (EX-05). Each entry's sentence carries no path, id or exception text. |
 | `failureWords` | function | `export function failureWords(raw: string, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and |
 | `FailureWords` | interface | `export interface FailureWords` |  |
@@ -120,10 +121,12 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `problemFor` | function | `export function problemFor(code: string \| undefined, said: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
+| `readFailure` | function | `export function readFailure(raw: string): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
 | `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
 | `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
+| `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the |
 | `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". The |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |

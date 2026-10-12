@@ -37,6 +37,7 @@ import { DESKTOP_HOLDER } from "./holder.js";
 import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
 import { addressLabel, hideAddressSecrets } from "./address.js";
+import { refusalText } from "./failures.js";
 
 /** Most actions are available whenever their screen loaded at all. */
 const loaded = (state: ScreenStateBase): boolean => state.error === undefined;
@@ -1282,7 +1283,12 @@ const adoptable = (state: ScreenStateBase): string | undefined => {
   return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "This copy of Yam already runs under the app.";
 };
 
-/** What the broker answered, as an outcome: a refusal's own sentence, or `done`. */
+/**
+ * What the broker answered, as an outcome: a refusal's own sentence, or `done`.
+ * A refusal's sentence is in the body the client kept — as text, from the
+ * app's client — so it is read from there (W2U-57), not from an object that
+ * was never one.
+ */
 async function accessCall(call: () => Promise<unknown>, done: string, extra: Partial<ActionOutcome> = {}): Promise<ActionOutcome> {
   try {
     const value = await call();
@@ -1290,8 +1296,7 @@ async function accessCall(call: () => Promise<unknown>, done: string, extra: Par
     if (error?.message !== undefined) return refused(error.message);
     return ok(done, { value, ...extra });
   } catch (cause) {
-    const body = (cause as { body?: { error?: { message?: string } } }).body;
-    return refused(body?.error?.message ?? (cause instanceof Error ? cause.message : String(cause)));
+    return refused(refusalText(cause));
   }
 }
 

@@ -346,3 +346,49 @@ describe("a secret the session declared is not drawn when its request fails (W2U
     await page.context().close();
   }, 120_000);
 });
+
+/*
+ * A service's answer is said in words, never shown raw (EX-05; the wave 2U
+ * verification, W2U-57). The real service's answers for a yam.config.yaml
+ * that is not valid YAML and for a disk that filled while saving (the check's
+ * real-R8c, shots/U5-* and U6-*): the Flows notice and the status line drew
+ * the JSON as the sentence.
+ */
+describe("a service's answer is said in words, never shown raw (W2U-57)", () => {
+  // JSON, not braces: a flow's own text has `{status}` and `${…}` in it, and is drawn as written.
+  const JSON_MARKS = [/\{"/, /answered \d{3}/, /statusCode/, /BLOCK_AS/, /ENOSPC/];
+  async function expectNoJson(page: Page): Promise<void> {
+    await expectNoRaw(page);
+    const text = await shown(page);
+    for (const mark of JSON_MARKS) expect(text, `raw answer on the screen: ${String(mark)}`).not.toMatch(mark);
+  }
+
+  it("a project file that is not valid YAML: which line, Try again, and the answer behind Details", async () => {
+    const { page, fake } = await open("answer-bad-yaml", project());
+    (fake as unknown as Record<string, unknown>)["getProject"] = async () => {
+      throw new Answered(500, { statusCode: 500, code: "BLOCK_AS_IMPLICIT_KEY", error: "Internal Server Error", message: "Nested mappings are not allowed in compact mappings at line 1, column 10:\n\nproject: x\n         ^\n" });
+    };
+    await goTo(page, "flows");
+    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toBe("A file in this project is not valid YAML: line 1, column 10. Fix it there, then try again.");
+    expect(await page.locator("#screen-error-fix").innerText()).toBe("Try again");
+    await expectNoJson(page);
+    await page.locator("#screen-error-details").click();
+    await expect.poll(async () => await page.locator("#screen-error-details-dialog").innerText()).toContain("BLOCK_AS_IMPLICIT_KEY");
+    await page.context().close();
+  }, 120_000);
+
+  it("a full disk when saving a flow: the disk is full, on the status line", async () => {
+    const { page, fake } = await open("answer-disk-full", project());
+    (fake as unknown as Record<string, unknown>)["putFlowsByFile"] = async () => {
+      throw new Answered(500, { statusCode: 500, code: "ENOSPC", error: "Internal Server Error", message: "ENOSPC: no space left on device, write" });
+    };
+    await goTo(page, "flows");
+    await page.locator("#flows-list").getByText("guards-and-compensation.flow").click();
+    await page.locator("#flows-edit").click();
+    await page.locator("#flows-editor-text").fill("story: Edited\n");
+    await page.locator("#action-flows-save").click();
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("The disk is full, so Yam could not save that. Free some space, then save again.");
+    await expectNoJson(page);
+    await page.context().close();
+  }, 120_000);
+});

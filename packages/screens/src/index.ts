@@ -287,5 +287,5 @@ export const RAIL: ReadonlyArray<{
 export const EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>
   SCREENS.some((screen) => screen.id === id),
 );
-export { APP_FIXES, FAILURES, failureLine, failureWords, type FailureAction, type FailureKind, type FailureWords } from "./failures.js";
+export { APP_FIXES, FAILURES, failureLine, failureWords, readFailure, refusalText, type FailureAction, type FailureKind, type FailureRead, type FailureWords } from "./failures.js";
 export { folderOf } from "./screens/secondary.js";

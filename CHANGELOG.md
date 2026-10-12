@@ -422,6 +422,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   closes**, so its name is free for the next client that gives it.
 - **Two MCP sessions with the same name are two holders.** Each HTTP MCP session
   is its own agent to the broker, so one cannot act through the other's hold.
+- **What the service answered is said in words, never shown as it came.** A
+  `yam.config.yaml` that was not valid YAML made Flows read `GET /project
+  failed: /project answered 500: {"statusCode":500,…`, and a full disk put
+  `…answered 500: {…"ENOSPC"…}` on the status line when a flow was saved. Yam
+  now reads the answer: a file that is not valid YAML says which line, and
+  which file when the answer names one; a full disk says so; a file Yam may
+  not open says which, rather than that the folder is not a project; and
+  anything else is "That did not work" with the answer behind *Details*.
+  Allowing a request that had expired, or a permission the broker refused,
+  says the broker's own sentence instead of "That did not work".
 
 ## [0.2.0] — 2026-09-19
 
