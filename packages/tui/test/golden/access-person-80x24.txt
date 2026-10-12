@@ -7,18 +7,18 @@
 │                              │┃ Claude Code    use the a… until it disconne… ┃
 │                              │┃ Claude Code    start git  its configuration  ┃
 │                              │┃ cursor         open http… until in 1 hour    ┃
+│                              │┃               not paired — this is the name  ┃
+│                              │┃               it gives itself                ┃
 │                              │┃ SESSIONS YOU SHARED                          ┃
 │                              │┃ a session     shared with cursor             ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│                              │┃               not paired — this is the name  ┃
+│                              │┃               it gives itself                ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │
-│ 10 hours ago    Yam            stopped keeping the r… it was older than Yam… │
-│ 29 minutes ago  You            shared a session with…                        │
-│ 1 minute ago    cursor         was refused what it a… by you                 │
+│ 10 hours ago    Yam            stopped keeping the … it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session wit…                       ▓ │
+│                 cursor: not paired — this is the name it gives itself      ▓ │
 └──────────────────────────────────────────────────────────────────────────────┘
  inspector collapsed at 80 cols · press its number to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

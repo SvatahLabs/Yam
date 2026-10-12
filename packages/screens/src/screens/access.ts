@@ -183,8 +183,17 @@ export interface AccessState extends ScreenStateBase {
     readonly suspended: boolean;
     /** When a person made it: an approval just made can be taken back where it was made. */
     readonly createdAt?: string;
+    /** When the agent it was given to is not paired, the mark that says so, as beside a request (W2U-33). */
+    readonly unpaired?: string;
   }>;
-  readonly shares: ReadonlyArray<{ readonly session: string; readonly agent: string; readonly name: string; readonly at?: string }>;
+  readonly shares: ReadonlyArray<{
+    readonly session: string;
+    readonly agent: string;
+    readonly name: string;
+    readonly at?: string;
+    /** When the agent it was shared with is not paired, the mark that says so (W2U-33). */
+    readonly unpaired?: string;
+  }>;
   /**
    * Who holds what (SF-13): `target` is the key the broker files a hold under,
    * which an event names it by; `targetName` is what is held, as a person
@@ -207,8 +216,12 @@ export interface AccessState extends ScreenStateBase {
    * rows to show, and when Access did not load, which says so itself (W2-26).
    */
   readonly osNote?: string;
-  /** Requests and answers, retention cuts and refused writers (W1B-26), newest last. */
-  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string }>;
+  /**
+   * Requests and answers, retention cuts and refused writers (W1B-26), newest
+   * last. `unpaired`, when the agent a line is about is not paired: its name
+   * and the mark, "cursor: not paired — …" (W2U-33).
+   */
+  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
   /**
@@ -374,6 +387,20 @@ function pairedIn(agents: AccessState["agents"]): string[] {
   return agents.filter((one) => one.paired).map((one) => one.name);
 }
 
+/**
+ * The mark for a principal a line is about, from the agents a state lists, as
+ * a load says it (W2U-33): only for an agent listed as one nobody paired. A
+ * paired agent's connections are listed under its record (W2U-76), so they
+ * are no row of their own here, and are not marked.
+ */
+function markIn(agents: AccessState["agents"]): (principal: string) => string | undefined {
+  return (principal) => {
+    if (principal === "" || principal === "unattributed" || principal === "agent:*") return undefined;
+    const row = agents.find((one) => one.id === principal || (one.configuration !== undefined && one.configuration === principal));
+    return row === undefined || row.paired ? undefined : unpairedMark(row.name, pairedIn(agents));
+  };
+}
+
 /** A state's requests, said again for a stop that began or ended (W2U-12). */
 function restopped(requests: readonly AccessRequestRow[], stopped: Stopped): AccessRequestRow[] {
   return requests.map(({ stopped: _was, ...one }) => {
@@ -389,7 +416,25 @@ function restopped(requests: readonly AccessRequestRow[], stopped: Stopped): Acc
  * Every event the broker writes has its words here (W2U-61):
  * `tools/repo-checks/test/access-recent.test.ts` reads them from the broker.
  */
-function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
+function recentRow(
+  raw: Raw,
+  label: (id: string) => string,
+  markOf: (principal: string) => string | undefined = () => undefined,
+): { at: string; agent: string; summary: string; outcome: string; unpaired?: string } {
+  const row = recentWords(raw, label);
+  /*
+   * The agent a line is about, when it is not paired: its name and its mark
+   * (W2U-33). A person reviewing what they gave away read "You shared a
+   * session with cursor" with nothing to say cursor is an agent nobody paired.
+   */
+  const detail = (raw["detail"] ?? {}) as Raw;
+  const about = text(detail["event"]) === "access.granted" ? text(detail["principal"]) : text(detail["agent"]);
+  const mark = raw["kind"] === "retention-cut" || about === "" ? undefined : markOf(about);
+  return mark === undefined ? row : { ...row, unpaired: `${agentName(label(about)).name}: ${mark}` };
+}
+
+/** One audit entry's words: who, and what happened. */
+function recentWords(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
   const detail = (raw["detail"] ?? {}) as Raw;
   const event = text(detail["event"]);
   const who = text(raw["who"]);
@@ -591,6 +636,22 @@ const accessScreen: Screen<AccessState> = {
     const requests = list(status["requests"])
       .filter((one) => one["status"] === undefined || one["status"] === "pending")
       .map((one) => requestRow(one, label, allLabels, stopped, pairedNames));
+    /*
+     * The mark for a principal a permission, a share or a line is about, when
+     * it is an agent nobody paired (W2U-33): found by its connection or its
+     * configuration — what a permission for a while is given to. Not for
+     * scripts or every agent, which are not one agent. And only for an agent
+     * the broker lists as not paired: a paired agent's record, its connections
+     * and their configurations are its own (W2U-76) — listed by its record
+     * even when no connection of it is — and a principal no longer listed
+     * cannot be told either way, so it is not marked.
+     */
+    const markOf = (principal: string): string | undefined => {
+      if (principal === "" || principal === "unattributed" || principal === "agent:*") return undefined;
+      const row = agentRows.find((one) => text(one["id"]) === principal || (text(one["configuration"]) !== "" && text(one["configuration"]) === principal));
+      if (row === undefined || row["paired"] === true || (typeof row["agent"] === "string" && row["agent"] !== "")) return undefined;
+      return unpairedMark(agentName(text(row["label"])).name, pairedNames);
+    };
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
@@ -611,6 +672,7 @@ const accessScreen: Screen<AccessState> = {
       // A persistent grant is suspended while its agent, or everyone, is stopped (design §8 step 4).
       suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
       ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
+      ...(markOf(text(one["principal"])) === undefined ? {} : { unpaired: markOf(text(one["principal"]))! }),
     }));
     // What each hold is on, from the session the broker gives with it — never the key it files the hold under (W2U-75).
     const holds = list(status["holds"]).map((one) => ({
@@ -758,11 +820,17 @@ const accessScreen: Screen<AccessState> = {
       agents,
       requests,
       grants,
-      shares: list(status["shares"]).map((one) => ({ session: text(one["session"]), agent: label(text(one["agent"])), name: agentName(label(text(one["agent"])), allLabels).name, ...(typeof one["at"] === "string" ? { at: one["at"] } : {}) })),
+      shares: list(status["shares"]).map((one) => ({
+        session: text(one["session"]),
+        agent: label(text(one["agent"])),
+        name: agentName(label(text(one["agent"])), allLabels).name,
+        ...(typeof one["at"] === "string" ? { at: one["at"] } : {}),
+        ...(markOf(text(one["agent"])) === undefined ? {} : { unpaired: markOf(text(one["agent"]))! }),
+      })),
       holds,
       os,
       ...(osNote === undefined ? {} : { osNote }),
-      recent: list(status["recent"]).map((one) => recentRow(one, label)),
+      recent: list(status["recent"]).map((one) => recentRow(one, label, markOf)),
       yamDrivers,
       ...(unreached === undefined ? {} : { unreached }),
       ...(selected === undefined ? {} : { selected }),
@@ -839,6 +907,9 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       // The request answered on the copy that says so, by its id there (W2U-10): another copy's word about the same id is not this one's.
       const copy = typeof request["broker"] === "string" && request["broker"] !== "" ? request["broker"] : undefined;
       const requests = state.requests.filter((one) => !(one.id === id && one.broker === copy));
+      // The mark the request carried, when it was listed; a paired agent's request carries its record (W2-13) and none.
+      const asked = state.requests.find((one) => one.id === id && one.broker === copy);
+      const mark = typeof request["agent"] === "string" && request["agent"] !== "" ? undefined : (asked?.unpaired ?? markIn(state.agents)(text(request["principal"])));
       return {
         ...state,
         requests,
@@ -850,6 +921,8 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
             agent: agentName(labelOf(text(request["principal"]))).name,
             // The words the record's line has, as it happens (W2U-61, EX-06).
             ...decidedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])),
+            // The agent it is about, when nobody paired it (W2U-33).
+            ...(mark === undefined ? {} : { unpaired: `${agentName(labelOf(text(request["principal"]))).name}: ${mark}` }),
           },
         ].slice(-30),
       };

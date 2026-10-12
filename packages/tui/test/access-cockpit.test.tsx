@@ -1280,3 +1280,24 @@ describe("a request from a client using a paired agent's name, or a lookalike (W
     expect(said).toContain(` ${BORROWED}`);
   });
 });
+
+/* ── what was given to an agent nobody paired (W2U-33) ──────────────────── */
+
+describe("Access marks what was given to an agent nobody paired (W2U-33)", () => {
+  const MARK = "not paired — this is the name it gives itself";
+  it("under its permission, its shared session and the recent lines about it", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: { ...PERSON.status, requests: [] }, agents: PERSON.agents, os: PERSON.os } }));
+    const model = paneModel(state);
+    const main = model.main.lines.map((line) => line.cells.map((cell) => cell.text).join(" "));
+    const docs = main.findIndex((line) => line.includes("docs.example.com"));
+    expect(main[docs + 1], main.join("\n")).toContain(MARK);
+    const textedit = main.findIndex((line) => line.includes("TextEdit"));
+    expect(main[textedit + 1]).not.toContain("not paired");
+    const shared = main.findIndex((line) => line.includes("shared with cursor"));
+    expect(main[shared + 1], main.join("\n")).toContain(MARK);
+    const audit = model.audit.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
+    expect(audit.split(`cursor: ${MARK}`)).toHaveLength(3);
+  });
+});

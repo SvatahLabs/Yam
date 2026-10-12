@@ -7,10 +7,10 @@
 │                                │┃ Claude Code    use the app TextEdit                                                               until it disconne… ┃│ why           high risk: A program runs    │
 │                                │┃ Claude Code    start git                                                                          its configuration  ┃│               as you. A program that runs  │
 │                                │┃ cursor         open https://docs.example.com                                                      until in 1 hour    ┃│               other programs runs          │
-│                                │┃ SESSIONS YOU SHARED                                                                                                  ┃│               anything.                    │
-│                                │┃ a session     shared with cursor                                                                                     ┃│ in its words  "run the build to check it"  │
-│                                │┃                                                                                                                      ┃│ goes away     in 10 minutes                │
-│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃               not paired — this is the name it gives itself                                                          ┃│               anything.                    │
+│                                │┃ SESSIONS YOU SHARED                                                                                                  ┃│ in its words  "run the build to check it"  │
+│                                │┃ a session     shared with cursor                                                                                     ┃│ goes away     in 10 minutes                │
+│                                │┃               not paired — this is the name it gives itself                                                          ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
@@ -43,8 +43,8 @@
 └────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                                                                                                             │
-│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                                                                                                    it was older than Yam… │
-│ 29 minutes ago  You            shared a session with cursor                                                                                                                                          │
-│ 1 minute ago    cursor         was refused what it asked                                                                                                                      by you                 │
+│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                                                                                                   it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                                                                                                        ▓ │
+│                 cursor: not paired — this is the name it gives itself                                                                                                                              ▓ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  r take back the permission  G allow an agent to do something  R let agents act again  q quit

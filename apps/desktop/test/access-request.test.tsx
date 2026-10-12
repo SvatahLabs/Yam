@@ -459,3 +459,27 @@ describe("a client that uses a paired agent's name, or a lookalike of it (W2U-32
     expect(shown).toBe("not paired — this is the name it gives itself");
   });
 });
+
+describe("what was given to an agent nobody paired says so (W2U-33)", () => {
+  /*
+   * Marked only where it asked and in the agents list: "What agents may do",
+   * "Sessions you shared" and Recent named it plainly, so a person reviewing
+   * what they gave away could not see it went to an agent nobody paired.
+   */
+  const MARK = "not paired — this is the name it gives itself";
+  it("marks it in what agents may do, the sessions shared and the recent decisions", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const person = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "packages", "screens", "test", "fixtures", "access-person.json"), "utf8")) as Record<string, unknown>;
+    const state = await load(person as FakeResponses["access"]);
+    const screen = render(<AccessScreen state={state} {...shared} />).container;
+    const grants = [...screen.querySelectorAll("#access-grants tbody tr")].map((row) => row.textContent ?? "");
+    expect(grants.find((row) => row.includes("docs.example.com"))).toContain(MARK);
+    expect(grants.find((row) => row.includes("TextEdit"))).not.toContain("not paired");
+    expect(screen.querySelector("#access-shares")?.textContent).toContain(MARK);
+    cleanup();
+    const recent = [...render(<AccessInspector state={state} {...shared} />).container.querySelectorAll("#access-recent li")].map((one) => one.textContent ?? "");
+    expect(recent.filter((one) => one.includes(`cursor: ${MARK}`))).toHaveLength(2);
+    expect(recent.find((one) => one.includes("Claude Code"))).not.toContain("not paired");
+  });
+});

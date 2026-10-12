@@ -5,12 +5,12 @@
 │ Claude Code    connected    │┃ ▌Claude Code    use th… until it disconne… ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ Claude Code    start g… its configuration  ┃│ also shows in Yam's window, a terminal  │
 │                             │┃ cursor         open ht… until in 1 hour    ┃│ Accessibility allowed                   │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
 │                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
 │                             │┃ a session     shared with cursor           ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                    it was older than Yam… │
-│ 29 minutes ago  You            shared a session with cursor                                                          │
-│ 1 minute ago    cursor         was refused what it asked                                      by you                 │
+│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                   it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ▓ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

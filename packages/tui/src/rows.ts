@@ -1310,17 +1310,29 @@ function access(state: AccessState): PaneModel {
           select: { selected: one.id },
         })),
         ...(state.requests.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
-        ...state.grants.map((one) => ({
-          key: `grant:${one.id}`,
-          cells: [
-            text(one.name, { width: 14 }),
-            text(`${one.effect === "allow" ? "" : "not "}${ask(one.said)}`, { grow: true }),
-            // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
-            dim(one.suspended ? "paused" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
-          ],
-          select: { selected: one.id },
-        })),
-        ...(state.shares.length === 0 ? [] : [heading("sessions you shared"), ...state.shares.map((one, at) => ({ ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}` }))]),
+        ...state.grants.flatMap((one) => [
+          {
+            key: `grant:${one.id}`,
+            cells: [
+              text(one.name, { width: 14 }),
+              text(`${one.effect === "allow" ? "" : "not "}${ask(one.said)}`, { grow: true }),
+              // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
+              dim(one.suspended ? "paused" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
+            ],
+            select: { selected: one.id },
+          },
+          // Given to an agent nobody paired: said under it, as under a request (W2U-33).
+          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true }]),
+        ]),
+        ...(state.shares.length === 0
+          ? []
+          : [
+              heading("sessions you shared"),
+              ...state.shares.flatMap((one, at) => [
+                { ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}` },
+                ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true }]),
+              ]),
+            ]),
       ],
     },
     inspector: {
@@ -1369,10 +1381,16 @@ function access(state: AccessState): PaneModel {
     audit: {
       title: "Recent",
       empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
-      lines: state.recent.map((one, at) => ({
-        key: `recent-${at}`,
-        cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 22 })],
-      })),
+      lines: state.recent.flatMap((one, at) => [
+        {
+          key: `recent-${at}`,
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 22 })],
+        },
+        // The agent the line is about, when nobody paired it (W2U-33).
+        ...(one.unpaired === undefined
+          ? []
+          : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true }]),
+      ]),
     },
   };
 }

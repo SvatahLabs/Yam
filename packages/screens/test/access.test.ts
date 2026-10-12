@@ -42,7 +42,8 @@ describe("the Access screen (CA-U02)", () => {
     // A permission in words, its scope exactly, and its end a time the renderer says relative to now (CA-X04).
     const docs = state.grants.find((one) => one.permission === "web.open");
     expect(docs).toMatchObject({ name: "cursor", said: { verb: "open", scope: "https://docs.example.com" }, untilAt: "2026-09-09T20:00:00.000Z", lifetime: "for a while", from: "you gave it" });
-    expect(state.shares).toEqual([{ session: "s_19", agent: "cursor (MCP)", name: "cursor", at: "2026-09-09T18:12:00.000Z" }]);
+    // Shared with an agent nobody paired, which says so (W2U-33).
+    expect(state.shares).toEqual([{ session: "s_19", agent: "cursor (MCP)", name: "cursor", at: "2026-09-09T18:12:00.000Z", unpaired: "not paired — this is the name it gives itself" }]);
     expect(state.views).toEqual({ app: true, cockpit: 1, watch: 0 });
     expect(state.brokers.filter((one) => !one.canonical).map((one) => one.stateDir)).toEqual(["/tmp/agent-state"]);
     expect(state.os.map((one) => [one.permission, one.state, one.holder?.isYam])).toEqual([
@@ -734,5 +735,66 @@ describe("a name that is, or looks like, a paired agent's (W2U-32)", () => {
       ["p_cursor", "the name it gives itself"],
     ]);
     expect(state.agents[0]?.connections?.map((one) => one.id)).toEqual(["p_claude"]);
+  });
+});
+
+/*
+ * W2U-33: an agent nobody paired was marked only where it asked and in the
+ * list of agents. What agents may do, the sessions shared and the recent
+ * decisions named it plainly — "cursor · open https://docs.example.com · until
+ * in 1 hour · you gave it", "Shared with: cursor" — so a person reviewing what
+ * they gave away could not see it went to an agent nobody paired. Each row
+ * about one carries its mark.
+ */
+describe("what was given to an agent nobody paired says so (W2U-33)", () => {
+  const MARK = "not paired — this is the name it gives itself";
+
+  it("marks its permissions, its shared sessions and the recent lines about it, and nothing of a paired agent's", async () => {
+    const state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(state.grants.map((one) => [one.id, one.unpaired])).toEqual([
+      ["g_textedit", undefined],
+      ["g_launch_1", undefined],
+      ["g_docs", MARK],
+    ]);
+    expect(state.shares.map((one) => [one.name, one.unpaired])).toEqual([["cursor", MARK]]);
+    expect(state.recent.map((one) => one.unpaired)).toEqual([undefined, `cursor: ${MARK}`, `cursor: ${MARK}`, undefined]);
+  });
+
+  it("marks one by its configuration too, and one that uses a paired agent's name as such", async () => {
+    const until = { id: "g_cfg", principal: "cfg_cursor", permission: "web.open", scope: ["https://x.example"], effect: "allow", lifetime: { kind: "until", until: "2026-09-09T20:00:00.000Z" }, attendance: "attended", origin: "approval" };
+    const twin = { id: "p_twin", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, configuration: "cfg_twin" };
+    const status = { ...FIXTURE.status, grants: [until, { ...until, id: "g_twin", principal: "p_twin" }] };
+    const agents = { agents: [...(FIXTURE.agents as { agents: unknown[] }).agents, twin] };
+    const state = await load({ status, agents, os: FIXTURE.os });
+    expect(state.grants.map((one) => [one.id, one.unpaired])).toEqual([
+      ["g_cfg", MARK],
+      ["g_twin", "not paired — it uses the name of an agent you paired"],
+    ]);
+  });
+
+  /*
+   * A paired agent is listed once, by its record, whether or not it is
+   * connected now; its connections come and go under it (W2U-76). What was
+   * given to it — by a connection, its configuration or its record — is a
+   * paired agent's, and a principal Access no longer lists cannot be told
+   * either way: neither is marked. A decision arriving for a connection's
+   * request carries the mark that request had.
+   */
+  it("marks nothing of a paired agent's, nor of one it no longer lists", async () => {
+    const agents = (FIXTURE.agents as { agents: Array<Record<string, unknown>> }).agents;
+    // Claude Code not connected now: its record alone, as a broker lists it.
+    const gone = { agents: [{ ...agents[0], connected: false }, ...agents.slice(2)] };
+    const until = { id: "g_while", principal: "cfg_claude", permission: "web.open", scope: ["https://x.example"], effect: "allow", lifetime: { kind: "until", until: "2026-09-09T20:00:00.000Z" }, attendance: "attended", origin: "approval" };
+    const earlier = { at: "2026-09-09T18:20:00.000Z", kind: "access", detail: { event: "access.decided", request: "ar_old", agent: "p_claude_old", status: "approved", by: "You (Yam)" } };
+    const status = { ...FIXTURE.status, grants: [until, ...(FIXTURE.status["grants"] as unknown[])], recent: [...(FIXTURE.status["recent"] as unknown[]), earlier] };
+    const state = await load({ status, agents: gone, os: FIXTURE.os });
+    expect(state.grants.find((one) => one.id === "g_while")?.unpaired).toBeUndefined();
+    expect(state.grants.find((one) => one.id === "g_docs")?.unpaired).toBe(MARK);
+    expect(state.recent.at(-1)?.unpaired).toBeUndefined();
+    // A decision for the paired connection's request, as it arrives.
+    const live = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    const decided = applyAccessEvent(live, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", by: "You (Yam)", request: { id: "ar_7f3c", principal: "p_claude", agent: "a_claude", status: "approved" } });
+    expect(decided.recent.at(-1)).toMatchObject({ agent: "Claude Code" });
+    expect(decided.recent.at(-1)?.unpaired).toBeUndefined();
   });
 });

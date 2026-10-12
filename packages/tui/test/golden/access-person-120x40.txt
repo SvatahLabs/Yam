@@ -7,12 +7,12 @@
 │                             │┃ Claude Code    use the… until it disconne… ┃│               build                     │
 │                             │┃ Claude Code    start g… its configuration  ┃│ why           high risk: A program      │
 │                             │┃ cursor         open ht… until in 1 hour    ┃│               runs as you. A program    │
-│                             │┃ SESSIONS YOU SHARED                        ┃│               that runs other programs  │
-│                             │┃ a session     shared with cursor           ┃│               runs anything.            │
-│                             │┃                                            ┃│ in its words  "run the build to check   │
-│                             │┃                                            ┃│               it"                       │
-│                             │┃                                            ┃│ goes away     in 10 minutes             │
-│                             │┃                                            ┃│                                         │
+│                             │┃               not paired — this is the     ┃│               that runs other programs  │
+│                             │┃               name it gives itself         ┃│               runs anything.            │
+│                             │┃ SESSIONS YOU SHARED                        ┃│ in its words  "run the build to check   │
+│                             │┃ a session     shared with cursor           ┃│               it"                       │
+│                             │┃               not paired — this is the     ┃│ goes away     in 10 minutes             │
+│                             │┃               name it gives itself         ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
@@ -33,8 +33,8 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                                                             │
-│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                    it was older than Yam… │
-│ 29 minutes ago  You            shared a session with cursor                                                          │
-│ 1 minute ago    cursor         was refused what it asked                                      by you                 │
+│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                   it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ▓ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

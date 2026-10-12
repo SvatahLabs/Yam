@@ -610,7 +610,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 : "No agent may do anything beyond what Yam allows by itself."
             }
             columns={[
-              { key: "agent", header: "Agent", cell: (row) => <span title={row.agent}>{row.name}</span> },
+              /*
+               * Given to an agent nobody paired: said beside its name, as where
+               * it asked (W2U-33), with the room the Requests and Agents tables
+               * give a name and its mark.
+               */
+              { key: "agent", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} /> },
               {
                 key: "what",
                 header: "May",
@@ -673,8 +678,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             rowKey={(row) => `${row.session}-${row.agent}`}
             empty="No session is shared. Run yam access share to share one with an agent."
             columns={[
-              { key: "agent", header: "Shared with", cell: (row) => <span title={row.agent}>{row.name}</span> },
-              { key: "when", header: "Since", cell: (row) => <When at={row.at} /> },
+              { key: "agent", header: "Shared with", floor: 160, cell: (row) => <Who name={row.name} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} /> },
+              /*
+               * Room for a time to wrap two words to a line, not one (W2U-19),
+               * beside a name that carries its mark (W2U-33): the mark squeezed
+               * "33 minutes ago" to a word a line at 900×680 and at 200 % zoom.
+               */
+              { key: "when", header: "Since", floor: 120, cell: (row) => <When at={row.at} /> },
               { key: "session", header: "Session", cell: (row) => <Shortened id={rowId("access-share-copy", `${row.session}-${row.agent}`)} label="Copy id" value={row.session} shown="its id" /> },
               {
                 key: "back",
@@ -882,6 +892,8 @@ export function AccessInspector(
                 </span>{" "}
                 {one.agent} {one.summary}
                 {one.outcome === "" ? "" : ` · ${one.outcome}`}
+                {/* The agent the line is about, when nobody paired it (W2U-33). */}
+                {one.unpaired === undefined ? null : <span className="sv-request-unpaired"> · {one.unpaired}</span>}
               </li>
             ))}
           </ul>
