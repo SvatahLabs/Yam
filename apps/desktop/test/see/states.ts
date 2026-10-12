@@ -347,6 +347,18 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "import", kind: "empty", screen: "import", responses: project(), reach: async (page) => goTo(page, "import") },
   { name: "settings", kind: "one", screen: "settings", responses: project(), reach: async (page) => goTo(page, "settings") },
   /*
+   * A project whose application runs at a port the system handed out, as the
+   * packaged suite's sample-web does (PORT=0): its Base URL is a bare loopback
+   * address, which is the person's and not the service's (W2U-17).
+   */
+  {
+    name: "settings-local-app",
+    kind: "long",
+    screen: "settings",
+    responses: project({ project: { ...(PROJECT.project as Raw), config: { ...((PROJECT.project as Raw)["config"] as Raw), app: { baseUrl: "http://127.0.0.1:61234" } } } }),
+    reach: async (page) => goTo(page, "settings"),
+  },
+  /*
    * The small window (design §8, CA-U04): where the desktop has no tray, Yam
    * stays as a small window with the chip and a waiting request's answers —
    * the window a person answers from while an agent uses the screen. No state

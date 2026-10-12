@@ -682,7 +682,15 @@ export function SettingsScreen(props: ScreenProps<SettingsState> & { readonly ap
                 key: "value",
                 header: "value",
                 monospace: true,
-                cell: (row) => (row.whole === undefined ? row.value : <Shortened id={`settings-${row.label.toLowerCase()}-copy`} label="Copy the path" value={row.whole} shown={row.value} monospace />),
+                cell: (row) =>
+                  row.whole !== undefined ? (
+                    <Shortened id={`settings-${row.label.toLowerCase()}-copy`} label="Copy the path" value={row.whole} shown={row.value} monospace />
+                  ) : row.yours === true ? (
+                    // The configuration as written is the person's, as a flow's text is (W2U-17).
+                    <span data-yours="true">{row.value}</span>
+                  ) : (
+                    row.value
+                  ),
               },
             ]}
           />

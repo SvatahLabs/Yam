@@ -435,8 +435,14 @@ const importScreen: Screen<ImportState> = {
 
 export interface SettingsState extends ScreenStateBase {
   readonly screen: "settings";
-  /** `whole`: a value drawn short (a folder's name), whose whole (its path) is a hover and a Copy away (EX-04). */
-  readonly rows: ReadonlyArray<{ group: string; label: string; value: string; whole?: string }>;
+  /**
+   * `whole`: a value drawn short (a folder's name), whose whole (its path) is a
+   * hover and a Copy away (EX-04). `yours`: the project's configuration as it
+   * is written in yam.config.yaml — the person's own words, which the words
+   * check leaves alone, as it does a flow's text or a data value: the address
+   * their application runs at is theirs to see, whatever port it was given.
+   */
+  readonly rows: ReadonlyArray<{ group: string; label: string; value: string; whole?: string; yours?: true }>;
   /** The project's own diagnostics, which is what a settings screen is *for*. */
   readonly diagnostics: ReadonlyArray<{ severity: Pill; code: string; message: string }>;
 }
@@ -472,16 +478,16 @@ const settingsScreen: Screen<SettingsState> = {
       ),
       screen: "settings",
       rows: [
-        { group: "Project", label: "Name", value: config.project ?? "" },
+        { group: "Project", label: "Name", value: config.project ?? "", yours: true },
         { group: "Project", label: "Folder", value: project.root === undefined ? "" : folderOf(project.root), ...(project.root === undefined ? {} : { whole: project.root }) },
-        { group: "Project", label: "Environment", value: config.environment ?? "test" },
-        { group: "Project", label: "Flows", value: config.flows?.dir ?? "flows" },
-        { group: "Project", label: "Bindings", value: config.bindings?.dir ?? "bindings" },
+        { group: "Project", label: "Environment", value: config.environment ?? "test", yours: true },
+        { group: "Project", label: "Flows", value: config.flows?.dir ?? "flows", yours: true },
+        { group: "Project", label: "Bindings", value: config.bindings?.dir ?? "bindings", yours: true },
         { group: "Run", label: "Connect using", value: adapterWords(config.adapter ?? "playwright") },
-        { group: "Run", label: "Base URL", value: config.app?.baseUrl ?? "" },
-        { group: "Run", label: "Workers", value: String(config.run?.workers ?? 1) },
-        { group: "Run", label: "Headless", value: String(config.run?.headless ?? true) },
-        { group: "Run", label: "Output", value: config.run?.outputDir ?? "runs" },
+        { group: "Run", label: "Base URL", value: config.app?.baseUrl ?? "", yours: true },
+        { group: "Run", label: "Workers", value: String(config.run?.workers ?? 1), yours: true },
+        { group: "Run", label: "Headless", value: String(config.run?.headless ?? true), yours: true },
+        { group: "Run", label: "Output", value: config.run?.outputDir ?? "runs", yours: true },
         {
           group: "Service",
           label: "Model credential",
