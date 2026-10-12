@@ -18,6 +18,10 @@
  * - **target** — a control smaller than 24×24 CSS pixels whose 24 px circle
  *   meets another control (WCAG 2.2, 2.5.8), inline links in a sentence aside.
  *
+ * For clip and reach, a box that scrolls brings what it holds into view only
+ * along an axis it really scrolls, and only when it can itself be seen
+ * (W2U-66).
+ *
  * And it collects every string drawn — text, `aria-label`, `placeholder` — for
  * the words check, marking what is a command (`code`, `kbd`) and what is the
  * person's own content (`data-yours`: a flow's text, a data value), which is
@@ -317,59 +321,124 @@ export function measure(options) {
     }
     return false;
   };
+  /*
+   * What a box that scrolls brings into view, and what it does not (W2U-66).
+   *
+   * Both walks below stopped at the first box *styled* to scroll: "a scroll can
+   * bring it into view". Every table sits in one — `.sv-table-wrap` scrolls
+   * sideways, so its other axis computes to `auto` too — and so nothing cut
+   * further out was ever counted: an Agents table cut to its header row hid
+   * every agent's Stop, and the pass said nothing. Nor was a box that scrolls
+   * but is itself out of sight: at 1100×760, *Check again* sat in a list 20 px
+   * high and wholly below the visible work area.
+   *
+   * So, along each axis on its own: a box that hides its overflow — or is
+   * styled to scroll and has nothing to scroll along that axis — cuts what is
+   * past its edges. One that really scrolls along it can bring what it holds
+   * into its own viewport, and from there out it is that viewport which must
+   * be seen: enough of it to show the thing, which is 24 px (WCAG 2.5.8's
+   * target) or the thing's own size if that is smaller. The walk goes on to
+   * the window, which the page scrolling brings things into as well.
+   */
+  const SHOW = 24;
+  const root = document.scrollingElement;
+  const pageHides = getComputedStyle(document.body).overflow === "hidden";
+  const pageScrolls = {
+    x: root !== null && root.scrollWidth > root.clientWidth && !pageHides,
+    y: root !== null && root.scrollHeight > root.clientHeight && !pageHides,
+  };
+  /**
+   * The box that keeps `box` out of a person's view, or undefined when it can be
+   * brought into view. `from` is the first box that can cut it: the text's own
+   * element for text, the control's parent for a control. `scrolled` says the
+   * thing was inside a box that scrolls, which is itself out of sight or too
+   * small to show it; `at` is null for the window.
+   * @param {Element | null} from @param {{left:number,top:number,right:number,bottom:number}} box @param {boolean} toWindow
+   * @returns {{ at: Element | null, scrolled: boolean } | undefined}
+   */
+  const keptOut = (from, box, toWindow) => {
+    const axes = [
+      { axis: "x", lo: box.left, hi: box.right, need: box.right - box.left, whole: true },
+      { axis: "y", lo: box.top, hi: box.bottom, need: box.bottom - box.top, whole: true },
+    ];
+    for (let at = from; at !== null && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      for (const one of axes) {
+        const overflow = one.axis === "x" ? style.overflowX : style.overflowY;
+        const styled = /(auto|scroll)/.test(overflow);
+        if (!styled && !/(hidden|clip)/.test(overflow)) continue;
+        const edge = at.getBoundingClientRect();
+        const lo = one.axis === "x" ? edge.left : edge.top;
+        const hi = one.axis === "x" ? edge.right : edge.bottom;
+        const really = styled && (one.axis === "x" ? at.scrollWidth > at.clientWidth + tolerance : at.scrollHeight > at.clientHeight + tolerance);
+        if (really) {
+          one.lo = lo;
+          one.hi = hi;
+          one.need = Math.min(one.need, SHOW);
+          one.whole = false;
+          if (one.hi - one.lo < one.need - tolerance) return { at, scrolled: true };
+        } else if (one.whole) {
+          if (one.lo < lo - tolerance || one.hi > hi + tolerance) return { at, scrolled: false };
+        } else {
+          one.lo = Math.max(one.lo, lo);
+          one.hi = Math.min(one.hi, hi);
+          if (one.hi - one.lo < one.need - tolerance) return { at, scrolled: true };
+        }
+      }
+    }
+    if (!toWindow) return undefined;
+    for (const one of axes) {
+      if (pageScrolls[/** @type {"x"|"y"} */ (one.axis)]) continue;
+      const end = one.axis === "x" ? viewport.right : viewport.bottom;
+      if (one.whole ? one.lo < -tolerance || one.hi > end + tolerance : Math.min(one.hi, end) - Math.max(one.lo, 0) < one.need - tolerance) {
+        return { at: null, scrolled: !one.whole };
+      }
+    }
+    return undefined;
+  };
+
   /** @type {Set<Element>} */
   const clipped = new Set();
   for (const run of runs) {
-    // The run's own element, or an ancestor, hides overflow and the text runs past it.
-    for (let at = run.element; at !== null && at !== document.body; at = at.parentElement) {
-      // A box that scrolls can bring the text into view: whatever clips outside it does not cut it.
-      if (scrolls(at)) break;
-      if (!hides(at)) continue;
-      if (at.matches("input, textarea, select")) break;
-      const edge = at.getBoundingClientRect();
-      const style = getComputedStyle(at);
-      const cutX = /(hidden|clip)/.test(style.overflowX);
-      const cutY = /(hidden|clip)/.test(style.overflowY);
-      const past = run.rects.some(
-        (rect) =>
-          (cutX && (rect.right > edge.right + tolerance || rect.left < edge.left - tolerance)) ||
-          (cutY && (rect.bottom > edge.bottom + tolerance || rect.top < edge.top - tolerance)),
-      );
-      const ellipsis = style.textOverflow === "ellipsis" && at.scrollWidth > at.clientWidth + tolerance;
-      const clamp = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && at.scrollHeight > at.clientHeight + tolerance;
-      if ((past || ellipsis || clamp) && !clipped.has(at)) {
-        clipped.add(at);
-        if (shortenedWell(at) || shortenedWell(run.element)) break;
-        violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})` });
+    // What a select or a field draws inside itself is the control's to show.
+    if (run.element.closest("input, textarea, select") !== null) continue;
+    // The run's own element, or an ancestor, hides its overflow and the text runs past it…
+    let at = /** @type {Element | null} */ (null);
+    for (const rect of run.rects) {
+      const out = keptOut(run.element, rect, false);
+      if (out !== undefined) {
+        at = out.at;
         break;
       }
     }
+    // …or draws it short: an ellipsis, a line clamp.
+    for (let one = run.element; at === null && one !== null && one !== document.body; one = one.parentElement) {
+      const style = getComputedStyle(one);
+      const cutsX = /(hidden|clip)/.test(style.overflowX);
+      const ellipsis = cutsX && style.textOverflow === "ellipsis" && one.scrollWidth > one.clientWidth + tolerance;
+      const clamp = style.webkitLineClamp !== "none" && style.webkitLineClamp !== "" && one.scrollHeight > one.clientHeight + tolerance;
+      if (ellipsis || clamp) at = one;
+    }
+    if (at === null || clipped.has(at)) continue;
+    clipped.add(at);
+    if (shortenedWell(at) || shortenedWell(run.element)) continue;
+    violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})` });
   }
 
   /* reach: a control a person cannot get to */
   for (const element of outer) {
-    const box = element.getBoundingClientRect();
-    let reachable = true;
-    for (let at = element.parentElement; at !== null && at !== document.body; at = at.parentElement) {
-      if (scrolls(at)) break; // a scroll can bring it into view
-      if (!hides(at)) continue;
-      const edge = at.getBoundingClientRect();
-      const inside = box.left >= edge.left - tolerance && box.right <= edge.right + tolerance && box.top >= edge.top - tolerance && box.bottom <= edge.bottom + tolerance;
-      if (!inside) {
-        reachable = false;
-        break;
-      }
-    }
-    let scrollable = false;
-    for (let at = element.parentElement; at !== null && !scrollable; at = at.parentElement) scrollable = scrolls(at);
-    if (!scrollable) {
-      const root = document.scrollingElement;
-      scrollable = root !== null && (root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth) && getComputedStyle(document.body).overflow !== "hidden";
-    }
-    const inWindow = box.right > 0 && box.bottom > 0 && box.left < viewport.right && box.top < viewport.bottom && box.right <= viewport.right + tolerance && box.bottom <= viewport.bottom + tolerance;
-    if (!reachable || (!inWindow && !scrollable)) {
-      violations.push({ rule: "reach", a: nameOf(element), detail: !reachable ? "inside a box that hides its overflow and cannot scroll" : "outside the window, and nothing scrolls to it" });
-    }
+    const out = keptOut(element.parentElement, element.getBoundingClientRect(), true);
+    if (out === undefined) continue;
+    violations.push({
+      rule: "reach",
+      a: nameOf(element),
+      detail:
+        out.at === null
+          ? "outside the window, and nothing scrolls to it"
+          : out.scrolled
+            ? `inside a box that scrolls, which is itself out of sight or too small to show it (${nameOf(out.at)})`
+            : "inside a box that hides its overflow and cannot scroll",
+    });
   }
 
   /* target: smaller than 24 × 24, with its circle meeting another control's */

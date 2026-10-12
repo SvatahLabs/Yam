@@ -99,6 +99,46 @@ describe("the geometry pass", () => {
     ).toEqual([]);
   });
 
+  /*
+   * A box styled to scroll is not a box that brings everything into view
+   * (W2U-66). These are the independent check's: a table in its sideways
+   * scroller (so its other axis is `auto` too) inside a section cut to its
+   * header row, and a list styled to scroll that is 20 px high and wholly
+   * below what its parent shows.
+   */
+  const TABLE = `<div class="wrap" style="overflow-x:auto"><table style="border-collapse:collapse"><thead><tr><th style="height:30px">Agent</th><th></th></tr></thead>
+    <tbody><tr><td style="height:40px">Claude Code</td><td><button id="stop-claude">Stop Claude Code</button></td></tr>
+    <tr><td style="height:40px">cursor</td><td><button id="stop-cursor">Stop cursor</button></td></tr></tbody></table></div>`;
+
+  it("reach: a table's Stop buttons in a section cut to its header row (W2U-66)", async () => {
+    expect(await rulesOn(`<section style="width:400px"><h2>Agents</h2><div id="body" style="max-height:40px;overflow:hidden">${TABLE}</div></section>`)).toContain("reach");
+  });
+
+  it("reach: the same table in a section that scrolls is reachable", async () => {
+    expect(await rulesOn(`<section style="width:400px"><h2>Agents</h2><div id="body" style="max-height:80px;overflow-y:auto">${TABLE}</div></section>`)).toEqual([]);
+  });
+
+  it("reach: a control in a list that scrolls, itself below what its parent shows (W2U-66)", async () => {
+    expect(
+      await rulesOn(`<div id="work" style="width:300px;height:120px;overflow:hidden;display:flex;flex-direction:column">
+        <div style="flex:none;height:140px">What do you want to connect to?</div>
+        <div id="discovery" style="flex:none;height:20px;overflow-y:auto"><button id="check">Check again</button><div style="height:200px"></div></div>
+      </div>`),
+    ).toContain("reach");
+  });
+
+  it("clip: a box that scrolls down still cuts a line too wide for it (W2U-66)", async () => {
+    expect(
+      await rulesOn(`<div id="work" style="width:120px;height:60px;overflow-x:hidden;overflow-y:auto;white-space:nowrap">Revoke what it may do for Claude Code<div style="height:200px"></div></div>`),
+    ).toContain("clip");
+  });
+
+  it("reach: a control past the side of a box that scrolls only down (W2U-66)", async () => {
+    expect(
+      await rulesOn(`<div style="width:160px;height:60px;overflow-x:hidden;overflow-y:auto"><div style="display:flex;width:400px"><span style="flex:none;width:200px">What to connect to</span><button id="lost">Connect</button></div><div style="height:200px"></div></div>`),
+    ).toContain("reach");
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

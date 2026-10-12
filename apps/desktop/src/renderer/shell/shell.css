@@ -308,6 +308,18 @@ body {
 
 /* ── workspace ────────────────────────────────────────────────────────────── */
 
+/*
+ * The work area scrolls down rather than hiding what does not fit (W2U-66).
+ *
+ * It hid its overflow, and inside it the list of what can be connected to
+ * scrolled. With a request docked above Session, or agents stopped, the parts
+ * above that list took the whole of the work area at 1280×800, and the list
+ * was squeezed to nothing: *Check again* and *Not ready on this computer*
+ * were inside a box that scrolled and could not be seen, which the geometry
+ * pass, stopping at the first box styled to scroll, did not count. Now the
+ * work area itself scrolls down to them. Sideways it still fits its column
+ * and cuts what does not, and the pass counts that cut.
+ */
 .sv-workspace {
   grid-column: 2;
   grid-row: 3;
@@ -315,7 +327,8 @@ body {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* Where a waiting request is docked: above the work and the inspector, never over them. */
@@ -471,9 +484,13 @@ body {
 }
 
 
+/*
+ * The list and the work beside it keep a floor (W2U-66): squeezed below it,
+ * the work area scrolls down to them instead of drawing them no pixels high.
+ */
 .sv-main {
   flex: 1;
-  min-height: 0;
+  min-height: 15rem;
   display: flex;
 }
 
@@ -1022,9 +1039,9 @@ body {
     padding: 4px 16px;
     overflow: visible;
   }
+  /* The list over the work, the two sharing the floor `.sv-main` keeps (W2U-66). */
   .sv-main {
     flex-direction: column;
-    min-height: 160px;
   }
   .sv-list {
     width: auto;

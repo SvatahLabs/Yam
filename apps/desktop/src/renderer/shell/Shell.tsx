@@ -505,6 +505,17 @@ export function Shell(props: ShellProps): React.JSX.Element {
     }
   }, [state]);
 
+  /*
+   * A screen opens at its top (W2U-66). The work area scrolls now, and a person
+   * who had scrolled Session down to its list would arrive halfway down the
+   * next screen they chose.
+   */
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const work = document.getElementById("workspace");
+    if (work !== null) work.scrollTop = 0;
+  }, [showing]);
+
   /* ── keys (LLD §13.7: ⌘K, and the accelerators on the buttons) ─────────── */
 
   useEffect(() => {
