@@ -1183,3 +1183,72 @@ describe("an ask's command wraps only between its arguments (W2U-15)", () => {
     }
   });
 });
+
+/* ── hidden characters in what is asked, made visible (design §7.1; W2U-35) ── */
+
+/*
+ * W2U-35: the overlay printed an ask's scope as the broker kept it, direction
+ * overrides and zero-width spaces included: a terminal that reorders drew a
+ * command other than the one allowed, and one that does not drew nothing
+ * where they were. Each is drawn as a mark where it is, and the request says
+ * so; the Access inspector draws the same.
+ */
+describe("a request whose scope has hidden characters (W2U-35)", () => {
+  const RLO = String.fromCodePoint(0x202e);
+  const PDF = String.fromCodePoint(0x202c);
+  const ZWSP = String.fromCodePoint(0x200b);
+  const SENTENCE = "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+  const BIDI = {
+    ...REQUEST,
+    id: "ar_bidi",
+    asks: [
+      { permission: "program.start", scope: [`git ${RLO}hs- o/nib/ ${PDF}status`] },
+      { permission: "app.drive", scope: [`T${ZWSP}e${ZWSP}x${ZWSP}t${ZWSP}E${ZWSP}d${ZWSP}i${ZWSP}t`] },
+    ],
+    preview: ["start git hs- o/nib/ status", "use TextEdit"],
+  };
+  const INVISIBLE = new RegExp(`[${String.fromCodePoint(0x200b)}-${String.fromCodePoint(0x200f)}${String.fromCodePoint(0x202a)}-${String.fromCodePoint(0x202e)}${String.fromCodePoint(0x2066)}-${String.fromCodePoint(0x2069)}]`, "u");
+
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`draws each as a mark, and says so, in the overlay at ${columns}×${rows}`, async () => {
+      const one = await cockpit("session", QUIET, { columns, rows });
+      one.service.emit({ kind: "access.requested", request: BIDI });
+      await settle(150);
+      const seen = [...overlayOf(one.frame())];
+      for (let row = 0; row < 8; row += 1) {
+        await one.press("j");
+        seen.push(...overlayOf(one.frame()));
+      }
+      const read = seen.join("\n");
+      expect(read, "a hidden character is in the frame as itself").not.toMatch(INVISIBLE);
+      expect(squash(read)).toContain(squash("start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status"));
+      expect(squash(read)).toContain(squash("use the app T⟨U+200B⟩e⟨U+200B⟩x⟨U+200B⟩t⟨U+200B⟩E⟨U+200B⟩d⟨U+200B⟩i⟨U+200B⟩t"));
+      expect(squash(read)).toContain(squash(SENTENCE));
+    });
+  }
+
+  it("never cuts a mark where an argument wider than a row carries on", async () => {
+    const { wrapArguments } = await import("../src/layout.js");
+    const { visibleScope } = await import("@svatah/yam-screens");
+    const drawn = visibleScope(`T${ZWSP}e${ZWSP}x${ZWSP}t${ZWSP}E${ZWSP}d${ZWSP}i${ZWSP}t`);
+    for (const width of [9, 12, 17, 23]) {
+      const rows = wrapArguments(`use the app ${drawn}`, width);
+      for (const row of rows) expect(row.replace(/⟨U\+[0-9A-F]{4,6}⟩/gu, ""), `${row} at ${width}`).not.toMatch(/[⟨⟩]/u);
+      expect(rows.join(" ").replace(/ ↪/g, "")).toBe(`use the app ${drawn}`);
+    }
+  });
+
+  it("draws them as marks in Access's inspector and its list", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [BIDI] }, agents: PERSON.agents, os: PERSON.os } }));
+    const model = paneModel(state);
+    const said = [...model.inspector.lines, ...model.main.lines].map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
+    expect(said).not.toMatch(INVISIBLE);
+    expect(said).toContain("start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
+    expect(squash(said)).toContain(squash(SENTENCE));
+  });
+});

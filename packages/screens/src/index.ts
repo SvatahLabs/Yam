@@ -121,7 +121,24 @@ export type {
 } from "./screens/secondary.js";
 
 export { fakeService, FakeNotFound } from "./fake.js";
-export { PERMISSION_WORDS, agentName, exactly, heldName, relative, said, scopeArguments, targetName, whileStopped, whyOf, type SaidAsk } from "./screens/access-words.js";
+export {
+  HIDDEN_CHARACTERS,
+  PERMISSION_WORDS,
+  agentName,
+  exactly,
+  hasHidden,
+  heldName,
+  relative,
+  said,
+  scopeArguments,
+  scopePieces,
+  targetName,
+  visibleScope,
+  whileStopped,
+  whyOf,
+  type SaidAsk,
+  type ScopePiece,
+} from "./screens/access-words.js";
 export { NOT_PAIRED, applyAccessEvent, chipOf, everythingSentence, type AccessState, type AccessRequestRow, type ChipKind } from "./screens/access.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 

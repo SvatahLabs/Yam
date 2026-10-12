@@ -595,3 +595,66 @@ describe("an answer while its agent is stopped (W2U-12)", () => {
     expect((await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. That agent is stopped: this applies when you let it act again.");
   });
 });
+
+/*
+ * W2U-35: an ask's scope reached both renderers with direction controls and
+ * zero-width characters in it. The broker keeps `git \u202Ehs- o/nib/ \u202Cstatus`
+ * verbatim, and the app drew it as "start git /bin/o -shstatus": what a person
+ * read was not what would be allowed (the verification's adversarial check,
+ * W2U-A1). A scope is shown exactly — never reworded, never cleaned — so each
+ * character a person could not see is drawn as a mark where it is, and the
+ * request says, in words, that it has them.
+ */
+describe("a scope's hidden characters, made visible (W2U-35)", () => {
+  const RLO = "\u202E";
+  const PDF = "\u202C";
+  const ZWSP = "\u200B";
+
+  it("draws each character a person could not see as a mark where it is, and leaves everything else as asked", async () => {
+    const { visibleScope, scopePieces } = await import("../src/index.js");
+    expect(visibleScope(`git ${RLO}hs- o/nib/ ${PDF}status`)).toBe("git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
+    expect(visibleScope(`T${ZWSP}e${ZWSP}x${ZWSP}t${ZWSP}E${ZWSP}d${ZWSP}i${ZWSP}t`)).toBe("T⟨U+200B⟩e⟨U+200B⟩x⟨U+200B⟩t⟨U+200B⟩E⟨U+200B⟩d⟨U+200B⟩i⟨U+200B⟩t");
+    expect(visibleScope("TextEdit\n\tSECOND-TARGET")).toBe("TextEdit⟨U+000A⟩⟨U+0009⟩SECOND-TARGET");
+    // Isolates, the Arabic mark, a word joiner, a byte order mark, a soft hyphen, a grapheme joiner, blank letters, a space that is not a plain one.
+    for (const [hidden, mark] of [
+      ["\u2066", "⟨U+2066⟩"],
+      ["\u2069", "⟨U+2069⟩"],
+      ["\u200E", "⟨U+200E⟩"],
+      ["\u061C", "⟨U+061C⟩"],
+      ["\u2060", "⟨U+2060⟩"],
+      ["\uFEFF", "⟨U+FEFF⟩"],
+      ["\u00AD", "⟨U+00AD⟩"],
+      ["\u034F", "⟨U+034F⟩"],
+      ["\u3164", "⟨U+3164⟩"],
+      ["\u2800", "⟨U+2800⟩"],
+      ["\u00A0", "⟨U+00A0⟩"],
+      ["\u{E0041}", "⟨U+E0041⟩"],
+    ] as const) {
+      expect(visibleScope(`a${hidden}b`), mark).toBe(`a${mark}b`);
+    }
+    // What a person can see is left as it is: letters of any script, a plain space, punctuation.
+    expect(visibleScope("/Users/someone/Документы/ملف.txt --flag=1 *")).toBe("/Users/someone/Документы/ملف.txt --flag=1 *");
+    expect(scopePieces(`${RLO}hs-`)).toEqual([{ text: "⟨U+202E⟩", hidden: "U+202E" }, { text: "hs-" }]);
+  });
+
+  it("says on the request, in words, that what it asks for has them", async () => {
+    const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    const state = await load({
+      status: {
+        ...FIXTURE.status,
+        requests: [
+          { ...pending, id: "ar_bidi", asks: [{ permission: "program.start", scope: [`git ${RLO}hs- o/nib/ ${PDF}status`] }], preview: ["start git hs- o/nib/ status"] },
+          { ...pending, id: "ar_plain", asks: [{ permission: "program.start", scope: ["git status"] }], preview: ["start git status"] },
+        ],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests.map((one) => [one.id, one.hidden])).toEqual([
+      ["ar_bidi", "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩."],
+      ["ar_plain", undefined],
+    ]);
+    // The scope itself is kept exactly: the marks are a drawing's, never the request's.
+    expect(state.requests[0]?.said[0]?.scope).toBe(`git ${RLO}hs- o/nib/ ${PDF}status`);
+  });
+});

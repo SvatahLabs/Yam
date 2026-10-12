@@ -25,7 +25,7 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
-import { agentName, heldName, lifetimeWords, originWords, said, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, lifetimeWords, originWords, said, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
 
 export interface AccessRequestRow {
   readonly id: string;
@@ -74,6 +74,13 @@ export interface AccessRequestRow {
    * answer does then, in words, said above the answers (design §8; W2U-12).
    */
   readonly stopped?: string;
+  /**
+   * When what it asks for has characters a person could not see — direction
+   * controls, zero-width marks — that it has them, in words (design §7.1;
+   * W2U-35). Each is drawn as a mark where it is (`scopePieces`); the scope
+   * itself is kept exactly as asked.
+   */
+  readonly hidden?: string;
 }
 
 export interface AccessState extends ScreenStateBase {
@@ -286,6 +293,7 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
     // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
     allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
+    ...(saidAsks.some((one) => hasHidden(one.scope)) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };
 }
 

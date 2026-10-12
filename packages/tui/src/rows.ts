@@ -19,6 +19,7 @@ import {
   CONNECT_KINDS,
   NOT_PAIRED,
   relative,
+  visibleScope,
   type SaidAsk,
   adapterWords,
   ago,
@@ -1277,7 +1278,8 @@ function access(state: AccessState): PaneModel {
   }
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
   const now = Date.now();
-  const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${one.scope}`);
+  // Each character a person could not see drawn as its mark where it is (W2U-35).
+  const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
   const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
   const views = [
     ...(state.views.app ? ["Yam's window"] : []),
@@ -1355,6 +1357,8 @@ function access(state: AccessState): PaneModel {
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
               ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: request.id, at } })),
+              // That what it asks for has hidden characters, in words (W2U-35).
+              ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
               // While its agent is stopped, what an answer does then (design §8; W2U-12).

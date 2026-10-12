@@ -640,6 +640,9 @@ importers:
       '@svatah/yam-schema':
         specifier: workspace:*
         version: link:../schema
+      '@svatah/yam-screens':
+        specifier: workspace:*
+        version: link:../screens
       '@svatah/yam-sdk':
         specifier: workspace:*
         version: link:../sdk

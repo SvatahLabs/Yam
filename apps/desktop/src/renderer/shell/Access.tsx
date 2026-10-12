@@ -34,6 +34,8 @@ import {
   exactly,
   relative,
   scopeArguments,
+  scopePieces,
+  visibleScope,
   whileStopped,
   type AccessRequestRow,
   type AccessState,
@@ -108,19 +110,34 @@ function Who(props: { readonly name: string; readonly folder?: string; readonly 
  * not as new ones.
  */
 function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
+  /*
+   * And a character a person could not see — a direction override, a
+   * zero-width space, a newline — is drawn as a mark where it is, never as
+   * itself (design §7.1; W2U-35): `git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status` was
+   * drawn "git /bin/o -shstatus". The scope is isolated and left to right, so
+   * nothing in it reorders what is around it, nor what is around it, it.
+   */
   return (
     <span className="sv-ask">
       {props.ask.verb}
       {props.ask.scope === "" ? null : (
         <>
           {" "}
-          <span className="sv-ask-scope" data-yours="true">
+          <span className="sv-ask-scope" data-yours="true" dir="ltr">
             {scopeArguments(props.ask.scope).map((argument, at) => (
               <Fragment key={at}>
                 {at === 0 ? null : " "}
                 <span className="sv-ask-arg">
-                  {/* No break before its third character: the indent is two (W2U-15). */}
-                  <Breakable text={argument} keep={2} />
+                  {scopePieces(argument).map((piece, index) =>
+                    piece.hidden === undefined ? (
+                      // No break before an argument's third character: the indent is two (W2U-15).
+                      <Breakable key={index} text={piece.text} keep={index === 0 ? 2 : 0} />
+                    ) : (
+                      <span key={index} className="sv-ask-hidden" title={`A character you could not see: ${piece.hidden}`}>
+                        {piece.text}
+                      </span>
+                    ),
+                  )}
                 </span>
               </Fragment>
             ))}
@@ -240,6 +257,12 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           ))}
         </ul>
       </div>
+      {/* What it asks for has characters a person could not see, each drawn as a mark: said in words, under it (W2U-35). */}
+      {request.hidden === undefined ? null : (
+        <div className="sv-request-risk sv-request-hidden" id={`${props.idPrefix}-hidden`} role="note">
+          {request.hidden}
+        </div>
+      )}
       <p className="sv-request-why" id={`${props.idPrefix}-why`}>
         <Pill tone={riskTone(request.risk)} label={riskWords(request.risk)} /> {request.why}
       </p>
@@ -299,7 +322,7 @@ export function RequestPanel(props: {
     <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
         {request.name}
-        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks to {first === undefined ? "do something" : `${first.verb} ${first.scope}`}
+        {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
         {request.stopped === undefined ? "" : `. ${request.stopped}`}
       </div>
       <div className="sv-request-top">

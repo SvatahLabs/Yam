@@ -326,12 +326,25 @@ export function wrapArguments(text: string, width: number): string[] {
       line = word;
       continue;
     }
-    // Wider than any row: a row of its own, and the rest carried on behind the mark.
-    line = letters.slice(0, room).join("");
-    for (let at = room; at < letters.length; at += room - 1) {
-      lines.push(line);
-      line = `${CARRIES_ON}${letters.slice(at, at + room - 1).join("")}`;
+    /*
+     * Wider than any row: a row of its own, and the rest carried on behind the
+     * mark — cut between letters, and never inside a hidden character's mark,
+     * `⟨U+202E⟩`, which is one thing a person reads (W2U-35).
+     */
+    const atoms = word.match(/⟨U\+[0-9A-F]{4,6}⟩|[\s\S]/gu) ?? [];
+    let row = "";
+    let size = 0;
+    for (const atom of atoms) {
+      const wide = [...atom].length;
+      if (size + wide > room && size > 0) {
+        lines.push(row);
+        row = CARRIES_ON;
+        size = 1;
+      }
+      row += atom;
+      size += wide;
     }
+    line = row;
   }
   lines.push(line);
   return lines;

@@ -16,6 +16,7 @@
  */
 import { openSetting } from "../open-setting.js";
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
+import { HIDDEN_CHARACTERS, hasHidden, said, visibleScope } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -97,7 +98,7 @@ export function accessSentence(name: string, status: number, body: unknown): str
   }
   switch (name) {
     case "requests": {
-      const requests = (answer["requests"] ?? []) as Array<{ id: string; principal: string; preview: string[]; risk: string; reason?: { text: string } }>;
+      const requests = (answer["requests"] ?? []) as Array<{ id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; asks?: Asked }>;
       if (requests.length === 0) return "Nothing is waiting for you.";
       return requests.map((one) => describe(one)).join("\n");
     }
@@ -223,18 +224,35 @@ export function accessSentence(name: string, status: number, body: unknown): str
 /** What a person beside a terminal is told of an asker that is not a paired agent (design §7.1; W2-13, W2-44). */
 const NOT_PAIRED = "not paired — this is the name it gives itself";
 
+/** What a request asks for, as the broker keeps it. */
+type Asked = ReadonlyArray<{ readonly permission: string; readonly scope: readonly string[] }>;
+
 /**
  * A request on one line: its id, who asks when that is known — and, for an
  * asker that is not a paired agent, that its name is only what it calls
  * itself (W2-44) — what it asks, its risk, and its words.
+ *
+ * What it asks is said as every view says it, each scope exactly as asked
+ * with every character a person could not see drawn as its mark, and a line
+ * under it saying so (design §7.1; W2U-35). The broker's preview, which this
+ * printed, is cleaned of control and direction characters, so a scope that
+ * had them was shown as something it was not, and nothing said why.
  */
 function describe(
-  request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string },
+  request: { id: string; principal: string; preview: string[]; risk: string; reason?: { text: string }; label?: string; asks?: Asked },
   asker?: { readonly who: string; readonly paired: boolean },
 ): string {
   const words = request.reason === undefined ? "" : `\n    in its words: “${request.reason.text}”`;
   const who = asker === undefined ? "" : `${asker.who}${asker.paired ? "" : ` (${NOT_PAIRED})`} wants: `;
-  return `${request.id}  ${who}${request.preview.join("; ")}  (risk ${request.risk})${words}`;
+  const asks =
+    request.asks === undefined || request.asks.length === 0
+      ? request.preview
+      : request.asks.map((one) => {
+          const parts = said(one.permission, one.scope);
+          return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+        });
+  const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) ? `\n    ${HIDDEN_CHARACTERS}` : "";
+  return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${words}${hidden}`;
 }
 
 export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
@@ -543,6 +561,8 @@ interface Waiting {
   readonly status: string;
   /** The hash of the call that waits on it, when one does: what *once* is bound to (design §7.2). */
   readonly batch?: string;
+  /** What it asks for, each scope exactly as asked (W2U-35). */
+  readonly asks?: Asked;
 }
 
 /**

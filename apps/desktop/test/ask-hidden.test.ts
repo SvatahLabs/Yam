@@ -1,0 +1,147 @@
+/**
+ * What a person approves is what they read, hidden characters included
+ * (design §7.1; W2U-35).
+ *
+ * The broker keeps an ask's scope as the agent sent it, and a scope is shown
+ * exactly. So a right-to-left override in `git \u202Ehs- o/nib/ \u202Cstatus` reached
+ * the page, and the page drew "start git /bin/o -shstatus": the command read
+ * was not the one that would be allowed (the verification's adversarial
+ * check, W2U-A1). Zero-width spaces drew nothing, and a newline drew a space.
+ *
+ * The real renderer over the fixture service (`test/see/`), at the sizes the
+ * passes use, where a request is read: the panel over Session, the Access
+ * table and its inspector. Each scope must carry no character a person cannot
+ * see, draw a mark where each one was, draw its characters in the order they
+ * are allowed in — left to right, line by line — and be isolated, so nothing
+ * in it reorders what is around it; and the request must say so in words.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { SEE_NOW, SEE_SIZES, goTo, project, QUIET } from "./see/states.js";
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+}, 300_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+const RLO = "\u202E";
+const PDF = "\u202C";
+const ZWSP = "\u200B";
+/** The adversarial check's scopes, as the broker kept them. */
+const BIDI = `git ${RLO}hs- o/nib/ ${PDF}status`;
+const SPLIT = `T${ZWSP}e${ZWSP}x${ZWSP}t${ZWSP}E${ZWSP}d${ZWSP}i${ZWSP}t`;
+const ACCESS = {
+  ...QUIET,
+  status: {
+    ...(QUIET.status as Record<string, unknown>),
+    requests: [
+      {
+        id: "ar_bidi",
+        principal: "p_bidi",
+        asks: [
+          { permission: "program.start", scope: [BIDI] },
+          { permission: "app.drive", scope: [SPLIT] },
+        ],
+        preview: ["start git hs- o/nib/ status", "use TextEdit"],
+        risk: "high",
+        reason: { text: "bidi in scope", by: "agent" },
+        status: "pending",
+        createdAt: "2026-09-09T18:41:30.000Z",
+        expiresAt: "2026-09-09T18:51:30.000Z",
+      },
+    ],
+  },
+  agents: { agents: [{ id: "p_bidi", label: "Yam (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Yam (MCP)", configuration: "cfg_bidi" }] },
+};
+
+/** Every scope on the page: what it draws, whether it is isolated, and whether its characters run left to right on each line. */
+async function scopes(page: Page): Promise<Array<{ text: string; isolated: boolean; backwards: string[] }>> {
+  return await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".sv-ask-scope")]
+      .filter((one) => one.getClientRects().length > 0)
+      .map((scope) => {
+        const chars: Array<{ ch: string; left: number; top: number; height: number }> = [];
+        const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode() as Text | null; node !== null; node = walker.nextNode() as Text | null) {
+          for (let at = 0; at < node.data.length; at += 1) {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + 1);
+            const box = range.getBoundingClientRect();
+            if (box.width === 0) continue;
+            chars.push({ ch: node.data[at]!, left: box.left, top: box.top, height: box.height });
+          }
+        }
+        // Drawn in the order allowed: each character right of the one before it, unless it starts a line below.
+        const backwards: string[] = [];
+        for (let at = 1; at < chars.length; at += 1) {
+          const before = chars[at - 1]!;
+          const here = chars[at]!;
+          if (here.top > before.top + before.height / 2) continue;
+          if (here.left < before.left - 0.5) backwards.push(`"${before.ch}${here.ch}"`);
+        }
+        const style = getComputedStyle(scope);
+        return { text: scope.innerText, isolated: style.unicodeBidi === "isolate" || style.unicodeBidi === "isolate-override", backwards };
+      }),
+  );
+}
+
+async function open(size: { width: number; height: number }): Promise<Page> {
+  host.set("ask-hidden", project({ access: ACCESS }));
+  const context = await browser.newContext({ viewport: size, reducedMotion: "reduce" });
+  await context.addInitScript(bridgeScript());
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(SEE_NOW));
+  const hash = new URLSearchParams({ state: "ask-hidden", theme: "light" });
+  await page.goto(`${host.origin}/?state=ask-hidden#${hash.toString()}`);
+  await page.locator("#rail-flows").waitFor({ timeout: 30_000 });
+  return page;
+}
+
+// Control characters are what this looks for.
+// eslint-disable-next-line no-control-regex
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/u;
+const SENTENCE = "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+
+describe("an ask's hidden characters are drawn as marks, in order, isolated (W2U-35)", () => {
+  for (const size of SEE_SIZES) {
+    it(`in the panel, the Access table and its inspector, at ${size.width}×${size.height}`, async () => {
+      const page = await open(size);
+      await page.locator("#request-panel").waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(400);
+      /** A sentence on the page, by its id, or nothing: read once, not waited for. */
+      const said = async (id: string): Promise<string | undefined> => ((await page.locator(id).count()) === 0 ? undefined : await page.locator(id).innerText());
+      const panel = await scopes(page);
+      const panelSaid = await said("#request-panel-hidden");
+      await goTo(page, "access");
+      await page.locator("#inspector-request").waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(400);
+      const access = await scopes(page);
+      const inspectorSaid = await said("#inspector-request-hidden");
+      const all = [...panel, ...access];
+      expect(all.length, "scopes drawn").toBeGreaterThanOrEqual(6);
+      const problems = all.flatMap((one) => [
+        ...(HIDDEN.test(one.text) ? [`${JSON.stringify(one.text)}: a hidden character is on the page as itself`] : []),
+        ...(one.backwards.length > 0 ? [`${JSON.stringify(one.text)}: drawn out of the order it is allowed in at ${one.backwards.join(", ")}`] : []),
+        ...(one.isolated ? [] : [`${JSON.stringify(one.text)}: not isolated from what is around it`]),
+      ]);
+      expect(problems).toEqual([]);
+      expect(all.map((one) => one.text.replace(/\s+/g, " "))).toContain("git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
+      expect(all.map((one) => one.text)).toContain("T⟨U+200B⟩e⟨U+200B⟩x⟨U+200B⟩t⟨U+200B⟩E⟨U+200B⟩d⟨U+200B⟩i⟨U+200B⟩t");
+      expect([panelSaid, inspectorSaid], "the request does not say it has hidden characters").toEqual([SENTENCE, SENTENCE]);
+      await page.context().close();
+    }, 120_000);
+  }
+});

@@ -74,6 +74,65 @@ export function scopeArguments(scope: string): string[] {
   return scope.split(" ").filter((one) => one !== "");
 }
 
+/**
+ * The characters a scope can carry that a person cannot see as themselves
+ * (design §7.1; W2U-35): direction controls, which reorder what is drawn
+ * around them; zero-width and other default-ignorable code points, which draw
+ * nothing; control characters, which a page draws as a space or not at all;
+ * line and paragraph separators; spaces that are not a plain space; and the
+ * letters that draw blank.
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|[^\P{Zs} ]/u;
+
+/** One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. */
+export interface ScopePiece {
+  readonly text: string;
+  /** When this piece is a hidden character: its code point, `U+202E`. */
+  readonly hidden?: string;
+}
+
+/**
+ * A scope, or one of its arguments, as the pieces a renderer draws (design
+ * §7.1; W2U-35). A scope is shown exactly — never reworded, never cleaned of
+ * anything — so a character a person could not see is not taken out: it is
+ * drawn as a mark, `⟨U+202E⟩`, where it is. A right-to-left override in
+ * `git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status` was drawn as "git /bin/o -shstatus":
+ * the command read was not the one that would be allowed. With each mark in
+ * its place, what is drawn is the scope in the order it is allowed in.
+ */
+export function scopePieces(text: string): ScopePiece[] {
+  const pieces: ScopePiece[] = [];
+  let plain = "";
+  for (const char of text) {
+    if (!UNSEEN.test(char)) {
+      plain += char;
+      continue;
+    }
+    if (plain !== "") pieces.push({ text: plain });
+    plain = "";
+    const code = `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+    pieces.push({ text: `⟨${code}⟩`, hidden: code });
+  }
+  if (plain !== "") pieces.push({ text: plain });
+  return pieces;
+}
+
+/** A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). */
+export function visibleScope(scope: string): string {
+  return scopePieces(scope)
+    .map((one) => one.text)
+    .join("");
+}
+
+/** Whether a scope has a character a person could not see. */
+export function hasHidden(scope: string): boolean {
+  return [...scope].some((char) => UNSEEN.test(char));
+}
+
+/** What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. */
+export const HIDDEN_CHARACTERS =
+  "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+
 /** Why a permission matters, in the second person. */
 export function whyOf(permission: string): string {
   return (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";

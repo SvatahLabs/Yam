@@ -32,6 +32,7 @@ import {
   folderOf,
   modeFrom,
   screenById,
+  visibleScope,
   type AccessRequestRow,
   type AccessState,
   type ScreenId,
@@ -135,8 +136,13 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   if (request.paired === undefined) rows.push(...wrap(NOT_PAIRED, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   // Why this view cannot answer goes first, where it is read before anything is pressed.
   if (why !== undefined) rows.push(...wrap(why, width).map((text): OverlayRow => ({ text, kind: "said" })));
-  /* Every ask in words, its scope exactly as asked (CA-X04, design §7.1). */
-  const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${one.scope}`)) : request.asks;
+  /*
+   * Every ask in words, its scope exactly as asked (CA-X04, design §7.1) — and
+   * each character a person could not see drawn as its mark where it is
+   * (W2U-35): a terminal that reorders drew a direction override's command as
+   * another, and one that does not drew nothing where a zero-width space was.
+   */
+  const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)) : request.asks.map(visibleScope);
   const lead = "wants to ";
   const mark = asks.length > 1 ? "· " : "";
   asks.forEach((ask, at) => {
@@ -145,6 +151,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
     // Broken only between its arguments; one wider than a row carries on behind ↪ (W2U-15).
     wrapArguments(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
   });
+  // That it has them, in words, under the asks (W2U-35).
+  if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
   const everything = everythingSentence(request);
@@ -1217,6 +1225,22 @@ export function App(props: AppProps): React.JSX.Element {
         <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows} flexShrink={0}>
           {asked.slice(top, top + shownRows).map((row, at) => {
             const index = top + at;
+            if (row.kind === "ask") {
+              // A hidden character's mark in the overlay's warning colour, so it reads as one (W2U-35).
+              return (
+                <Text key={index} wrap="truncate-end">
+                  {row.text.split(/(⟨U\+[0-9A-F]{4,6}⟩)/u).map((part, at) =>
+                    at % 2 === 1 ? (
+                      <Text key={at} color="yellow">
+                        {part}
+                      </Text>
+                    ) : (
+                      part
+                    ),
+                  )}
+                </Text>
+              );
+            }
             if (row.kind !== "head") {
               return (
                 <Text key={index} wrap="truncate-end" {...(row.kind === "said" ? ink(CHROME.dim) : row.kind === "warn" ? { color: "yellow" } : {})}>

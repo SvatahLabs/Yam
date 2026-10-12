@@ -1260,6 +1260,8 @@
   max-width: 100%;
   box-sizing: border-box;
   vertical-align: top;
+  /* Nothing in it reorders what is around it, nor the other way (W2U-35). */
+  unicode-bidi: isolate;
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.5;
@@ -1276,6 +1278,20 @@
   padding-left: 2ch;
   text-indent: -2ch;
   background: linear-gradient(var(--line2), var(--line2)) no-repeat 0.7ch 1.5em / 1px calc(100% - 1.5em);
+}
+/*
+ * A character a person could not see, drawn as its mark where it is (W2U-35):
+ * smaller, boxed and in the warning colour, so it reads as "a hidden character
+ * here" and not as part of a name. Inline, not a box of its own: a box offers
+ * a break on each side of it, and one between an argument's first letter and
+ * its mark made the argument's box wider than the argument (W2U-15's indent).
+ */
+.sv-ask-hidden {
+  padding: 0 2px;
+  border: 1px dashed var(--abort);
+  border-radius: 3px;
+  color: var(--abort);
+  font-size: 11px;
 }
 .sv-request-title {
   font-size: 15px;

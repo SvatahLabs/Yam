@@ -90,10 +90,12 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
+| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see. |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
 | `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its |
 | `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
+| `HIDDEN_CHARACTERS` | variable | `HIDDEN_CHARACTERS ` | What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. |
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
@@ -145,6 +147,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
 | `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |
 | `scopeArguments` | function | `export function scopeArguments(scope: string): string[]` | A scope as the arguments a person judges (design §7.1; W2U-15): the words |
+| `ScopePiece` | interface | `export interface ScopePiece` | One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. |
+| `scopePieces` | function | `export function scopePieces(text: string): ScopePiece[]` | A scope, or one of its arguments, as the pieces a renderer draws (design |
 | `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen (LLD §13.7). |
 | `SCREEN_IDS` | variable | `SCREEN_IDS = [` | The twelve screens (LLD §13.7). |
 | `screenById` | function | `export function screenById(id: ScreenId): Screen<ScreenStateBase>` | One screen by id. Throws rather than answering `undefined`: ids are a union. |
@@ -202,6 +206,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
 | `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |

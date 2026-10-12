@@ -180,6 +180,40 @@ describe("yam access watch and once (W2U-11)", () => {
   }, 120_000);
 });
 
+/*
+ * W2U-35: the watch showed a request's preview, which the broker cleans of
+ * control and direction characters — so a scope that has them was shown as
+ * something else: `git <right-to-left override>hs- o/nib/ <pop>status` as
+ * "start git hs- o/nib/ status", with nothing to say characters were taken out
+ * of what would be allowed. It shows what is asked, in the words every view
+ * uses, with each hidden character drawn as a mark where it is, and says so.
+ */
+describe("yam access watch and hidden characters (W2U-35)", () => {
+  it.runIf(posix)("draws each as a mark where it is, and says the request has them", async () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const pop = String.fromCodePoint(0x202c);
+    /*
+     * Asked by a paired agent, whose asking has a budget of its own: every
+     * client this file introduces unpaired is this one process, which the
+     * broker holds to four requests a minute between them (W2U-07).
+     */
+    const made = JSON.parse(asPerson("agents", "--pair", "hides things")) as { credential: string };
+    const asked = await accessBroker(agent("hides things", made.credential), "POST", "/access/requests", {
+      asks: [{ permission: "program.start", scope: [`git ${rlo}hs- o/nib/ ${pop}status`] }],
+      reason: "look at the repository",
+    });
+    const id = (asked.body as { request?: { id?: string } }).request?.id;
+    expect(id, JSON.stringify(asked.body)).toMatch(/^ar_/);
+    const view = await watching();
+    await view.seen(id!);
+    const shown = view.output().slice(view.output().lastIndexOf(`${id!}  `));
+    expect(shown).toContain("start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
+    expect(shown).not.toContain(rlo);
+    expect(shown).toContain("What it asks for has characters in it you could not see, or that would change the order of what you read.");
+    asPerson("deny", id!);
+  }, 120_000);
+});
+
 describe("yam access watch and always (W2-30)", () => {
   it.runIf(posix)("offers [A] for a paired agent's request and allows it always; offers nothing of it to a client giving its name", async () => {
     const made = JSON.parse(asPerson("agents", "--pair", "reviewer")) as { agent: { id: string }; credential: string };

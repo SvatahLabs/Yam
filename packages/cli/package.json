@@ -56,6 +56,7 @@
     "@svatah/yam-recorder": "workspace:*",
     "@svatah/yam-runtime": "workspace:*",
     "@svatah/yam-schema": "workspace:*",
+    "@svatah/yam-screens": "workspace:*",
     "@svatah/yam-sdk": "workspace:*",
     "@svatah/yam-service": "workspace:*",
     "@svatah/yam-spec": "workspace:*",
