@@ -122,7 +122,8 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       onMode={(mode) => props.onParams({ ...props.params, mode })}
       capturing={record.capturing === true}
       sentences={record.sentences?.length ?? 0}
-      connected={surface.session !== undefined}
+      // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
+      connected={surface.session !== undefined || surface.sessions.length > 0}
     />
   );
   /*

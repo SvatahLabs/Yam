@@ -390,6 +390,22 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
               },
             ]}
           />
+          {/*
+            The way to a second connection (W2U-89). Connecting selects the new
+            session, the form is drawn only while none is selected, and Connect
+            is the form's: with a page open, nothing here led to an API beside
+            it but Disconnect. This puts the form back and keeps every session.
+          */}
+          {connected ? (
+            <div className="sv-section-pad">
+              <Button
+                id="surfaces-connect-another"
+                label="Connect something else"
+                variant="ghost"
+                onPress={() => props.onParams({ ...props.params, selected: undefined, ref: undefined, snapshot: undefined })}
+              />
+            </div>
+          ) : null}
         </aside>
 
         {connected ? (

@@ -26,7 +26,7 @@
  */
 import { loadRecord, type RecordView } from "./authoring.js";
 import { loadSurface, type SurfaceView } from "./surfaces.js";
-import { Sources } from "../load.js";
+import { Sources, plural } from "../load.js";
 import type {
   Pill,
   Screen,
@@ -166,7 +166,9 @@ export const SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: 
 /** What the status bar says: what is connected, and what the mode is doing with it (CA-X03). */
 function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView): string {
   const selected = surface.session?.name ?? surface.sessions.find((one) => one.sessionId === surface.selected)?.name;
-  const where = selected ?? "Nothing connected yet";
+  // With none chosen, what is open is still open (W2U-89): "Nothing connected yet" beside a listed page was false.
+  const where =
+    selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
     case "record":

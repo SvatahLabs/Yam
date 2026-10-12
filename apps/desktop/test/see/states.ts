@@ -284,6 +284,18 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
   { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
   { name: "session-many", kind: "many", screen: "session", responses: project({ surface: SURFACE_MANY }), reach: connect },
+  /* A page open, and the form back for a second connection (W2U-89). */
+  {
+    name: "session-connect-another",
+    kind: "one",
+    screen: "session",
+    responses: project({ surface: SURFACE_ONE }),
+    reach: async (page) => {
+      await connect(page);
+      await page.locator("#surfaces-connect-another").click();
+      await settle(page);
+    },
+  },
   /*
    * Two things a person does that no state did, so no pass read what they say
    * (W2U-62): choose an API session — its pane is a request form, with a note
