@@ -188,6 +188,12 @@ export async function startHost(rendererDir: string): Promise<SeeHost> {
  * The preload bridge, stubbed the way `surfaces-dogfood.mjs` stubs it: the
  * four functions and three listeners, answering for the state named in the
  * page's hash, in the theme named there.
+ *
+ * The project it says is open is the folder the recorded service was opened
+ * on — `fixtures-project.json`'s root, `<repo>/evals/fixtures` — in a checkout
+ * at a person's path, so the top bar names the folder Settings, Import and the
+ * status line name (W2U-23b). It said `/Users/person/Projects/checkout`, and
+ * the window read "Project: checkout" beside "Folder fixtures".
  */
 export function bridgeScript(): string {
   return `(() => {
@@ -199,7 +205,7 @@ export function bridgeScript(): string {
     const firstRun = hash.get("firstRun") === "1";
     const info = firstRun
       ? { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Library/Application Support/Yam/workspace", projectless: true, adopted: false }
-      : { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/checkout", adopted: false };
+      : { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/yam/evals/fixtures", adopted: false };
     const prefs = { theme, window: { width: innerWidth, height: innerHeight }, recentProjects: JSON.parse(hash.get("recents") || "[]") };
     // What the renderer asked of the bridge, for a test to read (CA-X05's actions).
     const calls = [];
