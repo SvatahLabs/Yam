@@ -1,24 +1,4 @@
 {
  "$comment": "What the geometry pass and the words check found on the packaged app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
- "findings": [
-  "packaged:access · words:id-as-label · \"ar_…\"",
-  "packaged:agents · words:id-as-label · \"ar_…\"",
-  "packaged:api · words:id-as-label · \"ar_…\"",
-  "packaged:bindings · words:id-as-label · \"ar_…\"",
-  "packaged:bindings · words:iso-time · \"#-09-02T00:00\"",
-  "packaged:data · words:id-as-label · \"ar_…\"",
-  "packaged:flows · words:id-as-label · \"ar_…\"",
-  "packaged:flows · words:task-id · \"LLD §\"",
-  "packaged:import · words:id-as-label · \"ar_…\"",
-  "packaged:import · words:path · \"/var/folders\"",
-  "packaged:import · words:path · \"~/\"",
-  "packaged:runs · words:id-as-label · \"ar_…\"",
-  "packaged:session · words:id-as-label · \"ar_…\"",
-  "packaged:session-record · words:id-as-label · \"ar_…\"",
-  "packaged:session-request · words:id-as-label · \"ar_…\"",
-  "packaged:settings · words:adapter-name · \"playwright\"",
-  "packaged:settings · words:exception · \"GET /p\"",
-  "packaged:settings · words:id-as-label · \"ar_…\"",
-  "packaged:settings · words:path · \"/var/folders\""
- ]
+ "findings": []
 }

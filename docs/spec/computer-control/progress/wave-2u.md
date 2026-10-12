@@ -407,3 +407,69 @@ The remaining words findings on the CA-X01 ledgers, which were project screens' 
 
 - *The command line's person-facing words are unchanged.* EX-06 names "the command line's person-facing words". The owner's answer, which took the draft as written, keeps the command line's words. Changing `yam access status`'s "Brokers" and "grants" would also break scripts that read them. The glossary gives both.
 - *A developer's words are behind a disclosure, not removed.* The routes a screen read ("Where this came from") are kept for whoever needs them.
+
+### CA-X07 — The contact sheet, looked at
+
+**Status: the sheet is made and current; the owner's sign-off is not yet given, and W2-04 is still open.** Neither is ticked.
+
+**The sheet.** It lives in the owner's local reports, not committed, because its 120 PNGs are 14 MB: `.local/reports/2026-10-11-computer-control-wave-2u/contact-sheet/`.
+
+- `index.html`, `app.html`, and `cockpit.html` (each opens in a browser);
+- `contact-sheet-app.png` (1400×6210) and `contact-sheet-cockpit.png` (1800×21116), the same pages as single images;
+- `shots/`: **120 images**, every one of the 30 fixture states at 1280×800 and 1440×900, light and dark;
+- `cockpit/`: the cockpit's **49 frames**, its reviewed goldens.
+
+It was made from the code at `8c7b014`, with the fixture pass's own screenshots (`YAM_SEE_SHOTS`). Every image is the real renderer, built as the product builds it. That pass found 0 findings in the same run.
+
+```
+cd apps/desktop && YAM_SEE_SHOTS=<sheet>/shots YAM_SEE_REPORT=<sheet>/see-report.json npx vitest run test/see.test.ts
+node /tmp/w2u-sheet.mjs <sheet> <worktree> <head>      # the pages; a 60-line script, kept with the sheet's report
+```
+
+**Looked at before sending.** The owner's standing note says to look at the screenshots and call out what a person would trip on (`owner-wants-usable-ui`). Four things were found that no check had caught. They are fixed in `8c7b014`:
+
+1. A failed connect was said only on the status line, at the bottom of the window. It is now also under the Connect row.
+2. Access's *Recent* said "let the record of 2026-08-09 go", "You (Yam) … · shared" and "its request was denied · denied by You (Yam)".
+3. Access that did not load said its sentence twice.
+4. Screens' status lines began in lower case.
+
+**Sent to the owner.** `SendUserFile` refused, because this session has no project thread to put a file in. The sheet's path is in the hand-off to the owner. Their sign-off and its date go here when given.
+
+**W2-04, still open.** The committed app screenshots (`reports/app-*.png`, `pnpm app:shoot:update`) are taken at the packaged window's natural size. With the display locked they come out at another height (W2-04's own cause). `IOConsoleLocked` read *true* at 17:20, 18:20 and every check between, so they were not regenerated. That needs `pnpm --filter @svatah/yam-desktop package` (not `package:test`) and an unlocked display.
+
+**EX-N3, re-measured with the final rules.** CA-X01's baseline was measured with the first rules. The clip rule changed in CA-X02 (it stops at the first box that scrolls, and treats closed disclosures and visually hidden text as not shown), and CA-X06 added `retired-term`. So `559ff10` was measured again with today's harness and rules.
+
+- *How:* a throwaway worktree at `559ff10` with `apps/desktop/test/see/`, `see.test.ts`, `packages/screens/src/words.ts` and `packages/tui/test/see.test.ts` from the head laid over it. `pnpm install`, `pnpm -r build` and `package:test` were run there, then the three passes. The worktree was removed afterwards, and the owner's Yam folder was unchanged around the packaged run.
+- *Where:* this Mac, load 15–27, warm.
+- *Reports:* `.local/reports/2026-10-11-computer-control-wave-2u/x07-remeasure/`.
+
+| Pass | `559ff10`, first rules (CA-X01) | `559ff10`, final rules | Head |
+|---|---|---|---|
+| App over fixtures (120 measurements) | 311 | **300**: clip 119, overlap 12, reach 9; words: retired-term 61, service-address 29, adapter-name 15, id-as-label 14, path 14, permission-id 9, iso-time 6, process-id 4, target-key 4, exception 3, task-id 1 | **0** |
+| Packaged app (12 live states × 4) | 133 | **116**: clip 53, overlap 8, reach 4; words: retired-term 14, service-address 12, id-as-label 12, adapter-name 4, path 4, task-id 1, iso-time 1, exception 1, process-id 1, permission-id 1 | **0** |
+| Cockpit (49 frames) | 38 | **73**: retired-term 35, cut-text 17, permission-id 6, id-as-label 5, target-key 3, cut-pane 2, adapter-name 2, size 1, iso-time 1, exception 1 | **0** |
+
+- Every rule finds something at `559ff10` and nothing at the head, except **`target`** (24×24 controls). It found nothing at either end in all three passes, so it **cannot tell the two apart and is not counted**. It still bites on its broken page (`see-rules.test.ts`).
+- The overlap and clip counts fell between the first and final rules for the same reason the CA-X02 rule correction gives: hidden content was counted as drawn.
+
+The three ledgers are empty at the head. The packaged ledger came off in this commit: its 19 entries (the id-as-label ones were "Denied ar_…" and "Allowed ar_…" on the status line) were all gone in a packaged run at `8c7b014` (0 findings, load 7).
+
+### CA-X08 — Tried by people
+
+**Status: not done.** It needs the owner at the packaged app, thinking aloud, for two rounds, and this session could not hold those rounds. Nothing here is ticked. The owner's answer at the start of the wave was **"Just me; record the gap"**: the owner alone takes part, and the three other people are a recorded gap with a task in a later wave.
+
+**The protocol, ready to run** (EX-08). It uses the packaged app from the wave's head, on a throwaway profile (`scripts/lib/app-profile.mjs`), with the display unlocked. The owner thinks aloud and the observer does not help. Each task is timed from its prompt to done, or to five minutes. A task counts as *unaided* only if the observer said nothing.
+
+| # | Task, as read to the person | Done when |
+|---|---|---|
+| 1 | "Connect Yam to the sample shop page" (`apps/sample-web`, its address given on paper) | The session is listed as *Page · …* and the tree shows the page |
+| 2 | "Record a flow that adds an item to the basket, and run it" | A run of the recorded flow passes |
+| 3 | "Let an AI agent use Yam, and answer what it asks" (Claude Code, configured from *Connect an agent* and paired) | Its request is answered from the panel or Access |
+| 4 | "Take back what you just allowed" | The permission is gone from *What agents may do* |
+| 5 | "Stop every agent at once" | The chip says *Agents stopped* |
+
+Per task, the record takes: the time, unaided or not, where the person hesitated and what they said, and each finding with what was done (a fix in a commit, or a task in a later wave). Round two runs after round one's fixes, and its numbers go beside round one's.
+
+**The gap.** The Done line needs four of five people to complete each task unaided within five minutes. With one person, it can be met only as *each failure is a recorded finding with a task in a later wave*. The missing three people are themselves that kind of finding, filed as **W2U-01** with a task for the wave after 3a ("CA-X08 with three people who have never seen Yam").
+
+**W2-06** (the AX side of `yam eval self` launches the app on the person's profile) was not taken. The harness work did not make it cheap, and the wave's instructions made it optional.
