@@ -32,6 +32,7 @@ import {
 } from "@svatah/yam-ui";
 import {
   CONNECT_KINDS,
+  actionById,
   actionCommands,
   adapterWords,
   agentTestView,
@@ -1060,6 +1061,13 @@ function AgentPanel(
   const config =
     pairing?.configuration !== undefined ? JSON.stringify(pairing.configuration, null, 2) : computer ? agent.computerConfig : agent.config;
   /*
+   * Pairing raises access (design §10.2; W2U-44): with an agent able to see or
+   * drive Yam, it could pair itself here and ask as that paired agent — no
+   * "not paired" mark, and Allow always offered. So the button is inert then,
+   * says why, and points to where a person pairs one: a terminal.
+   */
+  const unpairable = props.unavailable?.("access.pair");
+  /*
    * What the last test verified, when there has been one; until then, what
    * loading checked and what it did not (T16). The words are the model's.
    */
@@ -1117,6 +1125,8 @@ function AgentPanel(
         <Button
           id="action-access-pair"
           label="Pair an agent"
+          disabled={unpairable !== undefined}
+          {...(unpairable === undefined ? {} : { title: unpairable })}
           onPress={() => {
             setCopied(false);
             props.onAction("access.pair", computer ? { profile: "computer" } : {});
@@ -1128,6 +1138,11 @@ function AgentPanel(
           onPress={() => props.onAction("surface.test-agent")}
         />
       </div>
+      {unpairable === undefined ? null : (
+        <p className="sv-card" id="agent-pair-inert">
+          {unpairable} To pair one, run <code className="sv-mono">{actionById("access.pair")?.cli}</code> in a terminal of your own.
+        </p>
+      )}
       <KeyValues
         rows={[
           {

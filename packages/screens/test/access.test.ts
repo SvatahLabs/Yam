@@ -21,7 +21,8 @@ const FIXTURE = JSON.parse(
 const load = async (access?: FakeResponses["access"]): Promise<AccessState> =>
   (await screenById("access").load(fakeService(access === undefined ? {} : { access }))) as AccessState;
 
-const RAISING = ["access.approve", "access.grant", "access.share", "access.confirm", "access.resume", "access.os-request", "access.rename-agent", "access.adopt-broker"];
+// Pairing too: it hands out a credential, and a paired agent is offered Allow always (W2U-44).
+const RAISING = ["access.approve", "access.grant", "access.share", "access.confirm", "access.resume", "access.os-request", "access.pair", "access.rename-agent", "access.adopt-broker"];
 const LOWERING = ["access.deny", "access.revoke", "access.unshare", "access.stop", "access.stop-agent", "access.forget-agent"];
 const action = (id: string) => actionsForScreen("access").find((one) => one.id === id)!;
 

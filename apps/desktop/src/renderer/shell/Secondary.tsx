@@ -53,6 +53,14 @@ export interface ScreenProps<S> {
   readonly lastOutcome?: { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string };
   /** A failure's way out (CA-X05): a registry action, or one of the app's own. */
   readonly onFix?: (action: FailureAction) => void;
+  /**
+   * Why an action may not run from this window now, when it may not (design
+   * §10.2; W2U-44): the shell's answer, which its `runAction` holds to as well.
+   * An access action drawn on another screen — *Pair an agent* on Session — has
+   * only this to say it raises access while an agent may drive Yam: the
+   * screen's own state knows nothing of who decides.
+   */
+  readonly unavailable?: (id: string) => string | undefined;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

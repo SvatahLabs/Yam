@@ -48,6 +48,15 @@ function decided(shell: Mounted, id: string, waiting: Record<string, unknown>[] 
 
 const press = (shell: Mounted, id: string): void => act(() => shell.container.querySelector<HTMLButtonElement>(`#${id}`)!.click());
 
+/** An element, once the window draws it. */
+async function found<E extends Element = HTMLElement>(shell: Mounted, selector: string): Promise<E> {
+  return await waitFor(() => {
+    const one = shell.container.querySelector<E>(selector);
+    expect(one, `${selector} is not drawn`).not.toBeNull();
+    return one!;
+  });
+}
+
 describe("a request takes no focus (design §16.2)", () => {
   it("leaves focus in the field a person is typing in, and takes none in a window where nothing has it", async () => {
     const shell = await mountShell(access());
@@ -152,7 +161,7 @@ describe("a click is no answer for 750 ms after a request appears, per request (
   });
 });
 
-describe("while an agent may drive Yam, the answers that raise access are inert (design §10.2)", () => {
+describe("while an agent may drive Yam, what raises access is inert (design §10.2)", () => {
   it("disables every Allow, on Session and on Access, leaves Deny live, and says to answer from a terminal", async () => {
     const shell = await mountShell(access({ yamDrivers: ["driver (MCP)"] }));
     clock = holdClock();
@@ -182,5 +191,47 @@ describe("while an agent may drive Yam, the answers that raise access are inert 
     });
     fireEvent.click(inspector.querySelector("#inspector-request-more")!);
     checked(inspector, "inspector-request");
+  });
+
+  /*
+   * Pairing hands out a credential (CA-U07), and a paired agent's requests
+   * carry no "not paired" mark and are offered Allow always. The registry
+   * counts it as raising access; but Session's button was never disabled, and
+   * the shell's runAction asked nothing before running an action, so with an
+   * agent able to drive Yam the pairing was sent and the credential drawn on
+   * Session — an agent could mint itself a paired identity (W2U-44).
+   */
+  it("makes Pair an agent inert, says why, and points to a terminal (W2U-44)", async () => {
+    const shell = await mountShell(access({ yamDrivers: ["driver (MCP)"] }));
+    fireEvent.click(await found(shell, "#inspector-agent-summary"));
+    const pair = await found<HTMLButtonElement>(shell, "#action-access-pair");
+    expect(pair.disabled, "Pair an agent is live while an agent may drive Yam").toBe(true);
+    expect(pair.title).toContain("can use Yam right now");
+    const why = shell.container.querySelector("#agent-pair-inert")?.textContent ?? "";
+    expect(why).toContain("can use Yam right now");
+    expect(why).toContain("yam access agents --pair");
+    act(() => pair.click());
+    await settle();
+    expect(shell.container.querySelector("#sv-ask"), "it asked for a name to pair").toBeNull();
+    expect(shell.called(), "the pairing was sent").not.toContain("postAccessAgents");
+  });
+
+  it("refuses what may not run whatever asked for it: a name given after an agent came to drive Yam pairs nothing (W2U-44)", async () => {
+    const shell = await mountShell(access());
+    fireEvent.click(await found(shell, "#inspector-agent-summary"));
+    act(() => shell.container.querySelector<HTMLButtonElement>("#action-access-pair")!.click());
+    const ask = await found(shell, "#sv-ask");
+    // While the name is asked for, an agent connects whose server's flags name Yam: from now on it may drive this window.
+    shell.responses.access = access({ yamDrivers: ["driver (MCP)"] });
+    const loads = (): number => shell.called().filter((one) => one === "getAccess").length;
+    const before = loads();
+    shell.fire({ kind: "agent.connected", agent: { id: "p_driver", label: "driver (MCP)", transport: "stdio" } });
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
+    await settle(50);
+    fireEvent.change(ask.querySelector("input")!, { target: { value: "minted by a driver" } });
+    fireEvent.click(ask.querySelector("#sv-ask-submit")!);
+    await settle(50);
+    expect(shell.called(), "the pairing was sent").not.toContain("postAccessAgents");
+    expect(shell.container.querySelector("#status-context")?.textContent ?? "").toContain("can use Yam right now");
   });
 });

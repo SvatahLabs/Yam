@@ -73,7 +73,7 @@ import {
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
 import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "./Access.js";
-import { useAccess } from "./access-state.js";
+import { refusal, useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -364,6 +364,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
       if (action === undefined || state === undefined) return;
       setPaletteOpen(false);
       /*
+       * What this window may not do now does not run, whatever asked for it —
+       * a button, the palette, a key, the name an ask was given, a failure's
+       * way out (design §10.2; W2U-44). A disabled button is how a person is
+       * told; this is what holds when something presses anyway. *Pair an
+       * agent* was the gap: its button on Session was never disabled and
+       * nothing here asked, so with an agent able to drive Yam the pairing was
+       * sent and its credential drawn on Session — an agent could mint itself
+       * a paired identity, whose requests carry no "not paired" mark and are
+       * offered Allow always.
+       */
+      const refused = refusal(action, access);
+      if (refused !== undefined) {
+        setAsking(undefined);
+        say(refused, false);
+        return;
+      }
+      /*
        * What the action said it needs, asked for before it runs (TV-06).
        *
        * The same declaration the cockpit opens a line for. `surface.connect`
@@ -416,7 +433,16 @@ export function Shell(props: ShellProps): React.JSX.Element {
         setLastOutcome({ id, ok: false, value: undefined, message: said });
       }
     },
-    [load, loadAccess, params, props.client, say, screen, state],
+    [access, load, loadAccess, params, props.client, say, screen, state],
+  );
+
+  /** Why an action may not run from this window now: what a screen draws on its button, and what `runAction` holds to (W2U-44). */
+  const unavailable = useCallback(
+    (id: string): string | undefined => {
+      const action = actionById(id);
+      return action === undefined ? undefined : refusal(action, access);
+    },
+    [access],
   );
 
   /*
@@ -624,6 +650,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void runAction(id, args),
       onParams: setParams,
       onFix: fix,
+      unavailable,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -707,6 +734,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void runAction(id, args),
       onParams: setParams,
       onFix: fix,
+      unavailable,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };

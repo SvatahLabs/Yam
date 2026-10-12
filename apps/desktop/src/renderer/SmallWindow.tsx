@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { actionById, applyAccessEvent, screenById, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel } from "./shell/Access.js";
+import { refusal } from "./shell/access-state.js";
 
 export function SmallWindow(props: { readonly client: ServiceClient }): React.JSX.Element {
   const [state, setState] = useState<AccessState | undefined>(undefined);
@@ -35,6 +36,12 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   const onAction = (id: string, args: Readonly<Record<string, unknown>> = {}): void => {
     const action = actionById(id);
     if (action === undefined) return;
+    // As in the main window (W2U-44): what this window may not do now does not run, whatever pressed it.
+    const refused = refusal(action, state);
+    if (refused !== undefined) {
+      setMessage(refused);
+      return;
+    }
     void action.run(props.client, { ...args }).then((outcome) => {
       setMessage(outcome.message);
       void load();
