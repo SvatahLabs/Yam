@@ -22,7 +22,9 @@
  *   than whole without a scroll (W2U-13);
  * - **broken-word** — a word of letters and digits, 16 characters or fewer,
  *   drawn across two lines: "Scor/e", "0.9/8", "check/out" (W2U-14). A
- *   longer run of them — a hash, a key — may break.
+ *   longer run of them — a hash, a key — may break;
+ * - **word-per-line** — a phrase of three words or more drawn with every word
+ *   on a line of its own (W2U-19).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -368,6 +370,39 @@ export function measure(options) {
       brokenIn.add(run.element);
       violations.push({ rule: "broken-word", a: nameOf(run.element), detail: `a word is broken across two lines: "${word.slice(0, at)}/${word.slice(at)}"` });
       break;
+    }
+  }
+
+  /*
+   * word-per-line: a phrase drawn one word to a line (W2U-19).
+   *
+   * Record's Decisions said "Nothing has been decided yet." with each word on
+   * a line of its own, in the log's mono face: the sentence was an item of a
+   * list whose items are three-column grids, and it fell into the 62 px time
+   * column of a panel six hundred wide. Nothing was cut and nothing crossed,
+   * so no rule saw it. However narrow the box, three words or more with no
+   * two of them on one line is not a sentence a person reads. Lines a block
+   * of code draws as they are written are not counted.
+   */
+  for (const run of runs) {
+    if (run.rects.length < 3) continue;
+    if (run.element.closest("pre, textarea, .sv-code, .sv-block") !== null || getComputedStyle(run.element).whiteSpace.startsWith("pre")) continue;
+    const text = run.node.textContent || "";
+    const words = Array.from(text.matchAll(/\S+/g));
+    if (words.length < 3) continue;
+    const range = document.createRange();
+    /** @type {number[]} */
+    const tops = [];
+    for (const word of words) {
+      range.setStart(run.node, word.index || 0);
+      range.setEnd(run.node, (word.index || 0) + word[0].length);
+      const first = Array.from(range.getClientRects()).find((rect) => rect.width > 0.5 && rect.height > 0.5);
+      if (first !== undefined) tops.push(first.top);
+    }
+    const height = run.rects[0].height;
+    const shared = tops.some((top, at) => at > 0 && Math.abs(top - tops[at - 1]) < height / 2);
+    if (tops.length >= 3 && !shared) {
+      violations.push({ rule: "word-per-line", a: nameOf(run.element), detail: `drawn one word to a line: "${text.replace(/\s+/g, " ").trim().slice(0, 60)}"` });
     }
   }
 

@@ -180,6 +180,26 @@ describe("the geometry pass", () => {
     ).toEqual([]);
   });
 
+  /*
+   * A sentence that fell into a narrow column of a wide box (W2U-19): Record's
+   * Decisions, an item of a list whose items are three-column grids.
+   */
+  it("word-per-line: a sentence in the narrow first column of a wide grid (W2U-19)", async () => {
+    expect(
+      await rulesOn(`<ol style="width:600px;padding:0;margin:0;list-style:none;font:13.5px/20px monospace"><li id="none" style="display:grid;grid-template-columns:62px 58px minmax(0,1fr)">Nothing has been decided yet.</li></ol>`),
+    ).toContain("word-per-line");
+  });
+
+  it("word-per-line: not the same sentence as a line of its own, nor lines a block draws as written", async () => {
+    expect(
+      await rulesOn(`<ol style="width:600px;padding:0;margin:0;list-style:none"><li id="none" style="display:block">Nothing has been decided yet.</li></ol>
+        <pre id="tree">WebArea
+heading
+textbox
+button</pre>`),
+    ).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

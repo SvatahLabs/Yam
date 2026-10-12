@@ -481,6 +481,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               {
                 key: "how",
                 header: "Known by",
+                // Room for a phrase to wrap two words to a line, not one (W2U-19).
+                floor: 120,
                 // A paired agent's record (PA-16): its credential names it, connected or not.
                 cell: (row) => (row.paired || row.id.startsWith("a_") ? "its pairing" : <span className="sv-request-unpaired">the name it gives itself</span>),
               },
@@ -520,6 +522,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               {
                 key: "lifetime",
                 header: "For how long",
+                floor: 120,
                 cell: (row) =>
                   row.suspended ? (
                     "paused while agents are stopped"

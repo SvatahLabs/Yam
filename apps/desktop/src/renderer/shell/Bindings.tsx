@@ -47,7 +47,8 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
           empty="No bindings yet. `yam record` writes them."
           columns={[
             { key: "element", header: "element", monospace: true, cell: (row) => <Breakable text={row.elementId} /> },
-            { key: "phrase", header: "phrase", cell: (row) => row.phrase ?? "—" },
+            // Room for a phrase to wrap two words to a line, not one (W2U-19).
+            { key: "phrase", header: "phrase", floor: 120, cell: (row) => row.phrase ?? "—" },
             { key: "page", header: "page", monospace: true, cell: (row) => (row.page === undefined ? "—" : <Breakable text={row.page} />) },
             {
               key: "matched",

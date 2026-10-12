@@ -777,6 +777,18 @@ body {
   color: var(--dim);
 }
 
+/*
+ * A list's zero state is a sentence, not a line of the list (W2U-19). It was an
+ * item of the audit's three columns, so Record's "Nothing has been decided
+ * yet." fell into the 62 px time column of a panel six hundred wide, and was
+ * drawn one word to a line in the log's mono face. Run's "This run wrote no
+ * audit lines." is the same item.
+ */
+.sv-audit > li.sv-empty {
+  display: block;
+  font-family: var(--sans);
+}
+
 .sv-audit-kind {
   color: var(--muted);
 }
