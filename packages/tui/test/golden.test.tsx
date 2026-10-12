@@ -121,12 +121,15 @@ const controlsIn = (frame: string): string[] =>
 const PERSON = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
 const asPerson = (status: Record<string, unknown>): FakeResponses => ({ ...FIXTURES, access: { status, agents: PERSON.agents, os: PERSON.os } });
 const QUIET = { ...PERSON.status, requests: [], holds: [] };
+/* Access that could not be checked: its chip state of its own, with ^x stop (W2U-24). */
+const UNREACHABLE = new TypeError("fetch failed");
 const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
   ["none", FIXTURES],
   ["agents", asPerson(QUIET)],
   ["requests", asPerson({ ...PERSON.status, holds: [] })],
   ["controlling", asPerson(PERSON.status)],
   ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
+  ["unchecked", { ...FIXTURES, access: { status: UNREACHABLE, agents: UNREACHABLE, os: UNREACHABLE } }],
 ];
 /*
  * A request raised while the person is on Session, as the overlay draws it

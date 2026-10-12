@@ -483,3 +483,28 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
     expect(recent.find((one) => one.includes("Claude Code"))).not.toContain("not paired");
   });
 });
+
+describe("Access that could not be checked keeps Stop on the chip (W2U-24)", () => {
+  /*
+   * The chip said "Access not checked" with no Stop, and the page kept only
+   * the failure: every Stop in the app was gone. A stop needs no answer from
+   * the broker, so the chip keeps it.
+   */
+  it("offers Stop, and Stop stops", async () => {
+    const unreachable = new TypeError("fetch failed");
+    const state = await load({ status: unreachable, agents: unreachable, os: unreachable });
+    const pressed: string[] = [];
+    const { container } = render(<AccessChip state={state} onOpen={() => undefined} onAction={(id) => pressed.push(id)} />);
+    expect(container.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
+    const stop = container.querySelector<HTMLButtonElement>("#access-chip-stop");
+    expect(stop, "no Stop on the chip while access could not be checked").not.toBeNull();
+    const real = Date.now;
+    Date.now = () => real() + 5_000;
+    try {
+      fireEvent.click(stop!);
+    } finally {
+      Date.now = real;
+    }
+    expect(pressed).toEqual(["access.stop"]);
+  });
+});

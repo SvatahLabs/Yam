@@ -692,7 +692,7 @@ Actions, each with its command (§14.1) and its `availableWhen` reason: `access.
 | Requests | Nothing is waiting for you. *(the one good-news exemption)* |
 | Grants | No agent may do anything beyond the defaults. Choose *Grant* to allow one, or run `yam access grant`. |
 | OS permissions | Why there are none, and what to run (W2-27): a view that may not read them — "This view may not read the operating system's permissions. Run `yam access os` in a terminal of your own to see them."; a broker started without the doctor's checks — "…so it cannot say which permissions Yam has here. Run `yam surface doctor` to see them."; an operating system with none — "This operating system has no permission for Yam to ask for. Run `yam surface doctor` to see what Yam can use here." |
-| Requests that could not load | Yam could not reach the broker or its service, so this view cannot show who may use your computer or what is waiting for you. Run `yam access status` in a terminal of your own to see why; `yam stop` still stops every agent. *(W2-26: never "nothing is waiting" when nothing was answered)* |
+| Requests that could not load | Yam could not check who may use your computer, so this view cannot show what is waiting for you. Stopping every agent still works, without that check. Run `yam access status` in a terminal of your own to see why. *(W2-26: never "nothing is waiting" when nothing was answered; W2U-24: Stop stays, on the chip and on Access)* |
 | Recent | Nothing has been decided yet. Requests and your answers appear here; `yam access log` has the full record. |
 
 Where connected agents are listed is owner decision D3 (§19). Today the Agents screen holds tools, clients and invocations under Automations (`packages/screens/src/screens/secondary.ts:39-148`) and Activity holds only Runs; the recommendation is that Access holds who is connected and what they may do, Activity gains the calls and input batches they made, and Automations keeps what is exposed as tools.
@@ -721,7 +721,7 @@ Yam / Settings / Access    ● 1 request · Claude Code controlling   [ Stop ⌃
 └───────────────┴───────────────────────────────────────────────────┴──────────────────────────────┘
 ```
 
-**The chip**, on every screen, has five states: no agents; *N* agents connected; *N* requests waiting; *agent* controlling *what*, shown only while input was dispatched in the last ten seconds, with Stop; stopped by *person*, with Resume. At 1280 px it compacts to a dot, a count and Stop. Clicking it opens Access, and a dot on the Settings rail entry marks a waiting request.
+**The chip**, on every screen, has five states: no agents; *N* agents connected; *N* requests waiting; *agent* controlling *what*, shown only while input was dispatched in the last ten seconds, with Stop; stopped by *person*, with Resume. When Access could not be checked it says *Access not checked*, and keeps Stop: a stop needs no answer from the broker (§8; W2U-24). At 1280 px it compacts to a dot, a count and Stop. Clicking it opens Access, and a dot on the Settings rail entry marks a waiting request.
 
 **The request panel** appears on whatever screen is open. It never takes focus, never defaults to *Allow*, and ignores clicks for 750 ms after it appears, so a person mid-click or mid-sentence — or an agent timing a request to their next keystroke — cannot answer it by accident; a key (`⌘⇧A` / `Ctrl+Shift+A`) moves focus to it, and screen readers hear it through a polite live region.
 

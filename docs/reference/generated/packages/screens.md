@@ -53,8 +53,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
-| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped";` | The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. |
-| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string }` | Which of the five the state is in. "Controlling" is an agent holding a |
+| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked";` | The chip's states (PA-09, design §16.2), the same in the app's top bar and |
+| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string }` | Which state the chip is in. "Controlling" is an agent holding a target: the |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
 | `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person |

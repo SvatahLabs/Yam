@@ -71,7 +71,7 @@ import {
 } from "@svatah/yam-screens";
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
-import { AccessChip, AccessInspector, AccessScreen, RequestPanel, isRequestKey } from "./Access.js";
+import { AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
 import { refusal, useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
@@ -1078,11 +1078,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
         {state === undefined ? (
           <p className="sv-empty">Loading…</p>
         ) : state.error !== undefined ? (
-          <ScreenFailure
-            raw={state.error}
-            context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
-            onFix={fix}
-          />
+          <>
+            {/*
+              Access that could not be checked keeps Stop every agent above its
+              failure (W2U-24): a stop needs no answer from the broker.
+            */}
+            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} /> : null}
+            <ScreenFailure
+              raw={state.error}
+              context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
+              onFix={fix}
+            />
+          </>
         ) : (
           screenBody()
         )}

@@ -1301,3 +1301,14 @@ describe("Access marks what was given to an agent nobody paired (W2U-33)", () =>
     expect(audit.split(`cursor: ${MARK}`)).toHaveLength(3);
   });
 });
+
+/* ── Stop while access could not be checked (design §8; W2U-24) ────────────── */
+
+describe("the status line while access could not be checked (W2U-24)", () => {
+  it("says it was not checked, and keeps ^x stop beside it", async () => {
+    const unreachable = new TypeError("fetch failed");
+    const one = await cockpit("session", undefined, undefined, { status: unreachable, agents: unreachable, os: unreachable });
+    await settle(150);
+    expect(plain(one.frame()).split("\n")[0]).toContain("Access not checked · ^x stop");
+  });
+});

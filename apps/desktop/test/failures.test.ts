@@ -166,6 +166,25 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   }, 120_000);
 
   /*
+   * W2U-24: while access could not be checked, every Stop in the app was gone
+   * — the chip said "Access not checked" with no Stop, and Access kept only
+   * the failure — though a stop needs no answer from the broker (design §8).
+   */
+  it("a broker that does not answer: Stop stays on the chip and on Access, and stops", async () => {
+    const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
+    const { page, fake } = await open("fail-broker-stop", project({ access: { status: down, agents: down, os: down } }));
+    await goTo(page, "access");
+    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toContain("could not check who may use your computer");
+    await expect.poll(async () => await page.locator("#access-chip-stop").isVisible(), { timeout: 10_000 }).toBe(true);
+    await expect.poll(async () => await page.locator("#action-access-stop").isVisible(), { timeout: 10_000 }).toBe(true);
+    expect(await page.locator("#action-access-stop").isEnabled()).toBe(true);
+    await expectNoRaw(page);
+    await page.locator("#action-access-stop").click();
+    await expect.poll(() => fake.calls.some((one) => one.method === "postAccessStop")).toBe(true);
+    await page.context().close();
+  }, 120_000);
+
+  /*
    * W2U-11: an answer the broker refused reached the status line as "That did
    * not work. Details says what Yam was told." — the client throws the answer's
    * text, and the model read only an answer already parsed. The broker's

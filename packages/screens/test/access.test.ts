@@ -798,3 +798,23 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
     expect(decided.recent.at(-1)?.unpaired).toBeUndefined();
   });
 });
+
+/*
+ * W2U-24: when Yam could not check access, the chip said "Access not checked"
+ * as its quiet state, "none" — the one with no Stop — and the Access page
+ * kept only the failure: every Stop in the app was gone, and the only way
+ * named was `yam stop` in a terminal. A stop needs no answer from the broker
+ * (design §8: every trigger writes the stop itself first), so the chip has a
+ * state of its own that keeps Stop, and the sentence says stopping still works.
+ */
+describe("Access that could not be checked keeps Stop (W2U-24)", () => {
+  it("is a chip state of its own, not the quiet one, and says stopping still works", async () => {
+    const unreachable = new TypeError("fetch failed");
+    const state = await load({ status: unreachable, agents: unreachable, os: unreachable });
+    expect(chipOf(state)).toMatchObject({ kind: "unchecked", words: "Access not checked" });
+    expect(state.error).toContain("Stopping every agent still works");
+    expect(state.error).not.toMatch(/\byam stop\b/);
+    // Anyone may stop, and a view that could not check may too.
+    expect(action("access.stop").availableWhen(state)).toBe(true);
+  });
+});

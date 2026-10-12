@@ -519,11 +519,13 @@ const NOT_A_PERSON =
  * What a view says when its broker or service did not answer (W2-26). Not the
  * view of a person who was told there is nothing: nothing was told at all, so
  * no section may say "nothing is waiting". A stop needs no answer from the
- * broker — `yam stop` writes it where every broker reads it — so it still works.
+ * broker — every trigger writes it where every broker reads it first (design
+ * §8) — so it still works, and the view keeps its Stop (W2U-24): the sentence
+ * named only `yam stop`, in a terminal, while the app had dropped every one.
  */
 const UNREACHED =
   "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
-  "Run yam access status in a terminal of your own to see why; yam stop still stops every agent.";
+  "Stopping every agent still works, without that check. Run yam access status in a terminal of your own to see why.";
 
 /*
  * Why the OS permissions section has no rows, each said with what to do
@@ -1024,18 +1026,26 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
   }
 }
 
-/** The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. */
-export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped";
+/**
+ * The chip's states (PA-09, design §16.2), the same in the app's top bar and
+ * the cockpit's status line: the five the design names, and Access that could
+ * not be checked (W2U-24).
+ */
+export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked";
 
 /**
- * Which of the five the state is in. "Controlling" is an agent holding a
- * target: the design's chip says it while input was sent in the last ten
- * seconds, and agents send input only from wave 3 (`input.dispatched`); until
- * then, holding is what controlling means.
+ * Which state the chip is in. "Controlling" is an agent holding a target: the
+ * design's chip says it while input was sent in the last ten seconds, and
+ * agents send input only from wave 3 (`input.dispatched`); until then,
+ * holding is what controlling means.
  *
  * Access that did not load (W2-26) is none of the quiet two: what was answered
  * — a stop, a hold, a request — still shows, and otherwise the chip says the
- * broker was not reached rather than "no agents".
+ * broker was not reached rather than "no agents". It was the quiet state,
+ * "none", which has no Stop, and with the Access page showing only its
+ * failure, every Stop in the app was gone (W2U-24) — while a stop needs no
+ * answer from the broker (design §8). So it is a state of its own, and both
+ * renderers keep Stop in it.
  *
  * "Controlling" names who and what apart too (W2U-52): an agent names itself,
  * up to 80 characters, and a renderer with less room than that shortens the
@@ -1053,7 +1063,7 @@ export function chipOf(state: AccessState | undefined): { kind: ChipKind; words:
     return { kind: "controlling", words: `${controlling.name} is using ${target}`, count: connected.length, agent: controlling.name, target };
   }
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
-  if (state.error !== undefined) return { kind: "none", words: "Access not checked", count: 0 };
+  if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0 };
   if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
   return { kind: "none", words: "No agents", count: 0 };
 }

@@ -425,7 +425,7 @@ function JustAllowed(props: {
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
- * The chip: five states, in words, on every screen
+ * The chip: its states, in words, on every screen
  * ──────────────────────────────────────────────────────────────────────────── */
 
 const CHIP_CLASS: Record<ChipKind, string> = {
@@ -434,13 +434,16 @@ const CHIP_CLASS: Record<ChipKind, string> = {
   requests: "sv-access-chip sv-access-chip-ask",
   controlling: "sv-access-chip sv-access-chip-live",
   stopped: "sv-access-chip sv-access-chip-stopped",
+  // Not checked is not quiet: it is drawn as a warning, with Stop (W2U-24).
+  unchecked: "sv-access-chip sv-access-chip-ask",
 };
-const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail" };
+const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort" };
 
 /**
  * The chip (PA-09, design §16.2): its state in words at every width — it was a
  * dot below 1360 px, which is the default window (CA-X04) — and Stop one press
- * away, or Resume once stopped.
+ * away, or Resume once stopped. Stop stays while access could not be checked
+ * (W2U-24): a stop needs no answer from the broker.
  */
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
@@ -486,6 +489,17 @@ export function AccessChip(props: {
       )}
     </span>
   );
+}
+
+/**
+ * Access that could not be checked, above its failure (W2U-24): its title and
+ * Stop every agent, which needs no answer from the broker — every trigger
+ * writes the stop where every broker reads it first, and signals the helpers
+ * (design §8). The page kept only the failure, the chip had no Stop, and the
+ * only way to stop named was a terminal's `yam stop`.
+ */
+export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction">): React.JSX.Element {
+  return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

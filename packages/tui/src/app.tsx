@@ -1040,7 +1040,10 @@ export function App(props: AppProps): React.JSX.Element {
     .control;
   /*
    * The chip, in the status line on every screen (PA-09, design §16.3), which
-   * also closes TV-13's gap: who holds a target showed only on Session.
+   * also closes TV-13's gap: who holds a target showed only on Session. Access
+   * that could not be checked is said here with `^x stop`, as every state but
+   * the quiet one and a stop is (W2U-24): it was the quiet one, and showed
+   * nothing — a stop needs no answer from the broker, and `^x` makes one.
    */
   const chip = chipOf(access);
   const chipText =
