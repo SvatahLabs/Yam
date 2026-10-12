@@ -87,6 +87,16 @@ export interface AppProps {
 }
 
 /**
+ * Live when the stream says it opened, offline when it says it failed or
+ * ended (W2U-59) — not when `subscribe` returned, which it does whether or not
+ * anything is there: with its service stopped, the cockpit said "live".
+ */
+const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () => void; onError: () => void } => ({
+  onOpen: () => set("live"),
+  onError: () => set("offline"),
+});
+
+/**
  * A refused action as one line: the catalogue's sentence and the command that
  * fixes it, told the code the refusal came with and the action that raised it,
  * so it says what the failure is (W2U-58).
@@ -350,8 +360,9 @@ export function App(props: AppProps): React.JSX.Element {
           }
           if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
         }
-      });
-      setStream("live");
+      }, STREAM_STATE((state) => {
+        if (!stopped) setStream(state);
+      }));
     } catch {
       setStream("offline");
     }
@@ -1081,6 +1092,12 @@ export function App(props: AppProps): React.JSX.Element {
         : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(request.id) ? " · allowing waits until you have read them" : ""}`;
 
   const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
+  /*
+   * A screen that did not load has nothing to count (W2U-59): its subtitle was
+   * worked out from the empty fallbacks — "Nothing connected yet", "0 files ·
+   * 0 stories" — and the panes say what failed.
+   */
+  const subtitle = ui.state.error === undefined ? ui.state.subtitle : "did not load";
 
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>
@@ -1105,7 +1122,7 @@ export function App(props: AppProps): React.JSX.Element {
          * the subtitle, then who holds the target, then the stream's state —
          * never the chip, never the size (T10.4).
          */
-        drop={[ui.state.subtitle, ...(holder === undefined ? [] : [holder]), stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r"]}
+        drop={[subtitle, ...(holder === undefined ? [] : [holder]), stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r"]}
         right={[
           /*
            * Who holds the target, on every screen (TV-13). An agent taking a
@@ -1114,7 +1131,7 @@ export function App(props: AppProps): React.JSX.Element {
            */
           ...(chipText === undefined ? [] : [chipText]),
           ...(holder === undefined ? [] : [holder]),
-          ui.state.subtitle,
+          subtitle,
           stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r",
           sizeOf(ui.layout),
         ]}

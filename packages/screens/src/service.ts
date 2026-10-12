@@ -26,6 +26,12 @@
  */
 
 /** A screen asks for what it renders and gets `unknown`; it parses with `@svatah/yam-schema`. */
+/** What a subscriber is told about the stream itself, as against the events on it (W2U-59). */
+export interface StreamCallbacks {
+  readonly onOpen?: () => void;
+  readonly onError?: (error: Error) => void;
+}
+
 export interface ScreenService {
   /** `GET /project` */
   getProject(): Promise<unknown>;
@@ -198,8 +204,14 @@ export interface ScreenService {
   /** `POST /access/agents` — pair an agent (PA-16, CA-U07). */
   postAccessAgents(body?: unknown): Promise<unknown>;
 
-  /** The event stream, as `GET /events/sse` carries it. Returns an unsubscribe. */
-  subscribe(listener: (event: ServiceEventLike) => void): () => void;
+  /**
+   * The event stream, as `GET /events/sse` carries it. Returns an unsubscribe.
+   *
+   * `onOpen` when the stream is open, and `onError` when it could not open or
+   * ended without being closed (W2U-59): the cockpit said "live" because this
+   * returned, which it does whether or not anything is there to answer.
+   */
+  subscribe(listener: (event: ServiceEventLike) => void, options?: StreamCallbacks): () => void;
   /** Who is connected over MCP (TV-M05, SF-13). Optional: an older service has none. */
   getAgentsClients?(): Promise<unknown>;
   /**

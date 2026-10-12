@@ -93,8 +93,13 @@ export interface FakeService extends ScreenService {
   emit(event: ServiceEventLike): void;
 }
 
-/** A route the fixtures have no answer for. Screens treat it as an empty screen. */
+/**
+ * A route the fixtures have no answer for. Screens treat it as an empty screen.
+ * A 404, as a service without the route answers: an answer, which a load that
+ * got none is not (W2U-59).
+ */
 export class FakeNotFound extends Error {
+  readonly status = 404;
   constructor(what: string) {
     super(`${what} is not in the recorded fixtures.`);
     this.name = "FakeNotFound";
@@ -150,9 +155,11 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     emit(event) {
       for (const listener of listeners) listener(event);
     },
-    subscribe(listener) {
+    subscribe(listener, options) {
       record("subscribe");
       listeners.add(listener);
+      // The fake's stream is open as soon as it is asked for: it is in this process.
+      options?.onOpen?.();
       return () => listeners.delete(listener);
     },
 

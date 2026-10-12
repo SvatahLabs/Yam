@@ -57,7 +57,17 @@ export interface SubscribeOptions {
   readonly transport?: StreamTransport;
   /** Only these kinds reach the listener. Everything, by default. */
   readonly kinds?: readonly string[];
+  /**
+   * The stream could not open, failed, or ended without being closed: no more
+   * events will come (W2U-59). Not called for a stream the caller closed.
+   */
   readonly onError?: (error: Error) => void;
+  /**
+   * The stream is open: the service answered it (W2U-59). A caller that says
+   * whether it is live says so from this, not from `subscribe` returning,
+   * which it does whether or not anything is there to answer.
+   */
+  readonly onOpen?: () => void;
   /** For tests: an `AbortSignal` that closes the stream. */
   readonly signal?: AbortSignal;
 }
@@ -113,9 +123,9 @@ export class YamClient extends GeneratedClient implements ScreenService {
     options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
 
     if ((options.transport ?? "sse") === "websocket") {
-      void this.websocket(deliver, controller, options.onError);
+      void this.websocket(deliver, controller, options.onError, options.onOpen);
     } else {
-      void this.sse(deliver, controller, options.onError);
+      void this.sse(deliver, controller, options.onError, options.onOpen);
     }
 
     return () => controller.abort();
@@ -132,6 +142,7 @@ export class YamClient extends GeneratedClient implements ScreenService {
     deliver: (event: ServiceEvent) => void,
     controller: AbortController,
     onError?: (error: Error) => void,
+    onOpen?: () => void,
   ): Promise<void> {
     try {
       const response = await fetch(`${this.connection.url}/events/sse`, {
@@ -141,6 +152,7 @@ export class YamClient extends GeneratedClient implements ScreenService {
       if (!response.ok || response.body === null) {
         throw new ServiceError(response.status, "/events/sse", await response.text());
       }
+      onOpen?.();
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -173,6 +185,8 @@ export class YamClient extends GeneratedClient implements ScreenService {
           at = buffer.indexOf("\n\n");
         }
       }
+      // The service ended the stream: nothing more will come on it (W2U-59).
+      if (!controller.signal.aborted) onError?.(new Error("The event stream ended."));
     } catch (cause) {
       if (controller.signal.aborted) return;
       onError?.(cause instanceof Error ? cause : new Error(String(cause)));
@@ -184,6 +198,7 @@ export class YamClient extends GeneratedClient implements ScreenService {
     deliver: (event: ServiceEvent) => void,
     controller: AbortController,
     onError?: (error: Error) => void,
+    onOpen?: () => void,
   ): Promise<void> {
     try {
       const url = new URL(`${this.connection.url}/events`);
@@ -202,8 +217,12 @@ export class YamClient extends GeneratedClient implements ScreenService {
           // As above: a malformed frame must not end the subscription.
         }
       });
+      socket.addEventListener("open", () => onOpen?.());
       socket.addEventListener("error", () => {
         if (!controller.signal.aborted) onError?.(new Error("The event socket failed."));
+      });
+      socket.addEventListener("close", () => {
+        if (!controller.signal.aborted) onError?.(new Error("The event socket closed."));
       });
     } catch (cause) {
       if (controller.signal.aborted) return;

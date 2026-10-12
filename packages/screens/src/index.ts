@@ -26,7 +26,7 @@ export type {
   StatusTone,
 } from "./types.js";
 
-export type { ScreenService, ServiceEventLike, ServiceConnectionInfo } from "./service.js";
+export type { ScreenService, ServiceEventLike, ServiceConnectionInfo, StreamCallbacks } from "./service.js";
 
 export { ACTIONS, actionById, actionsForScreen } from "./registry.js";
 

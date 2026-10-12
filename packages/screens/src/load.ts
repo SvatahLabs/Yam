@@ -40,12 +40,25 @@ export class Sources {
     }
   }
 
-  /** Like `get`, but a 404 is an expected answer and not a failure. */
+  /**
+   * Like `get`, but a refusal — a 404, a 502 — is an expected answer and not a
+   * failure.
+   *
+   * A call that got no answer at all is not one (W2U-59): with its service
+   * stopped, Runs, Bindings, Agents, API, Data, Heal and Run read every call
+   * through here, swallowed each failure as a 404, and drew "No runs yet",
+   * "0 elements" — a claim about the project from a service that never
+   * answered. An error with no HTTP status was never answered (`statusOf`).
+   */
   async optional<T>(name: string, call: () => Promise<unknown>, fallback: T): Promise<T> {
     this.names.push(name);
     try {
       return ((await call()) ?? fallback) as T;
-    } catch {
+    } catch (cause) {
+      if (statusOf(cause) === undefined) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.failure ??= `${name} failed: ${message}`;
+      }
       return fallback;
     }
   }

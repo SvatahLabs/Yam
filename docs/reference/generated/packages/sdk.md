@@ -21,7 +21,7 @@ The typed TypeScript client for the Yam local service, generated from its OpenAP
 | `ENDPOINTS` | variable | `ENDPOINTS: readonly ServiceEndpoint[] = [` |  |
 | `EVENT_KINDS` | variable | `EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decis` | Every event kind the stream carries (LLD §13.5). |
 | `EventKind` | typealias | `export type EventKind = (typeof EVENT_KINDS)[number];` |  |
-| `ScreenService` | interface | `interface ScreenService` | A screen asks for what it renders and gets `unknown`; it parses with `@svatah/yam-schema`. |
+| `ScreenService` | interface | `interface ScreenService` |  |
 | `ServiceConnection` | interface | `export interface ServiceConnection` |  |
 | `ServiceEndpoint` | interface | `export interface ServiceEndpoint` | One route the service publishes. `actions` and the drift check read this. |
 | `ServiceError` | class | `export class ServiceError extends Error` | A non-2xx answer, with the body the service sent. |

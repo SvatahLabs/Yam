@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACTIONS, actionById, failureLine, failureWords, fakeService, hideAddressSecrets, wordsFindings, type FailureKind } from "../src/index.js";
+import { ACTIONS, SCREEN_IDS, actionById, failureLine, failureWords, fakeService, hideAddressSecrets, screenById, wordsFindings, type FailureKind } from "../src/index.js";
 
 /**
  * What the runtime really says (W2U-58): captured from a real broker and
@@ -234,5 +234,57 @@ describe("each failure is said for what it is, on the runtime's real words (W2U-
     expect(failureWords({ message: screen.said, code: screen.code })).toMatchObject({ kind: "permission-refused", action: { args: { permission: "screen-recording" } } });
     expect(failureWords(screen.said).kind).not.toBe("permission-refused");
     for (const name of ["axUnchecked", "axBudget", "screenLocked"]) expect(failureWords(real(name).said).kind, name).not.toBe("permission-refused");
+  });
+});
+
+/*
+ * A screen whose service did not answer says so, and never draws its zero
+ * state (EX-05; the wave 2U verification, W2U-59). Session's two loads were
+ * `optional` — a 404 is an answer there — and a call that got no answer at all
+ * was swallowed with them, so with its service stopped Session read "Nothing
+ * connected yet" and the cockpit said nothing else. A route that answered is
+ * still an answer, whatever it said.
+ */
+describe("a screen whose service did not answer says so, not its zero state (W2U-59)", () => {
+  /** A service that is not there: every call fails as Node's fetch fails when nothing answers. */
+  const stopped = (): ReturnType<typeof fakeService> =>
+    new Proxy(fakeService(), {
+      get(target, name, receiver) {
+        const value = Reflect.get(target, name, receiver) as unknown;
+        if (typeof value !== "function" || name === "subscribe" || name === "emit") return value;
+        return async () => {
+          throw new TypeError("fetch failed");
+        };
+      },
+    });
+
+  it("Session, with its service stopped: the load failed, and Yam's service has stopped", async () => {
+    const state = await screenById("session").load(stopped(), { mode: "do" });
+    expect(state.error).toBeDefined();
+    expect(failureWords({ message: state.error!, source: "load" }).kind).toBe("service-gone");
+  });
+
+  it("every screen, with its service stopped, says the load failed — not \"No runs yet\", \"0 elements\"", async () => {
+    const silent: string[] = [];
+    for (const id of SCREEN_IDS) {
+      const state = await screenById(id).load(stopped(), id === "run" ? { runId: "comp" } : {});
+      if (state.error === undefined) silent.push(`${id} (${state.subtitle})`);
+    }
+    expect(silent).toEqual([]);
+  });
+
+  it("a route that answered — a 404 — is an answer, not a failure", async () => {
+    // The recorded project, with no `targets` and no `tools` recorded: the fake answers 404 for them, as a service without the route does.
+    const project = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "fixtures-project.json"), "utf8")) as Record<string, unknown>;
+    for (const id of ["session", "agents"] as const) {
+      const state = await screenById(id).load(fakeService({ ...project, surface: {}, tools: undefined }), id === "session" ? { mode: "do" } : {});
+      expect(state.error, id).toBeUndefined();
+    }
+  });
+
+  it("Yam's service has stopped is said for a window and a terminal alike, with the command that gets a working cockpit back", () => {
+    const words = failureWords(real("serviceGoneCockpit").said);
+    expect(words.sentence).not.toMatch(/this window/);
+    expect(failureLine(real("serviceGoneCockpit").said)).toBe("Yam's service has stopped, so nothing new can be shown. To fix it: yam ui");
   });
 });

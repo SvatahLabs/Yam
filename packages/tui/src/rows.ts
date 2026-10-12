@@ -22,6 +22,7 @@ import {
   type SaidAsk,
   adapterWords,
   ago,
+  failureLine,
   type AgentsState,
   type ApiState,
   type BindingsState,
@@ -120,6 +121,16 @@ const none: PaneContent = { title: "—", lines: [], empty: "nothing here · pre
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export function paneModel(state: ScreenStateBase, now: number = Date.now()): PaneModel {
+  /*
+   * A screen that did not load is not that screen with nothing in it (EX-05;
+   * W2U-59). Its rows are its load's fallbacks, so with the service stopped
+   * Session drew "no session open · press c to connect something" and Flows
+   * "no flow files · run `yam init` to write one" — and an invalid
+   * yam.config.yaml the same empty Flows. The main pane says what failed, in
+   * the failure catalogue's words and with the command that fixes it, and the
+   * others claim nothing. Access says its own sentence, below.
+   */
+  if (state.error !== undefined && state.screen !== "access") return didNotLoad(state);
   switch (state.screen) {
     case "flows":
       return flows(state as FlowsState, now);
@@ -1225,6 +1236,21 @@ const wrapped = (sentence: string, width: number): string[] => {
   }
   return line === "" ? lines : [...lines, line];
 };
+
+/** A screen whose load failed: the catalogue's line, wrapped, where the screen's rows would be. */
+function didNotLoad(state: ScreenStateBase): PaneModel {
+  const unknown = (title: string): PaneContent => ({ title, lines: [], empty: "—" });
+  return {
+    tree: unknown("—"),
+    main: {
+      title: state.title,
+      lines: [{ key: "did-not-load", cells: [text(failureLine({ message: state.error!, source: "load" }), { grow: true, tone: "fail" as const })], wrap: true }],
+      empty: "—",
+    },
+    inspector: unknown("—"),
+    audit: unknown("—"),
+  };
+}
 
 function access(state: AccessState): PaneModel {
   /*

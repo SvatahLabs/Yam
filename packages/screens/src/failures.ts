@@ -369,9 +369,16 @@ export const FAILURES: readonly Entry[] = [
      * installer's ECONNREFUSED is the download's (W2U-58).
      */
     when: (read) => read.code === undefined && read.status === undefined && NO_ANSWER.test(read.said),
+    /*
+     * Said for a window and a terminal alike (W2U-59): the cockpit says it
+     * too, where "this window" was not true. And its command is `yam ui`, not
+     * `yam serve`: a running cockpit keeps the address and token it was
+     * started with, so a service started beside it is not one it reaches —
+     * starting the cockpit again starts a service with it.
+     */
     words: () => ({
-      sentence: "Yam's service has stopped, so this window cannot show anything new.",
-      action: { id: APP_FIXES.reopen, label: "Start Yam's service again", cli: "yam serve" },
+      sentence: "Yam's service has stopped, so nothing new can be shown.",
+      action: { id: APP_FIXES.reopen, label: "Start Yam's service again", cli: "yam ui" },
     }),
   },
   {

@@ -70,13 +70,13 @@ async function frame(responses: FakeResponses, screen: "session" | "flows", para
 
 /**
  * The focused pane's text, its rows joined: what lies between its heavy
- * borders on each row. A sentence wraps onto the rows under it (W2-25), so it
- * is read across them.
+ * borders on each row, without the cursor's bar. A sentence wraps onto the
+ * rows under it (W2-25), so it is read across them.
  */
 function focusedPane(frame: string): string {
   return frame
     .split("\n")
-    .map((row) => /┃(.*)┃/.exec(row)?.[1]?.trim() ?? "")
+    .map((row) => (/┃(.*)┃/.exec(row)?.[1] ?? "").replace(/▌/g, "").trim())
     .filter((one) => one !== "")
     .join(" ")
     .replace(/\s+/g, " ");
@@ -125,5 +125,78 @@ describe("the cockpit's Session footer says what happened in words (W2U-56)", ()
     expect(shown).not.toContain("holds this target");
     // Whole, the command too: a one-row footer cut it at "To fix it:…".
     expect(focusedPane(shown)).toContain('"Claude Code (MCP)" is using this right now, so Yam did not act on it. Wait for it to finish, or take control. To fix it: yam surface control --session <id> --take');
+  });
+});
+
+/*
+ * A screen that did not load says what failed, and the status line does not
+ * say "live" (EX-05; the wave 2U verification, W2U-59). With its service
+ * stopped the real `yam ui` drew "Nothing connected yet", "no session open",
+ * "no flow files · run `yam init`" and "live" (real-K-C4); with a
+ * yam.config.yaml that is not valid YAML, the same empty Flows (real-K-U5).
+ * The panes drew the screen's fallback rows, because only Access drew a load
+ * that failed, and the stream was "live" the moment `subscribe` returned.
+ */
+describe("a screen that did not load says what failed, and is not live (W2U-59)", () => {
+  /**
+   * A service that has stopped: every call fails as Node's fetch does when
+   * nothing answers, and its event stream fails to open as the SDK reports
+   * it, through `onError`.
+   */
+  const stopped = (): FakeResponses & object =>
+    new Proxy(fakeService(FIXTURES), {
+      get(target, name, receiver) {
+        const value = Reflect.get(target, name, receiver) as unknown;
+        if (name === "subscribe") {
+          return (_listener: unknown, options?: { onError?: (error: Error) => void }) => {
+            setTimeout(() => options?.onError?.(new TypeError("fetch failed")), 0);
+            return () => undefined;
+          };
+        }
+        if (typeof value !== "function" || name === "emit") return value;
+        return async () => {
+          throw new TypeError("fetch failed");
+        };
+      },
+    }) as unknown as FakeResponses & object;
+
+  /** The cockpit over `service` as it is, rather than over recorded answers. */
+  async function over(service: object, screen: "session" | "flows", columns = 160, rows = 40): Promise<string> {
+    const stdout = new FakeStdout(columns, rows);
+    const instance = render(<App service={service as never} connection={CONNECTION} screen={screen} params={{}} />, {
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      stdin: new FakeStdin() as unknown as NodeJS.ReadStream,
+      debug: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    });
+    mounted.push(instance.unmount);
+    await settle(500);
+    return stdout.lastFrame();
+  }
+
+  for (const [screen, zero] of [
+    ["session", /Nothing connected yet|no session open/],
+    ["flows", /no flow files|0 files · 0 stories/],
+  ] as const) {
+    it(`${screen}, with its service stopped: Yam's service has stopped, with the command, and no zero state, and not live`, async () => {
+      const shown = await over(stopped(), screen);
+      expect(shown).not.toMatch(zero);
+      expect(shown.split("\n")[0]).not.toMatch(/\blive\b/);
+      expect(focusedPane(shown)).toContain("Yam's service has stopped, so nothing new can be shown. To fix it: yam ui");
+    });
+  }
+
+  it("Flows over a yam.config.yaml that is not valid YAML: which line, and no empty Flows", async () => {
+    const service = fakeService(FIXTURES);
+    // What the cockpit's client throws for the real service's answer (the check's real-R8c).
+    const body = '{"statusCode":500,"code":"BLOCK_AS_IMPLICIT_KEY","error":"Internal Server Error","message":"Nested mappings are not allowed in compact mappings at line 1, column 10:\\n\\nproject: x\\n         ^\\n"}';
+    service.getProject = async () => {
+      throw Object.assign(new Error(`/project answered 500: ${body}`), { name: "ServiceError", status: 500, path: "/project", body });
+    };
+    const shown = await over(service, "flows");
+    expect(shown).not.toMatch(/no flow files|0 files · 0 stories/);
+    expect(focusedPane(shown)).toContain("A file in this project is not valid YAML: line 1, column 10. Fix it there, then try again.");
+    expect(shown).not.toMatch(/BLOCK_AS|statusCode|answered 500/);
   });
 });

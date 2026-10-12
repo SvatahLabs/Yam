@@ -22,8 +22,13 @@ import { followedBrokers, resumeEverywhere, triggerStop } from "./commands/acces
 import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
+/** What a subscriber is told about the stream itself, as `@svatah/yam-sdk` tells it (W2U-59). */
+interface StreamCallbacks {
+  readonly onOpen?: () => void;
+  readonly onError?: (error: Error) => void;
+}
 interface Subscribable {
-  subscribe(listener: Listener): () => void;
+  subscribe(listener: Listener, options?: StreamCallbacks): () => void;
 }
 
 /**
@@ -134,9 +139,13 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
       if (done.refused !== undefined) throw new AccessRefused({ error: { message: done.refused } });
       return { ok: true, resumed: done.resumed };
     },
-    /** The service's stream, and the broker's access events as a person view of kind `cockpit`. */
-    subscribe: (listener: Listener): (() => void) => {
-      const off = base.subscribe(listener);
+    /**
+     * The service's stream, and the broker's access events as a person view of
+     * kind `cockpit`. Whether the stream is there is the service's stream's
+     * to say (W2U-59), so its open and its failure are passed on.
+     */
+    subscribe: (listener: Listener, options?: StreamCallbacks): (() => void) => {
+      const off = base.subscribe(listener, options);
       const stop = new AbortController();
       streams.add(stop);
       void (async () => {

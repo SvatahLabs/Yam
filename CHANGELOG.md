@@ -450,6 +450,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   what to do, with the button that does it in Yam and the command in `yam ui`;
   in Yam, what the broker said is behind *Details*, and so is a picture that
   could not be taken.
+- **A screen that could not load says so, in Yam and in `yam ui`.** With its
+  service stopped, `yam ui` showed "Nothing connected yet", "no flow files ·
+  run `yam init`" and "live"; with a `yam.config.yaml` that was not valid YAML,
+  the same empty Flows; and in both, Runs, Bindings, Agents and tools, API,
+  Data and Heal read as empty ("No runs yet", "0 elements"). Each now says what
+  failed and what to do — "Yam's service has stopped, so nothing new can be
+  shown. To fix it: yam ui" — and the cockpit says "live" only once its event
+  stream has opened, and "offline · ^r" when it fails or ends. The SDK's
+  `subscribe` tells a caller the same, with `onOpen`, and `onError` for a
+  stream that ended.
 
 ## [0.2.0] — 2026-09-19
 

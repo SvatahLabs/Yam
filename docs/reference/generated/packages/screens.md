@@ -149,7 +149,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ScreenId` | typealias | `export type ScreenId = (typeof SCREEN_IDS)[number];` |  |
 | `ScreenParams` | interface | `export interface ScreenParams` | What a screen was asked to show: which flow, which run, which binding. |
 | `SCREENS` | variable | `SCREENS: readonly Screen<ScreenStateBase>[] = [` | Every screen, in rail order (LLD §13.7's information architecture). |
-| `ScreenService` | interface | `export interface ScreenService` | A screen asks for what it renders and gets `unknown`; it parses with `@svatah/yam-schema`. |
+| `ScreenService` | interface | `export interface ScreenService` |  |
 | `ScreenStateBase` | interface | `export interface ScreenStateBase` | Every screen's state carries these, so a renderer's chrome is written once. |
 | `SECONDARY_SCREENS` | variable | `SECONDARY_SCREENS = [` |  |
 | `SECRET_PLACEHOLDER` | variable | `SECRET_PLACEHOLDER = `<${SECRET_VARIABLE}>`` | What stands for the secret in a copied MCP call, in `args` and in `secrets`. |
@@ -176,6 +176,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
+| `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |
 | `SurfaceActionOffer` | interface | `export interface SurfaceActionOffer` | One action this surface can perform, with what it needs. |
