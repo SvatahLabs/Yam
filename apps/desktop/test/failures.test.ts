@@ -455,7 +455,7 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
     await page.locator("#surfaces-sessions tbody tr").first().click();
     await page.locator("#surfaces-http-url").fill("/items?token=SEKRET_TOKEN_123");
     await page.locator("#action-surface-request").click();
-    await expect.poll(async () => await status(page)).toBe("The API did not answer. Check its address, and that what serves it is running, then send the request again.");
+    await expect.poll(async () => await status(page)).toBe("The API did not answer. Check its address, and that what serves it is running.");
     expect(await fixes(page)).toEqual([]);
     await page.context().close();
   }, 120_000);
@@ -519,6 +519,95 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
       .poll(async () => await status(page))
       .toBe("Yam could not start the program an agent uses to reach it: this computer has no npx, which comes with Node.js. Install Node.js, then test the connection again.");
     expect(await fixes(page)).toEqual(["Test the connection"]);
+    await page.context().close();
+  }, 120_000);
+});
+
+/*
+ * Session's problem alert and the Last action card say what happened in
+ * words, with the broker's own words behind Details (EX-05; the wave 2U
+ * verification, W2U-56). They drew the broker's message itself for a click
+ * that timed out, an Accessibility permission taken away mid-session, a
+ * session the broker no longer had, and an API request that got no answer.
+ */
+describe("Session's alert and Last action card say what happened in words (W2U-56)", () => {
+  const PAGE = { sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web", status: "ready", mode: "launch", label: "http://127.0.0.1:4173/checkout", createdAt: "2026-09-09T18:40:00.000Z", lastActivity: "2026-09-09T18:44:00.000Z" };
+  /** A page connected with one button, whose act answers `act`. */
+  const pageWith = (change: Record<string, unknown>): FakeResponses =>
+    project({
+      surface: {
+        ...SURFACE_EMPTY,
+        connect: ok({ sessionId: PAGE.sessionId, adapter: "playwright", kind: "web" }),
+        sessions: ok({ sessions: [PAGE] }),
+        capabilities: ok({ adapter: "playwright", kind: "web", capabilities: {} }),
+        snapshot: ok({ snapshotId: "snap_1", nodes: [{ ref: "r0", role: "WebArea", name: "Checkout", depth: 0, states: [] }, { ref: "r4", role: "button", name: "Pay now", depth: 1, states: [] }] }),
+        describe: ok({ ref: "r4", role: "button", name: "Pay now", states: [] }),
+        ...change,
+      },
+    });
+  const RAW_WORDS = /locator\.click|Call log|osascript|-25211|No session s_|session holder|fetch failed|op_7Hq2kP|Target is held/;
+
+  /** The alert's sentence, its fix, what its Details shows, and the Last action card's line, if there is one — after nothing raw is on the screen. */
+  async function alertOf(page: Page): Promise<{ sentence: string; fix: string[]; details: string; summary: string | undefined }> {
+    await expect.poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
+    expect(await shown(page), "the broker's own words on the screen").not.toMatch(RAW_WORDS);
+    await expect.poll(async () => await page.locator("#surfaces-problem-sentence").count()).toBe(1);
+    const sentence = await page.locator("#surfaces-problem-sentence").innerText();
+    const fix = await page.locator("#surfaces-problem-action").allInnerTexts();
+    await page.locator("#surfaces-problem-details").click();
+    const details = await page.locator("#surfaces-problem-details-dialog").innerText();
+    await page.locator("#surfaces-problem-details-dialog").getByRole("button", { name: "Close" }).click();
+    const summary = (await page.locator("#surfaces-result-summary").count()) > 0 ? await page.locator("#surfaces-result-summary").innerText() : undefined;
+    return { sentence, fix, details, summary };
+  }
+
+  for (const one of [
+    { name: "clickTimeout", sentence: "Yam waited 30 seconds and could not click it: it was hidden, covered or not ready. Look at it as it is now before trying again.", fix: ["Refresh and select again"], raw: "locator.click: Timeout 30000ms exceeded." },
+    { name: "axRevoked", sentence: "macOS has not let Yam use other apps yet.", fix: ["Open the setting"], raw: "not allowed assistive access. (-25211)" },
+    { name: "heldByAgent", sentence: "\"Claude Code (MCP)\" is using this right now, so Yam did not act on it. Wait for it to finish, or take control.", fix: ["Take control"], raw: "Target is held by \"Claude Code (MCP)\"" },
+  ]) {
+    it(`an act that failed (${one.name}): the alert and the card in words, the broker's message behind Details`, async () => {
+      const said = real(one.name);
+      const { page } = await open(`problem-${one.name}`, pageWith({ act: refusedEnvelope(said.code!, said.said) }));
+      await connect(page);
+      await page.locator("#surfaces-node-r4").click();
+      await page.locator("#action-surface-act").click();
+      const alert = await alertOf(page);
+      expect(alert.sentence).toBe(one.sentence);
+      expect(alert.fix).toEqual(one.fix);
+      expect(alert.details).toContain(one.raw);
+      expect(alert.summary).toBe(one.sentence);
+      expect(await shown(page)).not.toMatch(RAW_WORDS);
+      await page.context().close();
+    }, 120_000);
+  }
+
+  it("a session the broker no longer has: the alert says it is not open any more, the broker's words behind Details", async () => {
+    const said = real("sessionGone");
+    const { page } = await open("problem-session-gone", pageWith({ capabilities: refusedEnvelope(said.code!, said.said), snapshot: refusedEnvelope(said.code!, said.said) }));
+    await connect(page);
+    const alert = await alertOf(page);
+    expect(alert.sentence).toBe("That session is no longer open: what it was connected to closed, or Yam restarted. Connect to it again.");
+    expect(alert.details).toContain("No session s_1a2b3c4d5e6f here.");
+    expect(await shown(page)).not.toMatch(RAW_WORDS);
+    await page.context().close();
+  }, 120_000);
+
+  it("an API request that got no answer: the alert and the card say the API did not answer", async () => {
+    const said = real("apiRefused");
+    const api = { ...PAGE, sessionId: "s_bed1da91acee", adapter: "http", kind: "http", label: "http://127.0.0.1:59999/api" };
+    const { page } = await open(
+      "problem-api",
+      project({ surface: { ...SURFACE_EMPTY, sessions: ok({ sessions: [api] }), capabilities: ok({ adapter: "http", kind: "http", capabilities: {} }), request: refusedEnvelope(said.code!, said.said) } }),
+    );
+    await page.locator("#surfaces-sessions tbody tr").first().click();
+    await page.locator("#surfaces-http-url").fill("/items");
+    await page.locator("#action-surface-request").click();
+    const alert = await alertOf(page);
+    expect(alert.sentence).toBe("The API did not answer. Check its address, and that what serves it is running.");
+    expect(alert.summary).toBe(alert.sentence);
+    expect(alert.details).toContain("failed: fetch failed");
+    expect(await shown(page)).not.toMatch(RAW_WORDS);
     await page.context().close();
   }, 120_000);
 });

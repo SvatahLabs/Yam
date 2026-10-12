@@ -119,7 +119,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase (REQ-AUTO-4). |
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
-| `problemFor` | function | `export function problemFor(code: string \| undefined, said: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
+| `problemFor` | function | `export function problemFor(code: string \| undefined, raw: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
 | `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |

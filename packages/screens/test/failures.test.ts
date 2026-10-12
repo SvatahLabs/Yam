@@ -192,7 +192,7 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
 describe("each failure is said for what it is, on the runtime's real words (W2U-58)", () => {
   const RAW = /\/(Users|tmp|private)\/|browserType|locator\.|page\.goto|net::ERR_|osascript|ECONNREFUSED|ENOTFOUND|ENOENT|EACCES|fetch failed|answered \d{3}|\{"|-25211|spawn npx|LLD/;
   const cases: ReadonlyArray<{ name: string; kind: FailureKind; sentence: string; action?: string; not: FailureKind[] }> = [
-    { name: "apiRefused", kind: "api-unreachable", sentence: "The API did not answer. Check its address, and that what serves it is running, then send the request again.", not: ["service-gone"] },
+    { name: "apiRefused", kind: "api-unreachable", sentence: "The API did not answer. Check its address, and that what serves it is running.", not: ["service-gone"] },
     { name: "installRefused", kind: "download-failed", sentence: "The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.", action: "surface.install-browser", not: ["service-gone"] },
     { name: "installOffline", kind: "download-failed", sentence: "The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.", action: "surface.install-browser", not: ["not-reachable"] },
     { name: "axUnchecked", kind: "permission-unchecked", sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.", not: ["permission-refused"] },

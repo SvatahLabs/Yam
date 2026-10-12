@@ -1086,18 +1086,29 @@ function surfaces(state: SurfaceView): PaneModel {
       title: session === undefined ? "Sessions" : session.name,
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
-      lines: state.sessions.map((one) => ({
-        key: `session-${one.sessionId}`,
-        cells: [
-          text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
-          pill(one.pill, 10),
-          dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : one.controller}`, { width: 22 }),
-        ],
-        select: { selected: one.sessionId, ref: undefined },
-      })),
-      ...(state.problem === undefined
-        ? {}
-        : { footer: { text: `${state.problem.message} ${state.problem.nextAction}`, tone: "abort" as const } }),
+      lines: [
+        ...state.sessions.map((one) => ({
+          key: `session-${one.sessionId}`,
+          cells: [
+            text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
+            pill(one.pill, 10),
+            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : one.controller}`, { width: 22 }),
+          ],
+          select: { selected: one.sessionId, ref: undefined },
+        })),
+        /*
+         * What is wrong with the session, as the sentence and the command that
+         * fixes it (EX-05; W2U-56). It was a footer of the broker's own words —
+         * "Target is held by … (operation op_…). Wait or request handoff." — and
+         * a terminal has no Details to keep them: the command prints them. A
+         * sentence, not a footer: a footer is one row, and it cut the command
+         * off. After the sessions, so their rows keep their places; Enter does
+         * nothing on it.
+         */
+        ...(state.problem === undefined
+          ? []
+          : [{ key: "problem", cells: [text(state.problem.line, { grow: true, tone: "abort" as const })], wrap: true }]),
+      ],
     },
     inspector: {
       title: state.element === undefined ? "Selected" : (state.element.name ?? state.element.ref),

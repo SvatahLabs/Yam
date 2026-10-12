@@ -32,6 +32,7 @@
 import { offeredActions, defaultActionForRole, type ActionForm } from "@svatah/yam-schema/action-forms";
 import type { CapabilityFlag, SurfaceKind } from "@svatah/yam-schema";
 import { hideAddressSecrets } from "../address.js";
+import { failureWords, type FailureAction } from "../failures.js";
 import { sessionName } from "../connect.js";
 import { DESKTOP_HOLDER } from "../holder.js";
 import { Sources, dotted, plural } from "../load.js";
@@ -231,8 +232,10 @@ export type SurfacePreview =
     }
   | {
       readonly shown: false;
-      /** Why not, in the service's or the adapter's own words. */
+      /** Why not, in a person's words: the catalogue's sentence for what the adapter said (W2U-56). */
       readonly message: string;
+      /** What the service or the adapter said, word for word, for *Details*, when it was not already the sentence. */
+      readonly details?: string;
       /** The SF-17 state that refusal is, when it is one. */
       readonly problem?: SurfaceProblem;
     };
@@ -259,6 +262,59 @@ export interface SurfaceProblem {
   readonly nextAction: string;
   /** The action id that does it, when an action does. */
   readonly nextActionId?: string;
+  /** The code the broker answered with, when there was one. */
+  readonly code?: string;
+  /**
+   * What happened and what to do, in a person's words (EX-05; W2U-56): the
+   * failure catalogue's sentence for the service's words, or the state's own
+   * when the catalogue has none. The alert, the Last action card and the
+   * cockpit's footer draw this — they drew `message`, which is the broker's
+   * own text ("locator.click: Timeout 30000ms exceeded. Call log: …").
+   */
+  readonly sentence: string;
+  /** The way out: the catalogue's action, or — when it knows nothing of this failure — the state's own next action. */
+  readonly fix?: FailureAction;
+  /** What the service said, word for word but for an address's secrets (W2U-54): *Details*. */
+  readonly details: string;
+  /** The same for a terminal, which has no Details: the sentence and the command that fixes it. */
+  readonly line: string;
+}
+
+/**
+ * Each state in a person's words, for a failure the catalogue does not know
+ * and whose own words are not a sentence a person can read (W2U-56).
+ */
+const STATE_WORDS: Readonly<Record<SurfaceProblemKind, string>> = {
+  stale: "That control is not there any more: the page or app changed. Refresh, then choose it again.",
+  busy: "Someone else is using this right now, so Yam did not act on it. Wait for them to finish, or take control.",
+  unsupported: "This page or app cannot do that. Choose another action.",
+  permission: "Yam may not do that here. Allow it, then check again.",
+  unknown: "Yam did not hear back in time, so it does not know whether that happened. Look at it as it is now before doing anything again.",
+  disconnected: "That session is no longer open. Connect to it again.",
+};
+
+/**
+ * A state, said through the failure catalogue (EX-05; W2U-56): its sentence
+ * and fix when the catalogue knows the failure, and the state's own words and
+ * next action when it does not. A failure the catalogue knows says what to do
+ * in its sentence, so the state's generic next action is not added to it.
+ */
+function said(
+  state: { readonly kind: SurfaceProblemKind; readonly message: string; readonly nextAction: string; readonly nextActionId?: string },
+  code: string | undefined,
+  raw: string,
+): SurfaceProblem {
+  const words = failureWords({ message: raw, ...(code === undefined ? {} : { code }) }, STATE_WORDS[state.kind]);
+  const own: FailureAction | undefined = state.nextActionId === undefined ? undefined : { id: state.nextActionId, label: state.nextAction };
+  const fix = words.action ?? (words.kind === "unknown" ? own : undefined);
+  return {
+    ...state,
+    ...(code === undefined ? {} : { code }),
+    sentence: words.sentence,
+    ...(fix === undefined ? {} : { fix }),
+    details: words.details,
+    line: fix?.cli === undefined ? words.sentence : `${words.sentence} To fix it: ${fix.cli}`,
+  };
 }
 
 /** What an act (and its optional postcondition) came to (SF-11). */
@@ -435,9 +491,18 @@ function envelopeCode(value: unknown): string | undefined {
  * unqualified Retry, because a mutation whose outcome is unknown must never be
  * repeated on a guess (SF-14).
  */
-export function problemFor(code: string | undefined, said: string): SurfaceProblem | undefined {
+export function problemFor(code: string | undefined, raw: string): SurfaceProblem | undefined {
+  const state = stateFor(code, raw);
+  return state === undefined ? undefined : said(state, code, raw);
+}
+
+/** The SF-17 state a code puts the inspector in, with the service's words. */
+function stateFor(
+  code: string | undefined,
+  raw: string,
+): { readonly kind: SurfaceProblemKind; readonly message: string; readonly nextAction: string; readonly nextActionId?: string } | undefined {
   // The service's words, with an address's password and tokens masked (W2U-54).
-  const message = hideAddressSecrets(said);
+  const message = hideAddressSecrets(raw);
   switch (code) {
     case "STALE_REFERENCE":
       return {
@@ -713,7 +778,8 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
           : "failed";
 
   const summary = !dispatched
-    ? hideAddressSecrets(actMessage ?? "The action was refused.")
+    ? // What it came to in words (W2U-56); the broker's own message is in `raw`, behind Details.
+      (problem?.sentence ?? failureWords({ message: actMessage ?? "The action was refused.", ...(actCode === undefined ? {} : { code: actCode }) }).sentence)
     : verification === "none"
       ? "Dispatched. Not verified — no postcondition was given."
       : verification === "passed"
@@ -947,12 +1013,13 @@ export async function loadSurface(
        * Act and be refused.
        */
       if (chosen.controller !== undefined && !chosen.heldByYou) {
-        problem ??= {
-          kind: "busy",
-          message: `${chosen.controller} holds this target.`,
-          nextAction: "Take control to act on it",
-          nextActionId: "surface.take-control",
-        };
+        // In the broker's own words for it, so the catalogue says who has it and offers to take it (W2U-56).
+        const held = `"${chosen.controller}" holds this target. Take control to act on it.`;
+        problem ??= said(
+          { kind: "busy", message: held, nextAction: "Take control to act on it", nextActionId: "surface.take-control" },
+          "CONTROL_BUSY",
+          held,
+        );
       }
       problem ??= problemFor(envelopeCode(caps), envelopeError(caps) ?? "");
 
@@ -1008,12 +1075,8 @@ export async function loadSurface(
         // with the way out rather than showing an empty inspector (SF-17).
         problem ??= problemFor(envelopeCode(described), envelopeError(described) ?? "");
         if (element === undefined && problem === undefined && params.ref !== "") {
-          problem = {
-            kind: "stale",
-            message: `The control ${params.ref} is not there any more.`,
-            nextAction: "Refresh and select again",
-            nextActionId: "surface.refresh",
-          };
+          const gone = `The control ${params.ref} is not there any more.`;
+          problem = said({ kind: "stale", message: gone, nextAction: "Refresh and select again", nextActionId: "surface.refresh" }, undefined, gone);
         }
       }
 
@@ -1143,7 +1206,15 @@ async function loadPreview(
   } catch (cause) {
     const refusal = refusalOf(cause);
     const problem = problemFor(refusal.code, refusal.message);
-    return { shown: false, message: hideAddressSecrets(refusal.message), ...(problem === undefined ? {} : { problem }) };
+    // In words, with what the adapter said behind Details: a locked screen's refusal named a file under the person's home (W2U-56).
+    const words = failureWords({ message: refusal.message, ...(refusal.code === undefined ? {} : { code: refusal.code }) });
+    const sentence = problem?.sentence ?? words.sentence;
+    return {
+      shown: false,
+      message: sentence,
+      ...(words.details === sentence ? {} : { details: words.details }),
+      ...(problem === undefined ? {} : { problem }),
+    };
   }
   const info = pngInfo(bytes);
   if (info === undefined) {

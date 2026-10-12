@@ -442,6 +442,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   installed said a file could not be read; and an app with no window said it
   was not open. Yam now goes by the code a failure came with and the words of
   what raised it, and says each of these for what it is.
+- **Session says what went wrong with a session in words.** When an action,
+  a request or a read failed, Session's alert and the Last action card showed
+  what the broker said — `locator.click: Timeout 30000ms exceeded. Call log…`,
+  `osascript refused … (-25211)`, `No session s_… here…` — and so did the
+  cockpit, in one row that cut off what to do. They now say what happened and
+  what to do, with the button that does it in Yam and the command in `yam ui`;
+  in Yam, what the broker said is behind *Details*, and so is a picture that
+  could not be taken.
 
 ## [0.2.0] — 2026-09-19
 

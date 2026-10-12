@@ -26,6 +26,7 @@ import {
   Pill,
   Switch,
   Table,
+  DetailsButton,
   FailureNotice,
   FieldRow,
   Shortened,
@@ -311,19 +312,30 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
         The SF-17 state the surface is in, and the way out of it. Never a bare
         colour and never a dead end: every one names its next action, and an
         unknown outcome offers inspection rather than a Retry.
+
+        Said as the failure catalogue says it (EX-05; W2U-56): the sentence
+        and its fix, and the broker's own words behind Details. This drew the
+        broker's message itself — "locator.click: Timeout 30000ms exceeded.
+        Call log: …", "osascript refused … (-25211)", "No session s_… here".
       */}
       {problem === undefined ? null : (
         <Alert id={`surfaces-problem-${problem.kind}`} tone="abort">
-          <b>{problem.message}</b> {problem.nextAction}.
-          {problem.nextActionId === undefined ? null : (
+          <span id="surfaces-problem-sentence">{problem.sentence}</span>
+          {problem.fix === undefined ? null : (
             <>
               {" "}
               <Button
                 id={`surfaces-problem-action`}
-                label={problem.nextAction}
+                label={problem.fix.label}
                 variant="ghost"
-                onPress={() => props.onAction(problem.nextActionId!)}
+                onPress={() => (props.onFix === undefined ? props.onAction(problem.fix!.id, problem.fix!.args ?? {}) : props.onFix(problem.fix!))}
               />
+            </>
+          )}
+          {problem.details === problem.sentence ? null : (
+            <>
+              {" "}
+              <DetailsButton id="surfaces-problem-details" details={problem.details} />
             </>
           )}
         </Alert>
@@ -572,11 +584,16 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
   const preview = state.preview;
   if (preview === undefined) return null;
   if (!preview.shown) {
+    // In words, with what the adapter said behind Details (W2U-56).
     return (
       <p className="sv-empty" id="surfaces-preview-unavailable">
-        No picture: {withCommands(preview.message)}
-        {preview.problem === undefined ? "" : ` ${preview.problem.nextAction}.`} The tree below is the
-        whole page or app either way.
+        No picture: {withCommands(preview.message)} The tree below is the whole page or app either way.
+        {preview.details === undefined ? null : (
+          <>
+            {" "}
+            <DetailsButton id="surfaces-preview-details" details={preview.details} />
+          </>
+        )}
       </p>
     );
   }

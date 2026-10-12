@@ -46,6 +46,8 @@ export type FailureKind =
   | "api-unreachable"
   | "action-timed-out"
   | "program-missing"
+  | "in-use"
+  | "session-gone"
   | "unknown";
 
 /**
@@ -302,6 +304,8 @@ const VERBS: Readonly<Record<string, string>> = {
 };
 /** The connection test's words for a program it could not start (packages/service/src/agent-test.ts). */
 const AGENT_SERVER_MISSING = /^(?:MCP handshake failed at \w+: (?:Could not start `[^`]*`: )?(?:spawn (\S+) ENOENT|no such file\.))/;
+/** The broker's words for a target someone else holds, naming who (dispatcher.ts). */
+const HELD = /^(?:Target is held by "(.+?)"|"(.+?)" holds this target)/;
 /** A file Node could not open, by its code. */
 const FILE_CODES: ReadonlySet<string> = new Set(["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOTDIR"]);
 /** An open of a folder that failed on a file in it: "Could not open <folder>: ENOENT: …". */
@@ -531,10 +535,15 @@ export const FAILURES: readonly Entry[] = [
      * chip saying Yam was running (W2U-58).
      */
     when: (read) => API_FAILED.test(read.said),
+    /*
+     * Not "send it again": the broker answers such a request OUTCOME_UNKNOWN,
+     * and one whose outcome is unknown is looked at before it is repeated
+     * (SF-14; W2U-56, where it reaches Session's alert).
+     */
     words: (read) => ({
       sentence: /aborted due to timeout|TimeoutError|timed out/i.test(read.said)
-        ? "The API did not answer in time. Check that what serves it is running, then send the request again."
-        : "The API did not answer. Check its address, and that what serves it is running, then send the request again.",
+        ? "The API did not answer in time, so Yam does not know whether the request reached it. Check before sending it again."
+        : "The API did not answer. Check its address, and that what serves it is running.",
     }),
   },
   {
@@ -575,6 +584,40 @@ export const FAILURES: readonly Entry[] = [
         action: { id: "surface.test-agent", label: "Test the connection", cli: "yam surface targets" },
       };
     },
+  },
+  {
+    kind: "in-use",
+    /*
+     * Someone else has the page or app (`CONTROL_BUSY`), in the broker's
+     * words for it, which name who: an act while an agent's operation holds
+     * the target, an act on a target held, taking or giving up control. The
+     * alert drew "Target is held by … (operation op_…). Wait or request
+     * handoff." and "…only its holder can give it up." (W2U-56).
+     */
+    when: (read) => read.code === "CONTROL_BUSY" || HELD.test(read.said),
+    words: (read) => {
+      const match = HELD.exec(read.said);
+      const who = match?.[1] ?? match?.[2];
+      const name = who === undefined ? "Someone else" : `"${who}"`;
+      return /only its holder can give it up/.test(read.said)
+        ? { sentence: `${name} is using this, so only it can give up control.` }
+        : {
+            sentence: `${name} is using this right now, so Yam did not act on it. Wait for it to finish, or take control.`,
+            action: { id: "surface.take-control", label: "Take control", cli: "yam surface control --session <id> --take" },
+          };
+    },
+  },
+  {
+    kind: "session-gone",
+    /*
+     * The session is not there any more: the broker answering does not have
+     * it (it restarted, or it is another one), or what it drove closed. After
+     * every entry that knows an adapter's own words, because a bridge's
+     * failure mid-session arrives as SESSION_CLOSED too. The alert drew "No
+     * session s_… here. … a different session holder …" (W2U-56).
+     */
+    when: (read) => read.code === "SESSION_NOT_FOUND" || read.code === "SESSION_CLOSED" || /^(?:No session \S+ here\.)/.test(read.said),
+    words: () => ({ sentence: "That session is no longer open: what it was connected to closed, or Yam restarted. Connect to it again." }),
   },
   {
     kind: "file-unreadable",

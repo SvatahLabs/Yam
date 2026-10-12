@@ -102,5 +102,20 @@
   "agentServerMissing": {
     "where": "packages/service/src/agent-test.ts, npx not on PATH, as the Test the connection action says it with surfaces.ts agentTestView",
     "said": "MCP handshake failed at start: Could not start `npx -y @svatah/yam-mcp`: spawn npx ENOENT Yam answered with 7 ways to connect, so an agent using this configuration reaches the same sessions."
+  },
+  "sessionGone": {
+    "where": "packages/surface-control/src/dispatcher.ts sessionNotFound: a session the broker answering does not have (after a restart)",
+    "code": "SESSION_NOT_FOUND",
+    "said": "No session s_1a2b3c4d5e6f here. It has either been closed, or it was opened against a different session holder than the one answering now. `yam surface sessions` lists the ones this holder has."
+  },
+  "heldByAgent": {
+    "where": "packages/surface-control/src/dispatcher.ts beginMutation: an act while an agent's operation holds the target",
+    "code": "CONTROL_BUSY",
+    "said": "Target is held by \"Claude Code (MCP)\" (operation op_7Hq2kP). Wait or request handoff."
+  },
+  "releaseRefused": {
+    "where": "packages/surface-control/src/dispatcher.ts dispatchControl release: giving up control someone else holds",
+    "code": "CONTROL_BUSY",
+    "said": "\"Claude Code (MCP)\" holds this target; only its holder can give it up."
   }
 }
