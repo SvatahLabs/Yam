@@ -204,9 +204,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   `^x` in `yam access watch`, Yam's Stop — on its chip, in its tray, or
   ⌃⌥⇧⎋ from anywhere while it runs — and `SIGUSR2` to the broker stop agents:
   their running calls are cancelled, what they were allowed for a while is
-  revoked, their holds are released, and every later call of theirs that would
-  act — and any program start, by anyone but the app — is refused
-  `ACCESS_STOPPED` (exit 24) until you resume with `yam access resume`, which
+  revoked — an answer to a request or a grant you made for a time, and on a
+  stop of every agent what scripts were allowed too — what a paired agent is
+  allowed always is paused, their holds are released, and every later call of
+  theirs that would act — and any program start, by anyone but the app — is
+  refused `ACCESS_STOPPED` (exit 24) until you resume with `yam access resume`, which
   only you can. The stop is a file the broker reads on every call, written by
   the trigger itself before it tells the broker, so a broker that is busy
   cannot delay it, and it survives a restart. The log and the Access screen say

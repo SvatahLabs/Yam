@@ -351,7 +351,7 @@ stateDiagram-v2
 1. The stop state — a global flag and a set of stopped agents, so a narrower stop never replaces a wider one — is on disk. From here `decide` refuses every agent operation that would touch the display or start a program, `ACCESS_STOPPED`.
 2. Each helper abandons its batch, releases every key and button in its pressed set, and answers with what it released.
 3. Running agent operations are cancelled at their next cancellation point (`AbortSignal`, which `act`, `snapshot`, `read` and `check` gain in this work). An adapter call that cannot be interrupted finishes, and its outcome is recorded `unknown` if it lands after the stop.
-4. Temporary grants of the stopped principals are revoked; persistent ones are suspended until resume.
+4. Temporary grants of the stopped principals are revoked — every grant that allows for a while, an answer to a request or one a person made for a time, from the policy too — and persistent ones (a paired agent's *always*) are suspended until resume. A stop of everyone stops every principal a grant names: each agent, every agent (`*`) and scripts (`unattributed`); a stop of one agent, that agent's own. A refusal for a while stays, because a stop only lowers access (W2U-06).
 5. Agents' holds are released, so the person can take any target.
 6. `access.stopped` is logged and broadcast.
 

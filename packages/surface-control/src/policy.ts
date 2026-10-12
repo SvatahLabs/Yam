@@ -165,6 +165,26 @@ export function renamePaired(stateDir: string, id: string, name: string): boolea
   return true;
 }
 
+/**
+ * Take back the person's grants for a while — of these principals, or of all —
+ * as a stop does (design §8 step 4; W2U-06), and answer them. A grant for a
+ * while is one whose lifetime is not *always*: what `yam access grant --until
+ * 1h` and the app's *Allow an agent to do something* make. Only what allows:
+ * a refusal or an ask for a while is kept, because taking either back could
+ * raise access, and a stop only lowers it. A policy this broker cannot read
+ * is left as it is — written back, it would lose every grant and paired
+ * agent in it.
+ */
+export function revokeTemporary(stateDir: string, principals?: readonly string[]): Grant[] {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) return [];
+  const gone = policy.grants.filter(
+    (one) => one.effect === "allow" && one.lifetime.kind !== "always" && (principals === undefined || principals.includes(one.principal)),
+  );
+  if (gone.length > 0) writePolicy(stateDir, policy.grants.filter((one) => !gone.includes(one)), policy.settings, policy.agents);
+  return gone;
+}
+
 /** Forget a paired agent: its record, its credential and every grant naming it. Whether there was one. */
 export function forgetPaired(stateDir: string, id: string): boolean {
   const policy = readPolicy(stateDir);

@@ -13,6 +13,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
+import type { Grant } from "@svatah/yam-contract";
 import {
   CONNECTION_HEADER,
   accessBroker,
@@ -21,6 +22,7 @@ import {
   generateToken,
   helloBroker,
   openAccessEvents,
+  readPolicy,
   readStop,
   startBroker,
   stopPath,
@@ -539,6 +541,153 @@ describe("what a stop does in the broker (design §8)", () => {
       expect(await decided()).toBe("allow");
     } finally {
       writePolicy(state, []);
+    }
+  });
+
+  /* What a person allows, as `yam access grant` and the app's *Allow an agent to do something* do: answers its id. */
+  const grantAsPerson = async (body: Record<string, unknown>): Promise<string> => {
+    const made = await accessBroker(person(), "POST", "/access/grants", body);
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    return (made.body as { grant: { id: string } }).grant.id;
+  };
+  /* Every grant a person reads, by id: the person's status. */
+  const personsGrants = async (): Promise<string[]> =>
+    ((await accessBroker(person(), "GET", "/access")).body as { grants: Array<{ id: string }> }).grants.map((one) => one.id);
+  const policyGrants = (): string[] => readPolicy(state).grants.map((one) => one.id);
+  const configurationOf = async (id: string): Promise<string> =>
+    ((await accessBroker(person(), "GET", "/access/agents")).body as { agents: Array<{ id: string; configuration?: string }> }).agents.find((one) => one.id === id)!.configuration!;
+  /* What the decision point answers an agent, as a project's run asks it. */
+  const decision = async (address: Parameters<typeof helloBroker>[0], permission: string, target: string): Promise<string> => {
+    const { connection } = await helloBroker(address);
+    const response = await fetch(`${broker.url}/decide`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+      body: JSON.stringify({ permission, target }),
+    });
+    return ((await response.json()) as { effect: string; code?: string }).code ?? "allow";
+  };
+  /* The last stop the audit has, as it was written. */
+  const lastStopped = (): Record<string, unknown> | undefined =>
+    readdirSync(join(state, "audit"))
+      .filter((name) => name.endsWith(".jsonl"))
+      .sort()
+      .flatMap((name) => readFileSync(join(state, "audit", name), "utf8").split("\n"))
+      .filter((line) => line.includes('"access.stopped"'))
+      .map((line) => (JSON.parse(line) as { detail: Record<string, unknown> }).detail)
+      .at(-1);
+
+  /*
+   * W2U-06, from the wave 2U verification's review of the stop banner (sheet
+   * review N3). Design §8 step 4 takes back the stopped principals' grants for
+   * a while and suspends their lasting ones, and the app's banner tells the
+   * person so. The broker took back only what answering a request had made,
+   * which lives in memory: a person's own grant for an hour — `yam access
+   * grant --until 1h`, the app's *Allow an agent to do something* — lives in
+   * the policy, was only suspended by the stop, and held again after Resume.
+   */
+  it("takes back a person's own grants for a while at a stop, from the policy too, and only suspends a lasting one (W2U-06)", async () => {
+    const one = agent(100, "allowed-for-a-while");
+    const id = await idOf(one);
+    const configuration = await configurationOf(id);
+    const made = (await accessBroker(person(), "POST", "/access/agents", { name: "allowed always" })).body as { agent: { id: string }; credential: string };
+    const address = agent(100, "allowed always");
+    const paired = { ...address, hello: { ...address.hello, credential: made.credential } };
+    // For a while, to every principal a grant can name: a connection, a configuration, every agent, and scripts.
+    const forAWhile = [
+      await grantAsPerson({ permission: "program.start", scope: ["python3"], agent: id, until: "1h" }),
+      await grantAsPerson({ permission: "program.start", scope: ["perl"], agent: configuration, until: "2h" }),
+      await grantAsPerson({ permission: "program.start", scope: ["ruby"], agent: "*", until: "1h" }),
+      await grantAsPerson({ permission: "app.drive", scope: ["Yam"], agent: "unattributed", until: "30m" }),
+    ];
+    // What lasts: a paired agent's always, and a refusal for a while, which a stop never takes back — that would raise access.
+    const lasting = await grantAsPerson({ permission: "program.start", scope: ["tail"], agent: made.agent.id, until: "always" });
+    const refusal: Grant = {
+      id: "g_refusal_for_a_while",
+      principal: id,
+      permission: "program.start",
+      scope: ["rm"],
+      effect: "deny",
+      lifetime: { kind: "until", until: new Date(Date.now() + 3_600_000).toISOString() },
+      attendance: "attended",
+      origin: "policy",
+      createdBy: "You (terminal)",
+      createdAt: new Date().toISOString(),
+    };
+    writePolicy(state, [...readPolicy(state).grants, refusal]);
+    const watching = new AbortController();
+    try {
+      for (const program of ["python3", "perl", "ruby", "tail"]) expect(await decision(program === "tail" ? paired : one, "program.start", program), program).toBe("allow");
+      expect(await personsGrants()).toEqual(expect.arrayContaining([...forAWhile, lasting, refusal.id]));
+
+      // A person's view hears the stop, and what it took back.
+      const view = await openAccessEvents(person(), watching.signal);
+      expect(view.status).toBe(200);
+      let heard = "";
+      void (async () => {
+        const decoder = new TextDecoder();
+        for await (const chunk of view.body as unknown as AsyncIterable<Uint8Array>) heard += decoder.decode(chunk, { stream: true });
+      })().catch(() => undefined);
+      expect((await accessBroker(unattributed(), "POST", "/access/stop", {})).status).toBe(200);
+      const told = (): { revoked?: string[] } | undefined => {
+        const data = /event: access\.stopped\ndata: (.*)\n/.exec(heard)?.[1];
+        return data === undefined ? undefined : (JSON.parse(data) as { revoked?: string[] });
+      };
+      const until = Date.now() + 5_000;
+      while (told() === undefined && Date.now() < until) await new Promise((done) => setTimeout(done, 10));
+      watching.abort();
+      expect(told()?.revoked, "what the person's views were told the stop took back").toEqual(expect.arrayContaining(forAWhile));
+      expect(lastStopped()?.["revoked"], "what the audit says the stop took back").toEqual(expect.arrayContaining(forAWhile));
+
+      // Gone from what the person reads and from the policy itself; what lasts is there, and suspended.
+      for (const [where, ids] of [["the person's status", await personsGrants()], ["policy.json", policyGrants()]] as const) {
+        expect(ids.filter((each) => forAWhile.includes(each)), `${where}: a grant for a while outlived the stop`).toEqual([]);
+        expect(ids, where).toEqual(expect.arrayContaining([lasting, refusal.id]));
+      }
+      expect(await decision(paired, "program.start", "tail")).toBe("ACCESS_STOPPED");
+
+      // And not back after the resume, when the lasting one holds again.
+      expect((await resume()).status).toBe(200);
+      for (const [where, ids] of [["the person's status", await personsGrants()], ["policy.json", policyGrants()]] as const) {
+        expect(ids.filter((each) => forAWhile.includes(each)), `${where}: a grant for a while came back with the resume`).toEqual([]);
+      }
+      expect(((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ id: string }> }).grants.map((each) => each.id)).not.toContain(forAWhile[0]);
+      expect(await decision(paired, "program.start", "tail")).toBe("allow");
+    } finally {
+      watching.abort();
+      writePolicy(state, []);
+      await resume();
+    }
+  });
+
+  /*
+   * W2U-06, for one agent: its own grants for a while go — its connection's,
+   * its configuration's — and not another agent's, every agent's or scripts',
+   * which name principals this stop did not stop.
+   */
+  it("takes back only the stopped agent's grants for a while when one agent is stopped (W2U-06)", async () => {
+    const stopped = agent(100, "stopped-alone-for-a-while");
+    const id = await idOf(stopped);
+    const theirs = [
+      await grantAsPerson({ permission: "program.start", scope: ["python3"], agent: id, until: "1h" }),
+      await grantAsPerson({ permission: "program.start", scope: ["perl"], agent: await configurationOf(id), until: "1h" }),
+    ];
+    const others = [
+      await grantAsPerson({ permission: "program.start", scope: ["python3"], agent: await idOf(agent(200, "left-alone-for-a-while")), until: "1h" }),
+      await grantAsPerson({ permission: "program.start", scope: ["ruby"], agent: "*", until: "1h" }),
+      await grantAsPerson({ permission: "app.drive", scope: ["Yam"], agent: "unattributed", until: "30m" }),
+    ];
+    try {
+      expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
+      for (const [where, ids] of [["the person's status", await personsGrants()], ["policy.json", policyGrants()]] as const) {
+        expect(ids.filter((each) => theirs.includes(each)), `${where}: the stopped agent's grant for a while outlived its stop`).toEqual([]);
+        expect(ids, `${where}: a grant of a principal nobody stopped was taken back`).toEqual(expect.arrayContaining(others));
+      }
+      expect(lastStopped()?.["revoked"]).toEqual(expect.arrayContaining(theirs));
+      expect((await accessBroker(person(), "POST", "/access/resume", { agent: id })).status).toBe(200);
+      expect((await personsGrants()).filter((each) => theirs.includes(each))).toEqual([]);
+    } finally {
+      writePolicy(state, []);
+      await resume();
     }
   });
 

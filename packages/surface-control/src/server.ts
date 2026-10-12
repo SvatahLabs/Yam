@@ -69,7 +69,7 @@ import {
 } from "./access-point.js";
 import { YAM_NAMES, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, writePolicy } from "./policy.js";
+import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs } from "./audit.js";
@@ -477,7 +477,31 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                 .flatMap((one) => [one.id, ...(one.configuration === undefined ? [] : [one.configuration])]),
             ]),
           ];
-    const revoked = requests.revoke(stoppedAgents);
+    /*
+     * And the person's own grants for a while, which live in the policy (design
+     * §8 step 4; W2U-06): `yam access grant --until 1h`, the app's *Allow an
+     * agent to do something*. Only what answering a request had made was taken
+     * back, which lives in memory, so a person's grant for an hour was only
+     * suspended, and held again after the resume — while the app's stop banner
+     * said it had been taken back. A stop of everyone stops every principal a
+     * grant can name: each connection, configuration and paired agent, every
+     * agent (`*`), and scripts (`unattributed`), whom the decision point stops
+     * too (§5.2). For scripts that is the stronger reading of §8's "every
+     * agent", and the one that holds: a script's `app.drive` is not refused
+     * during a stop, so a grant naming Yam for scripts (W1B-17) was not even
+     * suspended by it. A stop of one agent takes back that agent's alone, and
+     * not a grant to every agent or to scripts, whom it did not stop. What
+     * lasts — a paired agent's *always* — is suspended, as before. A policy
+     * that cannot be written keeps them, suspended as every grant is: the stop
+     * is not held up for it (W2-20).
+     */
+    let fromPolicy: Grant[] = [];
+    try {
+      fromPolicy = revokeTemporary(stateDir, stoppedAgents);
+    } catch {
+      // Suspended, then, and not revoked: the stop itself is on disk, or held here (W2-20).
+    }
+    const revoked = [...requests.revoke(stoppedAgents), ...fromPolicy];
     const holders = principals.holdersOf(agent);
     for (const held of coordination.listControls()) {
       if (!holders.has(held.holder)) continue;
