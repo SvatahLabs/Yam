@@ -537,12 +537,27 @@ export function previewOf(check: Check): string {
  * allowing it until the agent disconnects, or for a while, allows the program
  * with any arguments; the call it waits on, which *once* allows alone, is
  * said beside that rather than in its place.
+ *
+ * With where in it a declared secret may be withheld (W2-21, W2U-30): the
+ * arguments of the call it waits on — a password among them is what a secret
+ * is for — and an address's user part, query and fragment. Every other word
+ * the person reads says what they would allow, the words around the scope as
+ * much as the scope: a secret of ", with any arguments" had the person read
+ * "start sh[secret]" and allow `sh` with any arguments.
  */
-function waitingPreview(check: Check): string {
+function waitingPreview(check: Check): { readonly text: string; readonly open: ReadonlyArray<readonly [number, number]> } {
   if (check.permission === "program.start" && check.args !== undefined && check.args.length > 0) {
-    return `start ${check.target}, with any arguments (it asked to run: ${[check.target, ...check.args].join(" ")})`;
+    const asked = `start ${check.target}, with any arguments (it asked to run: ${check.target} `;
+    const text = `${asked}${check.args.join(" ")})`;
+    return { text, open: [[asked.length, text.length - 1]] };
   }
-  return previewOf(check);
+  const text = previewOf(check);
+  const spans = withholdable(check.permission, check.target);
+  const open: Array<readonly [number, number]> = [];
+  for (let at = check.target === "" ? -1 : text.indexOf(check.target); at >= 0; at = text.indexOf(check.target, at + 1)) {
+    for (const [from, to] of spans) open.push([at + from, at + to]);
+  }
+  return { text, open };
 }
 
 /**
@@ -571,23 +586,28 @@ function withholdable(permission: Permission, scope: string): Array<readonly [nu
 }
 
 /**
- * Whether the secrets a call declared would hide, in the request it makes, any
- * part of what the person is asked to allow (design §7.1; W2-21): a character
- * of the scope, wherever the preview shows it, that withholding them would
- * cover — around the words beside it, or through what an earlier secret put in
- * its place, as much as inside it — but in an address's user part, query or
- * fragment.
+ * What of what the person is asked to allow the secrets a call declared would
+ * hide in the request it makes (design §7.1): a character of the preview that
+ * withholding them would cover — inside a word, across words, or through what
+ * an earlier secret put in its place — anywhere but where `waitingPreview`
+ * says a secret may be withheld. The scope, when one of those characters is
+ * the scope's (W2-21); the words, when they are only the words around it,
+ * which say as much about what is allowed (W2U-30); nothing, when none is.
  */
-function hidesWhatItAllows(preview: string, permission: Permission, scope: string, secrets: readonly string[]): boolean {
-  if (secrets.length === 0 || scope === "") return false;
-  const withheld = withheldAt(preview, secrets);
-  const open = withholdable(permission, scope);
-  for (let at = preview.indexOf(scope); at >= 0; at = preview.indexOf(scope, at + 1)) {
-    for (let index = 0; index < scope.length; index += 1) {
-      if (withheld[at + index] === true && !open.some(([from, to]) => index >= from && index < to)) return true;
-    }
+function hiddenPart(preview: ReturnType<typeof waitingPreview>, scope: string, secrets: readonly string[]): "scope" | "words" | undefined {
+  if (secrets.length === 0) return undefined;
+  const withheld = withheldAt(preview.text, secrets);
+  const scopeAt = new Set<number>();
+  for (let at = scope === "" ? -1 : preview.text.indexOf(scope); at >= 0; at = preview.text.indexOf(scope, at + 1)) {
+    for (let index = at; index < at + scope.length; index += 1) scopeAt.add(index);
   }
-  return false;
+  let words = false;
+  for (let at = 0; at < withheld.length; at += 1) {
+    if (withheld[at] !== true || preview.open.some(([from, to]) => at >= from && at < to)) continue;
+    if (scopeAt.has(at)) return "scope";
+    words = true;
+  }
+  return words ? "words" : undefined;
 }
 
 /** What a request would allow, named for a refusal that must not repeat the secret (W2-21). */
@@ -601,10 +621,11 @@ const WHAT_IT_ALLOWS: Partial<Record<Permission, string>> = {
 /**
  * Nothing asked, because the person could not read what they would allow
  * (W2-21). The call's own arguments are what must change, and the same call
- * will never be asked about; the agent is told what to change.
+ * will never be asked about; the agent is told what to change — the part of
+ * the scope, or the words that say what it allows (W2U-30).
  */
-function hiddenRefusal(session: string | undefined, permission: Permission): Record<string, unknown> {
-  const what = WHAT_IT_ALLOWS[permission] ?? "what it asks to use";
+function hiddenRefusal(session: string | undefined, permission: Permission, part: "scope" | "words"): Record<string, unknown> {
+  const what = part === "words" ? "the words that say what it allows" : (WHAT_IT_ALLOWS[permission] ?? "what it asks to use");
   const envelope = refusedEnvelope(
     makeRequestId(),
     session,
@@ -664,9 +685,12 @@ export async function decideAsking(
    * secret is withheld from the preview (W1B-22), so a call that declared the
    * program it starts, or a folder of the file it uploads, had the person read
    * "start [secret]" and approve blind, while the grant and the call used the
-   * real value. Such a call is not asked about at all.
+   * real value — and one that declared the words beside them, "start
+   * sh[secret]", had the person allow `sh` with any arguments (W2U-30). Such a
+   * call is not asked about at all.
    */
-  if (hidesWhatItAllows(preview, check.permission, scope, check.secrets ?? [])) return { refused: hiddenRefusal(session, check.permission) };
+  const hidden = hiddenPart(preview, scope, check.secrets ?? []);
+  if (hidden !== undefined) return { refused: hiddenRefusal(session, check.permission, hidden) };
   const made = ctx.requests.ask(
     {
       agent: agent.id,
@@ -679,7 +703,7 @@ export async function decideAsking(
     {
       asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),
-      preview: [withoutSecrets(preview, check.secrets ?? [])],
+      preview: [withoutSecrets(preview.text, check.secrets ?? [])],
       ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
     },

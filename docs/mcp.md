@@ -116,11 +116,12 @@ the person as it is.
 
 A request shows the person what the call would do, with every value in its
 `secrets` withheld. So a call that declares as a secret the program it starts,
-a file it uploads, or an address's scheme, host or path is not asked about: it
-is refused `INVALID_ARGUMENT`, nothing asked, with `next.kind: "do-not-retry"`
-saying what to name instead, because the person would read `[secret]` where it
-is. A secret in a program's arguments, or in an address's query, fragment or
-user part, is withheld and asked about as usual.
+a file it uploads, an address's scheme, host or path, or any of the words the
+request says beside them — `start`, `with any arguments` — is not asked about:
+it is refused `INVALID_ARGUMENT`, nothing asked, with `next.kind:
+"do-not-retry"` saying what to name instead, because the person would read
+`[secret]` where it is. A secret in a program's arguments, or in an address's
+query, fragment or user part, is withheld and asked about as usual.
 
 | Tool | What it does |
 |---|---|

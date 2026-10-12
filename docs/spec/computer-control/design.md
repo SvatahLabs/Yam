@@ -281,6 +281,8 @@ A request is `{id: "ar_…" (random), principal, asks: [{permission, scope}], ba
 
 Every string an agent or a page controls — its reason, its declared name, page titles, element names — is cleaned of control and bidirectional-override characters, capped at 200 characters, and shown as quoted text under a label saying where it came from ("in its words", "on the screen"). The agent's verified or paired state is shown beside its name.
 
+A value the call declares secret is withheld from the preview, so a call whose secrets would hide any of what the person allows is refused `INVALID_ARGUMENT` and not asked about: the program it starts, the file it uploads, an address's scheme, host or path (W2-21), and the words the preview says around them — "start", ", with any arguments" — which say as much about what an answer allows (W2U-30: "start sh[secret]" was approved as `sh` with any arguments). Only the arguments of the call that waits, and an address's user part, query and fragment, may be withheld.
+
 **Person views.** The app, the cockpit and `yam access watch` register as live views — on a person channel only (§3.3) — the way MCP clients register today (`packages/surface-control/src/clients.ts`: a heartbeat the reader drops after 30 s), under `<state>/access/views/`. A request appears in every live view within a second, as an OS notification when no Yam window has focus, and in `yam access requests`. `yam access watch` is the smallest view there is — a terminal that lists requests as they arrive, answers them with a keypress, shows who is controlling what, and stops everything on `^x` — so a person who never opens the app still has one.
 
 ### 7.2 The person's answer

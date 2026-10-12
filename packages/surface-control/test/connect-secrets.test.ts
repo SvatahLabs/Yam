@@ -212,4 +212,46 @@ describe("a declared secret never hides what a person is asked to allow (W2-21)"
       rmSync(policyPath(state), { force: true });
     }
   });
+
+  /*
+   * W2U-30, from the wave 2U re-check of W2-21 (recheck-broker). W2-21 asked
+   * only whether a secret hid a character of the scope, and the words around
+   * the scope say as much about what is allowed: `secrets: [", with any
+   * arguments"]` left `sh` whole, and `yam access watch` printed "start
+   * sh[secret] (it asked to run: sh -c echo hi)". The person answered [t], and
+   * a different `sh` command then ran, never asked about. Every word of what a
+   * person reads must stay readable, but a program's arguments and an
+   * address's user part, query and fragment.
+   */
+  it("asks nothing when a secret would hide the words that say what is allowed, beside the scope (W2U-30)", async () => {
+    const address = asker("w2u-30-qualifier");
+    const hidden = async (args: Record<string, unknown>): Promise<void> => {
+      const answer = (await callBroker(address, "connect", args)) as Refused;
+      expect(answer.error?.code, JSON.stringify(args.secrets)).toBe("INVALID_ARGUMENT");
+      expect(answer.error?.next).toMatchObject({ kind: "do-not-retry", sentence: expect.stringContaining("without declaring") });
+    };
+    for (const secrets of [[", with any arguments"], ["any"], ["start"], ["it asked to run"]]) {
+      await hidden({ app: "sh", adapter: "process", launch: { args: ["-c", "echo hi"] }, secrets });
+    }
+    writePolicy(state, [
+      {
+        id: "g_ask_https",
+        principal: "agent:*",
+        permission: "web.open",
+        scope: ["https:"],
+        effect: "ask",
+        lifetime: { kind: "always" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "You (terminal)",
+        createdAt: "2026-10-10T00:00:00Z",
+      },
+    ]);
+    try {
+      await hidden({ url: "https://example.com/a?b=c", secrets: ["open"] });
+    } finally {
+      rmSync(policyPath(state), { force: true });
+    }
+    expect(await previews(address), "a request was made that the person could not read whole").toEqual([]);
+  });
 });
