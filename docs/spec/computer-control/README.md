@@ -1,15 +1,15 @@
 # Yam: computer control, and the access that governs it
 
-Status: **reviewed and revised; waves 1a, 1b and 2 implemented and verified; wave 2U — making it usable, inserted by the owner on 2026-10-10 — next, then 3a.** Written 2026-10-04 from the owner's request: set Yam up, assess what it can do, specify what it needs to control a computer — keyboard, pointer, screen — while serving MCP *when access is granted*, and specify how permissions and access control become central and visible in Yam's own interface. Nothing here is a claim about the current release.
+Status: **reviewed and revised; waves 1a, 1b, 2 and 2U implemented and verified — 2U, making it usable, inserted by the owner on 2026-10-10, with the owner's sign-off on its contact sheet and its rounds with people still to come; wave 3a next.** Written 2026-10-04 from the owner's request: set Yam up, assess what it can do, specify what it needs to control a computer — keyboard, pointer, screen — while serving MCP *when access is granted*, and specify how permissions and access control become central and visible in Yam's own interface. Nothing here is a claim about the current release.
 
 - [Assessment](assessment.md): the setup as run, what Yam does today (driven through MCP, not read), what it cannot do, every access mechanism and where it is enforced, and sixteen defects found on the way.
 - [Requirements](requirements.md): the mission, `CC-01`–`CC-21` for computer control, `PA-01`–`PA-21` for permissions and access, budgets, thirteen acceptance scenarios, and the changes to existing specifications.
 - [Design](design.md): one decision point in the broker; a person who is proven rather than assumed; the permission catalogue, grants, asking, stopping and the audit; the `display` surface, frames and coordinates, input and its guard, the platform drivers; the MCP `computer` profile; promotion without coordinates; the Access screen; the threat model; and eleven decisions left to the owner.
-- [Tasks](tasks.md): eight waves, fifty tasks, each with its requirements, a *done* that a verifier can re-run, and its dependencies.
+- [Tasks](tasks.md): eight waves, fifty-one tasks, each with its requirements, a *done* that a verifier can re-run, and its dependencies.
 - [Wave 1 implementation prompts](wave-1-implementation.md): the prompts that start waves 1a and 1b, and the contracts that verify them.
 - [Wave 2 implementation prompt](wave-2-implementation.md): the prompt that starts wave 2, the findings it carries from wave 1b, and the contract that verifies it.
 - [Wave 2U implementation prompt](wave-2u-implementation.md): the prompt that starts wave 2U, *make it usable*, the findings it carries from wave 2, and the contract that verifies it.
-- Progress: [wave 1a](progress/wave-1a.md), [wave 1b](progress/wave-1b.md), [wave 1b's verification](progress/wave-1b-verification.md), [wave 2](progress/wave-2.md) and [wave 2's verification](progress/wave-2-verification.md): what was built, how each claim was shown, and what verification found.
+- Progress: [wave 1a](progress/wave-1a.md), [wave 1b](progress/wave-1b.md), [wave 1b's verification](progress/wave-1b-verification.md), [wave 2](progress/wave-2.md), [wave 2's verification](progress/wave-2-verification.md), [wave 2U](progress/wave-2u.md) and [wave 2U's verification](progress/wave-2u-verification.md): what was built, how each claim was shown, and what verification found.
 - [Review](review.md): three independent reviews of the first draft against the code — security, architecture and feasibility, product and experience — and the author's own pass; every finding, whether it was accepted, and what changed.
 - [Spike: XTEST input on Linux](spikes/x11-xtest.md): the evidence behind the first platform choice.
 
