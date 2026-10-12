@@ -442,9 +442,24 @@ describe("a service's answer is said in words, never shown raw (W2U-57)", () => 
     (fake as unknown as Record<string, unknown>)["putFlowsByFile"] = async () => {
       throw new Answered(500, { statusCode: 500, code: "ENOSPC", error: "Internal Server Error", message: "ENOSPC: no space left on device, write" });
     };
+    // The chosen flow's load is slow, as it was on the Linux leg's load (W2U-88).
+    const read = (fake as unknown as Record<string, (file: string) => Promise<unknown>>)["getFlowsByFile"]!.bind(fake);
+    (fake as unknown as Record<string, unknown>)["getFlowsByFile"] = async (file: string) => {
+      if (file.startsWith("guards")) await new Promise((done) => setTimeout(done, 2_000));
+      return await read(file);
+    };
     await goTo(page, "flows");
     await page.locator("#flows-list").getByText("guards-and-compensation.flow").click();
+    /*
+     * The chosen flow on screen before Edit (W2U-88). A draft belongs to the
+     * file it was opened on, so a load that lands after Edit closes the editor
+     * (Flows.tsx, "a different file is a different draft"): pressed while the
+     * first flow was still shown, Edit opened that one, the chosen flow's load
+     * closed it, and on the Linux leg's load the fill waited out its 30 s.
+     */
+    await expect.poll(async () => await page.locator("#flows-editor").innerText(), { timeout: 30_000 }).toContain("Guards and compensation, end to end");
     await page.locator("#flows-edit").click();
+    await expect.poll(async () => await page.locator("#flows-editor-text").inputValue(), { timeout: 30_000 }).toContain("Guards and compensation, end to end");
     await page.locator("#flows-editor-text").fill("story: Edited\n");
     await page.locator("#action-flows-save").click();
     await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("The disk is full, so Yam could not save that. Free some space, then save again.");
