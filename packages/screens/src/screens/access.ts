@@ -494,14 +494,7 @@ const accessScreen: Screen<AccessState> = {
         "access",
         "Access",
         // Counts are what was answered; with no answer there is nothing to count (W2-26).
-        failed
-          ? "did not load"
-          : dotted(
-              `${plural(agents.filter((one) => one.connected).length, "agent")} connected`,
-              `${plural(requests.length, "request")} waiting`,
-              `${plural(grants.length, "permission")} given`,
-              stop["global"] === true ? "every agent stopped" : undefined,
-            ),
+        failed ? "did not load" : countsOf({ agents, requests, grants, stopped: stop["global"] === true }),
         person
           ? "Who may use your sessions, your agents and your computer, and how to take it back."
           : "What this view may do with your sessions and your computer.",
@@ -532,14 +525,42 @@ const accessScreen: Screen<AccessState> = {
   },
 };
 
+/** The counts under the screen's title: who is connected, what waits, what is given, and a stop. */
+function countsOf(state: {
+  readonly agents: ReadonlyArray<{ readonly connected: boolean }>;
+  readonly requests: readonly unknown[];
+  readonly grants: readonly unknown[];
+  readonly stopped: boolean;
+}): string {
+  return dotted(
+    `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
+    `${plural(state.requests.length, "request")} waiting`,
+    `${plural(state.grants.length, "permission")} given`,
+    state.stopped ? "every agent stopped" : undefined,
+  );
+}
+
 /**
  * Fold one of the broker's access events into the state (design §16.4), as
  * the run screen folds a run's. A request appears and goes, a grant is
  * revoked, a stop starts and ends — with no key pressed and no reload. What
  * it cannot know from the event alone (a new agent's grants) waits for the
  * next load.
+ *
+ * The counts under the title follow (W2U-49). They were the load's and stayed
+ * so, and a renderer draws them beside the chip: the cockpit's status line
+ * read "● 1 request waiting · ^o" and "0 requests waiting" at once, and the
+ * app's toolbar kept a count its screen had moved on from. Access that did
+ * not load counts nothing, events or not (W2-26).
  */
 export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
+  const next = foldAccessEvent(state, event);
+  return next === state || next.error !== undefined
+    ? next
+    : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global }) };
+}
+
+function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
   const labelOf = (id: string): string => state.agents.find((one) => one.id === id)?.label ?? id;
   switch (event.kind) {
     case "access.snapshot": {

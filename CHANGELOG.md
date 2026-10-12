@@ -318,6 +318,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   came back after it. Yam now keeps the newest, and so does `yam ui`, whose
   request overlay could vanish as an agent connected and asked, its `^o` then
   saying that nothing was waiting.
+- **The cockpit's Access screen follows what happens.** It showed what it had
+  loaded and took no event: a request that arrived while it was on screen was
+  not listed — the status line read "1 request waiting" beside "0 requests
+  waiting" — and one answered elsewhere stayed listed, with `a` still offered.
+  It now lists requests and drops them as they come and go, as the chip does,
+  and the counts under its title follow, in Yam's toolbar too.
 - **The chip's Stop and Resume take no press as they change.** They are one
   button, and a press that landed as it turned did the other — Resume could
   stop every agent again, and Stop could resume agents someone else had just

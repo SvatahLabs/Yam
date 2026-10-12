@@ -473,6 +473,32 @@ describe("`^o` before Access has loaded (W2-45)", () => {
   });
 });
 
+/**
+ * The broker as it is now, and loads of Access the test answers when it
+ * chooses: `hold()` makes the next load wait, and `answer(n, …)` answers the
+ * n-th load held, counting from 0 in the order they set out.
+ */
+function broker(): { access: FakeResponses["access"]; now: { requests: unknown[] }; hold: () => void; answer: (which: number, status: unknown) => void } {
+  const now = { ...QUIET, requests: [] as unknown[] };
+  const held: Array<(status: unknown) => void> = [];
+  let holding = 0;
+  const access = {
+    get status(): unknown {
+      if (holding === 0) return now;
+      holding -= 1;
+      return new Promise((done) => held.push(done));
+    },
+    agents: PERSON.agents,
+    os: PERSON.os,
+  };
+  return {
+    access: access as FakeResponses["access"],
+    now,
+    hold: () => (holding += 1),
+    answer: (which, status) => held[which]?.(status),
+  };
+}
+
 /*
  * W2U-48, the cockpit's twin of W2-51: the cockpit put whatever a load of
  * Access answered in place of what it had, so a load that set out before a
@@ -482,32 +508,6 @@ describe("`^o` before Access has loaded (W2-45)", () => {
  * "Nothing is waiting for you." while the broker listed the request pending.
  */
 describe("a load of Access from before a request does not put it out of sight (W2U-48)", () => {
-  /**
-   * The broker as it is now, and loads the test answers when it chooses:
-   * `hold()` makes the next load of Access wait, and `answer(n, …)` answers
-   * the n-th load held, counting from 0 in the order they set out.
-   */
-  function broker(): { access: FakeResponses["access"]; now: { requests: unknown[] }; hold: () => void; answer: (which: number, status: unknown) => void } {
-    const now = { ...QUIET, requests: [] as unknown[] };
-    const held: Array<(status: unknown) => void> = [];
-    let holding = 0;
-    const access = {
-      get status(): unknown {
-        if (holding === 0) return now;
-        holding -= 1;
-        return new Promise((done) => held.push(done));
-      },
-      agents: PERSON.agents,
-      os: PERSON.os,
-    };
-    return {
-      access: access as FakeResponses["access"],
-      now,
-      hold: () => (holding += 1),
-      answer: (which, status) => held[which]?.(status),
-    };
-  }
-
   it("keeps the request an event brought when a load from before it answers", async () => {
     const one = broker();
     const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
@@ -549,6 +549,74 @@ describe("a load of Access from before a request does not put it out of sight (W
     one.answer(0, QUIET);
     await settle(300);
     expect(plain(shown.frame()).split("\n")[0], "the older load's answer replaced the newer one's").toContain("1 request waiting");
+  });
+});
+
+/*
+ * W2U-49: the Access screen took no event — the cockpit folded events into
+ * Run, Heal and Session only — so with Access on screen a request arrived and
+ * was not listed, the status line reading "● 1 request waiting · ^o" beside
+ * "0 requests waiting"; and a request answered stayed listed, its inspector
+ * open and `a` offered, beside "1 request waiting".
+ */
+describe("Access follows the events the status line does (W2U-49)", () => {
+  /** The rows of the main pane, under its title, whatever its title says. */
+  const listOf = (frame: string): string => {
+    const lines = plain(frame).split("\n");
+    return lines.slice(3, 8).join("\n");
+  };
+
+  it("lists a request that arrives while Access is shown, and counts it where the status line does", async () => {
+    const one = broker();
+    const shown = await cockpit("access", undefined, { columns: 120, rows: 40 }, one.access);
+    await settle(300);
+    one.now.requests = [THREE_ASKS];
+    shown.service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    // The overlay opens over it; put aside, the screen under it is the one to read.
+    await shown.press("\u001b");
+    const frame = plain(shown.frame());
+    expect(frame, `the list did not take the request:\n${listOf(frame)}`).toContain("Waiting for you · 1");
+    const status = frame.split("\n")[0] ?? "";
+    expect(status).toContain("1 request waiting · ^o");
+    expect(status, "the status line said a request waits, and none").not.toContain("0 requests waiting");
+  });
+
+  it("takes a request answered elsewhere off the list", async () => {
+    const one = broker();
+    one.now.requests = [THREE_ASKS];
+    const shown = await cockpit("access", undefined, { columns: 120, rows: 40 }, one.access);
+    await settle(300);
+    expect(plain(shown.frame())).toContain("Waiting for you · 1");
+    // Answered in a terminal of its own: the broker has it decided, and says so.
+    one.now.requests = [];
+    shown.service.emit({ kind: "access.decided", at: "2026-09-09T18:42:00.000Z", request: { ...THREE_ASKS, status: "approved" }, by: "You (terminal)" });
+    await settle(300);
+    const frame = plain(shown.frame());
+    expect(frame, `an answered request stayed listed:\n${listOf(frame)}`).not.toContain("Waiting for you · 1");
+    expect(frame).not.toContain("Request from cursor");
+    expect(frame.split("\n")[0]).not.toContain("1 request waiting");
+  });
+
+  it("lists a request that arrived while Access was loading, when the load answers from before it", async () => {
+    const one = broker();
+    const shown = await cockpit("session", undefined, { columns: 120, rows: 40 }, one.access);
+    await settle(300);
+    // Off to Access: its load is held.
+    one.hold();
+    await shown.press("g");
+    await shown.press("c");
+    await settle();
+    one.now.requests = [THREE_ASKS];
+    shown.service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    // The load answers with what was true when it set out.
+    one.answer(0, QUIET);
+    await settle(300);
+    await shown.press("\u001b");
+    const frame = plain(shown.frame());
+    expect(frame.split("\n")[0]).toContain("yam Access");
+    expect(frame, `a load from before the request put it off the list:\n${listOf(frame)}`).toContain("Waiting for you · 1");
   });
 });
 

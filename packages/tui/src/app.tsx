@@ -36,6 +36,7 @@ import {
   type ScreenId,
   type ScreenParams,
   type ScreenService,
+  type ScreenStateBase,
 } from "@svatah/yam-screens";
 import {
   colourOf,
@@ -156,6 +157,26 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.service, {})) as AccessState, [props.service]);
   const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
+  /** Access events, counted as they arrive, so a load of the Access screen can tell one overtook it. */
+  const accessEvents = useRef(0);
+  /**
+   * A screen's state, loaded — and Access read again while an access event
+   * arrived during the read (W2U-49). The Access screen follows the broker's
+   * events, as the chip does, so a load that set out before one and answered
+   * after it would put back the screen from before it: a request off the
+   * list, or one answered back on it. The chip's own Access is kept newest
+   * the same way (W2U-48).
+   */
+  const loadScreen = useCallback(
+    async (screen: ScreenId, params: ScreenParams): Promise<ScreenStateBase> => {
+      for (;;) {
+        const seen = accessEvents.current;
+        const state = await screenById(screen).load(props.service, params);
+        if (screen !== "access" || accessEvents.current === seen) return state;
+      }
+    },
+    [props.service],
+  );
   /**
    * The waiting request on show, when it appeared — a key inside the guard is
    * no answer — and the first of its rows on screen, when it has more than fit.
@@ -225,14 +246,18 @@ export function App(props: AppProps): React.JSX.Element {
   }, [stdout]);
 
   useEffect(() => {
+    const seen = accessEvents.current;
     void loadUi(
       props.service,
       props.screen ?? DEFAULT_SCREEN,
       props.params ?? {},
       props.connection,
       measure(),
-    ).then(setUi);
-  }, [props.service, props.screen, props.params, props.connection, measure]);
+    ).then(async (loaded) =>
+      // An access event that overtook the first load of Access is not lost with it (W2U-49).
+      setUi(loaded.screen === "access" && accessEvents.current !== seen ? { ...loaded, state: await loadScreen("access", loaded.params) } : loaded),
+    );
+  }, [props.service, props.screen, props.params, props.connection, measure, loadScreen]);
 
   /*
    * Whether this directory has a project in it (`CX-03`).
@@ -302,6 +327,7 @@ export function App(props: AppProps): React.JSX.Element {
         setStream("live");
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
         if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
+          accessEvents.current += 1;
           applyAccess(event);
           /*
            * A request raised elsewhere appears with no key pressed (PA-11):
@@ -373,7 +399,7 @@ export function App(props: AppProps): React.JSX.Element {
     async (screen: ScreenId, params: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
       setBusy(true);
       try {
-        const state = await screenById(screen).load(props.service, params);
+        const state = await loadScreen(screen, params);
         setUi((before) =>
           before === undefined
             ? before
@@ -383,7 +409,7 @@ export function App(props: AppProps): React.JSX.Element {
         setBusy(false);
       }
     },
-    [props.service],
+    [loadScreen],
   );
 
   /**

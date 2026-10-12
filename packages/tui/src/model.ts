@@ -12,10 +12,12 @@
  * terminal would fail that comparison, which is the point of making it.
  */
 import {
+  applyAccessEvent,
   applyEvent,
   applyHealEvent,
   applyRecordEvent,
   screenById,
+  type AccessState,
   type HealState,
   type RunState,
   type ScreenId,
@@ -142,6 +144,17 @@ export function applyToScreen(ui: UiState, event: ServiceEventLike): UiState {
     const session = ui.state as SessionState;
     const folded: SessionState = { ...session, record: applyRecordEvent(session.record, event) };
     return { ...ui, state: folded as ScreenStateBase };
+  }
+  /*
+   * Access follows the broker's events, as the chip on the status line does
+   * and as the app's Access does (W2U-49). It followed none: a request that
+   * arrived while Access was on screen was not listed — the status line read
+   * "● 1 request waiting · ^o" beside "0 requests waiting" — and one answered
+   * stayed listed, its inspector open and `a` offered.
+   */
+  if (ui.screen === "access") {
+    const state = applyAccessEvent(ui.state as AccessState, event);
+    return state === ui.state ? ui : { ...ui, state };
   }
   return ui;
 }

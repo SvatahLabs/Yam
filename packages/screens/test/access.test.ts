@@ -132,6 +132,31 @@ describe("the Access screen (CA-U02)", () => {
     expect(state.agents.find((one) => one.id === "p_cursor")?.pill.label).toBe("gone");
   });
 
+  /*
+   * W2U-49: the counts under the screen's title were the load's and stayed
+   * so as events came, so the cockpit's status line read "● 1 request waiting
+   * · ^o" beside "0 requests waiting" — and the app's toolbar, which draws the
+   * same subtitle, kept a count the screen under it had moved on from.
+   */
+  it("counts in its subtitle what the events changed (W2U-49)", async () => {
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 3 permissions given");
+    state = applyAccessEvent(state, {
+      kind: "access.requested",
+      request: { id: "ar_new", principal: "p_cursor", asks: [{ permission: "app.drive", scope: ["Safari"] }], preview: ["use Safari"], risk: "medium", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" },
+    });
+    expect(state.subtitle).toBe("2 agents connected · 2 requests waiting · 3 permissions given");
+    state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 3 permissions given");
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit"] });
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 2 permissions given · every agent stopped");
+    state = applyAccessEvent(state, { kind: "agent.left", agent: "p_cursor" });
+    expect(state.subtitle).toBe("1 agent connected · 1 request waiting · 2 permissions given · every agent stopped");
+    // Access that did not load counts nothing, events or not (W2-26).
+    const unreached = await load({ status: new TypeError("fetch failed"), agents: new TypeError("fetch failed"), os: new TypeError("fetch failed") });
+    expect(applyAccessEvent(unreached, { kind: "access.requested", request: { id: "ar_x", principal: "p_cursor", asks: [], status: "pending" } }).subtitle).toBe("did not load");
+  });
+
   it("runs each action against the route it names, with what it was given", async () => {
     const service = fakeService({ access: { status: FIXTURE.status, agents: FIXTURE.agents } });
     await action("access.approve").run(service, { selected: "ar_7f3c", until: "once" });
