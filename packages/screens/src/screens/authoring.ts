@@ -799,7 +799,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
         message: String(event["message"] ?? "The recording stopped."),
         advice:
           "Nothing was written. Check that the application is running at the project's " +
-          "base URL, then press Record again.",
+          "base URL, then press Record on Flows again.",
       },
     };
   }
@@ -832,7 +832,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
         advice: String(
           event["advice"] ??
             "Nothing was written to the bindings store. Check that the application is " +
-              "running at the project's base URL, then press Record again.",
+              "running at the project's base URL, then press Bind targets on Flows again.",
         ),
       },
     };

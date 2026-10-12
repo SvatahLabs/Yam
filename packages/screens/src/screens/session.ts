@@ -178,6 +178,19 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
   }
 }
 
+/**
+ * What the status bar's left side says in each mode (W2U-18). The connect half
+ * writes it for Do — "…and press Connect." — and Record and Say drew that too,
+ * where there is no Connect: they send a person to Do, which has it, and once
+ * something is connected say what the mode does with it.
+ */
+function statusFor(mode: SessionMode, surface: SurfaceView, said: string): string {
+  if (mode === "do") return said;
+  return surface.session === undefined && surface.sessions.length === 0
+    ? "Nothing is connected yet. Choose what to connect, in Do."
+    : SESSION_MODE_WORDS[mode].explain;
+}
+
 export const sessionScreen: Screen<SessionState> = {
   id: "session",
   title: "Session",
@@ -207,7 +220,7 @@ export const sessionScreen: Screen<SessionState> = {
     const surfaceView = strip(surface);
     const recordView = strip(record);
     return {
-      ...sources.base("session", "Session", subtitleFor(mode, surfaceView, recordView), surface.status),
+      ...sources.base("session", "Session", subtitleFor(mode, surfaceView, recordView), statusFor(mode, surfaceView, surface.status)),
       /* `base` types `screen` as any id; this screen is one of them. */
       screen: "session",
       mode,

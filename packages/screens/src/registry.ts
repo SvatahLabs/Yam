@@ -909,7 +909,7 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args["name"] === "string" ? { name: args["name"] } : {}),
       });
       const sessionId = (value as { sessionId?: unknown }).sessionId;
-      return ok("Recording what you do. Drive the application, then press Stop.", {
+      return ok("Recording what you do. Drive the application, then press Stop recording.", {
         value,
         goTo: "session",
         /*

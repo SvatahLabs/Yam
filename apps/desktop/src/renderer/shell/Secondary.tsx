@@ -232,7 +232,7 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
             rowKey={(row) => row.name}
             selected={state.selected ?? ""}
             onSelect={(selected) => props.onParams({ ...props.params, selected })}
-            empty="No named request in api/. Save one from the form above to keep it."
+            empty="No named request yet. Add one to api/ as a .yaml file, and it is listed here to send and change."
             columns={[
               {
                 key: "name",
@@ -258,7 +258,8 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
         <div className="sv-editor sv-split">
           <div className="sv-steps" id="api-request" aria-label="Request">
             {request === undefined ? (
-              <p className="sv-empty">Choose a request.</p>
+              // Nothing to choose from is not a choice to make (W2U-18).
+              <p className="sv-empty">{state.requests.length === 0 ? "Nothing to send yet." : "Choose a request."}</p>
             ) : (
               <>
                 <div className="sv-panel-head">
@@ -356,8 +357,9 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
             </div>
             {state.response === undefined ? (
               <p className="sv-empty">
-                Press Send. Nothing is written to the project, and a response body is
-                never stored.
+                {/* The button is Send request, and with no request there is nothing to press it for (W2U-18). */}
+                {request === undefined ? "Nothing has been sent." : "Press Send request to see the answer here."}{" "}
+                Nothing is written to the project, and a response body is never stored.
               </p>
             ) : (
               <>
@@ -389,7 +391,9 @@ export function ApiInspector(props: ScreenProps<ApiState>): React.JSX.Element {
   if (request === undefined) {
     return (
       <EmptyInspector id="inspector-empty" title="Inspector">
-        Choose a named request to see where it lives and what it sends.
+        {props.state.requests.length === 0
+          ? "A named request shows here, with where it lives and what it sends, once there is one."
+          : "Choose a named request to see where it lives and what it sends."}
       </EmptyInspector>
     );
   }

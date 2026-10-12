@@ -519,7 +519,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             label="Permissions"
             rows={[...state.grants]}
             rowKey={(row) => row.id}
-            empty="No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
+            // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
+            empty={
+              state.you.decides
+                ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
+                : "No agent may do anything beyond what Yam allows by itself."
+            }
             columns={[
               { key: "agent", header: "Agent", cell: (row) => <span title={row.agent}>{row.name}</span> },
               {

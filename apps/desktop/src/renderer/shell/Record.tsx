@@ -136,7 +136,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             rowKey={(row) => row.file}
             selected={state.file ?? ""}
             onSelect={(file) => props.onParams({ ...props.params, file })}
-            empty="No flow files yet. Connect something in Do and press Start capture to write one."
+            empty="No flow files yet. With a project open, press Record on Flows to write one from what you do."
             columns={[
               { key: "file", header: "flow", cell: (row) => <Breakable text={row.file.split("/").pop() ?? row.file} /> },
             ]}
@@ -209,7 +209,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                 {state.sentences.length === 0 ? (
                   <p className="sv-empty">
                     Drive the application in the browser that opened. Each click and each value
-                    you enter becomes a sentence here. Press Stop when you are done.
+                    you enter becomes a sentence here. Press Stop recording when you are done.
                   </p>
                 ) : (
                   <ol className="sv-audit">
@@ -237,9 +237,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             {state.capturing || state.sentences.length > 0 ? null : decision === undefined ? (
               <p className="sv-empty">
                 {state.sessionId === undefined
-                  ? "No recording session yet. Connect something in Do and press Start capture " +
-                    "to record a flow from what you do; with a project open, Flows can start one " +
-                    "against a flow you already have."
+                  ? "No recording session yet. With a project open, press Record on Flows to write a " +
+                    "flow from what you do, or Bind targets there to bind one you already have."
                   : "The session is running. A grounding appears here when the recorder needs a decision."}
               </p>
             ) : (
@@ -316,8 +315,8 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
         {props.state.capturing
           ? "Each element you use is bound as you use it, from what the page says about " +
             "it — a test id, a role and name, the text. The sentences are on the left."
-          : "A grounding shows the candidate bundle and the fingerprint before the " +
-            "binding is written. Accept, re-pick, or reject."}
+          : "When the recorder cannot tell which control a step means, it shows here what it " +
+            "found, before anything is written, and offers Accept, Re-pick and Reject."}
       </EmptyInspector>
     );
   }
@@ -341,7 +340,7 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
           label="Resolver order"
           rows={[...decision.candidates]}
           rowKey={(row) => `${row.by}-${row.value}`}
-          empty="The model proposed no candidate. Press Pick again to choose the control yourself."
+          empty="The model proposed no candidate. Press Re-pick to choose the control yourself."
           columns={[
             { key: "by", header: "by", monospace: true, cell: (row) => row.by },
             { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },

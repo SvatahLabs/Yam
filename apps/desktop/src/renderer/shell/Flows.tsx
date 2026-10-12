@@ -109,7 +109,7 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             rowKey={(row) => row.file}
             selected={state.file ?? ""}
             onSelect={(file) => props.onParams({ ...props.params, file, selected: undefined })}
-            empty="No flow files yet. Press New flow, or run `yam init` to write one."
+            empty="No flow files yet. Press Record to write one from what you do."
             columns={[
               {
                 key: "name",

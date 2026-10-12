@@ -155,7 +155,8 @@ function flows(state: FlowsState, now: number): PaneModel {
   return {
     tree: {
       title: "Flows",
-      empty: "no flow files · run yam init to write one",
+      // Not yam init, which refuses in a project that is already one (W2U-18): R records a flow, as Record does in the app.
+      empty: "no flow files yet · record one from what you do",
       nextActions: ["capture.start", "flows.compile"],
       lines: state.files.map((file) => ({
         key: file.file,
