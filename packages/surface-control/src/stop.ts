@@ -13,8 +13,9 @@
  * stop file that exists and cannot be read means **stopped** (PA-05). Anyone
  * may stop, because a stop only lowers access; only a person resumes.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readPlainFile } from "./plain-file.js";
 
 export const STOP_SCHEMA_VERSION = 1;
 
@@ -49,6 +50,10 @@ export function helpersDir(stateDir: string): string {
  * The stop state as it is on disk. No file is not stopped; a file that cannot
  * be read — another account's, readable by others, or not one this build
  * understands — is stopped, for everyone.
+ *
+ * So is one that is not a plain file, which is never opened (W2U-38): every
+ * stop reads this before it widens it, and a named pipe here held the stop
+ * until something opened the pipe to write.
  */
 export function readStop(stateDir: string): StopState {
   const path = stopPath(stateDir);
@@ -63,7 +68,7 @@ export function readStop(stateDir: string): StopState {
         return { global: true, agents: [], unreadable: `${path} can be read or changed by other accounts` };
       }
     }
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<StopState> & { schemaVersion?: unknown };
+    const parsed = JSON.parse(readPlainFile(path)) as Partial<StopState> & { schemaVersion?: unknown };
     if (parsed.schemaVersion !== STOP_SCHEMA_VERSION || typeof parsed.global !== "boolean" || !Array.isArray(parsed.agents)) {
       return { global: true, agents: [], unreadable: `${path} is not a stop this build understands` };
     }
@@ -182,6 +187,10 @@ export function registerHelper(stateDir: string, record: HelperRecord): () => vo
  * helper takes as "release everything you hold and stop". A record whose
  * process is gone is removed. Answers the helpers signalled. Windows has no
  * signals; its helpers (CA-D03) will read the stop file instead.
+ *
+ * A record that is not a plain file is no helper's, and is removed without
+ * being opened (W2U-38): a named pipe here held the stop at its first state,
+ * before it had reached any other.
  */
 export function signalHelpers(stateDir: string): number[] {
   const dir = helpersDir(stateDir);
@@ -190,7 +199,7 @@ export function signalHelpers(stateDir: string): number[] {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith(".json")) continue;
     try {
-      const record = JSON.parse(readFileSync(join(dir, name), "utf8")) as HelperRecord;
+      const record = JSON.parse(readPlainFile(join(dir, name))) as HelperRecord;
       process.kill(record.pid, "SIGUSR2");
       signalled.push(record.pid);
     } catch {

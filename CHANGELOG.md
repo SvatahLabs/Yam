@@ -231,7 +231,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   logs — the moment it finds the file.
   `yam stop` that cannot write into a broker's state, or read the list of
   brokers or a broker's record in it, still stops every broker it can, names
-  what it could not reach and exits failed. A stop file that cannot be read
+  what it could not reach and exits failed. A record there that is not a file
+  — a named pipe, which any program of yours could put there — is named and
+  never opened; every stop is in its own broker's state before the list is
+  read at all, and Yam's Stop does not first wait for Yam's broker to answer.
+  A stop file that cannot be read
   stops everyone, and a broker whose state cannot hold the stop `SIGUSR2`
   asks for keeps it, and does it, until you resume, rather than ending. A
   resume you make while a stop's notice to a broker is still on its way is

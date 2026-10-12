@@ -8,9 +8,11 @@
  * journey — requirements scenario 13 — is `packages/mcp/test/registry.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   accessBroker,
   brokerEnvironment,
@@ -24,6 +26,9 @@ import {
   type ProcessFacts,
   type ProcessTable,
 } from "../src/index.js";
+
+/** Lets a reading that waits on a named pipe go, a while on (W2U-38). */
+const OPEN_PIPES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "open-pipes.mjs");
 
 describe("the registry's place (design §6)", () => {
   /*
@@ -90,6 +95,45 @@ describe("registering (PA-21)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  /*
+   * W2U-38, from the wave 2U re-check of W2-34: a named pipe called
+   * `<pid>.json` in the registry. Reading one waits until something opens it
+   * to write, and nothing did: `yam stop` never finished and wrote no stop
+   * anywhere, and the service's stop route — the app's chord, tray and chip —
+   * waited with it. Any process of the account can make one there. A child of
+   * this test lets each pipe go five seconds on, so a reading that waits on
+   * one is timed rather than left holding the run.
+   */
+  it.runIf(process.platform !== "win32")("passes over a record that is not a plain file without opening it, and names it (W2U-38)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-registry-"));
+    const elsewhere = mkdtempSync(join(tmpdir(), "yam-registry-elsewhere-"));
+    // Named pipes: named for a live process (this one's parent), with no pid in the name, and named for a gone process.
+    const pipes = [join(dir, `${String(process.ppid)}.json`), join(dir, "pipe.json"), join(dir, "99999998.json")];
+    let opener: ChildProcess | undefined;
+    try {
+      registerBroker({ pid: process.pid, url: "http://127.0.0.1:1", token: "t", stateDir: "/tmp/its-own", startedAt: "2026-10-05T00:00:00Z" }, dir);
+      execFileSync("mkfifo", ["-m", "600", ...pipes]);
+      // A link to a broker's record kept elsewhere: no broker writes one.
+      registerBroker({ pid: process.pid, url: "http://127.0.0.1:2", token: "t", stateDir: "/tmp/linked", startedAt: "2026-10-05T00:00:00Z" }, elsewhere);
+      symlinkSync(join(elsewhere, `${String(process.pid)}.json`), join(dir, "linked.json"));
+      opener = spawn(process.execPath, [OPEN_PIPES, "5000", ...pipes], { stdio: "ignore" });
+
+      const told: Array<{ record: string; reason: string }> = [];
+      const started = Date.now();
+      const listed = registeredBrokers(dir, (record, reason) => told.push({ record, reason }));
+      expect(Date.now() - started, "the registry was read by waiting on a named pipe").toBeLessThan(2_500);
+      expect(listed.map((one) => one.stateDir)).toEqual(["/tmp/its-own"]);
+      expect(told.map((one) => one.record).sort()).toEqual([pipes[0]!, pipes[1]!, join(dir, "linked.json")].sort());
+      expect(told.find((one) => one.record === pipes[0])?.reason).toBe("it is a named pipe, not a file");
+      expect(told.find((one) => one.record === join(dir, "linked.json"))?.reason).toBe("it is a symbolic link, not a file");
+      expect(existsSync(pipes[2]!), "the record of a broker that is gone was kept").toBe(false);
+    } finally {
+      opener?.kill();
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("is listed by a broker that registered, to a person, with where its state is", async () => {
     const dir = mkdtempSync(join(tmpdir(), "yam-registry-"));

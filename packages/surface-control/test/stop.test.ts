@@ -8,10 +8,11 @@
  * down here, and an adapter that records what reached it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { Grant } from "@svatah/yam-contract";
 import {
@@ -24,6 +25,7 @@ import {
   openAccessEvents,
   readPolicy,
   readStop,
+  signalHelpers,
   startBroker,
   stopPath,
   writePolicy,
@@ -33,6 +35,9 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+
+/** Lets a reading that waits on a named pipe go, a while on (W2U-38). */
+const OPEN_PIPES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "open-pipes.mjs");
 
 /* ── the file ──────────────────────────────────────────────────────────────── */
 
@@ -80,6 +85,45 @@ describe("the stop file (design §6, §8)", () => {
       rmSync(state, { recursive: true, force: true });
     }
   });
+
+  /*
+   * W2U-38: a stop reads the stop file it widens and the record of each
+   * helper it signals, before it is done; a named pipe in either place held
+   * it as one in the registry of brokers did, until something opened the pipe
+   * to write — a stop that never finished. A stop file that is not a plain
+   * file cannot be read, which means stopped (PA-05); a helper's record that
+   * is not one is no helper's, and goes. A child of this test lets each pipe
+   * go five seconds on, so a reading that waits on one is timed rather than
+   * left holding the run.
+   */
+  it.runIf(process.platform !== "win32")("never opens a stop file or a helper's record that is a named pipe (W2U-38)", () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-stop-"));
+    const helper = join(state, "helpers", "99999997.json");
+    let opener: ChildProcess | undefined;
+    try {
+      mkdirSync(join(state, "access"), { recursive: true, mode: 0o700 });
+      mkdirSync(join(state, "helpers"), { recursive: true, mode: 0o700 });
+      execFileSync("mkfifo", ["-m", "600", stopPath(state), helper]);
+      opener = spawn(process.execPath, [OPEN_PIPES, "5000", stopPath(state), helper], { stdio: "ignore" });
+
+      let started = Date.now();
+      const read = readStop(state);
+      expect(Date.now() - started, "the stop file was read by waiting on a named pipe").toBeLessThan(2_500);
+      expect(read).toMatchObject({ global: true, unreadable: expect.stringContaining("it is a named pipe, not a file") });
+      started = Date.now();
+      expect(signalHelpers(state)).toEqual([]);
+      expect(Date.now() - started, "a helper's record was read by waiting on a named pipe").toBeLessThan(2_500);
+      expect(existsSync(helper), "a record that is no helper's was kept").toBe(false);
+
+      // A stop written over it is a file again, as wide as the one that could not be read.
+      writeStop(state, { agent: "p_one", by: "a person" });
+      expect(statSync(stopPath(state)).isFile()).toBe(true);
+      expect(readStop(state)).toMatchObject({ global: true, agents: ["p_one"] });
+    } finally {
+      opener?.kill();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 /* ── the broker ────────────────────────────────────────────────────────────── */

@@ -19,15 +19,21 @@
  * shows ("the chip stops every agent and resumes them", shell.spec.ts).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CONNECTION_HEADER, registerBroker, stopPath } from "@svatah/yam-surface-control";
 import { accessRoutes } from "../src/access-routes.js";
 
+/** Lets a reading that waits on a named pipe go, a while on (W2U-38). */
+const OPEN_PIPES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "surface-control", "test", "fixtures", "open-pipes.mjs");
+
 let root: string;
+let registry: string;
 let stateDir: string;
 let server: Server;
 let url: string;
@@ -72,7 +78,7 @@ beforeAll(async () => {
    * this process, which is alive: the stop reaches no other broker, and its
    * own state is a directory of this file's too.
    */
-  const registry = join(root, "registry");
+  registry = join(root, "registry");
   registerBroker({ pid: process.pid, url, token: "t", stateDir, startedAt: new Date().toISOString() }, registry);
   for (const name of ["YAM_STOP_REGISTRY", "YAM_BROKER_STATE_DIR"]) before[name] = process.env[name];
   process.env["YAM_STOP_REGISTRY"] = registry;
@@ -117,4 +123,49 @@ describe("the service's stop, at every broker (W2-09)", () => {
     expect(at).toBeDefined();
     expect(said.at(-1), "the notice did not say when the stop was written").toMatchObject({ written: at });
   });
+
+  /*
+   * W2U-38, from the wave 2U re-check of W2-34: a named pipe called
+   * `<pid>.json` in the registry held the service's stop route — what the
+   * app's chord, tray and chip call — for as long as nothing opened the pipe
+   * to write: 20 s in the re-check, until the checker did, with no stop
+   * written and the service, which has one thread, answering nothing else. A
+   * child of this test lets the pipe go five seconds on, so a stop that waits
+   * on it is timed rather than left holding the run.
+   */
+  it.runIf(process.platform !== "win32")("answers at once, stops what it can and names a broker's record that is a named pipe (W2U-38)", async () => {
+    // Named for a process that is running: this one's parent.
+    const pipe = join(registry, `${String(process.ppid)}.json`);
+    execFileSync("mkfifo", ["-m", "600", pipe]);
+    const opener = spawn(process.execPath, [OPEN_PIPES, "5000", pipe], { stdio: "ignore" });
+    try {
+      for (const dir of [join(root, "own"), stateDir]) rmSync(stopPath(dir), { force: true });
+      const notices = told.length;
+      const started = Date.now();
+      const answer = await stopRoute().run({}, { person: true });
+      expect(Date.now() - started, "the stop route waited on a named pipe").toBeLessThan(2_500);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(500);
+      expect((answer.body as { failed?: unknown }).failed).toEqual([{ stateDir: pipe, reason: expect.stringContaining("it is a named pipe, not a file") }]);
+      expect(existsSync(stopPath(join(root, "own"))), "the stop was not written into the service's own state").toBe(true);
+      expect(existsSync(stopPath(stateDir)), "the stop was not written into the registered broker's state").toBe(true);
+      expect(told.length - notices, "the registered broker was not told").toBe(1);
+    } finally {
+      opener.kill();
+      rmSync(pipe, { force: true });
+    }
+  }, 30_000);
+
+  /*
+   * W2U-38's other half, design §8's order: the route asked for the
+   * service's own broker before it did anything — finding it, and waiting
+   * for it while it is busy — and wrote the stop, which needs no broker,
+   * only then.
+   */
+  it("writes the stop and answers without waiting for the service's own broker (W2U-38)", async () => {
+    rmSync(stopPath(join(root, "own")), { force: true });
+    const never = accessRoutes(() => new Promise<never>(() => undefined)).find((one) => one.name === "stop")!;
+    const answer = await Promise.race([never.run({}, { person: true }), new Promise<undefined>((done) => setTimeout(() => done(undefined), 5_000))]);
+    expect(answer, "the stop waited for a broker that never answered").toBeDefined();
+    expect(existsSync(stopPath(join(root, "own"))), "the stop was not written into the service's own state").toBe(true);
+  }, 30_000);
 });

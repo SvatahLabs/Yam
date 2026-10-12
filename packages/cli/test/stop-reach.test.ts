@@ -8,7 +8,7 @@
  * neither stopped on disk nor told.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -51,13 +51,22 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function run(args: readonly string[], env: Record<string, string>): Promise<{ code: number | null; out: string }> {
+/** The command line, and what it said; killed `killAfter` ms on if it has not finished by then. */
+function run(args: readonly string[], env: Record<string, string>, killAfter?: number): Promise<{ code: number | null; out: string; killed: boolean }> {
   return new Promise((done) => {
     const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
+    let killed = false;
+    const timer = killAfter === undefined ? undefined : setTimeout(() => {
+      killed = true;
+      child.kill("SIGKILL");
+    }, killAfter);
     child.stdout.on("data", (chunk) => (out += String(chunk)));
     child.stderr.on("data", (chunk) => (out += String(chunk)));
-    child.on("exit", (code) => done({ code, out }));
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      done({ code, out, killed });
+    });
   });
 }
 
@@ -128,6 +137,68 @@ describe.skipIf(!posix)("yam stop reaches every broker it can (PA-08)", () => {
     } finally {
       rmSync(unreadable, { force: true });
       rmSync(stale, { force: true });
+      rmSync(stopPath(good), { force: true });
+    }
+  }, 60_000);
+
+  /*
+   * W2U-38, from the wave 2U re-check of W2-34: a named pipe called
+   * `<pid>.json` in the registry, which any process of the account can make.
+   * `yam stop` read the registry before it wrote any stop, and reading a pipe
+   * waits until something opens it to write: the command never finished —
+   * killed by an alarm 30 s on — and had written no stop anywhere, its own
+   * state's included.
+   */
+  it("finishes, stops what it can and names a broker's record that is a named pipe (W2U-38)", async () => {
+    const pipe = join(registry, `${String(process.pid)}.json`);
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    const stale = join(registry, `${String(gone)}.json`);
+    execFileSync("mkfifo", ["-m", "600", pipe, stale]);
+    try {
+      rmSync(stopPath(good), { force: true });
+      const stopped = await run(["stop", "--registry", registry, "--json"], { YAM_BROKER_STATE_DIR: good }, 20_000);
+      expect(stopped.killed, `yam stop did not finish; killed 20 s on, it had written ${existsSync(stopPath(good)) ? "its stop" : "no stop"}`).toBe(false);
+      expect(existsSync(stopPath(good)), stopped.out).toBe(true);
+      expect(stopped.code, stopped.out).toBe(1);
+      const answer = JSON.parse(stopped.out.slice(stopped.out.indexOf("{"))) as { ok: boolean; told: number; failed?: Array<{ stateDir: string; reason: string }> };
+      expect(answer.ok).toBe(false);
+      expect(answer.told).toBe(1);
+      expect(answer.failed).toEqual([{ stateDir: pipe, reason: expect.stringContaining("it is a named pipe, not a file") }]);
+      // One named for a broker that is gone is that broker's record, and removed.
+      expect(existsSync(stale), "the named pipe of a broker that is gone was kept").toBe(false);
+    } finally {
+      rmSync(pipe, { force: true });
+      rmSync(stale, { force: true });
+      rmSync(stopPath(good), { force: true });
+    }
+  }, 60_000);
+
+  /*
+   * W2U-38's other half, design §8's order: whatever holds a stop up, the
+   * stop is on disk before it — in the command's own state, then in every
+   * state the registry names, each with its helpers signalled — and only
+   * then is anything read that a stop does not need. `yam stop` read the
+   * registry and its own broker's descriptor before it wrote anything, so a
+   * named pipe in either kept every stop off the disk. Here the descriptor is
+   * the pipe: every client reads it to find the broker, and the stop must not
+   * wait for it.
+   */
+  it("writes the stop into its own state and every registered one before it looks for its own broker (W2U-38)", async () => {
+    const own = join(root, "piped");
+    mkdirSync(own, { recursive: true, mode: 0o700 });
+    execFileSync("mkfifo", ["-m", "600", join(own, "broker.json")]);
+    rmSync(stopPath(good), { force: true });
+    const child = spawn(process.execPath, [CLI, "stop", "--registry", registry, "--json"], { env: { ...process.env, YAM_BROKER_STATE_DIR: own }, stdio: "ignore" });
+    try {
+      for (let waited = 0; waited < 20_000; waited += 100) {
+        if (existsSync(stopPath(own)) && existsSync(stopPath(good))) break;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      expect(existsSync(stopPath(own)), "the stop was not written into its own state before what held it up").toBe(true);
+      expect(existsSync(stopPath(good)), "the stop was not written into a registered broker's state before what held it up").toBe(true);
+    } finally {
+      child.kill("SIGKILL");
+      rmSync(own, { recursive: true, force: true });
       rmSync(stopPath(good), { force: true });
     }
   }, 60_000);

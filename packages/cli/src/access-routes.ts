@@ -68,12 +68,15 @@ export function accessRoutes(
     method: operation.service.method,
     path: operation.service.path,
     async run(args, caller) {
-      const broker = await start();
       /*
        * A stop through the service is a trigger like `yam stop` (design §8):
        * the stop is written into every broker's state on the account and their
        * helpers are signalled before any broker is told, so the app's chord, its
        * tray and its Stop do not wait on a busy broker (CA-U04).
+       *
+       * Nor on the service's own (W2U-38): the route started, or found, that
+       * broker before anything else — waiting while it is busy — and only
+       * then wrote the stop, which needs no broker at all.
        */
       if (operation.name === "stop") {
         const agent = typeof args["agent"] === "string" ? args["agent"] : undefined;
@@ -98,6 +101,7 @@ export function accessRoutes(
         const whole = done.failed.length === 0;
         return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };
       }
+      const broker = await start();
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {

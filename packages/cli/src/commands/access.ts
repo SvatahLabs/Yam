@@ -331,6 +331,15 @@ function brokersOnAccount(registry: string | undefined = registryFlag): {
   readonly brokers: Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>;
   readonly unreadable: ReadonlyArray<{ readonly stateDir: string; readonly reason: string }>;
 } {
+  const { brokers, unreadable } = brokersInRegistry(registry);
+  return { brokers: withOwnBroker(brokers), unreadable };
+}
+
+/** The brokers the registry names, one per state directory, and what in it could not be read. */
+function brokersInRegistry(registry: string | undefined = registryFlag): {
+  readonly brokers: Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>;
+  readonly unreadable: Array<{ readonly stateDir: string; readonly reason: string }>;
+} {
   const seen = new Map<string, { address: BrokerAddress; stateDir: string; canonical: boolean }>();
   const unreadable: Array<{ stateDir: string; reason: string }> = [];
   const record = (path: string, why: string): void => {
@@ -346,11 +355,16 @@ function brokersOnAccount(registry: string | undefined = registryFlag): {
       reason: `the list of brokers there could not be read, so the brokers it names were neither stopped nor told (${error instanceof Error ? error.message : String(error)})`,
     });
   }
-  const own = discoverBroker();
-  if (own !== undefined && !seen.has(brokerStateDir())) {
-    seen.set(brokerStateDir(), { address: { url: own.url, token: own.token }, stateDir: brokerStateDir(), canonical: false });
-  }
   return { brokers: [...seen.values()], unreadable };
+}
+
+/** And this command's own broker, found by its descriptor, when the registry does not name its state. */
+function withOwnBroker(
+  brokers: ReadonlyArray<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }>,
+): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+  const own = discoverBroker();
+  if (own === undefined || brokers.some((one) => one.stateDir === brokerStateDir())) return [...brokers];
+  return [...brokers, { address: { url: own.url, token: own.token }, stateDir: brokerStateDir(), canonical: false }];
 }
 
 function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
@@ -413,18 +427,20 @@ export async function triggerStop(
    */
   hello?: BrokerAddress["hello"],
 ): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
-  const { brokers, unreadable } = brokersOnAccount(registry);
-  const stateDirs = new Set([brokerStateDir(), ...brokers.map((one) => one.stateDir)]);
   let written = new Date().toISOString();
-  /*
-   * Each directory on its own (W1B-11): one the stop cannot be written into —
-   * an agent's configuration chooses its broker's — threw out of this loop, so
-   * every broker after it was neither stopped on disk nor told.
-   */
-  const failed: Array<{ stateDir: string; reason: string }> = [...unreadable];
+  const failed: Array<{ stateDir: string; reason: string }> = [];
   /** When the stop was written into each state that took it. */
   const wroteAt = new Map<string, string>();
-  for (const dir of stateDirs) {
+  /** Each state once, however it was found. */
+  const reached = new Set<string>();
+  /*
+   * Each directory on its own (W1B-11): one the stop cannot be written into —
+   * an agent's configuration chooses its broker's — threw out of the loop, so
+   * every broker after it was neither stopped on disk nor told.
+   */
+  const stopIn = (dir: string): void => {
+    if (reached.has(dir)) return;
+    reached.add(dir);
     try {
       const at = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? new Date().toISOString();
       wroteAt.set(dir, at);
@@ -433,7 +449,21 @@ export async function triggerStop(
     } catch (error) {
       failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
     }
-  }
+  };
+  /*
+   * In design §8's order, whatever the registry holds (W2U-38): this
+   * command's own state first, before anything else is read; then every
+   * state the registry names, each with its helpers signalled; and only then
+   * its own broker's descriptor, which telling that broker needs and the stop
+   * does not. The registry and the descriptor were read first, and a named
+   * pipe in the registry held `yam stop` — and the service's stop route, the
+   * app's chord, tray and chip — before either had written a stop anywhere.
+   */
+  stopIn(brokerStateDir());
+  const { brokers: registered, unreadable } = brokersInRegistry(registry);
+  failed.push(...unreadable);
+  for (const one of registered) stopIn(one.stateDir);
+  const brokers = withOwnBroker(registered);
   /*
    * Each broker is told when its stop was written, where it was (W2-48): a
    * person who resumes before the notice arrives is not stopped again by it.

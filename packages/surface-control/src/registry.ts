@@ -16,10 +16,11 @@
  * needs, and a `PATH` built from fixed directories, so a `PATH` or
  * `PYTHONPATH` the first client happened to have chooses nothing it runs.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { isProcessAlive } from "./broker.js";
+import { readPlainFile } from "./plain-file.js";
 
 /** The account's own home, from the account record rather than `$HOME`. */
 function accountHome(): string {
@@ -63,7 +64,9 @@ export function registerBroker(entry: Omit<RegisteredBroker, "canonical">, dir: 
 /**
  * Every registered broker that is still running; a record whose process is gone is removed.
  *
- * A record that cannot be read is told to `unreadable`, with why (W2-34).
+ * A record that cannot be read is told to `unreadable`, with why (W2-34) —
+ * and one that is not a plain file is never opened (W2U-38): every view, every
+ * status and every stop reads this, and a named pipe here held each of them.
  */
 export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[] {
   if (!existsSync(dir)) return [];
@@ -105,9 +108,14 @@ export function registeredBrokers(dir: string = registryDir(), unreadable?: (rec
   return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** A broker's record as it is on disk; throws, saying why, when it is not one this build can read. */
+/**
+ * A broker's record as it is on disk; throws, saying why, when it is not one
+ * this build can read: not a plain file, or not a broker's record. It opened
+ * the file before it looked at what it was, and a named pipe called
+ * `<pid>.json` held `yam stop` before it had written any stop (W2U-38).
+ */
 function readRecord(path: string): Omit<RegisteredBroker, "canonical"> {
-  const entry = JSON.parse(readFileSync(path, "utf8")) as Partial<Omit<RegisteredBroker, "canonical">> | null;
+  const entry = JSON.parse(readPlainFile(path)) as Partial<Omit<RegisteredBroker, "canonical">> | null;
   if (
     typeof entry?.pid !== "number" ||
     typeof entry.url !== "string" ||
