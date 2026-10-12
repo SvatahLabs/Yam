@@ -37,6 +37,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `apiResponseView` | function | `export function apiResponseView(value: unknown): ApiResponseView \| undefined` | A response object → what the screen shows of it. |
 | `ApiResponseView` | interface | `export interface ApiResponseView` | What `POST /api/request` answered, when one has been sent on this screen. |
 | `ApiState` | interface | `export interface ApiState extends ScreenStateBase` |  |
+| `APP_FIXES` | variable | `APP_FIXES = { retry: "app.retry", reopen: "app.reopen", chooseProject: "app.choose-project" } as const` | The fixes only the app can make, so not in the registry: load the screen |
 | `applyAccessEvent` | function | `export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState` | Fold one of the broker's access events into the state (design §16.4), as |
 | `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state (LLD §13.5's stream, §13.7's live screen). |
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
@@ -69,6 +70,12 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
 | `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |
 | `exactly` | function | `export function exactly(at: string \| undefined): string \| undefined` | The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. |
+| `FailureAction` | interface | `export interface FailureAction` |  |
+| `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do (EX-05; computer-control CA-X05). |
+| `failureLine` | function | `export function failureLine(raw: string, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the |
+| `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins (EX-05). Each entry's sentence carries no path, id or exception text. |
+| `failureWords` | function | `export function failureWords(raw: string, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and |
+| `FailureWords` | interface | `export interface FailureWords` |  |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. A test asserts on the screen rule with it. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. Screens treat it as an empty screen. |
 | `FakeResponses` | interface | `export interface FakeResponses` | Every response the fake can give, keyed the way the fixtures file is. |

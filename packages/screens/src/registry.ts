@@ -355,6 +355,29 @@ const ACTIONS_ONLY: readonly Action[] = [
       return ok(ready === 0 ? "Nothing here is ready to connect to yet." : `${plural(ready, "way")} to connect ${ready === 1 ? "is" : "are"} ready here.`, { value: answer, goTo: "session" });
     },
   },
+  {
+    id: "surface.install-browser",
+    label: "Install the browser",
+    group: "Actions",
+    screen: "session",
+    cli: "yam surface install-browser",
+    /*
+     * A page that would not open because its browser is missing (CA-X05). On no
+     * mode's toolbar: it is offered where it is needed, beside that failure,
+     * and in the palette, which lists every action.
+     */
+    modes: [],
+    availableWhen: loaded,
+    async run(service, args): Promise<ActionOutcome> {
+      const browser = typeof args["browser"] === "string" ? args["browser"] : "chromium";
+      const answer = (await service.postBrowserInstall({ browser })) as { ok?: unknown; said?: unknown } | undefined;
+      if (answer?.ok !== true) {
+        const said = typeof answer?.said === "string" && answer.said !== "" ? answer.said : "The installer said nothing.";
+        return refused(`The browser was not installed. ${said}`);
+      }
+      return ok("The browser is installed. Connect to the page again.", { value: answer, goTo: "session" });
+    },
+  },
   /* ── T15: the selected-target action inspector (SF-09, SF-10, SF-11) ────── */
   {
     id: "surface.act",
@@ -1298,7 +1321,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to allow first.");
         const until = argText(args, "until") ?? "disconnect";
-        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until }), `Allowed ${id}.`);
+        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until }), "Allowed. The agent may go ahead.");
       },
     },
     raising,
@@ -1312,7 +1335,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
       async run(service, args) {
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to deny first.");
-        return await accessCall(() => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always" }), `Denied ${id}.`);
+        return await accessCall(() => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always" }), "Denied. The agent was told no.");
       },
     },
     personOnly,
@@ -1324,8 +1347,8 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access revoke <grant>",
       async run(service, args) {
         const id = argText(args, "grant", "selected");
-        if (id === undefined) return refused("Choose a grant to revoke first.");
-        return await accessCall(() => service.deleteAccessGrantsById(id), `Revoked ${id}.`);
+        if (id === undefined) return refused("Choose a permission to take back first.");
+        return await accessCall(() => service.deleteAccessGrantsById(id), "Taken back. The agent can no longer do that.");
       },
     },
     personOnly,
@@ -1466,7 +1489,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const permission = argText(args, "permission");
         if (permission === undefined) return refused("Name the permission.");
         if (argText(args, "confirm") !== "yes") return refused("Nothing was asked: macOS asks only once per program, so Yam asks only when you say yes.");
-        return await accessCall(() => service.postAccessOsByPermission(permission, {}), `Asked the operating system for ${permission}.`);
+        return await accessCall(() => service.postAccessOsByPermission(permission, {}), `Asked macOS for ${permission.replace(/-/g, " ")}.`);
       },
     },
     requestable,
@@ -1480,7 +1503,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
       async run(service, args) {
         const permission = argText(args, "permission");
         if (permission === undefined) return refused("Name the permission.");
-        return await accessCall(() => service.postAccessOsByPermission(permission, { open: true }), `Opened the setting for ${permission}.`);
+        return await accessCall(() => service.postAccessOsByPermission(permission, { open: true }), `Opened the setting for ${permission.replace(/-/g, " ")}.`);
       },
     },
     personOnly,
@@ -1494,7 +1517,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
       async run(service, args) {
         const agent = argText(args, "agent");
         if (agent === undefined) return refused("Name the agent to forget.");
-        return await accessCall(() => service.deleteAccessAgentsById(agent), `Forgot ${agent} and its grants.`);
+        return await accessCall(() => service.deleteAccessAgentsById(agent), "Forgot that agent and everything it was allowed to do.");
       },
     },
     personOnly,

@@ -77,6 +77,7 @@ public class GeneratedClient {
       "POST /agents/test",
       "POST /api/request",
       "POST /bindings/verify",
+      "POST /browser/install",
       "POST /capture",
       "POST /capture/{id}/stop",
       "POST /compile",
@@ -450,6 +451,11 @@ public class GeneratedClient {
   /** {@code POST /bindings/verify} — Dry-resolve the store, or one binding */
   public String postBindingsVerify(String body) {
     return call("post", "/bindings/verify", body, "application/json");
+  }
+
+  /** {@code POST /browser/install} — Install the browser this build drives (CA-X05) */
+  public String postBrowserInstall(String body) {
+    return call("post", "/browser/install", body, "application/json");
   }
 
   /** {@code POST /capture} — Record a flow from what a person does; sentences arrive on the stream */

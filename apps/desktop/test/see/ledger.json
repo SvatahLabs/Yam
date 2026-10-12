@@ -1,18 +1,12 @@
 {
- "$comment": "What the geometry pass and the words check found on the app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
- "findings": [
-  "access-unreachable · words:path · \"/Users/\"",
-  "bindings · words:iso-time · \"#-09-02T00:00\"",
-  "flows · words:task-id · \"T5.4\"",
-  "import · words:path · \"<repo>\"",
-  "import · words:path · \"~/\"",
-  "session-connect-failed · words:adapter-name · \"playwright\"",
-  "session-connect-failed · words:exception · \"browserType.launch:\"",
-  "session-connect-failed · words:path · \"/Users/\"",
-  "settings · words:adapter-name · \"playwright\"",
-  "settings · words:exception · \"GET /p\"",
-  "settings · words:path · \"<repo>\"",
-  "welcome-failed · words:exception · \"ENOENT\"",
-  "welcome-failed · words:path · \"/Users/\""
- ]
+  "$comment": "What the geometry pass and the words check found on the app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
+  "findings": [
+    "bindings · words:iso-time · \"#-09-02T00:00\"",
+    "flows · words:task-id · \"T5.4\"",
+    "import · words:path · \"<repo>\"",
+    "import · words:path · \"~/\"",
+    "settings · words:adapter-name · \"playwright\"",
+    "settings · words:exception · \"GET /p\"",
+    "settings · words:path · \"<repo>\""
+  ]
 }

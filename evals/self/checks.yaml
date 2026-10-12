@@ -649,3 +649,10 @@ checks:
     external:
       source: "app-playwright"
       name: "a request raised on another copy of Yam on this computer is shown, and answered there (W2-15)"
+  - id: "app.broker-stops"
+    says: "When the part of Yam that keeps the sessions stops under the window, the person sees Access again or a sentence with Start it again — never a connection error, an address or a path — and a new one answers afterwards."
+    yam:
+      unreachable: "The case stops the suite's own broker by its descriptor's process id; a self flow drives the app's window and has no sentence for signalling a process."
+    external:
+      source: "app-playwright"
+      name: "a broker that stops is said in words, and Yam starts it again (CA-X05)"

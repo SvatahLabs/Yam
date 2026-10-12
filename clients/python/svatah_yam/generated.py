@@ -71,6 +71,7 @@ ENDPOINTS = [
     {"id": "postAgentsTest", "verb": "post", "path": "/agents/test"},
     {"id": "postApiRequest", "verb": "post", "path": "/api/request"},
     {"id": "postBindingsVerify", "verb": "post", "path": "/bindings/verify"},
+    {"id": "postBrowserInstall", "verb": "post", "path": "/browser/install"},
     {"id": "postCapture", "verb": "post", "path": "/capture"},
     {"id": "postCaptureByIdStop", "verb": "post", "path": "/capture/{id}/stop"},
     {"id": "postCompile", "verb": "post", "path": "/compile"},
@@ -356,6 +357,10 @@ class GeneratedClient:
     def post_bindings_verify(self, body: Any = None) -> Any:
         """`POST /bindings/verify` — Dry-resolve the store, or one binding"""
         return self._call("post", f"/bindings/verify", body=body)
+
+    def post_browser_install(self, body: Any = None) -> Any:
+        """`POST /browser/install` — Install the browser this build drives (CA-X05)"""
+        return self._call("post", f"/browser/install", body=body)
 
     def post_capture(self, body: Any = None) -> Any:
         """`POST /capture` — Record a flow from what a person does; sentences arrive on the stream"""

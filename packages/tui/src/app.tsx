@@ -29,6 +29,7 @@ import {
   applyAccessEvent,
   chipOf,
   everythingSentence,
+  failureLine,
   modeFrom,
   screenById,
   type AccessRequestRow,
@@ -492,7 +493,7 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.message,
+          outcome.ok ? outcome.message : failureLine(outcome.message),
           outcome.ok ? "pass" : "abort",
         );
       } catch (cause) {
@@ -502,7 +503,7 @@ export function App(props: AppProps): React.JSX.Element {
             : {
                 ...before,
                 paletteOpen: false,
-                message: cause instanceof Error ? cause.message : String(cause),
+                message: failureLine(cause instanceof Error ? cause.message : String(cause)),
                 messageTone: "fail" as StatusTone,
               },
         );
@@ -519,7 +520,7 @@ export function App(props: AppProps): React.JSX.Element {
       const action = actionById(actionId);
       if (action === undefined) return;
       const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
-      setUi((before) => (before === undefined ? before : { ...before, message: outcome.message, messageTone: outcome.ok ? "pass" : "abort" }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : failureLine(outcome.message), messageTone: outcome.ok ? "pass" : "abort" }));
       await loadAccess();
     },
     [loadAccess, props.service],

@@ -15,6 +15,8 @@
  *   many it hid, for the palette to offer;
  * - `StatusLine` — one sentence that wraps rather than cuts, with what went
  *   wrong in a person's words and the raw message behind *Details*;
+ * - `FailureNotice` — the same, where a screen would be: the sentence, the
+ *   button that fixes it, and *Details*;
  * - `EmptyState` — a zero state that ends in its action;
  * - `Section` — a titled card, so a screen's parts are separated by space
  *   and a heading rather than by a small-capitals label.
@@ -175,36 +177,79 @@ export interface StatusLineProps extends Named {
  */
 export function StatusLine(props: StatusLineProps): React.JSX.Element {
   const label = requireNamed("StatusLine", props);
-  const [open, setOpen] = useState(false);
   return (
     <div className={`sv-status-line sv-status-${props.tone ?? "neutral"}`} aria-label={label}>
       <span id={props.id} className="sv-status-message" role="status" aria-live="polite">
         {props.message}
       </span>
       {props.action === undefined ? null : <Button id={props.action.id} label={props.action.label} onPress={props.action.onPress} />}
-      {props.details === undefined || props.details === "" ? null : (
-        <>
-          <Button id={`${props.id}-details`} label="Details" variant="ghost" onPress={() => setOpen(true)} />
-          {open ? (
-            <ConfirmDialog
-              open
-              id={`${props.id}-details-dialog`}
-              label="What the system said"
-              body={
-                <pre className="sv-block sv-details-text" data-yours="true">
-                  {props.details}
-                </pre>
-              }
-              confirmLabel="Copy"
-              cancelLabel="Close"
-              onConfirm={() => {
-                void navigator.clipboard?.writeText(props.details ?? "");
-              }}
-              onCancel={() => setOpen(false)}
-            />
-          ) : null}
-        </>
-      )}
+      {props.details === undefined || props.details === "" ? null : <DetailsButton id={`${props.id}-details`} details={props.details} />}
+    </div>
+  );
+}
+
+/**
+ * *Details*: what the system said, word for word, in a dialog with *Copy*
+ * (EX-05). Shared by the status line and a failure notice, so the raw text has
+ * one place to be and is never on the line itself.
+ */
+export function DetailsButton(props: { readonly id: string; readonly details: string }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button id={props.id} label="Details" variant="ghost" onPress={() => setOpen(true)} />
+      {open ? (
+        <ConfirmDialog
+          open
+          id={`${props.id}-dialog`}
+          label="What the system said"
+          body={
+            <pre className="sv-block sv-details-text" data-yours="true">
+              {props.details}
+            </pre>
+          }
+          confirmLabel="Copy"
+          cancelLabel="Close"
+          onConfirm={() => {
+            void navigator.clipboard?.writeText(props.details);
+          }}
+          onCancel={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/* ── FailureNotice ───────────────────────────────────────────────────────── */
+
+export interface FailureNoticeProps {
+  readonly id: string;
+  /** What happened, in a person's words. */
+  readonly sentence: string;
+  /** The action that fixes it, when there is one. */
+  readonly action?: { readonly id: string; readonly label: string; readonly onPress: () => void };
+  /** What the system said, word for word, behind *Details*. */
+  readonly details?: string;
+}
+
+/**
+ * Something that went wrong where a screen would be (EX-05): the sentence, the
+ * button that fixes it, and *Details*. An `Alert` with the two things an alert
+ * lacked: a way out, and somewhere for the raw text that is not the sentence.
+ */
+export function FailureNotice(props: FailureNoticeProps): React.JSX.Element {
+  return (
+    <div id={props.id} role="alert" className="sv-alert sv-tone-fail sv-failure">
+      <span className="sv-alert-glyph" aria-hidden="true">
+        ✗
+      </span>
+      <span className="sv-failure-sentence" id={`${props.id}-sentence`}>
+        {props.sentence}
+      </span>
+      <span className="sv-failure-actions">
+        {props.action === undefined ? null : <Button id={props.action.id} label={props.action.label} variant="primary" onPress={props.action.onPress} />}
+        {props.details === undefined || props.details === "" ? null : <DetailsButton id={`${props.id}-details`} details={props.details} />}
+      </span>
     </div>
   );
 }

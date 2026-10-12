@@ -13,7 +13,8 @@
  * every button is named and id'd (P8-F3), and a packaged app that cannot resolve
  * a Node runtime renders an alert naming the three places it looked (§13.6).
  */
-import { Alert, Button } from "@svatah/yam-ui";
+import { Button, FailureNotice } from "@svatah/yam-ui";
+import { failureWords } from "@svatah/yam-screens";
 import { useEffect, useState } from "react";
 import { bridge } from "../bridge.js";
 import { a11yVariant } from "../a11y-variant.js";
@@ -92,10 +93,17 @@ export function Welcome({
         ))}
       </div>
 
+      {/*
+        What happened and what to do (CA-X05, EX-05): the catalogue's sentence,
+        another folder to choose, and the service's own words behind Details.
+      */}
       {error === undefined ? null : (
-        <Alert id="project-error" tone="fail">
-          {error}
-        </Alert>
+        <FailureNotice
+          id="project-error"
+          sentence={failureWords(error, "Yam could not open that project. Choose it again, or another one.").sentence}
+          action={{ id: "project-error-choose", label: "Choose another folder", onPress: () => void choose() }}
+          details={error}
+        />
       )}
 
       {log.length === 0 ? null : (

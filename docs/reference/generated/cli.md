@@ -898,6 +898,19 @@ Ask macOS for Accessibility and Screen Recording, naming the program they attach
 Exit codes: 0 ok · 1 failed
 ```
 
+### `yam surface install-browser`
+
+```text
+yam surface install-browser [--browser chromium] [--json]
+
+Install the browser this copy of Yam drives, when a page will not open because it is missing.
+
+  --browser <name>  chromium (the default), firefox or webkit
+  --json            one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 64 usage · 1 failed
+```
+
 ### `yam eval healing`
 
 ```text

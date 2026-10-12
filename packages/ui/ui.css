@@ -1091,6 +1091,22 @@
   margin: 0;
 }
 
+/* Something that went wrong where a screen would be: the sentence, its fix, Details. */
+.sv-failure {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sv-failure-sentence {
+  flex: 1 1 20em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sv-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* A zero state that ends in its action. */
 .sv-empty-state {
   display: flex;

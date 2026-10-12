@@ -2486,3 +2486,43 @@ test("a request raised on another copy of Yam on this computer is shown, and ans
     rmSync(second, { recursive: true, force: true });
   }
 });
+
+/*
+ * CA-X05 (EX-05), on the packaged app: the broker stops under the window. Its
+ * own broker, by its descriptor, with SIGTERM so it takes its record out of
+ * the account's registry as it goes. A person sees either the screen again —
+ * Yam started a broker when it next asked — or what happened in words with
+ * *Start it again*; never the connection error, an address or a path. Either
+ * way a new broker answers afterwards.
+ */
+test("a broker that stops is said in words, and Yam starts it again (CA-X05)", async () => {
+  test.setTimeout(120_000);
+  const descriptor = join(BROKER_STATE_DIR, "broker.json");
+  const pidNow = (): number | undefined => {
+    try {
+      return (JSON.parse(readFileSync(descriptor, "utf8")) as { pid?: number }).pid;
+    } catch {
+      return undefined;
+    }
+  };
+  await goTo("access", "Access");
+  const before = pidNow();
+  expect(before, "the suite's broker is running").toBeDefined();
+  process.kill(before!, "SIGTERM");
+  await expect.poll(() => { try { process.kill(before!, 0); return true; } catch { return false; } }, { timeout: 20_000 }).toBe(false);
+
+  await goTo("session", "Session");
+  await goTo("access", "Access");
+  const raw = [/ECONNREFUSED/, /127\.0\.0\.1/, /broker\.json/, /\/Users\//, /\/var\/folders/, /\bfailed:/];
+  const shownNow = async (): Promise<string> => await page.evaluate(() => document.body.innerText);
+  const noticed = (await page.locator("#screen-error").count()) > 0;
+  test.info().annotations.push({ type: "what the person saw", description: noticed ? "the notice, then Start it again" : "the screen again: a broker was started when Yam next asked" });
+  if (noticed) {
+    for (const mark of raw) expect(await shownNow()).not.toMatch(mark);
+    await expect(page.locator("#screen-error-fix")).toHaveText("Start it again");
+    await page.locator("#screen-error-fix").click();
+  }
+  await expect(page.locator("#screen-error")).toHaveCount(0, { timeout: 45_000 });
+  await expect.poll(() => pidNow(), { timeout: 30_000 }).not.toBe(before);
+  for (const mark of raw) expect(await shownNow()).not.toMatch(mark);
+});

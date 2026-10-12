@@ -285,4 +285,10 @@ export interface ServiceApi {
     loaded: ProjectHandle,
     options: { source: string; project?: string },
   ): Promise<unknown>;
+
+  /**
+   * Install the browser this build drives (computer-control CA-X05): the
+   * app's *Install the browser*, which is `yam surface install-browser`.
+   */
+  installBrowser?(browser: string): Promise<{ ok: boolean; browser: string; command: string; said: string }>;
 }

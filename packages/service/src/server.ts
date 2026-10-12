@@ -914,6 +914,19 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     },
   );
 
+  /* ── CA-X05: install the browser a page needs (EX-05) ─────────────────────── */
+
+  fastify.post<{ Body?: { browser?: string } }>("/browser/install", async (request, reply) => {
+    if (api.installBrowser === undefined) {
+      return reply.code(501).send({ error: "not-available", message: "This build cannot install a browser." });
+    }
+    const browser = request.body?.browser ?? "chromium";
+    if (!["chromium", "firefox", "webkit"].includes(browser)) {
+      return reply.code(400).send({ error: "unknown-browser", message: "`browser` is chromium, firefox or webkit." });
+    }
+    return reply.code(200).send(await api.installBrowser(browser));
+  });
+
   /* ── T5.7: bindings verify and heal review (REQ-ADE-5) ───────────────────── */
 
   fastify.post<{ Body?: { id?: string; headed?: boolean } }>(

@@ -26,8 +26,11 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `ComponentSheet` | function | `export function ComponentSheet(): React.JSX.Element` | The whole sheet: every component, both themes, on one page. |
 | `ConfirmDialog` | function | `export function ConfirmDialog(props: ConfirmDialogProps): React.JSX.Element \| null` | Ask before doing something that cannot be taken back quietly — asking macOS |
 | `ConfirmDialogProps` | interface | `export interface ConfirmDialogProps extends Named` |  |
+| `DetailsButton` | function | `export function DetailsButton(props: { readonly id: string; readonly details: string }): React.JSX.Element` | *Details*: what the system said, word for word, in a dialog with *Copy* |
 | `EmptyState` | function | `export function EmptyState(props: EmptyStateProps): React.JSX.Element` | A zero state that ends in its action (AX-07, CX-04): the sentence, and the button that does it. |
 | `EmptyStateProps` | interface | `export interface EmptyStateProps` |  |
+| `FailureNotice` | function | `export function FailureNotice(props: FailureNoticeProps): React.JSX.Element` | Something that went wrong where a screen would be (EX-05): the sentence, the |
+| `FailureNoticeProps` | interface | `export interface FailureNoticeProps` |  |
 | `Field` | function | `export function Field(props: FieldProps): React.JSX.Element` | A labelled text field. |
 | `FieldProps` | interface | `export interface FieldProps extends Named` |  |
 | `FieldRow` | function | `export function FieldRow(props: FieldRowProps): React.JSX.Element` | Fields side by side, wrapping rather than overlapping. |

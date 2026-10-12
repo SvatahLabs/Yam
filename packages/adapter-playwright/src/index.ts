@@ -15,6 +15,8 @@ export {
   type PlaywrightAdapterOptions,
 } from "./surface.js";
 
+export { installBrowser, INSTALLABLE_BROWSERS, type BrowserInstall, type InstallableBrowser, type InstallRunner } from "./install.js";
+
 export { registerPlaywrightAdapter, PLAYWRIGHT_ADAPTER_NAME } from "./register.js";
 
 export {

@@ -28,15 +28,15 @@ const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
 export const SEE_NOW = "2026-09-09T18:45:00.000Z";
 
-const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "succeeded", result });
-const refusedEnvelope = (code: string, message: string): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "failed", error: { code, message, retryable: false } });
+export const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "succeeded", result });
+export const refusedEnvelope = (code: string, message: string): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "failed", error: { code, message, retryable: false } });
 
 /* ── access, as the app channel sees it ─────────────────────────────────── */
 
 const personStatus = (change: Raw = {}): Raw => ({ ...PERSON.status, ...change });
 
 /** A person with nobody connected: the quiet state most screens are drawn in. */
-const QUIET: NonNullable<FakeResponses["access"]> = {
+export const QUIET: NonNullable<FakeResponses["access"]> = {
   status: personStatus({ brokers: [(PERSON.status["brokers"] as Raw[])[0]], holds: [], shares: [], recent: [], grants: [], requests: [], views: { app: true, cockpit: 0, watch: 0 } }),
   agents: { agents: [] },
   os: PERSON.os,
@@ -125,7 +125,7 @@ const session = (sessionId: string, adapter: string, kind: string, extra: Raw = 
   lastActivity: "2026-09-09T18:44:00.000Z",
   ...extra,
 });
-const SURFACE_EMPTY: NonNullable<FakeResponses["surface"]> = { targets: TARGETS, sessions: ok({ sessions: [] }) };
+export const SURFACE_EMPTY: NonNullable<FakeResponses["surface"]> = { targets: TARGETS, sessions: ok({ sessions: [] }) };
 const SURFACE_ONE: NonNullable<FakeResponses["surface"]> = {
   targets: TARGETS,
   sessions: ok({ sessions: [session("s_1a2b3c4d5e6f", "playwright", "web", { label: "http://127.0.0.1:4173/checkout" })] }),
@@ -147,7 +147,7 @@ const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
   }),
 };
 /** What the broker answered when the browser this build drives was not installed (2026-10-10, the owner's screenshot). */
-const BROWSER_MISSING =
+export const BROWSER_MISSING =
   "Could not launch chromium: browserType.launch: Executable doesn't exist at /Users/person/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing. Run `npx playwright install chromium`, which installs the browser this Playwright drives.";
 
 /* ── the states ─────────────────────────────────────────────────────────── */
@@ -164,7 +164,7 @@ export interface SeeState {
   readonly reach?: (page: Page) => Promise<void>;
 }
 
-const project = (change: Partial<FakeResponses> & Raw = {}): FakeResponses => ({ ...PROJECT, access: QUIET, surface: SURFACE_EMPTY, ...change }) as FakeResponses;
+export const project = (change: Partial<FakeResponses> & Raw = {}): FakeResponses => ({ ...PROJECT, access: QUIET, surface: SURFACE_EMPTY, ...change }) as FakeResponses;
 
 /** Go to a screen as a person does: its rail row, or the palette's Go to row. */
 export async function goTo(page: Page, screen: string): Promise<void> {
@@ -184,7 +184,7 @@ const clickIf = async (page: Page, selector: string): Promise<void> => {
   await page.waitForTimeout(250);
 };
 
-const connect = async (page: Page): Promise<void> => {
+export const connect = async (page: Page): Promise<void> => {
   await page.locator("#surfaces-url, #connect-target").first().fill("http://127.0.0.1:4173/checkout");
   await page.locator("#action-surface-connect").click();
   await page.waitForTimeout(500);

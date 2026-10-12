@@ -88,6 +88,8 @@ export interface ScreenService {
   getTools(): Promise<unknown>;
   /** `POST /migrate` */
   postMigrate(body?: unknown): Promise<unknown>;
+  /** `POST /browser/install` — install the browser this build drives (CA-X05). */
+  postBrowserInstall(body?: unknown): Promise<unknown>;
   /** `POST /trajectory/compile` */
   postTrajectoryCompile(body?: unknown): Promise<unknown>;
   /**

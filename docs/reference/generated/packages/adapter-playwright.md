@@ -13,6 +13,7 @@ Default web adapter: AgentSurface on Playwright
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `ariaSnapshotText` | function | `export async function ariaSnapshotText(frame: Frame): Promise<string>` | The public `ariaSnapshot()` text for the frame. |
+| `BrowserInstall` | interface | `export interface BrowserInstall` |  |
 | `BrowserName` | typealias | `export type BrowserName = "chromium" \| "firefox" \| "webkit";` |  |
 | `callTool` | function | `export async function callTool(` | Call a declared tool. |
 | `CheckContext` | interface | `export interface CheckContext` |  |
@@ -25,6 +26,10 @@ Default web adapter: AgentSurface on Playwright
 | `DEFAULT_MAX_NODES` | variable | `DEFAULT_MAX_NODES = 2000` | Default cap on nodes; a larger page is truncated in document order. |
 | `describeElement` | function | `export function describeElement(` |  |
 | `evaluatePredicate` | function | `export async function evaluatePredicate(` |  |
+| `INSTALLABLE_BROWSERS` | variable | `INSTALLABLE_BROWSERS: readonly InstallableBrowser[] = ["chromium", "firefox", "webkit"]` |  |
+| `InstallableBrowser` | typealias | `export type InstallableBrowser = "chromium" \| "firefox" \| "webkit";` |  |
+| `installBrowser` | function | `export async function installBrowser(browser: InstallableBrowser = "chromium", run: InstallRunner = runInstaller): Promise<BrowserInstall>` | Install one browser; answers whether it worked and what the installer said. |
+| `InstallRunner` | typealias | `export type InstallRunner = (program: string, args: readonly string[]) => Promise<{ code: number; output: string }>;` | How the installer is run; a test passes its own and nothing is downloaded. |
 | `lengthBucket` | function | `declare function lengthBucket(value: string \| undefined): string;` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
 | `literalValue` | function | `export function literalValue(ref: ValueRef): string` |  |
 | `locatorFor` | function | `export function locatorFor(` | Build the locator a candidate names, or `null` when the candidate is one the |

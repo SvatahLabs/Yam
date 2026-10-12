@@ -415,6 +415,7 @@ export const DECIDED_ELSEWHERE: readonly DecidedElsewhere[] = [
   { where: "service", operation: "POST /capture", permissions: ["project.run", "project.edit"] },
   { where: "service", operation: "POST /capture/:id/stop", permissions: [] },
   { where: "service", operation: "POST /migrate", permissions: ["project.edit"] },
+  { where: "service", operation: "POST /browser/install", permissions: ["program.start"] },
   { where: "service", operation: "POST /bindings/verify", permissions: ["project.run"] },
   { where: "service", operation: "POST /heal", permissions: ["project.run", "project.edit"] },
   { where: "service", operation: "POST /trajectory/compile", permissions: ["project.edit"] },

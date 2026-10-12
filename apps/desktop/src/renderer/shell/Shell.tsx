@@ -36,13 +36,17 @@ import {
   type ScreenParams,
   type ScreenStateBase,
   needsProject,
+  APP_FIXES,
+  failureWords,
+  type FailureAction,
+  type FailureWords,
 } from "@svatah/yam-screens";
 import {
-  Alert,
   AskOverlay,
   Button,
   Chooser,
   CommandPalette,
+  FailureNotice,
   Kbd,
   RailItem,
   type PaletteRow,
@@ -143,6 +147,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
     { action: string; field: string; label: string; placeholder?: string } | undefined
   >(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
+  const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
+  /** An action's answer on the status line: its sentence when it worked, the catalogue's when it did not. */
+  const say = useCallback((text: string, worked: boolean): void => {
+    const words = worked ? undefined : failureWords(text);
+    setFailure(words);
+    setMessage(words?.sentence ?? text);
+  }, []);
   /**
    * What the last action answered (T15).
    *
@@ -387,7 +399,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // to know, and the main process is the one that knows.
           projectless: props.projectless === true,
         });
-        setMessage(outcome.message);
+        say(outcome.message, outcome.ok);
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value });
         if (id.startsWith("access.")) void loadAccess();
         const goTo = outcome.goTo;
@@ -399,10 +411,31 @@ export function Shell(props: ShellProps): React.JSX.Element {
           void load(screen, params);
         }
       } catch (cause) {
-        setMessage(cause instanceof Error ? cause.message : String(cause));
+        say(cause instanceof Error ? cause.message : String(cause), false);
       }
     },
-    [load, loadAccess, params, props.client, screen, state],
+    [load, loadAccess, params, props.client, say, screen, state],
+  );
+
+  /*
+   * A failure's way out (CA-X05). Most are registry actions; three are the
+   * app's own, because only the app can do them: load the screen again (which
+   * starts a broker that is gone), start the service again, and choose
+   * another folder.
+   */
+  const fix = useCallback(
+    (action: FailureAction): void => {
+      setFailure(undefined);
+      setMessage(undefined);
+      if (action.id === APP_FIXES.retry) void load(screen, params);
+      else if (action.id === APP_FIXES.reopen) void props.onOpenProject?.(props.project);
+      else if (action.id === APP_FIXES.chooseProject) {
+        void bridge()
+          .pickFile("directory")
+          .then((directory) => (directory === null ? undefined : props.onOpenProject?.(directory)));
+      } else void runAction(action.id, action.args ?? {});
+    },
+    [load, params, props, runAction, screen],
   );
 
   /*
@@ -932,11 +965,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
         {state === undefined ? (
           <p className="sv-empty">Loading…</p>
         ) : state.error !== undefined ? (
-          <Alert id="screen-error" tone="fail">
-            {state.error} The service is at{" "}
-            <span className="sv-mono">{props.serviceUrl}</span>; `yam serve --project{" "}
-            {props.project}` starts one by hand.
-          </Alert>
+          <ScreenFailure
+            raw={state.error}
+            context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
+            onFix={fix}
+          />
         ) : (
           screenBody()
         )}
@@ -953,7 +986,16 @@ export function Shell(props: ShellProps): React.JSX.Element {
         the raw message behind Details (CA-X02, EX-05).
       */}
       <footer className="sv-statusbar">
-        <StatusLine id="status-context" label="Status" message={message ?? state?.status ?? ""} />
+        <StatusLine
+          id="status-context"
+          label="Status"
+          message={message ?? state?.status ?? ""}
+          {...(failure === undefined ? {} : { tone: "fail" as const })}
+          {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
+          {...(failure?.action === undefined
+            ? {}
+            : { action: { id: "status-fix", label: failure.action.label, onPress: () => fix(failure.action!) } })}
+        />
         {/* Whether Yam's service answers; its address is a hover away (EX-04). */}
         <span className="sv-statusbar-service" id="service-chip" title={props.serviceUrl}>
           <span className="sv-dot sv-tone-pass" aria-hidden="true" />
@@ -992,5 +1034,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
         onChoose={goTo}
       />
     </div>
+  );
+}
+
+/**
+ * A screen that could not load, said as what happened and what to do (CA-X05,
+ * EX-05): the catalogue's sentence and action, and behind Details what the
+ * system said with where the service is — never the path or the address on
+ * the screen itself.
+ */
+function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void }): React.JSX.Element {
+  const words = failureWords(props.raw);
+  const action = words.action ?? { id: APP_FIXES.retry, label: "Try again" };
+  return (
+    <FailureNotice
+      id="screen-error"
+      sentence={words.sentence}
+      action={{ id: "screen-error-fix", label: action.label, onPress: () => props.onFix(action) }}
+      details={`${words.details}\n\n${props.context}`}
+    />
   );
 }

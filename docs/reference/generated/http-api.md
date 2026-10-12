@@ -33,6 +33,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/record/{id}/decision` | Accept, re-pick or reject the grounding a session is waiting on |
 | `POST` | `/record/{id}/stop` | Stop a recording session |
 | `POST` | `/migrate` | Import a Yam prototype's electron-db directory into this project |
+| `POST` | `/browser/install` | Install the browser this build drives (CA-X05) |
 | `POST` | `/bindings/verify` | Dry-resolve the store, or one binding |
 | `POST` | `/heal` | Heal a run; proposals arrive on the stream |
 | `POST` | `/surface/{session}/snapshot` | The driven session's snapshot, for the picker and the explorer |

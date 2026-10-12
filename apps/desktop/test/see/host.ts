@@ -189,11 +189,14 @@ export function bridgeScript(): string {
     const failed = hash.get("failed");
     const info = { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/checkout", adopted: false };
     const prefs = { theme, window: { width: innerWidth, height: innerHeight }, recentProjects: [] };
+    // What the renderer asked of the bridge, for a test to read (CA-X05's actions).
+    const calls = [];
+    Object.defineProperty(window, "__bridgeCalls", { value: calls });
     Object.defineProperty(window, "yam", {
       value: {
-        openProject: async () => info,
+        openProject: async (directory) => { calls.push(["openProject", directory]); return info; },
         serviceInfo: async () => (failed ? null : info),
-        pickFile: async () => null,
+        pickFile: async (kind) => { calls.push(["pickFile", kind]); return null; },
         preferences: async (next) => Object.assign(prefs, next || {}),
         onTheme: (listener) => { listener(theme); return () => undefined; },
         onServiceLog: () => () => undefined,

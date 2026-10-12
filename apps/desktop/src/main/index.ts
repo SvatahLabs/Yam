@@ -614,6 +614,12 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   if (typeof directory !== "string" || directory === "") {
     throw new Error("openProject needs a directory.");
   }
+  /*
+   * The private workspace again, when its service stopped (CA-X05): "Start
+   * Yam's service again" reopens what was open. It is the app's own directory,
+   * so there is nothing to trust, and it is not a project to remember.
+   */
+  if (resolve(directory) === surfacesWorkspace()) return await openProject(directory, false);
   await askToTrust(directory);
   return await openProject(directory);
 });

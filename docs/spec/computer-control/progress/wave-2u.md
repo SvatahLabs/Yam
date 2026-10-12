@@ -261,3 +261,94 @@ The action labels became "Take back a permission", "Allow an agent to do somethi
 
 - *Notifications*: on is known only once one has been shown, and off once one has failed. There is no earlier reading in Electron 44, and Yam does not show a notification just to find out.
 - The app no longer offers `yam access approve <id>` on the inert note (EX-04); `yam access watch` does the same job without an id.
+
+#### The carried decisions, as the owner answered (2026-10-11)
+
+Each is a commit of its own, shown failing at the base and passing with the change. The design now says each one.
+
+| Finding | The answer | What changed | Shown failing | Commit |
+|---|---|---|---|---|
+| W2-15 | The app and the cockpit follow every broker on the account, as `yam access watch` does, and answer through the broker that asked | The service's person-only `GET /access` adds the requests waiting on every other registered broker, asked as the app and marked `elsewhere`. Approve and deny go to the broker the request waits on. The service follows every broker's events and looks for new brokers every 15 s. The cockpit does the same through its own connection. The panel says "on another copy of Yam on this computer". No other broker is asked for a caller that is not the person. | `every-broker.test.ts` (two fake brokers): at the base, the person's status carries only its own request. On the packaged app, the `shell.spec.ts` W2-15 case starts a second broker in the suite's registry, sees its request with the mark, denies it, and reads "denied" there. Design §6. | `fcf7521` |
+| W2-16 | Ten new requests a minute overall, and at most four from any one configuration | `NEW_PER_CONFIGURATION_PER_MINUTE = 4`, by configuration, which a renamed or reconnecting client keeps | `requests.test.ts`: the fifth request from one configuration was taken at the base. Now it is refused while another agent still asks. Design §7.4 and T5. | `439ec66` |
+| W2-17 | Charge an unpaired server's writes to its process as well, and give scripts started from a person's terminal a budget of their own | `Principals.writersOf` names every budget a connection counts against, and the broker refuses past any of them | `audit-writers.test.ts`: at the base, a client rotating names on one process was never refused in 300 calls, and the person's script was refused after an escaped process spent the shared budget. Both are reversed now. Design §9. | `0217c88` |
+| W2-35 | No grant naming Yam lasts longer than an hour, except to a paired agent | The broker refuses `--until` beyond 1 h (and *until it disconnects*) for a grant on Yam to an unpaired principal | `ownership.test.ts`: `--until 3650d` got 200 at the base and gets 400 now. 1 h is kept, and a grant on TextEdit is unchanged. Design §10.2. | `62ea012` |
+| W2-38 | A person's terminal holds under a name of its own | The broker gives a person's terminal "You (terminal)" when it names no holder or the command line's default. W2-32 already refuses that name to scripts. | `ownership.test.ts`: at the base the holder read "yam cli" and a script's act with the same default went through. Now it is "You (terminal)", and the script is refused. Design §3.5. | `f9cc177` |
+
+**W2-52** (one e2e run in eight lost the just-allowed receipt). The cause was the test, not the app. The case built the receipt button's id from the grant id with non-alphanumerics turned to dashes, but did not trim a dash at either end, as the app's `rowId` does. A grant id ending in `-` or `_` therefore looked for `#receipt-revoke-…-`. It was seen in the full packaged run at `fcf7521` (`#receipt-revoke-g-fgfj0uz3hnd-`, element not found), and the case passed alone three times. The case now builds the id as `rowId` does (`db93ead`). Whether it recurs is counted in the gate's packaged runs below.
+
+### CA-X05 — Errors: what happened, and what to do
+
+**Status: done.**
+
+**The catalogue** (`packages/screens/src/failures.ts`, `failureWords`). The first entry that matches wins. Each sentence carries no path, id or exception text. The raw message is kept word for word, for *Details*.
+
+| Failure | How it is recognised in what the runtime said | The sentence | The action (and its command) |
+|---|---|---|---|
+| The browser was never installed | Playwright's "Executable doesn't exist", "looks like Playwright was just installed", "download new browsers" | "The browser Yam drives is not installed on this computer, so the page could not open." | **Install the browser**: `surface.install-browser`, `yam surface install-browser` (new) |
+| macOS has not allowed Yam | "Accessibility is not…", "not trusted", "Screen Recording", `AXIsProcessTrusted`, TCC | "macOS has not let Yam use other apps yet." (or "…see other apps' windows yet.") | **Open the setting**: `access.os-settings` with `accessibility` or `screen-recording`, `yam access os --open <permission>` |
+| The broker does not answer | "broker did not / could not…", `broker.json`, and Access's own "could not check who may use your computer" | "The part of Yam that keeps your sessions and decides who may do what is not answering." For Access, its own sentence, which already says what to do. | **Start it again**: the screen loaded again. Every route that reaches the broker starts one when there is none (`connectToBroker`), so asking again is starting it again. Command: `yam access status`. |
+| Yam's service stopped | "Failed to fetch", `ECONNREFUSED`, `ECONNRESET`, "socket hang up" | "Yam's service has stopped, so this window cannot show anything new." | **Start Yam's service again**: the app reopens what was open. The private workspace reopens without trust or a Recent entry. Command: `yam serve`. |
+| The app is not open | "is not running", "no running application", "no window" | "That app is not open. Open it, then connect again." | — (only the person can open it) |
+| A file Yam needs cannot be read | `ENOENT`, `EACCES`, `EPERM`, "no such file", "permission denied" | Names the file by its last part only. For a missing `yam.config.yaml`: "That folder is not a Yam project: it has no yam.config.yaml. Choose a folder that has one, or make one with yam init." | **Choose another folder** (`yam init`) |
+| An address does not answer | `ENOTFOUND`, `net::ERR_…`, `ETIMEDOUT`, "timed out" | "The address did not answer. Check it is right and that what serves it is running, then connect again." | — |
+| The browser closed as it started | "could not launch", "browser closed / crashed", "target … has been closed" | "The browser closed before Yam could use it. Connect again; if it happens again, Details says what the browser said." | — |
+| Anything else | — | Unchanged, if it is already a sentence with nothing internal in it ("Choose a request to allow first."). Otherwise "That did not work. Details says what Yam was told." | — |
+
+**Where a person meets them.**
+
+- The app's status line: an action that did not work shows the catalogue's sentence, the fix as a button (`#status-fix`), and *Details* (`#status-context-details`), a dialog with the raw text and *Copy*.
+- A screen that did not load shows `FailureNotice` (new in `@svatah/yam-ui`): the sentence, the fix (or *Try again*), and *Details*. The service's address and project path, which were on the screen, are now behind *Details*.
+- The welcome screen, when a project would not open: the sentence, **Choose another folder**, and *Details*.
+- The cockpit has no dialog. It shows the sentence and the command that fixes it ("… To fix it: yam surface install-browser"), and that command, run by hand, prints what the system said.
+- The registry's own answers no longer show ids: "Allowed. The agent may go ahead.", "Denied. The agent was told no.", "Taken back. The agent can no longer do that.", "Forgot that agent and everything it was allowed to do.". They were "Allowed ar_…", "Denied ar_…", "Revoked g_…", "Forgot p_…": the packaged ledger's `id-as-label` findings.
+
+**The action that did not exist: install the browser.**
+
+- `installBrowser` (`@svatah/yam-adapter-playwright`) runs the Playwright command line that ships beside the Playwright Yam loaded, with the Node running Yam. So the browser build installed is the one a launch looks for (PK-03).
+- `yam surface install-browser [--browser chromium|firefox|webkit]` and the service's `POST /browser/install` both call it. The app's button is the registry action `surface.install-browser`.
+- The route is in `DECIDED_ELSEWHERE` with `program.start`: it starts a program, so the broker decides who may, and the app's person may. The OpenAPI document, the three generated clients, the app's client and the CLI and HTTP references are regenerated.
+- "Start the broker again" needed no new action, as shown in the table. "Open a setting" existed (`access.os-settings`); the failure now passes it the permission.
+
+**The e2e case per injected failure** (`apps/desktop/test/failures.test.ts`, 10 cases). This is the real renderer over the fixture service, in Chromium. Each failure is put where it comes from:
+
+- a connect the broker refuses with the recorded message (browser missing; browser closed; address unreachable; app not open; Accessibility not granted; an unknown `TypeError` with a stack);
+- a 502 from the broker behind the service on Access;
+- a service whose every request is refused at the network;
+- a project that will not open (`ENOENT` on `yam.config.yaml`).
+
+Each case checks the sentence, the button and what pressing it does:
+
+| Button | What pressing it does |
+|---|---|
+| Install the browser | calls `POST /browser/install`, then says it is installed |
+| Open the setting | calls `POST /access/os/accessibility` with `open: true` |
+| Start it again | the screen comes back once the broker answers |
+| Start Yam's service again | calls the bridge's `openProject` |
+| Choose another folder | opens the folder chooser |
+
+Each case also checks that no raw text is in the window's visible text: no paths, `browserType`, `ENOENT`, `ECONNREFUSED`, a loopback address, a stack line, `net::ERR_`, or `AXIsProcessTrusted`. Two cases open *Details* and find the raw message word for word.
+
+**On the packaged app.** `shell.spec.ts` "a broker that stops is said in words, and Yam starts it again (CA-X05)" stops the suite's own broker by its descriptor. It uses SIGTERM, so the broker takes its record out of the account's registry. The case then goes to Access. A person sees either the screen again, or the notice with *Start it again*, which the case presses. Either way there is no raw text, and a new broker answers. On this Mac (display locked, load ≈ 7–10) the screen came back without the notice: Yam started a broker when it next asked. The notice path is the fixture case's.
+
+- The owner's Yam folder was listed before and after with `/tmp/w2u-yamfolder.sh`, which md5s `preferences.json` and any audit file. Only the `brokers/` folder's own timestamp changed, and `brokers/` was empty again.
+
+**Shown failing.**
+
+| Break | Result |
+|---|---|
+| `Shell.tsx` puts the raw message back on the status line (`setMessage(outcome.message)`) | 7 of the 10 e2e cases fail: every connect failure and *Details* |
+| `ScreenFailure` shows the raw message with the service's address, and Welcome shows its raw error | the broker, service and not-a-project cases fail |
+
+- Restored, all 10 pass.
+- `packages/screens/test/failures.test.ts` (14 cases) holds each catalogue entry to a recorded message. It also holds each action to a registry action with the same command, and the three actions EX-05 names to exist. While it was being written, it caught that the permission entry's command was `yam surface doctor`, not the registry's `yam access os --open`.
+- `packages/cli/test/install-browser.test.ts` covers the installer's program and arguments (runner replaced), the command's three answers, and the real installer where the browser is already installed: it answered in under a second without downloading.
+- `packages/service/test/browser-install.test.ts` covers the route.
+
+**Measured** (CA-X01's fixture leg, this Mac, load 15): six findings came off the ledger. They were `session-connect-failed`'s exception, path and adapter name, `access-unreachable`'s path, and `welcome-failed`'s `ENOENT` and path. No new finding appeared. Seven remain, all project-screen words (`flows`, `bindings`, `import`, `settings`); they are CA-X06's. The packaged leg's `id-as-label` findings are re-measured in the gate's packaged run.
+
+**Deviations.**
+
+- *A new command and route.* Neither design §14.1 nor the CLI's table had `yam surface install-browser` or `POST /browser/install`. They are added, with their place in the generated references. Like `surface doctor` and `surface grant`, it is answered outside the catalogue: it is not an MCP tool, so an agent is not offered a way to install software through Yam.
+- *Install the browser is on no toolbar* (`modes: []`). It is offered beside the failure it fixes and in the palette. Putting it on the Do toolbar would have made thirteen actions where the check allows twelve.
+- *The cockpit has no Details.* A terminal has no dialog. It says the sentence and the fixing command, and the command prints the raw text.
+- *Start it again is a reload.* Asking the broker again starts one, so there is no separate restart to build. This is recorded so that a later change to `connectToBroker` keeps it true.

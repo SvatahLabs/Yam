@@ -70,6 +70,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postAgentsTest", verb: "post", path: "/agents/test", summary: "Start the MCP server an agent is told to use, and complete a handshake with it" },
   { id: "postApiRequest", verb: "post", path: "/api/request", summary: "Execute one API request ad hoc" },
   { id: "postBindingsVerify", verb: "post", path: "/bindings/verify", summary: "Dry-resolve the store, or one binding" },
+  { id: "postBrowserInstall", verb: "post", path: "/browser/install", summary: "Install the browser this build drives (CA-X05)" },
   { id: "postCapture", verb: "post", path: "/capture", summary: "Record a flow from what a person does; sentences arrive on the stream" },
   { id: "postCaptureByIdStop", verb: "post", path: "/capture/{id}/stop", summary: "End a capture, writing the flow and its bindings" },
   { id: "postCompile", verb: "post", path: "/compile", summary: "Compile and lint" },
@@ -383,6 +384,11 @@ export class GeneratedServiceClient {
   /** `POST /bindings/verify` — Dry-resolve the store, or one binding */
   async postBindingsVerify(body?: unknown): Promise<unknown> {
     return await this.call("post", `/bindings/verify`, { body, });
+  }
+
+  /** `POST /browser/install` — Install the browser this build drives (CA-X05) */
+  async postBrowserInstall(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/browser/install`, { body, });
   }
 
   /** `POST /capture` — Record a flow from what a person does; sentences arrive on the stream */

@@ -42,6 +42,13 @@
       "cli": "yam surface targets"
     },
     {
+      "id": "surface.install-browser",
+      "label": "Install the browser",
+      "group": "Actions",
+      "screen": "session",
+      "cli": "yam surface install-browser"
+    },
+    {
       "id": "surface.act",
       "label": "Perform the action",
       "group": "Actions",

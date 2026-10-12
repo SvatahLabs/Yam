@@ -459,6 +459,22 @@ export function openApiDocument(version: string): Record<string, unknown> {
           },
         },
       },
+      "/browser/install": {
+        post: {
+          summary: "Install the browser this build drives (CA-X05)",
+          description:
+            "The app's *Install the browser*, when a page would not open because its browser is " +
+            "missing; the same as `yam surface install-browser`. Answers whether it worked, the command " +
+            "that does the same by hand, and the installer's last lines.",
+          security: bearer,
+          requestBody: json({ type: "object", properties: { browser: { type: "string", enum: ["chromium", "firefox", "webkit"] } } }),
+          responses: {
+            200: { description: "Whether it was installed", ...json({ type: "object" }) },
+            400: { description: "Not a browser this build drives", ...json({ type: "object" }) },
+            501: { description: "This build cannot install a browser", ...json({ type: "object" }) },
+          },
+        },
+      },
       "/bindings/verify": {
         post: {
           summary: "Dry-resolve the store, or one binding",

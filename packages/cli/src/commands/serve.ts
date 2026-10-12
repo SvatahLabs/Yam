@@ -15,6 +15,7 @@ import { personCanPick } from "../gateway-for.js";
 import { createService } from "@svatah/yam-service";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import { HttpSurface } from "@svatah/yam-adapter-http";
+import { installBrowser, type InstallableBrowser } from "@svatah/yam-adapter-playwright";
 import { apiRequestSchema } from "@svatah/yam-schema";
 import { numberOption, stringOption, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { compileProject, loadProject } from "../project.js";
@@ -173,6 +174,7 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
       compileTrajectory: serviceCompileTrajectory,
       toolsFor: serviceToolsFor,
       migrateFromPrototype: serviceMigrateFromPrototype,
+      installBrowser: async (browser: string) => await installBrowser(browser as InstallableBrowser),
     } as never,
     ...(appSecret === undefined ? {} : { appSecret }),
     ...(numberOption(args, "port") === undefined ? {} : { port: numberOption(args, "port")! }),

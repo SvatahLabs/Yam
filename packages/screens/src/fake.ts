@@ -68,6 +68,8 @@ export interface FakeResponses {
    * which is what an older service is.
    */
   readonly agentTest?: unknown;
+  /** `POST /browser/install`'s answer (CA-X05); absent, it installs: `{ ok: true }`. */
+  readonly browserInstall?: unknown;
   /**
    * The broker's access answers through the service (CA-U02): `GET /access`,
    * `GET /access/agents`, `GET /access/os`, `GET /access/log`. Absent, each
@@ -244,6 +246,10 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     putApiByName: (name, body) => wrote("putApiByName", name, body),
     putData: (body) => wrote("putData", body),
     postMigrate: (body) => wrote("postMigrate", body),
+    async postBrowserInstall(body) {
+      record("postBrowserInstall", body);
+      return responses.browserInstall ?? { ok: true, browser: "chromium", command: "npx playwright install chromium", said: "" };
+    },
     postTrajectoryCompile: (body) => wrote("postTrajectoryCompile", body),
     postSurfaceBySessionSnapshot: (session, body) =>
       wrote("postSurfaceBySessionSnapshot", session, body),
