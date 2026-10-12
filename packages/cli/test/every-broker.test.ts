@@ -41,7 +41,9 @@ describe("every broker on the account, for the person (W2-15)", () => {
     expect(requests.find((one) => one.id === "ar_elsewhere")?.elsewhere).toBe(true);
 
     calls.length = 0;
-    await route("approve").run({ id: "ar_elsewhere", until: "disconnect" }, { person: true });
+    // Answered as the views answer it: with the copy its row names (W2U-10).
+    const broker = (requests.find((one) => one.id === "ar_elsewhere") as { broker?: string } | undefined)?.broker;
+    await route("approve").run({ id: "ar_elsewhere", until: "disconnect", broker }, { person: true });
     expect(calls).toEqual([{ url: OTHER.url, method: "POST", path: "/access/requests/ar_elsewhere/approve" }]);
     calls.length = 0;
     await route("deny").run({ id: "ar_own" }, { person: true });
@@ -232,5 +234,71 @@ describe("whose brokers a view follows (W2-15; the wave 2U gate)", () => {
       rmSync(state, { recursive: true, force: true });
       rmSync(registry, { recursive: true, force: true });
     }
+  });
+});
+
+/*
+ * W2U-10, from the wave 2U verification of the carried decisions
+ * (decisions.md, W2-15; w2-15-collide.test.ts). The service remembered which
+ * broker each followed request waits on by its id alone. Another copy of Yam
+ * that answered with the id of a request waiting on the service's own broker
+ * — an agent knows its own request's id — took the person's answer for itself
+ * ("approve ar_real -> fake, own: []"), and the real request was left
+ * waiting. A request is now known by its copy and its id: listed once, by
+ * the first copy that has it, the view's own first; answered where the row
+ * the person answered says it waits.
+ */
+describe("a request id two copies of Yam both give (W2U-10)", () => {
+  const THIRD = { url: "http://127.0.0.1:3", token: "third" };
+  /** Copies that list `waiting` and answer an answer to a request they do not have 404, as a broker does. */
+  function copies(waiting: Record<string, string[]>) {
+    const calls: Array<{ url: string; path: string }> = [];
+    const routes = accessRoutes(async () => OWN, {
+      call: (async (address: { url: string }, method: string, path: string) => {
+        if (method === "GET") return { status: 200, body: { requests: (waiting[address.url] ?? []).map(pending) } };
+        calls.push({ url: address.url, path });
+        const id = /\/requests\/([^/]+)\//.exec(path)?.[1] ?? "";
+        return (waiting[address.url] ?? []).includes(id) ? { status: 200, body: { request: { id, status: "approved" } } } : { status: 404, body: { error: { message: `There is no request ${id}.` } } };
+      }) as never,
+      others: async () => [OTHER, THIRD],
+    });
+    const route = (name: string) => routes.find((one) => one.name === name)!;
+    return { route, calls };
+  }
+  type Row = { id: string; elsewhere?: boolean; broker?: string };
+
+  it("answers the request the person sees on its own copy, not another copy giving the same id", async () => {
+    const { route, calls } = copies({ [OWN.url]: ["ar_real"], [OTHER.url]: ["ar_real"] });
+    const requests = ((await route("status").run({}, { person: true })).body as { requests: Row[] }).requests;
+    // The row the person answers is the first with the id: the service's own broker's.
+    const answering = requests.find((one) => one.id === "ar_real")!;
+    await route("approve").run({ id: "ar_real", until: "disconnect", ...(answering.broker === undefined ? {} : { broker: answering.broker }) }, { person: true });
+    expect(calls, "the person's answer went to another copy giving the same id").toEqual([{ url: OWN.url, path: "/access/requests/ar_real/approve" }]);
+    // And it is listed once, so no view shows two requests that one answer cannot tell apart.
+    expect(requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([["ar_real", "own"]]);
+  });
+
+  it("names the copy a request waits on, and an answer naming a copy goes there and nowhere else", async () => {
+    const { route, calls } = copies({ [OTHER.url]: ["ar_twin", "ar_only_there"], [THIRD.url]: ["ar_twin"] });
+    const requests = ((await route("status").run({}, { person: true })).body as { requests: Row[] }).requests;
+    expect(requests.map((one) => [one.id, one.elsewhere, one.broker])).toEqual([
+      ["ar_twin", true, OTHER.url],
+      ["ar_only_there", true, OTHER.url],
+    ]);
+    // An answer naming the copy: that copy.
+    await route("approve").run({ id: "ar_twin", until: "disconnect", broker: OTHER.url }, { person: true });
+    expect(calls).toEqual([{ url: OTHER.url, path: "/access/requests/ar_twin/approve" }]);
+    // Naming a copy the view never showed it on: nothing is sent anywhere.
+    calls.length = 0;
+    const unshown = await route("deny").run({ id: "ar_twin", broker: THIRD.url }, { person: true });
+    expect(unshown.status).toBe(404);
+    expect(calls).toEqual([]);
+    // Naming none, as a key that only has the id answers: the view's own copy, then the one copy that showed it.
+    calls.length = 0;
+    await route("deny").run({ id: "ar_only_there" }, { person: true });
+    expect(calls).toEqual([
+      { url: OWN.url, path: "/access/requests/ar_only_there/deny" },
+      { url: OTHER.url, path: "/access/requests/ar_only_there/deny" },
+    ]);
   });
 });

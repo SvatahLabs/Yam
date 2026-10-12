@@ -18,18 +18,20 @@
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, triggerStop } from "./commands/access.js";
-import { withFollowed, type Followed } from "./follow-brokers.js";
+import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
 const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
 
 /**
- * The requests waiting on brokers other than the service's own, by id, and
- * the broker each waits on (W2-15): what an answer is sent through. Filled by
+ * The requests waiting on brokers other than the service's own, and the
+ * broker each waits on (W2-15): what an answer is sent through. Kept by the
+ * broker and the id together (`waitingKey`, W2U-10) — by the id alone, a
+ * broker giving another's id took the answer meant for that one. Filled by
  * the person's `GET /access` and by the event streams of every broker.
  */
-const elsewhere = new Map<string, BrokerAddress>();
+const elsewhere = new Map<string, Followed>();
 
 /** Every other broker on the account, as `yam access watch` follows them (W2-15), with where each keeps its state (W2U-09). */
 async function otherBrokers(own: { url: string }): Promise<Followed[]> {
@@ -124,15 +126,25 @@ export function accessRoutes(
           own.body as Record<string, unknown>,
           await others(broker),
           (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access"),
-          (request, other) => elsewhere.set(request, other),
+          (request, other) => elsewhere.set(waitingKey(other.url, request), other),
         );
         return { status: 200, body };
       }
-      if ((operation.name === "approve" || operation.name === "deny") && typeof args["id"] === "string" && elsewhere.has(args["id"])) {
-        const asked = elsewhere.get(args["id"])!;
-        const answer = await call({ ...asked, hello: caller.person ? AS_APP : AS_SERVICE }, "POST", path, rest);
-        if (answer.status === 200) elsewhere.delete(args["id"]);
-        return answer;
+      /*
+       * An answer goes where the request it answers waits (W2-15): the broker
+       * its row names, or the service's own (W2U-10). The name is the
+       * service's to read, not the broker's.
+       */
+      if (operation.name === "approve" || operation.name === "deny") {
+        const named = typeof rest["broker"] === "string" ? rest["broker"] : undefined;
+        delete rest["broker"];
+        return await answerWhereItWaits(
+          typeof args["id"] === "string" ? args["id"] : "",
+          named,
+          elsewhere,
+          () => call(address, "POST", path, rest),
+          (copy) => call({ url: copy.url, token: copy.token, hello: caller.person ? AS_APP : AS_SERVICE }, "POST", path, rest),
+        );
       }
       /* Opening a setting is the service's to spawn, for the app: never the renderer's (CA-U06). */
       if (operation.name === "os-request" && rest["open"] === true) {
@@ -187,8 +199,9 @@ export function subscribeAccess(
             stops.push(() => away.abort());
             void forward(opened.body as unknown as AsyncIterable<Uint8Array>, (event) => {
               const request = event["request"] as { id?: unknown } | undefined;
-              if (event.kind === "access.requested" && typeof request?.id === "string") elsewhere.set(request.id, other);
-              onEvent({ ...event, elsewhere: true });
+              if (event.kind === "access.requested" && typeof request?.id === "string") elsewhere.set(waitingKey(other.url, request.id), other);
+              // Naming the broker it came from, on the request too, which a view's row is made of and answered by (W2U-10).
+              onEvent(fromCopy(event, other.url));
             })
               .catch(() => undefined)
               .finally(() => following.delete(other.url));

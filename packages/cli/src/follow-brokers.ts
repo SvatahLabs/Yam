@@ -13,6 +13,11 @@
  * waiting on that copy was invisible behind "Nothing is waiting for you". The
  * status now names each copy it could not read, where it keeps its state and
  * why, and the views say what that means for what waits.
+ *
+ * And a request on another copy is known by that copy and its id (W2U-10):
+ * listed once, its row naming the copy, and an answer sent where the row it
+ * answers says it waits. By its id alone, another copy giving the id of a
+ * request waiting on the view's own took the person's answer for itself.
  */
 import type { BrokerAddress } from "@svatah/yam-surface-control";
 
@@ -32,6 +37,29 @@ export interface Unreached {
 /** How long a followed copy is waited for. */
 export const FOLLOW_WAIT_MS = 2_000;
 
+/**
+ * A request on another copy is known by that copy and its id (W2U-10), never
+ * its id alone: a copy that gave the id of a request waiting elsewhere — an
+ * agent knows its own request's id — took the person's answer to the real
+ * one, and the real request was left waiting.
+ */
+export const waitingKey = (copy: string, request: string): string => `${copy}\u0000${request}`;
+
+/**
+ * An event from another copy, marked as from it (W2-15) and naming it (W2U-10)
+ * — on the request it carries as well, which is what a view makes its row of
+ * and answers by.
+ */
+export function fromCopy<E extends { readonly kind: string }>(event: E, copy: string): E & { elsewhere: true; broker: string } {
+  const request = (event as { request?: unknown }).request;
+  return {
+    ...event,
+    elsewhere: true,
+    broker: copy,
+    ...(request !== null && typeof request === "object" ? { request: { ...(request as object), elsewhere: true, broker: copy } } : {}),
+  };
+}
+
 /** A copy's answer, or why there is none: busy past the wait, or not there at all. */
 async function answered<T>(work: Promise<T>, ms: number): Promise<{ readonly answer: T } | { readonly why: string }> {
   const seconds = Math.max(1, Math.round(ms / 1000));
@@ -49,11 +77,16 @@ async function answered<T>(work: Promise<T>, ms: number): Promise<{ readonly ans
 
 /**
  * The person's status from their view's own copy, with what each other copy
- * adds: the requests waiting there, marked so (W2-15), each told to
- * `waitsOn` so an answer goes where it waits; who may drive Yam there
- * (W2U-28); and the copies that could not be read, as `unreachable`
- * (W2U-09). Every copy is asked at once, and what each said is added in the
- * order the copies were given.
+ * adds: the requests waiting there, marked so (W2-15) and naming the copy
+ * (`broker`), each told to `waitsOn` so an answer goes where it waits; who
+ * may drive Yam there (W2U-28); and the copies that could not be read, as
+ * `unreachable` (W2U-09). Every copy is asked at once, and what each said is
+ * added in the order the copies were given.
+ *
+ * A request is listed once (W2U-10): by the first copy that has its id, the
+ * view's own first. Ids are random, so one given twice is a copy repeating
+ * another's — and the views know a request by its id, so a second row of it
+ * is one an answer could not be told for.
  */
 export async function withFollowed(
   own: Record<string, unknown>,
@@ -64,6 +97,7 @@ export async function withFollowed(
 ): Promise<Record<string, unknown>> {
   const read = await Promise.all(others.map(async (other) => ({ other, read: await answered(ask(other), ms) })));
   const requests: unknown[] = Array.isArray(own["requests"]) ? [...(own["requests"] as unknown[])] : [];
+  const listed = new Set(requests.map((one) => (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string"));
   const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
   const drivers = new Set(strings(own["yamDrivers"]));
   const unreachable: Unreached[] = [];
@@ -75,9 +109,10 @@ export async function withFollowed(
     const theirs = (one.answer.body ?? {}) as { requests?: unknown; yamDrivers?: unknown };
     for (const request of Array.isArray(theirs.requests) ? (theirs.requests as Array<Record<string, unknown>>) : []) {
       if (request["status"] !== undefined && request["status"] !== "pending") continue;
-      if (typeof request["id"] !== "string") continue;
+      if (typeof request["id"] !== "string" || listed.has(request["id"])) continue;
+      listed.add(request["id"]);
       waitsOn(request["id"], other);
-      requests.push({ ...request, elsewhere: true });
+      requests.push({ ...request, elsewhere: true, broker: other.url });
     }
     for (const driver of strings(theirs.yamDrivers)) drivers.add(driver);
   }
@@ -87,4 +122,46 @@ export async function withFollowed(
     ...(Array.isArray(own["yamDrivers"]) || drivers.size > 0 ? { yamDrivers: [...drivers] } : {}),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };
+}
+
+/** What answering a request says, as a broker's route says it. */
+type Answer = { readonly status: number; readonly body: unknown };
+
+const failed = (status: number, message: string): Answer => ({ status, body: { status: "failed", error: { code: "INVALID_ARGUMENT", message, retryable: false } } });
+
+/**
+ * Where a person's answer to a request goes (W2-15, W2U-10): where the row
+ * they answered says the request waits. A row from another copy names it, and
+ * the answer goes to that copy, if this view was shown the request there, and
+ * nowhere else. A row that names none is the view's own copy's — and an answer
+ * that names none, as one given by its id alone does, goes there too, and only
+ * when that copy has no such request to the one other copy that showed one.
+ * So a copy giving the id of a request waiting on the view's own never takes
+ * its answer, as it did when the id alone said where an answer went.
+ */
+export async function answerWhereItWaits(
+  id: string,
+  named: string | undefined,
+  waiting: Map<string, Followed>,
+  own: () => Promise<Answer>,
+  there: (copy: Followed) => Promise<Answer>,
+): Promise<Answer> {
+  if (named !== undefined) {
+    const copy = waiting.get(waitingKey(named, id));
+    if (copy === undefined) return failed(404, "There is no such request waiting on that copy of Yam; it may have been answered there.");
+    const answer = await there(copy);
+    if (answer.status === 200) waiting.delete(waitingKey(named, id));
+    return answer;
+  }
+  const answer = await own();
+  if (answer.status !== 404) return answer;
+  const copies = [...waiting].filter(([key]) => key.endsWith(`\u0000${id}`));
+  if (copies.length === 0) return answer;
+  if (copies.length > 1) {
+    return failed(409, "More than one other copy of Yam on this computer says this request waits on it, so Yam cannot tell which you meant. Answer it in yam access watch, which shows each with its copy.");
+  }
+  const [key, copy] = copies[0]!;
+  const elsewhere = await there(copy);
+  if (elsewhere.status === 200) waiting.delete(key);
+  return elsewhere;
 }

@@ -33,6 +33,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
+import { waitingKey } from "../follow-brokers.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
 export const ACCESS_SUBCOMMANDS = new Map(
@@ -553,7 +554,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
   const abort = new AbortController();
   const brokers = everyBroker();
   if (!brokers.some((one) => one.address.url === own.url)) brokers.push({ address: own, stateDir: brokerStateDir(), canonical: false });
-  /* Each request with the broker it waits on, and whether a paired agent made it (W2-30). */
+  /*
+   * Each request with the broker it waits on, and whether a paired agent made
+   * it (W2-30) — kept by the broker and the id together (`waitingKey`,
+   * W2U-10). By the id alone, another broker giving the id of the request on
+   * screen took its place without the request on screen changing id, so the
+   * guard below saw no replacement, and the person's key answered that broker.
+   */
   const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean }>();
   /*
    * The request on screen, and when it took another's place (W1B-09). A key
@@ -580,9 +587,10 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       human.out("Nothing is waiting for you.");
       return;
     }
-    if (first.request.id !== shown) {
+    const key = waitingKey(first.broker.url, first.request.id);
+    if (key !== shown) {
       replacedAt = shown !== undefined || Date.now() - goneAt < REPLACED_GUARD_MS ? Date.now() : 0;
-      shown = first.request.id;
+      shown = key;
     }
     human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
     human.out(
@@ -685,13 +693,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {
           const agents = await agentsOn(broker);
-          for (const one of event.requests ?? []) waiting.set(one.id, { request: one, broker, ...askerOf(agents, one.principal) });
+          for (const one of event.requests ?? []) waiting.set(waitingKey(broker.url, one.id), { request: one, broker, ...askerOf(agents, one.principal) });
         }
         if (event.kind === "access.requested" && event.request !== undefined) {
           const agents = await agentsOn(broker);
-          waiting.set(event.request.id, { request: event.request, broker, ...askerOf(agents, event.request.principal) });
+          waiting.set(waitingKey(broker.url, event.request.id), { request: event.request, broker, ...askerOf(agents, event.request.principal) });
         }
-        if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(event.request.id);
+        if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(waitingKey(broker.url, event.request.id));
         show();
       }
     }

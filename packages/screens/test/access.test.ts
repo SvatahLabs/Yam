@@ -288,3 +288,40 @@ describe("a copy of Yam Access could not read (W2U-09)", () => {
     expect((await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os })).unreached).toBeUndefined();
   });
 });
+
+/*
+ * W2U-10: a request on another copy of Yam is known by that copy and its id.
+ * The views answered by the id alone, and the service sent an answer to
+ * whichever copy last gave that id — another copy giving the id of a request
+ * waiting on the view's own took the person's answer, and an event of its
+ * own about that id put the real request out of sight.
+ */
+describe("a request on another copy of Yam (W2U-10)", () => {
+  const COPY = "http://127.0.0.1:2";
+  const pending = { principal: "p_cursor", asks: [{ permission: "app.drive", scope: ["Safari"] }], preview: ["use Safari"], risk: "medium", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+
+  it("carries the copy it waits on, and an answer to it names that copy", async () => {
+    const state = await load({ status: { ...FIXTURE.status, requests: [...(FIXTURE.status["requests"] as unknown[]), { ...pending, id: "ar_there", elsewhere: true, broker: COPY }] }, agents: FIXTURE.agents });
+    expect(state.requests.map((one) => [one.id, one.elsewhere, one.broker])).toEqual([
+      ["ar_7f3c", undefined, undefined],
+      ["ar_there", true, COPY],
+    ]);
+    const service = fakeService({ access: { status: FIXTURE.status, agents: FIXTURE.agents } });
+    await action("access.approve").run(service, { request: "ar_there", broker: COPY, until: "once" });
+    await action("access.deny").run(service, { request: "ar_there", broker: COPY, for: "once" });
+    expect(service.calls.filter((one) => one.method.startsWith("post")).map((one) => [one.method, ...one.args])).toEqual([
+      ["postAccessRequestsByIdApprove", "ar_there", { until: "once", broker: COPY }],
+      ["postAccessRequestsByIdDeny", "ar_there", { always: false, broker: COPY }],
+    ]);
+  });
+
+  it("takes a request answered on one copy away, and leaves another copy's of the same id", async () => {
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
+    // Another copy says a request of the same id as the view's own was answered: the view's own stays.
+    state = applyAccessEvent(state, { kind: "access.decided", elsewhere: true, broker: COPY, request: { id: "ar_7f3c", principal: "p_x", status: "approved", elsewhere: true, broker: COPY } });
+    expect(state.requests.map((one) => one.id), "another copy's answer put the view's own request out of sight").toEqual(["ar_7f3c"]);
+    // Its own answer takes it away.
+    state = applyAccessEvent(state, { kind: "access.decided", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" } });
+    expect(state.requests).toEqual([]);
+  });
+});

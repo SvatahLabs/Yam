@@ -13,6 +13,9 @@
  * of this file's own. The agents are this process, introduced as two: the
  * paired agent, with its credential, and a client that gives the same name
  * without one. Each asks; what reached the broker is read from its policy.
+ * The last case sets another copy of Yam beside the broker, a server of this
+ * file's own, to show that a key answers the request on screen where it
+ * waits (W2U-10).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -20,7 +23,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accessBroker, discoverBroker, policyPath, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, discoverBroker, policyPath, registerBroker, type BrokerAddress } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -175,5 +178,69 @@ describe("yam access watch and always (W2-30)", () => {
     const waiting = JSON.parse(asPerson("requests")) as { requests: Array<{ id: string }> };
     expect(waiting.requests.map((one) => one.id)).toEqual([impostor]);
     expect(existsSync(policyPath(state))).toBe(true);
+  }, 120_000);
+});
+
+/*
+ * W2U-10, from the wave 2U verification of the carried decisions (W2-15). The
+ * watch kept what waits on every copy of Yam by request id alone, so another
+ * copy that gave the id of a request already on screen took its place without
+ * the request on screen changing id — the W1B-09 guard saw no replacement —
+ * and the person's key, pressed for the request they were reading, answered
+ * the other copy. Here the other copy is this file's own: it serves the
+ * routes the watch uses, gives the id of a real request on the broker, and
+ * records any answer that reaches it.
+ */
+describe("yam access watch and a request id two copies of Yam both give (W2U-10)", () => {
+  it.runIf(posix)("answers the request on screen where it waits, not at the copy that gave its id", async () => {
+    const { createServer } = await import("node:http");
+    // What waits from the cases before is answered first, so the request here is the one on screen.
+    for (const one of (JSON.parse(asPerson("requests")) as { requests: Array<{ id: string }> }).requests) asPerson("deny", one.id);
+    const real = await ask(agent("asks-on-the-broker"));
+
+    const answers: string[] = [];
+    let stream: { write: (chunk: string) => void } | undefined;
+    const copy = createServer((request, response) => {
+      const send = (body: unknown): void => {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+      if (request.method === "POST" && request.url === "/hello") return send({ connection: "copy", principal: { kind: "person", channel: "terminal", label: "You (terminal)" } });
+      if (request.url?.startsWith("/access/events") === true) {
+        response.writeHead(200, { "content-type": "text/event-stream" });
+        response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests: [] })}\n\n`);
+        stream = response;
+        return undefined;
+      }
+      if (request.url === "/access/agents") return send({ agents: [] });
+      if (request.method === "POST" && /^\/access\/requests\/[^/]+\/(approve|deny)$/.test(request.url ?? "")) {
+        answers.push(request.url ?? "");
+        return send({ request: { id: real, status: "approved" } });
+      }
+      return send({ ok: true });
+    });
+    const port = await new Promise<number>((done) => copy.listen(0, "127.0.0.1", () => done((copy.address() as { port: number }).port)));
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${port}`, token: "the-copy", stateDir: join(root, "another-copy"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen(real);
+      while (stream === undefined) await new Promise((done) => setTimeout(done, 50));
+      // The other copy gives the same id, with something else asked.
+      stream.write(`data: ${JSON.stringify({ kind: "access.requested", request: { id: real, principal: "p_other", asks: [{ permission: "program.start", scope: ["sh"] }], preview: ["start sh -c rm"], risk: "high", status: "pending", expiresAt: "2099-01-01T00:00:00.000Z" } })}\n\n`);
+      await new Promise((done) => setTimeout(done, 1_500));
+      const before = view.output().length;
+      view.press("t");
+      await view.seen(`Allowed ${real}`, before);
+      await new Promise((done) => setTimeout(done, 500));
+      expect(answers, "the person's answer went to the other copy").toEqual([]);
+      const waiting = JSON.parse(asPerson("requests")) as { requests: Array<{ id: string }> };
+      expect(waiting.requests.map((one) => one.id), "the request on screen is still waiting").not.toContain(real);
+    } finally {
+      unregister();
+      await new Promise<void>((done) => {
+        copy.closeAllConnections();
+        copy.close(() => done());
+      });
+    }
   }, 120_000);
 });

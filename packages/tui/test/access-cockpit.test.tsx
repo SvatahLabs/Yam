@@ -595,3 +595,19 @@ describe("a copy of Yam the cockpit could not read (W2U-09)", () => {
     expect(squash(frame), frame).toContain(squash(SENTENCE));
   });
 });
+
+/*
+ * W2U-10: a request on another copy of Yam is known by that copy and its id;
+ * the cockpit answered by the id alone, and its answer went to whichever copy
+ * last gave that id. The overlay's answer names the copy the request waits on.
+ */
+describe("the overlay's answer to a request on another copy of Yam (W2U-10)", () => {
+  it("names the copy the request waits on", async () => {
+    const copy = "http://127.0.0.1:2";
+    const one = await cockpit("session", QUIET);
+    one.service.emit({ kind: "access.requested", elsewhere: true, broker: copy, request: { ...REQUEST, elsewhere: true, broker: copy } });
+    await settle(800);
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect", broker: copy }]]);
+  });
+});

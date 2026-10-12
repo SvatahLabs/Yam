@@ -152,7 +152,8 @@ function Decisions(props: {
   // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
   const decide = (id: string, args: Record<string, unknown>) => (): void => {
     if (guarded()) return;
-    props.onAction(id, { request: request.id, ...args });
+    // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
+    props.onAction(id, { request: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }), ...args });
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
   return (

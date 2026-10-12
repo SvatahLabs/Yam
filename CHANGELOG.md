@@ -327,6 +327,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   say nothing was waiting while a request waited there. Access now says that
   Yam could not reach it, so a request waiting there does not show here — where
   it keeps its record, and why, a hover away — and so do the cockpit and `^o`.
+- **An answer goes to the copy of Yam its request waits on.** Yam's window, the
+  cockpit and `yam access watch` knew a request on another copy by its id
+  alone, so another copy that gave the id of a request you were reading took
+  your answer, and the real request was left waiting. A request is now known
+  by its copy and its id, shown once, and answered where it waits.
 - **`yam ui --screen access --json` in your own terminal prints your view.** It
   asked through the service, which is never you, so it told you to run `yam ui`
   in a terminal of your own — which you had — and listed none of the requests

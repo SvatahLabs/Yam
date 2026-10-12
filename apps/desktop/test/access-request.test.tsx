@@ -146,6 +146,33 @@ describe("a copy of Yam that could not be read (W2U-09)", () => {
   });
 });
 
+describe("an answer to a request on another copy of Yam (W2U-10)", () => {
+  /*
+   * The app answered a request by its id alone, and the service sent the
+   * answer to whichever copy of Yam last gave that id: another copy giving the
+   * id of a request waiting here took the person's answer. An answer now names
+   * the copy its request waits on.
+   */
+  it("names the copy the request waits on", async () => {
+    const copy = "http://127.0.0.1:2";
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const pending = { principal: "p_x", asks: [{ permission: "program.start", scope: ["uptime"] }], preview: ["start uptime"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
+    const state = await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, id: "ar_there", elsewhere: true, broker: copy }] },
+      agents: { agents: [] },
+      os: { rows: [] },
+    });
+    const answered: Array<[string, unknown]> = [];
+    const { container } = render(<AccessInspector state={state} {...shared} onAction={(id, args) => answered.push([id, args])} />);
+    fireEvent.click(container.querySelector("#inspector-request-allow-once")!);
+    fireEvent.click(container.querySelector("#inspector-request-deny")!);
+    expect(answered).toEqual([
+      ["access.approve", { request: "ar_there", broker: copy, until: "once" }],
+      ["access.deny", { request: "ar_there", broker: copy, for: "once" }],
+    ]);
+  });
+});
+
 describe("the chip's one button takes no press as it turns between Stop and Resume (W2-50)", () => {
   /*
    * The chip has one button: Stop while agents may act, Resume once they are

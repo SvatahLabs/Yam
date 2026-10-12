@@ -56,6 +56,12 @@ export interface AccessRequestRow {
   readonly expiresAt: string;
   /** Raised on another copy of Yam on this account, and answered through it (W2-15). */
   readonly elsewhere?: boolean;
+  /**
+   * Which copy it waits on, for one raised elsewhere: what an answer to it
+   * names, so it goes there and to no copy that gives the same id (W2U-10).
+   * Not for a person to read.
+   */
+  readonly broker?: string;
 }
 
 export interface AccessState extends ScreenStateBase {
@@ -208,6 +214,7 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
     said: saidAsks,
     why: whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
+    ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
     // By the record the broker put on the request, never by the label (W2-13).
     ...(typeof raw["agent"] === "string" && raw["agent"] !== "" ? { paired: raw["agent"] } : {}),
     asks,
@@ -545,6 +552,7 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
       // Who asks: the agent as listed, or the label the event carries for one not listed yet (W2-36), never its id.
       const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
       const row = requestRow(request, (id) => state.agents.find((one) => one.id === id)?.label ?? told ?? "an agent Yam does not know", state.agents.map((one) => one.label));
+      // Listed once, by the first copy that gave its id, as the person's status lists it (W2U-10): a second row of it is one no answer could be told for.
       if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
       return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
     }
@@ -552,7 +560,9 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
       const request = (event["request"] ?? {}) as Raw;
       const id = text(request["id"]);
       if (id === "") return state;
-      const requests = state.requests.filter((one) => one.id !== id);
+      // The request answered on the copy that says so, by its id there (W2U-10): another copy's word about the same id is not this one's.
+      const copy = typeof request["broker"] === "string" && request["broker"] !== "" ? request["broker"] : undefined;
+      const requests = state.requests.filter((one) => !(one.id === id && one.broker === copy));
       return {
         ...state,
         requests,

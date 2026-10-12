@@ -627,8 +627,10 @@ export function App(props: AppProps): React.JSX.Element {
           return;
         }
         setOverlay(undefined);
-        if (input === "n") void accessKey("access.deny", { request: request.id, for: "once" });
-        else void accessKey("access.approve", { request: request.id, until: input === "o" ? "once" : input === "A" ? "always" : "disconnect" });
+        // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
+        const where = request.broker === undefined ? {} : { broker: request.broker };
+        if (input === "n") void accessKey("access.deny", { request: request.id, ...where, for: "once" });
+        else void accessKey("access.approve", { request: request.id, ...where, until: input === "o" ? "once" : input === "A" ? "always" : "disconnect" });
       }
       // The overlay holds the keyboard while it is open; nothing behind it moves.
       return;

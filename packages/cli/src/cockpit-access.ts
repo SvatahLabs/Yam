@@ -19,7 +19,7 @@ import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from 
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
 import { followedBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
-import { withFollowed, type Followed } from "./follow-brokers.js";
+import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 interface Subscribable {
@@ -77,20 +77,32 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
       return [];
     }
   };
-  const elsewhere = new Map<string, BrokerAddress>();
+  /* By the broker and the id together (`waitingKey`, W2U-10): by the id alone, a broker giving another's id took the answer meant for that one. */
+  const elsewhere = new Map<string, Followed>();
+  /* An answer goes where the request it answers waits (W2-15): the broker its row names, or this one (W2U-10). */
   const answerAt = async (request: string, verb: "approve" | "deny", body?: unknown): Promise<unknown> => {
-    const asked = elsewhere.get(request);
-    if (asked === undefined) return await call("POST", `/access/requests/${id(request)}/${verb}`, body);
-    const answer = await accessBroker(asked, "POST", `/access/requests/${id(request)}/${verb}`, body as Record<string, unknown> | undefined);
+    const { broker: named, ...rest } = (body ?? {}) as Record<string, unknown>;
+    const path = `/access/requests/${id(request)}/${verb}`;
+    const answer = await answerWhereItWaits(
+      request,
+      typeof named === "string" ? named : undefined,
+      elsewhere,
+      () => accessBroker(at, "POST", path, rest),
+      (copy) => accessBroker(copy, "POST", path, rest),
+    );
     if (answer.status >= 400) throw new AccessRefused(answer.body, answer.status);
-    elsewhere.delete(request);
     return answer.body;
   };
 
   const overrides = {
     /* The person's status with every other copy's, as the app's (`withFollowed`): its requests, who may drive Yam there, and the copies that could not be read (W2U-09). */
     getAccess: async () =>
-      await withFollowed((await call("GET", "/access")) as Record<string, unknown>, others(), (other) => accessBroker(other, "GET", "/access"), (request, other) => elsewhere.set(request, other)),
+      await withFollowed(
+        (await call("GET", "/access")) as Record<string, unknown>,
+        others(),
+        (other) => accessBroker(other, "GET", "/access"),
+        (request, other) => elsewhere.set(waitingKey(other.url, request), other),
+      ),
     getAccessAgents: () => call("GET", "/access/agents"),
     getAccessOs: () => call("GET", "/access/os"),
     getAccessLog: () => call("GET", "/access/log"),
@@ -178,8 +190,9 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
                   try {
                     const event = JSON.parse(data.slice(6)) as { kind: string; request?: { id?: unknown } };
                     if (event.kind === "access.snapshot") continue;
-                    if (event.kind === "access.requested" && typeof event.request?.id === "string") elsewhere.set(event.request.id, other);
-                    listener({ ...event, elsewhere: true });
+                    if (event.kind === "access.requested" && typeof event.request?.id === "string") elsewhere.set(waitingKey(other.url, event.request.id), other);
+                    // Naming the broker it came from, on the request too, which the cockpit's row is made of and answered by (W2U-10).
+                    listener(fromCopy(event, other.url));
                   } catch {
                     // Not an event.
                   }

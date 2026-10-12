@@ -1321,7 +1321,9 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to allow first.");
         const until = argText(args, "until") ?? "disconnect";
-        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until }), "Allowed. The agent may go ahead.");
+        // Where it waits, for a request on another copy of Yam (W2U-10): its id alone is not where to send the answer.
+        const broker = argText(args, "broker");
+        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
       },
     },
     raising,
@@ -1335,7 +1337,11 @@ const ACCESS_ACTIONS: readonly Action[] = [
       async run(service, args) {
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to deny first.");
-        return await accessCall(() => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always" }), "Denied. The agent was told no.");
+        const broker = argText(args, "broker");
+        return await accessCall(
+          () => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always", ...(broker === undefined ? {} : { broker }) }),
+          "Denied. The agent was told no.",
+        );
       },
     },
     personOnly,
