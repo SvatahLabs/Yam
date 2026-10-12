@@ -324,6 +324,71 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 
   /*
+   * W2U-71, from the wave 2U verification. The owner's answer behind W2-35
+   * (2026-10-11): "No grant naming Yam lasts longer than an hour, unless it is
+   * to a paired agent." Allowing a request makes a grant, and only
+   * `POST /access/grants` was held to the hour: allowing a request for
+   * `app.drive ["Yam"]`, or for Yam's debugging address, with `--until
+   * 3650d` made a grant until 2036. Until the agent disconnects is left as
+   * it was: whether that must end within the hour too is the owner's to say.
+   */
+  it("holds an approval of a request that names Yam to the hour, unless the asker is paired (W2U-71)", async () => {
+    // A minute of the test's clock of its own, for the ten new requests a minute (§7.4).
+    clock += 61_000;
+    const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
+    const ask = async (who: Parameters<typeof accessBroker>[0], one: { permission: string; scope: string[] }): Promise<string> => {
+      const asked = await accessBroker(who, "POST", "/access/requests", { asks: [one], reason: "test Yam" });
+      expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+      return (asked.body as { request: { id: string } }).request.id;
+    };
+    const approve = async (id: string, until: string): Promise<{ status: number; body: Record<string, unknown> }> =>
+      (await accessBroker(person(), "POST", `/access/requests/${id}/approve`, { until })) as { status: number; body: Record<string, unknown> };
+    const revoke = async (made: { body: Record<string, unknown> }): Promise<void> => {
+      for (const grant of (made.body["grants"] as Array<{ id: string }> | undefined) ?? []) {
+        expect((await accessBroker(person(), "DELETE", `/access/grants/${grant.id}`)).status).toBe(200);
+      }
+    };
+
+    // An agent that is not paired: past the hour, or always, is refused, whatever names Yam — and nothing is allowed.
+    const unpaired = agent(300, "asks-for-yam");
+    const byName = await ask(unpaired, { permission: "app.drive", scope: ["Yam"] });
+    for (const until of ["3650d", "2h", "61m", "always"]) {
+      const refused = await approve(byName, until);
+      expect(refused.status, `${until}: ${JSON.stringify(refused.body)}`).toBe(400);
+      expect(JSON.stringify(refused.body), until).toContain("A grant that names Yam lasts an hour at most, unless it is to a paired agent.");
+    }
+    expect(await drivers(), "a refused approval allowed something").toEqual([]);
+    // An hour is allowed, and so is until it disconnects (an owner question, left as it was).
+    const hour = await approve(byName, "1h");
+    expect(hour.status, JSON.stringify(hour.body)).toBe(200);
+    await revoke(hour);
+    const byPort = await ask(unpaired, { permission: "web.attach", scope: ["http://127.0.0.1:9333"] });
+    expect((await approve(byPort, "3650d")).status, "Yam's debugging address names Yam (W2U-26)").toBe(400);
+    const untilGone = await approve(byPort, "disconnect");
+    expect(untilGone.status, JSON.stringify(untilGone.body)).toBe(200);
+    await revoke(untilGone);
+
+    // A paired agent may be allowed Yam for longer, and always (D7).
+    const made = (await accessBroker(person(), "POST", "/access/agents", { name: "tests Yam for a long time" })).body as { agent: { id: string }; credential: string };
+    const paired = { ...agent(300, "whatever it calls itself"), hello: { ...agent(300, "x").hello, client: { name: "whatever it calls itself" }, credential: made.credential } };
+    const long = await approve(await ask(paired, { permission: "app.drive", scope: ["Yam"] }), "3650d");
+    expect(long.status, JSON.stringify(long.body)).toBe(200);
+    await revoke(long);
+    const always = await approve(await ask(paired, { permission: "app.drive", scope: ["Yam"] }), "always");
+    expect(always.status, JSON.stringify(always.body)).toBe(200);
+    await revoke(always);
+    expect((await accessBroker(person(), "DELETE", `/access/agents/${made.agent.id}`)).status).toBe(200);
+
+    // What does not name Yam is as it was.
+    const elsewhere = await approve(await ask(agent(300, "asks-for-textedit"), { permission: "app.drive", scope: ["TextEdit"] }), "3650d");
+    expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(200);
+    await revoke(elsewhere);
+    expect(await drivers()).toEqual([]);
+    await goodbyeBroker(unpaired);
+    await goodbyeBroker(paired);
+  });
+
+  /*
    * W2-11, from the wave 2 verification's attack on Access (2026-10-10). The
    * app's own answers are inert while an agent may drive Yam (design §10.2),
    * and who may was counted from grants of `app.drive` alone. The approval an

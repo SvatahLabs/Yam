@@ -226,6 +226,14 @@ export interface RunningBroker {
 /** The header every `/op` carries after `/hello` (design §3.2). */
 export const CONNECTION_HEADER = "x-yam-connection";
 
+/**
+ * The longest a grant that names Yam lasts, unless it is to a paired agent
+ * (W2-35, the owner's answer of 2026-10-11), and the sentence that says so —
+ * one, for a grant a person makes and for an approval (W2U-71).
+ */
+const YAM_GRANT_MAX_MS = 60 * 60_000;
+const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.";
+
 /** Every operation, by name, so adding one to the catalogue is one line here. */
 type DispatchFn = (context: DispatchContext, args: Record<string, unknown>) => Promise<unknown>;
 const DISPATCH: Record<BrokerOperation, DispatchFn> = {
@@ -965,8 +973,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      */
     approve: async (connection, input) => {
       const id = typeof input["id"] === "string" ? input["id"] : "";
-      const until = parseUntil(typeof input["until"] === "string" ? input["until"] : undefined, (options.now ?? Date.now)());
+      const now = (options.now ?? Date.now)();
+      const until = parseUntil(typeof input["until"] === "string" ? input["until"] : undefined, now);
       if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      /*
+       * Allowing a request makes a grant, so one that names Yam lasts an hour
+       * at most here too, unless the agent that asked is paired (W2-35, the
+       * owner's answer of 2026-10-11; W2U-71): only a grant a person made
+       * directly was held to it, and allowing a request for `app.drive
+       * ["Yam"]`, or for Yam's debugging address, with `--until 3650d` named
+       * Yam for ten years. Naming Yam is `namesYam`'s rule, as for the grant.
+       * Until the agent disconnects is left as it was: whether that must end
+       * within the hour too is an open question for the owner.
+       */
+      const asked = requests.get(id);
+      const asker = requests.askerOf(id);
+      const pastAnHour = until === "always" || (typeof until === "object" && !(Date.parse(until.until) - now <= YAM_GRANT_MAX_MS));
+      if (asked?.status === "pending" && asker !== undefined && asker.paired === undefined && pastAnHour) {
+        for (const one of asked.asks) {
+          if (await namesYam(table, one)) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", YAM_FOR_AN_HOUR)];
+        }
+      }
       const answered = requests.approve(id, connection.principal.label, until);
       if ("refused" in answered) {
         return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
@@ -1108,9 +1135,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       if (!pairedTo && (await namesYam(table, asked))) {
         const now = (options.now ?? Date.now)();
         const ends = until === "disconnect" || until === "always" ? Number.POSITIVE_INFINITY : Date.parse(until.until);
-        if (!(ends - now <= 60 * 60_000)) {
-          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.")];
-        }
+        if (!(ends - now <= YAM_GRANT_MAX_MS)) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", YAM_FOR_AN_HOUR)];
       }
       const at = new Date((options.now ?? Date.now)()).toISOString();
       const grant: Grant = {

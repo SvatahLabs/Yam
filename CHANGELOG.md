@@ -100,7 +100,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   answer from a terminal with `yam access approve`. Yam refuses those answers
   itself then, not only its buttons, so an agent driving its window cannot
   answer for you through it. A grant that names Yam, by name or by that port,
-  lasts an hour at most, unless it is to an agent you paired.
+  lasts an hour at most, unless it is to an agent you paired — whether you
+  make it with `yam access grant` or by allowing a request for a time.
 - **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
   adapters' keyboard and click fallbacks post input to whatever is in front;
   they now send nothing unless the application in front, or the one under the
