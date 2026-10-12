@@ -19,6 +19,6 @@ The screen is behind this request · esc goes back to it
 │ in its own words: "run the build and send its report"                        │
 │ A shell, a terminal or an interpreter runs anything you can: allowing it     │
 │ allows everything you can do.                                                │
-│ o once  t until it disconnects  n deny  v view  esc                          │
+│ t until it disconnects  n deny  v view  esc                                  │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back to the screen  ^x stop every agent

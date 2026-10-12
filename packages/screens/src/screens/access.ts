@@ -62,6 +62,13 @@ export interface AccessRequestRow {
    * Not for a person to read.
    */
   readonly broker?: string;
+  /**
+   * Whether *Allow once* can answer it (design §7.2; W2U-11): only a request a
+   * waiting call made, which the broker binds the answer to by the call's
+   * hash (`batch`). An agent asking ahead — `access_request` — made one with
+   * no call waiting, and the broker refuses *once* for it, so no view offers it.
+   */
+  readonly allowOnce: boolean;
 }
 
 export interface AccessState extends ScreenStateBase {
@@ -248,6 +255,8 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
     risk: risk === "low" || risk === "medium" ? risk : "high",
     ...(typeof reason["text"] === "string" && reason["text"] !== "" ? { reason: reason["text"] } : {}),
     expiresAt: text(raw["expiresAt"]),
+    // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
+    allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
   };
 }
 

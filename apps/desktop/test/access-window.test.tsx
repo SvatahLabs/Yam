@@ -29,10 +29,13 @@ afterEach(() => {
   cleanup();
 });
 
-/** A request arrives, as the broker's event and in what it answers from then on, and is drawn above the screen. */
-async function arrive(shell: Mounted, id: string, program = "uptime"): Promise<HTMLElement> {
-  shell.responses.access = access({ ...(shell.responses.access.status as object), requests: [pending(id, program)] });
-  shell.fire({ kind: "access.requested", request: pending(id, program) });
+/**
+ * A request arrives, as the broker's event and in what it answers from then on, and is drawn above the screen.
+ * `extra` is put on the request as the broker would: a waiting call's hash, for one Allow once answers (W2U-11).
+ */
+async function arrive(shell: Mounted, id: string, program = "uptime", extra: Record<string, unknown> = {}): Promise<HTMLElement> {
+  shell.responses.access = access({ ...(shell.responses.access.status as object), requests: [{ ...pending(id, program), ...extra }] });
+  shell.fire({ kind: "access.requested", request: { ...pending(id, program), ...extra } });
   return await waitFor(() => {
     const panel = shell.container.querySelector<HTMLElement>("#request-panel");
     expect(panel?.textContent ?? "").toContain(program);
@@ -259,7 +262,8 @@ describe("while an agent may drive Yam, what raises access is inert (design §10
   it("disables every Allow, on Session and on Access, leaves Deny live, and says to answer from a terminal", async () => {
     const shell = await mountShell(access({ yamDrivers: ["driver (MCP)"] }));
     clock = holdClock();
-    const panel = await arrive(shell, "ar_inert");
+    // A waiting call's request, so every Allow is drawn — Allow once too (W2U-11) — and each must be inert.
+    const panel = await arrive(shell, "ar_inert", "uptime", { batch: "sha256:5f1c" });
     fireEvent.click(panel.querySelector("#request-panel-more")!);
     const checked = (where: HTMLElement, prefix: string): void => {
       const allow = allows(where);

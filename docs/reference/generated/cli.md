@@ -228,7 +228,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam access watch [--json]
 
-The smallest person view: requests as they arrive, answered with a key — o once, t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent.
+The smallest person view: requests as they arrive, answered with a key — o once (only for a request a waiting call made), t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent.
 
   --json  one JSON document on stdout, nothing else
 
@@ -252,7 +252,7 @@ Exit codes: 0 ok · 10 refused
 ```text
 yam access approve <request> [--until once|disconnect|2h] [--json]
 
-Allow a request: once, until the agent disconnects, or for a time. Always is for paired agents only.
+Allow a request: once (only a request a waiting call made), until the agent disconnects, or for a time. Always is for paired agents only.
 
   --until <once|disconnect|2h>  how long (default: until it disconnects)
   --json                        one JSON document on stdout, nothing else

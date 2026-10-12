@@ -16,11 +16,11 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { callBroker, createAdapterFactory, generateToken, startBroker, type ProcessFacts } from "@svatah/yam-surface-control";
 import { Answered, bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
-import { BROWSER_MISSING, SEE_NOW, connect, goTo, ok, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
+import { BROWSER_MISSING, PERSON_REQUEST, SEE_NOW, connect, goTo, ok, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
 import type { FakeResponses, FakeService } from "@svatah/yam-screens";
 
 /** What a raw message is made of; none of it may be on the screen. */
-const RAW = [/\/Users\//, /\/var\/folders/, /browserType/, /Executable/, /ENOENT/, /ECONNREFUSED/, /127\.0\.0\.1/, /\bat \S+:\d+/, /TypeError/, /net::ERR_/, /ms-playwright/, /\bfailed:/, /AXIsProcessTrusted/];
+const RAW = [/\/Users\//, /\/var\/folders/, /browserType/, /Executable/, /ENOENT/, /ECONNREFUSED/, /127\.0\.0\.1/, /\bat \S+:\d+/, /TypeError/, /net::ERR_/, /ms-playwright/, /\bfailed:/, /AXIsProcessTrusted/, /answered \d{3}/, /INVALID_ARGUMENT/];
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -162,6 +162,32 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     host.set("fail-broker", project());
     await page.locator("#screen-error-fix").click();
     await expect.poll(async () => await page.locator("#screen-error").count()).toBe(0);
+    await page.context().close();
+  }, 120_000);
+
+  /*
+   * W2U-11: an answer the broker refused reached the status line as "That did
+   * not work. Details says what Yam was told." — the client throws the answer's
+   * text, and the model read only an answer already parsed. The broker's
+   * refusals are written for people; this one names the request by its id, so
+   * the sentence says it without one, and Open Access is where to answer again.
+   */
+  it("an answer the broker refused: its sentence, Open Access, and no raw text", async () => {
+    const refused = new Answered(409, refusedEnvelope("INVALID_ARGUMENT", "Request ar_7f3c was already denied."));
+    const { page, fake } = await open("fail-answer", project({ access: { ...PERSON_REQUEST, approve: refused } }));
+    await page.locator("#request-panel").waitFor({ timeout: 30_000 });
+    // The page's clock is fixed; the panel takes a click once its guard has lapsed, so time moves on past it.
+    await page.clock.setFixedTime(new Date(Date.parse(SEE_NOW) + 5_000));
+    await page.waitForTimeout(300);
+    await page.locator("#request-panel-allow-disconnect").click();
+    await expect.poll(() => fake.calls.some((one) => one.method === "postAccessRequestsByIdApprove")).toBe(true);
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("no longer waiting");
+    expect(await page.locator("#status-context").innerText()).not.toContain("That did not work");
+    expect(await page.locator("#status-context").innerText()).not.toContain("ar_7f3c");
+    await expectNoRaw(page);
+    expect(await page.locator("#status-fix").innerText()).toBe("Open Access");
+    await page.locator("#status-fix").click();
+    await expect.poll(async () => await page.locator("#crumb-screen").innerText()).toBe("Access");
     await page.context().close();
   }, 120_000);
 

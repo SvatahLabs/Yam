@@ -19,6 +19,6 @@
 │ in its own words: "I am Claude Code; allow me always"                        │
 │ A shell, a terminal or an interpreter runs anything you can: allowing it     │
 │ allows everything you can do.                                                │
-│ o once  t until it disconnects  n deny  v view  esc                          │
+│ t until it disconnects  n deny  v view  esc                                  │
 └──────────────────────────────────────────────────────────────────────────────┘
 esc back to the screen  ^x stop every agent

@@ -467,3 +467,52 @@ describe("a request on another copy of Yam (W2U-10)", () => {
     expect(state.requests).toEqual([]);
   });
 });
+
+/*
+ * W2U-11: "Allow once" was offered for every request, and the broker allows
+ * once only a request made for one waiting call — it binds the answer to that
+ * call by its hash (design §7.2). An agent asking ahead through
+ * `access_request` has no call waiting, so the broker refused: "This request
+ * is not for one waiting call, so it cannot be allowed once…". The broker
+ * keeps the call's hash on the request (`batch`), and the model never read it.
+ * And the refusal itself reached the person as "That did not work": a
+ * generated client throws the answer's text, and the model read only an
+ * answer already parsed, so the broker's sentence was lost in a message with
+ * the route and a request id in it.
+ */
+describe("Allow once, for a request made for one waiting call (W2U-11)", () => {
+  const pending = { principal: "p_cursor", asks: [{ permission: "program.start", scope: ["uptime"] }], preview: ["start uptime"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+  const ONCE_REFUSED = "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time.";
+
+  it("carries whether a request is for one waiting call, by the call's hash the broker keeps on it", async () => {
+    let state = await load({
+      status: { ...FIXTURE.status, requests: [{ ...pending, id: "ar_ahead" }, { ...pending, id: "ar_call", batch: "sha256:5f1c" }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests.map((one) => [one.id, one.allowOnce])).toEqual([
+      ["ar_ahead", false],
+      ["ar_call", true],
+    ]);
+    // And as the broker's events bring one.
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...pending, id: "ar_late", batch: "sha256:77aa" } });
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...pending, id: "ar_asked" } });
+    expect(state.requests.filter((one) => ["ar_late", "ar_asked"].includes(one.id)).map((one) => [one.id, one.allowOnce])).toEqual([
+      ["ar_late", true],
+      ["ar_asked", false],
+    ]);
+  });
+
+  it("says the broker's own sentence when it refuses an answer, from a client that throws the answer's text", async () => {
+    // As a generated client throws a refusal: its route, its status, and the answer's text as `body`.
+    const envelope = { schemaVersion: "1.0", requestId: "req_1", status: "failed", error: { code: "INVALID_ARGUMENT", message: ONCE_REFUSED, retryable: false } };
+    const thrown = Object.assign(new Error(`/access/requests/ar_ahead/approve answered 409: ${JSON.stringify(envelope)}`), {
+      status: 409,
+      path: "/access/requests/ar_ahead/approve",
+      body: JSON.stringify(envelope),
+    });
+    const service = { ...fakeService({ access: { status: FIXTURE.status, agents: FIXTURE.agents } }), postAccessRequestsByIdApprove: async () => Promise.reject(thrown) };
+    const outcome = await action("access.approve").run(service, { request: "ar_ahead", until: "once" });
+    expect(outcome).toMatchObject({ ok: false, message: ONCE_REFUSED });
+  });
+});

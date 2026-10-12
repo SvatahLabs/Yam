@@ -175,7 +175,14 @@ function Decisions(props: {
           {...inView}
           onPress={decide("access.approve", { until: "disconnect" })}
         />
-        <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert} {...(why === undefined ? {} : { title: why })} {...inView} onPress={decide("access.approve", { until: "once" })} />
+        {/*
+          Once only for a request a waiting call made (design §7.2; W2U-11): the
+          broker binds it to that call by its hash, and refuses it for a request
+          an agent asked ahead, which then stayed waiting under "That did not work".
+        */}
+        {request.allowOnce ? (
+          <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert} {...(why === undefined ? {} : { title: why })} {...inView} onPress={decide("access.approve", { until: "once" })} />
+        ) : null}
         <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" {...inView} onPress={decide("access.deny", { for: "once" })} />
         <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />
       </div>

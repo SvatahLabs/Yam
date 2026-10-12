@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessBroker, discoverBroker, policyPath, registerBroker, type BrokerAddress } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
+import { answerKeys } from "../src/commands/access.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -112,7 +113,7 @@ async function ask(address: BrokerAddress): Promise<string> {
 /** The keys the watch offered with this request: the line after it was shown, the last time it was. */
 function offeredWith(output: string, id: string): string {
   const shown = output.lastIndexOf(`${id}  `);
-  return output.slice(shown).split("\n").find((line) => line.includes("[o] allow once")) ?? "";
+  return output.slice(shown).split("\n").find((line) => line.includes("[t] allow until it disconnects")) ?? "";
 }
 
 const always = (): Array<{ principal: string; permission: string }> =>
@@ -149,6 +150,36 @@ describe("yam access watch names who asks (W2-44)", () => {
   }, 120_000);
 });
 
+/*
+ * W2U-11: the watch offered "[o] allow once" for every request, and the broker
+ * allows once only a request made for one waiting call — bound to it by the
+ * call's hash, which it keeps on the request (`batch`). An agent asking ahead
+ * has none: `o` sent an answer the broker refused, and the request stayed.
+ */
+describe("yam access watch and once (W2U-11)", () => {
+  it("offers [o] only with a request a waiting call made", () => {
+    expect(answerKeys({ batch: "sha256:5f1c" }, false)).toContain("[o] allow once");
+    expect(answerKeys({}, false)).not.toContain("[o]");
+    expect(answerKeys({}, false)).toContain("[t] allow until it disconnects");
+    expect(answerKeys({}, true)).toContain("[A] allow always");
+  });
+
+  it.runIf(posix)("offers no [o] for a request asked ahead, and sends nothing on o", async () => {
+    const asked = await ask(agent("asks ahead"));
+    const view = await watching();
+    await view.seen(asked);
+    await view.seen("[t] allow until it disconnects", view.output().lastIndexOf(asked));
+    expect(offeredWith(view.output(), asked)).not.toContain("[o]");
+    await new Promise((done) => setTimeout(done, 1_000));
+    const before = view.output().length;
+    view.press("o");
+    await view.seen("Once is only for", before);
+    const waiting = JSON.parse(asPerson("requests")) as { requests: Array<{ id: string; status?: string }> };
+    expect(waiting.requests.map((one) => one.id)).toContain(asked);
+    asPerson("deny", asked);
+  }, 120_000);
+});
+
 describe("yam access watch and always (W2-30)", () => {
   it.runIf(posix)("offers [A] for a paired agent's request and allows it always; offers nothing of it to a client giving its name", async () => {
     const made = JSON.parse(asPerson("agents", "--pair", "reviewer")) as { agent: { id: string }; credential: string };
@@ -159,7 +190,7 @@ describe("yam access watch and always (W2-30)", () => {
 
     const view = await watching();
     await view.seen(paired);
-    await view.seen("[o] allow once");
+    await view.seen("[t] allow until it disconnects");
     expect(offeredWith(view.output(), paired)).toContain("[A] allow always");
 
     const before = view.output().length;
@@ -169,7 +200,7 @@ describe("yam access watch and always (W2-30)", () => {
 
     // The next on screen is the client that gave the paired agent's name.
     await view.seen(impostor, before);
-    await view.seen("[o] allow once", view.output().lastIndexOf(impostor));
+    await view.seen("[t] allow until it disconnects", view.output().lastIndexOf(impostor));
     expect(offeredWith(view.output(), impostor)).not.toContain("[A]");
     await new Promise((done) => setTimeout(done, 1_000));
     const pressed = view.output().length;

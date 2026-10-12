@@ -48,6 +48,7 @@ export type FailureKind =
   | "program-missing"
   | "in-use"
   | "session-gone"
+  | "answer-refused"
   | "unknown";
 
 /**
@@ -257,6 +258,11 @@ const NO_ANSWER = /^(?:TypeError: )?(?:Failed to fetch|fetch failed|NetworkError
 const BROKER_DOWN =
   /^(?:The surface broker exited with -?\d+ instead of starting\.|The surface broker did not start within \d+ s\.|Gave up after \d+ s waiting for |Yam could not check who may use your computer)/;
 
+/** The broker's refusals of a person's answer to a request (surface-control requests.ts and server.ts). */
+const ANSWER_REFUSED = /cannot be allowed once|^(?:Always is only for a paired agent|There is no request\b|Request \S+ was already (?:approved|denied|expired|cancelled)\b)/i;
+/** Of those, the two for a request that is no longer waiting, which name it by its id. */
+const NOT_WAITING = /^(?:There is no request\b|Request \S+ was already\b)/i;
+
 /** adapter-ax's report of macOS refusing the Accessibility permission at open. */
 const AX_REFUSED = /^(?:The macOS Accessibility permission is not granted \()/;
 /** System Events' own refusal of an assistive-access call, mid-session. */
@@ -404,6 +410,26 @@ export const FAILURES: readonly Entry[] = [
         ? read.said
         : "The part of Yam that keeps your sessions and decides who may do what is not answering.",
       action: { id: APP_FIXES.retry, label: "Start it again", cli: "yam access status" },
+    }),
+  },
+  {
+    kind: "answer-refused",
+    /*
+     * The broker's refusals of a person's answer (W2U-11): *once* for a request
+     * no call waits on, *always* for an agent that is not paired, and an answer
+     * to a request that is no longer waiting. Each reached the status line as
+     * "That did not work". They are written for a person — what was refused
+     * and what to answer instead — so the sentence is the broker's own; the two
+     * that name the request by its id say the same without it, and say what an
+     * answer to it did: nothing. Access is where the request can be answered
+     * again, or seen to be gone.
+     */
+    when: (read) => ANSWER_REFUSED.test(read.said),
+    words: (read) => ({
+      sentence: NOT_WAITING.test(read.said)
+        ? "That request is no longer waiting: it was answered, withdrawn, or it ran out of time, so your answer changed nothing."
+        : read.said,
+      action: { id: "go.access", label: "Open Access", cli: "yam access requests" },
     }),
   },
   {

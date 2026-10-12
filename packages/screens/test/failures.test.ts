@@ -41,6 +41,8 @@ const SAID: Partial<Record<Exclude<FailureKind, "unknown">, string>> = {
     'GET /project failed: /project answered 500: {"statusCode":500,"code":"BLOCK_AS_IMPLICIT_KEY","error":"Internal Server Error","message":"Nested mappings are not allowed in compact mappings at line 1, column 10:\\n\\nproject: x\\n         ^\\n"}',
   "disk-full": '/flows/guards-and-compensation.flow answered 500: {"statusCode":500,"code":"ENOSPC","error":"Internal Server Error","message":"ENOSPC: no space left on device, write"}',
   "not-reachable": real("addressUnresolved").said,
+  // The broker's words for Allow once on a request no call waits on (surface-control requests.ts, W2U-11).
+  "answer-refused": "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time.",
 };
 
 const APP_ACTIONS = new Set(["app.retry", "app.reopen", "app.choose-project"]);
@@ -64,6 +66,11 @@ describe("the failure catalogue (EX-05, CA-X05)", () => {
     expect(actions.length).toBeGreaterThan(3);
     for (const action of actions) {
       if (APP_ACTIONS.has(action.id)) continue;
+      // A Go to row opens a screen and has no command of its own; the line's command lists the same thing (W2U-11).
+      if (action.id.startsWith("go.")) {
+        expect(ACTIONS.find((one) => one.id === action.id && one.group === "Go to"), action.id).toBeDefined();
+        continue;
+      }
       const registered = ACTIONS.find((one) => one.id === action.id);
       expect(registered, action.id).toBeDefined();
       expect(action.cli?.startsWith(registered?.cli?.split(" <")[0] ?? "-"), `${action.id}: ${action.cli ?? ""}`).toBe(true);
@@ -125,6 +132,8 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
   const NO_ROUTE = 'GET /flows failed: /flows answered 404: {"message":"Route GET:/flows not found","error":"Not Found","statusCode":404}';
   const EXPIRED =
     '/access/requests/ar_8H2kQ9xZ/approve answered 409: {"schemaVersion":"1.0","requestId":"req_1a2b3c4d5e6f","status":"failed","error":{"code":"INVALID_ARGUMENT","message":"Request ar_8H2kQ9xZ was already expired.","retryable":false}}';
+  /** What an answer to a request that is no longer waiting did, in W2U-11's words. */
+  const GONE = "That request is no longer waiting: it was answered, withdrawn, or it ran out of time, so your answer changed nothing.";
   const ONCE =
     '/access/grants answered 400: {"schemaVersion":"1.0","requestId":"req_1a2b3c4d5e6f","status":"failed","error":{"code":"INVALID_ARGUMENT","message":"Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.","retryable":false}}';
 
@@ -158,7 +167,8 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
   });
 
   it("the broker's sentence for a request that went, or a permission it refused, is the sentence", () => {
-    expect(failureWords(EXPIRED).sentence).toBe("That request was already expired.");
+    // A request that went is said without its id, and with what the answer did: nothing (W2U-11).
+    expect(failureWords(EXPIRED).sentence).toBe(GONE);
     expect(failureWords(ONCE).sentence).toBe("Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.");
     for (const raw of [EXPIRED, ONCE]) expect(failureWords(raw).sentence).not.toMatch(RAW);
   });
@@ -172,7 +182,7 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
     };
     const answered = await actionById("access.approve")!.run(service, { request: "ar_8H2kQ9xZ", until: "disconnect" });
     expect(answered).toMatchObject({ ok: false, message: "Request ar_8H2kQ9xZ was already expired." });
-    expect(failureWords(answered.message).sentence).toBe("That request was already expired.");
+    expect(failureWords(answered.message)).toMatchObject({ sentence: GONE, action: { id: "go.access" } });
   });
 });
 
@@ -289,5 +299,37 @@ describe("a screen whose service did not answer says so, not its zero state (W2U
     const words = failureWords(real("serviceGoneCockpit").said);
     expect(words.sentence).not.toMatch(/this window/);
     expect(failureLine(real("serviceGoneCockpit").said)).toBe("Yam's service has stopped, so nothing new can be shown. To fix it: yam ui");
+  });
+});
+
+/*
+ * W2U-11: a refused answer reached a person as "That did not work. Details
+ * says what Yam was told." The broker's refusals of an answer are written for
+ * people — "…so it cannot be allowed once; allow it until the agent
+ * disconnects, or for a time." — and they are the sentence now, with Access as
+ * where to answer again. The two that name a request by its id say the same
+ * without it.
+ */
+describe("an answer the broker refused (W2U-11)", () => {
+  it("is the broker's own sentence, with Access to answer it again", () => {
+    for (const said of [
+      "This request is not for one waiting call, so it cannot be allowed once; allow it until the agent disconnects, or for a time.",
+      "Always is only for a paired agent, and this one is not paired. Allow it until it disconnects, or for a time.",
+    ]) {
+      const words = failureWords(said);
+      expect(words.kind, said).toBe("answer-refused");
+      expect(words.sentence).toBe(said);
+      expect(words.action).toMatchObject({ id: "go.access", label: "Open Access" });
+    }
+  });
+
+  it("says a request that is no longer waiting without its id", () => {
+    for (const said of ["Request ar_9f2c1d was already denied.", "There is no request ar_9f2c1d."]) {
+      const words = failureWords(said);
+      expect(words.kind, said).toBe("answer-refused");
+      expect(words.sentence).not.toContain("ar_");
+      expect(wordsFindings(words.sentence)).toEqual([]);
+      expect(words.details).toBe(said);
+    }
   });
 });

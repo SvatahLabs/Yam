@@ -154,10 +154,13 @@ const REQUESTED: ServiceEventLike = {
     expiresAt: "2026-09-09T18:51:30.000Z",
   },
 };
-/* A paired agent's single ask, and a client giving a lookalike of its name (W2-13; CA-X04's frames at 80×24). */
+/*
+ * A paired agent's single ask, and a client giving a lookalike of its name (W2-13; CA-X04's frames at 80×24).
+ * The paired agent's was made by a call that is waiting, so it can be allowed once (W2U-11); the others were asked ahead.
+ */
 const PAIRED: ServiceEventLike = {
   kind: "access.requested",
-  request: { id: "ar_paired", principal: "p_claude", agent: "a_claude", asks: [{ permission: "program.start", scope: ["npm run build"] }], preview: ["start npm run build"], risk: "high", reason: { text: "run the build to check it", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+  request: { id: "ar_paired", principal: "p_claude", agent: "a_claude", batch: "sha256:5f1c", asks: [{ permission: "program.start", scope: ["npm run build"] }], preview: ["start npm run build"], risk: "high", reason: { text: "run the build to check it", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
 };
 const LOOKALIKE: ServiceEventLike = {
   kind: "access.requested",

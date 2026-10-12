@@ -158,7 +158,8 @@ describe("an answer to a request on another copy of Yam (W2U-10)", () => {
     const you = { kind: "person", label: "You (Yam)", channel: "app" };
     const pending = { principal: "p_x", asks: [{ permission: "program.start", scope: ["uptime"] }], preview: ["start uptime"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
     const state = await load({
-      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, id: "ar_there", elsewhere: true, broker: copy }] },
+      // A waiting call's request, which Allow once answers (W2U-11).
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, id: "ar_there", batch: "sha256:5f1c", elsewhere: true, broker: copy }] },
       agents: { agents: [] },
       os: { rows: [] },
     });
@@ -324,5 +325,42 @@ describe("a paired agent, listed once (W2U-76)", () => {
     fireEvent.click(screen.querySelector("#access-stop-agent-a-claude")!);
     expect(pressed).toEqual([["access.stop-agent", { agent: "a_claude" }]]);
     expect(screen.querySelector("#access-stop-agent-p-claude")).toBeNull();
+  });
+});
+
+describe("Allow once, only for a request made for one waiting call (W2U-11)", () => {
+  /*
+   * The panel offered "Allow once" for every request, and the broker refuses
+   * it for one that is not for a waiting call — an agent asking ahead. Pressed
+   * in the packaged app, the request stayed waiting under "That did not work"
+   * (the wave 2U verification, step 6, b1). Once is offered by the call's hash
+   * the broker keeps on a request, never for one without it.
+   */
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const pending = { principal: "p_one", asks: [{ permission: "program.start", scope: ["uptime"] }], preview: ["start uptime"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
+  const asking = async (request: Record<string, unknown>): Promise<AccessState> =>
+    await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, ...request }] },
+      agents: { agents: [{ id: "p_one", label: "one (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "one (MCP)" }] },
+      os: { rows: [] },
+    });
+
+  it("offers Allow once for a request a waiting call made, in the panel and the inspector", async () => {
+    const state = await asking({ id: "ar_call", batch: "sha256:5f1c" });
+    expect(render(<RequestPanel state={state} onAction={() => undefined} />).container.querySelector("#request-panel-allow-once")).not.toBeNull();
+    cleanup();
+    expect(render(<AccessInspector state={state} {...shared} />).container.querySelector("#inspector-request-allow-once")).not.toBeNull();
+  });
+
+  it("offers it for no request asked ahead, and still offers the answers that can apply", async () => {
+    const state = await asking({ id: "ar_ahead" });
+    const panel = render(<RequestPanel state={state} onAction={() => undefined} />).container;
+    expect(panel.querySelector("#request-panel-allow-once"), "Allow once offered for a request no call waits on").toBeNull();
+    expect(panel.querySelector("#request-panel-allow-disconnect")).not.toBeNull();
+    expect(panel.querySelector("#request-panel-deny")).not.toBeNull();
+    cleanup();
+    const inspector = render(<AccessInspector state={state} {...shared} />).container;
+    expect(inspector.querySelector("#inspector-request-allow-once")).toBeNull();
+    expect(inspector.querySelector("#inspector-request-allow-disconnect")).not.toBeNull();
   });
 });

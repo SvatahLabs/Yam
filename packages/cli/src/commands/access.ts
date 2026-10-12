@@ -541,6 +541,20 @@ interface Waiting {
   readonly risk: string;
   readonly reason?: { readonly text: string };
   readonly status: string;
+  /** The hash of the call that waits on it, when one does: what *once* is bound to (design §7.2). */
+  readonly batch?: string;
+}
+
+/**
+ * The keys a request is answered with, on the line under it (design §7.1,
+ * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
+ * binds *once* to that call by its hash and refuses it for a request an agent
+ * asked ahead, which the watch offered it for, and the request stayed waiting.
+ * `[A]` only for a paired agent's (W2-30).
+ */
+export function answerKeys(request: { readonly batch?: string }, paired: boolean): string {
+  const once = typeof request.batch === "string" && request.batch !== "";
+  return `  ${once ? "[o] allow once  " : ""}[t] allow until it disconnects${paired ? "  [A] allow always" : ""}  [n] no  [N] no, for good  [^x] stop every agent  [q] leave`;
 }
 
 /** How long a request that replaced another on screen waits before a key can answer it (W1B-09). */
@@ -637,9 +651,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       shown = key;
     }
     human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
-    human.out(
-      `  [o] allow once  [t] allow until it disconnects${first.paired ? "  [A] allow always" : ""}  [n] no  [N] no, for good  [^x] stop every agent  [q] leave`,
-    );
+    human.out(answerKeys(first.request, first.paired));
   };
   const answer = async (key: string): Promise<void> => {
     const first = shown === undefined ? undefined : waiting.get(shown);
@@ -654,8 +666,14 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
      * sends nothing: the broker would refuse it, and a person should not have
      * to find that out from a refusal.
      */
+    const once = typeof first.request.batch === "string" && first.request.batch !== "";
     if (key === "A" && !first.paired) {
-      human.out("Always is only for an agent you paired, and this one is not: [o] or [t] allows it for now.");
+      human.out(`Always is only for an agent you paired, and this one is not: ${once ? "[o] or [t]" : "[t]"} allows it for now.`);
+      return;
+    }
+    // *Once* only for a request a waiting call made (W2U-11): sent for any other, the broker refuses it.
+    if (key === "o" && !once) {
+      human.out("Once is only for a request made by a call that is waiting, and this one was asked ahead: [t] allows it until it disconnects.");
       return;
     }
     const approve = key === "o" || key === "t" || key === "A";

@@ -77,7 +77,19 @@ export interface FakeResponses {
    * loads as a view that is not a person's. An `Error` is thrown as it is: a
    * service that did not answer, or a broker that failed behind it (W2-26).
    */
-  readonly access?: { readonly status?: unknown; readonly agents?: unknown; readonly os?: unknown; readonly log?: unknown };
+  readonly access?: {
+    readonly status?: unknown;
+    readonly agents?: unknown;
+    readonly os?: unknown;
+    readonly log?: unknown;
+    /**
+     * `POST /access/requests/:id/approve`, when it is not a plain yes: an
+     * `Error` is thrown as it is — a broker's refusal, which is how a client
+     * reports one (W2U-11) — and anything else is the answer. Absent, it is
+     * recorded and answered `{ ok: true }`, as every write is.
+     */
+    readonly approve?: unknown;
+  };
 }
 
 /** What the fake was asked, in order. A test asserts on the screen rule with it. */
@@ -168,7 +180,13 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     getAccessAgents: () => accessAnswer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
     getAccessOs: () => accessAnswer("getAccessOs", responses.access?.os, "GET /access/os"),
     getAccessLog: () => accessAnswer("getAccessLog", responses.access?.log, "GET /access/log"),
-    postAccessRequestsByIdApprove: (id, body) => wrote("postAccessRequestsByIdApprove", id, body),
+    async postAccessRequestsByIdApprove(id, body) {
+      const given = responses.access?.approve;
+      if (given === undefined) return await wrote("postAccessRequestsByIdApprove", id, body);
+      record("postAccessRequestsByIdApprove", id, body);
+      if (given instanceof Error) throw given;
+      return given;
+    },
     postAccessRequestsByIdDeny: (id, body) => wrote("postAccessRequestsByIdDeny", id, body),
     postAccessGrants: (body) => wrote("postAccessGrants", body),
     deleteAccessGrantsById: (id) => wrote("deleteAccessGrantsById", id),

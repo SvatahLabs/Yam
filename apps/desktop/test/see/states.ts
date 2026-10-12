@@ -45,6 +45,8 @@ export const QUIET: NonNullable<FakeResponses["access"]> = {
 };
 
 const PERSON_ACCESS: NonNullable<FakeResponses["access"]> = { status: personStatus(), agents: PERSON.agents, os: PERSON.os };
+/** A person with one request waiting: what the request panel is drawn from, for a case that answers it. */
+export const PERSON_REQUEST = PERSON_ACCESS;
 
 /** The agent label a real broker gave on 2026-10-10: the client's name and its working directory. */
 const LONG_AGENT = "Claude Code (MCP) · ~/Workspace/Yam/.claude/worktrees/computer-control-wave-2";

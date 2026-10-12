@@ -534,14 +534,18 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const unread = unreadAllow(actionId, given);
       if (unread !== undefined) {
-        const waiting = access?.requests.some((one) => one.id === unread) === true;
-        if (waiting) setOverlay({ id: unread, shownAt: Date.now(), top: 0 });
+        const waiting = access?.requests.find((one) => one.id === unread);
+        if (waiting !== undefined) setOverlay({ id: unread, shownAt: Date.now(), top: 0 });
         setUi({
           ...ui,
           paletteOpen: false,
           paletteQuery: "",
           typing: undefined,
-          message: waiting ? "Read the whole request here first: o or t allows it once every ask has been on screen." : "Choose a waiting request to allow first.",
+          // The keys the overlay offers it: o only for a request a waiting call made (W2U-11).
+          message:
+            waiting === undefined
+              ? "Choose a waiting request to allow first."
+              : `Read the whole request here first: ${waiting.allowOnce ? "o or t allows" : "t allows"} it once every ask has been on screen.`,
           messageTone: "abort",
         });
         return;
@@ -711,7 +715,16 @@ export function App(props: AppProps): React.JSX.Element {
          * paired agent's name is not offered it, and nothing is sent.
          */
         if (input === "A" && !request.paired) {
-          setUi({ ...ui, message: "Always is only for an agent you paired, and this one is not: o or t allows it for now.", messageTone: "skip" });
+          setUi({ ...ui, message: `Always is only for an agent you paired, and this one is not: ${request.allowOnce ? "o or t" : "t"} allows it for now.`, messageTone: "skip" });
+          return;
+        }
+        /*
+         * *Once* is a waiting call's answer (design §7.2; W2U-11), offered by
+         * the call's hash on the request: an agent asking ahead has no call
+         * waiting, the broker refuses once for it, and the request stayed.
+         */
+        if (input === "o" && !request.allowOnce) {
+          setUi({ ...ui, message: "Once is only for a request made by a call that is waiting, and this one was asked ahead: t allows it until it disconnects.", messageTone: "skip" });
           return;
         }
         // A key that came with the request is no answer to it (design §16.2's guard, as `yam access watch` keeps it).
@@ -1229,7 +1242,7 @@ export function App(props: AppProps): React.JSX.Element {
               ? "v view  esc"
               : access?.you.decides === false
                 ? "n deny  v view  esc"
-                : `o once  t until it disconnects  ${request.paired ? "A always  " : ""}n deny  v view  esc`}
+                : `${request.allowOnce ? "o once  " : ""}t until it disconnects  ${request.paired ? "A always  " : ""}n deny  v view  esc`}
           </Text>
         </Box>
       )}

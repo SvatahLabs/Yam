@@ -30,6 +30,7 @@
         "principal": "p_claude",
         "agent": "a_claude",
         "asks": [{ "permission": "program.start", "scope": ["bash -c npm run build"] }],
+        "batch": "sha256:70a790c3462a4d04524e58aa3dad859d769a415831f3e2e9baa6d407ce3fbe74",
         "preview": ["start bash -c npm run build"],
         "risk": "high",
         "reason": { "text": "run the build to check it", "by": "agent" },
