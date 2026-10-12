@@ -15,6 +15,9 @@
  * waits, stopped, and must answer within PA-08's 200 ms — a recording doing
  * nothing after the step under way, a heal writing no repair.
  *
+ * And so must a paired agent's job when the stop names its record (W2U-37),
+ * which is how a person stops a paired agent under any name it connects by.
+ *
  * On a broker and a registry of this file's own, so a stop here reaches no
  * other suite's broker, and a stop of everyone is safe to make.
  */
@@ -27,7 +30,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { startSampleApp, type SampleServer } from "sample-web";
 import { connectToBroker } from "@svatah/yam";
-import { discoverBroker, signalHelpers, writeResume, writeStop } from "@svatah/yam-surface-control";
+import { discoverBroker, forgetPaired, pairAgent, signalHelpers, writeResume, writeStop } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -163,9 +166,9 @@ async function opened(since: number): Promise<number> {
   throw new Error("the job never opened the application");
 }
 
-/** An MCP client of this file's own, on a server started on the project. */
-async function agent(name: string): Promise<{ client: Client; close: () => Promise<void> }> {
-  const built = await buildMcpServer({ root: project, sessionId: name, io, brokerRegistry: join(state, "registry") });
+/** An MCP client of this file's own, on a server started on the project — a paired agent's, given its credential. */
+async function agent(name: string, agentKey?: string): Promise<{ client: Client; close: () => Promise<void> }> {
+  const built = await buildMcpServer({ root: project, sessionId: name, io, brokerRegistry: join(state, "registry"), ...(agentKey === undefined ? {} : { agentKey }) });
   const client = new Client({ name, version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
@@ -179,14 +182,25 @@ async function agent(name: string): Promise<{ client: Client; close: () => Promi
 }
 
 /**
- * Call a tool, stop agents the way `yam stop` does — the file first, then
- * every helper, directly — once its job has been on its first step for a
- * moment, and say how long the agent waited for its answer after the stop.
+ * A person's stop, the way `yam stop` makes it — the file first, then every
+ * helper, directly: of every agent, or of the one it names, as `yam stop
+ * --agent <id>` names it.
+ */
+function stopAgents(agent?: string): void {
+  writeStop(state, { ...(agent === undefined ? {} : { agent }), by: "a person" });
+  signalHelpers(state);
+}
+
+/**
+ * Call a tool, stop agents — every one, unless the case names one — once its
+ * job has been on its first step for a moment, and say how long the agent
+ * waited for its answer after the stop.
  */
 async function stopDuring(
   client: Client,
   tool: string,
   args: Record<string, unknown>,
+  agent?: string,
 ): Promise<{ answer: Record<string, unknown>; latency: number; openedAt: number; stoppedAt: number }> {
   let answeredAt = 0;
   const since = Date.now();
@@ -198,11 +212,10 @@ async function stopDuring(
   await sleep(1_500);
   expect(answeredAt, `the ${tool} job ended before it could be stopped`).toBe(0);
   const stoppedAt = Date.now();
-  writeStop(state, { by: "a person" });
-  signalHelpers(state);
+  stopAgents(agent);
   const answer = JSON.parse((await call).content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
   const latency = answeredAt - stoppedAt;
-  process.stderr.write(`W2-05: ${tool} — the agent was told ${String(latency)} ms after the stop\n`);
+  process.stderr.write(`${tool}${agent === undefined ? "" : `, stopped by ${agent}`}: the agent was told ${String(latency)} ms after the stop\n`);
   return { answer, latency, openedAt, stoppedAt };
 }
 
@@ -251,4 +264,36 @@ describe("a stop ends a recording or a heal already going (W2-05)", () => {
       await close();
     }
   }, 240_000);
+});
+
+/*
+ * W2U-37, from the wave 2U re-check of W2-05: a person stops a paired agent
+ * under any name it connects by with a stop that names its record, `a_…`
+ * (PA-16; W2-19, W2-37). The broker counted the record — the agent's every
+ * later call refused, its own status saying it was stopped — but the MCP
+ * server's watch over its own jobs asked about the connection and the
+ * configuration only. Through `yam stop --agent a_… --registry <own>`, the
+ * paired agent's `yam_record` ran to its end, the application's API called
+ * after the stop, and the agent was told 6.3 s after the command exited; its
+ * `yam_run` likewise.
+ */
+describe("a stop that names a paired agent's record ends its job (W2U-37)", () => {
+  it.runIf(posix)("tells a paired agent at once that its recording was ended, and does nothing after the step under way", async () => {
+    // The record and the credential `yam access agents --pair` makes, in the person's policy.
+    const { agent: paired, credential } = pairAgent(state, { name: "the paired recorder", by: "run-stop.test.ts" });
+    const { client, close } = await agent("paired-record-stop", credential);
+    try {
+      const { answer, latency, openedAt } = await stopDuring(client, "yam_record", { flows: ["flows/record-slow.flow"], gateway: "fake" }, paired.id);
+      expect((answer["error"] as { code?: string } | undefined)?.code, JSON.stringify(answer)).toBe("OUTCOME_UNKNOWN");
+      expect(latency, "the paired agent was not told within PA-08's budget").toBeLessThanOrEqual(BUDGET_MS);
+      // Once the step under way is over: the call after it never reaches the application.
+      await sleep(Math.max(0, openedAt + 8_000 + 4_000 - Date.now()));
+      expect(requests.filter((one) => one.at >= openedAt).map((one) => one.path), "the paired agent's recording went on after the stop").not.toContain("/api/active-count");
+      expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the recording left itself registered").toBe(false);
+    } finally {
+      writeResume(state, {});
+      forgetPaired(state, paired.id);
+      await close();
+    }
+  }, 180_000);
 });

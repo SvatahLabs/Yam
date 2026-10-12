@@ -617,18 +617,29 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * A project job that a stop reaches while it goes (W1B-27, W2-05): it is
    * given a signal it hears between its steps, and it is raced against the
    * stop. Answers what the job answered, or `"stopped"` the moment a stop that
-   * names this agent — by its connection or its configuration — or everyone
-   * is heard; the job finishes the step under way by itself, and nothing here
-   * waits for it.
+   * names this agent — by its connection, its configuration or, paired, its
+   * record — or everyone is heard; the job finishes the step under way by
+   * itself, and nothing here waits for it.
+   *
+   * The record as the broker's decision point and status count it (W2U-37;
+   * PA-16, W2-19, W2-37): a person stops a paired agent under any name it
+   * connects by with a stop that names its record, `a_…`. Asked about the
+   * connection and the configuration only, a paired agent's recording went on
+   * to its end — the application's API called after the stop, the agent told
+   * six seconds later — while the broker refused its every call and its own
+   * status said it was stopped. The record is the one its introduction was
+   * answered with: no broker is asked when a stop is heard.
    */
   const untilStopped = async <T>(job: (signal: AbortSignal) => Promise<T>): Promise<T | "stopped"> => {
-    const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string };
+    const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string; agent?: string };
     const stateDir = brokerStateDir();
     const controller = new AbortController();
     let stopped!: () => void;
     const ended = new Promise<"stopped">((done) => (stopped = () => done("stopped")));
     const check = (): void => {
-      if (!controller.signal.aborted && isStopped(readStop(stateDir), me.id, me.configuration)) {
+      if (controller.signal.aborted) return;
+      const stop = readStop(stateDir);
+      if (isStopped(stop, me.id, me.configuration) || (me.agent !== undefined && stop.agents.includes(me.agent))) {
         controller.abort();
         stopped();
       }
