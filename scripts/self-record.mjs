@@ -22,6 +22,21 @@
  * The bundle path is made absolute in the copy: `app.launch.bundle` is resolved
  * from the project root, and the copy's root is somewhere else.
  *
+ * ## On a profile and a broker of its own (W2U-40)
+ *
+ * `yam record` and `yam run` start the app from the copy's `app.launch`,
+ * through LaunchServices, which hands it none of this process's environment —
+ * so the copy used to run the app on the person's own profile, broker state and
+ * stop registry, and the flow's "Click the first recent project" opened
+ * whatever project the person had opened last. The copy's `app.launch` now
+ * names a throwaway profile (`scripts/lib/app-profile.mjs`) whose Recent list
+ * holds the fixtures project, and that profile's broker; the profile goes when
+ * the run does. And the run ends only what it started: it quits the app its
+ * profile names, where it used to quit "Yam" by bundle identifier and `pkill`
+ * this build's executable. A session attaches to a Yam that is already up
+ * rather than launch its own, so the run refuses to start beside one it did not
+ * start.
+ *
  * Exit 0 when every binding was written and the replay is green.
  */
 import { spawnSync } from "node:child_process";
@@ -29,13 +44,23 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { copyProjectParts } from "./lib/self-project.mjs";
+import { besideAnotherYam, throwawayProfile, yamsRunning } from "./lib/app-profile.mjs";
+import { copyProjectParts, launchedOn } from "./lib/self-project.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const source = join(ROOT, "evals", "self");
 const bundle = join(ROOT, "apps", "desktop", "out", "Yam-darwin-arm64", "Yam.app");
 const keep = process.argv.includes("--keep");
+
+const others = yamsRunning("Yam");
+if (others.length > 0) {
+  process.stderr.write(`${besideAnotherYam("Recording the self project", others)}\n`);
+  process.exit(2);
+}
+/** The app's profile, with the fixtures project first in its Recent list, and its broker. */
+const profile = throwawayProfile({ prefix: "yam-self-record-profile-", recentProjects: [join(ROOT, "evals", "fixtures")] });
+process.on("exit", () => profile.remove());
 
 const project = mkdtempSync(join(tmpdir(), "yam-self-record-"));
 const skipped = copyProjectParts(source, project, ["flows", "steps", "api"]);
@@ -45,13 +70,12 @@ if (skipped.length > 0) {
 cpSync(join(source, "data.yaml"), join(project, "data.yaml"));
 mkdirSync(join(project, "bindings"), { recursive: true });
 
-const config = readFileSync(join(source, "yam.config.yaml"), "utf8").replace(
-  /bundle: ".*"/,
-  `bundle: ${JSON.stringify(bundle)}`,
+// The app the copy launches runs on the profile, with its broker: `open` passes it none of ours (W2U-40).
+writeFileSync(
+  join(project, "yam.config.yaml"),
+  launchedOn(readFileSync(join(source, "yam.config.yaml"), "utf8"), { bundle, args: profile.args, env: profile.env }),
+  "utf8",
 );
-writeFileSync(join(project, "yam.config.yaml"), config, "utf8");
-
-const executable = join(bundle, "Contents", "MacOS", "Yam");
 
 /**
  * Stop the app, and do not come back until it is gone.
@@ -60,27 +84,9 @@ const executable = join(bundle, "Contents", "MacOS", "Yam");
  * a second or two to unwind, and the *next* launch then finds a process of that
  * name which owns no window — which is `no-window` on the first action and the
  * whole of P8-F1. Polling rather than sleeping, for the same reason the desktop
- * gate polls.
+ * gate polls. The app this run's profile names, and nothing else (W2U-40).
  */
-const stop = () => {
-  const alive = () =>
-    (spawnSync("pgrep", ["-f", executable], { encoding: "utf8" }).stdout ?? "")
-      .split("\n")
-      .filter((one) => one.trim() !== "");
-  if (alive().length === 0) return;
-  spawnSync("osascript", ["-e", 'tell application id "com.electron.yam" to quit'], {
-    encoding: "utf8",
-  });
-  for (let waited = 0; waited < 20_000 && alive().length > 0; waited += 250) {
-    spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 250)"]);
-  }
-  if (alive().length > 0) {
-    spawnSync("pkill", ["-f", executable], { encoding: "utf8" });
-    for (let waited = 0; waited < 10_000 && alive().length > 0; waited += 250) {
-      spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 250)"]);
-    }
-  }
-};
+const stop = () => profile.quit({ gracefulMs: 20_000, signalMs: 10_000 });
 
 const run = (what, extra) => {
   process.stderr.write(`\n$ yam ${what} ${extra.join(" ")}\n`);
@@ -90,13 +96,13 @@ const run = (what, extra) => {
     maxBuffer: 64 * 1024 * 1024,
     // A copy of this repository's self project, which launches the app: a run
     // starts it only in a trusted project (SF-15), and this one is on purpose.
-    env: { ...process.env, YAM_TRUST_PROJECT: "1" },
+    // And the profile's broker, for anything the command line starts itself.
+    env: { ...process.env, ...profile.env, YAM_TRUST_PROJECT: "1" },
   });
   process.stderr.write(`${ran.stdout ?? ""}${ran.stderr ?? ""}`);
   return ran.status ?? 1;
 };
 
-stop();
 const recorded = run("record", ["--gateway", "fake", "--flow", "flows/02-app-screen.flow"]);
 stop();
 const replayed = run("run", ["--host", "none", "--flow", "flows/02-app-screen.flow"]);

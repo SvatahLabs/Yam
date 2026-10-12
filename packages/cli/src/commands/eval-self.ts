@@ -396,8 +396,9 @@ function startAppWithDebugging(
    * never appears — and the self flows open the fixtures project through the
    * Recent list, which is the gesture T11.2's Validate names. Two sides looking
    * at applications that started differently is the one thing a parity gate
-   * must not do. `node scripts/seed-app-recents.mjs` is what puts the project
-   * in that list.
+   * must not do. This profile's list holds the project, written above; the
+   * accessibility side still starts the app on the person's own profile
+   * (W2-06), where `node scripts/seed-app-recents.mjs --my-profile` puts it.
    */
   for (const [name, value] of Object.entries({
     YAM_A11Y: "1",

@@ -264,7 +264,8 @@ describe("the CI workflow (T0.2, T13.2)", () => {
 
   it("runs the self-parity gate without committing or updating the tracked reports (T11.5)", () => {
     const script = githubCommands("self-parity").join("\n");
-    expect(script).toContain("node scripts/seed-app-recents.mjs");
+    // It writes the profile of whoever runs it, and refuses unless told so (W2U-40).
+    expect(script).toContain("node scripts/seed-app-recents.mjs --my-profile");
     expect(script).toContain("eval self");
     // `pnpm self` is `eval self --update`, which rewrites `reports/`.
     expect(script).not.toContain("--update");

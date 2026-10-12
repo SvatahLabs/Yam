@@ -15,10 +15,20 @@ import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = join(ROOT, "packages", "cli", "dist", "bin.js");
 const which = process.argv[2];
+
+/*
+ * A broker of this run's own (W2U-40). `explore` serves the surface tools over
+ * MCP, and its `surface_connect` starts a broker; with nothing named it was the
+ * person's — the session in their broker, its calls in their audit. The command
+ * line and the MCP server below are handed this process's environment, and so
+ * this broker.
+ */
+ownBroker();
 
 const fail = (message) => {
   process.stderr.write(`${message}\n`);

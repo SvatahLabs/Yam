@@ -34,11 +34,20 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startSampleApp } from "sample-web";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 const OUT = join(ROOT, "reports");
 const RUN_ID = "comp";
+
+/*
+ * A broker of this run's own (W2U-40). The `yam serve` below, and the cockpit
+ * it serves, reach one on the first call that needs it, and with nothing named
+ * it was the person's: this capture's sessions and calls in their audit, its
+ * broker in their registry. Everything started below inherits it.
+ */
+ownBroker();
 
 if (spawnSync("script", ["-h"], { encoding: "utf8" }).status === null) {
   process.stderr.write(

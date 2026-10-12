@@ -16,11 +16,13 @@
  * asserts is the thing that failed, which is the copy, in milliseconds.
  */
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parse } from "yaml";
+import { configSchema } from "@svatah/yam-schema";
 import { fromRoot } from "../src/repo.js";
-import { copyProjectParts, SELF_PROJECT_PARTS } from "../../../scripts/lib/self-project.mjs";
+import { copyProjectParts, launchedOn, SELF_PROJECT_PARTS } from "../../../scripts/lib/self-project.mjs";
 
 describe("the self project is copyable from a clean checkout (P11-F1)", () => {
   it("tracks a placeholder in every optional directory its config names", () => {
@@ -68,5 +70,40 @@ describe("the self project is copyable from a clean checkout (P11-F1)", () => {
   it("names `flows` required and the rest optional, and both scripts use it", () => {
     expect(SELF_PROJECT_PARTS.required).toEqual(["flows"]);
     expect([...SELF_PROJECT_PARTS.optional].sort()).toEqual(["api", "bindings", "steps"]);
+  });
+});
+
+/**
+ * A copy of the self project launches the app on a profile and a broker of its
+ * own (W2U-40).
+ *
+ * `self-record` and `self-parity-bite` copy `evals/self` and run it, and the
+ * copy's `app.launch` is what starts the packaged app — through
+ * LaunchServices, which hands it none of the script's environment. With only
+ * its bundle rewritten, the copy ran the app on the person's own profile and
+ * broker state, and its flows opened "the first recent project" of the
+ * person's. `launchedOn` is how both scripts write the copy's configuration.
+ */
+describe("a copy of the self project launches the app on state of its own (W2U-40)", () => {
+  const committed = readFileSync(fromRoot("evals/self/yam.config.yaml"), "utf8");
+  const launch = {
+    bundle: "/absolute/Yam.app",
+    args: ["--user-data-dir=/tmp/a profile"],
+    env: { YAM_BROKER_STATE_DIR: "/tmp/a profile/broker", YAM_STOP_REGISTRY: "/tmp/a profile/stop-registry" },
+  };
+
+  it("gives the launch the profile's argument and the broker's variables, and keeps the rest", () => {
+    const written = parse(launchedOn(committed, launch)) as { app: { launch: { bundle: string; args: string[]; env: Record<string, string> } } };
+    const before = parse(committed) as { app: { launch: { env: Record<string, string> } } };
+    expect(written.app.launch.bundle).toBe(launch.bundle);
+    expect(written.app.launch.args).toEqual(launch.args);
+    expect(written.app.launch.env).toEqual({ ...before.app.launch.env, ...launch.env });
+    // Still a configuration `yam` loads.
+    expect(configSchema.safeParse(written).success).toBe(true);
+  });
+
+  it("refuses a configuration it cannot give them to, rather than copying it without", () => {
+    expect(() => launchedOn(committed.replace(/^ *env:$/m, "    environment:"), launch)).toThrow(/broker of its own/);
+    expect(() => launchedOn(committed.replace(/^( *)bundle: ".*"$/m, "$1path: \"/x\""), launch)).toThrow(/broker of its own/);
   });
 });

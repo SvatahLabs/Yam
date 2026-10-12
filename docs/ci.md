@@ -65,6 +65,12 @@ gate" — fails the leg, as exit 1, "the adapter is not conformant", always has
 (T7.2). It used to pass with a warning, which would have kept the leg green over
 a gate that had stopped running.
 
+The gate launches the app on a throwaway profile, with a broker state and a stop
+registry of its own inside it, and removes all three when it ends; it quits only
+the app it launched. It finds the app by its name, as the accessibility API does,
+so it also exits 2 when a Yam it did not start is already running — on a
+person's Mac that may be their own, and the gate would read it (W2U-40).
+
 If a future hosted image stops granting it, attach one Mac. About twenty minutes:
 
 1. **In GitHub:** the organisation's Settings → Actions → **Runners** → *New
@@ -222,9 +228,15 @@ On a Mac with the Accessibility permission granted:
 ```bash
 pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build
 pnpm --filter @svatah/yam-desktop package
-node scripts/seed-app-recents.mjs
+node scripts/seed-app-recents.mjs --my-profile
 node packages/cli/dist/bin.js eval self --report /tmp/self-parity.md
 ```
+
+`seed-app-recents` puts the fixtures project first in **your own** Yam's Recent
+list, and refuses without `--my-profile`: the gate's accessibility side still
+starts the app on your profile (W2-06), and its flows open the first recent
+project. The gate's other app, the one its attaching side drives, runs on a
+throwaway profile with a broker of its own.
 
 `pnpm self` is the same run with `--update`, which refreshes the committed
 reports and is for a person, not for CI.

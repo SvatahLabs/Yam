@@ -42,10 +42,19 @@
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const project = join(ROOT, "evals", "fixtures");
+
+/*
+ * A broker of this run's own (W2U-40). The service reaches one on the first
+ * route that needs it, and with nothing named it was the person's: these reads
+ * in their audit, the broker in their registry. The service and `yam ui`
+ * inherit it.
+ */
+ownBroker();
 
 /** Fields whose value is a clock rather than a screen. */
 const MOVING = new Set(["loadedAt", "at", "startedAt", "endedAt", "durationMs"]);

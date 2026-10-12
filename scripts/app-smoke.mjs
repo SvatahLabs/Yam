@@ -27,11 +27,23 @@
  *
  * `YAM_CLI` is deliberately *not* set for a packaged run: the point is that
  * the application finds its own bundled CLI and resolves its own Node.
+ *
+ * ## On a profile and a broker of its own (W2U-40)
+ *
+ * The app this starts opens a project, and so a service, and so a broker; with
+ * nothing named it did all of that on the person's own profile and broker
+ * state, `~/Library/Application Support/yam` on macOS — their preferences, their
+ * Recent list, their audit — because the environment it was handed was only the
+ * caller's. It now runs on a throwaway profile (`scripts/lib/app-profile.mjs`)
+ * with the broker state and stop registry inside it, and the profile goes when
+ * the smoke does. The development Electron gets one too: unpackaged, it would
+ * share the person's profile all the same.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { throwawayProfile } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP_DIR = join(ROOT, "apps", "desktop");
@@ -121,24 +133,33 @@ process.stdout.write(
     : `yam smoke target=packaged (${packaged})${windowed ? " path=windowed" : ""}\n`,
 );
 
+/*
+ * The run's own profile, and a broker and a stop registry inside it (W2U-40),
+ * removed with whatever is still running on it when the smoke ends.
+ */
+const profile = throwawayProfile({ prefix: "yam-smoke-profile-" });
+process.on("exit", () => profile.remove());
+
 const child =
   packaged === undefined
-    ? spawn(process.execPath, [join(ROOT, "node_modules", "electron", "cli.js"), APP_DIR], {
+    ? spawn(process.execPath, [join(ROOT, "node_modules", "electron", "cli.js"), ...profile.args, APP_DIR], {
         cwd: APP_DIR,
         stdio: ["inherit", "pipe", "pipe"],
         env: {
           ...launchEnvironment(),
+          ...profile.env,
           YAM_APP_SMOKE: project,
           YAM_CLI: cli,
           YAM_A11Y: "1",
           ELECTRON_ENABLE_LOGGING: "1",
         },
       })
-    : spawn(packaged, [], {
+    : spawn(packaged, [...profile.args], {
         cwd: APP_DIR,
         stdio: ["inherit", "pipe", "pipe"],
         env: {
           ...launchEnvironment(),
+          ...profile.env,
           YAM_APP_SMOKE: project,
           // No `YAM_CLI`, and no `YAM_NODE`: a packaged app has to find
           // its own CLI under `resources/` and its own Node on `PATH` (§13.6).

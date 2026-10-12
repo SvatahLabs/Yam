@@ -497,9 +497,11 @@ jobs:
       # `evals/self`'s flows open the fixtures project through the app's Recent
       # list, which is empty on a runner nobody has opened a project on. This is
       # the first half of `pnpm self`; the second half is below, without
-      # `--update`.
+      # `--update`. It writes the profile of whoever runs it, and says so with
+      # `--my-profile` (W2U-40): the accessibility side still starts the app on
+      # that profile (W2-06), and on a hosted runner the profile is nobody's.
       - name: Put the fixtures project in the app's Recent list
-        run: node scripts/seed-app-recents.mjs
+        run: node scripts/seed-app-recents.mjs --my-profile
 
       # Exit 1 is a disagreement: one oracle is wrong, and the report names both
       # pieces of evidence. Exit 0 with no check reached by both sides is not a

@@ -57,6 +57,11 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..",
  * command line inherits; the MCP server and the application are handed it
  * explicitly, because neither inherits it (the SDK's stdio transport and
  * LaunchServices both start a program with an environment of their own).
+ *
+ * The drivers choose it too (W2U-40), so an entry that starts the command line
+ * or the MCP server through them without choosing one first —
+ * `proto-walk.mjs` and `ux-review.mjs` did — still has the suite's, and one it
+ * made goes with the run even when the entry never calls `stopSuiteBroker()`.
  */
 let ownBroker;
 export function suiteBroker() {
@@ -64,6 +69,7 @@ export function suiteBroker() {
     ownBroker = mkdtempSync(join(tmpdir(), "yam-on-yam-broker-"));
     process.env["YAM_BROKER_STATE_DIR"] = join(ownBroker, "state");
     process.env["YAM_STOP_REGISTRY"] = join(ownBroker, "registry");
+    process.on("exit", stopSuiteBroker);
   }
   if ((process.env["YAM_STOP_REGISTRY"] ?? "") === "") process.env["YAM_STOP_REGISTRY"] = join(process.env["YAM_BROKER_STATE_DIR"], "registry");
   return { YAM_BROKER_STATE_DIR: process.env["YAM_BROKER_STATE_DIR"], YAM_STOP_REGISTRY: process.env["YAM_STOP_REGISTRY"] };

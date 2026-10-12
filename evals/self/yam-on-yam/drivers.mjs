@@ -21,7 +21,7 @@
 import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { CLI, MCP_SERVER, ROOT, yamEnvironment } from "./launch.mjs";
+import { CLI, MCP_SERVER, ROOT, suiteBroker, yamEnvironment } from "./launch.mjs";
 
 /** The flag spelling a catalogue argument has on the command line. */
 const FLAG = {
@@ -87,6 +87,8 @@ const CLI_ARGS = {
  * person would run, rather than failed at its first step.
  */
 export function namedForScripts() {
+  // Asked of the suite's broker, chosen here if the caller has not (W2U-40): never the person's.
+  suiteBroker();
   const ran = spawnSync(process.execPath, [CLI, "access", "status", "--json"], { encoding: "utf8", cwd: ROOT });
   let grants = [];
   try {
@@ -114,6 +116,8 @@ export function namedForScripts() {
 }
 
 export function cliDriver({ transcript, holder }) {
+  // The suite's broker, which `yam surface` inherits from this process (W2U-40): an entry that chose none ran it on the person's.
+  suiteBroker();
   return {
     kind: "cli",
     what: "yam surface",
@@ -186,6 +190,13 @@ export function cliDriver({ transcript, holder }) {
  * is the property the catalogue exists to have.
  */
 export async function mcpDriver({ transcript, name = "yam-on-yam" }) {
+  /*
+   * The suite's broker, chosen before the server starts (W2U-40).
+   * `yamEnvironment()` below hands the server what this process has, and
+   * `proto-walk.mjs` and `ux-review.mjs` start it without having chosen one:
+   * their server ran on the person's broker, as every server did before W2-18.
+   */
+  suiteBroker();
   const transport = new StdioClientTransport({
     command: process.execPath,
     /*

@@ -219,9 +219,20 @@ try {
       /*
        * A broker of this recording's own (CA-U02): `/access` reaches one, and
        * without this it would be the person's own — started, registered, and
-       * asked on every check.
+       * asked on every check. And a stop registry of its own (W2U-40): the
+       * service's Stop, like `yam stop`, reaches every broker on the account
+       * unless `YAM_STOP_REGISTRY` names one.
        */
-      { cwd: ROOT, env: { ...process.env, YAM_BASE_URL: app.origin, CI: "1", YAM_BROKER_STATE_DIR: join(workspace, "broker") } },
+      {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          YAM_BASE_URL: app.origin,
+          CI: "1",
+          YAM_BROKER_STATE_DIR: join(workspace, "broker"),
+          YAM_STOP_REGISTRY: join(workspace, "stop-registry"),
+        },
+      },
     );
     serve = child;
     let buffer = "";
