@@ -12,6 +12,7 @@
  * Yam, and the answer to it goes to that broker, not to the service's own.
  */
 import { describe, expect, it } from "vitest";
+import type { ProcessFacts } from "@svatah/yam-surface-control";
 import { accessRoutes } from "../src/access-routes.js";
 
 const OWN = { url: "http://127.0.0.1:1", token: "own" };
@@ -52,6 +53,83 @@ describe("every broker on the account, for the person (W2-15)", () => {
     const status = await route("status").run({}, { person: false });
     expect((status.body as { requests: unknown[] }).requests).toEqual([]);
     expect(calls.every((one) => one.url === OWN.url)).toBe(true);
+  });
+});
+
+/*
+ * W2U-28, from the wave 2U re-check of W2-11 and W2-12 crossed with W2-15
+ * (recheck-broker, variant (c)). Yam's answers are inert while any agent may
+ * drive Yam (design §10.2), and each broker says who may in `yamDrivers` on
+ * a person's status. Since W2-15 the app answers the requests of every broker
+ * it follows; the status it reads carried their requests and not their
+ * drivers. A grant naming Yam on another broker, or a session on Yam shared
+ * there, left the status the app reads saying nobody may drive Yam, and its
+ * answers live — to that broker's requests too. Two real brokers here, in
+ * this process and registered nowhere; the service's routes are the CLI's
+ * own over the first, following the second. Each call introduces itself as
+ * the person's terminal, because this process table cannot prove the app's
+ * channel.
+ */
+describe("who may drive Yam on every broker the person follows (W2U-28)", () => {
+  it("carries every followed broker's yamDrivers in the status the app reads", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { accessBroker, callBroker, createAdapterFactory, generateToken, helloBroker, startBroker } = await import("@svatah/yam-surface-control");
+    const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
+    const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+      pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 34816, foreground: pid, stdinTerminal: true, stdoutTerminal: true, ...extra,
+    });
+    const tree = new Map([proc(1, 0, { session: 1, terminal: 0 }), proc(10, 1, { executable: "/bin/bash" }), proc(30, 10, { group: 30, foreground: 30 }), proc(200, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false })].map((one) => [one.pid, one]));
+    const table = { verifies: true, read: async (pid: number) => tree.get(pid), ownsConnection: async (pid: number) => tree.has(pid) };
+    const surface = () =>
+      ({ kind: "web", capabilities: () => ({}), open: async () => undefined, targetProcesses: async () => [], close: async () => undefined, snapshot: async () => ({ tree: "", hash: "h", nodes: [] }), act: async () => ({ ok: true }), read: async () => "", check: async () => ({ ok: true }), describe: async () => ({}), screenshot: async () => undefined }) as never;
+    const start = async (name: string) => {
+      const state = mkdtempSync(join(tmpdir(), `yam-drivers-${name}-`));
+      const token = generateToken();
+      const broker = await startBroker({ token, stateDir: state, processTable: table, registeredAdapters: ["playwright", DESKTOP], factory: createAdapterFactory(async () => surface(), () => ["playwright", DESKTOP]) });
+      return { broker, token, state };
+    };
+    const a = await start("a");
+    const b = await start("b");
+    try {
+      let n = 0;
+      const PERSON = { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 };
+      const person = (x: typeof a) => ({ url: x.broker.url, token: x.token, instance: `person-${(n += 1)}`, hello: PERSON });
+      const routes = accessRoutes(async () => ({ url: a.broker.url, token: a.token }), {
+        call: (async (address: { url: string; token: string }, method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>) =>
+          await accessBroker({ url: address.url, token: address.token, instance: `service-${address.url}`, hello: PERSON }, method, path, body)) as never,
+        others: async () => [{ url: b.broker.url, token: b.token }],
+      });
+      const drivers = async (): Promise<unknown> => ((await routes.find((one) => one.name === "status")!.run({}, { person: true })).body as { yamDrivers?: unknown }).yamDrivers;
+      expect(await drivers()).toEqual([]);
+
+      // A grant naming Yam on the other broker: that broker knows, and now so does the status the app reads.
+      const granted = await accessBroker(person(b), "POST", "/access/grants", { permission: "input.keyboard", scope: ["Yam"], agent: "*", until: "15m" });
+      expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+      expect(((await accessBroker(person(b), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers).toEqual(["every agent"]);
+      expect(await drivers(), "a grant naming Yam on another broker").toEqual(["every agent"]);
+      await accessBroker(person(b), "DELETE", `/access/grants/${(granted.body as { grant: { id: string } }).grant.id}`);
+      expect(await drivers()).toEqual([]);
+
+      // A session on Yam shared with an agent there (W2-12's case), merged with the service's own broker's drivers.
+      const sharee = { url: b.broker.url, token: b.token, instance: "sharee-on-b", hello: { kind: "agent" as const, transport: "http" as const, client: { name: "yam-sharee-on-b" }, pid: 200 } };
+      const shareeId = ((await helloBroker(sharee)).principal as { id: string }).id;
+      const opened = (await callBroker(person(b), "connect", { app: "Yam", adapter: DESKTOP })) as { status: string; result?: { sessionId?: string } };
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      expect((await accessBroker(person(b), "POST", "/access/shares", { session: opened.result!.sessionId!, agent: shareeId })).status).toBe(200);
+      const own = await accessBroker(person(a), "POST", "/access/grants", { permission: "app.drive", scope: ["Yam"], agent: "*", until: "15m" });
+      expect(own.status).toBe(200);
+      expect(await drivers(), "the service's own broker's drivers and the other's").toEqual(["every agent", "yam-sharee-on-b (MCP)"]);
+      await callBroker(person(b), "close", { session: opened.result!.sessionId! });
+      await accessBroker(person(a), "DELETE", `/access/grants/${(own.body as { grant: { id: string } }).grant.id}`);
+      expect(await drivers()).toEqual([]);
+    } finally {
+      for (const one of [a, b]) {
+        await one.broker.close();
+        rmSync(one.state, { recursive: true, force: true });
+      }
+    }
   });
 });
 

@@ -108,23 +108,38 @@ export function accessRoutes(
        * on another reached neither the app's panel nor the cockpit, which both
        * read Access here. The person's status carries what waits on each other
        * broker, marked so, and an answer goes to the broker that asked.
+       *
+       * And who may drive Yam through each (W2U-28). Yam's answers are inert
+       * while any agent may (design §10.2), and each broker knows only its
+       * own: an agent named for Yam on another broker drives the same Yam,
+       * and the app, answering that broker's requests too, had them live.
        */
       if (operation.name === "status" && caller.person) {
         const own = await call(address, "GET", path);
         if (own.status !== 200) return own;
-        const body = own.body as { requests?: unknown[] };
+        const body = own.body as { requests?: unknown[]; yamDrivers?: unknown };
         const extra: unknown[] = [];
+        const drivers = new Set(Array.isArray(body.yamDrivers) ? body.yamDrivers.filter((one): one is string => typeof one === "string") : []);
         for (const other of await others(broker)) {
           const answer = await briefly(call({ ...other, hello: AS_APP }, "GET", "/access"));
           if (answer === undefined || answer.status !== 200) continue;
-          for (const request of (answer.body as { requests?: Array<Record<string, unknown>> }).requests ?? []) {
+          const theirs = answer.body as { requests?: Array<Record<string, unknown>>; yamDrivers?: unknown };
+          for (const request of theirs.requests ?? []) {
             if (request["status"] !== undefined && request["status"] !== "pending") continue;
             if (typeof request["id"] !== "string") continue;
             elsewhere.set(request["id"], other);
             extra.push({ ...request, elsewhere: true });
           }
+          for (const one of Array.isArray(theirs.yamDrivers) ? theirs.yamDrivers : []) if (typeof one === "string") drivers.add(one);
         }
-        return { status: 200, body: { ...(own.body as object), requests: [...(body.requests ?? []), ...extra] } };
+        return {
+          status: 200,
+          body: {
+            ...(own.body as object),
+            requests: [...(body.requests ?? []), ...extra],
+            ...(Array.isArray(body.yamDrivers) || drivers.size > 0 ? { yamDrivers: [...drivers] } : {}),
+          },
+        };
       }
       if ((operation.name === "approve" || operation.name === "deny") && typeof args["id"] === "string" && elsewhere.has(args["id"])) {
         const asked = elsewhere.get(args["id"])!;
