@@ -22,7 +22,7 @@
 │ checkout.cvv-… verified   ▓ │┃ checkout.… /checkout testid #0 verified ▓  ┃│ PROVENANCE                              │
 │ checkout.expi… verified   ▓ │┃ checkout.… /checkout testid #0 verified ▓  ┃│ grounded by   human                     │
 │ checkout.expi… verified   ▓ │┃ checkout.… /checkout testid #0 verified ▓  ┃│ prompt        seed:hand-completed       │
-│ checkout.pay-… verified   ▓ │┃ checkout.… /checkout testid #0 verified ▓  ┃│ recorded      2026-09-02T00:00:00.000Z  │
+│ checkout.pay-… verified   ▓ │┃ checkout.… /checkout testid #0 verified ▓  ┃│ recorded      2 September 2026          │
 │ home.home-hea… verified   ▓ │┃ home.home… /         testid #0 verified ▓  ┃│ cost          —                         │
 │ home.sign-in-… verified   ▓ │┃ home.sign… /         testid #0 verified ▓  ┃│                                         │
 │ login.login-b… verified   ▓ │┃ login.log… /login    testid #0 verified ▓  ┃│                                         │

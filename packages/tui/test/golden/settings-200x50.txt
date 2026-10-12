@@ -1,15 +1,15 @@
- yam Settings  yam-fixtures                                                                                                                              yam-fixtures · test · playwright  live  200×50
+ yam Settings  yam-fixtures                                                                                                                                 yam-fixtures · test · Browser  live  200×50
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
-│ 1 Settings                     │┃ 2 Settings                                                                                                           ┃│ 3 Sources                                  │
-│ Project                        │┃ ▌PROJECT                                                                                                             ┃│ GET /project                               │
-│ Run                            │┃ name          yam-fixtures                                                                                           ┃│                                            │
-│ Service                        │┃ directory     <repo>/evals/fixtures                                                                                  ┃│                                            │
+│ 1 Settings                     │┃ 2 Settings                                                                                                           ┃│ 3 Where this comes from                    │
+│ Project                        │┃ ▌PROJECT                                                                                                             ┃│ yam.config.yaml in fixtures                │
+│ Run                            │┃ name          yam-fixtures                                                                                           ┃│ yam ui --screen settings --json lists wha… │
+│ Service                        │┃ folder        fixtures                                                                                               ┃│                                            │
 │                                │┃ environment   test                                                                                                   ┃│                                            │
 │                                │┃ flows         flows                                                                                                  ┃│                                            │
 │                                │┃ bindings      bindings                                                                                               ┃│                                            │
 │                                │┃ RUN                                                                                                                  ┃│                                            │
-│                                │┃ adapter       playwright                                                                                             ┃│                                            │
+│                                │┃ connect using Browser                                                                                                ┃│                                            │
 │                                │┃ base url      http://127.0.0.1:PORT                                                                                  ┃│                                            │
 │                                │┃ workers       1                                                                                                      ┃│                                            │
 │                                │┃ headless      true                                                                                                   ┃│                                            │

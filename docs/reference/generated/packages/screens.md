@@ -85,6 +85,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `FlowRow` | interface | `export interface FlowRow` | One row of the flow list (the `Main` artboard's left column). |
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
+| `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |

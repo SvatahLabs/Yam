@@ -272,7 +272,8 @@ function ReadOnlyEditor({
   readonly onSelect: (line: number) => void;
 }): React.JSX.Element {
   return (
-    <div className="sv-code" id="flows-editor" aria-label="Flow editor">
+    // The flow's own text, the person's file, shown as it is (EX-04's `yours`).
+    <div className="sv-code" id="flows-editor" aria-label="Flow editor" data-yours="true">
       {state.lines.map((line) => (
         <button
           key={line.line}

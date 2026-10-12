@@ -124,7 +124,7 @@ describe("the scale between the boxes and the picture is inferred, and says how 
   it("cannot select anything when the adapter gave no boxes", () => {
     const scale = previewScale({ kind: "web", lines: [line("r1", undefined), line("r2", [0, 0, 0, 0])], width: 10, height: 10 });
     expect(scale.selectable).toBe(false);
-    expect(scale.basis).toContain("no element boxes");
+    expect(scale.basis).toContain("could not tell where each control is");
   });
 });
 

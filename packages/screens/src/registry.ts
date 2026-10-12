@@ -394,7 +394,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     }),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const action = typeof args.action === "string" ? args.action : undefined;
       if (action === undefined) return refused("Choose an action.");
 
@@ -451,7 +451,7 @@ const ACTIONS_ONLY: readonly Action[] = [
   },
   {
     id: "surface.check",
-    label: "Check the surface",
+    label: "Check the page or app",
     group: "Actions",
     screen: "session",
     cli: "yam surface check --session <id> --input <file.json>",
@@ -459,7 +459,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const verify = args["verify"];
       const predicate = (typeof verify === "object" && verify !== null ? verify : {}) as {
         kind?: unknown;
@@ -495,7 +495,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const kind = typeof args["kind"] === "string" ? args["kind"] : "text";
       const answer = await service.postSessionsBySessionRead(session, {
         kind,
@@ -553,10 +553,10 @@ const ACTIONS_ONLY: readonly Action[] = [
     }),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       if (service.sessionScreenshot === undefined) {
         return refused(
-          "This client cannot draw a picture of the surface. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
+          "This window cannot draw a picture of what you connected to. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
         );
       }
       /*
@@ -572,7 +572,7 @@ const ACTIONS_ONLY: readonly Action[] = [
        */
       return ok(
         show
-          ? "Showing a picture of the surface beside the tree. Pointing at a control selects it; nothing is clicked in the application."
+          ? "Showing a picture of the page or app beside the tree. Pointing at a control selects it; nothing is clicked in the application."
           : "Preview hidden. The tree is the whole surface.",
         { goTo: "session", params: { selected: session, preview: show } },
       );
@@ -591,7 +591,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     },
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       /*
        * `force` is the explicit handoff (SF-13): a person taking a target an
        * agent has not given up. It is what a person means by pressing this, and
@@ -621,7 +621,7 @@ const ACTIONS_ONLY: readonly Action[] = [
       (half(state, "surface")["session"] as { heldByYou?: boolean } | undefined)?.heldByYou === true,
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const answer = await service.postSessionsBySessionControl(session, {
         action: "release",
         holder: DESKTOP_HOLDER,
@@ -659,10 +659,10 @@ const ACTIONS_ONLY: readonly Action[] = [
       const broker = await service.getTargets();
       const brokerAnswer = envelopeOf(broker);
       if (service.postAgentsTest === undefined) {
-        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The surface broker did not answer.");
+        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The part of Yam that keeps your sessions did not answer.");
         const adapters = Array.isArray(brokerAnswer.result["adapters"]) ? brokerAnswer.result["adapters"] : [];
         return ok(
-          `The broker answered with ${adapters.length} adapters. An agent using this configuration reaches the same sessions. This service cannot start an MCP server, so no handshake was tried.`,
+          `Yam answered with ${plural(adapters.length, "way")} to connect. An agent using this configuration reaches the same sessions. This window cannot start an MCP server, so no handshake was tried.`,
           { value: { broker } },
         );
       }
@@ -696,7 +696,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: hasIn("surface", "session"),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
 
       /*
        * Promote what the session *did*, read from the broker (SF-19).
@@ -764,7 +764,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), (state) => half(state, "surface")["httpSurface"] === true),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const url = typeof args["url"] === "string" ? args["url"].trim() : "";
       if (url === "") return refused("Enter a URL or a path to request.");
       const method = (typeof args["method"] === "string" ? args["method"] : "GET").toUpperCase();
@@ -1262,7 +1262,7 @@ const requestable = (state: ScreenStateBase): string | undefined => {
   if (rows.some((one) => one.canRequest === true)) return undefined;
   const elsewhere = rows.find((one) => one.state !== "granted" && one.holder !== undefined && !one.holder.isYam);
   return elsewhere !== undefined
-    ? `macOS would attach ${elsewhere.permission} to ${elsewhere.holder!.program}, not to Yam. Move the broker under Yam first (yam access adopt-broker).`
+    ? `macOS would attach ${elsewhere.permission} to ${elsewhere.holder!.program}, not to Yam. Bring this copy of Yam under the app first (yam access adopt-broker).`
     : "Nothing is missing that Yam can ask for.";
 };
 
@@ -1272,7 +1272,7 @@ const adoptable = (state: ScreenStateBase): string | undefined => {
   if (raised !== undefined) return raised;
   const rows = osOf(state);
   if (rows.length === 0) return "This platform attaches no permission to a program.";
-  return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "The broker already runs under Yam.";
+  return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "This copy of Yam already runs under the app.";
 };
 
 /** What the broker answered, as an outcome: a refusal's own sentence, or `done`. */
@@ -1359,19 +1359,21 @@ const ACCESS_ACTIONS: readonly Action[] = [
       label: "Allow an agent to do something",
       cli: "yam access grant <permission> <scope> --agent <agent> --until <until>",
       needs: [
-        { name: "agent", label: "Which agent, or unattributed for every script", placeholder: "p_…" },
+        { name: "agent", label: "Which agent, by its name; or scripts, for every script you run", placeholder: "Claude Code" },
         { name: "permission", label: "Which permission", placeholder: "app.drive" },
         { name: "scope", label: "On what, comma-separated", placeholder: "TextEdit" },
         { name: "until", label: "For how long: disconnect, or a time such as 2h", placeholder: "2h" },
       ],
       async run(service, args) {
-        const agent = argText(args, "agent");
+        // "scripts" is the person's word for what the broker calls unattributed (CA-X06).
+        const named = argText(args, "agent");
+        const agent = named === "scripts" ? "unattributed" : named;
         const permission = argText(args, "permission");
         if (agent === undefined || permission === undefined) return refused("Name the agent and the permission.");
         const scope = (argText(args, "scope") ?? "*").split(",").map((one) => one.trim()).filter((one) => one !== "");
         return await accessCall(
           () => service.postAccessGrants({ agent, permission, scope, until: argText(args, "until") ?? "disconnect" }),
-          `Granted ${permission} to ${agent}.`,
+          "Allowed. The agent may now do that.",
         );
       },
     },
@@ -1577,7 +1579,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
       label: "Bring this copy of Yam under the app",
       cli: "yam access adopt-broker",
       async run(service) {
-        return await accessCall(() => service.postAccessBrokerAdopt({}), "The broker now runs under Yam, which holds the operating system's permissions.");
+        return await accessCall(() => service.postAccessBrokerAdopt({}), "This copy of Yam now runs under the app, which holds the operating system's permissions.");
       },
     },
     adoptable,

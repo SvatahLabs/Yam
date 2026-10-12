@@ -12,7 +12,8 @@
  * each goes on a page.
  */
 import { useEffect, useState } from "react";
-import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
+import { folderOf } from "@svatah/yam-screens";
 import type {
   Action,
   AgentsState,
@@ -524,13 +525,13 @@ export function ImportScreen(props: ScreenProps<ImportState>): React.JSX.Element
             id="import-source"
             label="Prototype database"
             value={state.source ?? ""}
-            placeholder="~/Library/Application Support/yam/db"
+            placeholder="The prototype's database folder"
             monospace
             onChange={(source) => props.onParams({ ...props.params, source })}
             onSubmit={() => props.onAction("import.prototype")}
           />
           <span className="sv-toolbar-sub">
-            into <span className="sv-mono">{state.root ?? "—"}</span> — the open project, and
+            into <span className="sv-mono" title={state.root}>{state.root === undefined ? "—" : folderOf(state.root)}</span> — the open project, and
             nowhere else
           </span>
         </div>
@@ -590,8 +591,12 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
       <InspectorSection id="inspector-confinement" title="Where it may write">
         <KeyValues
           rows={[
-            { key: "Reads", value: <span className="sv-mono">{state.source ?? "—"}</span> },
-            { key: "Writes", value: <span className="sv-mono">{state.root ?? "—"}</span> },
+            // What the person typed, shown as they typed it; and the project by its folder, its path a hover and a Copy away (EX-04).
+            { key: "Reads", value: <span className="sv-mono" data-yours="true">{state.source ?? "—"}</span> },
+            {
+              key: "Writes",
+              value: state.root === undefined ? "—" : <Shortened id="import-writes-copy" label="Copy the path" value={state.root} shown={folderOf(state.root)} monospace />,
+            },
             { key: "Refuses", value: "anything outside it" },
           ]}
         />
@@ -603,8 +608,14 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
       </InspectorSection>
 
       <InspectorSection id="inspector-cli" title="The same thing from a terminal">
+        {/* In the project's folder, so the command names no path of the person's but the one they typed (EX-04). */}
+        <p className="sv-card">
+          In the project&apos;s folder{state.root === undefined ? "" : <>, <span title={state.root}>{folderOf(state.root)}</span></>}:
+        </p>
         <p className="sv-card sv-mono">
-          yam migrate {state.root ?? "<dest>"} --from-prototype {state.source ?? "<src>"}
+          <code>
+            yam migrate . --from-prototype <span data-yours="true">{state.source ?? "<src>"}</span>
+          </code>
         </p>
       </InspectorSection>
 
@@ -647,7 +658,12 @@ export function SettingsScreen(props: ScreenProps<SettingsState> & { readonly ap
             empty="Nothing here yet. Import a prototype database, or add a value to data.yaml."
             columns={[
               { key: "label", header: "setting", cell: (row) => row.label },
-              { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+              {
+                key: "value",
+                header: "value",
+                monospace: true,
+                cell: (row) => (row.whole === undefined ? row.value : <Shortened id={`settings-${row.label.toLowerCase()}-copy`} label="Copy the path" value={row.whole} shown={row.value} monospace />),
+              },
             ]}
           />
         ))}
@@ -677,9 +693,14 @@ export function SettingsInspector(props: ScreenProps<SettingsState>): React.JSX.
         {/*
           Every screen says which endpoints it was built from (§13.6's screen
           rule made visible). This is the screen where a reader would look for
-          it, so it is drawn rather than only carried in `--json`.
+          it, so it is drawn rather than only carried in `--json` — behind a
+          disclosure, because a route is a developer's word, not a person's
+          (EX-04, CA-X06).
         */}
-        <KeyValues rows={state.sources.map((one, at) => ({ key: `#${at + 1}`, value: one }))} />
+        <details className="sv-disclosure" id="inspector-sources-details">
+          <summary id="inspector-sources-summary">The service's routes this screen read</summary>
+          <KeyValues rows={state.sources.map((one, at) => ({ key: `#${at + 1}`, value: <code>{one}</code> }))} />
+        </details>
       </InspectorSection>
     </>
   );

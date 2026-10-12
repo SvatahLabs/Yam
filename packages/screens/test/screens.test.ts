@@ -470,7 +470,7 @@ describe("the other ten screens against the fixtures project", () => {
     const byLabel = Object.fromEntries(state.rows.map((one) => [one.label, one.value]));
     // T10.2 groups the rows; the labels within a group are what the screen says.
     expect(byLabel["Name"]).toBe("yam-fixtures");
-    expect(byLabel["Adapter"]).toBe("playwright");
+    expect(byLabel["Connect using"]).toBe("Browser");
     // A boolean, never the key (REQ-NFR-6, REQ-ADE-4).
     expect(["available", "none"]).toContain(byLabel["Model credential"]);
   });

@@ -78,6 +78,7 @@ Generated from the code by `pnpm docs:build`, and checked in CI so they cannot d
 - [Packages and their exports](reference/generated/packages/README.md)
 - [JSON Schemas](reference/generated/schemas/README.md)
 - [The local service HTTP API](reference/generated/http-api.md)
+- [Glossary](reference/glossary.md): the words on screen and the words in the code
 
 ## Project
 

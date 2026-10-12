@@ -122,15 +122,15 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
      * browser and left the pane saying "No session", because the session it
      * makes is the surface half's and the record half reads a different key.
      */
-    { key: "c", action: "surface.connect", label: "Connect a surface", modes: ["do"] },
-    { key: "s", action: "surface.refresh", label: "Refresh the surface tree", modes: ["do", "say"] },
+    { key: "c", action: "surface.connect", label: "Connect", modes: ["do"] },
+    { key: "s", action: "surface.refresh", label: "Refresh the tree", modes: ["do", "say"] },
     /*
      * `do` only, as the model says. It was every mode, so `r` in Record ran an
      * action `availableWhen` then refused — a key that could only ever report
      * "not available here". `tools/repo-checks/test/action-modes.test.ts` found
      * it the first time it ran.
      */
-    { key: "r", action: "surface.discover", label: "Recheck available targets", modes: ["do"] },
+    { key: "r", action: "surface.discover", label: "Check what you can connect to again", modes: ["do"] },
     /*
      * One key takes the target back (TV-13, SF-13). Seeing that an agent is
      * driving is half of a handoff; the other half is being able to do something
@@ -186,8 +186,8 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
   access: [
     { key: "a", action: "access.approve", label: "Allow the request" },
     { key: "d", action: "access.deny", label: "Deny the request" },
-    { key: "r", action: "access.revoke", label: "Revoke the grant" },
-    { key: "G", action: "access.grant", label: "Grant a permission" },
+    { key: "r", action: "access.revoke", label: "Take back the permission" },
+    { key: "G", action: "access.grant", label: "Allow an agent to do something" },
     { key: "R", action: "access.resume", label: "Let agents act again" },
   ],
   api: [

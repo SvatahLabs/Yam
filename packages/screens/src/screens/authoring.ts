@@ -27,6 +27,18 @@ import { actionsForScreen } from "../registry.js";
 import type { ServiceEventLike } from "../service.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import { parseBinding } from "../bindings.js";
+
+/**
+ * The day something was recorded, in words ("2 September 2026"), not an ISO
+ * timestamp (EX-04). A day, in UTC, so every renderer and every machine draws
+ * the same thing; the exact moment is in the binding's file.
+ */
+function onDay(at: string | undefined): string | undefined {
+  if (at === undefined) return undefined;
+  const then = new Date(at);
+  if (!Number.isFinite(then.getTime())) return at;
+  return then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
 import type {
   BindingFileResponse,
   BindingListRow,
@@ -458,7 +470,7 @@ const bindingsScreen: Screen<BindingsState> = {
             provenance: [
               { key: "Grounded by", value: entry?.provenance?.model ?? "—" },
               { key: "Prompt", value: entry?.provenance?.promptVersion ?? "—" },
-              { key: "Recorded", value: entry?.recordedAt ?? entry?.provenance?.at ?? "—" },
+              { key: "Recorded", value: onDay(entry?.recordedAt ?? entry?.provenance?.at) ?? "—" },
               {
                 key: "Cost",
                 value:

@@ -1,12 +1,4 @@
 {
   "$comment": "What the geometry pass and the words check found on the app as wave 2 left it (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
-  "findings": [
-    "bindings · words:iso-time · \"#-09-02T00:00\"",
-    "flows · words:task-id · \"T5.4\"",
-    "import · words:path · \"<repo>\"",
-    "import · words:path · \"~/\"",
-    "settings · words:adapter-name · \"playwright\"",
-    "settings · words:exception · \"GET /p\"",
-    "settings · words:path · \"<repo>\""
-  ]
+  "findings": []
 }

@@ -287,3 +287,4 @@ export const EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>
   SCREENS.some((screen) => screen.id === id),
 );
 export { APP_FIXES, FAILURES, failureLine, failureWords, type FailureAction, type FailureKind, type FailureWords } from "./failures.js";
+export { folderOf } from "./screens/secondary.js";

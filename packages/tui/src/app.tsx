@@ -555,7 +555,7 @@ export function App(props: AppProps): React.JSX.Element {
       else if (access === undefined) {
         setUi({
           ...ui,
-          message: "Yam has not heard from the broker yet, so it cannot say whether anything is waiting. Run yam access status in a terminal of your own to see.",
+          message: "Yam has not heard who may use your computer yet, so it cannot say whether anything is waiting. Run yam access status in a terminal of your own to see.",
           messageTone: "abort",
         });
       }

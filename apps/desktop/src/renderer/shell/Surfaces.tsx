@@ -472,9 +472,9 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   if (state.httpSurface) return <HttpForm {...props} />;
 
   return (
-    <div className="sv-editor" id="surfaces-tree-pane" aria-label="Current surface">
+    <div className="sv-editor" id="surfaces-tree-pane" aria-label="What you connected to">
       <div className="sv-panel-head">
-        <span>Current surface</span>
+        <span>What you connected to</span>
         <span className="sv-spacer" />
         {preview === undefined ? null : (
           /*
@@ -497,7 +497,7 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
       {state.tree.length === 0 ? (
         <p className="sv-empty">
           Nothing to act on here yet. Press <b>Refresh and select again</b> to take a fresh
-          snapshot of what is on the surface now.
+          snapshot of what is on the page or in the app now.
         </p>
       ) : (
         <div className="sv-code" id="surfaces-tree" aria-label="Semantic tree">
@@ -551,7 +551,7 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
       <p className="sv-empty" id="surfaces-preview-unavailable">
         No picture: {preview.message}
         {preview.problem === undefined ? "" : ` ${preview.problem.nextAction}.`} The tree below is the
-        whole surface either way.
+        whole page or app either way.
       </p>
     );
   }
@@ -589,7 +589,7 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
           src={preview.src}
           width={preview.width}
           height={preview.height}
-          alt="A picture of the surface. Choose a control from the tree below to select it without a pointer."
+          alt="A picture of what you connected to. Choose a control from the tree below to select it without a pointer."
           draggable={false}
         />
         {selected?.box === undefined ? null : (
@@ -846,7 +846,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
 
       {state.httpSurface ? null : state.element === undefined ? (
         <EmptyInspector id="inspector-select" title="Selected">
-          Click a control in the tree to act on it. The tree is the surface as the adapter sees it,
+          Click a control in the tree to act on it. The tree is the page or app as Yam reads it,
           so what is listed is what can be addressed.
         </EmptyInspector>
       ) : (
@@ -1064,7 +1064,7 @@ function AgentPanel(
     <>
       <p className="sv-card">
         Any compatible MCP client reaches these same sessions with this configuration. An agent and
-        a person share one broker, so a session either opens is one both can see.
+        you share one copy of Yam, so a session either of you opens is one both can see.
       </p>
       <Switch
         id="agent-computer-profile"
@@ -1078,8 +1078,8 @@ function AgentPanel(
       />
       <p className="sv-card" id="agent-pairing">
         {pairing?.agent?.name !== undefined
-          ? `Paired as ${pairing.agent.name}. This configuration carries its credential: keep it in that agent's own settings. Its grants follow it across restarts, and only a paired agent can be allowed always.`
-          : "Unpaired, an agent is known by the name its client gives, which any client can give. Pair it to give it a name of its own and grants that last."}
+          ? `Paired as ${pairing.agent.name}. This configuration carries its credential: keep it in that agent's own settings. What it is allowed follows it across restarts, and only a paired agent can be allowed always.`
+          : "Unpaired, an agent is known by the name its client gives, which any client can give. Pair it to give it a name of its own and permissions that last."}
       </p>
       <pre className="sv-block" id="agent-mcp-config" aria-label="MCP configuration">
         {config}
@@ -1110,7 +1110,7 @@ function AgentPanel(
       <KeyValues
         rows={[
           {
-            key: "Broker",
+            key: "Yam, for agents",
             value: (
               <Pill
                 tone={agent.brokerReady ? "pass" : "abort"}

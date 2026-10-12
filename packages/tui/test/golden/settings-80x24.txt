@@ -1,15 +1,15 @@
- yam Settings  yam-fixtures       yam-fixtures · test · playwright  live  80×24
+ yam Settings  yam-fixtures          yam-fixtures · test · Browser  live  80×24
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Settings                   │┃ 2 Settings                                   ┃
 │ Project                      │┃ ▌PROJECT▓                                    ┃
 │ Run                          │┃ name          yam-fixtures                 ▓ ┃
-│ Service                      │┃ directory     <repo>/evals/fixtures        ▓ ┃
+│ Service                      │┃ folder        fixtures                     ▓ ┃
 │                              │┃ environment   test                         ▓ ┃
 │                              │┃ flows         flows                        ▓ ┃
 │                              │┃ bindings      bindings                     ▓ ┃
 │                              │┃ RUN▓                                         ┃
-│                              │┃ adapter       playwright                   ▓ ┃
+│                              │┃ connect using Browser                      ▓ ┃
 │                              │┃ base url      http://127.0.0.1:PORT        ▓ ┃
 │                              │┃ workers       1                            ▓ ┃
 │                              │┃ headless      true                         ░ ┃

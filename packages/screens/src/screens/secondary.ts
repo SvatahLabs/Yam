@@ -14,6 +14,7 @@
  * in T15.
  */
 import { Sources, dotted, plural } from "../load.js";
+import { adapterWords } from "../connect.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type {
@@ -418,7 +419,8 @@ const importScreen: Screen<ImportState> = {
         "import",
         "Import prototype database",
         "Reads a Yam prototype's electron-db into the open project",
-        project.root ?? "",
+        // The project by its folder's name: the path is a hover away on the screen (EX-04).
+        project.root === undefined ? "" : `Imports into ${folderOf(project.root)}, the open project, and nowhere else.`,
       ),
       screen: "import",
       ...(project.root === undefined ? {} : { root: project.root }),
@@ -433,10 +435,14 @@ const importScreen: Screen<ImportState> = {
 
 export interface SettingsState extends ScreenStateBase {
   readonly screen: "settings";
-  readonly rows: ReadonlyArray<{ group: string; label: string; value: string }>;
+  /** `whole`: a value drawn short (a folder's name), whose whole (its path) is a hover and a Copy away (EX-04). */
+  readonly rows: ReadonlyArray<{ group: string; label: string; value: string; whole?: string }>;
   /** The project's own diagnostics, which is what a settings screen is *for*. */
   readonly diagnostics: ReadonlyArray<{ severity: Pill; code: string; message: string }>;
 }
+
+/** A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). */
+export const folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
 const settingsScreen: Screen<SettingsState> = {
   id: "settings",
@@ -450,7 +456,7 @@ const settingsScreen: Screen<SettingsState> = {
       ...sources.base(
         "settings",
         "Settings",
-        dotted(config.project, config.environment, config.adapter),
+        dotted(config.project, config.environment, config.adapter === undefined ? undefined : adapterWords(config.adapter)),
         /*
          * The file these values are in, not the directory (`AX-16`).
          *
@@ -461,16 +467,16 @@ const settingsScreen: Screen<SettingsState> = {
          */
         project.root === undefined
           ? "this project's settings, from yam.config.yaml"
-          : `this project's settings, from ${project.root}/yam.config.yaml`,
+          : `this project's settings, from yam.config.yaml in ${folderOf(project.root)}`,
       ),
       screen: "settings",
       rows: [
         { group: "Project", label: "Name", value: config.project ?? "" },
-        { group: "Project", label: "Directory", value: project.root ?? "" },
+        { group: "Project", label: "Folder", value: project.root === undefined ? "" : folderOf(project.root), ...(project.root === undefined ? {} : { whole: project.root }) },
         { group: "Project", label: "Environment", value: config.environment ?? "test" },
         { group: "Project", label: "Flows", value: config.flows?.dir ?? "flows" },
         { group: "Project", label: "Bindings", value: config.bindings?.dir ?? "bindings" },
-        { group: "Run", label: "Adapter", value: config.adapter ?? "playwright" },
+        { group: "Run", label: "Connect using", value: adapterWords(config.adapter ?? "playwright") },
         { group: "Run", label: "Base URL", value: config.app?.baseUrl ?? "" },
         { group: "Run", label: "Workers", value: String(config.run?.workers ?? 1) },
         { group: "Run", label: "Headless", value: String(config.run?.headless ?? true) },

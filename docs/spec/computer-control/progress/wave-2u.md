@@ -352,3 +352,58 @@ Each case also checks that no raw text is in the window's visible text: no paths
 - *Install the browser is on no toolbar* (`modes: []`). It is offered beside the failure it fixes and in the palette. Putting it on the Do toolbar would have made thirteen actions where the check allows twelve.
 - *The cockpit has no Details.* A terminal has no dialog. It says the sentence and the fixing command, and the command prints the raw text.
 - *Start it again is a reload.* Asking the broker again starts one, so there is no separate restart to build. This is recorded so that a later change to `connectToBroker` keeps it true.
+
+### CA-X06 — One word for one thing
+
+**Status: done.**
+
+**The glossary as the owner answered.** "All as drafted" (2026-10-10). The draft above is the decision. It is written up for readers at [`docs/reference/glossary.md`](../../../reference/glossary.md), with the word on screen beside the word in the code, and linked from the docs index and the app guide. The draft's first line is part of the answer: the code, the command line, the API and the MCP tools keep their words (`yam surface`, `--adapter`, `yam access grant`, `broker.json`), and only what a person reads on screen changes.
+
+**The check.** `retired-term` in `packages/screens/src/words.ts` finds *surface(s)*, *adapter(s)*, *broker(s)*, *grant(s)*/*granted*, *holder(s)* and *unattributed* in any string a person reads. Being one of the words rules, it runs in all three of CA-X01's passes: the fixtures (`see.test.ts`), the packaged app (`shell.spec.ts`'s "what a person sees…") and the cockpit's frames (`packages/tui/test/see.test.ts`).
+
+- A command keeps its words: the rule does not apply in a command (`code`, `kbd`, `[data-command]`), nor after `yam` and its subcommands or after a dash. So "Run yam surface targets in a terminal" and `--adapter playwright` pass, and "Connect surface" does not.
+
+**What it found, and what changed.** Nine strings in the fixture states, then four more that the first match in each string had hidden. A source search for the states the fixtures do not reach found the rest.
+
+| Before | After |
+|---|---|
+| "Check the surface" | "Check the page or app" |
+| "Choose a surface first." | "Choose a session first." |
+| "Current surface" | "What you connected to" |
+| "A picture of the surface…" | "A picture of what you connected to…" |
+| "The tree is the surface as the adapter sees it" | "The tree is the page or app as Yam reads it" |
+| "An agent and a person share one broker" | "An agent and you share one copy of Yam" |
+| "Broker" (agent inspector) | "Yam, for agents" |
+| "Its grants follow it…", "grants that last" | "What it is allowed follows it…", "permissions that last" |
+| "The surface broker answered with 3 adapters" | "Yam answered with 3 ways to connect" |
+| "The surface broker did not answer" | "The part of Yam that keeps your sessions did not answer" |
+| "The broker already runs under Yam." / "Move the broker under Yam first" | "This copy of Yam already runs under the app." / "Bring this copy of Yam under the app first" |
+| "Grant the permission, then Recheck" | "Allow it, then Check again" |
+| "The adapter gave no element boxes" | "Yam could not tell where each control is on this picture" |
+| Settings "Adapter: playwright" | "Connect using: Browser" |
+| "Which agent, or unattributed for every script" (placeholder `p_…`) | "Which agent, by its name; or scripts, for every script you run" (*scripts* maps to `unattributed`) |
+| "Granted app.drive to p_…" | "Allowed. The agent may now do that." |
+| Key tables: "Connect a surface", "Refresh the surface tree", "Recheck available targets", "Revoke the grant", "Grant a permission" | "Connect", "Refresh the tree", "Check what you can connect to again", "Take back the permission", "Allow an agent to do something" |
+| Cockpit: "Yam has not heard from the broker yet" | "Yam has not heard who may use your computer yet" |
+
+The remaining words findings on the CA-X01 ledgers, which were project screens' (EX-04), are cleared too:
+
+- Bindings' recorded time: "2 September 2026", a day in UTC, the same on every machine.
+- Settings and Import name the project by its folder, with the path behind *Copy the path*.
+- Settings' subtitle says "Browser". The service's routes are behind a disclosure in the app, and in the cockpit replaced by "yam.config.yaml in fixtures" and a pointer to `--json`.
+- The migrate command is shown as `yam migrate . --from-prototype <what you typed>`, to run in the project's folder.
+- The flow editor's text, the person's own file, is marked `data-yours`.
+
+**The ledgers are empty.** The fixture leg found 0 in 120 measurements (30 states × 2 sizes × 2 themes; this Mac, load 27). The cockpit's ledger is empty, and its goldens were regenerated in this commit. The packaged leg's ledger is re-measured in the gate's packaged run.
+
+**Shown failing.**
+
+- Rule bites in `see-rules.test.ts`: each of the six words is caught; a typed command, a command quoted in a sentence and `yam access grant` are not. The cockpit has its own case: "c connect a surface" is caught and "run yam surface targets" is not.
+- On the rendered app: with "What you connected to" put back to "Current surface", and the registry's "Check again" given a task id ("Check again (CA-X06)"), the fixture pass fails. It finds `session-one` and `session-many · words:retired-term · "surface"`, and `words:task-id · "CA-X06"` on every Session state (9 new findings). Restored, it is 0. This is the verification contract's item 8: one retired term and one internal identifier.
+
+**Documents brought into line.** In `docs/guides/use-the-app.md`, the screens are described in the screen's words. The section table names Session, Automations, Activity and Settings (with Access). It gains *When something goes wrong* (CA-X05) and *The words on screen*, which links the glossary. Where a technical limit needs the code's word, it is given beside the person's: "the way Yam connected (the *adapter*, in the code)". The CLI and HTTP references are generated from the code and keep its words, as the glossary says.
+
+**Deviations.**
+
+- *The command line's person-facing words are unchanged.* EX-06 names "the command line's person-facing words". The owner's answer, which took the draft as written, keeps the command line's words. Changing `yam access status`'s "Brokers" and "grants" would also break scripts that read them. The glossary gives both.
+- *A developer's words are behind a disclosure, not removed.* The routes a screen read ("Where this came from") are kept for whoever needs them.

@@ -154,4 +154,8 @@ describe("each cockpit rule bites", () => {
   it("words: an id, a permission and an ISO time", () => {
     expect(rules([" yam Session    20×8", "request ar_31d0", "program.start", "2026-09-09T20:00"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:id-as-label", "words:permission-id", "words:iso-time"]);
   });
+  it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
+    expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);
+    expect(rules([" yam Session    20×8", "run yam surface targets"], 40, 8).filter((one) => one.startsWith("words"))).toEqual([]);
+  });
 });

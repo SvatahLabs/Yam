@@ -452,9 +452,9 @@ export function problemFor(code: string | undefined, message: string): SurfacePr
     case "UNSUPPORTED_OPERATION":
     case "ADAPTER_UNAVAILABLE":
     case "ADAPTER_NOT_REGISTERED":
-      return { kind: "unsupported", message, nextAction: "Choose an action this surface supports" };
+      return { kind: "unsupported", message, nextAction: "Choose an action this page or app supports" };
     case "PERMISSION_REQUIRED":
-      return { kind: "permission", message, nextAction: "Grant the permission, then Recheck", nextActionId: "surface.discover" };
+      return { kind: "permission", message, nextAction: "Allow it, then Check again", nextActionId: "surface.discover" };
     case "OUTCOME_UNKNOWN":
     case "TIMEOUT":
       return {
@@ -812,8 +812,8 @@ export function agentTestView(value: unknown): AgentTestView | undefined {
     const adapters = Array.isArray(brokerResult?.["adapters"]) ? (brokerResult["adapters"] as unknown[]) : [];
     checks.push(
       brokerOk
-        ? `The surface broker answered with ${plural(adapters.length, "adapter")}, so an agent using this configuration reaches the same sessions.`
-        : `The surface broker did not answer: ${envelopeError(both.broker) ?? "no reason was given"}.`,
+        ? `Yam answered with ${plural(adapters.length, "way")} to connect, so an agent using this configuration reaches the same sessions.`
+        : `The part of Yam that keeps your sessions did not answer: ${envelopeError(both.broker) ?? "no reason was given"}.`,
     );
   }
   return { ok: brokerOk && (shake === undefined || handshakeOk), handshake, checks };
@@ -1006,7 +1006,7 @@ export async function loadSurface(
         if (element === undefined && problem === undefined && params.ref !== "") {
           problem = {
             kind: "stale",
-            message: `The control ${params.ref} is not on the surface any more.`,
+            message: `The control ${params.ref} is not there any more.`,
             nextAction: "Refresh and select again",
             nextActionId: "surface.refresh",
           };
@@ -1085,8 +1085,8 @@ export async function loadSurface(
         handshake: { tone: "neutral", label: "not tried" },
         checks: [
           discovery === "ready"
-            ? "The surface broker answered, so an agent using this configuration reaches the same sessions."
-            : "The surface broker did not answer; an agent would start one on its first call.",
+            ? "Yam answered, so an agent using this configuration reaches the same sessions."
+            : "The part of Yam that keeps your sessions did not answer; an agent would start it on its first call.",
           /*
            * What loading did *not* check, said as plainly as what it did. The
            * handshake starts a process, which is a thing a person asks for with
@@ -1129,7 +1129,7 @@ async function loadPreview(
     return {
       shown: false,
       message:
-        "This client cannot fetch a picture. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
+        "This window cannot fetch a picture. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
     };
   }
   sources.note("GET /sessions/:session/screenshot.png");

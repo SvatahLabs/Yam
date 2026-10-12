@@ -57,7 +57,7 @@
     },
     {
       "id": "surface.check",
-      "label": "Check the surface",
+      "label": "Check the page or app",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface check --session <id> --input <file.json>"

@@ -1322,6 +1322,7 @@ function access(state: AccessState): PaneModel {
 
 function settings(state: SettingsState): PaneModel {
   const groups = [...new Set(state.rows.map((one) => one.group))];
+  const folder = state.rows.find((one) => one.label === "Folder")?.value;
   return {
     tree: {
       title: "Settings",
@@ -1338,13 +1339,18 @@ function settings(state: SettingsState): PaneModel {
           .map((one) => kv(one.label.toLowerCase(), one.value)),
       ]),
     },
+    /*
+     * Where the values come from, in a person's words: the file and its
+     * folder. The service's routes were listed here ("GET /project"), a
+     * developer's word (EX-04, CA-X06); `--json` still carries them.
+     */
     inspector: {
-      title: "Sources",
+      title: "Where this comes from",
       empty: "—",
-      lines: state.sources.map((one, at) => ({
-        key: `source-${at}`,
-        cells: [dim(one, { grow: true })],
-      })),
+      lines: [
+        { key: "file", cells: [text(`yam.config.yaml${folder === undefined || folder === "" ? "" : ` in ${folder}`}`, { grow: true })] },
+        { key: "json", cells: [dim("yam ui --screen settings --json lists what the service read", { grow: true })] },
+      ],
     },
     audit: {
       title: `Diagnostics · ${state.diagnostics.length}`,

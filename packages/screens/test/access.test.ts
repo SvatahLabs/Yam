@@ -54,7 +54,7 @@ describe("the Access screen (CA-U02)", () => {
     for (const one of state.recent) expect(`${one.summary} ${one.outcome}`).not.toMatch(/\bar_|\bg_|\bs_\d|[a-z]+\.[a-z]+ /);
     for (const id of [...RAISING, ...LOWERING].filter((one) => one !== "access.adopt-broker")) expect(action(id).availableWhen(state), id).toBe(true);
     // Yam already holds the permissions here, so there is nothing to move (CA-U06).
-    expect(action("access.adopt-broker").unavailable?.(state)).toBe("The broker already runs under Yam.");
+    expect(action("access.adopt-broker").unavailable?.(state)).toBe("This copy of Yam already runs under the app.");
   });
 
   it("asks the OS only for a permission Yam would hold, and offers to move the broker otherwise (CA-U06)", async () => {
@@ -63,7 +63,7 @@ describe("the Access screen (CA-U02)", () => {
     const state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: { ...(FIXTURE.os as object), rows } });
     expect(action("access.os-request").availableWhen(state)).toBe(false);
     expect(action("access.os-request").unavailable?.(state)).toBe(
-      "macOS would attach Screen Recording to Terminal, not to Yam. Move the broker under Yam first (yam access adopt-broker).",
+      "macOS would attach Screen Recording to Terminal, not to Yam. Bring this copy of Yam under the app first (yam access adopt-broker).",
     );
     expect(action("access.adopt-broker").availableWhen(state)).toBe(true);
     // Opening the setting is a person's whoever holds it.

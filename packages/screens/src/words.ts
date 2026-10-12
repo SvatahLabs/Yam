@@ -4,7 +4,8 @@
  * The rules every string the app or the cockpit draws is held to: no adapter
  * named as a name, no permission identifier, no wave or task id, no process id,
  * no temporary or repository path, no request's or session's id as a label, no
- * timestamp in ISO form, and no exception text. `REQ-CLI-9` and `SF-20` held the
+ * timestamp in ISO form, no exception text, and none of the words the glossary
+ * retired (CA-X06). `REQ-CLI-9` and `SF-20` held the
  * command line to this; the screens were never checked, and the Access screen
  * named a request `AR_45D98AD0EFC6DB0A91ED306C` with an expiry of
  * `2026-10-10T23:52:34.903Z` and a broker in `/var/folders/…`.
@@ -112,6 +113,21 @@ export const WORDS_RULES: readonly WordsRule[] = [
     inCommands: true,
     pattern:
       /\b(browserType|page|locator|context|frame|elementHandle)\.[a-zA-Z]+:|Executable doesn't exist|\bat \S+ \(.*:\d+:\d+\)|\b(ENOENT|EACCES|EPERM|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EADDRINUSE|EPIPE)\b|\b(TypeError|ReferenceError|SyntaxError|RangeError)\b|\[object Object\]|\bundefined\b|\bNaN\b|\b(GET|POST|PUT|PATCH|DELETE) \/[a-z]/,
+  },
+  {
+    /*
+     * The glossary (CA-X06, EX-06, the owner's answer of 2026-10-10): one word
+     * for one thing, and these six are the code's words, not a person's. A page
+     * or an app, not a surface; *Connect using*, not an adapter; *copies of
+     * Yam*, not brokers; a *permission* and *Allow*, not a grant; *In use by*,
+     * not a holder; *an unnamed program*, not unattributed. A command keeps its
+     * words (`yam surface targets`, `--adapter`), so a word inside one — after
+     * `yam` and its subcommands, or after a dash — is not this.
+     */
+    id: "retired-term",
+    what: "a word the glossary retired (surface, adapter, broker, grant, holder, unattributed)",
+    inCommands: false,
+    pattern: /(?<!\byam(?: [\w-]+)* )(?<![-\w/.])(surfaces?|adapters?|brokers?|grants?|granted|holders?|unattributed)(?![\w-])/i,
   },
   {
     id: "service-address",

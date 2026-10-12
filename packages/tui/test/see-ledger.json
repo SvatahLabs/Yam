@@ -1,9 +1,4 @@
 {
  "$comment": "What the cockpit pass found in the frames as wave 2 left them (computer-experiment 559ff10), and has not yet been fixed. Only shrinks; empty at the wave 2U head.",
- "findings": [
-  "bindings-120x40 · words:iso-time · \"2026-09-02T00:00\"",
-  "settings-120x40 · words:adapter-name · \"playwright\"",
-  "settings-120x40 · words:exception · \"GET /p\"",
-  "settings-80x24 · words:adapter-name · \"playwright\""
- ]
+ "findings": []
 }

@@ -22,7 +22,7 @@
 │ checkout.cvv-field verified    │┃ checkout.cvv-field               the CVV field                               /checkout      testid #0    verified    ┃│ PROVENANCE                                 │
 │ checkout.expiry-m… verified    │┃ checkout.expiry-month-select     the expiry month select                     /checkout      testid #0    verified    ┃│ grounded by   human                        │
 │ checkout.expiry-y… verified    │┃ checkout.expiry-year-select      the expiry year select                      /checkout      testid #0    verified    ┃│ prompt        seed:hand-completed          │
-│ checkout.pay-butt… verified    │┃ checkout.pay-button              the pay button                              /checkout      testid #0    verified    ┃│ recorded      2026-09-02T00:00:00.000Z     │
+│ checkout.pay-butt… verified    │┃ checkout.pay-button              the pay button                              /checkout      testid #0    verified    ┃│ recorded      2 September 2026             │
 │ home.home-heading  verified    │┃ home.home-heading                the home heading                            /              testid #0    verified    ┃│ cost          —                            │
 │ home.sign-in-butt… verified    │┃ home.sign-in-button              the sign in button                          /              testid #0    verified    ┃│                                            │
 │ login.login-button verified    │┃ login.login-button               the login button                            /login         testid #0    verified    ┃│                                            │

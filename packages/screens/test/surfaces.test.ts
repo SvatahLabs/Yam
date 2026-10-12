@@ -628,7 +628,7 @@ describe("connecting an agent (T16, SF-07)", () => {
     const up = fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }) } });
     const good = await actionById("surface.test-agent")!.run(up, {});
     expect(good.ok).toBe(true);
-    expect(good.message).toContain("3 adapters");
+    expect(good.message).toContain("3 ways to connect");
 
     const down = fakeService({
       surface: {
@@ -986,7 +986,7 @@ describe("the connection test speaks MCP, and says what it verified (T16, SF-07)
     expect(outcome.ok).toBe(true);
     expect(outcome.message).toContain("MCP handshake: yam 0.1.0, 14 tools in 3.2 s");
     expect(outcome.message).toContain("No tool was called");
-    expect(outcome.message).toContain("3 adapters");
+    expect(outcome.message).toContain("3 ways to connect");
     expect(service.calls.map((one) => one.method)).toEqual(["getTargets", "postAgentsTest"]);
 
     const view = agentTestView(outcome.value);
@@ -1003,7 +1003,7 @@ describe("the connection test speaks MCP, and says what it verified (T16, SF-07)
     expect(outcome.ok).toBe(false);
     expect(outcome.message).toContain("MCP handshake failed at initialize: No answer within 60 s.");
     // The broker is still reported: one failing does not hide the other.
-    expect(outcome.message).toContain("The surface broker answered");
+    expect(outcome.message).toContain("Yam answered with");
     expect(agentTestView(outcome.value)?.handshake.tone).toBe("fail");
   });
 

@@ -128,6 +128,16 @@ describe("the words check", () => {
   it("iso-time", () => expect(rules("Expires 2026-10-10T23:52:34.903Z")).toContain("iso-time"));
   it("exception", () => expect(rules("Could not launch chromium: browserType.launch: Executable doesn't exist at …")).toContain("exception"));
   it("service-address", () => expect(rules("service 127.0.0.1:61561")).toContain("service-address"));
+  it("retired-term: each word the glossary retired (CA-X06)", () => {
+    for (const said of ["Connect surface", "Adapter", "Brokers · a stop reaches every one", "0 grants", "held by yam cli, the holder", "Unattributed command line"]) {
+      expect(rules(said), said).toContain("retired-term");
+    }
+  });
+  it("retired-term: but not inside a command, typed or quoted in a sentence", () => {
+    expect(rules("yam surface targets --adapter playwright", { code: true })).toEqual([]);
+    expect(rules("Run yam surface targets in a terminal to see why.")).toEqual([]);
+    expect(rules("Run yam access grant to allow one.")).toEqual([]);
+  });
   it("a command keeps its command words, not its identifiers", () => {
     expect(rules("yam surface connect --adapter playwright", { code: true })).toEqual([]);
     expect(rules("yam access approve ar_7f3c", { code: true })).toContain("id-as-label");
