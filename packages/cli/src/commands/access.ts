@@ -33,7 +33,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
-import { waitingKey } from "../follow-brokers.js";
+import { WHY_GONE, openedWithin, unreachedSentence, waitingKey } from "../follow-brokers.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
 export const ACCESS_SUBCOMMANDS = new Map(
@@ -546,6 +546,9 @@ interface Waiting {
 /** How long a request that replaced another on screen waits before a key can answer it (W1B-09). */
 const REPLACED_GUARD_MS = 750;
 
+/** How long another broker is given to open its stream before the watch says it could not (W2U-72); the service gives one as long. */
+const STREAM_WAIT_MS = 5_000;
+
 /**
  * Who each connection on a broker is (PA-16; W2-30, W2-44), from its own list
  * of agents: the label a person knows it by, and whether a credential named a
@@ -701,20 +704,47 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * One stream per broker; each is a person view there, for as long as it is
    * open. All are open before this says it is watching: an agent that asks
    * the moment it is told is then asked, not refused.
+   *
+   * Another broker is given a few seconds to open its stream, and one that
+   * does not — gone, refusing this view, or not answering — is said, with
+   * why, and not counted among those watched (W2U-72). It was skipped without
+   * a word and counted all the same — "Watching for requests on 3 brokers"
+   * over one it never heard — and one that never answered kept the watch from
+   * starting at all. The app and the cockpit say it in the same words
+   * (W2U-09). This view's own broker is waited for, as before: without it
+   * there is nothing to watch.
    */
+  type Opened = (typeof brokers)[number] & { readonly response?: Response; readonly why?: string };
   const opened = await Promise.all(
-    brokers.map(async (one) => ({ broker: one.address, response: await openAccessEvents(one.address, abort.signal).catch(() => undefined) })),
+    brokers.map(async (one): Promise<Opened> => {
+      if (one.address.url === own.url) {
+        const response = await openAccessEvents(one.address, abort.signal).catch(() => undefined);
+        return response === undefined ? one : { ...one, response };
+      }
+      const read = await openedWithin((signal) => openAccessEvents(one.address, signal), abort.signal, STREAM_WAIT_MS);
+      return "response" in read ? { ...one, response: read.response } : { ...one, why: read.why };
+    }),
   );
-  if (opened.find((one) => one.broker.url === own.url)?.response?.ok !== true) {
+  if (opened.find((one) => one.address.url === own.url)?.response?.ok !== true) {
     io.err("The broker would not open its event stream.");
     return EXIT.refused;
   }
-  const others = brokers.filter((one) => one.address.url !== own.url);
+  const watched = opened.filter((one) => one.response?.ok === true);
+  const unwatched = opened.filter((one) => one.response?.ok !== true);
+  const others = watched.filter((one) => one.address.url !== own.url);
   human.out(
-    `Watching for requests${others.length === 0 ? "" : ` on ${String(brokers.length)} brokers`}. Agents that need you will wait while this is open.`,
+    `Watching for requests${others.length === 0 ? "" : ` on ${String(watched.length)} brokers`}. Agents that need you will wait while this is open.`,
   );
   for (const one of others.filter((broker) => !broker.canonical)) {
     human.out(`  A broker keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
+  }
+  if (unwatched.length > 0) {
+    // Beside the view, as the app and the cockpit draw it; `--json` keeps standard output for events.
+    const say = json ? io.err : io.out;
+    say(unreachedSentence(unwatched.length));
+    for (const one of unwatched) {
+      say(`  ${one.canonical ? "The one in Yam's usual place on this account" : `The one that keeps its state in ${one.stateDir}`}: ${one.why ?? WHY_GONE}.`);
+    }
   }
 
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
@@ -745,7 +775,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       }
     }
   };
-  const readers = Promise.all(opened.map((one) => listen(one.broker, one.response).catch(() => undefined)));
+  const readers = Promise.all(watched.map((one) => listen(one.address, one.response).catch(() => undefined)));
 
   await Promise.race([finished, readers]);
   abort.abort();

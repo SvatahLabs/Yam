@@ -335,7 +335,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   or busy for more than two seconds, was left out without a word: Access could
   say nothing was waiting while a request waited there. Access now says that
   Yam could not reach it, so a request waiting there does not show here — where
-  it keeps its record, and why, a hover away — and so do the cockpit and `^o`.
+  it keeps its record, and why, a hover away — and so do the cockpit, `^o` and
+  `yam access watch`, which now counts only the copies it watches and no
+  longer waits for one that never answers.
 - **An answer goes to the copy of Yam its request waits on.** Yam's window, the
   cockpit and `yam access watch` knew a request on another copy by its id
   alone, so another copy that gave the id of a request you were reading took

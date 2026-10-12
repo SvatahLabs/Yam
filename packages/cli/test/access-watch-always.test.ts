@@ -20,6 +20,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -241,6 +242,76 @@ describe("yam access watch and a request id two copies of Yam both give (W2U-10)
         copy.closeAllConnections();
         copy.close(() => done());
       });
+    }
+  }, 120_000);
+});
+
+/*
+ * W2U-72, from the wave 2U verification (the W2U-09 class, in the watch). The
+ * watch opened a stream on every broker in the registry and counted every one
+ * — "Watching for requests on 3 brokers" — while one whose stream would not
+ * open was skipped without a word, and a request waiting there was never
+ * shown. One that never answered at all kept the watch from starting. Here
+ * the other copies are this file's own: a port nothing serves, a server that
+ * will not show this view its stream, and one that never answers.
+ */
+describe("yam access watch and a copy of Yam it cannot watch (W2U-72)", () => {
+  const SENTENCE_TWO = "Yam could not reach 2 other copies of Yam on this computer, so a request waiting on them does not show here.";
+  const SENTENCE_ONE = "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.";
+  const serve = async (handler: (request: IncomingMessage, response: ServerResponse) => void) => {
+    const { createServer } = await import("node:http");
+    const server = createServer(handler);
+    const port = await new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as { port: number }).port)));
+    return {
+      port,
+      close: async (): Promise<void> => {
+        server.closeAllConnections();
+        await new Promise<void>((done) => server.close(() => done()));
+      },
+    };
+  };
+
+  it.runIf(posix)("says which copies it could not watch, and why, and counts only the ones it watches", async () => {
+    // A port nothing serves.
+    const gone = await serve(() => undefined);
+    await gone.close();
+    // A copy that will not show this view its stream.
+    const refusing = await serve((request, response) => {
+      response.writeHead(request.url === "/hello" ? 200 : 403, { "content-type": "application/json" });
+      response.end(request.url === "/hello" ? JSON.stringify({ connection: "refusing", principal: { kind: "unattributed" } }) : JSON.stringify({ error: { message: "not a person" } }));
+    });
+    const unregister = [
+      registerBroker({ pid: process.pid, url: `http://127.0.0.1:${gone.port}`, token: "gone", stateDir: join(root, "a-copy-that-is-gone"), startedAt: new Date().toISOString() }, registry),
+      registerBroker({ pid: process.ppid, url: `http://127.0.0.1:${refusing.port}`, token: "refusing", stateDir: join(root, "a-copy-that-refuses"), startedAt: new Date().toISOString() }, registry),
+    ];
+    try {
+      const view = await watching();
+      await view.seen("Watching for requests.");
+      await view.seen(SENTENCE_TWO);
+      const out = view.output();
+      expect(out, "it counted brokers it does not watch").not.toMatch(/on \d+ brokers/);
+      expect(out).toContain(`The one that keeps its state in ${join(root, "a-copy-that-is-gone")}: it could not be reached.`);
+      expect(out).toContain(`The one that keeps its state in ${join(root, "a-copy-that-refuses")}: it would not show this view what waits there.`);
+    } finally {
+      for (const one of unregister) one();
+      await refusing.close();
+    }
+  }, 120_000);
+
+  it.runIf(posix)("starts without a copy that never answers, and says so", async () => {
+    const held: Array<{ destroy: () => void }> = [];
+    const silent = await serve((request) => {
+      held.push(request.socket);
+    });
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${silent.port}`, token: "silent", stateDir: join(root, "a-copy-that-is-busy"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen(SENTENCE_ONE);
+      expect(view.output()).toContain(`The one that keeps its state in ${join(root, "a-copy-that-is-busy")}: it did not answer within 5 seconds.`);
+    } finally {
+      unregister();
+      for (const one of held) one.destroy();
+      await silent.close();
     }
   }, 120_000);
 });

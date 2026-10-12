@@ -60,19 +60,57 @@ export function fromCopy<E extends { readonly kind: string }>(event: E, copy: st
   };
 }
 
+/** Why a copy could not be read, in a person's words: the views, the cockpit and `yam access watch` say the same (W2U-09, W2U-72). */
+export const WHY_GONE = "it could not be reached";
+export const WHY_REFUSED = "it would not show this view what waits there";
+export const whyLate = (ms: number): string => {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  return `it did not answer within ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+};
+
+/**
+ * What a view says of the copies it could not read (W2U-09), as the Access
+ * model says it to the app and the cockpit — and `yam access watch`, which
+ * reads no model, says it in these words too (W2U-72).
+ */
+export function unreachedSentence(count: number): string {
+  return count === 1
+    ? "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here."
+    : `Yam could not reach ${count} other copies of Yam on this computer, so a request waiting on them does not show here.`;
+}
+
 /** A copy's answer, or why there is none: busy past the wait, or not there at all. */
 async function answered<T>(work: Promise<T>, ms: number): Promise<{ readonly answer: T } | { readonly why: string }> {
-  const seconds = Math.max(1, Math.round(ms / 1000));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<{ why: string }>((done) => {
-    timer = setTimeout(() => done({ why: `it did not answer within ${seconds} ${seconds === 1 ? "second" : "seconds"}` }), ms);
+    timer = setTimeout(() => done({ why: whyLate(ms) }), ms);
     timer.unref();
   });
   try {
-    return await Promise.race([work.then((answer) => ({ answer }), () => ({ why: "it could not be reached" })), late]);
+    return await Promise.race([work.then((answer) => ({ answer }), () => ({ why: WHY_GONE })), late]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/**
+ * A followed copy's event stream, opened within `ms` (W2U-72), or why it was
+ * not: gone, refused, or not answering — a stream that never opened kept `yam
+ * access watch` from starting at all. One that did not open in time is let go.
+ */
+export async function openedWithin(
+  open: (signal: AbortSignal) => Promise<Response>,
+  signal: AbortSignal,
+  ms: number,
+): Promise<{ readonly response: Response } | { readonly why: string }> {
+  const away = new AbortController();
+  const stop = (): void => away.abort();
+  signal.addEventListener("abort", stop, { once: true });
+  const read = await answered(open(away.signal), ms);
+  if ("answer" in read && read.answer.ok && read.answer.body !== null) return { response: read.answer };
+  away.abort();
+  signal.removeEventListener("abort", stop);
+  return { why: "why" in read ? read.why : WHY_REFUSED };
 }
 
 /**
@@ -103,7 +141,7 @@ export async function withFollowed(
   const unreachable: Unreached[] = [];
   for (const { other, read: one } of read) {
     if ("why" in one || one.answer.status !== 200) {
-      unreachable.push({ stateDir: other.stateDir ?? "", canonical: other.canonical === true, why: "why" in one ? one.why : "it would not show this view what waits there" });
+      unreachable.push({ stateDir: other.stateDir ?? "", canonical: other.canonical === true, why: "why" in one ? one.why : WHY_REFUSED });
       continue;
     }
     const theirs = (one.answer.body ?? {}) as { requests?: unknown; yamDrivers?: unknown };
