@@ -496,6 +496,7 @@ pnpm --filter @svatah/yam-desktop package:test && cd apps/desktop && npx playwri
 | 2 | `4a0f405` | **Passed.** Install, build, typecheck, 37 packages' tests (5743 passed, 3 skipped), lint, a clean tree and `docs:check`, 18:39–18:48 | 12–29 |
 | 2, packaged | `4a0f405` | 58 of 60. The two failures were cases that predated CA-X06's words and the broker's rate limit, fixed in `25f8c9a` | 24–36 |
 | Packaged again | `25f8c9a` (worktree, committed, `package:test`) | **60 of 60**, 2.5 min | 26 |
+| 3 | `02ee8a3` | **Passed.** The whole gate (5743 passed, 3 skipped; lint; a clean tree; `docs:check`, 19:13–19:22), then `package:test` and the packaged suite: **60 of 60**, 2.5 min | 20–39 |
 
 **What run 1 found** (fixed in `4a0f405`):
 
