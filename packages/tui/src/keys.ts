@@ -40,6 +40,14 @@ export interface KeyBinding {
    * keeps both without asking a person which `s` they meant.
    */
   readonly modes?: readonly SessionMode[];
+  /**
+   * The word the footer prints when this key is one the footer always draws
+   * (W2U-34). Enter is: the footer said "Enter open" on every screen, and a
+   * screen that binds Enter to something else printed it a second time, as a
+   * bare carriage return. Now the one Enter the footer draws says what Enter
+   * does on this screen, as short as the word it replaces.
+   */
+  readonly footer?: string;
 }
 
 /**
@@ -165,7 +173,8 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "h", action: "heal.run", label: "Heal this run" },
   ],
   runs: [
-    { key: "\r", action: "go.run", label: "Open the selected run" },
+    /* Enter as a person presses it and as the footer prints it; the input layer reads Ink's return as this (W2U-34). */
+    { key: "Enter", action: "go.run", label: "Open the selected run", footer: "open run" },
     { key: "h", action: "heal.run", label: "Heal the selected run" },
   ],
   bindings: [
@@ -176,7 +185,7 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "h", action: "heal.run", label: "Heal the selected run" },
   ],
   agents: [
-    { key: "\r", action: "go.run", label: "Open the invocation's run" },
+    { key: "Enter", action: "go.run", label: "Open the invocation's run", footer: "open run" },
   ],
   /*
    * Access (design §16.3): chosen against COCKPIT_ONLY — `G`, not `g`, which
@@ -191,7 +200,7 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "R", action: "access.resume", label: "Let agents act again" },
   ],
   api: [
-    { key: "\r", action: "api.send", label: "Send the request" },
+    { key: "Enter", action: "api.send", label: "Send the request", footer: "send" },
   ],
   data: [
     { key: "^s", action: "data.save", label: "Save data.yaml" },

@@ -47,4 +47,4 @@
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen   send the request  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter send  [ ] screen  q quit

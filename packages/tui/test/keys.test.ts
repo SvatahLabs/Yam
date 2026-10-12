@@ -67,10 +67,14 @@ describe("no screen binds one key to two actions", () => {
     /*
      * One character, or `^` and one. `^s` was declared and unreachable until the
      * cockpit learned to read the caret (Draft 2.24); the claim moved here with
-     * the table it is about.
+     * the table it is about. Or `Enter`, which is what the input layer reads
+     * Ink's return as: it was declared as the byte `\r`, and the footer printed
+     * the byte (W2U-34). `keys-reach.test.tsx` presses each one.
      */
     for (const one of ALL_KEYS) {
-      expect(one.key, `${one.screen}: ${one.action}`).toMatch(/^\^?[\s\S]$/u);
+      expect(one.key, `${one.screen}: ${one.action}`).toMatch(/^(\^?[\s\S]|Enter)$/u);
+      // eslint-disable-next-line no-control-regex -- a key declared as a control character is what this finds
+      expect(one.key, `${one.screen}: ${one.action} is a control character`).not.toMatch(/^[\u0000-\u001F\u007F]$/u);
     }
   });
 

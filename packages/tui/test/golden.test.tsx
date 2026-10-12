@@ -7,9 +7,12 @@
  * whole reason the phantom row numbered `1` and the thirty rows of black
  * survived two phases.
  *
- * Two properties are asserted of every frame as well as its text, because they
+ * Three properties are asserted of every frame as well as its text, because they
  * are the ones a golden file cannot state for the *next* size somebody adds:
- * the frame is exactly as tall as the terminal, and no line is wider than it.
+ * the frame is exactly as tall as the terminal, no line is wider than it, and
+ * no character in it is a control character (W2U-34: the footer printed Enter
+ * as a bare carriage return, which a person sees as nothing, and which in a
+ * real terminal sends the rest of the hint back over the start of the line).
  *
  * `UPDATE_GOLDEN=1 pnpm --filter @svatah/yam-tui test` rewrites them. Read the
  * diff before committing it: a golden updated without being read is a golden
@@ -102,6 +105,12 @@ async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures
 }
 
 const COLOUR = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
+
+/** A control character a frame may not hold: anything below a space but the line's end, and DEL and the C1 set. */
+// eslint-disable-next-line no-control-regex -- finding a control character in a frame is the point
+const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/u;
+const controlsIn = (frame: string): string[] =>
+  frame.split("\n").flatMap((line, at) => (CONTROL.test(line) ? [`line ${at + 1}: ${JSON.stringify(line.trim())}`] : []));
 
 /*
  * A person's view of Access (CA-U05), and the chip's five states on Session
@@ -209,7 +218,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
         const drawn = await frameOf(screen, columns, rows);
         const lines = drawn.split("\n");
 
-        /* The two properties a golden cannot state for a size nobody added yet. */
+        /* The three properties a golden cannot state for a size nobody added yet. */
         expect(lines.length, `${screen} drew ${lines.length} rows in ${rows}`).toBe(rows);
         for (const line of lines) {
           expect(
@@ -217,6 +226,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
             `${screen} drew ${line.length} columns in ${columns}`,
           ).toBeLessThanOrEqual(columns);
         }
+        expect(controlsIn(drawn), `${screen} at ${columns}x${rows} drew a control character`).toEqual([]);
 
         const file = join(GOLDEN, `${screen}-${columns}x${rows}.txt`);
         if (process.env["UPDATE_GOLDEN"] === "1" || !existsSync(file)) {
@@ -237,6 +247,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       const lines = drawn.split("\n");
       expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
       for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);
+      expect(controlsIn(drawn), `${extra.name} drew a control character`).toEqual([]);
       const file = join(GOLDEN, `${extra.name}.txt`);
       if (process.env["UPDATE_GOLDEN"] === "1" || !existsSync(file)) {
         writeFileSync(file, `${drawn}\n`);

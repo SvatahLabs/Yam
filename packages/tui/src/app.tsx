@@ -832,9 +832,10 @@ export function App(props: AppProps): React.JSX.Element {
      *
      * `^s` is a binding, not two characters: a screen writes the Data screen's
      * save as `^s` and Ink delivers it as `input === "s"` with `key.ctrl`.
-     * `Enter` is `\r` for the same reason.
+     * `Enter` is `Enter`, as the key map spells it and the footer prints it
+     * (W2U-34): it was `\r`, and the footer printed that byte.
      */
-    const pressed = key.return ? "\r" : key.ctrl ? `^${input}` : input;
+    const pressed = key.return ? "Enter" : key.ctrl ? `^${input}` : input;
     /* The mode is a screen parameter, so the key map is scoped by it (TV-15). */
     const bound = actionForKey(ui.screen, pressed, modeFrom(ui.params["mode"]));
     if (bound !== undefined) {

@@ -217,6 +217,19 @@ describe("the footer fits the terminal (P10-F9)", () => {
     expect(keys.at(-1)).toBe("q");
   });
 
+  it("draws one Enter, saying what Enter does on this screen, and never the byte (W2U-34)", () => {
+    /*
+     * API binds Enter to send the request. The footer said "Enter open", then
+     * printed API's binding beside it with its key as a bare carriage return.
+     */
+    for (const columns of [80, 120, 200]) {
+      const keys = footerFor(columns, [{ key: "Enter", label: "Send the request", footer: "send" }]);
+      expect(keys.filter((one) => one.key === "Enter"), `${columns} columns`).toEqual([{ key: "Enter", label: "send" }]);
+      // eslint-disable-next-line no-control-regex -- a key printed as a control character is what this finds
+      expect(keys.some((one) => /[\u0000-\u001F]/.test(one.key)), `${columns} columns`).toBe(false);
+    }
+  });
+
   it("takes some but not all of them on a hundred columns", () => {
     const keys = footerFor(100, actions);
     expect(keys.length).toBeGreaterThan(7);

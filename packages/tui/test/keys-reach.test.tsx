@@ -73,6 +73,8 @@ const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 40));
 
 /** The bytes a terminal sends for a key as the table spells it. */
 function bytesFor(key: string): string {
+  /* Enter is a carriage return on the wire, and `Enter` in the key map (W2U-34). */
+  if (key === "Enter") return "\r";
   if (key.startsWith("^") && key.length === 2) {
     /* `^s` is byte 0x13: the letter's position in the alphabet. */
     return String.fromCharCode(key.toLowerCase().charCodeAt(1) - 96);

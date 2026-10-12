@@ -325,10 +325,19 @@ const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.lengt
  */
 export function footerFor(
   columns: number,
-  bound: ReadonlyArray<{ key: string; label: string }>,
+  bound: ReadonlyArray<{ key: string; label: string; footer?: string }>,
 ): FooterKey[] {
   const gap = 2;
-  const fixed = [...CORE_KEYS, QUIT_KEY].reduce(
+  /*
+   * One Enter, saying what Enter does here (W2U-34). The screen's own keys are
+   * read before the cockpit's, so where a screen binds Enter — API sends the
+   * request, Runs and Agents open the run's own screen — the footer's "Enter
+   * open" said what Enter does elsewhere, and the screen's binding was printed
+   * beside it as a bare carriage return.
+   */
+  const own = bound.find((one) => one.key === "Enter");
+  const core = own === undefined ? CORE_KEYS : CORE_KEYS.map((one) => (one.key === "Enter" ? { key: "Enter", label: own.footer ?? own.label.toLowerCase() } : one));
+  const fixed = [...core, QUIT_KEY].reduce(
     (sum, one) => sum + widthOf(one) + gap,
     -gap,
   );
@@ -352,5 +361,5 @@ export function footerFor(
     left -= cost;
     extra.push(one);
   }
-  return [...CORE_KEYS, ...extra, QUIT_KEY];
+  return [...core, ...extra, QUIT_KEY];
 }
