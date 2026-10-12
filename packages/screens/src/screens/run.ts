@@ -21,6 +21,7 @@
  * each into the state. A screen that had a "live" mode and a "history" mode
  * would be two screens that must agree, and the mockup draws one.
  */
+import { hideAddressSecrets } from "../address.js";
 import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { ScreenService, ServiceEventLike } from "../service.js";
@@ -395,10 +396,13 @@ export function runStateFrom(
                  * The path, and never `new URL(…)`. A recorded session URL can
                  * carry a placeholder where the port was, and a screen that
                  * threw on one would take the window down to render a subtitle.
+                 * A secret-looking value in its query is masked (W2U-54).
                  */
                 session: dotted(
-                  /^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(chosen.failure.session.url)?.[1] ??
-                    chosen.failure.session.url,
+                  hideAddressSecrets(
+                    /^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(chosen.failure.session.url)?.[1] ??
+                      chosen.failure.session.url,
+                  ),
                   chosen.failure.session.windowIndex === undefined
                     ? undefined
                     : `window ${chosen.failure.session.windowIndex}`,

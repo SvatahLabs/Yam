@@ -36,6 +36,7 @@ import type { ScreenService } from "./service.js";
 import { DESKTOP_HOLDER } from "./holder.js";
 import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
+import { addressLabel, hideAddressSecrets } from "./address.js";
 
 /** Most actions are available whenever their screen loaded at all. */
 const loaded = (state: ScreenStateBase): boolean => state.error === undefined;
@@ -258,8 +259,12 @@ const ACTIONS_ONLY: readonly Action[] = [
         return refused(message ?? "Could not connect.");
       }
       const sessionId = typeof result["sessionId"] === "string" ? result["sessionId"] : undefined;
-      /* What it connected to, in words; the adapter it used is the session's, not the sentence's (CA-X03, EX-04). */
-      const what = "url" in named ? named.url.replace(/^(https?|wss?):\/\//, "").replace(/[?#].*$/, "") : "app" in named ? named.app : "the browser that was already running";
+      /*
+       * What it connected to, in words; the adapter it used is the session's,
+       * not the sentence's (CA-X03, EX-04). The address as a label: its host
+       * and path, never the password or the token it carried (W2U-54).
+       */
+      const what = "url" in named ? addressLabel(named.url) : "app" in named ? named.app : "the browser that was already running";
       return ok(`Connected to ${what}${"url" in named ? (headed ? ", in a window you can see" : ", without a window") : ""}.`, {
         value: answer,
         goTo: "session",
@@ -776,7 +781,8 @@ const ACTIONS_ONLY: readonly Action[] = [
       const sent = envelopeOf(answer);
       if (!sent.ok) return { ok: false, message: sent.message ?? "The request could not be sent.", value: { act: answer } };
       const response = sent.result["response"] as { status?: unknown } | undefined;
-      return ok(`${method} ${url} → ${String(response?.status ?? "?")}`, { value: { act: answer } });
+      // The address as it was asked for, but for a secret-looking value in it (W2U-54).
+      return ok(`${method} ${hideAddressSecrets(url)} → ${String(response?.status ?? "?")}`, { value: { act: answer } });
     },
   },
   {

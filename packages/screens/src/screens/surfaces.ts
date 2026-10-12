@@ -31,6 +31,7 @@
  */
 import { offeredActions, defaultActionForRole, type ActionForm } from "@svatah/yam-schema/action-forms";
 import type { CapabilityFlag, SurfaceKind } from "@svatah/yam-schema";
+import { hideAddressSecrets } from "../address.js";
 import { sessionName } from "../connect.js";
 import { DESKTOP_HOLDER } from "../holder.js";
 import { Sources, dotted, plural } from "../load.js";
@@ -434,7 +435,9 @@ function envelopeCode(value: unknown): string | undefined {
  * unqualified Retry, because a mutation whose outcome is unknown must never be
  * repeated on a guess (SF-14).
  */
-export function problemFor(code: string | undefined, message: string): SurfaceProblem | undefined {
+export function problemFor(code: string | undefined, said: string): SurfaceProblem | undefined {
+  // The service's words, with an address's password and tokens masked (W2U-54).
+  const message = hideAddressSecrets(said);
   switch (code) {
     case "STALE_REFERENCE":
       return {
@@ -710,7 +713,7 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
           : "failed";
 
   const summary = !dispatched
-    ? (actMessage ?? "The action was refused.")
+    ? hideAddressSecrets(actMessage ?? "The action was refused.")
     : verification === "none"
       ? "Dispatched. Not verified — no postcondition was given."
       : verification === "passed"
@@ -734,7 +737,8 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
       : {}),
     ...(actCode === undefined ? {} : { errorCode: actCode }),
     ...(problem === undefined ? {} : { problem }),
-    raw: JSON.stringify(value, null, 2),
+    // What Details shows, and what is copied from it: never an address's password or token (W2U-54).
+    raw: hideAddressSecrets(JSON.stringify(value, null, 2)),
   };
 }
 
@@ -1061,7 +1065,7 @@ export async function loadSurface(
       ...(params.selected === undefined ? {} : { selected: params.selected }),
       discovery,
       ...(discoveryError === undefined ? {} : { discoveryMessage: discoveryError }),
-      ...(discovery === "error" && envelopeError(targets) !== undefined ? { discoveryDetails: envelopeError(targets)! } : {}),
+      ...(discovery === "error" && envelopeError(targets) !== undefined ? { discoveryDetails: hideAddressSecrets(envelopeError(targets)!) } : {}),
       discoveryEmpty,
       anyConnectable,
       agent: {
@@ -1139,7 +1143,7 @@ async function loadPreview(
   } catch (cause) {
     const refusal = refusalOf(cause);
     const problem = problemFor(refusal.code, refusal.message);
-    return { shown: false, message: refusal.message, ...(problem === undefined ? {} : { problem }) };
+    return { shown: false, message: hideAddressSecrets(refusal.message), ...(problem === undefined ? {} : { problem }) };
   }
   const info = pngInfo(bytes);
   if (info === undefined) {

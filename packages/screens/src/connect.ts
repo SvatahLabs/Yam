@@ -10,6 +10,8 @@
  * the model, so the app and the cockpit say the same thing.
  */
 
+import { addressLabel } from "./address.js";
+
 /** The four things the form offers, in the order a new person meets them. */
 export type ConnectKind = "page" | "app" | "api" | "program";
 
@@ -91,11 +93,16 @@ export function sessionKindWord(kind: string, adapter: string): string {
  * A session named by what it is: "Page · shop.example.com/pay". The label is
  * what the broker kept (an address without its query, an app's name); an old
  * broker keeps none, and the session is then "Page 1", by its place in the list.
+ *
+ * Drawn as a label (W2U-54): the broker drops an address's credentials and
+ * query itself (W1B-32), and this does not count on it — a broker that kept
+ * them, or a label from anywhere else, still names the session by its host and
+ * path alone, in the list, the inspector and the cockpit.
  */
 export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string {
   const word = sessionKindWord(row.kind, row.adapter);
   if (row.label === undefined || row.label === "") return `${word} ${at + 1}`;
-  return `${word} · ${row.label.replace(/^(https?|wss?):\/\//, "")}`;
+  return `${word} · ${addressLabel(row.label)}`;
 }
 
 /**

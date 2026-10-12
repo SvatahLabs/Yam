@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { Answered, bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
-import { BROWSER_MISSING, SEE_NOW, connect, goTo, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
+import { BROWSER_MISSING, SEE_NOW, connect, goTo, ok, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
 import type { FakeResponses, FakeService } from "@svatah/yam-screens";
 
 /** What a raw message is made of; none of it may be on the screen. */
@@ -34,10 +34,22 @@ afterAll(async () => {
   renderer?.remove();
 });
 
+/**
+ * What *Copy* put on the clipboard, kept where a test can read it: a page's
+ * clipboard is the system's, and a test reads what was written, not the
+ * system's.
+ */
+const CLIPBOARD = `(() => {
+  const copied = [];
+  Object.defineProperty(window, "__copied", { value: copied });
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text) => { copied.push(String(text)); } } });
+})();`;
+
 async function open(name: string, responses: FakeResponses, failed?: string): Promise<{ page: Page; fake: FakeService }> {
   const fake = host.set(name, responses);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
   await context.addInitScript(bridgeScript());
+  await context.addInitScript(CLIPBOARD);
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(SEE_NOW));
   const hash = new URLSearchParams({ state: name, theme: "light", ...(failed === undefined ? {} : { failed }) });
@@ -169,6 +181,76 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     await expectNoRaw(page);
     await page.locator("#status-context-details").click();
     await expect.poll(async () => await page.locator("#status-context-details-dialog").innerText()).toContain("TypeError");
+    await page.context().close();
+  }, 120_000);
+});
+
+/*
+ * An address's password and tokens are never drawn (EX-04, EX-05; the wave 2U
+ * verification, W2U-54). Connecting to an address that carried them put the
+ * password on the status line, and when it did not answer *Details* printed
+ * them word for word and *Copy* copied them. The refusal is the real broker's
+ * (the check's real-B5).
+ */
+describe("an address's password and tokens are never drawn (W2U-54)", () => {
+  const TYPED = "http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456";
+  const REFUSED =
+    "page.goto: net::ERR_CONNECTION_REFUSED at http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456\n" +
+    'Call log:\n\u001b[2m  - navigating to "http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456", waiting until "load"\u001b[22m\n';
+  const SECRET = /alice|hunter2pw|SEKRET_TOKEN_123|AUTHCODE_456/;
+
+  /** Choose a page, type the address as a person does, and press Connect. */
+  async function connectTo(page: Page, address: string): Promise<void> {
+    await page.locator("#connect-kind-page").click();
+    await page.locator("#surfaces-url").fill(address);
+    await page.locator("#action-surface-connect").click();
+  }
+
+  /** Open a Details dialog, read it, press Copy, and close it: what it showed and what was copied. */
+  async function detailsOf(page: Page, button: string): Promise<{ shown: string; copied: string }> {
+    await page.locator(button).click();
+    const dialog = page.locator(`${button}-dialog`);
+    await dialog.waitFor();
+    const said = await dialog.innerText();
+    await dialog.getByRole("button", { name: "Copy" }).click();
+    const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    return { shown: said, copied };
+  }
+
+  it("connected: the status line, the session list and the inspector name its host and path only", async () => {
+    const one = { sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web", status: "ready", mode: "launch", label: TYPED, createdAt: "2026-09-09T18:40:00.000Z", lastActivity: "2026-09-09T18:44:00.000Z" };
+    const { page } = await open(
+      "address-connected",
+      project({
+        surface: {
+          ...SURFACE_EMPTY,
+          connect: ok({ sessionId: one.sessionId, adapter: "playwright", kind: "web" }),
+          sessions: ok({ sessions: [one] }),
+          capabilities: ok({ adapter: "playwright", kind: "web", capabilities: {} }),
+          snapshot: ok({ snapshotId: "snap_1", nodes: [{ ref: "r0", role: "WebArea", name: "Callback", depth: 0, states: [] }] }),
+        },
+      }),
+    );
+    await connectTo(page, TYPED);
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("Connected to 127.0.0.1:59999/callback, in a window you can see.");
+    await expect.poll(async () => await page.locator("#surfaces-sessions").innerText()).toContain("Page · 127.0.0.1:59999/callback");
+    expect(await shown(page)).not.toMatch(SECRET);
+    await page.context().close();
+  }, 120_000);
+
+  it("refused: Details, and what Copy copies, keep the broker's words but not the password or the token", async () => {
+    const { page } = await open("address-refused", refusedConnect(REFUSED));
+    await connectTo(page, TYPED);
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The address did not answer");
+    expect(await shown(page)).not.toMatch(SECRET);
+    for (const button of ["#status-context-details", "#connect-failure-details"]) {
+      const { shown: said, copied } = await detailsOf(page, button);
+      expect(said, button).toContain("net::ERR_CONNECTION_REFUSED at http://•••@127.0.0.1:59999/callback?token=•••&code=•••");
+      expect(said, button).not.toMatch(SECRET);
+      expect(copied, `${button}: Copy`).toContain("127.0.0.1:59999/callback");
+      expect(copied, `${button}: Copy`).not.toMatch(SECRET);
+    }
     await page.context().close();
   }, 120_000);
 });

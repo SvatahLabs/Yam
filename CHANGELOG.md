@@ -166,6 +166,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **The app is proven on Windows too.** The broker checks which process holds
   the connection with `netstat` and who started the app's service, so the app
   is you there; a terminal cannot prove itself on Windows.
+- **An address's password and tokens are not drawn.** Connecting to an
+  address with a password in it put the password on the status line, and
+  when the address did not answer *Details* showed it and every token in the
+  query, and *Copy* copied them. Yam and the cockpit now name an address by
+  its host and path — "Connected to …", a session in the list and the
+  inspector — and keep what the system said word for word behind *Details*
+  but for an address's user name and password and the value of any query or
+  fragment key that names a secret (a token, a key, a password, a signature,
+  an authorisation code), each drawn as `•••`; *Copy* copies the same. An
+  agent's request is still shown exactly as asked.
 
 ### Added
 

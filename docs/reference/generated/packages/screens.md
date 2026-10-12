@@ -26,6 +26,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `actionsForScreen` | function | `export function actionsForScreen(screen: ScreenId): readonly Action[]` | The actions a screen offers, in registry order. |
 | `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
 | `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
+| `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. Text, not `new URL(…)`: a |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
 | `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). A broker labels an MCP agent |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
@@ -89,6 +90,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
+| `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
+| `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
@@ -114,7 +117,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase (REQ-AUTO-4). |
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
-| `problemFor` | function | `export function problemFor(code: string \| undefined, message: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
+| `problemFor` | function | `export function problemFor(code: string \| undefined, said: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
 | `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
@@ -148,6 +151,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SECRET_PLACEHOLDER` | variable | `SECRET_PLACEHOLDER = `<${SECRET_VARIABLE}>`` | What stands for the secret in a copied MCP call, in `args` and in `secrets`. |
 | `SECRET_VARIABLE` | variable | `SECRET_VARIABLE = "YAM_SECRET"` | The environment variable a copied command reads a secret from. |
 | `secretField` | function | `export function secretField(described: Record<string, unknown> \| undefined): boolean` | Whether a described control takes a secret (SF-15). |
+| `secretKey` | function | `export function secretKey(name: string): boolean` | Whether a query or fragment key names a secret, by its words. |
 | `Section` | interface | `export interface Section` |  |
 | `SectionId` | typealias | `export type SectionId = "session" \| "automations" \| "activity" \| "settings";` | The four destinations (`SF-16`, `REQ-ADE-11`). |
 | `sectionOf` | function | `export function sectionOf(screen: ScreenId): SectionId` |  |

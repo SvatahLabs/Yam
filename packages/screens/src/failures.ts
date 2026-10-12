@@ -1,3 +1,5 @@
+import { hideAddressSecrets } from "./address.js";
+
 /**
  * An error says what happened and what to do (EX-05; computer-control CA-X05).
  *
@@ -152,9 +154,13 @@ export const FAILURES: readonly Entry[] = [
  * action when it knows the failure; otherwise the message itself when it is
  * already a sentence with nothing a person cannot act on in it, and a plain
  * "That did not work" with the message behind Details when it is not.
+ *
+ * What is kept for *Details*, and so for *Copy*, is the message word for word
+ * but for an address's password and its secret-looking values (W2U-54): a
+ * report a person pastes somewhere is no place for a token.
  */
 export function failureWords(raw: string, fallback = "That did not work. Details says what Yam was told."): FailureWords {
-  const details = raw.trim();
+  const details = hideAddressSecrets(raw.trim());
   for (const entry of FAILURES) {
     if (entry.when.test(details)) return { kind: entry.kind, details, ...entry.words(details) };
   }
