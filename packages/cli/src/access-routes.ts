@@ -17,7 +17,7 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
-import { accountBrokers, triggerStop } from "./commands/access.js";
+import { followedBrokers, triggerStop } from "./commands/access.js";
 import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
@@ -33,9 +33,7 @@ const elsewhere = new Map<string, BrokerAddress>();
 /** Every other broker on the account, as `yam access watch` follows them (W2-15). */
 async function otherBrokers(own: { url: string }): Promise<BrokerAddress[]> {
   try {
-    return accountBrokers(process.env["YAM_STOP_REGISTRY"])
-      .map((one) => one.address)
-      .filter((one) => one.url !== own.url);
+    return followedBrokers(own.url).map((one) => one.address);
   } catch {
     return [];
   }

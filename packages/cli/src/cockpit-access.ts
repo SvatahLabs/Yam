@@ -18,7 +18,7 @@
 import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
-import { accountBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
+import { followedBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 interface Subscribable {
@@ -71,9 +71,7 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
    */
   const others = (): BrokerAddress[] => {
     try {
-      return accountBrokers(process.env["YAM_STOP_REGISTRY"])
-        .map((one): BrokerAddress => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello }))
-        .filter((one) => one.url !== at.url);
+      return followedBrokers(at.url).map((one): BrokerAddress => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello }));
     } catch {
       return [];
     }

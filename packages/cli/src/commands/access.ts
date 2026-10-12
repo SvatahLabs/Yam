@@ -20,6 +20,7 @@ import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type Par
 import {
   accessBroker,
   brokerStateDir,
+  canonicalStateDir,
   discoverBroker,
   helloBroker,
   openAccessEvents,
@@ -361,6 +362,29 @@ function everyBroker(): Array<{ readonly address: BrokerAddress; readonly stateD
  */
 export function accountBrokers(registry?: string): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
   return brokersOnAccount(registry).brokers;
+}
+
+/**
+ * The other brokers a person's view follows (W2-15): every one on the account
+ * but its own — when its own broker is the account's, where the person's Yam
+ * keeps its state, or when it was given a registry of its own
+ * (`YAM_STOP_REGISTRY`, as a test suite gives the app it drives).
+ *
+ * A view whose broker keeps its state somewhere of its own
+ * (`YAM_BROKER_STATE_DIR`, a test's) follows nobody else's. The wave 2U gate
+ * found why: a test's service, holding the app's secret, followed every
+ * broker registered on the account as the person — another suite's, running
+ * beside it, which then asked where it should have refused, and, had the
+ * owner's Yam been running, the owner's own.
+ */
+export function followedBrokers(
+  ownUrl: string,
+  /** How a registry is read; a test passes its own so the account's is never touched. */
+  read: typeof accountBrokers = accountBrokers,
+): Array<{ readonly address: BrokerAddress; readonly stateDir: string; readonly canonical: boolean }> {
+  const registry = process.env["YAM_STOP_REGISTRY"];
+  if (registry === undefined && resolve(brokerStateDir()) !== resolve(canonicalStateDir())) return [];
+  return read(registry).filter((one) => one.address.url !== ownUrl);
 }
 
 /** Ask a broker something, briefly: one that is busy or gone is not waited for. */

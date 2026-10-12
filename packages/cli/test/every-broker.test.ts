@@ -54,3 +54,38 @@ describe("every broker on the account, for the person (W2-15)", () => {
     expect(calls.every((one) => one.url === OWN.url)).toBe(true);
   });
 });
+
+describe("whose brokers a view follows (W2-15; the wave 2U gate)", () => {
+  it("a view whose broker keeps a state of its own follows nobody else's, unless it is given a registry", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { registerBroker } = await import("@svatah/yam-surface-control");
+    const { followedBrokers } = await import("../src/commands/access.js");
+    const state = mkdtempSync(join(tmpdir(), "yam-follow-state-"));
+    const registry = mkdtempSync(join(tmpdir(), "yam-follow-registry-"));
+    const saved = { state: process.env["YAM_BROKER_STATE_DIR"], registry: process.env["YAM_STOP_REGISTRY"] };
+    try {
+      registerBroker({ pid: process.pid, url: "http://127.0.0.1:9", token: "elsewhere", stateDir: join(registry, "a-test-broker"), startedAt: new Date().toISOString() }, registry);
+      process.env["YAM_BROKER_STATE_DIR"] = state;
+      delete process.env["YAM_STOP_REGISTRY"];
+      // A test's broker: the account's registry is not read at all, so no other suite's broker and none of the person's.
+      const asked: Array<string | undefined> = [];
+      const account = (which?: string) => {
+        asked.push(which);
+        return [{ address: { url: "http://127.0.0.1:7", token: "the-persons" }, stateDir: "/the/persons/yam", canonical: true }];
+      };
+      expect(followedBrokers("http://127.0.0.1:1", account)).toEqual([]);
+      expect(asked).toEqual([]);
+      process.env["YAM_STOP_REGISTRY"] = registry;
+      expect(followedBrokers("http://127.0.0.1:1").map((one) => one.address.url)).toEqual(["http://127.0.0.1:9"]);
+    } finally {
+      if (saved.state === undefined) delete process.env["YAM_BROKER_STATE_DIR"];
+      else process.env["YAM_BROKER_STATE_DIR"] = saved.state;
+      if (saved.registry === undefined) delete process.env["YAM_STOP_REGISTRY"];
+      else process.env["YAM_STOP_REGISTRY"] = saved.registry;
+      rmSync(state, { recursive: true, force: true });
+      rmSync(registry, { recursive: true, force: true });
+    }
+  });
+});

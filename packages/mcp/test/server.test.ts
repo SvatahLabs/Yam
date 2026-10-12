@@ -775,7 +775,8 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
       const handed = JSON.parse(cliAsPerson("control", "--session", sid, "--take", "--force").stdout) as {
         result: { holder: string };
       };
-      expect(handed.result.holder).toBe("yam cli");
+      // A person's terminal holds under the person's name (W2-38, the owner's answer of 2026-10-11), not every script's "yam cli".
+      expect(handed.result.holder).toBe("You (terminal)");
       const agentRefused = answer(
         await session.client.callTool({
           name: "surface_act",
@@ -783,7 +784,7 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
         }),
       ) as { status: string; error?: { code: string; message: string } };
       expect(agentRefused.status).toBe("refused");
-      expect(agentRefused.error?.message).toContain("yam cli");
+      expect(agentRefused.error?.message).toContain("You (terminal)");
     } finally {
       if (sid !== undefined) {
         await session.client.callTool({ name: "surface_close", arguments: { session: sid } }).catch(() => undefined);
