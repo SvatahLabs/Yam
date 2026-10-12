@@ -23,6 +23,8 @@ const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(
 type Raw = Record<string, unknown>;
 const PROJECT = read("packages/screens/test/fixtures/fixtures-project.json") as unknown as FakeResponses & Raw;
 const PERSON = read("packages/screens/test/fixtures/access-person.json") as { status: Raw; agents: Raw; os: Raw };
+/** What a broker on a Linux desktop answers for this computer's permissions: the doctor's row (W2U-65). */
+const LINUX_OS = read("packages/screens/test/fixtures/access-os-linux.json");
 const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
 
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
@@ -267,6 +269,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-one-request", kind: "request", screen: "access", responses: project({ access: PERSON_ACCESS }), reach: async (page) => goTo(page, "access") },
   { name: "access-many-requests", kind: "many", screen: "access", responses: project({ access: MANY_REQUESTS }), reach: async (page) => goTo(page, "access") },
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
+  /* Access on Linux: its permission row, which no state drew (W2U-65). */
+  { name: "access-linux", kind: "one", screen: "access", responses: project({ access: { ...QUIET, os: LINUX_OS } }), reach: async (page) => goTo(page, "access") },
   {
     name: "access-unreachable",
     kind: "error",

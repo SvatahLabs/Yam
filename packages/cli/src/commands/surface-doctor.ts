@@ -232,7 +232,14 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
     settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
   },
   "uia/ui-automation": { permission: "UI Automation", enables: ["reading and pressing controls in other applications"] },
-  "atspi/reachable": { permission: "AT-SPI accessibility bus", enables: ["reading and pressing controls in other applications"] },
+  /*
+   * What a person turns on in their desktop's settings — GNOME's and KDE's call
+   * it Accessibility — as the macOS row for the same thing is named (W2U-65).
+   * It was "AT-SPI accessibility bus": the adapter's name and the bus it talks
+   * over, which Access drew as it is. The doctor's own line keeps its check's
+   * name, atspi/reachable, which is what `yam access os` also answers to.
+   */
+  "atspi/reachable": { permission: "Accessibility", enables: ["reading and pressing controls in other applications"] },
 };
 
 /**

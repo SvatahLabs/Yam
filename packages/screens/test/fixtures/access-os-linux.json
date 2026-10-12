@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {
+      "permission": "Accessibility",
+      "state": "granted",
+      "enables": [
+        "reading and pressing controls in other applications"
+      ],
+      "canRequest": false,
+      "check": "atspi/reachable"
+    }
+  ],
+  "platform": "linux",
+  "measuredAt": "2026-09-09T18:41:00.000Z"
+}
