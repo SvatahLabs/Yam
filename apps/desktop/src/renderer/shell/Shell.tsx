@@ -538,7 +538,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
     if (typeof document === "undefined") return;
     const work = document.getElementById("workspace");
     if (work !== null) work.scrollTop = 0;
-    if (document.scrollingElement !== null) document.scrollingElement.scrollTop = 0;
+    // A document need not have a scrolling element (jsdom has none: `undefined`, not `null`).
+    const page = document.scrollingElement;
+    if (page) page.scrollTop = 0;
   }, [showing]);
 
   /* ── keys (LLD §13.7: ⌘K, and the accelerators on the buttons) ─────────── */
