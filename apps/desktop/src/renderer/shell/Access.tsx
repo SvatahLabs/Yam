@@ -33,6 +33,7 @@ import {
   everythingSentence,
   exactly,
   relative,
+  whileStopped,
   type AccessRequestRow,
   type AccessState,
   type Action,
@@ -278,6 +279,7 @@ export function RequestPanel(props: {
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
         {request.name}
         {request.paired === undefined ? `, ${NOT_PAIRED},` : ""} asks to {first === undefined ? "do something" : `${first.verb} ${first.scope}`}
+        {request.stopped === undefined ? "" : `. ${request.stopped}`}
       </div>
       <div className="sv-request-top">
         <span className="sv-request-title">
@@ -285,6 +287,21 @@ export function RequestPanel(props: {
           {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
         </span>
         <span className="sv-spacer" />
+        {/*
+          While its agent is stopped, what an answer does then, on the panel's
+          first row — read with who asks, before anything is pressed (design §8;
+          W2U-12). The panel offered Allow with no word of the stop, and
+          allowing said "the agent may go ahead". On the first row it adds no
+          row of its own above the answers, which keep their room (W2U-13). In
+          the small window that row has no room beside who asks: it is the
+          first thing in what scrolls above the answers, as how long the
+          request waits is there (W2U-73).
+        */}
+        {request.stopped === undefined || props.small === true ? null : (
+          <span className="sv-request-stopped" id="request-panel-stopped" role="note">
+            {request.stopped}
+          </span>
+        )}
         {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
       </div>
       {/*
@@ -293,6 +310,11 @@ export function RequestPanel(props: {
         Allow and Deny under its own fold.
       */}
       <div className="sv-request-body" id="request-panel-body">
+        {request.stopped === undefined || props.small !== true ? null : (
+          <p className="sv-request-stopped sv-request-stopped-first" id="request-panel-stopped" role="note">
+            {request.stopped}
+          </p>
+        )}
         <RequestBody request={request} idPrefix="request-panel" />
         {props.small === true ? guard : null}
       </div>
@@ -326,23 +348,27 @@ function JustAllowed(props: {
   if (recent.length === 0) return null;
   return (
     <div className="sv-request-panel" id="request-receipt" role="region" aria-label="What you just allowed">
-      {recent.map((grant) => (
-        <div key={grant.id} className="sv-request-top">
-          <span>
-            You allowed {grant.name} to <Ask ask={grant.said} />,{" "}
-            {grant.untilAt === undefined ? (
-              grant.lifetime
-            ) : (
-              <>
-                until <When at={grant.untilAt} />
-              </>
-            )}
-            .
-          </span>
-          <span className="sv-spacer" />
-          <Button id={rowId("receipt-revoke", grant.id)} label="Take it back" onPress={() => props.onAction("access.revoke", { grant: grant.id })} />
-        </div>
-      ))}
+      {recent.map((grant) => {
+        // Allowed during a stop applies once agents may act again, and says so (W2U-12).
+        const stopped = whileStopped(props.state.stop, { principals: [grant.principal], name: grant.name }, "after");
+        return (
+          <div key={grant.id} className="sv-request-top">
+            <span>
+              You allowed {grant.name} to <Ask ask={grant.said} />,{" "}
+              {grant.untilAt === undefined ? (
+                grant.lifetime
+              ) : (
+                <>
+                  until <When at={grant.untilAt} />
+                </>
+              )}
+              .{stopped === undefined ? null : <span id={rowId("receipt-stopped", grant.id)}> {stopped}</span>}
+            </span>
+            <span className="sv-spacer" />
+            <Button id={rowId("receipt-revoke", grant.id)} label="Take it back" onPress={() => props.onAction("access.revoke", { grant: grant.id })} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -750,6 +776,12 @@ export function AccessInspector(
           <div className="sv-access-quote sv-request-focus" id="inspector-request-body" role="group" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.requestRef}>
             <RequestBody request={request} idPrefix="inspector-request" />
           </div>
+          {/* While its agent is stopped, what an answer does then, above the answers (design §8; W2U-12). */}
+          {request.stopped === undefined ? null : (
+            <p className="sv-request-stopped sv-access-stopped-note" id="inspector-request-stopped" role="note">
+              {request.stopped}
+            </p>
+          )}
           {/* Guarded as the panel's are, from when this request is shown here: one arrives here too, and takes another's place (W2U-43). */}
           <Decisions prefix="inspector-request" state={state} request={request} onAction={props.onAction} />
         </InspectorSection>

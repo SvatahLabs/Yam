@@ -201,6 +201,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; |
 | `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
 | `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
 | `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |

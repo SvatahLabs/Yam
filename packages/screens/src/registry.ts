@@ -38,6 +38,7 @@ import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
 import { addressLabel, hideAddressSecrets } from "./address.js";
 import { refusalText } from "./failures.js";
+import { whileStopped } from "./screens/access-words.js";
 
 /** Most actions are available whenever their screen loaded at all. */
 const loaded = (state: ScreenStateBase): boolean => state.error === undefined;
@@ -1304,6 +1305,31 @@ const adoptable = (state: ScreenStateBase): string | undefined => {
 };
 
 /**
+ * What a person just allowed does while its agent is stopped (design §8;
+ * W1B-06; W2U-12), read from the broker once the answer is made: allowing
+ * during a stop said "Allowed. The agent may go ahead." while a waiting call
+ * is refused for as long as the stop lasts and the permission applies only
+ * once agents may act again. Nothing when it is not stopped, or when the
+ * broker will not say.
+ */
+async function stoppedAfter(service: ScreenService, answer: unknown): Promise<string | undefined> {
+  let status: Record<string, unknown>;
+  try {
+    status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const stop = (status["stop"] ?? {}) as Record<string, unknown>;
+  const agents = Array.isArray(stop["agents"]) ? stop["agents"].filter((one): one is string => typeof one === "string") : [];
+  // Who was answered: the connection that asked, a paired agent's record — which its Stop names (W2U-76) — and whoever the grants went to.
+  const answered = (answer ?? {}) as { request?: { principal?: unknown; agent?: unknown }; grants?: ReadonlyArray<{ principal?: unknown }> };
+  const principals = [answered.request?.principal, answered.request?.agent, ...(answered.grants ?? []).map((one) => one.principal)].filter(
+    (one): one is string => typeof one === "string" && one !== "",
+  );
+  return whileStopped({ global: stop["global"] === true, agents }, { principals, name: "That agent" }, "after");
+}
+
+/**
  * What the broker answered, as an outcome: a refusal's own sentence, or `done`.
  * A refusal's sentence is in the body the client kept — as text, from the
  * app's client — so it is read from there (W2U-57), not from an object that
@@ -1355,7 +1381,11 @@ const ACCESS_ACTIONS: readonly Action[] = [
         const until = argText(args, "until") ?? "disconnect";
         // Where it waits, for a request on another copy of Yam (W2U-10): its id alone is not where to send the answer.
         const broker = argText(args, "broker");
-        return await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
+        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
+        if (!answered.ok) return answered;
+        // Allowed during a stop is allowed for later, and says so (W2U-12).
+        const stopped = await stoppedAfter(service, answered.value);
+        return stopped === undefined ? answered : { ...answered, message: `Allowed. ${stopped}` };
       },
     },
     raising,

@@ -1093,3 +1093,25 @@ describe("o allows once only a request a waiting call made (W2U-11)", () => {
     expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "once" }]]);
   });
 });
+
+/* ── a request while its agent is stopped (design §8; W2U-12) ───────────── */
+
+/*
+ * W2U-12: with every agent stopped the overlay offered its answers and said
+ * nothing of the stop, and an answer said "Allowed. The agent may go ahead."
+ * while the permission applies only once agents may act again.
+ */
+describe("the overlay while every agent is stopped (W2U-12)", () => {
+  it("says an answer applies when agents may act again, and the answer says so too", async () => {
+    const one = await cockpit("session", { ...QUIET, stopped: true, stop: { global: true, agents: [], by: "You (Yam)" } });
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(900);
+    expect(squash(overlayOf(one.frame()).join(" "))).toContain(squash("Every agent is stopped. An answer now applies when you let agents act again."));
+    await one.press("t");
+    await settle(150);
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
+    const said = squash(plain(one.frame()));
+    expect(said).not.toContain(squash("The agent may go ahead"));
+    expect(said).toContain(squash("Every agent is stopped: this applies when you let agents act again."));
+  });
+});

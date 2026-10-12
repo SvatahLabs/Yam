@@ -516,3 +516,82 @@ describe("Allow once, for a request made for one waiting call (W2U-11)", () => {
     expect(outcome).toMatchObject({ ok: false, message: ONCE_REFUSED });
   });
 });
+
+/*
+ * W2U-12: with every agent stopped, the panel offered Allow and said nothing
+ * of the stop, and "Allow until it disconnects" said "Allowed. The agent may
+ * go ahead." — while a waiting call is refused for as long as the stop lasts
+ * (W1B-06) and the permission applies only once the person lets agents act
+ * again (the verification's step 6, b2-allowed-while-stopped.png).
+ */
+describe("an answer while its agent is stopped (W2U-12)", () => {
+  const EVERY = "Every agent is stopped. An answer now applies when you let agents act again.";
+  const stopped = (stop: Record<string, unknown>): Record<string, unknown> => ({ ...FIXTURE.status, stopped: stop["global"] === true, stop });
+
+  it("says on the request that an answer applies only once agents may act again: every agent stopped, or the one that asks", async () => {
+    const every = await load({ status: stopped({ global: true, agents: [], by: "You (Yam)" }), agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(every.requests[0]?.stopped).toBe(EVERY);
+    // One agent, stopped by its connection and its configuration, as the broker writes it.
+    const one = await load({ status: stopped({ global: false, agents: ["p_claude", "cfg_claude"] }), agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(one.requests[0]?.stopped).toBe("Claude Code is stopped. An answer now applies when you let it act again.");
+    // Another agent stopped is not this one's stop.
+    const other = await load({ status: stopped({ global: false, agents: ["p_cursor", "cfg_cursor"] }), agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(other.requests[0]?.stopped).toBeUndefined();
+    expect((await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os })).requests[0]?.stopped).toBeUndefined();
+  });
+
+  it("follows a stop and a resume as they arrive, and a request that arrives during one", async () => {
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: [] });
+    expect(state.requests[0]?.stopped).toBe(EVERY);
+    state = applyAccessEvent(state, {
+      kind: "access.requested",
+      request: { id: "ar_during", principal: "p_cursor", asks: [{ permission: "app.drive", scope: ["Safari"] }], preview: ["use Safari"], risk: "medium", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" },
+    });
+    expect(state.requests.find((one) => one.id === "ar_during")?.stopped).toBe(EVERY);
+    state = applyAccessEvent(state, { kind: "access.resumed", stop: { global: false, agents: [] } });
+    expect(state.requests.map((one) => one.stopped)).toEqual([undefined, undefined]);
+  });
+
+  it("says what an approval made during a stop does, never that the agent may go ahead", async () => {
+    const during = fakeService({ access: { status: stopped({ global: true, agents: [] }), agents: FIXTURE.agents } });
+    const outcome = await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.message).toBe("Allowed. Every agent is stopped: this applies when you let agents act again.");
+    const answered = { request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, grants: [{ id: "g_1", principal: "p_claude" }] };
+    const one = { ...fakeService({ access: { status: stopped({ global: false, agents: ["p_claude", "cfg_claude"] }), agents: FIXTURE.agents, approve: answered } }) };
+    expect((await action("access.approve").run(one, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. That agent is stopped: this applies when you let it act again.");
+    const free = fakeService({ access: { status: FIXTURE.status, agents: FIXTURE.agents, approve: answered } });
+    expect((await action("access.approve").run(free, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. The agent may go ahead.");
+  });
+
+  /*
+   * A paired agent is listed once, by its record, and its row's Stop names the
+   * record (W2-37, W2U-76); the broker stops its connections by it. The
+   * request is its connection's, and carries the record (W2-13).
+   */
+  it("says it of a paired agent stopped by its record, or by a connection's configuration after it connects again", async () => {
+    const ONE = "Claude Code is stopped. An answer now applies when you let it act again.";
+    const byRecord = await load({ status: stopped({ global: false, agents: ["a_claude"] }), agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(byRecord.requests[0]?.stopped).toBe(ONE);
+    let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: false, agents: ["a_claude"] }, revoked: [] });
+    expect(state.requests[0]?.stopped).toBe(ONE);
+    // It connects again, as a new connection of the same configuration, and asks while that configuration is stopped.
+    state = applyAccessEvent(state, { kind: "access.resumed", stop: { global: false, agents: [] } });
+    state = applyAccessEvent(state, {
+      kind: "agent.connected",
+      agent: { id: "p_claude2", label: "Claude Code (MCP)", transport: "stdio", agent: "a_claude", configuration: "cfg_claude" },
+    });
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: false, agents: ["cfg_claude"] }, revoked: [] });
+    state = applyAccessEvent(state, {
+      kind: "access.requested",
+      request: { id: "ar_again", principal: "p_claude2", agent: "a_claude", asks: [{ permission: "app.drive", scope: ["Notes"] }], preview: ["use Notes"], risk: "medium", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" },
+    });
+    expect(state.requests.find((one) => one.id === "ar_again")?.stopped).toBe(ONE);
+    // What an approval made then does.
+    const answered = { request: { id: "ar_7f3c", principal: "p_claude", agent: "a_claude", status: "approved" }, grants: [{ id: "g_1", principal: "p_claude" }] };
+    const during = fakeService({ access: { status: stopped({ global: false, agents: ["a_claude"] }), agents: FIXTURE.agents, approve: answered } });
+    expect((await action("access.approve").run(during, { request: "ar_7f3c", until: "disconnect" })).message).toBe("Allowed. That agent is stopped: this applies when you let it act again.");
+  });
+});

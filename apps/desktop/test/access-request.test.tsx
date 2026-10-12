@@ -364,3 +364,60 @@ describe("Allow once, only for a request made for one waiting call (W2U-11)", ()
     expect(inspector.querySelector("#inspector-request-allow-disconnect")).not.toBeNull();
   });
 });
+
+describe("a request while its agent is stopped (W2U-12)", () => {
+  /*
+   * With every agent stopped the panel offered Allow and said nothing of the
+   * stop; allowing made the grant, and nothing on the screen said it applies
+   * only once agents may act again (the verification's step 6, b2). The panel
+   * says so above its answers, and what was just allowed says so beside it.
+   */
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const pending = { id: "ar_one", principal: "p_one", asks: [{ permission: "program.start", scope: ["whoami"] }], preview: ["start whoami"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
+  const agents = { agents: [{ id: "p_one", label: "one (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "one (MCP)", configuration: "cfg_one" }] };
+  const stoppedStatus = (extra: Record<string, unknown>): Record<string, unknown> => ({
+    you,
+    stopped: true,
+    stop: { global: true, agents: [], by: "You (Yam)" },
+    views: { app: true },
+    brokers: [],
+    holds: [],
+    shares: [],
+    recent: [],
+    yamDrivers: [],
+    grants: [],
+    requests: [],
+    ...extra,
+  });
+
+  it("says above the answers that an answer applies when agents may act again, in the panel and the inspector", async () => {
+    const state = await load({ status: stoppedStatus({ requests: [pending] }), agents, os: { rows: [] } });
+    const panel = render(<RequestPanel state={state} onAction={() => undefined} />).container;
+    expect(panel.querySelector("#request-panel-stopped")?.textContent).toBe("Every agent is stopped. An answer now applies when you let agents act again.");
+    cleanup();
+    const inspector = render(<AccessInspector state={state} {...shared} />).container;
+    expect(inspector.querySelector("#inspector-request-stopped")?.textContent).toBe("Every agent is stopped. An answer now applies when you let agents act again.");
+  });
+
+  it("says beside what was just allowed that it applies when agents may act again", async () => {
+    const grant = { id: "g_new", principal: "p_one", permission: "program.start", scope: ["whoami"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (Yam)", createdAt: new Date().toISOString() };
+    const state = await load({ status: stoppedStatus({ grants: [grant] }), agents, os: { rows: [] } });
+    const receipt = render(<RequestPanel state={state} onAction={() => undefined} />).container.querySelector("#request-receipt")?.textContent ?? "";
+    expect(receipt).toContain("You allowed one to start whoami");
+    expect(receipt).toContain("Every agent is stopped: this applies when you let agents act again.");
+  });
+
+  it("in the small window, says it first in what scrolls above the answers, so the answers keep their room (W2U-73)", async () => {
+    const state = await load({ status: stoppedStatus({ requests: [pending] }), agents, os: { rows: [] } });
+    const panel = render(<RequestPanel state={state} onAction={() => undefined} small />).container;
+    const note = panel.querySelector("#request-panel-stopped");
+    expect(note?.textContent).toBe("Every agent is stopped. An answer now applies when you let agents act again.");
+    expect(note?.closest("#request-panel-body"), "the note is not in what scrolls").not.toBeNull();
+    expect(panel.querySelector(".sv-request-top #request-panel-stopped"), "the note squeezes the first row of the small window").toBeNull();
+  });
+
+  it("says nothing of a stop while agents may act", async () => {
+    const running = await load({ status: { ...stoppedStatus({ requests: [pending] }), stopped: false, stop: { global: false, agents: [] } }, agents, os: { rows: [] } });
+    expect(render(<RequestPanel state={running} onAction={() => undefined} />).container.querySelector("#request-panel-stopped")).toBeNull();
+  });
+});

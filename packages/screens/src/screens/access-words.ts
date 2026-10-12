@@ -145,6 +145,31 @@ export function targetName(key: string): string {
   return heldName({ target: key });
 }
 
+/**
+ * What an answer does while its agent is stopped, in words (design §8; W1B-06;
+ * W2U-12): nothing yet. For as long as a stop lasts a waiting call is refused,
+ * and a permission given then applies only once the person lets agents act
+ * again. With every agent stopped the panel offered Allow with no word of the
+ * stop, and the answer said "The agent may go ahead". `before` is said on a
+ * request, above its answers; `after`, of what was just allowed. Nothing when
+ * the agent is not stopped: a stop of one agent names its connection and its
+ * configuration, so either of `principals` being named is its stop.
+ */
+export function whileStopped(
+  stop: { readonly global: boolean; readonly agents: readonly string[] },
+  who: { readonly principals: readonly string[]; readonly name: string },
+  when: "before" | "after",
+): string | undefined {
+  const one = !stop.global && who.principals.some((principal) => principal !== "" && stop.agents.includes(principal));
+  if (!stop.global && !one) return undefined;
+  if (when === "before") {
+    return stop.global
+      ? "Every agent is stopped. An answer now applies when you let agents act again."
+      : `${who.name} is stopped. An answer now applies when you let it act again.`;
+  }
+  return stop.global ? "Every agent is stopped: this applies when you let agents act again." : `${who.name} is stopped: this applies when you let it act again.`;
+}
+
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
 export function lifetimeWords(kind: string): string {
   switch (kind) {

@@ -148,6 +148,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
   const everything = everythingSentence(request);
   if (everything !== undefined) rows.push(...wrap(everything, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  // While its agent is stopped, what an answer does then: last, above the keys that answer (design §8; W2U-12).
+  if (request.stopped !== undefined) rows.push(...wrap(request.stopped, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   return rows;
 }
 

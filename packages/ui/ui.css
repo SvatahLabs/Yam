@@ -1043,6 +1043,11 @@
 .sv-request-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .sv-request-guard { margin-top: 10px; color: var(--muted); font-size: 12.5px; }
 .sv-request-inert { margin-top: 10px; color: var(--fg2); font-size: 13px; }
+/* While its agent is stopped, what an answer does then (W2U-12): on the panel's first row, and above the inspector's answers. */
+.sv-request-stopped { padding: 3px 8px; border-radius: 6px; background: var(--fail-soft); color: var(--fg); font-size: 13px; }
+.sv-access-stopped-note { margin: 10px 16px 0; }
+/* In the small window, the first thing in what scrolls above the answers (W2U-73). */
+.sv-request-stopped-first { margin: 0 0 8px; }
 
 .sv-access-sections { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
 .sv-access-section { margin: 10px 16px 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg1); }

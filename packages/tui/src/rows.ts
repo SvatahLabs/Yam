@@ -1355,6 +1355,8 @@ function access(state: AccessState): PaneModel {
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: true, ask: { request: request.id, at } })),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
+              // While its agent is stopped, what an answer does then (design §8; W2U-12).
+              ...(request.stopped === undefined ? [] : [{ ...kv("", request.stopped, "abort"), key: "stopped", wrap: true }]),
               kv("goes away", relative(request.expiresAt, now) ?? "soon"),
               ...(state.you.reason === undefined ? [] : [{ key: "why-not", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
             ],
