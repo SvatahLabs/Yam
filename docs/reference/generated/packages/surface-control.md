@@ -236,6 +236,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `probeAdapter` | function | `export async function probeAdapter(adapter: string): Promise<AdapterProbe>` | Probe one adapter. Cached: `doctor` asks for all of them at once. |
 | `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23, SF-09, SF-23). |
 | `ProcessFacts` | interface | `export interface ProcessFacts` |  |
+| `processStart` | function | `export async function processStart(pid: number, table: ProcessTable = processTableFor()): Promise<string \| undefined>` | When a process started, as the process table reads it — what a helper's |
 | `ProcessTable` | interface | `export interface ProcessTable` |  |
 | `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
 | `programAllowed` | function | `export function programAllowed(program: string, allowed: readonly string[], path: string = process.env["PATH"] ?? ""): boolean` | Whether a list a person wrote names this program (SF-15). |
@@ -285,7 +286,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `SessionStore` | interface | `export interface SessionStore` |  |
 | `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design |
 | `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). In |
-| `signalHelpers` | function | `export function signalHelpers(stateDir: string): number[]` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a |
+| `signalHelpers` | function | `export async function signalHelpers(stateDir: string, table: ProcessTable = processTableFor()): Promise<number[]>` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a |
 | `snapshotInputSchema` | variable | `snapshotInputSchema: z.ZodObject<` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema: z.ZodObject<` |  |
 | `SnapshotRecord` | interface | `export interface SnapshotRecord` |  |

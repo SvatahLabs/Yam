@@ -318,6 +318,7 @@ export {
   isStopped,
   signalHelpers,
   registerHelper,
+  processStart,
   stopPath,
   helpersDir,
   NOT_STOPPED,

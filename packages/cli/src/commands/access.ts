@@ -434,6 +434,13 @@ export async function triggerStop(
   /** Each state once, however it was found. */
   const reached = new Set<string>();
   /*
+   * Each state's helpers, signalled as its stop is written. A helper is
+   * signalled once the process table says its pid is still the helper's
+   * (W2U-64), which takes a moment: the next state's stop is written
+   * meanwhile, and the brokers are told once every helper has been.
+   */
+  const signalling: Array<Promise<unknown>> = [];
+  /*
    * Each directory on its own (W1B-11): one the stop cannot be written into —
    * an agent's configuration chooses its broker's — threw out of the loop, so
    * every broker after it was neither stopped on disk nor told.
@@ -441,13 +448,16 @@ export async function triggerStop(
   const stopIn = (dir: string): void => {
     if (reached.has(dir)) return;
     reached.add(dir);
+    const failing = (error: unknown): void => {
+      failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
+    };
     try {
       const at = writeStop(dir, { ...(agent === undefined ? {} : { agent }), by }).at ?? new Date().toISOString();
       wroteAt.set(dir, at);
       written = at;
-      signalHelpers(dir);
+      signalling.push(signalHelpers(dir).catch(failing));
     } catch (error) {
-      failed.push({ stateDir: dir, reason: error instanceof Error ? error.message : String(error) });
+      failing(error);
     }
   };
   /*
@@ -463,6 +473,7 @@ export async function triggerStop(
   const { brokers: registered, unreadable } = brokersInRegistry(registry);
   failed.push(...unreadable);
   for (const one of registered) stopIn(one.stateDir);
+  await Promise.all(signalling);
   const brokers = withOwnBroker(registered);
   /*
    * Each broker is told when its stop was written, where it was (W2-48): a

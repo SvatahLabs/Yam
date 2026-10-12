@@ -123,7 +123,8 @@ describe("a stop ends a run already going (W1B-27)", () => {
       // `yam stop`: the file first, then every helper, directly.
       const stoppedAt = Date.now();
       writeStop(state, { by: "a person" });
-      signalHelpers(state);
+      // This process is the run's helper and is signalled as one: its record names it, start and all (W2U-64).
+      expect(await signalHelpers(state), "the run's process was not signalled as its helper").toContain(process.pid);
       const answer = JSON.parse((await call).content.find((one) => one.type === "text")?.text ?? "{}") as {
         error?: { code: string; message: string };
       };
@@ -196,9 +197,10 @@ async function agent(name: string, agentKey?: string): Promise<{ client: Client;
  * helper, directly: of every agent, or of the one it names, as `yam stop
  * --agent <id>` names it.
  */
-function stopAgents(agent?: string): void {
+async function stopAgents(agent?: string): Promise<void> {
   writeStop(state, { ...(agent === undefined ? {} : { agent }), by: "a person" });
-  signalHelpers(state);
+  // This process is the job's helper and is signalled as one: its record names it, start and all (W2U-64).
+  expect(await signalHelpers(state), "the job's process was not signalled as its helper").toContain(process.pid);
 }
 
 /**
@@ -222,7 +224,7 @@ async function stopDuring(
   await sleep(1_500);
   expect(answeredAt, `the ${tool} job ended before it could be stopped`).toBe(0);
   const stoppedAt = Date.now();
-  stopAgents(agent);
+  await stopAgents(agent);
   const answer = JSON.parse((await call).content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
   const latency = answeredAt - stoppedAt;
   process.stderr.write(`${tool}${agent === undefined ? "" : `, stopped by ${agent}`}: the agent was told ${String(latency)} ms after the stop\n`);
@@ -306,4 +308,30 @@ describe("a stop that names a paired agent's record ends its job (W2U-37)", () =
       await close();
     }
   }, 180_000);
+});
+
+/*
+ * W2U-64: a stop looks a helper up before it signals it — the process table
+ * must still say the pid is the helper its record names — so a stop that read
+ * this process's record while its last job was going can signal it after the
+ * job has ended. The server took `SIGUSR2` only while a job went, and
+ * `SIGUSR2` that nothing takes ends a process: the server, and the agent's
+ * every tool with it.
+ */
+describe("a stop's signal that lands after the last job ended (W2U-64)", () => {
+  it.runIf(posix)("does not end the server", async () => {
+    const { client, close } = await agent("late-signal");
+    try {
+      // A job that registers this process as its helper and ends at once: a heal of a run that is not there.
+      await client.callTool({ name: "yam_heal", arguments: { runId: "no-such-run" } });
+      expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the job left itself registered").toBe(false);
+      expect(process.listenerCount("SIGUSR2"), "nothing takes SIGUSR2 once the job has ended").toBeGreaterThan(0);
+      process.kill(process.pid, "SIGUSR2");
+      await sleep(250);
+      const status = (await client.callTool({ name: "access_status", arguments: {} })) as { isError?: boolean };
+      expect(status.isError, "the server did not answer after the signal").toBeUndefined();
+    } finally {
+      await close();
+    }
+  }, 60_000);
 });

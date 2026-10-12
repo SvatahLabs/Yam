@@ -25,6 +25,7 @@ import {
   openAccessEvents,
   readPolicy,
   readStop,
+  registerHelper,
   signalHelpers,
   startBroker,
   stopPath,
@@ -96,7 +97,7 @@ describe("the stop file (design §6, §8)", () => {
    * go five seconds on, so a reading that waits on one is timed rather than
    * left holding the run.
    */
-  it.runIf(process.platform !== "win32")("never opens a stop file or a helper's record that is a named pipe (W2U-38)", () => {
+  it.runIf(process.platform !== "win32")("never opens a stop file or a helper's record that is a named pipe (W2U-38)", async () => {
     const state = mkdtempSync(join(tmpdir(), "yam-stop-"));
     const helper = join(state, "helpers", "99999997.json");
     let opener: ChildProcess | undefined;
@@ -111,7 +112,7 @@ describe("the stop file (design §6, §8)", () => {
       expect(Date.now() - started, "the stop file was read by waiting on a named pipe").toBeLessThan(2_500);
       expect(read).toMatchObject({ global: true, unreadable: expect.stringContaining("it is a named pipe, not a file") });
       started = Date.now();
-      expect(signalHelpers(state)).toEqual([]);
+      expect(await signalHelpers(state)).toEqual([]);
       expect(Date.now() - started, "a helper's record was read by waiting on a named pipe").toBeLessThan(2_500);
       expect(existsSync(helper), "a record that is no helper's was kept").toBe(false);
 
@@ -835,7 +836,8 @@ describe("what a stop does in the broker (design §8)", () => {
 
   /*
    * Every trigger reaches the driver helpers without the broker (design §8),
-   * tested now with a fake helper: it registers, and records the signal.
+   * tested now with a fake helper: registered with its pid and its start, as
+   * a helper registers itself (W2U-64), and it records the signal.
    */
   it.skipIf(process.platform === "win32")("signals every registered driver helper directly", async () => {
     const heard = join(state, "heard");
@@ -843,27 +845,58 @@ describe("what a stop does in the broker (design §8)", () => {
       process.execPath,
       [
         "-e",
-        `const fs = require("node:fs"); const path = require("node:path");
-         const dir = path.join(process.argv[1], "helpers"); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-         fs.writeFileSync(path.join(dir, process.pid + ".json"), JSON.stringify({ pid: process.pid, kind: "fake", startedAt: new Date().toISOString() }), { mode: 0o600 });
-         process.on("SIGUSR2", () => { fs.writeFileSync(process.argv[2], "released everything"); process.exit(0); });
+        `const fs = require("node:fs");
+         process.on("SIGUSR2", () => { fs.writeFileSync(process.argv[1], "released everything"); process.exit(0); });
          console.log("ready"); setInterval(() => {}, 1000);`,
-        state,
         heard,
       ],
       { stdio: ["ignore", "pipe", "ignore"] },
     );
     try {
       await new Promise((done) => helper.stdout.once("data", done));
+      const { processStart } = await import("../src/index.js");
+      const start = await processStart(helper.pid!);
+      expect(start, "the process table could not read the helper's start").toBeDefined();
+      registerHelper(state, { pid: helper.pid!, kind: "fake", startedAt: new Date().toISOString(), start: start! });
       writeStop(state, { by: "yam stop" });
-      const { signalHelpers } = await import("../src/index.js");
-      expect(signalHelpers(state)).toEqual([helper.pid]);
+      expect(await signalHelpers(state)).toEqual([helper.pid]);
       const until = Date.now() + 5_000;
       while (!existsSync(heard) && Date.now() < until) await new Promise((done) => setTimeout(done, 10));
       expect(readFileSync(heard, "utf8")).toBe("released everything");
     } finally {
       helper.kill();
       writeResume(state, {});
+    }
+  });
+
+  /*
+   * W2U-64: a helper's record names a pid. A helper that was killed, or that
+   * exited without removing its record, left one naming a pid the system then
+   * gives to whatever process comes next — and a stop signalled that process:
+   * SIGUSR2, which ends a process that does not take it. A `sleep` holds the
+   * pid here, and the record is one a helper with another start left.
+   */
+  it.skipIf(process.platform === "win32")("never signals a process that is not the helper its record names, and removes the record (W2U-64)", async () => {
+    const own = mkdtempSync(join(tmpdir(), "yam-stop-"));
+    const bystander = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+    try {
+      await new Promise((done) => bystander.once("spawn", done));
+      const pid = bystander.pid!;
+      const record = join(own, "helpers", `${String(pid)}.json`);
+      mkdirSync(join(own, "helpers"), { recursive: true, mode: 0o700 });
+      writeFileSync(record, JSON.stringify({ pid, kind: "gone", startedAt: "2026-10-01T00:00:00.000Z", start: "1.000000" }), { mode: 0o600 });
+      // And one that names nothing at all, which a stop removes without failing.
+      const nothing = join(own, "helpers", "nothing.json");
+      writeFileSync(nothing, "null\n", { mode: 0o600 });
+      expect(await signalHelpers(own), "a stop signalled a process that is not the helper its record names").toEqual([]);
+      await new Promise((done) => setTimeout(done, 500));
+      expect(bystander.signalCode, "the process that has the pid now was ended").toBeNull();
+      expect(bystander.exitCode).toBeNull();
+      expect(existsSync(record), "the record of a helper that is gone was kept").toBe(false);
+      expect(existsSync(nothing), "a record that names no helper was kept").toBe(false);
+    } finally {
+      bystander.kill();
+      rmSync(own, { recursive: true, force: true });
     }
   });
 });

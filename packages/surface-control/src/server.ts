@@ -515,7 +515,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       coordination.releaseControl(held.targetKey, held.holder, true);
       views.broadcast("control.changed", { target: held.targetKey, from: held.holder, released: "stopped" });
     }
-    signalHelpers(stateDir);
+    void signalHelpers(stateDir);
     views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
     /*
      * What this stop did: the agent it named, or everyone — not every agent

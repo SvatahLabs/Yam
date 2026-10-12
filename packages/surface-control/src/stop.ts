@@ -16,6 +16,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPlainFile } from "./plain-file.js";
+import { processTableFor, type ProcessTable } from "./process-table.js";
 
 export const STOP_SCHEMA_VERSION = 1;
 
@@ -170,6 +171,12 @@ export interface HelperRecord {
   readonly pid: number;
   readonly kind: string;
   readonly startedAt: string;
+  /**
+   * When its process started, as the process table reads it (`processStart`):
+   * with the pid, what tells the helper from a process given the same pid
+   * after it is gone (W2U-64). A record without it is never signalled.
+   */
+  readonly start?: string;
 }
 
 /** Register a helper so a stop reaches it without the broker; answers how to remove the record. */
@@ -183,6 +190,20 @@ export function registerHelper(stateDir: string, record: HelperRecord): () => vo
 }
 
 /**
+ * When a process started, as the process table reads it — what a helper's
+ * record carries (W2U-64); nothing for a process that is gone, or that the
+ * table cannot read.
+ */
+export async function processStart(pid: number, table: ProcessTable = processTableFor()): Promise<string | undefined> {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  try {
+    return (await table.read(pid))?.start;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Signal every registered helper, directly (design §8): `SIGUSR2`, which a
  * helper takes as "release everything you hold and stop". A record whose
  * process is gone is removed. Answers the helpers signalled. Windows has no
@@ -191,20 +212,64 @@ export function registerHelper(stateDir: string, record: HelperRecord): () => vo
  * A record that is not a plain file is no helper's, and is removed without
  * being opened (W2U-38): a named pipe here held the stop at its first state,
  * before it had reached any other.
+ *
+ * And a process is signalled only while it is the helper its record names —
+ * the pid, and a start the process table still reads for it (W2U-64). A
+ * record was removed only when `kill` failed, so one a helper left when it
+ * was killed, or exited without removing it, named a pid the system gives to
+ * the next process that comes along: a stop sent that process `SIGUSR2`,
+ * which ends a process that does not take it. A record whose pid now starts
+ * elsewhere, or that says no start, or names no single process — `0` and
+ * `-1` are a process group and every process of the account — is removed,
+ * and nothing is signalled for it. Every record is read before the first
+ * process is looked up, so what a stop reads it reads at once.
+ *
+ * It never fails: the broker signals without waiting for the answer, and a
+ * failure nobody waits for would end the broker.
  */
-export function signalHelpers(stateDir: string): number[] {
+export async function signalHelpers(stateDir: string, table: ProcessTable = processTableFor()): Promise<number[]> {
   const dir = helpersDir(stateDir);
   if (process.platform === "win32" || !existsSync(dir)) return [];
-  const signalled: number[] = [];
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith(".json")) continue;
-    try {
-      const record = JSON.parse(readPlainFile(join(dir, name))) as HelperRecord;
-      process.kill(record.pid, "SIGUSR2");
-      signalled.push(record.pid);
-    } catch {
-      rmSync(join(dir, name), { force: true });
-    }
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    // Not a directory: it names no helper.
+    return [];
   }
+  const remove = (path: string): void => {
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // Not a file: no helper's, and nothing a stop removes.
+    }
+  };
+  const signalled: number[] = [];
+  await Promise.all(
+    names
+      .filter((name) => name.endsWith(".json"))
+      .map(async (name) => {
+        const path = join(dir, name);
+        let record: Partial<HelperRecord> | null;
+        try {
+          record = JSON.parse(readPlainFile(path)) as Partial<HelperRecord> | null;
+        } catch {
+          remove(path);
+          return;
+        }
+        const pid = record?.pid;
+        const start = record?.start;
+        if (typeof pid !== "number" || typeof start !== "string" || (await processStart(pid, table)) !== start) {
+          remove(path);
+          return;
+        }
+        try {
+          process.kill(pid, "SIGUSR2");
+          signalled.push(pid);
+        } catch {
+          remove(path);
+        }
+      }),
+  );
   return signalled;
 }

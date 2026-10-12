@@ -71,6 +71,7 @@ import {
   helloBroker,
   AGENT_KEY_VARIABLE,
   isStopped,
+  processStart,
   readStop,
   registerHelper,
   stopPath,
@@ -163,16 +164,40 @@ export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } 
  * A recording and a heal are in this process too, and took no stop at all
  * (W2-05): a stop left them driving the application, calling a model and
  * writing bindings to their end. They go the same way now.
+ *
+ * Its record carries this process's start (W2U-64): a stop signals the pid
+ * only while the process there is the one that registered, so a process
+ * given this pid after this one is gone is never signalled in its place.
+ * The start is read once, when this process first registers.
  */
 const running = new Set<() => void>();
 let unregisterHelper: (() => void) | undefined;
+let ownStart: string | undefined;
 const onStopSignal = (): void => {
   for (const check of running) check();
 };
-function watching(stateDir: string, check: () => void): () => void {
-  if (running.size === 0) {
-    unregisterHelper = registerHelper(stateDir, { pid: process.pid, kind: "mcp-run", startedAt: new Date().toISOString() });
+/*
+ * Taken for as long as this process lives, once it has been a helper
+ * (W2U-64). A stop looks a helper up before it signals it, so one that read
+ * this record as the last job here ended signals a process with no job: with
+ * nothing taking `SIGUSR2` its default would end the whole server. With no
+ * job going, it does nothing.
+ */
+let listening = false;
+async function watching(stateDir: string, check: () => void): Promise<() => void> {
+  // Windows has no signals to send, and reading a process there is a slow child.
+  if (process.platform !== "win32") ownStart ??= await processStart(process.pid);
+  if (!listening) {
     process.on("SIGUSR2", onStopSignal);
+    listening = true;
+  }
+  if (running.size === 0) {
+    unregisterHelper = registerHelper(stateDir, {
+      pid: process.pid,
+      kind: "mcp-run",
+      startedAt: new Date().toISOString(),
+      ...(ownStart === undefined ? {} : { start: ownStart }),
+    });
   }
   running.add(check);
   watchFile(stopPath(stateDir), { interval: 100 }, check);
@@ -180,7 +205,6 @@ function watching(stateDir: string, check: () => void): () => void {
     unwatchFile(stopPath(stateDir), check);
     running.delete(check);
     if (running.size === 0) {
-      process.off("SIGUSR2", onStopSignal);
       unregisterHelper?.();
       unregisterHelper = undefined;
     }
@@ -644,8 +668,15 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         stopped();
       }
     };
-    const unwatch = watching(stateDir, check);
+    const unwatch = await watching(stateDir, check);
     try {
+      /*
+       * A stop that came while this registered — reading this process's start
+       * the first time takes a moment (W2U-64) — is heard now, and the job is
+       * not begun.
+       */
+      check();
+      if (controller.signal.aborted) return "stopped";
       const going = job(controller.signal);
       // A job ended by a stop still finishes its step and writes what it must; nothing waits on it.
       going.catch(() => undefined);

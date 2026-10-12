@@ -250,7 +250,7 @@ CI makes `unattended` grants as part of runner setup, bound to a display and a t
 <state>/access/stop.json          { global: boolean, agents: string[], by, at }
 <state>/access/requests/          pending requests, so a broker restart does not lose one
 <state>/access/views/             heartbeats of live person views
-<state>/helpers/<pid>.json        live driver helpers, so a stop can reach them directly
+<state>/helpers/<pid>.json        live driver helpers, each with its start, so a stop can reach them directly
 <state>/audit/YYYY-MM-DD.jsonl    the audit log (§9)
 <state>/audit/head                the latest hash, kept apart from the chain
 <state>/screenshots/<frame>.png   screenshots, kept only if the person opts in (§11.5)
@@ -347,7 +347,7 @@ stateDiagram-v2
 
 **Triggers.** The app's top-bar Stop and tray item; a global chord the app's main process registers with Electron's `globalShortcut`; the same chord registered by the driver helper itself where the OS allows it without another OS permission (`XGrabKey` on X11, `RegisterHotKey` on Windows), so a stop works with the app closed; the cockpit's `^x`; `yam access watch`'s `^x`; `yam stop`; the Access screen; and `SIGUSR2` to the broker on POSIX. The default chord is `Ctrl+Alt+Shift+Esc`; registration is checked and a failure is shown on the Access screen, because `Ctrl+Shift+Esc` (Windows Task Manager) and `Ctrl+Alt+Esc` (KDE's kill-window) show how crowded that corner of the keyboard is. A chord cannot fire while another X client holds a keyboard grab, or reliably while the agent holds extra modifiers; the other triggers remain, and CC-16 adds physical input as one.
 
-**Every trigger acts without the broker first.** It writes `stop.json` itself — into its own state before it reads anything else, the registry included, then into every state the registry names — then signals every helper in `<state>/helpers/` directly, then tells the broker. A helper checks for a stop between events and at least every 10 ms during a wait or a hold. This is what keeps the 200 ms budget when the broker is busy: today the broker's event loop can block for up to 30 s in `spawnSync` (`packages/surface-control/src/probes.ts:62`, `packages/surface/src/lifecycle.ts:90`), and those calls become asynchronous in wave 1b.
+**Every trigger acts without the broker first.** It writes `stop.json` itself — into its own state before it reads anything else, the registry included, then into every state the registry names — then signals every helper in `<state>/helpers/` directly — a pid only while the process there is the one that registered, by its start, so a helper that is gone leaves nothing a stop could end another program by (W2U-64) — then tells the broker. A helper checks for a stop between events and at least every 10 ms during a wait or a hold. This is what keeps the 200 ms budget when the broker is busy: today the broker's event loop can block for up to 30 s in `spawnSync` (`packages/surface-control/src/probes.ts:62`, `packages/surface/src/lifecycle.ts:90`), and those calls become asynchronous in wave 1b.
 
 **What stopping does, in order:**
 

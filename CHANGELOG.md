@@ -235,6 +235,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   — a named pipe, which any program of yours could put there — is named and
   never opened; every stop is in its own broker's state before the list is
   read at all, and Yam's Stop does not first wait for Yam's broker to answer.
+  A program a stop signals directly is one still running as the helper it
+  registered as: the record a helper left when it ended is removed, and
+  whatever program has its process id now is left alone.
   A stop file that cannot be read
   stops everyone, and a broker whose state cannot hold the stop `SIGUSR2`
   asks for keeps it, and does it, until you resume, rather than ending. A
