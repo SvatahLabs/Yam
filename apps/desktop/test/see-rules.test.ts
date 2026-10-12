@@ -221,6 +221,21 @@ button</pre>`),
     expect(await rulesOn(`<main><h1 id="title" style="font-size:16px">Session</h1><section><h2 id="part" style="font-size:13px">What you can connect to here</h2></section></main>`)).toEqual([]);
   });
 
+  /* A disabled primary in the dark theme (W2U-25): the brand's mint at half opacity over the page. */
+  it("disabled: a disabled button whose fill stands out as an enabled one's does (W2U-25)", async () => {
+    expect(
+      await rulesOn(`<div style="background:#111613;padding:20px"><button id="say" disabled style="background:#7cc9ae;border:1px solid #7cc9ae;color:#0c211a;opacity:.5">Say it</button>
+        <button id="heal" style="background:#1e2821;border:1px solid #3b483f;color:#e3e9e2">Heal from bind failures</button></div>`),
+    ).toContain("disabled");
+  });
+
+  it("disabled: not one drawn faint, as a disabled control is", async () => {
+    expect(
+      await rulesOn(`<div style="background:#111613;padding:20px"><button id="say" disabled style="background:#1e2821;border:1px solid #3b483f;color:#c2cdc4;opacity:.5">Say it</button>
+        <button id="heal" style="background:#7cc9ae;border:1px solid #7cc9ae;color:#0c211a">Heal from bind failures</button></div>`),
+    ).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

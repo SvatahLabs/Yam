@@ -27,7 +27,9 @@
  * - **word-per-line** — a phrase of three words or more drawn with every word
  *   on a line of its own (W2U-19);
  * - **heading** — a heading drawn larger than the screen's title, its `h1`
- *   (W2U-21).
+ *   (W2U-21);
+ * - **disabled** — a control that cannot be used drawn as one that can: its
+ *   fill standing out from what is behind it at 3:1 or more (W2U-25).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -565,6 +567,71 @@ export function measure(options) {
       const own = Number.parseFloat(getComputedStyle(heading).fontSize);
       if (own > size + 0.5) violations.push({ rule: "heading", a: nameOf(heading), detail: `a heading drawn larger (${own} px) than the screen's title (${size} px)` });
     }
+  }
+
+  /*
+   * disabled: a control that cannot be used, drawn as one that can (W2U-25).
+   *
+   * WCAG 1.4.11 asks 3:1 of the shape that tells a person a control is there to
+   * be used, and excuses a disabled one from it: a disabled control's fill that
+   * reaches 3:1 against what is behind it presents it as usable. In the dark
+   * theme a disabled primary was the brand's mint at half opacity over the
+   * page — 3.4:1, a solid green button beside an enabled one outlined in grey
+   * — and read as the thing to press. Opacity and a translucent fill are
+   * composited over the backgrounds behind the control, as the window draws
+   * them.
+   */
+  /** A computed colour as [r, g, b, alpha], or undefined. @param {string} text */
+  const colour = (text) => {
+    const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+    if (rgb !== null) {
+      const parts = rgb[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+    }
+    const srgb = /^color\(srgb ([^)]+)\)$/.exec(text);
+    if (srgb !== null) {
+      const parts = srgb[1].split(/[\s/]+/).filter(Boolean).map(Number);
+      return [parts[0] * 255, parts[1] * 255, parts[2] * 255, parts.length > 3 ? parts[3] : 1];
+    }
+    return undefined;
+  };
+  /** One colour over another. @param {number[]} top @param {number[]} under */
+  const over = (top, under) => [0, 1, 2].map((at) => top[at] * top[3] + under[at] * (1 - top[3])).concat([1]);
+  /** What is drawn behind an element: its ancestors' backgrounds, composited. @param {Element} element */
+  const behind = (element) => {
+    /** @type {Element[]} */
+    const chain = [];
+    for (let at = element.parentElement; at !== null; at = at.parentElement) chain.unshift(at);
+    let drawn = [255, 255, 255, 1];
+    for (const one of chain) {
+      const fill = colour(getComputedStyle(one).backgroundColor);
+      if (fill !== undefined && fill[3] > 0) drawn = over(fill, drawn);
+    }
+    return drawn;
+  };
+  /** @param {number[]} rgb */
+  const luminance = (rgb) => {
+    const linear = rgb.slice(0, 3).map((value) => {
+      const one = value / 255;
+      return one <= 0.03928 ? one / 12.92 : ((one + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  /** @param {number[]} a @param {number[]} b */
+  const contrast = (a, b) => {
+    const one = luminance(a);
+    const two = luminance(b);
+    return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
+  };
+  for (const element of outer) {
+    if (!element.matches(":disabled, [aria-disabled=true]")) continue;
+    const fill = colour(getComputedStyle(element).backgroundColor);
+    if (fill === undefined || fill[3] === 0) continue;
+    let opacity = 1;
+    for (let at = /** @type {Element | null} */ (element); at !== null; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
+    const back = behind(element);
+    const ratio = contrast(over([fill[0], fill[1], fill[2], fill[3] * opacity], back), back);
+    if (ratio >= 3) violations.push({ rule: "disabled", a: nameOf(element), detail: `a control that cannot be used is drawn as one that can: its fill stands out at ${ratio.toFixed(1)}:1` });
   }
 
   /* reach: a control a person cannot get to */
