@@ -41,6 +41,7 @@
   },
   "agents": {
     "agents": [
+      { "id": "a_claude", "label": "Claude Code (MCP)", "connected": true, "transport": "paired", "verified": false, "paired": true, "agent": "a_claude", "holder": "Claude Code (MCP)", "since": "2026-09-09T18:00:00.000Z" },
       { "id": "p_claude", "label": "Claude Code (MCP)", "connected": true, "transport": "stdio", "verified": true, "paired": true, "agent": "a_claude", "holder": "Claude Code (MCP)", "since": "2026-09-09T18:02:00.000Z", "configuration": "cfg_claude" },
       { "id": "p_cursor", "label": "cursor (MCP)", "connected": true, "transport": "http", "verified": false, "paired": false, "holder": "cursor (MCP)", "since": "2026-09-09T18:10:00.000Z", "configuration": "cfg_cursor" }
     ]

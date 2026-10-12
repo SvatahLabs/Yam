@@ -253,7 +253,9 @@ describe("the Access screen (CA-U02)", () => {
     state = applyAccessEvent(state, { kind: "access.requested", request: { ...pending, id: "ar_late", principal: "p_claude", agent: "a_claude" } });
     expect(state.requests.find((one) => one.id === "ar_late")?.paired).toBe("a_claude");
     state = applyAccessEvent(state, { kind: "agent.connected", agent: { id: "p_again", label: "Claude Code (MCP)", transport: "stdio", agent: "a_claude" } });
-    expect(state.agents.find((one) => one.id === "p_again")?.paired).toBe(true);
+    // Under the paired record it names, and never an agent of its own (W2U-76).
+    expect(state.agents.find((one) => one.id === "a_claude")?.connections?.map((one) => one.id) ?? []).toContain("p_again");
+    expect(state.agents.some((one) => one.id === "p_again")).toBe(false);
   });
 
   it("is a view that is not a person's when the broker refuses, and no failure (W2-26)", async () => {
@@ -328,12 +330,61 @@ describe("what is held, as a person reads it (W2U-75)", () => {
   });
 });
 
+/*
+ * W2U-76: the broker lists a paired agent by its record and again by each
+ * connection that presents its credential — as one answered the wave 2U
+ * verification's probe, the connection's label carrying the folder it runs
+ * in — and Access listed both: "3 agents connected", Claude Code
+ * "controlling" twice, and its request named "Claude Code in Yam", told
+ * apart by its folder from its own record.
+ */
+describe("a paired agent, listed once (W2U-76)", () => {
+  const AGENTS = {
+    agents: [
+      { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)", since: "2026-09-09T18:00:00.000Z" },
+      { id: "p_claude", label: "Claude Code (MCP) · ~/Workspace/Yam", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)", since: "2026-09-09T18:02:00.000Z", configuration: "cfg_claude", host: "/Applications/Claude.app/Contents/MacOS/Claude" },
+      { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: true, paired: false, holder: "cursor (MCP)", since: "2026-09-09T18:10:00.000Z", configuration: "cfg_cursor" },
+    ],
+  };
+
+  it("lists it once, by its record, with its connection under it, and counts it once", async () => {
+    const state = await load({ status: FIXTURE.status, agents: AGENTS, os: FIXTURE.os });
+    expect(state.agents.map((one) => [one.id, one.name, one.paired, one.pill.label])).toEqual([
+      ["a_claude", "Claude Code", true, "controlling"],
+      ["p_cursor", "cursor", false, "connected"],
+    ]);
+    const claude = state.agents[0]!;
+    expect(claude.connections?.map((one) => [one.id, one.transport, one.connected])).toEqual([["p_claude", "stdio", true]]);
+    // What its connection holds, may do and asks is the agent's.
+    expect([claude.holds, claude.grants, claude.pending, claude.transport, claude.verified]).toEqual([["TextEdit"], 2, 1, "stdio", true]);
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 3 permissions given");
+    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Claude Code is using TextEdit", count: 2 });
+    // Its request is the agent's, by the name the person gave it: no folder tells it from itself.
+    expect(state.requests.map((one) => [one.name, one.folder])).toEqual([["Claude Code", undefined]]);
+  });
+
+  it("is stopped by its record or its connection's, and follows its connections as they come and go", async () => {
+    const stopped = await load({ status: { ...FIXTURE.status, stop: { global: false, agents: ["cfg_claude"] } }, agents: AGENTS, os: FIXTURE.os });
+    expect(stopped.agents.map((one) => one.pill.label)).toEqual(["stopped", "connected"]);
+    let state = await load({ status: FIXTURE.status, agents: AGENTS, os: FIXTURE.os });
+    state = applyAccessEvent(state, { kind: "agent.connected", agent: { id: "p_again", label: "Claude Code (MCP)", transport: "stdio", agent: "a_claude" } });
+    expect(state.agents.map((one) => one.id)).toEqual(["a_claude", "p_cursor"]);
+    expect(state.agents[0]?.connections?.map((one) => one.id)).toEqual(["p_claude", "p_again"]);
+    state = applyAccessEvent(state, { kind: "agent.left", agent: "p_claude" });
+    expect(state.agents[0]?.connected).toBe(true);
+    state = applyAccessEvent(state, { kind: "agent.left", agent: "p_again" });
+    expect(state.agents[0]).toMatchObject({ connected: false, pill: { label: "gone" } });
+    expect(state.subtitle).toBe("1 agent connected · 1 request waiting · 3 permissions given");
+  });
+});
+
 describe("an agent's counts are its own, not its name's (W2-47)", () => {
   it("counts grants and waiting requests by the principal, when two agents share a label", async () => {
     const twin = { id: "p_twin", label: "Claude Code (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_twin" };
     const agents = { agents: [...((FIXTURE.agents as { agents: unknown[] }).agents), twin] };
     const state = await load({ status: FIXTURE.status, agents, os: FIXTURE.os });
-    const real = state.agents.find((one) => one.id === "p_claude")!;
+    // Claude Code is paired: listed by its record, with p_claude under it (W2U-76).
+    const real = state.agents.find((one) => one.id === "a_claude")!;
     const other = state.agents.find((one) => one.id === "p_twin")!;
     // The fixture's grants and its waiting request are all p_claude's; the twin has the same label and none of them.
     expect(real.grants).toBeGreaterThan(0);

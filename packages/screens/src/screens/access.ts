@@ -107,6 +107,19 @@ export interface AccessState extends ScreenStateBase {
     readonly grants: number;
     readonly pending: number;
     readonly pill: Pill;
+    /**
+     * A paired agent's connections (W2U-76): each MCP server that presented
+     * its credential, listed under the agent and never as an agent of its own.
+     * Absent for an agent that is not paired, which is its one connection.
+     */
+    readonly connections?: ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly connected: boolean;
+      readonly transport: string;
+      readonly verified: boolean;
+      readonly since?: string;
+    }>;
   }>;
   readonly requests: readonly AccessRequestRow[];
   readonly grants: ReadonlyArray<{
@@ -434,17 +447,35 @@ const accessScreen: Screen<AccessState> = {
         ...(typeof one["holds"] === "string" ? { holds: one["holds"] } : {}),
       })),
     ];
+    /*
+     * Each agent once (W2U-76). The broker lists a paired agent by its record —
+     * so one not connected now is still there to rename or forget — and again
+     * by each connection that presents its credential. Access listed both: two
+     * real agents read "3 agents connected", and a paired agent holding
+     * TextEdit was "controlling" twice. A connection whose record is listed is
+     * listed under it: the record is the agent, connected while any of its
+     * connections is, and what any of them holds, may do or asks is the
+     * agent's. It goes by the record's name, the one the person gave, so its
+     * own record is no second agent of that name to tell it from by a folder.
+     */
+    const recordIds = new Set(agentRows.filter((one) => typeof one["agent"] === "string" && one["agent"] === one["id"]).map((one) => text(one["id"])));
+    const recordOf = (one: Raw): Raw | undefined => {
+      const agent = typeof one["agent"] === "string" ? one["agent"] : "";
+      return agent === "" || agent === text(one["id"]) || !recordIds.has(agent) ? undefined : agentRows.find((row) => text(row["id"]) === agent);
+    };
+    const listed = agentRows.filter((one) => recordOf(one) === undefined);
     const labels = new Map<string, string>();
     for (const one of agentRows) {
-      labels.set(text(one["id"]), text(one["label"]));
-      if (typeof one["configuration"] === "string") labels.set(one["configuration"], text(one["label"]));
+      const as = text((recordOf(one) ?? one)["label"]);
+      labels.set(text(one["id"]), as);
+      if (typeof one["configuration"] === "string") labels.set(one["configuration"], as);
       // A paired agent's record too: Recent names one renamed by it (W2U-61).
-      if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], text(one["label"]));
+      if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], as);
     }
     // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
     const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : UNKNOWN_AGENT)));
 
-    const allLabels = agentRows.map((one) => text(one["label"]));
+    const allLabels = listed.map((one) => text(one["label"]));
     const requests = list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, label, allLabels));
     const stop = (status["stop"] ?? {}) as Raw;
     const stoppedAgents = strings(stop["agents"]);
@@ -480,16 +511,26 @@ const accessScreen: Screen<AccessState> = {
         ...(typeof one["adapter"] === "string" ? { adapter: one["adapter"] } : {}),
       }),
     }));
-    const agents = agentRows.map((one) => {
+    const agents = listed.map((one) => {
       const id = text(one["id"]);
-      const configuration = text(one["configuration"]);
+      const record = recordIds.has(id);
+      const connections = record ? agentRows.filter((each) => recordOf(each) === one) : [];
+      // Who the agent is at the broker: a paired agent's connections, which hold and are named by their own ids; any other, itself (W2U-76).
+      const members = record ? connections : [one];
+      const ids = [id, ...connections.map((each) => text(each["id"]))];
+      const configurations = members.map((each) => text(each["configuration"])).filter((each) => each !== "");
+      // By the principal's id, or its configuration's — never by the label two clients may share (W2-47).
+      const names = (principal: string): boolean => ids.includes(principal) || configurations.includes(principal);
+      const holders = new Set(members.map((each) => text(each["holder"])).filter((each) => each !== ""));
       const held = [
-        ...holds.filter((hold) => hold.holder === text(one["holder"])).map((hold) => hold.targetName),
+        ...holds.filter((hold) => holders.has(hold.holder)).map((hold) => hold.targetName),
         // A client's own record names the session it holds by its id: to a person, a session (W2U-75).
-        ...(typeof one["holds"] === "string" ? [heldName({ target: one["holds"] })] : []),
+        ...members.flatMap((each) => (typeof each["holds"] === "string" ? [heldName({ target: each["holds"] })] : [])),
       ];
-      const stopped = stop["global"] === true || stoppedAgents.includes(id) || (configuration !== "" && stoppedAgents.includes(configuration));
-      const connected = one["connected"] === true;
+      const stopped = stop["global"] === true || stoppedAgents.some(names);
+      const live = connections.filter((each) => each["connected"] === true);
+      const connected = one["connected"] === true || live.length > 0;
+      const since = record ? (live[0]?.["since"] ?? one["since"]) : one["since"];
       const named = agentName(text(one["label"]), allLabels);
       return {
         id,
@@ -497,14 +538,26 @@ const accessScreen: Screen<AccessState> = {
         name: named.name,
         ...(named.folder === undefined ? {} : { folder: named.folder }),
         connected,
-        transport: text(one["transport"]),
-        verified: one["verified"] === true,
+        transport: record ? text(live[0]?.["transport"] ?? one["transport"]) : text(one["transport"]),
+        verified: record ? live.some((each) => each["verified"] === true) : one["verified"] === true,
         paired: one["paired"] === true,
-        ...(typeof one["since"] === "string" ? { since: one["since"] } : {}),
+        ...(typeof since === "string" ? { since } : {}),
         holds: held,
-        // By the principal's id, or its configuration's — never by the label two clients may share (W2-47).
-        grants: grants.filter((grant) => grant.principal === id || (configuration !== "" && grant.principal === configuration)).length,
-        pending: requests.filter((request) => request.principal === id || (configuration !== "" && request.principal === configuration)).length,
+        grants: grants.filter((grant) => names(grant.principal)).length,
+        // A paired agent's requests carry its record (W2-13).
+        pending: requests.filter((request) => names(request.principal) || (record && request.paired === id)).length,
+        ...(record
+          ? {
+              connections: connections.map((each) => ({
+                id: text(each["id"]),
+                label: text(each["label"]),
+                connected: each["connected"] === true,
+                transport: text(each["transport"]),
+                verified: each["verified"] === true,
+                ...(typeof each["since"] === "string" ? { since: each["since"] } : {}),
+              })),
+            }
+          : {}),
         pill: (stopped
           ? { tone: "fail", label: "stopped" }
           : !connected
@@ -636,7 +689,9 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
 }
 
 function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
-  const labelOf = (id: string): string => state.agents.find((one) => one.id === id)?.label ?? id;
+  // An agent by its id, or by one of its connections' — a paired agent's are listed under it (W2U-76).
+  const agentOf = (id: string): AccessState["agents"][number] | undefined => state.agents.find((one) => one.id === id || one.connections?.some((each) => each.id === id) === true);
+  const labelOf = (id: string): string => agentOf(id)?.label ?? id;
   switch (event.kind) {
     case "access.snapshot": {
       const waiting = list(event["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, labelOf));
@@ -647,7 +702,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       if (request["status"] !== undefined && request["status"] !== "pending") return state;
       // Who asks: the agent as listed, or the label the event carries for one not listed yet (W2-36), never its id.
       const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
-      const row = requestRow(request, (id) => state.agents.find((one) => one.id === id)?.label ?? told ?? "an agent Yam does not know", state.agents.map((one) => one.label));
+      const row = requestRow(request, (id) => agentOf(id)?.label ?? told ?? "an agent Yam does not know", state.agents.map((one) => one.label));
       // Listed once, by the first copy that gave its id, as the person's status lists it (W2U-10): a second row of it is one no answer could be told for.
       if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
       return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
@@ -699,7 +754,18 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     case "agent.connected": {
       const agent = (event["agent"] ?? {}) as Raw;
       const id = text(agent["id"]);
-      if (id === "" || state.agents.some((one) => one.id === id)) return state;
+      if (id === "" || state.agents.some((one) => one.id === id || one.connections?.some((each) => each.id === id) === true)) return state;
+      // A connection of a paired agent Access lists goes under it, and the agent is connected (W2U-76).
+      const record = typeof agent["agent"] === "string" && agent["agent"] !== id ? state.agents.find((one) => one.id === agent["agent"] && one.connections !== undefined) : undefined;
+      if (record !== undefined) {
+        const connection = { id, label: text(agent["label"]), connected: true, transport: text(agent["transport"]), verified: false };
+        return {
+          ...state,
+          agents: state.agents.map((one) =>
+            one === record ? { ...one, connected: true, connections: [...(one.connections ?? []), connection], ...(one.pill.label === "gone" ? { pill: { tone: "pass", label: "connected" } as Pill } : {}) } : one,
+          ),
+        };
+      }
       return {
         ...state,
         agents: [
@@ -711,7 +777,17 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
     }
     case "agent.left": {
       const id = text(event["agent"]);
-      return { ...state, agents: state.agents.map((one) => (one.id === id ? { ...one, connected: false, pill: { tone: "neutral", label: "gone" } } : one)) };
+      return {
+        ...state,
+        agents: state.agents.map((one) => {
+          if (one.id === id) return { ...one, connected: false, pill: { tone: "neutral", label: "gone" } };
+          if (one.connections?.some((each) => each.id === id) !== true) return one;
+          // One of a paired agent's connections went: the agent has gone when the last of them has (W2U-76).
+          const connections = one.connections.map((each) => (each.id === id ? { ...each, connected: false } : each));
+          const connected = connections.some((each) => each.connected);
+          return { ...one, connections, connected, ...(connected ? {} : { pill: { tone: "neutral", label: "gone" } as Pill }) };
+        }),
+      };
     }
     case "control.changed": {
       const target = text(event["target"]);

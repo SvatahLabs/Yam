@@ -974,3 +974,27 @@ describe("what an agent is using, on the status line (W2U-75)", () => {
     }
   });
 });
+
+/*
+ * W2U-76: the broker lists a paired agent by its record and again by each
+ * connection that presents its credential, and the cockpit's Agents pane drew
+ * both — "Agents · 3 connected", Claude Code "controlling" twice. It draws
+ * the agent once now, and counts it once.
+ */
+describe("a paired agent, listed once, in the cockpit (W2U-76)", () => {
+  it("draws one row for it in Agents, and counts it once", async () => {
+    const agents = {
+      agents: [
+        { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+        { id: "p_claude", label: "Claude Code (MCP) · ~/Workspace/Yam", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)", configuration: "cfg_claude" },
+        { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: true, paired: false, holder: "cursor (MCP)", configuration: "cfg_cursor" },
+      ],
+    };
+    const one = await cockpit("access", undefined, { columns: 200, rows: 50 }, { status: { ...QUIET, holds: PERSON.status["holds"] }, agents, os: PERSON.os });
+    const pane = paneOf(one.frame(), "1 Agents");
+    expect(pane[0], pane.join("\n")).toContain("Agents · 2 connected");
+    expect(pane.filter((line) => line.includes("Claude Code")), pane.join("\n")).toHaveLength(1);
+    expect(pane.filter((line) => line.includes("controlling")), pane.join("\n")).toHaveLength(1);
+    expect(plain(one.frame()).split("\n")[0]).toContain("2 agents connected");
+  });
+});

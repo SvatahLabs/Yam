@@ -295,3 +295,34 @@ describe("what an agent is using, on the chip (W2U-75)", () => {
     expect(await chipFor({ target: "s_6f7a8b9c0d1e:target" })).toBe("Claude Code is using a session");
   });
 });
+
+describe("a paired agent, listed once (W2U-76)", () => {
+  /*
+   * The broker lists a paired agent by its record and again by each
+   * connection that presents its credential, and the Agents table drew both:
+   * "3 connected", and Claude Code "controlling" twice, each with a Stop.
+   * The agent is one row now, stopped by its record, which stops every one
+   * of its connections.
+   */
+  it("draws one row for it, counts it once, and stops it by its record", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const agents = {
+      agents: [
+        { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+        { id: "p_claude", label: "Claude Code (MCP) · ~/Workspace/Yam", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)", configuration: "cfg_claude" },
+        { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: true, paired: false, holder: "cursor (MCP)", configuration: "cfg_cursor" },
+      ],
+    };
+    const holds = [{ target: "target:app:textedit", holder: "Claude Code (MCP)", label: "TextEdit", kind: "desktop", adapter: "ax" }];
+    const state = await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds, shares: [], recent: [], yamDrivers: [], grants: [], requests: [] }, agents, os: { rows: [] } });
+    const pressed: unknown[] = [];
+    const screen = render(<AccessScreen state={state} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;
+    const rows = [...screen.querySelectorAll("#access-agents tbody tr")];
+    expect(rows.map((row) => row.querySelector(".sv-who-name")?.textContent), "a paired agent was drawn by its record and by its connection").toEqual(["Claude Code", "cursor"]);
+    expect(screen.querySelector("#access-agents-section-heading")?.textContent).toBe("Agents · 2 connected");
+    expect(rows.filter((row) => row.textContent?.includes("controlling"))).toHaveLength(1);
+    fireEvent.click(screen.querySelector("#access-stop-agent-a-claude")!);
+    expect(pressed).toEqual([["access.stop-agent", { agent: "a_claude" }]]);
+    expect(screen.querySelector("#access-stop-agent-p-claude")).toBeNull();
+  });
+});
