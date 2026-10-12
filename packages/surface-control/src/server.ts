@@ -286,11 +286,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   });
   const shares = new Shares();
   /*
-   * The sessions a person shared that drive Yam, found as they shared them
-   * (W2-12): while one is shared, the agent it is shared with may drive Yam,
-   * and the app's own answers are inert (design §10.2).
+   * The sessions found to drive Yam: one a person shared, asked as they
+   * shared it (W2-12), and one an agent or a script opened, asked as it
+   * opened (W2U-27). While one is open, whoever opened it and whoever it is
+   * shared with may drive Yam, and the app's own answers are inert (design
+   * §10.2). An agent's own counts whatever happens to the grant it was
+   * opened under: taken back, or run out within its hour (W2-35), the grant
+   * goes, and the session and what the agent does in it do not.
    */
-  const sharedOnYam = new Set<string>();
+  const onYam = new Set<string>();
   const events = createEventStore();
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
@@ -613,7 +617,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     for (const id of expired) {
       references.invalidateSession(id);
       shares.forget(id);
-      sharedOnYam.delete(id);
+      onYam.delete(id);
       events.emit({ sessionId: id, kind: "session.closed", operationName: "expire", data: { reason: "expired" } });
     }
     return expired;
@@ -694,12 +698,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     for (const grant of [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]) {
       if (seesOrDrives(grant.permission) && grant.effect === "allow" && live(grant) && (await namesYam(table, grant))) naming.push(grant);
     }
+    // A session on Yam that is closed drives nothing.
+    for (const session of onYam) if (sessions.get(session) === undefined) onYam.delete(session);
     const yamDrivers = [...new Set([
       ...naming.map((grant) => principals.labelFor(grant.principal)),
+      // A session on Yam an agent or a script opened, while it is open (W2U-27): by the label its agent goes by now.
+      ...[...onYam].flatMap((session) => {
+        const owner = sessions.get(session)?.owner;
+        if (owner === undefined || owner.kind === "person") return [];
+        return [owner.kind === "agent" && principals.agentOfId(owner.id) !== undefined ? principals.labelFor(owner.id) : owner.label];
+      }),
       // A session on Yam a person shared with an agent, while it is shared and open (W2-12).
       ...shares
         .list()
-        .filter((one) => sharedOnYam.has(one.session) && sessions.get(one.session) !== undefined)
+        .filter((one) => onYam.has(one.session))
         .map((one) => principals.labelFor(one.agent)),
     ])];
     const quiet = new Set(["agent.connected", "agent.left"]);
@@ -762,7 +774,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * (W2-12). The agent will use it with nothing asked again, so whether it
        * drives Yam is asked here, as it is of a session an agent opens.
        */
-      if (await drivesYam(access, entry)) sharedOnYam.add(session);
+      if (await drivesYam(access, entry)) onYam.add(session);
       record("access", { event: "access.shared", session, agent }, _connection);
       return [200, { ok: true, session, agent }];
     },
@@ -1700,6 +1712,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             send(200, excluded);
             return;
           }
+        }
+        /*
+         * A session on Yam that an agent or a script opened, because a person
+         * named Yam for it, turns the app's answers off for as long as it is
+         * open (W2U-27): asked now, as a share is asked when it is made.
+         */
+        if (operation === "connect" && connection.principal.kind !== "person") {
+          const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
+          const entry = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
+          if (entry !== undefined && (await drivesYam(access, entry))) onYam.add(entry.sessionId);
         }
         // Asked and approved within the wait: the result says so (design §7.3).
         if (approved !== undefined && answer !== null && typeof answer === "object") {

@@ -454,6 +454,58 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 
   /*
+   * W2U-27, from the wave 2U re-check of W2-11 and W2-12 (recheck-broker,
+   * variant (b)). The inert rule counted grants that name Yam (W2-11) and
+   * sessions on Yam a person shared (W2-12), never an agent's own session on
+   * Yam. A person named Yam, the agent opened a session on it, and the person
+   * took the grant back — or it ran out, which W2-35 has it do within the
+   * hour: `yamDrivers` was empty again while the session stayed open, and the
+   * agent's key press in it still reached Yam. A session open on Yam is a way
+   * to drive Yam for as long as it is open, whoever's it is.
+   */
+  it("makes the app's answers inert while an agent's or a script's own session on Yam is open, the grant it was opened under gone (W2U-27)", async () => {
+    const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
+    const nameYam = async (who: string): Promise<string> => {
+      const granted = await accessBroker(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["Yam"], agent: who, until: "15m" });
+      expect(granted.status, JSON.stringify(granted.body)).toBe(200);
+      return (granted.body as { grant: { id: string } }).grant.id;
+    };
+    const takeBack = async (grant: string): Promise<void> => {
+      expect((await accessBroker(person(), "DELETE", `/access/grants/${grant}`)).status).toBe(200);
+    };
+    expect(await drivers()).toEqual([]);
+
+    // An agent's session on Yam, by its name and by the process another name turned out to be.
+    const opener = agent(300, "opens-yam");
+    for (const app of ["Yam", "Electron"]) {
+      const grant = await nameYam("*");
+      const opened = await op(opener, "connect", { app, adapter: DESKTOP });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const session = opened.result!.sessionId!;
+      await takeBack(grant);
+      expect(broker.sessions.get(session), "taking the grant back leaves the session open").toBeDefined();
+      expect(await drivers(), `${app}: the agent's own session on Yam`).toEqual(["opens-yam (MCP)"]);
+      await op(opener, "close", { session });
+      expect(await drivers(), `${app}: closed`).toEqual([]);
+    }
+
+    // A script's, named for scripts for a while (W1B-17), the same.
+    const grant = await nameYam("unattributed");
+    const script = unattributed();
+    const opened = await op(script, "connect", { app: "Yam", adapter: DESKTOP });
+    expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+    await takeBack(grant);
+    expect(await drivers(), "a script's own session on Yam").toEqual([expect.stringContaining("Unattributed command line")]);
+    await op(person(), "close", { session: opened.result!.sessionId! });
+    expect(await drivers()).toEqual([]);
+
+    // The person's own session on Yam is theirs to drive: it turns nothing off.
+    const mine = (await op(person(), "connect", { app: "Yam", adapter: DESKTOP })).result!.sessionId!;
+    expect(await drivers()).toEqual([]);
+    await op(person(), "close", { session: mine });
+  });
+
+  /*
    * W1A-11 (accepted until CA-U05, closed there): a process that left an
    * agent's tree, session and variable is unattributed, and could still take
    * the person's target by force, or act under the app's own name.

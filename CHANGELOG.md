@@ -93,10 +93,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   is what Yam's own self-test suite now does. While a grant names Yam for an
   agent — to drive it, to see, point or type in it, which is what allowing an
   agent to *use Yam* gives, or to join its window at the debugging port Yam
-  serves — or a session on Yam you opened is shared with one, Yam's own
-  answers to requests are off, and you answer from a terminal with `yam access
-  approve`. A grant that names Yam, by name or by that port, lasts an hour at
-  most, unless it is to an agent you paired.
+  serves — or a session on Yam you opened is shared with one, or an agent or
+  a script has a session open on Yam (taking back the grant it was opened
+  under does not close it), Yam's own answers to requests are off, and you
+  answer from a terminal with `yam access approve`. A grant that names Yam, by
+  name or by that port, lasts an hour at most, unless it is to an agent you
+  paired.
 - **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
   adapters' keyboard and click fallbacks post input to whatever is in front;
   they now send nothing unless the application in front, or the one under the
