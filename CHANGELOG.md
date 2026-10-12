@@ -369,6 +369,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
   Session. It now wraps onto the rows under it, and so does the reason a view
   of Access gives for not being able to decide, with where you can.
+- **Behind a request, the cockpit's panes show what is in them or give way.**
+  With a request open in `yam ui`, the screen behind it was drawn in the rows
+  left over, and at sizes such as 80×26 or 100×30 its top panes were their
+  borders and nothing else. A pane behind a request now has a row of what is
+  in it, or the screen is one line that says it is behind the request.
 - **`^o` in a cockpit that cannot see your requests says so.** A cockpit the
   broker does not take for you — its output piped, or started inside an
   agent's tree — is shown nothing that waits for you, and `^o` there said

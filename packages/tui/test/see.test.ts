@@ -1,5 +1,6 @@
 /**
- * What a person sees in the cockpit, at 80×24 and 120×40 (EX-03, EX-04, CA-X01).
+ * What a person sees in the cockpit, at 80×24 and 120×40 (EX-03, EX-04, CA-X01),
+ * and behind a request at the sizes a terminal is dragged to (W2U-51).
  *
  * The golden frames are what the cockpit draws — `golden.test.tsx` renders the
  * app and fails when a frame differs from its file — so reading them is
@@ -21,12 +22,18 @@
  *
  * Findings are held to `test/see-ledger.json` as the app's are: none may be
  * new, and a fixed one comes off the ledger. `YAM_SEE_REPORT=<file>` writes them all.
+ * The sizes no golden draws are swept and held to no finding at all;
+ * `YAM_SEE_FRAMES=<dir>` keeps the frames the sweep read, to be looked at.
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { wordsFindings } from "@svatah/yam-screens";
+import { createElement } from "react";
+import { render } from "ink";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakeService, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
+import { App } from "../src/app.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(HERE, "golden");
@@ -40,6 +47,13 @@ const ASKED = [
   "/Users/someone/.ssh",
   "bash -c npm run build",
 ];
+/**
+ * Each path, address or option of what was asked, as a word of its own: a
+ * request wraps where the terminal's width says, and at 100 columns it put
+ * "/Users/someone/work/build.js" on a line without the "--report" that made it
+ * one of the lines above (W2U-51's sweep).
+ */
+const ASKED_WORDS = new Set(ASKED.flatMap((one) => one.split(" ")).filter((word) => /[/:=]/.test(word)));
 
 /**
  * The person's own content in the frames: the fixtures project's files and its
@@ -55,6 +69,7 @@ const theirs = (segment: string): boolean => {
 
 const BOX = /[─━│┃┌┐└┘┏┓┗┛╭╮╰╯├┤┬┴┼╋▌▐]/g;
 const TOP_LEFT = new Set(["┌", "┏", "╭"]);
+const BOTTOM_LEFT = new Set(["└", "┗", "╰"]);
 const VERTICAL = new Set(["│", "┃"]);
 
 export interface FrameFinding {
@@ -100,12 +115,18 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
   if (!status.trimEnd().endsWith(`${cols}×${rows}`)) out.push({ key: `${name} · size · status line`, detail: `the status line does not end with ${cols}×${rows}: "${status.trim()}"` });
   if (status.includes("…")) out.push({ key: `${name} · cut-text · status line`, detail: `"${status.trim()}"` });
 
-  /* A pane's top-left corner with no side under it: its body is gone. */
+  /*
+   * A pane's top-left corner with no side under it: its body is gone. Or one
+   * row of side and then its bottom: its title, and nothing of what is in it
+   * (W2U-51).
+   */
   lines.forEach((line, row) => {
     [...line].forEach((char, col) => {
       if (!TOP_LEFT.has(char)) return;
       const below = [...(lines[row + 1] ?? "")][col];
+      const under = [...(lines[row + 2] ?? "")][col];
       if (below === undefined || !VERTICAL.has(below)) out.push({ key: `${name} · cut-pane · row ${row + 1} col ${col + 1}`, detail: "a pane drawn as its top border alone" });
+      else if (under !== undefined && BOTTOM_LEFT.has(under)) out.push({ key: `${name} · cut-pane · row ${row + 1} col ${col + 1}`, detail: "a pane drawn as its title alone" });
     });
   });
 
@@ -123,6 +144,10 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
   lines.forEach((line) => {
     let text = line.replace(BOX, " ");
     for (const asked of ASKED) text = text.split(asked).join(" … ");
+    text = text
+      .split(" ")
+      .map((word) => (ASKED_WORDS.has(word) ? "…" : word))
+      .join(" ");
     text = text
       .split(/\s{2,}/)
       .map((segment) => (theirs(segment) ? " … " : segment))
@@ -216,6 +241,9 @@ describe("each cockpit rule bites", () => {
   it("cut-pane: a top border with no body", () => {
     expect(rules([" yam Session    20×8", "┌──────┐", ...box(["x"])])).toContain("cut-pane");
   });
+  it("cut-pane: a pane with its title and nothing under it (W2U-51)", () => {
+    expect(rules([" yam Session    20×8", ...box([" 1 Sessions"]), ...box(["x", "y"])])).toEqual(["cut-pane"]);
+  });
   it("cut-text: an ask cut short in a request", () => {
     const keys = " o once  t until it disconnects  n deny  v view  esc";
     expect(rules([" yam Session    60×8", ...box([" Request from x · high risk", " wants to start node scri…", keys], 60)], 60)).toContain("cut-text");
@@ -226,5 +254,156 @@ describe("each cockpit rule bites", () => {
   it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
     expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);
     expect(rules([" yam Session    20×8", "run yam surface targets"], 40, 8).filter((one) => one.startsWith("words"))).toEqual([]);
+  });
+});
+
+/* ── the sizes a terminal is dragged to (W2U-51) ────────────────────────────── */
+
+class SweepStdout extends EventEmitter {
+  readonly frames: string[] = [];
+  constructor(
+    readonly columns: number,
+    readonly rows: number,
+  ) {
+    super();
+  }
+  write = (frame: string): void => {
+    this.frames.push(frame);
+  };
+}
+class SweepStdin extends EventEmitter {
+  isTTY = true;
+  private data: string | null = null;
+  setEncoding(): void {}
+  setRawMode(): void {}
+  resume(): void {}
+  pause(): void {}
+  ref(): void {}
+  unref(): void {}
+  read = (): string | null => {
+    const { data } = this;
+    this.data = null;
+    return data;
+  };
+  write = (data: string): void => {
+    this.data = data;
+    this.emit("readable");
+    this.emit("data", data);
+  };
+}
+
+const SCREENS = join(HERE, "..", "..", "screens", "test", "fixtures");
+const RECORDED = JSON.parse(readFileSync(join(SCREENS, "fixtures-project.json"), "utf8")) as FakeResponses;
+const PERSON = JSON.parse(readFileSync(join(SCREENS, "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+const AS_PERSON: FakeResponses = { ...RECORDED, access: { status: { ...PERSON.status, requests: [], holds: [] }, agents: PERSON.agents, os: PERSON.os } };
+const COLOUR = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * The cockpit as a person sees it, without its colour: a screen at a size,
+ * after these keys, and after an event — a request arriving — when there is one.
+ */
+async function sight(screen: ScreenId, columns: number, rows: number, then: { keys?: readonly string[]; event?: ServiceEventLike } = {}): Promise<string> {
+  const stdout = new SweepStdout(columns, rows);
+  const stdin = new SweepStdin();
+  const service = fakeService(AS_PERSON);
+  const instance = render(createElement(App, { service, connection: { url: "http://127.0.0.1:55702", project: "yam-fixtures" }, screen, params: {} }), {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  });
+  try {
+    await pause(150);
+    for (const key of then.keys ?? []) {
+      stdin.write(key);
+      await pause(60);
+    }
+    if (then.event !== undefined) {
+      service.emit(then.event);
+      await pause(120);
+    }
+    const frame = (stdout.frames.at(-1) ?? "").replace(COLOUR, "").replace(/\n$/, "");
+    // `YAM_SEE_FRAMES=<dir>` keeps every frame the sweep read, to be looked at.
+    const keep = process.env["YAM_SEE_FRAMES"];
+    if (keep !== undefined && keep !== "") writeFileSync(join(keep, `${screen}-${columns}x${rows}${then.keys === undefined ? "" : `-${then.keys.join("")}`}-${String((then.event as { request?: { id?: string } } | undefined)?.request?.id ?? "none")}.txt`), `${frame}\n`);
+    return frame;
+  } finally {
+    instance.unmount();
+  }
+}
+
+/** Requests as the golden frames draw them: three asks, the first long enough to wrap; twelve; a paired agent's one. */
+const ASKING = {
+  three: {
+    id: "ar_three",
+    principal: "p_cursor",
+    asks: [
+      { permission: "program.start", scope: ["/opt/homebrew/bin/node --inspect=0.0.0.0:9229 /Users/someone/work/build.js --report https://reports.example.com/upload"] },
+      { permission: "app.drive", scope: ["Terminal"] },
+      { permission: "file.upload", scope: ["/Users/someone/.ssh"] },
+    ],
+    risk: "high",
+    reason: { text: "run the build and send its report", by: "agent" },
+    status: "pending",
+    expiresAt: "2026-09-09T18:51:30.000Z",
+  },
+  twelve: {
+    id: "ar_twelve",
+    principal: "p_cursor",
+    asks: ["Mail", "Messages", "Notes", "Safari", "Calendar", "Contacts", "Photos", "Finder", "Music", "Reminders", "Maps", "Books"].map((app) => ({ permission: "app.drive", scope: [app] })),
+    risk: "high",
+    reason: { text: "tidy up", by: "agent" },
+    status: "pending",
+    expiresAt: "2026-09-09T18:51:30.000Z",
+  },
+  paired: { id: "ar_paired", principal: "p_claude", agent: "a_claude", asks: [{ permission: "program.start", scope: ["npm run build"] }], risk: "high", reason: { text: "run the build to check it", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+} as const;
+
+/*
+ * W2U-51: the goldens are two sizes, and a terminal is any. W2-41 drew the
+ * screen behind a request as one line below 8 body rows, and a taller terminal
+ * left 8 to 12: the solver gave the top panes two of them, and they were drawn
+ * as their borders alone — at 80×26 over Session, at 100×30 over Access, at
+ * 80×18 under a paired agent's request — sizes no golden drew, so no check saw.
+ */
+describe("what a person sees behind a request, at the sizes the goldens do not draw (W2U-51)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  const SIZES: ReadonlyArray<readonly [number, number]> = [
+    [80, 18],
+    [80, 26],
+    [80, 30],
+    [100, 24],
+    [100, 30],
+    [119, 30],
+  ];
+  for (const screen of ["session", "access"] as const) {
+    it(`over ${screen}`, async () => {
+      const found: string[] = [];
+      for (const [columns, rows] of SIZES) {
+        for (const [name, request] of Object.entries(ASKING)) {
+          const frame = await sight(screen, columns, rows, { event: { kind: "access.requested", request } });
+          for (const one of frameFindings(`${screen} ${name} ${columns}x${rows}`, frame, columns, rows)) found.push(`${one.key}\n    ${one.detail}`);
+        }
+      }
+      expect(found, "a person would see these").toEqual([]);
+    });
+  }
+
+  it("over Access with its inspector opened below", async () => {
+    const found: string[] = [];
+    for (const rows of [24, 26, 30, 34]) {
+      const frame = await sight("access", 80, rows, { keys: ["3"], event: { kind: "access.requested", request: ASKING.three } });
+      for (const one of frameFindings(`access inspector-below 80x${rows}`, frame, 80, rows)) found.push(`${one.key}\n    ${one.detail}`);
+    }
+    expect(found, "a person would see these").toEqual([]);
   });
 });

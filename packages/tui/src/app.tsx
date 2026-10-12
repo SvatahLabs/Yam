@@ -55,7 +55,7 @@ import {
   type UiState,
 } from "./model.js";
 import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, wrap } from "./layout.js";
-import { Regions, viewFor } from "./views.js";
+import { Regions, regionsShowContent, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
 import { CHROME, STATUS, ink } from "./theme.js";
@@ -1109,11 +1109,14 @@ export function App(props: AppProps): React.JSX.Element {
         {...railRow(ui.screen, ui.layout.columns, configured !== false)}
       />
 
-      {request !== undefined && bodyRows < 8 ? (
+      {request !== undefined && !regionsShowContent(view, ui.layout.columns, bodyRows, ui.focus) ? (
         /*
-         * Behind a request on a short terminal, the screen is one line that
-         * says so (W2-41): its panes, given two or three rows, were drawn as
-         * their top borders and nothing else.
+         * Behind a request, the screen is drawn when each of its regions
+         * gets a row of what is in it, and is otherwise one line that says so
+         * (W2-41): its panes, given two or three rows, were drawn as their
+         * borders and nothing else. Asked of the layout itself, not of a
+         * number of rows (W2U-51): under 8 rows was the rule, and 8 to 12 at
+         * 80×26 or 100×30 drew the top panes as borders still.
          */
         <Box height={bodyRows} flexShrink={0}>
           <Text {...ink(CHROME.dim)}>The screen is behind this request · esc goes back to it</Text>

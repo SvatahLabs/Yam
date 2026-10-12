@@ -151,6 +151,56 @@ export interface RegionsProps {
   readonly onDrawn?: (region: string, drawn: FrameDrawn) => void;
 }
 
+/** Where a screen's regions go in a body of this size: the arithmetic `Regions` draws. */
+export interface RegionsLayout {
+  /** The regions that left the row, at this width. */
+  readonly collapsed: readonly string[];
+  /** The focused region is one of them, and is drawn full width under the rest. */
+  readonly showsCollapsed: boolean;
+  readonly openHeight: number;
+  /** The one row that says which regions left, when the focused one is not among them. */
+  readonly noticeRows: number;
+  /** What is left for the tree, and the boxes it was solved into. */
+  readonly bodyRows: number;
+  readonly boxes: ReadonlyMap<string, Box>;
+}
+
+export function regionsLayout(view: View, columns: number, rows: number, focus: string): RegionsLayout {
+  /* What left the row, at this width, before anything is drawn. */
+  const { collapsed } = solve(view.tree, columns, rows);
+  const showsCollapsed = collapsed.includes(focus);
+  /*
+   * A collapsed region is drawn where there is room, and the rows it takes come
+   * out of the row it left — so the frame is still exactly the terminal (TV-04).
+   */
+  const openHeight = showsCollapsed ? Math.max(4, Math.floor(rows / 3)) : 0;
+  const noticeRows = collapsed.length > 0 && !showsCollapsed ? 1 : 0;
+  const bodyRows = Math.max(3, rows - openHeight - noticeRows);
+  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, boxes: solve(view.tree, columns, bodyRows).boxes };
+}
+
+/**
+ * Whether every region of a screen would be drawn with a row of what is in it
+ * (W2-41, W2U-51): two borders, its title, and at least one row under that —
+ * and its footer's row, when it has one.
+ *
+ * Something drawn over the screen — the request overlay — takes its rows from
+ * the body, and the regions are drawn in what is left. W2-41 drew the screen
+ * behind a request as one line below 8 body rows, a number, and a taller
+ * terminal left 8 to 12: the solver gave the top regions two of them, and they
+ * were drawn as their borders alone, at 80×26, 100×30, 119×30, and at 80×30 on
+ * Access with its inspector opened below. So the question is asked of the
+ * layout that would be drawn, at any size, rather than of a number of rows.
+ */
+export function regionsShowContent(view: View, columns: number, rows: number, focus: string): boolean {
+  const layout = regionsLayout(view, columns, rows, focus);
+  // The tree's own floor of three rows can take more than there is.
+  if (layout.bodyRows + layout.openHeight + layout.noticeRows > rows) return false;
+  const roomFor = (id: string, height: number): boolean => height >= 4 + (view.panes[id]?.footer === undefined ? 0 : 1);
+  if (layout.showsCollapsed && !roomFor(focus, layout.openHeight)) return false;
+  return [...layout.boxes].every(([id, box]) => roomFor(id, box.height));
+}
+
 /**
  * Draw a solved tree.
  *
@@ -160,19 +210,8 @@ export interface RegionsProps {
  * TV-T00 spike established it will do exactly.
  */
 export function Regions(props: RegionsProps): React.JSX.Element {
-  /* What left the row, at this width, before anything is drawn. */
-  const { collapsed } = solve(props.view.tree, props.columns, props.rows);
-  const showsCollapsed = collapsed.includes(props.focus);
-
-  /*
-   * A collapsed region is drawn where there is room, and the rows it takes come
-   * out of the row it left — so the frame is still exactly the terminal (TV-04).
-   */
-  const openHeight = showsCollapsed ? Math.max(4, Math.floor(props.rows / 3)) : 0;
-  const noticeRows = collapsed.length > 0 && !showsCollapsed ? 1 : 0;
-  const bodyRows = Math.max(3, props.rows - openHeight - noticeRows);
+  const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus);
   const placed = place(props.view.tree, props.columns, bodyRows);
-  const drawnBoxes = solve(props.view.tree, props.columns, bodyRows).boxes;
   props.onBoxes?.(drawnBoxes);
 
   const drawRegion = (node: Placed, key: string): React.JSX.Element | null => {
