@@ -25,7 +25,7 @@
 import { Alert, Chooser, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, RecordLoad, ScreenParams, ScreenStateBase } from "@svatah/yam-screens";
 import { a11yVariant } from "../a11y-variant.js";
-import { Code, EmptyInspector, GLYPH, Toolbar } from "./parts.js";
+import { Breakable, Code, EmptyInspector, GLYPH, Toolbar } from "./parts.js";
 
 /**
  * A half, with the screen it is being drawn on (TV-M04).
@@ -138,7 +138,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             onSelect={(file) => props.onParams({ ...props.params, file })}
             empty="No flow files yet. Connect something in Do and press Start capture to write one."
             columns={[
-              { key: "file", header: "flow", cell: (row) => row.file.split("/").pop() ?? row.file },
+              { key: "file", header: "flow", cell: (row) => <Breakable text={row.file.split("/").pop() ?? row.file} /> },
             ]}
           />
         </aside>
@@ -344,7 +344,7 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
           empty="The model proposed no candidate. Press Pick again to choose the control yourself."
           columns={[
             { key: "by", header: "by", monospace: true, cell: (row) => row.by },
-            { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+            { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },
             {
               key: "score",
               header: "score",

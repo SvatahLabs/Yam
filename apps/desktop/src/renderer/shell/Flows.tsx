@@ -42,7 +42,7 @@ export interface FlowsProps {
   readonly onTab: (tab: "editor" | "plan" | "history") => void;
 }
 
-import { Toolbar } from "./parts.js";
+import { Breakable, Toolbar } from "./parts.js";
 
 export function FlowsScreen(props: FlowsProps): React.JSX.Element {
   const { state } = props;
@@ -123,7 +123,9 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
                  */
                 cell: (row) => (
                   <span className="sv-flow-row">
-                    <span className="sv-flow-name">{row.name}</span>
+                    <span className="sv-flow-name">
+                      <Breakable text={row.name} />
+                    </span>
                     <span className="sv-flow-meta">
                       {[...row.meta, ago(row.lastRunAt, Date.now())]
                         .filter((one) => one !== undefined)

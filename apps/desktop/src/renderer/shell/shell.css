@@ -456,7 +456,8 @@ body {
   font-size: 16px;
   font-weight: 600;
   margin: 0;
-  overflow-wrap: anywhere;
+  /* Its words whole unless one alone is wider than the bar (W2U-14). */
+  overflow-wrap: break-word;
 }
 
 /** "⌘K +2": how many of this bar's actions are only in the palette. */
@@ -511,7 +512,7 @@ body {
 .sv-toolbar-sub {
   color: var(--muted);
   font-size: 13px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 
@@ -716,7 +717,7 @@ body {
 }
 
 .sv-step-text {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .sv-step-detail {
@@ -758,12 +759,18 @@ body {
   overflow-y: auto;
 }
 
+/*
+ * The second column is as wide as the longest call it names (W2U-14): at
+ * 58 px it drew "screenshot" as "screensh/ot". Twelve characters of the mono
+ * face hold `screenshot` and `unattributed`; the line's words break only when
+ * one alone is wider than its column.
+ */
 .sv-audit li {
   display: grid;
-  grid-template-columns: 62px 58px minmax(0, 1fr);
+  grid-template-columns: 62px 12ch minmax(0, 1fr);
   gap: 10px;
   padding: 0 20px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .sv-audit-at {
@@ -827,7 +834,7 @@ body {
   background: var(--bg0);
   padding: 12px 14px;
   font-size: 13px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .sv-thumb {

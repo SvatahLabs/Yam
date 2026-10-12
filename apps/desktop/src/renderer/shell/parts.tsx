@@ -10,7 +10,7 @@
  * strings the model produced. That is the same rule `@svatah/yam-ui` keeps one layer
  * down, applied to this application's own layout.
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor } from "./keys.js";
@@ -273,6 +273,34 @@ export function Counts({ items }: { readonly items: readonly string[] }): React.
     <>
       {items.map((one) => (
         <Chip key={one}>{one}</Chip>
+      ))}
+    </>
+  );
+}
+
+/** Where an address, a path, a selector or an id may break: after each of its separators. */
+const SEPARATED = /(?<=[/._:?&=#@,-])(?=.)/u;
+
+/**
+ * A value that may break where its punctuation lets it, and nowhere else
+ * (W2U-14).
+ *
+ * An address, a path, a selector or a file's name is short words joined by
+ * punctuation: `127.0.0.1:4173/checkout`, `bindings/checkout/pay-button.yaml`,
+ * `natural_language_login.flow`. A browser breaks few of them at their
+ * punctuation, so where a column was narrower than the whole value the only
+ * place left to break was inside a word — "check/out", "l/ogin". This offers a
+ * break after each separator (a `<wbr>`, which draws nothing and is not read
+ * aloud), so the value's longest word, not its whole length, is what it needs.
+ */
+export function Breakable({ text }: { readonly text: string }): React.JSX.Element {
+  return (
+    <>
+      {text.split(SEPARATED).map((part, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : <wbr />}
+          {part}
+        </Fragment>
       ))}
     </>
   );

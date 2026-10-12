@@ -163,6 +163,23 @@ describe("the geometry pass", () => {
     ).toEqual([]);
   });
 
+  /*
+   * A short word drawn across two lines (W2U-14): what the tables did with
+   * `overflow-wrap: anywhere` once a column was squeezed — "Scor/e", "0.9/8".
+   */
+  it("broken-word: a column squeezed until its words break (W2U-14)", async () => {
+    expect(
+      await rulesOn(`<table style="width:30px;border-collapse:collapse"><tr><th style="overflow-wrap:anywhere;padding:0 4px">Score</th></tr><tr><td style="overflow-wrap:anywhere;padding:0 4px">0.98</td></tr></table>`),
+    ).toContain("broken-word");
+  });
+
+  it("broken-word: not an address broken where its punctuation lets it, nor a token too long to keep whole", async () => {
+    expect(
+      await rulesOn(`<div style="width:110px;overflow-wrap:break-word">127.0.0.1:4173/<wbr>checkout</div>
+        <div style="width:110px;overflow-wrap:anywhere">c32f8769e1d04b6a9f3e2b7a</div>`),
+    ).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

@@ -12,7 +12,7 @@
  */
 import { Button, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, RunState, ScreenParams } from "@svatah/yam-screens";
-import { Toolbar } from "./parts.js";
+import { Breakable, Toolbar } from "./parts.js";
 
 export interface RunProps {
   readonly state: RunState;
@@ -225,7 +225,7 @@ export function RunInspector(props: RunProps): React.JSX.Element {
                   <Pill tone={inspector.failureClass.tone} label={inspector.failureClass.label} />
                 ),
             },
-            { key: "Session", value: <span className="sv-mono">{inspector.session ?? "—"}</span> },
+            { key: "Session", value: <span className="sv-mono">{inspector.session === undefined ? "—" : <Breakable text={inspector.session} />}</span> },
             { key: "Title", value: inspector.windowTitle ?? "—" },
             { key: "Dialog", value: inspector.dialog ?? "none" },
             { key: "Policy", value: inspector.policy ?? "—" },
@@ -249,7 +249,7 @@ export function RunInspector(props: RunProps): React.JSX.Element {
             rowKey={(row) => `${row.by}-${row.value}`}
             columns={[
               { key: "by", header: "by", monospace: true, cell: (row) => row.by },
-              { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+              { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },
               { key: "matched", header: "matched", align: "right", cell: (row) => row.matched },
             ]}
           />

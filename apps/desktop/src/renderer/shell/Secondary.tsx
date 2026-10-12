@@ -23,7 +23,7 @@ import type {
   ScreenParams,
   SettingsState,
 } from "@svatah/yam-screens";
-import { Code, Counts, EmptyInspector, Toolbar } from "./parts.js";
+import { Breakable, Code, Counts, EmptyInspector, Toolbar } from "./parts.js";
 
 /** What every one of these six takes. */
 export interface ScreenProps<S> {
@@ -240,7 +240,9 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
                 cell: (row) => (
                   <span className="sv-flow-row">
                     <span className="sv-flow-name">{row.name}</span>
-                    <span className="sv-flow-meta sv-mono">{row.url}</span>
+                    <span className="sv-flow-meta sv-mono">
+                      <Breakable text={row.url} />
+                    </span>
                   </span>
                 ),
               },
@@ -397,7 +399,7 @@ export function ApiInspector(props: ScreenProps<ApiState>): React.JSX.Element {
         <KeyValues
           rows={[
             { key: "Method", value: <span className="sv-mono">{request.method}</span> },
-            { key: "URL", value: <span className="sv-mono">{request.url}</span> },
+            { key: "URL", value: <span className="sv-mono"><Breakable text={request.url} /></span> },
             { key: "File", value: <span className="sv-mono">{request.file ?? "—"}</span> },
             { key: "Headers", value: String(request.headers.length) },
           ]}
@@ -498,10 +500,14 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
             ? [
                 {
                   key: "Reads",
-                  value: <span className="sv-mono">${`{${chosen.reads ?? "?"}}`}</span>,
+                  value: (
+                    <span className="sv-mono">
+                      <Breakable text={"${" + (chosen.reads ?? "?") + "}"} />
+                    </span>
+                  ),
                 },
               ]
-            : [{ key: "Value", value: <span className="sv-mono">{chosen.value}</span> }]),
+            : [{ key: "Value", value: <span className="sv-mono"><Breakable text={chosen.value} /></span> }]),
         ]}
       />
       {chosen.secret ? (

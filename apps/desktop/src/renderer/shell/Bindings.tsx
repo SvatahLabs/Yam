@@ -10,7 +10,7 @@
  */
 import { InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, BindingsState, ScreenParams } from "@svatah/yam-screens";
-import { EmptyInspector, Toolbar } from "./parts.js";
+import { Breakable, EmptyInspector, Toolbar } from "./parts.js";
 
 export interface BindingsProps {
   readonly state: BindingsState;
@@ -46,9 +46,9 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
           onSelect={(bindingId) => props.onParams({ ...props.params, bindingId })}
           empty="No bindings yet. `yam record` writes them."
           columns={[
-            { key: "element", header: "element", monospace: true, cell: (row) => row.elementId },
+            { key: "element", header: "element", monospace: true, cell: (row) => <Breakable text={row.elementId} /> },
             { key: "phrase", header: "phrase", cell: (row) => row.phrase ?? "—" },
-            { key: "page", header: "page", monospace: true, cell: (row) => row.page ?? "—" },
+            { key: "page", header: "page", monospace: true, cell: (row) => (row.page === undefined ? "—" : <Breakable text={row.page} />) },
             {
               key: "matched",
               header: "matched by",
@@ -64,7 +64,7 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
               key: "provenance",
               header: "provenance",
               monospace: true,
-              cell: (row) => row.provenance ?? "—",
+              cell: (row) => (row.provenance === undefined ? "—" : <Breakable text={row.provenance} />),
             },
           ]}
         />
@@ -90,13 +90,13 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={[
             { key: "Phrases", value: inspector.phrases.join(" · ") || "—" },
-            { key: "Context", value: <span className="sv-mono">{inspector.context ?? "—"}</span> },
+            { key: "Context", value: <span className="sv-mono">{inspector.context === undefined ? "—" : <Breakable text={inspector.context} />}</span> },
             { key: "Platform", value: inspector.platform ?? "—" },
             {
               key: "State",
               value: <Pill tone={inspector.verified.tone} label={inspector.verified.label} />,
             },
-            { key: "File", value: <span className="sv-mono">{inspector.file ?? "—"}</span> },
+            { key: "File", value: <span className="sv-mono">{inspector.file === undefined ? "—" : <Breakable text={inspector.file} />}</span> },
           ]}
         />
       </InspectorSection>
@@ -114,7 +114,7 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
           empty="This entry has no candidate. Press Verify to bind it again, or record the flow that uses it."
           columns={[
             { key: "by", header: "by", monospace: true, cell: (row) => row.by },
-            { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+            { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },
             {
               key: "score",
               header: "score",
@@ -129,7 +129,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={inspector.fingerprint.map((one) => ({
             key: one.key,
-            value: <span className="sv-mono">{one.value}</span>,
+            value: (
+              <span className="sv-mono">
+                <Breakable text={one.value} />
+              </span>
+            ),
           }))}
         />
       </InspectorSection>
@@ -138,7 +142,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={inspector.provenance.map((one) => ({
             key: one.key,
-            value: <span className="sv-mono">{one.value}</span>,
+            value: (
+              <span className="sv-mono">
+                <Breakable text={one.value} />
+              </span>
+            ),
           }))}
         />
       </InspectorSection>

@@ -313,10 +313,20 @@
  * It truncated: `table-layout: fixed` with every cell hiding what did not fit
  * behind an ellipsis, so a long agent name, a selector or a grant's scope was
  * cut where a person needed to read it, and nothing said where the rest was.
- * Now a cell wraps — anywhere, if a value has no spaces — each column may have
- * a floor (`Column.floor`), and when the floors do not fit the table scrolls
- * sideways inside `.sv-table-wrap` rather than pushing the panel open. The one
- * allowed short value is `Shortened`, whose whole is a hover away with *Copy*.
+ * Now a cell wraps, each column may have a floor (`Column.floor`), and when
+ * the floors do not fit the table scrolls sideways inside `.sv-table-wrap`
+ * rather than pushing the panel open. The one allowed short value is
+ * `Shortened`, whose whole is a hover away with *Copy*.
+ *
+ * A cell wraps between its words, and breaks a word only when the word alone
+ * is wider than its column (W2U-14). It could break anywhere, and a cell that
+ * can break anywhere is one a table may squeeze until it must: the Runs table
+ * drew the run "comp" as "com/p" and its header "Behavi/or", and the scores
+ * "0.9/8" and "0.7/5" read as two numbers each. `break-word` breaks the same
+ * words when it has to, and does not count those breaks when the table works
+ * out how narrow a column may be, so a column is never narrower than its
+ * longest word. An address, a path or a selector breaks at its punctuation
+ * (`Breakable`, in the app), so its longest word is all it needs.
  */
 .sv-table-wrap {
   max-width: 100%;
@@ -331,7 +341,7 @@
 
 .sv-table td,
 .sv-table th {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .sv-table-caption {
@@ -514,7 +524,8 @@
 .sv-kv-value {
   color: var(--fg);
   margin: 0;
-  overflow-wrap: anywhere;
+  /* A word broken only when it alone is wider than the column (W2U-14). */
+  overflow-wrap: break-word;
 }
 
 /* ── alert ────────────────────────────────────────────────────────────────── */
@@ -833,7 +844,7 @@
 
 .sv-tree-ref { color: var(--dim); min-width: 4ch; }
 .sv-tree-kind { color: var(--muted); }
-.sv-tree-label { color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
+.sv-tree-label { color: var(--fg); overflow-wrap: break-word; min-width: 0; }
 .sv-tree-state { color: var(--dim); font-size: 11px; }
 
 .sv-log {
@@ -1091,7 +1102,7 @@
 }
 .sv-status-message {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sv-status-fail .sv-status-message { color: var(--fail); }
 .sv-status-abort .sv-status-message { color: var(--abort); }
@@ -1102,7 +1113,7 @@
 }
 .sv-details-text {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   max-height: 40vh;
   margin: 0;
 }
@@ -1115,7 +1126,7 @@
 .sv-failure-sentence {
   flex: 1 1 20em;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sv-failure-actions {
   display: flex;

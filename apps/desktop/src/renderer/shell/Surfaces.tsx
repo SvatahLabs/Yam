@@ -48,7 +48,7 @@ import {
   type SurfaceActionOffer,
   type SurfaceTreeLine,
 } from "@svatah/yam-screens";
-import { Toolbar, EmptyInspector, actionId } from "./parts.js";
+import { Breakable, Toolbar, EmptyInspector, actionId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { acceleratorFor } from "./keys.js";
 
@@ -361,7 +361,9 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
                  */
                 cell: (row) => (
                   <span className="sv-flow-row">
-                    <span className="sv-flow-name">{row.name}</span>
+                    <span className="sv-flow-name">
+                      <Breakable text={row.name} />
+                    </span>
                     {row.controller === undefined ? null : (
                       <span className="sv-flow-meta">in use by {row.heldByYou ? "you" : row.controller}</span>
                     )}
@@ -828,7 +830,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
       <InspectorSection id="inspector-session" title="Session">
         <KeyValues
           rows={[
-            { key: "What", value: session.name },
+            { key: "What", value: <Breakable text={session.name} /> },
             { key: "Connected using", value: adapterWords(session.adapter) },
             { key: "State", value: <Pill tone={session.pill.tone} label={session.pill.label} /> },
             {

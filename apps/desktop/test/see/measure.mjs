@@ -19,7 +19,10 @@
  *   meets another control (WCAG 2.2, 2.5.8), inline links in a sentence aside;
  * - **in-view** — a control the page marks as one a person must always see
  *   (`data-in-view`: a waiting request's answers, the chip's Stop) drawn less
- *   than whole without a scroll (W2U-13).
+ *   than whole without a scroll (W2U-13);
+ * - **broken-word** — a word of letters and digits, 16 characters or fewer,
+ *   drawn across two lines: "Scor/e", "0.9/8", "check/out" (W2U-14). A
+ *   longer run of them — a hash, a key — may break.
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -325,6 +328,48 @@ export function measure(options) {
       }
     }
   });
+
+  /*
+   * broken-word: a short word drawn across two lines (W2U-14).
+   *
+   * Every table cell could break anywhere, so the table shrank its columns
+   * until words broke: the Runs table's "com/p" for the run comp, "Behavi/or",
+   * "Scor/e", and the scores "0.9/8" and "0.7/5" — a number split across lines
+   * reads as two numbers — and "127.0.0.1:4173/check/out" in the sessions
+   * list. A word here is letters and digits; punctuation between them, where
+   * a path or an address may break, is not part of it. Over 16 characters it
+   * is a token — a hash, an id — and may break where it must.
+   */
+  const WORD = /[\p{L}\p{N}]{2,}/gu;
+  /** @type {Set<Element>} */
+  const brokenIn = new Set();
+  for (const run of runs) {
+    if (brokenIn.has(run.element) || run.rects.length < 2) continue;
+    // How an agent's ask wraps (`.sv-ask-scope`) is W2U-15's, another fix's to settle, and not counted here until it has.
+    if (run.element.closest(".sv-ask-scope") !== null) continue;
+    const text = run.node.textContent || "";
+    for (const match of text.matchAll(WORD)) {
+      const word = match[0];
+      if (word.length > 16) continue;
+      const start = match.index || 0;
+      const range = document.createRange();
+      range.setStart(run.node, start);
+      range.setEnd(run.node, start + word.length);
+      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0.5 && rect.height > 0.5);
+      if (rects.length < 2 || !rects.some((rect) => Math.abs(rect.top - rects[0].top) > rects[0].height / 2)) continue;
+      // Where it broke, for the reader: the first letter drawn on the next line.
+      let at = 1;
+      for (; at < word.length; at += 1) {
+        range.setStart(run.node, start + at);
+        range.setEnd(run.node, start + at + 1);
+        const one = range.getClientRects()[0];
+        if (one !== undefined && Math.abs(one.top - rects[0].top) > rects[0].height / 2) break;
+      }
+      brokenIn.add(run.element);
+      violations.push({ rule: "broken-word", a: nameOf(run.element), detail: `a word is broken across two lines: "${word.slice(0, at)}/${word.slice(at)}"` });
+      break;
+    }
+  }
 
   /* clip: text cut by a box that hides its overflow */
   /** @param {Element} element */
