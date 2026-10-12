@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -292,6 +292,39 @@ describe("what an agent's configuration allows (PA-06; W2U-74)", () => {
     expect(action("access.revoke").availableWhen(launched)).toBe(false);
     expect(action("access.revoke").unavailable?.(launched)).toBe("Yam cannot take back what Claude Code's configuration allows: change it where Claude Code is configured.");
     expect(action("access.revoke").availableWhen(await chosen("g_docs"))).toBe(true);
+  });
+});
+
+/*
+ * W2U-75: the broker files a hold under its target's key — "target:app:textedit"
+ * for an app, "s_…:target" for a page opened by its address — and a person's
+ * status gave the key alone, which the model passed on: the chip said "Claude
+ * Code is using target:app:textedit". The sample's "app:TextEdit" read
+ * "TextEdit" and hid it. A broker gives each hold the session it is on now
+ * (its label, kind and adapter, as tools/repo-checks' access-from-broker test
+ * reads a real one), and a hold whose session closed has its key alone.
+ */
+describe("what is held, as a person reads it (W2U-75)", () => {
+  it("names a hold by the session it is on, and never by the key it is filed under", async () => {
+    const holds = [
+      { target: "target:app:textedit", holder: "Claude Code (MCP)", label: "TextEdit", kind: "desktop", adapter: "ax" },
+      { target: "s_6f7a8b9c0d1e:target", holder: "Claude Code (MCP)", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" },
+      { target: "s_5e6f7a8b9c0d:target", holder: "Claude Code (MCP)", kind: "process", adapter: "process" },
+      // Whose session closed: the key alone, said as well as it allows.
+      { target: "target:app:safari", holder: "cursor (MCP)" },
+      { target: "target:attach:loopback:9222", holder: "cursor (MCP)" },
+      { target: "s_4d5e6f7a8b9c:target", holder: "cursor (MCP)" },
+    ];
+    const state = await load({ status: { ...FIXTURE.status, holds }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(state.holds.map((one) => one.targetName)).toEqual(["TextEdit", "shop.example.com/pay", "a program", "safari", "a browser that is already running", "a session"]);
+    // What an agent is using, by the same names; and the key stays where an event names a hold by it.
+    expect(state.agents.map((one) => [one.name, one.holds])).toEqual([
+      ["Claude Code", ["TextEdit", "shop.example.com/pay", "a program"]],
+      ["cursor", ["safari", "a browser that is already running", "a session"]],
+    ]);
+    expect(state.holds[0]?.target).toBe("target:app:textedit");
+    expect(chipOf(state).words).toBe("Claude Code is using TextEdit");
+    for (const said of [...state.holds.map((one) => one.targetName), chipOf(state).words]) expect(wordsFindings(said), said).toEqual([]);
   });
 });
 

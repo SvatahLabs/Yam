@@ -25,7 +25,7 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
-import { agentName, lifetimeWords, originWords, said, targetName, whyOf, type SaidAsk } from "./access-words.js";
+import { agentName, heldName, lifetimeWords, originWords, said, whyOf, type SaidAsk } from "./access-words.js";
 
 export interface AccessRequestRow {
   readonly id: string;
@@ -102,6 +102,7 @@ export interface AccessState extends ScreenStateBase {
     readonly verified: boolean;
     readonly paired: boolean;
     readonly since?: string;
+    /** What it is using, as a person reads it: an app's name, a page's address (W2U-75). */
     readonly holds: readonly string[];
     readonly grants: number;
     readonly pending: number;
@@ -139,6 +140,11 @@ export interface AccessState extends ScreenStateBase {
     readonly createdAt?: string;
   }>;
   readonly shares: ReadonlyArray<{ readonly session: string; readonly agent: string; readonly name: string; readonly at?: string }>;
+  /**
+   * Who holds what (SF-13): `target` is the key the broker files a hold under,
+   * which an event names it by; `targetName` is what is held, as a person
+   * reads it (W2U-75).
+   */
   readonly holds: ReadonlyArray<{ readonly target: string; readonly holder: string; readonly targetName: string }>;
   readonly os: ReadonlyArray<{
     readonly permission: string;
@@ -463,13 +469,24 @@ const accessScreen: Screen<AccessState> = {
       suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
       ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
     }));
-    const holds = list(status["holds"]).map((one) => ({ target: text(one["target"]), holder: text(one["holder"]), targetName: targetName(text(one["target"])) }));
+    // What each hold is on, from the session the broker gives with it — never the key it files the hold under (W2U-75).
+    const holds = list(status["holds"]).map((one) => ({
+      target: text(one["target"]),
+      holder: text(one["holder"]),
+      targetName: heldName({
+        target: text(one["target"]),
+        ...(typeof one["label"] === "string" ? { label: one["label"] } : {}),
+        ...(typeof one["kind"] === "string" ? { kind: one["kind"] } : {}),
+        ...(typeof one["adapter"] === "string" ? { adapter: one["adapter"] } : {}),
+      }),
+    }));
     const agents = agentRows.map((one) => {
       const id = text(one["id"]);
       const configuration = text(one["configuration"]);
       const held = [
-        ...holds.filter((hold) => hold.holder === text(one["holder"])).map((hold) => hold.target),
-        ...(typeof one["holds"] === "string" ? [one["holds"]] : []),
+        ...holds.filter((hold) => hold.holder === text(one["holder"])).map((hold) => hold.targetName),
+        // A client's own record names the session it holds by its id: to a person, a session (W2U-75).
+        ...(typeof one["holds"] === "string" ? [heldName({ target: one["holds"] })] : []),
       ];
       const stopped = stop["global"] === true || stoppedAgents.includes(id) || (configuration !== "" && stoppedAgents.includes(configuration));
       const connected = one["connected"] === true;
@@ -730,7 +747,8 @@ export function chipOf(state: AccessState | undefined): { kind: ChipKind; words:
   if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) {
-    const target = targetName(controlling.holds[0] ?? "");
+    // What it is using, as the model named it (W2U-75): never the key the broker files a hold under.
+    const target = controlling.holds[0] ?? "a session";
     return { kind: "controlling", words: `${controlling.name} is using ${target}`, count: connected.length, agent: controlling.name, target };
   }
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };

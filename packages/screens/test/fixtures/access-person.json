@@ -10,7 +10,7 @@
     "watched": true,
     "stop": { "global": false, "agents": [] },
     "views": { "app": true, "cockpit": 1, "watch": 0 },
-    "holds": [{ "target": "app:TextEdit", "holder": "Claude Code (MCP)" }],
+    "holds": [{ "target": "target:app:textedit", "holder": "Claude Code (MCP)", "label": "TextEdit", "kind": "desktop", "adapter": "ax" }],
     "shares": [{ "session": "s_19", "agent": "p_cursor", "at": "2026-09-09T18:12:00.000Z" }],
     "recent": [
       { "at": "2026-09-09T09:00:00.000Z", "kind": "retention-cut", "detail": { "file": "2026-08-09.jsonl", "reason": "age", "cutFrom": "sha256:0", "through": 12 } },

@@ -951,3 +951,26 @@ describe("what an agent's configuration allows, in the cockpit (PA-06; W2U-74)",
     expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args)).toEqual([["g_docs"]]);
   });
 });
+
+/*
+ * W2U-75: the status line drew what an agent holds by the key the broker files
+ * the hold under — "● Claude Code is using target:app:textedit · ^x stop".
+ * The broker gives the session each hold is on now, and the line names what
+ * is held as a person reads it, on every screen.
+ */
+describe("what an agent is using, on the status line (W2U-75)", () => {
+  it("names an app by its name and a page by its address, never by the key", async () => {
+    const claude = { holder: "Claude Code (MCP)" };
+    for (const [hold, said] of [
+      [{ ...claude, target: "target:app:textedit", label: "TextEdit", kind: "desktop", adapter: "ax" }, "● Claude Code is using TextEdit · ^x stop"],
+      [{ ...claude, target: "s_6f7a8b9c0d1e:target", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" }, "● Claude Code is using shop.example.com/pay · ^x stop"],
+      // A hold whose session closed: its key alone, not drawn as one.
+      [{ ...claude, target: "s_6f7a8b9c0d1e:target" }, "● Claude Code is using a session · ^x stop"],
+    ] as const) {
+      const one = await cockpit("flows", { ...QUIET, holds: [hold] });
+      const line = plain(one.frame()).split("\n")[0] ?? "";
+      expect(line).toContain(said);
+      expect(line).not.toMatch(/target:|:target|\bs_[0-9a-f]/);
+    }
+  });
+});

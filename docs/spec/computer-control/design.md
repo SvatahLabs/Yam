@@ -678,6 +678,8 @@ interface AccessState extends ScreenStateBase {
 }
 ```
 
+What an agent holds is said as a person reads it, in `holds` and on the chip: an app by its name, a page by its address, anything else by what its session was opened on. The broker files a hold under its target's key (`target:app:textedit`, `s_…:target`), and a person's status gives with each hold the session open on it — the label it was opened with, its kind and its adapter — which the model names it by; the chip had drawn the key: *Claude Code is using target:app:textedit* (W2U-75). A hold outlives a session that closes, and is then said as well as its key allows.
+
 Actions, each with its command (§14.1) and its `availableWhen` reason: `access.approve` (needs: until), `access.deny` (needs: once or always), `access.revoke`, `access.grant` (needs: agent, permissions, scope, until, attendance), `access.share`, `access.confirm`, `access.stop`, `access.stop-agent`, `access.resume`, `access.os-recheck`, `access.os-request` (needs: a confirmation that names the once-only prompt), `access.os-settings`, `access.forget-agent`, `access.rename-agent`, `access.export-log`, `access.adopt-broker`. Every action that raises access is unavailable when `you.channel` is `none`, with the reason. The palette fixture, the CLI's help and dispatch, and both renderers' key tables gain them together, which is what `action-parity.test.ts` and `palette-parity.test.ts` hold them to.
 
 **Zero states**, each naming its next action, as `words.test.ts` requires:

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import type { AgentSurface } from "@svatah/yam-surface";
 import {
   accessBroker,
+  callBroker,
   createAdapterFactory,
   generateToken,
   goodbyeBroker,
@@ -27,9 +28,10 @@ import {
   type RunningBroker,
 } from "../src/index.js";
 
-function fakeSurface(): AgentSurface {
+const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
+function fakeSurface(kind: "web" | "desktop" = "web"): AgentSurface {
   return {
-    kind: "web",
+    kind,
     capabilities: () => ({}),
     open: async () => undefined,
     close: async () => undefined,
@@ -83,8 +85,8 @@ beforeAll(async () => {
     // A registry of this file's own: the person's status lists the brokers in it, and none is the account's.
     register: { dir: join(root, "registry") },
     processTable: table,
-    registeredAdapters: ["playwright"],
-    factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright"]),
+    registeredAdapters: ["playwright", DESKTOP],
+    factory: createAdapterFactory(async (name) => fakeSurface(name === DESKTOP ? "desktop" : "web"), () => ["playwright", DESKTOP]),
   });
 });
 afterAll(async () => {
@@ -142,5 +144,40 @@ describe("what an agent's configuration allows, in a person's status (PA-06; W2U
     await goodbyeBroker(claude);
     expect(launched((await status(person())).grants)).toEqual([]);
     await goodbyeBroker(cursor);
+  });
+});
+
+/*
+ * W2U-75: a hold is filed under its target's key — "target:app:textedit" for
+ * an app, "s_…:target" for a page opened by its address — and a person's
+ * status gave the key alone, so the chip said "Claude Code is using
+ * target:app:textedit". Each hold carries the session it is on now: the label
+ * it was opened with, its kind and how Yam reaches it, which the views name
+ * it by (the screens' model; tools/repo-checks gives it this broker's answer).
+ */
+describe("what is held, in a person's status (W2U-75)", () => {
+  it("carries the session each hold is on, as it was opened; one whose session closed, its key alone", async () => {
+    const claude = agent(100, "Claude Code", { allowApps: ["TextEdit"] });
+    const opened = async (args: Record<string, unknown>): Promise<string> => {
+      const answer = (await callBroker(claude, "connect", args)) as { result?: { sessionId?: string } };
+      expect(answer.result?.sessionId, JSON.stringify(answer)).toBeDefined();
+      return answer.result!.sessionId!;
+    };
+    const app = await opened({ app: "TextEdit", adapter: DESKTOP });
+    const page = await opened({ url: "https://shop.example.com/pay?order=7" });
+    for (const session of [app, page]) expect(((await callBroker(claude, "control", { session, action: "take" })) as { status: string }).status).toBe("succeeded");
+    const holds = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { holds: unknown }).holds;
+
+    expect(await holds()).toEqual([
+      { target: "target:app:textedit", holder: "Claude Code (MCP)", label: "TextEdit", kind: "desktop", adapter: DESKTOP },
+      { target: `${page}:target`, holder: "Claude Code (MCP)", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" },
+    ]);
+    // Closing a session gives up nothing it held: the hold stays, with nothing open to name it by.
+    expect(((await callBroker(claude, "close", { session: page })) as { status: string }).status).toBe("succeeded");
+    expect(await holds()).toEqual([
+      { target: "target:app:textedit", holder: "Claude Code (MCP)", label: "TextEdit", kind: "desktop", adapter: DESKTOP },
+      { target: `${page}:target`, holder: "Claude Code (MCP)" },
+    ]);
+    await goodbyeBroker(claude);
   });
 });

@@ -13,6 +13,7 @@
  * what they read (design §7.1), so a program line or a path is shown exactly,
  * beside the words that say what doing it means.
  */
+import { sessionKindWord } from "../connect.js";
 import type { PermissionId } from "../words.js";
 
 export interface PermissionWords {
@@ -113,11 +114,35 @@ export function agentName(label: string, others: readonly string[] = []): { read
   return { name, folder };
 }
 
-/** A target's name for a sentence: "app:TextEdit" → "TextEdit", a page's address without its scheme. */
+/** What a session is, as a sentence says it: "is using a page" (the glossary's *what you connect to*). */
+const KIND_PHRASE: Readonly<Record<string, string>> = { Page: "a page", App: "an app", API: "an API", Program: "a program", "Phone or emulator": "a phone or emulator" };
+
+/**
+ * What a hold is on, as a person reads it (W2U-75; the glossary): an app by its
+ * name, a page by its address, anything else by what its session was opened
+ * on — never by the key the broker files the hold under. A person's status
+ * gave that key alone, "target:app:textedit" or "s_6f7a8b9c0d1e:target", and
+ * the chip drew it as it was: "Claude Code is using target:app:textedit". The
+ * broker gives, with each hold, the session open on it: the label it was
+ * opened with, its kind and how Yam reaches it. A hold whose session closed
+ * has its key alone, said as well as the key allows: an app by the name it is
+ * filed under, a browser joined at its address as one, anything else as a
+ * session.
+ */
+export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string {
+  const label = (hold.label ?? "").trim();
+  if (label !== "") return label.replace(/^(https?|wss?):\/\//, "");
+  if (hold.kind !== undefined || hold.adapter !== undefined) return KIND_PHRASE[sessionKindWord(hold.kind ?? "", hold.adapter ?? "")] ?? "a session";
+  const named = /^(?:target:)?(?:app|device|endpoint|window):(.+)$/.exec(hold.target);
+  if (named !== null) return named[1] ?? "an app";
+  if (/^(?:target:)?attach:/.test(hold.target)) return "a browser that is already running";
+  if (/^(https?|wss?):\/\//.test(hold.target)) return hold.target.replace(/^(https?|wss?):\/\//, "");
+  return "a session";
+}
+
+/** A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. */
 export function targetName(key: string): string {
-  const found = /^(app|device|endpoint|window):(.+)$/.exec(key);
-  if (found !== null) return found[2] ?? key;
-  return key.replace(/^(https?|wss?):\/\//, "");
+  return heldName({ target: key });
 }
 
 /** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */

@@ -92,6 +92,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
+| `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its |
 | `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
@@ -196,7 +197,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
-| `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence: "app:TextEdit" → "TextEdit", a page's address without its scheme. |
+| `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |

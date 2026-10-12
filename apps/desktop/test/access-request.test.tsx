@@ -267,3 +267,31 @@ describe("what an agent's configuration allows (PA-06; W2U-74)", () => {
     expect(rows.find((row) => row.textContent?.includes("TextEdit"))?.querySelector("#access-revoke-g-textedit")?.textContent).toBe("Take back");
   });
 });
+
+describe("what an agent is using, on the chip (W2U-75)", () => {
+  /*
+   * The broker files a hold under its target's key, and gave a person the key
+   * alone: the chip said "Claude Code is using target:app:textedit". With each
+   * hold it gives the session it is on now — its label, kind and adapter — and
+   * the chip names what is held as a person does: an app by its name, a page
+   * by its address.
+   */
+  it("names an app by its name and a page by its address, never by the key", async () => {
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const agents = { agents: [{ id: "p_claude", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "Claude Code (MCP)", configuration: "cfg_claude" }] };
+    const chipFor = async (hold: Record<string, unknown>): Promise<string> => {
+      const state = await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [{ holder: "Claude Code (MCP)", ...hold }], shares: [], recent: [], yamDrivers: [], grants: [], requests: [] }, agents, os: { rows: [] } });
+      const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
+      const words = chip.querySelector(".sv-access-chip-words")?.textContent ?? "";
+      expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toBe(`Access: ${words}`);
+      cleanup();
+      return words;
+    };
+    // As a broker answers it: the key it files the hold under, and the session it is on.
+    expect(await chipFor({ target: "target:app:textedit", label: "TextEdit", kind: "desktop", adapter: "ax" })).toBe("Claude Code is using TextEdit");
+    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" })).toBe("Claude Code is using shop.example.com/pay");
+    // A hold whose session closed has its key alone, and is not drawn as one.
+    expect(await chipFor({ target: "target:app:textedit" })).toBe("Claude Code is using textedit");
+    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target" })).toBe("Claude Code is using a session");
+  });
+});

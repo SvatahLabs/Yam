@@ -730,6 +730,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         .map((one) => principals.labelFor(one.agent)),
     ])];
   };
+  /*
+   * What a hold is on, for a person's view to name it by (W2U-75): the session
+   * open on its target — the label it was opened with (an app's name as it was
+   * asked for, a page's address without its query), its kind and how Yam
+   * reaches it. The key is how the store files a hold — "target:app:textedit",
+   * "s_…:target" — and the person's status gave it alone, so the chip said
+   * "Claude Code is using target:app:textedit". A hold outlives its session
+   * when the session closes; it has its key alone then.
+   */
+  const heldOn = (key: string): Record<string, unknown> => {
+    const on = sessions.list().find((row) => sessions.targetKeyOf(row.sessionId) === key);
+    return on === undefined ? {} : { ...(on.label === undefined ? {} : { label: on.label }), kind: on.kind, adapter: on.adapter };
+  };
   const forAPerson = async (): Promise<Record<string, unknown>> => {
     const stop = stopOnDisk();
     const yamDrivers = await yamDriversNow();
@@ -743,7 +756,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         ...(chord === undefined ? {} : { chord }),
       },
       views: views.counts(),
-      holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder })),
+      holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder, ...heldOn(one.targetKey) })),
       shares: shares.list(),
       recent: audit
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
