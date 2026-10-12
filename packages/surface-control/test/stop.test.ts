@@ -290,6 +290,54 @@ describe("what a stop does in the broker (design §8)", () => {
     expect((await resume()).status).toBe(200);
   });
 
+  /*
+   * W2U-29, from the wave 2U re-check of W2-48 (recheck-broker): the resume
+   * W2-48 keeps was lifting a stop the broker had never done. The trigger
+   * writes the stop; the person resumes at once, before the broker's watch of
+   * the file (every 250 ms) has looked and before anything else read it; the
+   * resume marked the stop done, and the trigger's notice, finding it lifted,
+   * did nothing either. The agent's running call went on, what it was allowed
+   * for an hour stayed, and the audit had a resume with no stop — 17 runs of
+   * 17. A stop is done before a resume lifts it (design §8).
+   */
+  it("does a stop it had not yet done before a person's resume lifts it, though the trigger's notice comes later (W2U-29)", async () => {
+    const one = agent(100, "resumed-at-once");
+    const entries = (): string[] =>
+      (existsSync(join(state, "audit")) ? readdirSync(join(state, "audit")).sort() : [])
+        .filter((name) => name.endsWith(".jsonl"))
+        .flatMap((name) => readFileSync(join(state, "audit", name), "utf8").split("\n"))
+        .filter((line) => line.trim() !== "")
+        .map((line) => String((JSON.parse(line) as { detail?: { event?: unknown } }).detail?.event ?? ""))
+        .filter((event) => event === "access.stopped" || event === "access.resumed");
+    const grantsOf = async (): Promise<string[]> =>
+      ((await accessBroker(one, "GET", "/access")).body as { grants: Array<{ origin: string }> }).grants.map((grant) => grant.origin);
+    // An approval for an hour, and a call running when the stop is written.
+    const asked = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as { request: { id: string } };
+    expect((await accessBroker(person(), "POST", `/access/requests/${asked.request.id}/approve`, { until: "1h" })).status).toBe(200);
+    expect(await grantsOf()).toContain("approval");
+    const session = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
+    const running = op(one, "act", { session, action: "navigate", args: { url: "https://example.com/slow" } });
+    while (slowAct === undefined) await new Promise((done) => setTimeout(done, 5));
+    const before = entries().length;
+    try {
+      // The trigger writes the stop, as the app's chord does; the person resumes at once; then the trigger's notice comes.
+      const written = writeStop(state, { by: "You (Yam)" }).at!;
+      expect((await resume()).status).toBe(200);
+      const notice = await accessBroker(unattributed(), "POST", "/access/stop", { written });
+      expect(notice.body, "the resume stands (W2-48)").toMatchObject({ lifted: true });
+      expect(readStop(state).global).toBe(false);
+
+      const answer = await Promise.race([running, new Promise<Answer>((done) => setTimeout(() => done({ status: "still running three seconds after the stop" }), 3_000))]);
+      expect(answer.error?.code ?? answer.status, "the agent's running call").toBe("OUTCOME_UNKNOWN");
+      expect(await grantsOf(), "an approval for a while outlived the stop").not.toContain("approval");
+      expect(entries().slice(before), "the audit, from the stop on").toEqual(["access.stopped", "access.resumed"]);
+    } finally {
+      slowAct?.();
+      slowAct = undefined;
+      await op(one, "close", { session });
+    }
+  });
+
   it("is resumed only by a person", async () => {
     const one = agent(100, "resumer");
     await accessBroker(one, "POST", "/access/stop", {});

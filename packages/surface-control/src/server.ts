@@ -1350,6 +1350,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     /* Only a person resumes (PA-08); the caller check above has seen to that. */
     resume: async (connection, input) => {
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      /*
+       * A stop is done before a resume lifts it (design §8; W2U-29). A
+       * trigger writes the stop and then tells this broker; a person who
+       * resumed in between — before this broker's watch of the file looked,
+       * and before any call read it — had a stop lifted that was never done,
+       * and the trigger's notice, finding it lifted, left it so (W2-48): the
+       * agents' running calls went on, what they were allowed for a while
+       * stayed, and the audit had a resume with no stop. So whatever stop on
+       * disk this broker has not done, it does now, once, as it does one it
+       * finds; then the person's resume lifts it.
+       */
+      stopOnDisk();
       // Resuming one agent lifts the stop on its configuration too (W1B-05).
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       if (configuration !== undefined) writeResume(stateDir, { agent: configuration });

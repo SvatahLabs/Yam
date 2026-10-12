@@ -234,7 +234,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   asks for keeps it, and does it, until you resume, rather than ending. A
   resume you make while a stop's notice to a broker is still on its way is
   kept: the notice says when the stop was written, and a broker leaves a stop
-  you have lifted since then lifted.
+  you have lifted since then lifted. A broker that had not yet done that stop
+  when you resumed does it first — its agents' running calls are cancelled,
+  what they were allowed for a while is revoked, and the log shows the stop
+  and then your resume.
   Stopping one agent stops its configuration as well as its connection, so it
   is still stopped when it comes back as a new one, and resuming it resumes
   both, even after the broker restarted. Stopping a paired agent by its
