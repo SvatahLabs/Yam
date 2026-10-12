@@ -620,6 +620,46 @@ describe("Access follows the events the status line does (W2U-49)", () => {
   });
 });
 
+/*
+ * W2-40: `^o` re-aimed the overlay at the oldest waiting request, so a person
+ * half way through reading one was moved to another, and what o or t would
+ * answer changed under their eyes. Wave 2U kept the open request, and named
+ * the golden frames as its test (W2U-50); a golden cannot press `^o`, and with
+ * the fix taken out every test still passed.
+ */
+describe("`^o` keeps the request that is open (W2-40)", () => {
+  const OLDEST = { ...REQUEST, id: "ar_old", asks: [{ permission: "app.drive", scope: ["TextEdit"] }], preview: ["use TextEdit"] };
+
+  it("does not move the overlay to the oldest request while a newer one is open", async () => {
+    const one = broker();
+    one.now.requests = [OLDEST];
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
+    await settle(150);
+    // The oldest is opened and put aside; a newer one arrives, and opens by itself.
+    await shown.press("\u000f");
+    expect(overlayOf(shown.frame()).join("\n")).toContain("use the app TextEdit");
+    await shown.press("\u001b");
+    one.now.requests = [OLDEST, THREE_ASKS];
+    shown.service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    const open = overlayOf(shown.frame()).join("\n");
+    expect(squash(open)).toContain(squash("start /opt/homebrew/Cellar/node/22.0/bin/node"));
+    await shown.press("\u000f");
+    expect(overlayOf(shown.frame()).join("\n"), "^o moved the overlay to the oldest request").toBe(open);
+  });
+
+  it("keeps where a person had read to in a long request", async () => {
+    const shown = await cockpit("session", { ...QUIET, requests: [TWELVE_ASKS] }, { columns: 80, rows: 24 });
+    await settle(150);
+    await shown.press("\u000f");
+    for (let row = 0; row < 4; row += 1) await shown.press("j");
+    const read = overlayOf(shown.frame()).join("\n");
+    expect(read).not.toContain("Request from cursor");
+    await shown.press("\u000f");
+    expect(overlayOf(shown.frame()).join("\n"), "^o took the request back to its top").toBe(read);
+  });
+});
+
 /* ── `^o` where requests cannot be seen (design §3.3, §16.3; W2-28) ─────────── */
 
 describe("^o in a view that is not a person's (W2-28)", () => {
