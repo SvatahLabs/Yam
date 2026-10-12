@@ -369,6 +369,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
   Session. It now wraps onto the rows under it, and so does the reason a view
   of Access gives for not being able to decide, with where you can.
+- **The cockpit's status line keeps its title, the stop key and the size,
+  whatever an agent calls itself.** An agent names itself, up to 80
+  characters, and a long name in the chip — "Visual Studio Code Insiders Agent
+  Extension is using Microsoft Excel" — pushed the screen's title, the word
+  "stop" and the terminal's size off `yam ui`'s status line, and at 60 columns
+  ran onto the next row; at 60 even the ordinary chip cut the title. The
+  agent's name is now shortened first, then what it is using.
 - **Behind a request, the cockpit's panes show what is in them or give way.**
   With a request open in `yam ui`, the screen behind it was drawn in the rows
   left over, and at sizes such as 80×26 or 100×30 its top panes were their

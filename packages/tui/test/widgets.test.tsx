@@ -297,4 +297,21 @@ describe("the status bar is one line, whatever is in it", () => {
       expect(lines[0]!.length).toBeLessThanOrEqual(width);
     }
   });
+
+  /*
+   * W2U-52: an agent's own name in the chip, as long as it likes, gives way
+   * before the title, the key and its word, and the size — and what it is
+   * using, after it; a name is cut at a word's end where one is near.
+   */
+  it("shortens the agent's name first, then what it is using, and keeps the key, its word and the size (W2U-52)", () => {
+    const agent = "Visual Studio Code Insiders Agent Extension";
+    const chip = `● ${agent} is using Microsoft Excel · ^x stop`;
+    const line = (width: number): string =>
+      draw(<StatusBar width={width} left={["yam", "Access", "yam-fixtures"]} right={[chip, `${width}×24`]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, width, 3).join("\n");
+    expect(line(80)).toBe(" yam Access     ● Visual Studio Code… is using Microsoft Excel · ^x stop  80×24");
+    expect(line(60)).toBe(" yam Access    ● Visu… is using Microsoft… · ^x stop  60×24");
+    expect(line(130)).toContain(`● ${agent} is using Microsoft Excel · ^x stop`);
+    // The title is cut last of all, with both names as short as they go.
+    expect(draw(<StatusBar width={60} left={["yam", "Agents and tools"]} right={[chip, "60×24"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, 60, 3)[0]).toBe(" yam Agents and to… ● Visu… is using Micr… · ^x stop  60×24");
+  });
 });

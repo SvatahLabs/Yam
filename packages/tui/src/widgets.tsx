@@ -254,6 +254,19 @@ export function Frame(props: FrameProps): React.JSX.Element {
 }
 
 /**
+ * `text` in at most `room` characters, "…" last — cut at a word's end when one
+ * is in its second half — and never under four letters and the "…" (W2U-52).
+ */
+export function shortened(text: string, room: number): string {
+  const keep = Math.max(4, room - 1);
+  if (keep + 1 >= text.length) return text;
+  let kept = text.slice(0, keep);
+  const space = kept.lastIndexOf(" ");
+  if (space >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
+  return `${kept.trimEnd()}…`;
+}
+
+/**
  * One line: what this is, where, and what it is doing.
  *
  * The right-hand side is never what gets cut. It carries the size the frame was
@@ -273,15 +286,44 @@ export function StatusBar(props: {
    * never in this list.
    */
   readonly drop?: readonly string[];
+  /**
+   * Words inside one right-hand item that may be shortened, first to last,
+   * when dropping was not enough (W2U-52): the agent's own name in the chip,
+   * then what it is using. Never the key and its word, never the size.
+   */
+  readonly shorten?: { readonly item: string; readonly parts: readonly string[] };
 }): React.JSX.Element {
   const name = props.left[0] ?? "";
   let items = [...props.right];
   /* The screen's title is kept whole too: room for it is part of fitting (CA-X04). */
   const title = (props.left[1] ?? "").length;
+  const over = (): number => items.join("  ").length + name.length + title + 5 - props.width;
   for (const one of props.drop ?? []) {
-    if (items.join("  ").length + name.length + title + 5 <= props.width) break;
+    if (over() <= 0) break;
     const at = items.indexOf(one);
     if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
+  }
+  /*
+   * Still too long: the chip's own words give way, before the title (W2U-52).
+   * An agent names itself, up to 80 characters, and "Visual Studio Code
+   * Insiders Agent Extension is using Microsoft Excel · ^x stop" at 80
+   * columns pushed the title, the word "stop" and the size off the line, and
+   * at 60 ran onto the rail's row; even "Claude Code is using TextEdit" at 60
+   * cut the title to "Sess…". So the agent's name is shortened first, then
+   * what it is using — each with "…", at a word's end where one is near,
+   * never under four letters — and only then is the title cut.
+   */
+  const chipAt = props.shorten === undefined ? -1 : items.indexOf(props.shorten.item);
+  // Each part is looked for after the one before it: an agent may be named after what it uses.
+  let from = 0;
+  for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
+    if (over() <= 0) break;
+    const chip = items[chipAt] ?? "";
+    const start = part === "" ? -1 : chip.indexOf(part, from);
+    if (start === -1) continue;
+    const short = shortened(part, part.length - over());
+    items = [...items.slice(0, chipAt), `${chip.slice(0, start)}${short}${chip.slice(start + part.length)}`, ...items.slice(chipAt + 1)];
+    from = start + short.length;
   }
   const right = items.join("  ");
   /* One space each side, two between the halves, and one after the name. */
@@ -297,7 +339,9 @@ export function StatusBar(props: {
   const shown = rest.length <= room ? rest : room <= 1 ? "" : `${rest.slice(0, Math.max(0, room - 1))}…`;
   const gap = Math.max(1, props.width - name.length - (shown === "" ? 0 : shown.length + 1) - right.length - 2);
   return (
+    /* One row, whatever is in it: a line Ink wrapped ran onto the rail's row and left its last digit there (W2U-52). */
     <Text
+      wrap="truncate-end"
       {...inkBg(CHROME.barBg)}
       {...ink(CHROME.barFg)}
     >

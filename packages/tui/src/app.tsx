@@ -1102,6 +1102,11 @@ export function App(props: AppProps): React.JSX.Element {
           stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r",
           sizeOf(ui.layout),
         ]}
+        /*
+         * And when that is not enough, the agent's own name, then what it is
+         * using, shortened — never `^x stop` (W2U-52): an agent names itself.
+         */
+        shorten={chipText === undefined ? undefined : { item: chipText, parts: [chip.agent ?? "", chip.target ?? ""] }}
       />
 
       <RailStrip

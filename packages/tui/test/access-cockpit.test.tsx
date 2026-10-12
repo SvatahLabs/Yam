@@ -160,6 +160,46 @@ describe("the cockpit's access (CA-U05)", () => {
   });
 
   /*
+   * W2U-52: an agent names itself, up to 80 characters, and the chip says the
+   * name whole. "Visual Studio Code Insiders Agent Extension (MCP)" using
+   * Microsoft Excel made the status line at 80 columns read "yam ● Visual
+   * Studio Code Insiders Agent Extension is using Microsoft Excel · ^x" — no
+   * title, "stop" cut, no size — and at 60 columns it broke onto the rail's row
+   * and left a "4" there. Even the ordinary chip cut the title at 60: "yam
+   * Sess…". The stop key and its word, the size and the title stay; the
+   * agent's own name is shortened first.
+   */
+  it("keeps the title, the stop key and its word, and the size, whatever an agent calls itself (W2U-52)", async () => {
+    const LONG = { id: "p_long", label: "Visual Studio Code Insiders Agent Extension (MCP)", connected: true, transport: "stdio", verified: false, paired: false, holder: "Visual Studio Code Insiders Agent Extension (MCP)", configuration: "cfg_long" };
+    const agents = { agents: [...(PERSON.agents as { agents: unknown[] }).agents, LONG] };
+    const status = { ...QUIET, holds: [{ target: "app:Microsoft Excel", holder: LONG.label }] };
+    for (const columns of [60, 80, 100]) {
+      const one = await cockpit("access", undefined, { columns, rows: 24 }, { status, agents, os: PERSON.os });
+      const lines = plain(one.frame()).replace(/\n$/, "").split("\n");
+      const line = lines[0] ?? "";
+      expect.soft(line.trimEnd(), `${columns}: the size is the line's end`).toMatch(new RegExp(`${columns}×24$`));
+      expect.soft(line, `${columns}: the title is whole`).toMatch(/^ yam Access /);
+      expect.soft(line, `${columns}: the stop key and its word`).toContain(" · ^x stop");
+      expect.soft(line, `${columns}: the agent is named, if only in part`).toMatch(/● Visu/);
+      expect.soft(lines.length, `${columns}: the frame is the terminal`).toBe(24);
+      for (const one of lines) expect.soft(one.length, `${columns}: a line wider than the terminal`).toBeLessThanOrEqual(columns);
+      // The rail is the second row, and nothing of the status line ran onto it.
+      expect.soft(lines[1] ?? "", `${columns}: the rail's row`).toMatch(/^[ ‹][a-z] /);
+      expect.soft(lines[1] ?? "", `${columns}: the status line ran onto the rail's row`).not.toMatch(/\d\s*$/);
+    }
+  });
+
+  it("keeps the title whole with the ordinary chip in the narrowest terminal (W2U-52)", async () => {
+    for (const screen of ["session", "access"] as const) {
+      const one = await cockpit(screen, { ...QUIET, holds: [{ target: "app:TextEdit", holder: "Claude Code (MCP)" }] }, { columns: 60, rows: 24 });
+      const line = plain(one.frame()).split("\n")[0] ?? "";
+      expect(line, screen).toMatch(screen === "session" ? /^ yam Session / : /^ yam Access /);
+      expect(line, screen).toContain("is using TextEdit · ^x stop");
+      expect(line.trimEnd(), screen).toMatch(/60×24$/);
+    }
+  });
+
+  /*
    * W2-13: a request named its asker by label alone, and a client that gives a
    * paired agent's name has that agent's label. The request carries the paired
    * record when its asker is one; one that does not is marked where its name is.

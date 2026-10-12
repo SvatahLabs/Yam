@@ -53,7 +53,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
 | `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped";` | The chip's five states (PA-09, design §16.2), the same in the app's top bar and the cockpit's status line. |
-| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number }` | Which of the five the state is in. "Controlling" is an agent holding a |
+| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string }` | Which of the five the state is in. "Controlling" is an agent holding a |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
 | `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person |

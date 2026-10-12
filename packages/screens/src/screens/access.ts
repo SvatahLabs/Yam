@@ -660,13 +660,21 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
  * Access that did not load (W2-26) is none of the quiet two: what was answered
  * — a stop, a hold, a request — still shows, and otherwise the chip says the
  * broker was not reached rather than "no agents".
+ *
+ * "Controlling" names who and what apart too (W2U-52): an agent names itself,
+ * up to 80 characters, and a renderer with less room than that shortens the
+ * agent's name before anything else in the line, which it can do only if it
+ * knows which words are the name.
  */
-export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number } {
+export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string } {
   if (state === undefined) return { kind: "none", words: "No agents", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
   if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
-  if (controlling !== undefined) return { kind: "controlling", words: `${controlling.name} is using ${targetName(controlling.holds[0] ?? "")}`, count: connected.length };
+  if (controlling !== undefined) {
+    const target = targetName(controlling.holds[0] ?? "");
+    return { kind: "controlling", words: `${controlling.name} is using ${target}`, count: connected.length, agent: controlling.name, target };
+  }
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
   if (state.error !== undefined) return { kind: "none", words: "Access not checked", count: 0 };
   if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
