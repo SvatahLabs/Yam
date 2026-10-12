@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState, type FakeResponses } from "@svatah/yam-screens";
-import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "../src/renderer/shell/Access.js";
+import { AccessChip, AccessInspector, AccessScreen, CLICK_GUARD_MS, RequestPanel } from "../src/renderer/shell/Access.js";
 
 afterEach(cleanup);
 
@@ -163,9 +163,18 @@ describe("an answer to a request on another copy of Yam (W2U-10)", () => {
       os: { rows: [] },
     });
     const answered: Array<[string, unknown]> = [];
-    const { container } = render(<AccessInspector state={state} {...shared} onAction={(id, args) => answered.push([id, args])} />);
-    fireEvent.click(container.querySelector("#inspector-request-allow-once")!);
-    fireEvent.click(container.querySelector("#inspector-request-deny")!);
+    // The answers take no click for 750 ms after the request appears (W2U-43): the clock is held, then moved past it.
+    const real = Date.now;
+    let now = real();
+    Date.now = () => now;
+    try {
+      const { container } = render(<AccessInspector state={state} {...shared} onAction={(id, args) => answered.push([id, args])} />);
+      now += CLICK_GUARD_MS + 1;
+      fireEvent.click(container.querySelector("#inspector-request-allow-once")!);
+      fireEvent.click(container.querySelector("#inspector-request-deny")!);
+    } finally {
+      Date.now = real;
+    }
     expect(answered).toEqual([
       ["access.approve", { request: "ar_there", broker: copy, until: "once" }],
       ["access.deny", { request: "ar_there", broker: copy, for: "once" }],
