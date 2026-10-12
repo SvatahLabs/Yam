@@ -327,6 +327,27 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
   /* Access on Linux: its permission row, which no state drew (W2U-65). */
   { name: "access-linux", kind: "one", screen: "access", responses: project({ access: { ...QUIET, os: LINUX_OS } }), reach: async (page) => goTo(page, "access") },
+  /*
+   * The permissions given to the program Yam's broker runs in, not to Yam
+   * (W2U-83): a broker the command line started is node's, as the packaged
+   * suite's is. "node, not Yam" was drawn a word to a line at 200 %; the
+   * fixture's permissions were Yam's, one short word.
+   */
+  {
+    name: "access-held-elsewhere",
+    kind: "one",
+    screen: "access",
+    responses: project({
+      access: {
+        ...QUIET,
+        os: {
+          ...(PERSON.os as Raw),
+          rows: ((PERSON.os as Raw)["rows"] as Raw[]).map((row) => ({ ...row, holder: { program: "node", path: "/opt/homebrew/bin/node", isYam: false } })),
+        },
+      },
+    }),
+    reach: async (page) => goTo(page, "access"),
+  },
   {
     name: "access-unreachable",
     kind: "error",
@@ -520,6 +541,7 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "access-one-request",
   "access-many-requests",
   "access-stopped",
+  "access-held-elsewhere",
   "welcome-failed",
 ]);
 

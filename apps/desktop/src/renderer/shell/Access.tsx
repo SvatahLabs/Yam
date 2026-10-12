@@ -729,7 +729,25 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               { key: "permission", header: "Permission", cell: (row) => row.permission },
               { key: "state", header: "State", cell: (row) => <Pill tone={OS_WORDS[row.state].tone} label={OS_WORDS[row.state].label} /> },
               { key: "enables", header: "Lets Yam", cell: (row) => row.enables.join("; ") },
-              { key: "holder", header: "Given to", cell: (row) => (row.holder === undefined ? "—" : row.holder.isYam ? "Yam" : `${row.holder.program}, not Yam`) },
+              {
+                key: "holder",
+                header: "Given to",
+                /*
+                 * "not Yam" is one thought and stays on one line (W2U-83): the
+                 * column narrows to its longest word, and at 200 % "node, not
+                 * Yam" was drawn a word to a line.
+                 */
+                cell: (row) =>
+                  row.holder === undefined ? (
+                    "—"
+                  ) : row.holder.isYam ? (
+                    "Yam"
+                  ) : (
+                    <>
+                      {row.holder.program}, <span className="sv-together">not Yam</span>
+                    </>
+                  ),
+              },
               {
                 key: "fix",
                 header: "",

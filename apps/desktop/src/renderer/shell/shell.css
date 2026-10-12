@@ -1557,3 +1557,11 @@ body {
   text-decoration: underline 2px var(--accent);
   text-underline-offset: 4px;
 }
+
+/*
+ * Words that are one thought and break only before or after it, never inside
+ * (W2U-83): "not Yam" in Access's Given to.
+ */
+.sv-together {
+  white-space: nowrap;
+}
