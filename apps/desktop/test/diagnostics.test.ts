@@ -19,6 +19,8 @@ import { SEE_NOW, SEE_STATES } from "./see/states.js";
 interface Drawn {
   /** Each diagnostic as drawn: its text, its line cell, and what it draws as code. */
   readonly rows: ReadonlyArray<{ readonly text: string; readonly line: string; readonly code: readonly string[] }>;
+  /** The counts above the list. */
+  readonly counts: readonly string[];
 }
 
 let renderer: ReturnType<typeof buildRenderer>;
@@ -30,6 +32,9 @@ async function read(page: Page, rows: string): Promise<Drawn> {
   return await page.evaluate((selector) => {
     const words = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, " ").trim();
     return {
+      counts: [...document.querySelectorAll<HTMLElement>("#flows-lint")].flatMap((list) =>
+        [...(list.previousElementSibling?.querySelectorAll<HTMLElement>(".sv-pill") ?? [])].map((one) => words(one.textContent)),
+      ),
       rows: [...document.querySelectorAll<HTMLElement>(selector)].map((row) => ({
         text: words(row.innerText),
         line: words(row.querySelector(".sv-lint-line")?.textContent),
@@ -80,5 +85,12 @@ describe("a problem the project's check found, as drawn (W2U-81)", () => {
     expect(broken!.text.split("api/orders.yaml").length - 1).toBe(1);
     expect(broken!.code).toContain("headers");
     for (const row of rows) expect(row.text).not.toMatch(/\bline 0\b/);
+  });
+});
+
+describe("the counts above Flows' lint (W2U-86)", () => {
+  it("say one error as one error", () => {
+    // flows-broken-request has one error and the fixture's three warnings.
+    expect(drawn.get("flows-broken-request")!.counts).toEqual(["1 error", "3 warnings"]);
   });
 });

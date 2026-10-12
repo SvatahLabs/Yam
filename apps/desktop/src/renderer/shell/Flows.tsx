@@ -20,7 +20,7 @@ import {
   withCode,
 } from "@svatah/yam-ui";
 import { useEffect, useState } from "react";
-import { ago } from "@svatah/yam-screens";
+import { ago, plural } from "@svatah/yam-screens";
 import type { Action, FlowsState, ScreenParams } from "@svatah/yam-screens";
 
 export interface FlowsProps {
@@ -175,11 +175,12 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             <span className="sv-spacer" />
             <Pill
               tone={state.lint.some((one) => one.severity === "error") ? "fail" : "pass"}
-              label={`${state.lint.filter((one) => one.severity === "error").length} errors`}
+              // "1 error", not "1 errors" (W2U-86).
+              label={plural(state.lint.filter((one) => one.severity === "error").length, "error")}
             />
             <Pill
               tone={state.lint.some((one) => one.severity === "warning") ? "abort" : "pass"}
-              label={`${state.lint.filter((one) => one.severity === "warning").length} warnings`}
+              label={plural(state.lint.filter((one) => one.severity === "warning").length, "warning")}
             />
           </div>
           <ul className="sv-lint" id="flows-lint" aria-label="Lint diagnostics">
