@@ -33,6 +33,7 @@ import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences,
 import { openDebugLog, type DebugLog } from "./debug.js";
 import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { SMALL_WINDOW_TITLE, trustQuestion } from "./words.js";
 import {
   STOP_CHORD,
   callService,
@@ -329,7 +330,7 @@ function openSmallWindow(): void {
   small = new BrowserWindow({
     width: 380,
     height: 300,
-    title: "Yam · access",
+    title: SMALL_WINDOW_TITLE,
     alwaysOnTop: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#111613" : "#fafbf9",
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
@@ -590,15 +591,12 @@ async function askToTrust(directory: string): Promise<void> {
     return;
   }
   if (trust.runsCode !== false) return;
-  const code = trust.code ?? [];
+  const asked = trustQuestion(root, trust.code ?? []);
   const choice = await dialog.showMessageBox({
     type: "warning",
-    message: "Run this project's code?",
-    detail:
-      `${root} has code under steps/ (${code.slice(0, 3).join(", ")}${code.length > 3 ? ", …" : ""}). ` +
-      "Opening a project runs that code as you. Trust it only if you trust where the project came from; " +
-      "if you do not, it opens without its custom steps.",
-    buttons: ["Open without running it", "Trust and open"],
+    message: asked.message,
+    detail: asked.detail,
+    buttons: asked.buttons,
     defaultId: 0,
     cancelId: 0,
   });

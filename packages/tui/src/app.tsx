@@ -29,6 +29,7 @@ import {
   chipOf,
   everythingSentence,
   failureLine,
+  folderOf,
   modeFrom,
   screenById,
   type AccessRequestRow,
@@ -1083,8 +1084,14 @@ export function App(props: AppProps): React.JSX.Element {
          * dropped "Agents and tools" for a temporary directory's name is a
          * capture of a screen nobody can identify.
          */
-        /* The service's address is not a status (EX-04): the project is where you are. */
-        left={["yam", ui.state.title, ui.connection.project]}
+        /*
+         * The service's address is not a status (EX-04): the project is where
+         * you are — by its folder's name, as the app's top bar names it. `yam
+         * ui` hands over the directory it was given as an absolute path, and the
+         * status line drew "/Users/…/checkout" whole (W2U-62); the terminal has
+         * no hover to keep the rest of it in.
+         */
+        left={["yam", ui.state.title, folderOf(ui.connection.project)]}
         /*
          * What gives first when the line is too long for the terminal (W2-43):
          * the subtitle, then who holds the target, then the stream's state —

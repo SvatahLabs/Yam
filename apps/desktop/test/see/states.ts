@@ -146,6 +146,12 @@ const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
     ],
   }),
 };
+/** One API open, as SURFACE_MANY's third session: its pane is a request form, and no state drew it (W2U-62). */
+const SURFACE_API: NonNullable<FakeResponses["surface"]> = {
+  targets: TARGETS,
+  sessions: ok({ sessions: [session("s_3c4d5e6f7a8b", "http", "http", { label: "https://api.example.com/v2/orders" })] }),
+  capabilities: ok({ adapter: "http", kind: "http", capabilities: {} }),
+};
 /** What the broker answered when the browser this build drives was not installed (2026-10-10, the owner's screenshot). */
 export const BROWSER_MISSING =
   "Could not launch chromium: browserType.launch: Executable doesn't exist at /Users/person/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing. Run `npx playwright install chromium`, which installs the browser this Playwright drives.";
@@ -220,6 +226,31 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
   { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
   { name: "session-many", kind: "many", screen: "session", responses: project({ surface: SURFACE_MANY }), reach: connect },
+  /*
+   * Two things a person does that no state did, so no pass read what they say
+   * (W2U-62): choose an API session — its pane is a request form, with a note
+   * under it — and turn the preview on and off again, which the status line
+   * answers.
+   */
+  {
+    name: "session-api",
+    kind: "one",
+    screen: "session",
+    responses: project({ surface: SURFACE_API }),
+    reach: async (page) => clickIf(page, "#surfaces-sessions tbody tr"),
+  },
+  {
+    name: "session-preview-off",
+    kind: "one",
+    screen: "session",
+    responses: project({ surface: SURFACE_ONE }),
+    reach: async (page) => {
+      await connect(page);
+      // Each click settles before the next (W2U-67): on, the picture asked for, then off.
+      await clickIf(page, "#surfaces-preview-toggle");
+      await clickIf(page, "#surfaces-preview-toggle");
+    },
+  },
   {
     name: "session-connect-failed",
     kind: "error",

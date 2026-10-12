@@ -677,10 +677,11 @@ function HttpForm(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
           onPress={send}
         />
       </div>
+      {/* What you connect to and how, in the glossary's words (W2U-62): an API, not an HTTP target; not an adapter. */}
       <p className="sv-card">
-        An HTTP target has no controls to click: its tree is empty and an action on an element is
-        refused. This sends the request through the same adapter an <span className="sv-mono">api</span>{" "}
-        step uses, so what is sent here is what a run would send.
+        An API has no controls to click, so there is nothing here to choose and an action on a
+        control is refused. This sends the request the way an <span className="sv-mono">api</span> step
+        in a flow sends it, so what is sent here is what a run would send.
       </p>
       <LastResult {...props} />
     </div>

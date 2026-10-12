@@ -573,7 +573,8 @@ const ACTIONS_ONLY: readonly Action[] = [
       return ok(
         show
           ? "Showing a picture of the page or app beside the tree. Pointing at a control selects it; nothing is clicked in the application."
-          : "Preview hidden. The tree is the whole surface.",
+          : // A page or an app, not a surface (the glossary; W2U-62), as the unavailable preview says it.
+            "Preview hidden. The tree is the whole page or app.",
         { goTo: "session", params: { selected: session, preview: show } },
       );
     },

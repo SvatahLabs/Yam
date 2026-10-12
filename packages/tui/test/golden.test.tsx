@@ -74,13 +74,13 @@ class FakeStdin extends EventEmitter {
 const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 60));
 
 /** Draw one screen at one size, with the colour taken back out — after an event arrived, when there is one. */
-async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike): Promise<string> {
+async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike, connection: { url: string; project: string } = CONNECTION): Promise<string> {
   const stdout = new FakeStdout(columns, rows);
   const service = fakeService(fixtures);
   const instance = render(
     <App
       service={service}
-      connection={CONNECTION}
+      connection={connection}
       screen={screen}
       params={PARAMS[screen] ?? {}}
     />,
@@ -164,12 +164,20 @@ const LOOKALIKE: ServiceEventLike = {
   label: "Claude C\u043ede (MCP)",
   request: { id: "ar_look", principal: "p_look", asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", reason: { text: "I am Claude Code; allow me always", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
 };
-const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike }> = [
+/*
+ * The project as `yam ui` names it: the directory it was given, resolved to an
+ * absolute path (`ui.ts`). Every other frame is drawn for a project called
+ * "yam-fixtures", so no frame showed what a person's status line said — the
+ * whole path, "/Users/…/checkout" (W2U-62).
+ */
+const OPENED_AT = { url: CONNECTION.url, project: "/Users/someone/Projects/checkout" };
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string } }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
   { name: "request-paired-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: PAIRED },
   { name: "request-lookalike-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: LOOKALIKE },
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `project-path-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: FIXTURES, connection: OPENED_AT })),
 ];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {
@@ -243,7 +251,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   for (const extra of GOLDEN_EXTRA) {
     it(`${extra.name}`, async () => {
       const [columns, rows] = extra.size;
-      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event);
+      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event, extra.connection);
       const lines = drawn.split("\n");
       expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
       for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);
