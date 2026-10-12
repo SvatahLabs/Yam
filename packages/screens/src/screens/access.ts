@@ -225,10 +225,40 @@ function requestRow(raw: Raw, label: (id: string) => string, labels: readonly st
   };
 }
 
+/** An agent the broker no longer lists, or never named, in words (EX-04): its id is the log's. */
+const UNKNOWN_AGENT = "an agent Yam does not know";
+
+/** Who did something, as a person reads it (CA-X07's look at the sheet): the person is "You", whichever of their views acted. */
+const whoDid = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
+
+/**
+ * How a request ended, in the words Recent uses for it (W2U-61) — read back
+ * from the record or arriving as it happens, the same line. A request that
+ * ran out of time was not answered, and one withdrawn was not either; "had its
+ * request answered" said so of both.
+ */
+function decidedWords(status: string, by: string | undefined): { summary: string; outcome: string } {
+  const answeredBy = by === undefined || by === "" ? "" : `by ${whoDid(by) === "You" ? "you" : whoDid(by)}`;
+  switch (status) {
+    case "approved":
+      return { summary: "was allowed what it asked", outcome: answeredBy };
+    case "denied":
+      return { summary: "was refused what it asked", outcome: answeredBy };
+    case "expired":
+      return { summary: "asked, and nobody answered in time", outcome: "" };
+    case "cancelled":
+      return { summary: "stopped asking before anyone answered", outcome: "" };
+    default:
+      return { summary: "had its request answered", outcome: answeredBy };
+  }
+}
+
 /**
  * One audit entry from the status's `recent`, as a line a person reads
  * (CA-X04): who, and what happened, in words — no request id, no grant id, no
  * permission identifier. The ids are the log's (`yam access log`), not a line's.
+ * Every event the broker writes has its words here (W2U-61):
+ * `tools/repo-checks/test/access-recent.test.ts` reads them from the broker.
  */
 function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
   const detail = (raw["detail"] ?? {}) as Raw;
@@ -239,8 +269,7 @@ function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent
    * Who, as a person reads it (CA-X07's look at the sheet): the person is
    * "You", whichever of their views acted — "You (Yam)" read as a second party.
    */
-  const short = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
-  const lower = (one: string): string => (one === "You" ? "you" : one);
+  const short = whoDid;
   if (raw["kind"] === "retention-cut") {
     const file = text(detail["file"]).replace(/\.jsonl$/, "");
     const then = new Date(`${file}T00:00:00Z`);
@@ -259,11 +288,8 @@ function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent
   switch (event) {
     case "access.requested":
       return { at, agent, summary: `asked to ${sentence(detail["asks"])}`, outcome: "waiting" };
-    case "access.decided": {
-      const status = text(detail["status"]);
-      const by = detail["by"] === undefined ? "" : `by ${lower(short(text(detail["by"])))}`;
-      return { at, agent, summary: status === "approved" ? "was allowed what it asked" : status === "denied" ? "was refused what it asked" : "had its request answered", outcome: by };
-    }
+    case "access.decided":
+      return { at, agent, ...decidedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) };
     case "access.granted": {
       const parts = said(text(detail["permission"]), strings(detail["scope"]));
       return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`}`, outcome: "" };
@@ -284,8 +310,30 @@ function recentRow(raw: Raw, label: (id: string) => string): { at: string; agent
       return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "" };
     case "audit.limited":
       return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "" };
+    /* What a person did on Access, each in words (W2U-61): these fell to the line below. */
+    case "agent.paired": {
+      const name = text(detail["name"]);
+      return { at, agent: short(who || "a person"), summary: name === "" ? "paired an agent" : `paired ${name}`, outcome: "" };
+    }
+    case "agent.renamed": {
+      const now = label(text(detail["agent"]));
+      return { at, agent: short(who || "a person"), summary: "renamed an agent", outcome: now === UNKNOWN_AGENT ? "" : `now called ${short(now)}` };
+    }
+    case "agent.forgotten":
+      return { at, agent: short(who || "a person"), summary: "forgot an agent, and what it was allowed", outcome: "" };
+    case "os.setting-opened": {
+      const setting = text(detail["permission"]);
+      return { at, agent: short(who || "a person"), summary: setting === "" ? "opened a setting of this computer" : `opened the ${setting} setting`, outcome: "" };
+    }
+    case "os.requested": {
+      const setting = text(detail["permission"]);
+      return { at, agent: short(who || "a person"), summary: `asked this computer for ${setting === "" ? "a permission" : setting}`, outcome: detail["granted"] === true ? "it was given" : "it was not given" };
+    }
+    case "broker.adopted":
+      return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved this copy of Yam under the app", outcome: "" };
     default:
-      return { at, agent: short(who || agent), summary: "something happened that Yam has no words for", outcome: "" };
+      // A newer copy of Yam may write what this one cannot say; the record has it (yam access log).
+      return { at, agent: "Yam", summary: "noted something this view has no words for", outcome: "" };
   }
 }
 
@@ -377,9 +425,11 @@ const accessScreen: Screen<AccessState> = {
     for (const one of agentRows) {
       labels.set(text(one["id"]), text(one["label"]));
       if (typeof one["configuration"] === "string") labels.set(one["configuration"], text(one["label"]));
+      // A paired agent's record too: Recent names one renamed by it (W2U-61).
+      if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], text(one["label"]));
     }
     // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
-    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : "an agent Yam does not know")));
+    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : UNKNOWN_AGENT)));
 
     const allLabels = agentRows.map((one) => text(one["label"]));
     const requests = list(status["requests"]).filter((one) => one["status"] === undefined || one["status"] === "pending").map((one) => requestRow(one, label, allLabels));
@@ -593,8 +643,8 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
           {
             at: text(event["at"]),
             agent: agentName(labelOf(text(request["principal"]))).name,
-            summary: request["status"] === "approved" ? "its request was allowed" : request["status"] === "denied" ? "its request was denied" : "its request was answered",
-            outcome: `${request["status"] === "approved" ? "allowed" : request["status"] === "denied" ? "denied" : text(request["status"])}${event["by"] === undefined ? "" : ` by ${agentName(text(event["by"])).name}`}`,
+            // The words the record's line has, as it happens (W2U-61, EX-06).
+            ...decidedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])),
           },
         ].slice(-30),
       };

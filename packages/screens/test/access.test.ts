@@ -120,7 +120,8 @@ describe("the Access screen (CA-U02)", () => {
     state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
     expect(state.requests.map((one) => one.id)).toEqual(["ar_new"]);
     expect(state.selected).toBe("ar_new");
-    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code", summary: "its request was allowed", outcome: "allowed by You (Yam)" });
+    // The line the record reads back, as it happens (W2U-61): the person is "you", and the outcome is said once.
+    expect(state.recent.at(-1)).toEqual({ at: "2026-09-09T18:50:00.000Z", agent: "Claude Code", summary: "was allowed what it asked", outcome: "by you" });
     state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit"] });
     expect(state.stop.global).toBe(true);
     expect(state.grants.map((one) => one.id)).not.toContain("g_textedit");
