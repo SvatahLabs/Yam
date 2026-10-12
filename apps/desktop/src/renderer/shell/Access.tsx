@@ -110,15 +110,35 @@ function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
  * The decision buttons, shared by the panel and the inspector
  * ──────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Whether a click on a request's answers comes too soon to be one (design
+ * §16.2; CA-U03): within 750 ms of the request being shown where its answers
+ * are — arriving, or taking the place of one answered — so a person mid-click,
+ * or an agent timing a request to their next click, answers nothing.
+ *
+ * Kept by the answers themselves, keyed by the request shown, so it holds
+ * wherever they are drawn (W2U-43). It was the panel's, and the Access
+ * screen's inspector passed "never" — "read, not arrived at". But a request
+ * arrives in the inspector too, and the next one takes the place of one
+ * answered there: a double click on an Allow, 24 ms apart, allowed request A
+ * and then B, which had taken A's place under the pointer and was never read.
+ */
+function useArrivalGuard(id: string): () => boolean {
+  const shown = useRef<{ id: string; at: number }>({ id: "", at: 0 });
+  if (shown.current.id !== id) shown.current = { id, at: Date.now() };
+  // A click on answers drawn for a request that has since been replaced is no answer to its replacement either.
+  return () => shown.current.id !== id || Date.now() - shown.current.at < CLICK_GUARD_MS;
+}
+
 function Decisions(props: {
   readonly prefix: string;
   readonly state: AccessState;
   readonly request: AccessRequestRow;
-  readonly guarded: () => boolean;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
+  const guarded = useArrivalGuard(request.id);
   const inert = !state.you.decides;
   /*
    * Paired by the record the broker put on the request, never by its name
@@ -128,7 +148,7 @@ function Decisions(props: {
   const paired = request.paired !== undefined;
   // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
   const decide = (id: string, args: Record<string, unknown>) => (): void => {
-    if (props.guarded()) return;
+    if (guarded()) return;
     props.onAction(id, { request: request.id, ...args });
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
@@ -213,18 +233,7 @@ export function RequestPanel(props: {
   readonly panelRef?: React.RefObject<HTMLDivElement | null>;
 }): React.JSX.Element | null {
   const request = props.state.requests[0];
-  // When this request appeared, here: the guard runs from that moment, and again for a request that replaces it.
-  const shownAt = useRef<{ id: string; at: number }>({ id: "", at: 0 });
-  if (request !== undefined && shownAt.current.id !== request.id) shownAt.current = { id: request.id, at: Date.now() };
-  const [, rerender] = useState(0);
-  useEffect(() => {
-    if (request === undefined) return undefined;
-    // Draw the guard's sentence away when it lapses.
-    const timer = setTimeout(() => rerender((one) => one + 1), CLICK_GUARD_MS);
-    return () => clearTimeout(timer);
-  }, [request]);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
-  const guarded = (): boolean => shownAt.current.id !== request.id || Date.now() - shownAt.current.at < CLICK_GUARD_MS;
   const first = request.said[0];
   return (
     <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
@@ -241,7 +250,7 @@ export function RequestPanel(props: {
         {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
       </div>
       <RequestBody request={request} idPrefix="request-panel" />
-      <Decisions prefix="request-panel" state={props.state} request={request} guarded={guarded} onAction={props.onAction} />
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} />
       <p className="sv-request-guard">
         Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />. ⌘⇧A moves here.
       </p>
@@ -667,8 +676,8 @@ export function AccessInspector(props: ScreenProps<AccessState> & { readonly not
           <div className="sv-access-quote">
             <RequestBody request={request} idPrefix="inspector-request" />
           </div>
-          {/* The inspector is read, not arrived at: its answers are not guarded. */}
-          <Decisions prefix="inspector-request" state={state} request={request} guarded={() => false} onAction={props.onAction} />
+          {/* Guarded as the panel's are, from when this request is shown here: one arrives here too, and takes another's place (W2U-43). */}
+          <Decisions prefix="inspector-request" state={state} request={request} onAction={props.onAction} />
         </InspectorSection>
       )}
       <InspectorSection id="inspector-you" title="You">

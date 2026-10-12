@@ -159,6 +159,49 @@ describe("a click is no answer for 750 ms after a request appears, per request (
     await settle();
     expect(shell.approved(), "a click as the next request moved into the panel was taken").toEqual([]);
   });
+
+  /*
+   * On Access the docked panel is not drawn: the inspector holds the waiting
+   * request, with the same answers and, until W2U-43, no guard — "read, not
+   * arrived at". But a request arrives there too, and the next one takes the
+   * place of one answered: a double click on an Allow, 24 ms apart, allowed
+   * request A and then request B, which nobody had read.
+   */
+  it("guards the Access screen's answers too: a double click answers the request it was meant for, not the next (W2U-43)", async () => {
+    const shell = await mountShell(access({ requests: [pending("ar_a", "hostname"), pending("ar_b", "uptime")] }));
+    clock = holdClock();
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await waitFor(() => expect(shell.container.querySelector("#inspector-request")?.textContent ?? "").toContain("hostname"));
+    clock.advance(900);
+    // A is allowed and the broker decides it: from then on it answers with B alone.
+    shell.responses.access = access({ requests: [pending("ar_b", "uptime")] });
+    press(shell, "inspector-request-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_a"]));
+    shell.fire({ kind: "access.decided", request: { id: "ar_a", principal: "p_one", status: "approved" }, by: "You (Yam)" });
+    // B takes A's place, under the pointer; the second click of the double click lands on it.
+    await waitFor(() => expect(shell.container.querySelector("#inspector-request")?.textContent ?? "").toContain("uptime"));
+    clock.advance(24);
+    press(shell, "inspector-request-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "the second click of a double click allowed the request that took the first one's place").toEqual(["ar_a"]);
+  });
+
+  it("guards a request that arrives in the Access screen's inspector (W2U-43)", async () => {
+    const shell = await mountShell(access());
+    clock = holdClock();
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await found(shell, "#access-requests");
+    clock.advance(5_000);
+    shell.responses.access = access({ requests: [pending("ar_new")] });
+    shell.fire({ kind: "access.requested", request: pending("ar_new") });
+    await found(shell, "#inspector-request-allow-disconnect");
+    press(shell, "inspector-request-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "a click as the request appeared in the inspector was taken").toEqual([]);
+    clock.advance(800);
+    press(shell, "inspector-request-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_new"]));
+  });
 });
 
 describe("while an agent may drive Yam, what raises access is inert (design §10.2)", () => {
