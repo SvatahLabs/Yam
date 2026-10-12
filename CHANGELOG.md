@@ -29,8 +29,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   its session and its `YAM_PRINCIPAL` is unattributed, and it could still run
   `yam surface control --take --force --holder "Yam desktop"` and take the
   person's target. It is now refused a forced take, and refused a holder that
-  is the app's, an agent's, or one that reads as yours (`You (terminal)`,
-  however it is spelled); a script keeps its own holder names, as before.
+  is the app's, an agent's, or one that reads as yours (`You (terminal)`, any
+  name whose first word is You), however it is spelled — in Cyrillic or Greek
+  letters that look like Latin ones, or with a mark, a joiner or a blank
+  nobody sees; a script keeps its own holder names, as before.
   Take a target from its holder in Yam, in the cockpit, or in a terminal of
   your own.
 - **Share revocation, a floor for the audit, and a rate limit on what one

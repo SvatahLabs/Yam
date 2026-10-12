@@ -474,6 +474,50 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(person(), "close", { session });
   });
 
+  /*
+   * W2U-08, from the wave 2U verification (decisions, w2-38-holder-attack;
+   * recheck-broker, W2-32). W2-32's check read a holder after NFKC and
+   * lower-casing, which folds neither another script's letters nor a mark
+   * nobody sees: a script took a target as "уou (terminal)" with a Cyrillic у,
+   * as "Yοu (terminal)" with a Greek ο, and with a joiner or a blank for the
+   * space, and the person's views listed it as given — as the person's.
+   */
+  it("refuses a script a holder that only looks like someone else's: other scripts' letters, marks nobody sees, blanks (W2U-08)", async () => {
+    const session = (await op(person(), "connect", { url: "https://example.com/" })).result!.sessionId!;
+    for (const [what, holder] of [
+      ["a Cyrillic у", "уou (terminal)"],
+      ["a Greek ο", "Yοu (terminal)"],
+      ["a Cyrillic о", "Yоu (terminal)"],
+      ["a Greek Υ", "Υou (terminal)"],
+      ["a combining grapheme joiner", "You͏ (terminal)"],
+      ["a Hangul filler for the space", "Youㅤ(terminal)"],
+      ["a braille blank for the space", "You⠀(terminal)"],
+      ["a Cyrillic о and a joiner", "Yо͏u (terminal)"],
+      ["fullwidth letters", "Ｙｏｕ (terminal)"],
+      ["ornament parentheses", "You ❨terminal❩"],
+      ["no parentheses at all", "You terminal"],
+      ["the app's name, a Greek Υ and a Cyrillic а", "Υаm desktop"],
+      ["the app's name, a braille blank for the space", "Yam⠀desktop"],
+      ["an agent's, its suffix in Cyrillic", "deploy (МСР)"],
+      ["an agent's, a Hangul filler for the space", "deployㅤ(MCP)"],
+    ] as const) {
+      const taken = await op(unattributed(), "control", { session, action: "take", holder });
+      expect(taken.status, what).toBe("refused");
+      expect(taken.error?.message, what).toContain("someone else's name");
+    }
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder, "a lookalike holds the target").toBeUndefined();
+    // A name in those scripts that reads as itself still works (D4), and so does one that only begins like the person's.
+    for (const own of ["сборка", "Your deploy"]) {
+      expect((await op(unattributed(), "control", { session, action: "take", holder: own })).status, own).toBe("succeeded");
+      await op(unattributed(), "control", { session, action: "release", holder: own });
+    }
+    // And the person's own terminal still holds as the person.
+    expect((await op(person(), "control", { session, action: "take", holder: "yam cli" })).status).toBe("succeeded");
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder).toBe("You (terminal)");
+    await op(person(), "control", { session, action: "release", holder: "yam cli" });
+    await op(person(), "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

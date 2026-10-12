@@ -20,14 +20,15 @@
  * operations (D4) — scripts keep their own holder names — with two exceptions
  * that close W1A-11 now that the cockpit is a person channel (CA-U05): it
  * cannot force a handoff, and it cannot act under a holder that is someone
- * else's — the app's, an agent's, or one that reads as the person's (W2-32).
+ * else's — the app's, an agent's, or one that reads as the person's (W2-32),
+ * in whatever letters look the same (W2U-08).
  * `env -u YAM_PRINCIPAL setsid -f yam surface control --take --force --holder
  * "Yam desktop"` from an agent's shell left the agent's tree and its
  * variable, and took the person's target.
  */
 import type { BrokerOperation } from "./server.js";
 import { refusedEnvelope, makeRequestId } from "./envelope.js";
-import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, cleanName, type Connection } from "./principals.js";
+import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, type Connection } from "./principals.js";
 
 export type GateResult =
   | { readonly refused: Record<string, unknown> }
@@ -47,19 +48,70 @@ const CLI_DEFAULT_HOLDER = "yam cli";
  */
 export const PERSON_TERMINAL_HOLDER = "You (terminal)";
 
+/** Each letter of one string with the letter at the same place in another. */
+function pairs(from: string, to: string): Array<[string, string]> {
+  return [...from].map((one, at) => [one, to[at]!]);
+}
+
+/*
+ * The Cyrillic and Greek letters a view draws as Latin ones, each with the
+ * Latin letter it passes for (W2U-08). The wave 2U verification took the
+ * person's name as "уou (terminal)" and "Yоu (terminal)" (Cyrillic у, о),
+ * and as "Yοu (terminal)" and "Υou (terminal)" (Greek ο, Υ), which NFKC
+ * leaves as they are. The table is these two scripts' letters, the ones a
+ * keyboard most often offers, and not Unicode's whole list of confusables:
+ * another script's lookalike — an Armenian օ, a Cherokee Ꭹ — is not in it.
+ *
+ *   Cyrillic  А В Е К М Н О Р С Т У Х Ѕ І Ј Ү Һ Ӏ Ԛ Ԝ   а е о р с у х ѕ і ј ү һ ӏ ԁ ԛ ԝ ѵ
+ *   Greek     Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Υ Χ Ϲ Ϳ           α ο ν υ ι κ ρ χ γ ϲ ϳ ω η
+ */
+const LOOKALIKE: ReadonlyMap<string, string> = new Map([
+  ...pairs("АВЕКМНОРСТУХЅІЈҮҺӀԚԜ", "ABEKMHOPCTYXSIJYHIQW"),
+  ...pairs("аеорсухѕіјүһӏԁԛԝѵ", "aeopcyxsijyhldqwv"),
+  ...pairs("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧϹͿ", "ABEZHIKMNOPTYXCJ"),
+  ...pairs("αονυικρχγϲϳωη", "aovuikpxycjwn"),
+]);
+
+/** What draws as a blank where a space would be: the Hangul fillers and the braille blank (W2U-08). */
+const BLANK = /[ᅟᅠㅤﾠ⠀]/gu;
+
+/** What draws as nothing, or only on the letter before it: control, format and combining characters, and every other default-ignorable code point. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]/gu;
+
+/**
+ * A holder name as a person reads it beside a target, to compare: a blank is
+ * a space; a compatibility form is its letter (NFKD: fullwidth, circled,
+ * mathematical); what draws as nothing or only on the letter before it is
+ * gone — a joiner, a variation selector, an accent; a Cyrillic or Greek
+ * letter that passes for a Latin one is that letter; and spacing and case
+ * change nothing. W2-32 read a name after NFKC alone, which folds none of
+ * these (W2U-08).
+ */
+function asRead(name: string): string {
+  const letters = name.replace(BLANK, " ").normalize("NFKD").replace(UNSEEN, "");
+  return [...letters]
+    .map((one) => LOOKALIKE.get(one) ?? one)
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 /**
  * Whether a holder name is someone else's, as a person reads it beside a
- * target — the views draw it as it is given, so case, spacing and a character
- * nobody sees change nothing: the app's, an agent's, or one that reads as the
- * person's. The broker labels a person "You (terminal)" or "You (Yam)", and
- * the cockpit's stop is "You (the cockpit)"; a script that took a target as
- * one of them had the person's views show the person holding it (W2-32).
+ * target — the views draw it as it is given, so what a person cannot tell
+ * apart changes nothing (`asRead`): the app's, an agent's, or one that reads
+ * as the person's. The broker labels a person "You (terminal)" or "You
+ * (Yam)", and the cockpit's stop is "You (the cockpit)"; a script that took a
+ * target as one of them had the person's views show the person holding it
+ * (W2-32). The person is the only one the views call You, so a name whose
+ * first word is You is the person's, in whatever brackets or none (W2U-08).
  * `yam cli`, the command line's own default, is every script's as much as the
  * person's terminal's (D4), and says nothing of who holds a target.
  */
 function someoneElses(holder: string): boolean {
-  const read = cleanName(holder, Number.POSITIVE_INFINITY).toLowerCase();
-  return read === DESKTOP_HOLDER.toLowerCase() || read.endsWith(AGENT_SUFFIX.toLowerCase()) || /^you(?: ?\(.*\))?$/.test(read);
+  const read = asRead(holder);
+  return read === DESKTOP_HOLDER.toLowerCase() || read.endsWith(AGENT_SUFFIX.toLowerCase()) || /^you(?![\p{L}\p{N}])/u.test(read);
 }
 
 export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {
