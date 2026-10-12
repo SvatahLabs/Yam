@@ -59,7 +59,8 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
       <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
-      {state === undefined ? null : <RequestPanel state={state} onAction={onAction} panelRef={panelRef} />}
+      {/* Its answers always in sight in this small window, however long the request (W2U-73). */}
+      {state === undefined ? null : <RequestPanel state={state} onAction={onAction} panelRef={panelRef} small />}
       <p className="sv-small-note" id="small-window-status" role="status">
         {message ?? "Yam stays here while an agent may use your screen."}
       </p>

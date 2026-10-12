@@ -247,10 +247,25 @@ export function RequestPanel(props: {
   readonly state: AccessState;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
   readonly panelRef?: React.RefObject<HTMLDivElement | null>;
+  /**
+   * Drawn in the small window, where the desktop has no tray (design §8;
+   * W2U-73). That window is 380×300 with its title bar, and the request in it
+   * was a page tall: the answers were below its fold. There, how long a
+   * request waits is read with what it asks, above the answers, so that the
+   * answers keep their room; and no key is offered for moving here, because
+   * the small window binds none — ⌘⇧A is the main window's.
+   */
+  readonly small?: boolean;
 }): React.JSX.Element | null {
   const request = props.state.requests[0];
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
+  const guard = (
+    <p className="sv-request-guard">
+      Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />
+      {props.small === true ? "." : ". ⌘⇧A moves here."}
+    </p>
+  );
   return (
     <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
       <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
@@ -272,11 +287,10 @@ export function RequestPanel(props: {
       */}
       <div className="sv-request-body" id="request-panel-body">
         <RequestBody request={request} idPrefix="request-panel" />
+        {props.small === true ? guard : null}
       </div>
       <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView />
-      <p className="sv-request-guard">
-        Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />. ⌘⇧A moves here.
-      </p>
+      {props.small === true ? null : guard}
     </div>
   );
 }

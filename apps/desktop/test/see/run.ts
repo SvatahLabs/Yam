@@ -1,6 +1,7 @@
 /**
  * Every state, at both sizes and in both themes, measured (CA-X01); and at
- * 1100×760, and the first-use states at smaller windows too (W2U-13).
+ * 1100×760, and the first-use states at smaller windows too (W2U-13); and the
+ * small window's states at its own size (W2U-73).
  *
  * One browser; one context per size and theme; one page load per state. What
  * comes back is a list of findings keyed so a ledger can name them: the state,
@@ -15,7 +16,7 @@ import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./
 import { findingsOf, type SeeFinding } from "./findings.js";
 
 export type { SeeFinding };
-import { FIRST_USE_SIZES, SEE_NOW, SEE_SIZES, SEE_STATES, SEE_THEMES, sizesOf, type SeeState } from "./states.js";
+import { ALL_SIZES, SEE_NOW, SEE_STATES, SEE_THEMES, sizesOf, type SeeState } from "./states.js";
 
 export interface SeeReport {
   readonly findings: SeeFinding[];
@@ -35,8 +36,10 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }),
     ...(state.firstRun === undefined ? {} : { firstRun: "1", recents: JSON.stringify(state.firstRun.recents) }),
   });
-  await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}#${hash.toString()}`);
-  if (state.failedToOpen === undefined) {
+  await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
+  if (state.small === true) {
+    await page.locator("#small-window").waitFor({ timeout: 30_000 });
+  } else if (state.failedToOpen === undefined) {
     await page.locator("#rail-flows").waitFor({ timeout: 30_000 });
   } else {
     await page.locator("#screen-welcome, .sv-welcome").first().waitFor({ timeout: 30_000 });
@@ -60,9 +63,9 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
     browser = await chromium.launch();
     if (options.shots !== undefined) mkdirSync(options.shots, { recursive: true });
     await Promise.all(
-      [...SEE_SIZES, ...FIRST_USE_SIZES].flatMap((size) =>
+      ALL_SIZES.flatMap((size) =>
         SEE_THEMES.map(async (theme) => {
-          const here = states.filter((one) => sizesOf(one.name).includes(size));
+          const here = states.filter((one) => sizesOf(one).includes(size));
           if (here.length === 0) return;
           const context = await browser!.newContext({
             viewport: { width: size.width, height: size.height },
@@ -94,6 +97,6 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
     renderer.remove();
   }
   const findings = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
-  const planned = states.reduce((sum, one) => sum + sizesOf(one.name).length * SEE_THEMES.length, 0);
+  const planned = states.reduce((sum, one) => sum + sizesOf(one).length * SEE_THEMES.length, 0);
   return { findings, measured, planned, states: states.map((one) => one.name) };
 }

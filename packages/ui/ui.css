@@ -1052,8 +1052,21 @@
 .sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
 .sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
 .sv-access-recent { list-style: none; margin: 0; padding: 0 16px; font-size: 12px; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; }
-.sv-small { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 100vh; box-sizing: border-box; background: var(--bg1); }
-.sv-small .sv-request-panel { margin: 0; max-height: none; }
+/*
+ * The small window, where the desktop has no tray (design §8): the chip, a
+ * waiting request and a line of status, in a 380×300 window — less its title
+ * bar. The request was as tall as it is long, a page that scrolled, so its
+ * answers were below the window's fold (W2U-73). Now the window is a column
+ * exactly the window's height; the request takes what the chip and the status
+ * leave it, and what is asked scrolls inside it while the answers keep their
+ * room, as in the docked panel (W2U-13). The spacing is the tighter one a
+ * window this size has room for.
+ */
+.sv-small { display: flex; flex-direction: column; gap: 8px; padding: 8px; height: 100vh; box-sizing: border-box; background: var(--bg1); }
+.sv-small > * { flex: none; }
+.sv-small .sv-request-panel { margin: 0; max-height: none; flex: 0 1 auto; min-height: 0; padding: 10px 12px 12px; }
+.sv-small .sv-request-panel > .sv-request-body { min-height: 3em; }
+.sv-small .sv-request-acts { margin-top: 0; padding: 8px 0 0; }
 .sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
 
 /* ── shapes that cannot overlap (CA-X02) ──────────────────────────────────── */

@@ -3,8 +3,9 @@
  *
  * The real renderer, built as the product builds it, in Chromium at 1280×800
  * and 1440×900, light and dark, over a fake service answering from recorded
- * fixtures (`test/see/`); at 1100×760, as a page and as a window's content; and
- * the first-use states at 900×680 and at 1280×800 zoomed to 200 % (W2U-13).
+ * fixtures (`test/see/`); at 1100×760, as a page and as a window's content;
+ * the first-use states at 900×680 and at 1280×800 zoomed to 200 % (W2U-13);
+ * and the small access window at its own size (W2U-73).
  * Every finding the geometry pass and the words check make is compared with
  * `test/see/ledger.json`: what the app as wave 2 left it was measured to do
  * wrong, and what each later commit has not yet fixed. A finding not in the

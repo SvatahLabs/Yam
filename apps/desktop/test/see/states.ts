@@ -162,6 +162,8 @@ export interface SeeState {
   readonly failedToOpen?: string;
   /** The bridge says no project is open, as when the app starts, and these were opened before. */
   readonly firstRun?: { readonly recents: readonly string[] };
+  /** Drawn in the small window (`?small=1`), not the main one (W2U-73). */
+  readonly small?: true;
   /** What a person does after the window opens to reach the state. */
   readonly reach?: (page: Page) => Promise<void>;
 }
@@ -309,6 +311,15 @@ export const SEE_STATES: readonly SeeState[] = [
   },
   { name: "import", kind: "empty", screen: "import", responses: project(), reach: async (page) => goTo(page, "import") },
   { name: "settings", kind: "one", screen: "settings", responses: project(), reach: async (page) => goTo(page, "settings") },
+  /*
+   * The small window (design §8, CA-U04): where the desktop has no tray, Yam
+   * stays as a small window with the chip and a waiting request's answers —
+   * the window a person answers from while an agent uses the screen. No state
+   * drew it, and its answers were below its fold (W2U-73).
+   */
+  { name: "small-request", kind: "request", screen: "small", responses: project({ access: PERSON_ACCESS }), small: true },
+  { name: "small-requests-many", kind: "many", screen: "small", responses: project({ access: MANY_REQUESTS }), small: true },
+  { name: "small-stopped", kind: "stopped", screen: "small", responses: project({ access: STOPPED }), small: true },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",
@@ -382,5 +393,21 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "welcome-failed",
 ]);
 
+/*
+ * The small window's sizes (W2U-73). The main process makes it 380×300 as a
+ * whole window (`useContentSize` is not set), so the page inside is shorter by
+ * whatever title bar the desktop draws: 380×300 is the size it is given, and
+ * 380×254 leaves room for a title bar up to 46 px, as tall as a GNOME header
+ * bar — GNOME being the desktop with no tray this window exists for.
+ */
+export const SMALL_WINDOW_SIZES: readonly SeeSize[] = [
+  { name: "380x300", width: 380, height: 300 },
+  { name: "380x254", width: 380, height: 254 },
+];
+
+/** Every size some state is drawn at. */
+export const ALL_SIZES: readonly SeeSize[] = [...SEE_SIZES, ...FIRST_USE_SIZES, ...SMALL_WINDOW_SIZES];
+
 /** The sizes a state is drawn at. */
-export const sizesOf = (state: string): readonly SeeSize[] => (FIRST_USE.has(state) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES);
+export const sizesOf = (state: SeeState): readonly SeeSize[] =>
+  state.small === true ? SMALL_WINDOW_SIZES : FIRST_USE.has(state.name) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES;
