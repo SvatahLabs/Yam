@@ -568,7 +568,7 @@ public class GeneratedClient {
     return call("post", "/trajectory/compile", body, "application/json");
   }
 
-  /** {@code PUT /api/{name}} — Save a named request under api/<name>.yaml */
+  /** {@code PUT /api/{name}} — Save a named request into the file that declares its name */
   public String putApiByName(String name, String body) {
     return call("put", "/api/" + segment(name), body, "application/json");
   }

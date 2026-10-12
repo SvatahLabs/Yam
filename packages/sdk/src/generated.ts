@@ -93,7 +93,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postSessionsBySessionSnapshot", verb: "post", path: "/sessions/{session}/snapshot", summary: "A semantic snapshot of the surface (SF-10)" },
   { id: "postSurfaceBySessionSnapshot", verb: "post", path: "/surface/{session}/snapshot", summary: "The driven session's snapshot, for the picker and the explorer" },
   { id: "postTrajectoryCompile", verb: "post", path: "/trajectory/compile", summary: "Compile a captured trajectory into proposals/<date>/" },
-  { id: "putApiByName", verb: "put", path: "/api/{name}", summary: "Save a named request under api/<name>.yaml" },
+  { id: "putApiByName", verb: "put", path: "/api/{name}", summary: "Save a named request into the file that declares its name" },
   { id: "putData", verb: "put", path: "/data", summary: "Write data.yaml" },
   { id: "putFlowsByFile", verb: "put", path: "/flows/{file}", summary: "Write a flow file" },
 ];
@@ -515,7 +515,7 @@ export class GeneratedClient {
     return await this.call("post", `/trajectory/compile`, { body, });
   }
 
-  /** `PUT /api/{name}` — Save a named request under api/<name>.yaml */
+  /** `PUT /api/{name}` — Save a named request into the file that declares its name */
   async putApiByName(name: string, body?: unknown): Promise<unknown> {
     return await this.call("put", `/api/${encodeURIComponent(name)}`, { body, });
   }

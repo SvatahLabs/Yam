@@ -292,11 +292,26 @@ export function openApiDocument(version: string): Record<string, unknown> {
       },
       "/api/{name}": {
         put: {
-          summary: "Save a named request under api/<name>.yaml",
+          summary: "Save a named request into the file that declares its name",
+          description:
+            "Into the file that declares `name` — \"active count\" is in `api/active-count.yaml` — " +
+            "over what that file holds: a field sent is set, a field sent as null is removed, and a " +
+            "field not sent is kept, as are the file's comments. A name no file declares gets " +
+            "`api/<name>.yaml`, its spaces as dashes, with the name in it.\n\n" +
+            "What would be written is checked as the project checks it (`surface.api-request`): " +
+            "**400** `invalid-request`, with nothing written, when the project would not read it; " +
+            "**409** `name-taken` when the file it would go to answers to another name.",
           security: bearer,
           parameters: [{ name: "name", in: "path", required: true, schema: { type: "string" } }],
-          requestBody: json(ref("surface.api-request")),
-          responses: { 200: { description: "The file written", ...json({ type: "object" }) } },
+          requestBody: json({
+            type: "object",
+            description: "The request's fields to change; null removes one. The name is the path's.",
+          }),
+          responses: {
+            200: { description: "The file written", ...json({ type: "object" }) },
+            400: { description: "Not a request the project would read; nothing was written", ...json({ type: "object" }) },
+            409: { description: "The file answers to another name; nothing was written", ...json({ type: "object" }) },
+          },
         },
       },
       "/api": {

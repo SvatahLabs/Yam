@@ -1139,11 +1139,11 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "api",
     /*
-     * `PUT /api/:name` writes `api/<name>.yaml`, which is the file the CLI's
-     * `api` step reads (K7, T11.1). The Phase 10 verification: "a release
-     * cannot ship an 'editor' that does not edit" — the API screen could send a
-     * saved request and not change one, so the only way to fix a header was a
-     * text editor outside the app.
+     * `PUT /api/:name` writes the file that declares the name, which is the
+     * file the CLI's `api` step reads (K7, T11.1). The Phase 10 verification:
+     * "a release cannot ship an 'editor' that does not edit" — the API screen
+     * could send a saved request and not change one, so the only way to fix a
+     * header was a text editor outside the app.
      */
     availableWhen: has("request"),
     async run(service, args): Promise<ActionOutcome> {
@@ -1154,12 +1154,24 @@ const ACTIONS_ONLY: readonly Action[] = [
         return refused("A saved request needs a name.");
       }
       /*
-       * The name is the file, not part of the file. `api/<name>.yaml` is keyed
-       * by it, so writing it into the body as well would make a rename look
-       * like it had half happened.
+       * The request as its file holds it, not as the form does (W2U-80): a
+       * header is a name and its value, and the empty row the editor keeps for
+       * the next one is not a header; the screen's `file` is the screen's. A
+       * field the form has emptied is sent as null, which the service takes
+       * off the file, and one the form does not show is not sent, so the
+       * file keeps it. The name is the address (`PUT /api/:name`), not a field.
        */
-      const { name: _dropped, ...body } = request as Record<string, unknown>;
-      const value = await service.putApiByName(name, body);
+      const { name: _name, file: _file, headers, body: text, ...fields } = request as Record<string, unknown>;
+      const named = new Map<string, string>();
+      for (const row of Array.isArray(headers) ? headers : []) {
+        const key = typeof row?.key === "string" ? row.key.trim() : "";
+        if (key !== "") named.set(key, String(row.value ?? ""));
+      }
+      const value = await service.putApiByName(name, {
+        ...fields,
+        headers: named.size === 0 ? null : Object.fromEntries(named),
+        body: typeof text === "string" && text !== "" ? text : null,
+      });
       return ok(`Saved ${name}.`, { value });
     },
   },

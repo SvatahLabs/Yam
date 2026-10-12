@@ -1873,7 +1873,7 @@ test("a saved API request is edited and saved through the app (K7)", async () =>
   await page.locator("#action-api-save").click();
   await expect(page.locator("#status-context")).toContainText(/Saved/, { timeout: 60_000 });
 
-  // Re-read from the service: it is on disk, in `api/<name>.yaml`.
+  // Re-read from the service: it is on disk, in the file that declares the name.
   await page.locator("#rail-flows").click();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
   await page.locator("#palette-go-api").click();
@@ -1885,6 +1885,19 @@ test("a saved API request is edited and saved through the app (K7)", async () =>
       { timeout: 60_000 },
     )
     .toBe(1);
+
+  /*
+   * In the file it came from, as the project reads it (W2U-80). Save wrote a
+   * second file, `api/active count.yaml`, with the headers a list the
+   * project's check refuses and without what the editor does not show; Flows
+   * and Settings then reported it.
+   */
+  expect(readdirSync(join(project, "api"))).toEqual(["active-count.yaml"]);
+  const saved = readFileSync(join(project, "api", "active-count.yaml"), "utf8");
+  expect(saved).toMatch(/^headers:\n(?: {2}.+\n)* {2}X-Yam-Test: k7\n/m);
+  expect(saved).toMatch(/^timeoutMs: 5000$/m);
+  await page.locator("#rail-flows").click();
+  await expect(page.locator("#flows-lint")).not.toContainText("api/");
 });
 
 

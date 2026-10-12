@@ -35,7 +35,8 @@ export interface ProjectHandle {
     >;
     readonly compositions: ReadonlyMap<string, { readonly names: readonly string[] }>;
     readonly runs: ReadonlyMap<string, readonly string[]>;
-    readonly apis: { readonly requests: ReadonlyMap<string, unknown> };
+    /** The named requests, and the file each name is declared in (`api/active-count.yaml`). */
+    readonly apis: { readonly requests: ReadonlyMap<string, unknown>; readonly files?: ReadonlyMap<string, string> };
     readonly data: {
       readonly values: Readonly<Record<string, unknown>>;
       readonly secrets: ReadonlySet<string>;

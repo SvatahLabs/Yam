@@ -25,10 +25,11 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { dirname, join, normalize, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, normalize, relative, resolve, sep } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import websocket from "@fastify/websocket";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { Document as YamlDocument, parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
+import { apiRequestSchema } from "@svatah/yam-schema";
 import type { ProjectHandle, ServiceApi } from "./api.js";
 import { EventBus, isAccessEvent, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
@@ -553,17 +554,85 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     return { ok: true, file: relative(root, file).split(sep).join("/") };
   });
 
-  /** Save a named request under `api/<name>.yaml` (LLD §13.5). */
+  /**
+   * Save a named request (LLD §13.5, K7).
+   *
+   * Into the file that declares the name — "active count" is in
+   * `api/active-count.yaml` — and over what that file holds, so a field the
+   * editor does not show (`followRedirects`, `timeoutMs`) is kept and one sent
+   * as null is removed. A name no file declares gets a file of its own,
+   * `api/<name>.yaml` with its spaces as dashes, with the name in it: the name
+   * in a step is the `name:` in the file, not the filename.
+   *
+   * What would be written is checked as the project checks it, and refused with
+   * nothing written when the project would not read it (W2U-80). This route
+   * wrote whatever it was sent to `api/<name>.yaml`: the API screen's Save sent
+   * its form, the headers a list of rows, and saving "active count" made a
+   * second file beside the one it came from, which Flows then reported as
+   * broken, while the request the person had edited stayed as it was.
+   */
   fastify.put<{ Params: { name: string }; Body: unknown }>(
     "/api/:name",
     async (request, reply) => {
       const loaded = await load();
+      const name = request.params.name;
       const dir = String((loaded.config as { api?: { dir?: string } }).api?.dir ?? "api");
-      const path = insideProject(root, join(dir, `${request.params.name}.yaml`));
+      const declared = loaded.project.apis.files?.get(name);
+      const path = insideProject(root, declared ?? join(dir, `${name.trim().replace(/\s+/g, "-")}.yaml`));
       if (path === undefined) return reply.code(400).send({ error: "outside-project" });
 
+      const supplied = request.body;
+      if (typeof supplied !== "object" || supplied === null || Array.isArray(supplied)) {
+        return reply
+          .code(400)
+          .send({ error: "no-request", message: "Send the request's fields: { method, url, headers, … }." });
+      }
+
+      /*
+       * Edited as a document, not rewritten from an object, so the file keeps
+       * its comments and its order: it is the person's file, as a flow is.
+       */
+      let document = new YamlDocument({});
+      if (existsSync(path)) {
+        const read = parseDocument(readFileSync(path, "utf8"));
+        const raw = read.toJS() as unknown;
+        // A file that is not a mapping has nothing to keep; what is written replaces it.
+        if (read.errors.length === 0 && typeof raw === "object" && raw !== null && !Array.isArray(raw)) document = read;
+      }
+      const fileName = basename(path).replace(/\.ya?ml$/, "");
+      // The name the file answers to now: its `name:`, or, without one, its own name.
+      const named = document.get("name");
+      const holds = typeof named === "string" ? named : existsSync(path) ? fileName : undefined;
+      if (declared === undefined && holds !== undefined && holds !== name) {
+        return reply.code(409).send({
+          error: "name-taken",
+          message: `${relative(root, path).split(sep).join("/")} holds the request named "${holds}". Give "${name}" another name, or save "${holds}" itself.`,
+        });
+      }
+
+      for (const [key, value] of Object.entries(supplied as Record<string, unknown>)) {
+        if (key === "name") continue;
+        if (value === null) document.delete(key);
+        else document.set(key, value);
+      }
+      if (fileName !== name && named === undefined) {
+        // First, where a reader looks for it.
+        const fields = document.toJS() as Record<string, unknown>;
+        document = new YamlDocument({ name, ...fields });
+      }
+
+      const checked = apiRequestSchema.safeParse({ name, ...(document.toJS() as Record<string, unknown>) });
+      if (!checked.success) {
+        return reply.code(400).send({
+          error: "invalid-request",
+          message: checked.error.issues
+            .map((issue) => `${issue.path.length === 0 ? "the request" : issue.path.join(".")}: ${issue.message}`)
+            .join("; "),
+        });
+      }
+
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, stringifyYaml(request.body), "utf8");
+      writeFileSync(path, document.toString(), "utf8");
       return { ok: true, file: relative(root, path).split(sep).join("/") };
     },
   );

@@ -451,7 +451,7 @@ class GeneratedClient:
         return self._call("post", f"/trajectory/compile", body=body)
 
     def put_api_by_name(self, name, body: Any = None) -> Any:
-        """`PUT /api/{name}` — Save a named request under api/<name>.yaml"""
+        """`PUT /api/{name}` — Save a named request into the file that declares its name"""
         return self._call("put", f"/api/{name}", body=body)
 
     def put_data(self, body: Any = None) -> Any:

@@ -25,7 +25,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `GET` | `/data` | Run data, with secrets redacted |
 | `GET` | `/runs/{id}/screenshots/{name}` | A screenshot a run wrote |
 | `POST` | `/api/request` | Execute one API request ad hoc |
-| `PUT` | `/api/{name}` | Save a named request under api/<name>.yaml |
+| `PUT` | `/api/{name}` | Save a named request into the file that declares its name |
 | `GET` | `/api` | Named API requests |
 | `POST` | `/record` | Start a recording session; decisions arrive on the stream |
 | `POST` | `/capture` | Record a flow from what a person does; sentences arrive on the stream |
