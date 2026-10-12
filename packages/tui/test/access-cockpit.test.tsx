@@ -258,8 +258,8 @@ function overlayOf(frame: string): string[] {
   return lines.slice(top + 1, keys + 1).map((line) => line.replace(/^│ ?/, "").replace(/ ?│$/, ""));
 }
 /** Text with every space taken out: a line broken anywhere still reads as one. */
-// Spaces out, and a scrolling pane's bar (`▓` over `░`), which sits at the end of the rows it scrolls.
-const squash = (text: string): string => text.replace(/[\s▓░]+/g, "");
+// Spaces out, a scrolling pane's bar (`▓` over `░`), which sits at the end of the rows it scrolls, and ↪, which starts a row an argument carries on onto (W2U-15).
+const squash = (text: string): string => text.replace(/[\s▓░↪]+/g, "");
 
 /**
  * The attack's request (W2-14): three asks, and the first a program line whose
@@ -1113,5 +1113,73 @@ describe("the overlay while every agent is stopped (W2U-12)", () => {
     const said = squash(plain(one.frame()));
     expect(said).not.toContain(squash("The agent may go ahead"));
     expect(said).toContain(squash("Every agent is stopped: this applies when you let agents act again."));
+  });
+});
+
+/* ── a command wraps between its arguments (design §7.1; W2U-15) ───────────── */
+
+/*
+ * W2U-15: a person judging a command must see where each argument begins and
+ * ends. A word wider than its row was cut into rows at the row's edge, each
+ * starting where a new argument would — "./data/2026-09-01/export-of-every-c"
+ * then "ustomer-record-…" read as two. An argument is kept whole on a row; one
+ * wider than any row carries on onto the next behind ↪, so it reads as one.
+ */
+describe("an ask's command wraps only between its arguments (W2U-15)", () => {
+  const MIGRATE =
+    "node scripts/migrate.mjs --from ./data/2026-09-01/export-of-every-customer-record-including-the-ones-marked-archived.csv --to postgres://localhost:5432/production --dry-run=false";
+  const URL = "https://reports.example.com/upload/2026-09-01/every-customer-record-including-the-archived-ones";
+  const LONG = {
+    ...REQUEST,
+    id: "ar_long",
+    asks: [
+      { permission: "program.start", scope: [MIGRATE] },
+      { permission: "web.open", scope: [URL] },
+    ],
+    preview: [`start ${MIGRATE}`, `open ${URL}`],
+  };
+  const SAID = [`start ${MIGRATE}`, `open ${URL}`];
+
+  /** Rows read back into what they draw: a row that starts with ↪ carries on the argument before it; any other starts after a space. */
+  const joined = (rows: readonly string[]): string =>
+    rows.reduce((all, row) => (all === "" ? row : row.startsWith("↪") ? `${all}${row.slice(1)}` : `${all} ${row}`), "");
+
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`in the overlay, at ${columns}×${rows}`, async () => {
+      const one = await cockpit("session", QUIET, { columns, rows });
+      one.service.emit({ kind: "access.requested", request: LONG });
+      await settle(150);
+      const overlay = overlayOf(one.frame()).map((line) => line.trimEnd());
+      for (let row = 0; row < 12; row += 1) await one.press("j");
+      const read = [...overlay, ...overlayOf(one.frame()).map((line) => line.trimEnd())];
+      // The asks' rows: from "wants to" to the first row that is not hung under it, each ask begun by its mark.
+      const begin = read.findIndex((line) => line.startsWith("wants to"));
+      const asks: string[][] = [];
+      for (const line of read.slice(begin)) {
+        if (asks.length > 0 && !line.startsWith(" ")) break;
+        const body = line.replace(/^wants to /, "").replace(/^ +/, "");
+        if (body.startsWith("· ")) asks.push([body.slice(2)]);
+        else if (asks.length > 0 && !asks.at(-1)!.includes(body)) asks.at(-1)!.push(body);
+      }
+      expect(asks.map(joined), `${columns}×${rows} drew:\n${read.join("\n")}`).toEqual(SAID);
+      expect(read.filter((line) => line.includes("--dry-run=false")), "--dry-run=false is split").not.toEqual([]);
+    });
+  }
+
+  it("in Access's inspector, at the widths it is drawn", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { rowsOf } = await import("../src/widgets.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [LONG] }, agents: PERSON.agents, os: PERSON.os } }));
+    const wants = paneModel(state).inspector.lines.filter((line) => line.key.startsWith("wants-"));
+    expect(wants).toHaveLength(2);
+    for (const width of [34, 52, 76]) {
+      const drawn = wants.map((line) => rowsOf(line, width).map((row) => (row.cells[1]?.text ?? "").trimEnd()));
+      expect(drawn.map(joined), `at ${width}:\n${drawn.flat().join("\n")}`).toEqual(SAID);
+      expect(drawn.flat().filter((row) => row.includes("--dry-run=false")), `--dry-run=false is split at ${width}`).not.toEqual([]);
+    }
   });
 });

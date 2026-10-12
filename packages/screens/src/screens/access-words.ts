@@ -63,6 +63,17 @@ export function said(permission: string, scope: readonly string[]): SaidAsk {
   return { verb: words.verb, scope: joined };
 }
 
+/**
+ * A scope as the arguments a person judges (design §7.1; W2U-15): the words
+ * between its spaces, in order, each drawn whole. A command split inside one —
+ * the Access table drew "--dry-↵run=false", read as a dry run and as "won't
+ * run" — is a command misread; where its line breaks is the renderer's, but
+ * that it breaks only between these is the same in both.
+ */
+export function scopeArguments(scope: string): string[] {
+  return scope.split(" ").filter((one) => one !== "");
+}
+
 /** Why a permission matters, in the second person. */
 export function whyOf(permission: string): string {
   return (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";

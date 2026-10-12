@@ -55,7 +55,7 @@ import {
   type Pane,
   type UiState,
 } from "./model.js";
-import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, unmarked, wrap } from "./layout.js";
+import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, regionsShowContent, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
@@ -142,7 +142,8 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   asks.forEach((ask, at) => {
     const first = `${at === 0 ? lead : " ".repeat(lead.length)}${mark}`;
     const hang = " ".repeat(first.length);
-    wrap(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
+    // Broken only between its arguments; one wider than a row carries on behind ↪ (W2U-15).
+    wrapArguments(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
   });
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
   if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));

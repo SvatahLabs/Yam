@@ -296,6 +296,47 @@ export function wrap(text: string, width: number): string[] {
   return lines;
 }
 
+/** What starts a row that carries on an argument too wide for one (W2U-15). */
+export const CARRIES_ON = "↪";
+
+/**
+ * A command as rows no wider than `width`, broken only between its arguments
+ * (design §7.1; W2U-15).
+ *
+ * A person judging a command must see where each argument begins and ends.
+ * `wrap` cut a word wider than its row at the row's edge and began the rest
+ * where a new argument would, so "./data/2026-09-01/export-of-every-…-the-o"
+ * and "nes-marked-archived.csv" read as two. Here an argument that fits a row
+ * is never split; one wider than any row starts a row of its own and carries
+ * on onto the rows under it behind `↪`, so they read as one argument.
+ */
+export function wrapArguments(text: string, width: number): string[] {
+  const room = Math.max(2, Math.floor(width));
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ").filter((one) => one !== "")) {
+    const joined = line === "" ? word : `${line} ${word}`;
+    if ([...joined].length <= room) {
+      line = joined;
+      continue;
+    }
+    if (line !== "") lines.push(line);
+    const letters = [...word];
+    if (letters.length <= room) {
+      line = word;
+      continue;
+    }
+    // Wider than any row: a row of its own, and the rest carried on behind the mark.
+    line = letters.slice(0, room).join("");
+    for (let at = room; at < letters.length; at += room - 1) {
+      lines.push(line);
+      line = `${CARRIES_ON}${letters.slice(at, at + room - 1).join("")}`;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
 /** One entry of the cockpit's footer: the key, and what it does. */
 export interface FooterKey {
   readonly key: string;

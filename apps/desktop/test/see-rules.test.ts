@@ -193,6 +193,22 @@ describe("the geometry pass", () => {
   });
 
   /*
+   * An agent's argument wider than its line on its own must break, and is
+   * drawn carrying on, indented under its first line (W2U-15): that is not a
+   * broken word. The same break with no indent reads as a new argument, and
+   * is one.
+   */
+  const ARGUMENT = (indent: string): string =>
+    `<p style="width:60px;margin:0;font:13px/1.5 monospace"><span class="sv-ask-scope" style="display:inline-block;max-width:100%"><span class="sv-ask-arg" style="display:inline-block;max-width:100%;box-sizing:border-box;overflow-wrap:break-word;${indent}">abcdefghijklmn</span></span></p>`;
+  it("broken-word: not an agent's argument too wide for its line, carried on indented (W2U-15)", async () => {
+    expect(await rulesOn(ARGUMENT("padding-left:2ch;text-indent:-2ch"))).not.toContain("broken-word");
+  });
+
+  it("broken-word: an agent's argument that carries on where a new one would start (W2U-15)", async () => {
+    expect(await rulesOn(ARGUMENT(""))).toContain("broken-word");
+  });
+
+  /*
    * A sentence that fell into a narrow column of a wide box (W2U-19): Record's
    * Decisions, an item of a list whose items are three-column grids.
    */

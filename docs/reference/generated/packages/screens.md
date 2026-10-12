@@ -144,6 +144,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SaidAsk` | interface | `export interface SaidAsk` | One ask in words: the verb, and the scope exactly as asked. |
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
 | `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |
+| `scopeArguments` | function | `export function scopeArguments(scope: string): string[]` | A scope as the arguments a person judges (design §7.1; W2U-15): the words |
 | `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen (LLD §13.7). |
 | `SCREEN_IDS` | variable | `SCREEN_IDS = [` | The twelve screens (LLD §13.7). |
 | `screenById` | function | `export function screenById(id: ScreenId): Screen<ScreenStateBase>` | One screen by id. Throws rather than answering `undefined`: ids are a union. |

@@ -12,7 +12,7 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget, wrap } from "./layout.js";
+import { budget, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
 import type { Cell, Line, PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
@@ -62,11 +62,12 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
  * so the budget lays every one of them out the same way.
  */
 export function rowsOf(line: Line, width: number): readonly Line[] {
-  if (line.wrap !== true || line.cells.length === 0) return [line];
+  if ((line.wrap !== true && line.wrap !== "arguments") || line.cells.length === 0) return [line];
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
   const at = grows < 0 ? line.cells.length - 1 : grows;
-  const parts = wrap(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
+  // A command breaks only between its arguments (W2U-15); a sentence between its words.
+  const parts = (line.wrap === "arguments" ? wrapArguments : wrap)(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
   if (parts.length <= 1) return [line];
   return parts.map((part, row) => ({
     key: row === 0 ? line.key : `${line.key}~${String(row)}`,

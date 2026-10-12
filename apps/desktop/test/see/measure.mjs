@@ -23,7 +23,9 @@
  *   than whole without a scroll (W2U-13);
  * - **broken-word** — a word of letters and digits, 16 characters or fewer,
  *   drawn across two lines: "Scor/e", "0.9/8", "check/out" (W2U-14). A
- *   longer run of them — a hash, a key — may break;
+ *   longer run of them — a hash, a key — may break, and so may an agent's
+ *   argument too wide for its line on its own, drawn carrying on indented
+ *   under its first line (W2U-15);
  * - **word-per-line** — a phrase of three words or more drawn with every word
  *   on a line of its own (W2U-19);
  * - **heading** — a heading drawn larger than the screen's title, its `h1`
@@ -348,12 +350,45 @@ export function measure(options) {
    * is a token — a hash, an id — and may break where it must.
    */
   const WORD = /[\p{L}\p{N}]{2,}/gu;
+  /*
+   * An agent's argument (`.sv-ask-arg`) wider than its line on its own must
+   * break — what a person approves is never cut — and is drawn carrying on,
+   * every line after its first starting further in than the first, so it
+   * reads as one argument and not as a new one (W2U-15). A break in it is
+   * that, not a broken word. An argument that would fit its line, or one
+   * whose next line starts where a new argument would, is held to the rule.
+   */
+  /** @type {Map<Element, boolean>} */
+  const carriedOn = new Map();
+  /** @param {Element} argument */
+  const carriesOn = (argument) => {
+    const known = carriedOn.get(argument);
+    if (known !== undefined) return known;
+    const style = window.getComputedStyle(argument);
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;left:-10000px;top:0;visibility:hidden;white-space:nowrap";
+    probe.style.font = style.font;
+    probe.style.letterSpacing = style.letterSpacing;
+    probe.textContent = argument.textContent || "";
+    document.body.append(probe);
+    const whole = probe.getBoundingClientRect().width;
+    probe.remove();
+    const room = argument.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+    const range = document.createRange();
+    range.selectNodeContents(argument);
+    const lines = Array.from(range.getClientRects()).filter((rect) => rect.width > 0.5 && rect.height > 0.5);
+    const first = lines[0];
+    const indented = first !== undefined && lines.every((rect) => Math.abs(rect.top - first.top) <= first.height / 2 || rect.left >= first.left + 4);
+    const answer = whole > room + 1 && indented;
+    carriedOn.set(argument, answer);
+    return answer;
+  };
   /** @type {Set<Element>} */
   const brokenIn = new Set();
   for (const run of runs) {
     if (brokenIn.has(run.element) || run.rects.length < 2) continue;
-    // How an agent's ask wraps (`.sv-ask-scope`) is W2U-15's, another fix's to settle, and not counted here until it has.
-    if (run.element.closest(".sv-ask-scope") !== null) continue;
+    const argument = run.element.closest(".sv-ask-arg");
+    if (argument !== null && carriesOn(argument)) continue;
     const text = run.node.textContent || "";
     for (const match of text.matchAll(WORD)) {
       const word = match[0];

@@ -25,7 +25,7 @@
  * behind *Copy id*; and the copies of Yam on this account are shown only when
  * there is more than one, with why that matters.
  */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
 import {
   NOT_PAIRED,
@@ -33,6 +33,7 @@ import {
   everythingSentence,
   exactly,
   relative,
+  scopeArguments,
   whileStopped,
   type AccessRequestRow,
   type AccessState,
@@ -40,7 +41,7 @@ import {
   type ChipKind,
   type SaidAsk,
 } from "@svatah/yam-screens";
-import { EmptyInspector, Toolbar, rowId } from "./parts.js";
+import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 
 /** How long a new request ignores clicks (design §16.2, T5). */
@@ -93,7 +94,19 @@ function Who(props: { readonly name: string; readonly folder?: string; readonly 
   );
 }
 
-/** One ask as a sentence: the verb in words, and the scope exactly as asked — never cut, never reworded (design §7.1). */
+/**
+ * One ask as a sentence: the verb in words, and the scope exactly as asked —
+ * never cut, never reworded (design §7.1).
+ *
+ * The scope is drawn as its arguments, each a box of its own that a line
+ * breaks around and never through (W2U-15): it was one run of text that could
+ * break anywhere, and the Access table drew "--from ./data/2026-↵09-01/…" and
+ * "--dry-↵run=false". An argument wider than its line on its own still breaks
+ * — the scope is never cut — at its punctuation where it has any, as an
+ * address or a path does (`Breakable`, W2U-14), and the lines it carries on
+ * onto are indented under its first, so they read as the same argument and
+ * not as new ones.
+ */
 function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
   return (
     <span className="sv-ask">
@@ -102,7 +115,15 @@ function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
         <>
           {" "}
           <span className="sv-ask-scope" data-yours="true">
-            {props.ask.scope}
+            {scopeArguments(props.ask.scope).map((argument, at) => (
+              <Fragment key={at}>
+                {at === 0 ? null : " "}
+                <span className="sv-ask-arg">
+                  {/* No break before its third character: the indent is two (W2U-15). */}
+                  <Breakable text={argument} keep={2} />
+                </span>
+              </Fragment>
+            ))}
           </span>
         </>
       )}

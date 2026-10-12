@@ -1241,13 +1241,41 @@
   flex-direction: column;
   gap: 4px;
 }
+/*
+ * The scope, as its arguments (W2U-15). It was one run of text that could
+ * break anywhere (`overflow-wrap: anywhere`), so a table shrank its column
+ * until it broke inside a flag: "--dry-↵run=false". Now the scope is a box,
+ * and each argument a box in it that a line breaks around and never through:
+ * a box is moved to the next line whole, and broken only when it is wider
+ * than the line on its own — at its punctuation, where the app offers a
+ * break (`Breakable`), and inside a word only when the word alone is wider
+ * than the line (`break-word`, as a table's cells since W2U-14, so a column
+ * is never squeezed narrower than an argument's longest word). Then the
+ * lines it carries on onto are indented under its first, beside a rule, so
+ * they read as the same argument; a new argument always starts at the
+ * line's edge.
+ */
 .sv-ask-scope {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  vertical-align: top;
   font-family: var(--mono);
   font-size: 13px;
+  line-height: 1.5;
   background: var(--bg3);
   border-radius: 4px;
   padding: 1px 5px;
-  overflow-wrap: anywhere;
+}
+.sv-ask-arg {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  background: linear-gradient(var(--line2), var(--line2)) no-repeat 0.7ch 1.5em / 1px calc(100% - 1.5em);
 }
 .sv-request-title {
   font-size: 15px;

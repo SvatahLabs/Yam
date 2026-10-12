@@ -62,8 +62,10 @@ export interface Line {
    * A sentence rather than a row of a table: its growing cell is wrapped onto
    * the rows under it instead of cut (W2-25) — for what a person has to read
    * to its end, such as why a view cannot decide and what to do instead.
+   * `"arguments"` is a command: wrapped only between its arguments, and one
+   * wider than a row carried on behind ↪ (W2U-15).
    */
-  readonly wrap?: boolean;
+  readonly wrap?: boolean | "arguments";
   /**
    * Which ask of which waiting request this line draws (design §7.1; W2U-47).
    * A frame reports the rows it put on screen, and an allow waits until every
@@ -1352,7 +1354,7 @@ function access(state: AccessState): PaneModel {
               { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
               ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
-              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: true, ask: { request: request.id, at } })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: request.id, at } })),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
               // While its agent is stopped, what an answer does then (design §8; W2U-12).

@@ -292,11 +292,19 @@ const SEPARATED = /(?<=[/._:?&=#@,-])(?=.)/u;
  * place left to break was inside a word — "check/out", "l/ogin". This offers a
  * break after each separator (a `<wbr>`, which draws nothing and is not read
  * aloud), so the value's longest word, not its whole length, is what it needs.
+ *
+ * `keep`: no break among the value's first characters (W2U-15). An agent's
+ * argument is drawn with a hanging indent of two characters, and a break
+ * offered before its third — `-<wbr>c` — made Chromium lay its box out a
+ * character wider than the argument: the indent counts against what comes
+ * before the first break alone, which was then narrower than nothing.
  */
-export function Breakable({ text }: { readonly text: string }): React.JSX.Element {
+export function Breakable({ text, keep = 0 }: { readonly text: string; readonly keep?: number }): React.JSX.Element {
+  const parts = text.split(SEPARATED);
+  while (parts.length > 1 && parts[0]!.length < keep) parts.splice(0, 2, `${parts[0]!}${parts[1]!}`);
   return (
     <>
-      {text.split(SEPARATED).map((part, at) => (
+      {parts.map((part, at) => (
         <Fragment key={at}>
           {at === 0 ? null : <wbr />}
           {part}
