@@ -410,7 +410,7 @@ The remaining words findings on the CA-X01 ledgers, which were project screens' 
 
 ### CA-X07 — The contact sheet, looked at
 
-**Status: the sheet is made and current; the owner's sign-off is not yet given, and W2-04 is still open.** Neither is ticked.
+**Status: the sheet is made and current, and W2-04 is closed (`41b43de`); the owner's sign-off is not yet given, and is not ticked.**
 
 **The sheet.** It lives in the owner's local reports, not committed, because its 120 PNGs are 14 MB: `.local/reports/2026-10-11-computer-control-wave-2u/contact-sheet/`.
 
@@ -435,7 +435,12 @@ node /tmp/w2u-sheet.mjs <sheet> <worktree> <head>      # the pages; a 60-line sc
 
 **Sent to the owner.** `SendUserFile` refused, because this session has no project thread to put a file in. The sheet's path is in the hand-off to the owner. Their sign-off and its date go here when given.
 
-**W2-04, still open.** The committed app screenshots (`reports/app-*.png`, `pnpm app:shoot:update`) are taken at the packaged window's natural size. With the display locked they come out at another height (W2-04's own cause). `IOConsoleLocked` read *true* at 17:20, 18:20 and every check between, so they were not regenerated. That needs `pnpm --filter @svatah/yam-desktop package` (not `package:test`) and an unlocked display.
+**W2-04, closed.** The committed app screenshots (`reports/app-*.png`, `pnpm app:shoot:update`) are taken at the packaged window's natural size. With the display locked they come out at another height (W2-04's own cause). `IOConsoleLocked` read *true* from 17:20 to 18:20, and *false* at 18:48. Then `pnpm --filter @svatah/yam-desktop package` and `pnpm app:shoot:update` at `4a0f405` took all fifteen (`41b43de`):
+
+- the fourteen renderer screens at 2560×1598;
+- `app-flows-ax.png`, the window through the AX adapter, at 2560×1662: the same window with its title bar; 379 nodes in 2.2 s, load 20 over 28 CPUs.
+
+The old set was 1656 px tall, from a window size of an earlier build. The new set agrees with its own AX shot. The shoot's throwaway profile then failed to be removed (ENOTEMPTY: the app was still writing as it quit). The removal is retried now, and the leftover folder was removed by hand.
 
 **EX-N3, re-measured with the final rules.** CA-X01's baseline was measured with the first rules. The clip rule changed in CA-X02 (it stops at the first box that scrolls, and treats closed disclosures and visually hidden text as not shown), and CA-X06 added `retired-term`. So `559ff10` was measured again with today's harness and rules.
 
@@ -473,3 +478,59 @@ Per task, the record takes: the time, unaided or not, where the person hesitated
 **The gap.** The Done line needs four of five people to complete each task unaided within five minutes. With one person, it can be met only as *each failure is a recorded finding with a task in a later wave*. The missing three people are themselves that kind of finding, filed as **W2U-01** with a task for the wave after 3a ("CA-X08 with three people who have never seen Yam").
 
 **W2-06** (the AX side of `yam eval self` launches the app on the person's profile) was not taken. The harness work did not make it cheap, and the wave's instructions made it optional.
+
+## The gate
+
+From a clean clone of `computer-control-wave-2u` each time, on this Mac (28 CPUs), with the logs in `.local/reports/2026-10-11-computer-control-wave-2u/gate/`:
+
+```
+CI=true pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build && pnpm -r typecheck && pnpm -r test && pnpm lint
+git status --short          # empty
+pnpm docs:check
+pnpm --filter @svatah/yam-desktop package:test && cd apps/desktop && npx playwright test
+```
+
+| Run | Head | Result | Load |
+|---|---|---|---|
+| 1 | `7c672f2` | **Failed** in `@svatah/yam-mcp`, 3 of 118 (see below); `pnpm -r test` stopped there | 16–41 |
+| 2 | `4a0f405` | **Passed.** Install, build, typecheck, 37 packages' tests (5743 passed, 3 skipped), lint, a clean tree and `docs:check`, 18:39–18:48 | 12–29 |
+| 2, packaged | `4a0f405` | 58 of 60. The two failures were cases that predated CA-X06's words and the broker's rate limit, fixed in `25f8c9a` | 24–36 |
+| Packaged again | `25f8c9a` (worktree, committed, `package:test`) | **60 of 60**, 2.5 min | 26 |
+
+**What run 1 found** (fixed in `4a0f405`):
+
+- Since W2-15, a service holding the app's secret followed every broker in the account's registry as the person. Test brokers register there while they run. So `access-service.test.ts`'s service followed `launch-refusals.test.ts`'s broker, which ran beside it. That broker saw a person watching and asked where it should have refused, and the access test received the other broker's request.
+- Had the owner's Yam been running, a test's service would have followed it as the person. None was: the account's `brokers/` was empty before and after each run.
+- A view now follows the account's other brokers only when its own broker keeps the account's state, or when it is given a registry of its own (`YAM_STOP_REGISTRY`, as the packaged suite gives the app it drives).
+- `every-broker.test.ts` shows that a view with a state of its own never reads the account's registry. Without the check, it returns the person's broker.
+- `server.test.ts` still expected the person's terminal to hold as "yam cli", which W2-38 changed to "You (terminal)".
+- A broker started by run 1's tests outlived the run, as an idle broker does for fifteen minutes. It was stopped by its pid with SIGTERM, and its record left the registry.
+
+**W2-52.** "A person revokes what they just allowed" passed in both full packaged runs (`4a0f405` and `25f8c9a`). With the cause fixed in `db93ead`, it has not recurred.
+
+**The owner's Yam folder.** `~/Library/Application Support/Yam` was listed before and after every run that drove the packaged app, or started brokers: the packaged cases, the shoot, the baseline re-measure and the gates. `preferences.json` and any audit file were md5'd each time. Each time, the only difference was the `brokers/` folder's own modification time, and it was empty again. The script is `/tmp/w2u-yamfolder.sh`, kept with the gate's logs.
+
+## The Linux leg
+
+`25f8c9a` from a clean clone, as a tarball made with `COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs`, in Docker under colima (`yam-verify-linux-full`, 8 CPUs, Xvfb). The run script is the wave 2 verification's `linux-run.sh`. Logs are in `.local/reports/2026-10-11-computer-control-wave-2u/linux-25f8c9a/`.
+
+- `install=0 browsers=0 build=0 typecheck=0 test=0`, and a clean tree. 37 packages: 5731 passed, 15 skipped. 02:00–02:10 UTC.
+- **The geometry pass holds under Xvfb's fonts.** `apps/desktop/test/see.test.ts` ran the 30 states at both sizes and themes against the empty ledger and passed, in 62 s. So did `failures.test.ts` (10 cases), `see-rules.test.ts` (27) and the cockpit's pass. The packaged cases are a macOS leg and are skipped on Linux, as before.
+
+## Findings, new in wave 2U
+
+| Id | Severity | Finding | State |
+|---|---|---|---|
+| W2U-01 | gap | CA-X08's Done line needs five people; by the owner's answer there is one. The owner's two rounds were not held in this session, so CA-X08 is not done. | Open. Protocol in CA-X08. The missing three people are a task for the wave after 3a ("CA-X08 with three people who have never seen Yam") |
+| W2U-02 | low (UX) | At 80×24 the cockpit cuts Access's *Recent* lines ("stopped keeping the r…"). Their whole is only in `yam access log` or a wider terminal. The cockpit pass allows a cut list row, on the premise that its whole is elsewhere on screen, and here it is not. | Open → a later wave's cockpit task: wrap *Recent*, or show the selected line whole in the inspector |
+| W2U-03 | low | By W2-15's design, the person's own Yam follows every broker on the account, a running test suite's included, as `yam access watch` already did. A suite run while the owner's Yam is open can see a person view and ask rather than refuse, and the owner sees its requests. | Open, recorded. The tests that depend on "no person view" are environment-dependent while the owner's Yam is open |
+| W2U-04 | test | EX-N3: the 24×24 target rule found nothing at `559ff10` and nothing at the head, in all three passes. It cannot tell the two apart. | Marked, not counted. It still bites on its broken page |
+| W2U-05 | process | The contact sheet could not be delivered from this session (`SendUserFile`: no project thread). | Open. The owner's sign-off on CA-X07 waits on it |
+
+## Known gaps, in one place
+
+- **CA-X07**: the owner's sign-off on the sheet, and its date.
+- **CA-X08**: not done; W2U-01.
+- **The CA-X03 and CA-X04 Done lines' people halves** are CA-X08's and are not met.
+- **W2-06** was not taken (optional; the harness work did not make it cheap).
+- The cockpit has no *Details* (CA-X05 deviation). A terminal says the sentence and the fixing command.
