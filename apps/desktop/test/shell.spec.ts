@@ -1253,7 +1253,9 @@ test("the Import screen previews into the open project and nowhere else", async 
 test("the Settings screen shows the project and never a credential", async () => {
   await goTo("settings", "Settings");
   await expect(page.locator("#settings-project")).toContainText("yam-fixtures");
-  await expect(page.locator("#settings-run")).toContainText("playwright");
+  // The way it connects, in words (CA-X06): "Browser", not the adapter's name.
+  await expect(page.locator("#settings-run")).toContainText("Connect using");
+  await expect(page.locator("#settings-run")).toContainText("Browser");
   // A boolean, never the key (REQ-NFR-6, REQ-ADE-4).
   await expect(page.locator("#settings-service")).toContainText(/available|none/);
   await expect(page.locator("#inspector-diagnostics")).toBeVisible();
@@ -2418,7 +2420,16 @@ test("what a person sees on the packaged app, at both sizes and in both themes (
         await goTo("session", "Session");
         // Introduced once Access has loaded, which is when the app's service has reached its broker.
         const agent = await introduceAgent(`e2e onlooker ${run} ${String(size.width)} ${theme}`);
-        const asked = await raise(agent, "uptime");
+        /*
+         * The broker takes ten new requests a minute from all agents (design
+         * §7.4), and in the full suite the cases before this one can have
+         * spent them: refused for that, it waits the minute out once.
+         */
+        const asked = await raise(agent, "uptime").catch(async (error: unknown) => {
+          if (!String(error).includes("too often in the last minute")) throw error;
+          await page.waitForTimeout(61_000);
+          return await raise(agent, "uptime");
+        });
         await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
         await readIt();
         for (const one of await findingsOf(page, "packaged:session-request", at)) found.set(one.key, `${one.detail} [${at}]`);
