@@ -195,8 +195,12 @@ export function bridgeScript(): string {
     const state = hash.get("state") || "none";
     const theme = hash.get("theme") || "light";
     const failed = hash.get("failed");
-    const info = { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/checkout", adopted: false };
-    const prefs = { theme, window: { width: innerWidth, height: innerHeight }, recentProjects: [] };
+    // No project open yet, as the app starts, with the projects opened before (W2U-13's first-run state).
+    const firstRun = hash.get("firstRun") === "1";
+    const info = firstRun
+      ? { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Library/Application Support/Yam/workspace", projectless: true, adopted: false }
+      : { url: location.origin + "/s/" + state, token: "see", project: "/Users/person/Projects/checkout", adopted: false };
+    const prefs = { theme, window: { width: innerWidth, height: innerHeight }, recentProjects: JSON.parse(hash.get("recents") || "[]") };
     // What the renderer asked of the bridge, for a test to read (CA-X05's actions).
     const calls = [];
     Object.defineProperty(window, "__bridgeCalls", { value: calls });

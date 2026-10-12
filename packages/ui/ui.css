@@ -983,7 +983,17 @@
  * one could land on the other. Docked, it takes its own room: the work moves
  * down while it waits and comes back when it is answered. It never takes focus.
  */
-.sv-request-panel { background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: var(--r2); padding: 14px 18px 16px; margin: 12px 16px; font-size: 14px; max-height: 45vh; overflow: auto; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
+/*
+ * The answers are always in sight (W2U-13). The panel was one box capped at
+ * 45 % of the window that scrolled as a whole, so in a short window the ask
+ * filled it and Allow and Deny were under its fold: reachable, and not seen.
+ * Now it is a column whose body — what is asked, why it matters, the agent's
+ * words — gives up height first and scrolls, and whose answers keep theirs.
+ * Only if the answers alone do not fit does the panel itself scroll.
+ */
+.sv-request-panel { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: var(--r2); padding: 14px 18px 16px; margin: 12px 16px; font-size: 14px; max-height: 45vh; overflow: auto; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
+.sv-request-panel > * { flex: none; }
+.sv-request-panel > .sv-request-body { flex: 0 1 auto; min-height: 4.5em; overflow-y: auto; }
 .sv-request-top { display: flex; align-items: center; gap: 8px; }
 .sv-request-who { font-weight: 600; }
 /* An asker that is not a paired agent: its name is only what it calls itself (design §7.1; W2-13). */
@@ -1032,9 +1042,15 @@
   margin-left: auto;
 }
 
-/* A value drawn short, its whole a hover or a focus away, with Copy beside it. */
+/*
+ * A value drawn short, its whole a hover or a focus away, with Copy beside it.
+ * Copy goes under it before the value is cut (W2U-13): in the inspector at
+ * 1100×760, "this request's id" — words, not the value — was cut to
+ * "this request'…" to leave Copy its room beside it.
+ */
 .sv-shortened {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   max-width: 100%;

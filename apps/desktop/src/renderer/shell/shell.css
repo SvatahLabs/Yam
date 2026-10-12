@@ -51,9 +51,11 @@ body {
   /*
    * A row for a waiting request, docked above the work (CA-X02): empty and
    * zero-high when nothing waits. And the status line's row is as tall as its
-   * sentence: it wraps rather than cutting one at the window's edge.
+   * sentence: it wraps rather than cutting one at the window's edge. The top
+   * bar's row is as tall as the bar, which wraps onto a second line rather
+   * than draw one of its items over another (W2U-13).
    */
-  grid-template-rows: var(--topbar-h) auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100vh;
   overflow: hidden;
   background: var(--bg0);
@@ -66,16 +68,45 @@ body {
 
 /* ── top bar ──────────────────────────────────────────────────────────────── */
 
+/*
+ * The top bar wraps rather than overlaps (W2U-13).
+ *
+ * It was one line that could not grow. When its items did not fit — at 200 %
+ * zoom, where a 1280×800 window shows 640×400, or on the first run with the
+ * folders of recent projects in it, even at 1280×800 — the breadcrumb, which
+ * was allowed to shrink, went on drawing past its box and the next button
+ * was drawn over it, and the chip ran past the window's edge with its Stop.
+ * Now an item that does not fit goes onto a second line; the chip keeps the
+ * bar's right-hand end, on whichever line it is on; and the project's name is
+ * the one thing that may be drawn short, its whole a hover away.
+ */
 .sv-topbar {
   grid-column: 1 / -1;
   grid-row: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   min-width: 0;
-  padding: 0 16px 0 18px;
+  min-height: var(--topbar-h);
+  box-sizing: border-box;
+  padding: 6px 16px 6px 18px;
   border-bottom: 1px solid var(--line);
   background: var(--bg1);
+}
+
+.sv-topbar .sv-access-chip {
+  margin-left: auto;
+}
+
+#open-project {
+  max-width: min(36ch, 100%);
+}
+
+#open-project .sv-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sv-brand {
@@ -1028,9 +1059,12 @@ body {
     --rail-w: 150px;
     --inspector-w: 250px;
   }
-  .sv-surfaces-connect {
-    flex-wrap: wrap;
-  }
+  /*
+   * The connect form is a column now (CA-X03), whose address row wraps on its
+   * own. It was told to wrap here when it was a row; as a column that wraps,
+   * Chrome sized the address row at its narrowest — field and Connect on two
+   * lines — and kept the height, a 44 px gap above the field (W2U-13).
+   */
   /* The toolbar's actions wrap rather than being clipped off the right. */
   .sv-toolbar {
     flex-wrap: wrap;
@@ -1039,13 +1073,21 @@ body {
     padding: 4px 16px;
     overflow: visible;
   }
-  /* The list over the work, the two sharing the floor `.sv-main` keeps (W2U-66). */
+  /*
+   * The list over the work, each as tall as what it holds, and the work area
+   * scrolls (W2U-13). Sharing one box the window's height, each was left a
+   * sliver: at 900×680 Record's session pane — what is being recorded, and
+   * which gateway — had no height at all between the flows and Decisions.
+   * The list keeps a cap of its own, so a long one does not push the work
+   * out of reach.
+   */
   .sv-main {
     flex-direction: column;
+    flex: none;
   }
   .sv-list {
     width: auto;
-    max-height: 40%;
+    max-height: 16rem;
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
@@ -1075,7 +1117,7 @@ body {
   .sv-app {
     grid-template-columns: clamp(var(--rail-min), var(--rail-w), var(--rail-max)) minmax(0, 1fr);
     grid-template-rows:
-      var(--topbar-h)
+      auto
       auto
       minmax(0, 1fr)
       minmax(0, 0.55fr)
@@ -1113,6 +1155,57 @@ body {
      */
     --rail-min: 124px;
     --rail-w: 124px;
+  }
+}
+
+/*
+ * A short or narrow window is a page that scrolls (W2U-13).
+ *
+ * The shell is a window-high grid whose regions scroll inside themselves, and
+ * that holds while there is height to share. At 200 % zoom a 1280×800 window
+ * is a 640×400 page: the top bar, the status line and a docked request took
+ * nearly all of it, and the work and the inspector under it were left a few
+ * pixels each. So below 600 pixels high, or 820 across, the regions take the
+ * height of what they hold and the window scrolls, as a page does when a
+ * person zooms it (WCAG 1.4.10, reflow): down, never sideways — the app still
+ * cuts what is too wide for it, and the geometry pass counts that cut.
+ */
+@media (max-width: 820px), (max-height: 600px) {
+  .sv-app {
+    height: auto;
+    min-height: 100vh;
+    overflow-x: clip;
+    overflow-y: visible;
+    grid-template-rows: auto auto 1fr auto;
+  }
+  .sv-workspace,
+  .sv-inspector,
+  .sv-rail {
+    overflow: visible;
+  }
+  /* What scrolled inside the work is as tall as what it holds: the window scrolls instead. */
+  .sv-main {
+    flex: none;
+  }
+  .sv-list {
+    max-height: none;
+  }
+  /* The rail's last group follows the others, rather than waiting at the foot of a long page. */
+  .sv-rail-bottom {
+    margin-top: 0;
+  }
+  /*
+   * A waiting request's answers in the window's first screen, under the top
+   * bar: what is asked scrolls inside the panel, and the answers do not.
+   */
+  .sv-request-panel {
+    max-height: 70vh;
+  }
+}
+
+@media (max-width: 820px) {
+  .sv-app {
+    grid-template-rows: auto auto 1fr auto auto;
   }
 }
 

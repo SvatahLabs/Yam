@@ -160,6 +160,8 @@ export interface SeeState {
   readonly responses: FakeResponses;
   /** The bridge says the project did not open, with this message. */
   readonly failedToOpen?: string;
+  /** The bridge says no project is open, as when the app starts, and these were opened before. */
+  readonly firstRun?: { readonly recents: readonly string[] };
   /** What a person does after the window opens to reach the state. */
   readonly reach?: (page: Page) => Promise<void>;
 }
@@ -193,6 +195,25 @@ export const connect = async (page: Page): Promise<void> => {
 export const SEE_STATES: readonly SeeState[] = [
   /* Session */
   { name: "session-empty", kind: "empty", screen: "session", responses: project() },
+  /*
+   * The window as the app opens it, with no project yet (`App.tsx`: "the app
+   * starts projectless"), on a machine where projects were opened before: their
+   * folders are offered in the top bar. No state drew it, and with long names
+   * its top bar drew *Open a project* over the breadcrumb (W2U-13).
+   */
+  {
+    name: "session-first-run",
+    kind: "long",
+    screen: "session",
+    responses: project(),
+    firstRun: {
+      recents: [
+        "/Users/person/Projects/checkout",
+        "/Users/person/Projects/the-shop-we-are-rebuilding-for-the-autumn-sale",
+        "/Users/person/Work/customer-portal-acceptance-tests",
+      ],
+    },
+  },
   { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-record") },
   { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
   { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
@@ -298,9 +319,68 @@ export const SEE_STATES: readonly SeeState[] = [
   },
 ];
 
-/** The two sizes and two themes EX-03 names. */
-export const SEE_SIZES = [
-  { width: 1280, height: 800 },
-  { width: 1440, height: 900 },
-] as const;
+/** A window the pass draws in: its CSS size, and how many device pixels make one CSS pixel. */
+export interface SeeSize {
+  /** How the size is named in a finding's "seen" list and a screenshot's file name. */
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly scale?: number;
+}
+
+/*
+ * The sizes every state is drawn at: EX-03's two, and the 1100×760 the wave's
+ * contract names (step 3) — as a page that size, and as the content of a
+ * window that size, whose title bar takes 28 px of it (W2U-13).
+ */
+export const SEE_SIZES: readonly SeeSize[] = [
+  { name: "1280x800", width: 1280, height: 800 },
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1100x760", width: 1100, height: 760 },
+  { name: "1100x732", width: 1100, height: 732 },
+];
 export const SEE_THEMES = ["light", "dark"] as const;
+
+/*
+ * And smaller ones, for the states a person meets on the way in (W2U-13).
+ *
+ * The pass drew every state at 1280×800 and 1440×900 only, and the first-use
+ * path broke below them where nothing looked. On the packaged app at 200 %
+ * zoom — a 1280×800 window shows a 640×400 page — the verification counted 14
+ * geometry findings on Session, 16 with a request waiting and 9 on Access:
+ * the project button drawn over the breadcrumb, the chip's Stop past the
+ * window's edge, and the connect form and a request's answers in boxes that
+ * hid what did not fit. The adversarial check found the same at 900×680. The
+ * app sets no smallest window, and AX-17 names widths down to 420. So these
+ * states are drawn at both as well, in both themes, and held to the same
+ * empty ledger. The zoomed size is named for what it is, and drawn with two
+ * device pixels to a CSS pixel, as the zoomed window draws it.
+ */
+export const FIRST_USE_SIZES: readonly SeeSize[] = [
+  { name: "900x680", width: 900, height: 680 },
+  { name: "1280x800-at-200%", width: 640, height: 400, scale: 2 },
+];
+
+/**
+ * The states of the first-use path (design §16.5; CA-X08's five tasks): the
+ * window as it opens; connect, and what a failed connect says; record; an
+ * agent's request, answered where it appears or on Access; what was allowed,
+ * to take back; a stop; and the window when the project did not open.
+ */
+export const FIRST_USE: ReadonlySet<string> = new Set([
+  "session-first-run",
+  "session-empty",
+  "session-one",
+  "session-connect-failed",
+  "session-record",
+  "session-request",
+  "session-requests-many",
+  "session-stopped",
+  "access-one-request",
+  "access-many-requests",
+  "access-stopped",
+  "welcome-failed",
+]);
+
+/** The sizes a state is drawn at. */
+export const sizesOf = (state: string): readonly SeeSize[] => (FIRST_USE.has(state) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES);

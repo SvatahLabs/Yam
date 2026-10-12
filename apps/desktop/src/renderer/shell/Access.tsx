@@ -138,6 +138,8 @@ function Decisions(props: {
   readonly state: AccessState;
   readonly request: AccessRequestRow;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+  /** The answers must stay in sight: the panel's, not the inspector's, which a person scrolls to read. */
+  readonly inView?: boolean;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -156,6 +158,12 @@ function Decisions(props: {
     props.onAction(id, { request: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }), ...args });
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
+  /*
+   * Where a request arrives over a screen, its answers are always in sight,
+   * whatever the window's size (W2U-13): at 200 % zoom they were under the
+   * panel's fold. The geometry pass holds every control marked so to it.
+   */
+  const inView = props.inView === true ? { data: { "in-view": "true" } } : {};
   return (
     <>
       <div className="sv-request-acts sv-access-decide">
@@ -164,17 +172,18 @@ function Decisions(props: {
           label="Allow until it disconnects"
           disabled={inert}
           {...(why === undefined ? {} : { title: why })}
+          {...inView}
           onPress={decide("access.approve", { until: "disconnect" })}
         />
-        <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert} {...(why === undefined ? {} : { title: why })} onPress={decide("access.approve", { until: "once" })} />
-        <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" onPress={decide("access.deny", { for: "once" })} />
-        <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" onPress={() => setMore((open) => !open)} />
+        <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert} {...(why === undefined ? {} : { title: why })} {...inView} onPress={decide("access.approve", { until: "once" })} />
+        <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" {...inView} onPress={decide("access.deny", { for: "once" })} />
+        <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />
       </div>
       {more ? (
         <div className="sv-request-acts sv-access-decide">
-          <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert} onPress={decide("access.approve", { until: "1h" })} />
-          {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert} onPress={decide("access.approve", { until: "always" })} /> : null}
-          <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" onPress={decide("access.deny", { for: "always" })} />
+          <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert} {...inView} onPress={decide("access.approve", { until: "1h" })} />
+          {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
+          <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />
         </div>
       ) : null}
       {why === undefined ? null : (
@@ -256,8 +265,15 @@ export function RequestPanel(props: {
         <span className="sv-spacer" />
         {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
       </div>
-      <RequestBody request={request} idPrefix="request-panel" />
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} />
+      {/*
+        What is asked scrolls inside the panel when the window is short, and
+        the answers under it do not (W2U-13): at 200 % zoom the panel hid
+        Allow and Deny under its own fold.
+      */}
+      <div className="sv-request-body" id="request-panel-body">
+        <RequestBody request={request} idPrefix="request-panel" />
+      </div>
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView />
       <p className="sv-request-guard">
         Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />. ⌘⇧A moves here.
       </p>
@@ -357,16 +373,18 @@ export function AccessChip(props: {
         <span className={`sv-dot sv-tone-${DOT[chip.kind]}`} aria-hidden="true" />
         <span className="sv-access-chip-words">{chip.words}</span>
       </button>
+      {/* Stop, or Resume, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the window's edge. */}
       {chip.kind === "stopped" ? (
         <Button
           id="access-chip-resume"
           label="Resume"
           disabled={!resumable}
           {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person resumes." })}
+          data={{ "in-view": "true" }}
           onPress={pressed("access.resume")}
         />
       ) : chip.kind === "none" ? null : (
-        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" onPress={pressed("access.stop")} />
+        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
       )}
     </span>
   );

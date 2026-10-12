@@ -1,5 +1,6 @@
 /**
- * Every state, at both sizes and in both themes, measured (CA-X01).
+ * Every state, at both sizes and in both themes, measured (CA-X01); and at
+ * 1100×760, and the first-use states at smaller windows too (W2U-13).
  *
  * One browser; one context per size and theme; one page load per state. What
  * comes back is a list of findings keyed so a ledger can name them: the state,
@@ -14,19 +15,26 @@ import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./
 import { findingsOf, type SeeFinding } from "./findings.js";
 
 export type { SeeFinding };
-import { SEE_NOW, SEE_SIZES, SEE_STATES, SEE_THEMES, type SeeState } from "./states.js";
-
+import { FIRST_USE_SIZES, SEE_NOW, SEE_SIZES, SEE_STATES, SEE_THEMES, sizesOf, type SeeState } from "./states.js";
 
 export interface SeeReport {
   readonly findings: SeeFinding[];
+  /** How many state, size and theme triples were drawn and measured. */
   readonly measured: number;
+  /** How many there should have been: each state at each of its sizes, in both themes. */
+  readonly planned: number;
   readonly states: readonly string[];
 }
 
 /** Open a state in a page, and reach it as a person does. */
 export async function open(page: Page, host: SeeHost, state: SeeState, theme: string): Promise<void> {
   host.set(state.name, state.responses);
-  const hash = new URLSearchParams({ state: state.name, theme, ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }) });
+  const hash = new URLSearchParams({
+    state: state.name,
+    theme,
+    ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }),
+    ...(state.firstRun === undefined ? {} : { firstRun: "1", recents: JSON.stringify(state.firstRun.recents) }),
+  });
   await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}#${hash.toString()}`);
   if (state.failedToOpen === undefined) {
     await page.locator("#rail-flows").waitFor({ timeout: 30_000 });
@@ -52,21 +60,28 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
     browser = await chromium.launch();
     if (options.shots !== undefined) mkdirSync(options.shots, { recursive: true });
     await Promise.all(
-      SEE_SIZES.flatMap((size) =>
+      [...SEE_SIZES, ...FIRST_USE_SIZES].flatMap((size) =>
         SEE_THEMES.map(async (theme) => {
-          const context = await browser!.newContext({ viewport: size, colorScheme: theme, deviceScaleFactor: 1, reducedMotion: "reduce" });
+          const here = states.filter((one) => sizesOf(one.name).includes(size));
+          if (here.length === 0) return;
+          const context = await browser!.newContext({
+            viewport: { width: size.width, height: size.height },
+            colorScheme: theme,
+            deviceScaleFactor: size.scale ?? 1,
+            reducedMotion: "reduce",
+          });
           await context.addInitScript(bridgeScript());
           const page = await context.newPage();
           await page.clock.setFixedTime(new Date(SEE_NOW));
-          const at = `${size.width}x${size.height} ${theme}`;
-          for (const state of states) {
+          const at = `${size.name} ${theme}`;
+          for (const state of here) {
             await open(page, host, state, theme);
             for (const finding of await findingsOf(page, state.name, at)) {
               const known = byKey.get(finding.key);
               if (known === undefined) byKey.set(finding.key, { key: finding.key, state: finding.state, rule: finding.rule, detail: finding.detail, seen: [finding.at] });
               else if (!known.seen.includes(finding.at)) known.seen.push(finding.at);
             }
-            if (options.shots !== undefined) await page.screenshot({ path: join(options.shots, `${state.name}-${size.width}x${size.height}-${theme}.png`) });
+            if (options.shots !== undefined) await page.screenshot({ path: join(options.shots, `${state.name}-${size.name.replace("%", "")}-${theme}.png`) });
             measured += 1;
           }
           await context.close();
@@ -79,5 +94,6 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
     renderer.remove();
   }
   const findings = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
-  return { findings, measured, states: states.map((one) => one.name) };
+  const planned = states.reduce((sum, one) => sum + sizesOf(one.name).length * SEE_THEMES.length, 0);
+  return { findings, measured, planned, states: states.map((one) => one.name) };
 }

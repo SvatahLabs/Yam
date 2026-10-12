@@ -3,13 +3,14 @@
  *
  * The real renderer, built as the product builds it, in Chromium at 1280×800
  * and 1440×900, light and dark, over a fake service answering from recorded
- * fixtures (`test/see/`). Every finding the geometry pass and the words check
- * make is compared with `test/see/ledger.json`: what the app as wave 2 left it
- * was measured to do wrong, and what each later commit has not yet fixed. A
- * finding not in the ledger is a new defect and fails; a ledger line no longer
- * seen is fixed and fails until it is removed, so the ledger only shrinks and
- * says, at every commit, exactly what is still wrong. At the wave's head it is
- * empty.
+ * fixtures (`test/see/`); at 1100×760, as a page and as a window's content; and
+ * the first-use states at 900×680 and at 1280×800 zoomed to 200 % (W2U-13).
+ * Every finding the geometry pass and the words check make is compared with
+ * `test/see/ledger.json`: what the app as wave 2 left it was measured to do
+ * wrong, and what each later commit has not yet fixed. A finding not in the
+ * ledger is a new defect and fails; a ledger line no longer seen is fixed and
+ * fails until it is removed, so the ledger only shrinks and says, at every
+ * commit, exactly what is still wrong. At the wave's head it is empty.
  *
  * `YAM_SEE_REPORT=<file>` writes every finding with where it was seen;
  * `YAM_SEE_SHOTS=<dir>` writes a screenshot of each state at each size and theme.
@@ -31,7 +32,7 @@ describe("what a person sees (EX-03, EX-04)", () => {
     const now = new Map(report.findings.map((one) => [one.key, one]));
     const fresh = report.findings.filter((one) => !ledger.has(one.key)).map((one) => `${one.key}\n    ${one.detail} [${one.seen.join(", ")}]`);
     const fixed = [...ledger].filter((key) => !now.has(key));
-    expect(report.measured).toBe(report.states.length * 4);
+    expect(report.measured).toBe(report.planned);
     expect(fresh, "new findings: a person would see these").toEqual([]);
     expect(fixed, "fixed: take these off test/see/ledger.json").toEqual([]);
   }, 900_000);

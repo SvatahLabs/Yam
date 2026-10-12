@@ -2400,9 +2400,15 @@ test("a client that gives a paired agent's name is marked not paired, and is off
  * broker, at 1280×800 and 1440×900, light and dark — the same geometry pass and
  * words check, held to `test/see/ledger-packaged.json` the same way: nothing
  * new, and a fixed finding taken off.
+ *
+ * And at smaller windows (W2U-13): every screen at 1100×760, the size the
+ * wave's contract names; and the first-use path — Session, Record, a request
+ * waiting over Session, and Access — at 900×680 and at 1280×800 zoomed to
+ * 200 %, a 640×400 page drawn with two device pixels to a CSS pixel. That is
+ * where the verification's walk counted 14, 16 and 9 geometry findings.
  */
-test("what a person sees on the packaged app, at both sizes and in both themes (EX-03, EX-04, CA-X01)", async () => {
-  test.setTimeout(600_000);
+test("what a person sees on the packaged app, at every size and in both themes (EX-03, EX-04, CA-X01)", async () => {
+  test.setTimeout(1_200_000);
   /** A row to select when there is one: this test may run alone, before any run exists. */
   const selectIf = async (selector: string, text?: string): Promise<void> => {
     const rows = text === undefined ? page.locator(selector) : page.locator(selector).filter({ hasText: text });
@@ -2427,18 +2433,26 @@ test("what a person sees on the packaged app, at both sizes and in both themes (
     ["settings", async () => goTo("settings", "Settings")],
     ["access", async () => goTo("access", "Access")],
   ];
+  const FIRST_USE = new Set(["session", "session-record", "access"]);
+  const SIZES: Array<{ name: string; width: number; height: number; scale: number; only?: ReadonlySet<string> }> = [
+    { name: "1280x800", width: 1280, height: 800, scale: 1 },
+    { name: "1440x900", width: 1440, height: 900, scale: 1 },
+    { name: "1100x760", width: 1100, height: 760, scale: 1 },
+    { name: "900x680", width: 900, height: 680, scale: 1, only: FIRST_USE },
+    { name: "1280x800-at-200%", width: 640, height: 400, scale: 2, only: FIRST_USE },
+  ];
   const found = new Map<string, string>();
   // A name of this run's own: three denials of one name in five minutes and the broker stops asking for it.
   const run = Date.now().toString(36);
-  for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+  for (const size of SIZES) {
     for (const theme of ["light", "dark"] as const) {
       page = await livePage();
       const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: size.scale, mobile: false });
       await page.emulateMedia({ colorScheme: theme });
       try {
-        const at = `${size.width}x${size.height} ${theme}`;
-        for (const [name, reach] of STATES) {
+        const at = `${size.name} ${theme}`;
+        for (const [name, reach] of STATES.filter(([one]) => size.only === undefined || size.only.has(one))) {
           const started = Date.now();
           await reach();
           await page.waitForTimeout(700);
@@ -2448,7 +2462,7 @@ test("what a person sees on the packaged app, at both sizes and in both themes (
         // And a request waiting over Session, read after its click guard; then denied.
         await goTo("session", "Session");
         // Introduced once Access has loaded, which is when the app's service has reached its broker.
-        const agent = await introduceAgent(`e2e onlooker ${run} ${String(size.width)} ${theme}`);
+        const agent = await introduceAgent(`e2e onlooker ${run} ${size.name} ${theme}`);
         // In the full suite the cases before this one can have spent the broker's minute: `raise` waits it out once.
         const asked = await raise(agent, "uptime");
         await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });

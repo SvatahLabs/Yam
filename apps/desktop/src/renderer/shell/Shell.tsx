@@ -501,19 +501,27 @@ export function Shell(props: ShellProps): React.JSX.Element {
     if (typeof document === "undefined") return;
     const active = document.activeElement;
     if (active === null || active === document.body) {
-      document.getElementById("toolbar-title")?.focus();
+      /*
+       * Without scrolling to it (W2U-13): in a short window the page scrolls,
+       * and focusing the title scrolled the request docked above it, and the
+       * chip's Stop, out of the window.
+       */
+      document.getElementById("toolbar-title")?.focus({ preventScroll: true });
     }
   }, [state]);
 
   /*
    * A screen opens at its top (W2U-66). The work area scrolls now, and a person
    * who had scrolled Session down to its list would arrive halfway down the
-   * next screen they chose.
+   * next screen they chose; in a short window the page itself scrolls
+   * (W2U-13), and one who scrolled down to the rail's last rows and chose
+   * Access arrived at the foot of Access.
    */
   useEffect(() => {
     if (typeof document === "undefined") return;
     const work = document.getElementById("workspace");
     if (work !== null) work.scrollTop = 0;
+    if (document.scrollingElement !== null) document.scrollingElement.scrollTop = 0;
   }, [showing]);
 
   /* ── keys (LLD §13.7: ⌘K, and the accelerators on the buttons) ─────────── */
@@ -872,11 +880,20 @@ export function Shell(props: ShellProps): React.JSX.Element {
           The project, where Automations and Activity need one (T17). Surfaces
           works without it, so this says what is open rather than gating the app.
         */}
+        {/*
+          The project's name is the one thing in the bar that may be drawn
+          short, when it is too long for its room (W2U-13); its whole, and its
+          folder, are a hover away.
+        */}
         <Button
           id="open-project"
           label={projectLabel === undefined ? "Open a project" : `Project: ${projectLabel}`}
           variant="ghost"
-          title="Choose the project whose flows, bindings and runs Automations and Activity show"
+          title={
+            projectLabel === undefined
+              ? "Choose the project whose flows, bindings and runs Automations and Activity show"
+              : `Project: ${projectLabel}, in ${props.project}. Choose the project whose flows, bindings and runs Automations and Activity show`
+          }
           onPress={inviteProject}
         />
         {/*

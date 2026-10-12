@@ -151,6 +151,18 @@ describe("the geometry pass", () => {
     ).toContain("reach");
   });
 
+  it("in-view: a request's answer scrolled out of its panel (W2U-13)", async () => {
+    expect(
+      await rulesOn(`<div id="panel" style="width:300px;height:90px;overflow:auto"><p style="height:200px;margin:0">Claude Code wants to start bash -c npm run build</p><button id="allow" data-in-view="true">Allow once</button></div>`),
+    ).toContain("in-view");
+  });
+
+  it("in-view: the same answer kept under the part that scrolls is seen whole", async () => {
+    expect(
+      await rulesOn(`<div id="panel" style="width:300px;height:120px;display:flex;flex-direction:column"><div style="flex:1 1 auto;min-height:0;overflow:auto"><p style="height:200px;margin:0">Claude Code wants to start bash -c npm run build</p></div><button id="allow" data-in-view="true" style="flex:none">Allow once</button></div>`),
+    ).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

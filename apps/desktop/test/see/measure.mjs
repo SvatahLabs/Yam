@@ -16,7 +16,10 @@
  * - **reach** — a control outside the window or inside a box that hides its
  *   overflow and cannot be scrolled;
  * - **target** — a control smaller than 24×24 CSS pixels whose 24 px circle
- *   meets another control (WCAG 2.2, 2.5.8), inline links in a sentence aside.
+ *   meets another control (WCAG 2.2, 2.5.8), inline links in a sentence aside;
+ * - **in-view** — a control the page marks as one a person must always see
+ *   (`data-in-view`: a waiting request's answers, the chip's Stop) drawn less
+ *   than whole without a scroll (W2U-13).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -452,6 +455,26 @@ export function measure(options) {
             ? `inside a box that scrolls, which is itself out of sight or too small to show it (${nameOf(out.at)})`
             : "inside a box that hides its overflow and cannot scroll",
     });
+  }
+
+  /*
+   * in-view: a control a person must always see, drawn whole without a scroll
+   * (W2U-13). At 200 % zoom a waiting request's answers were reachable by
+   * scrolling its panel, and not in sight: a person read the ask, and the
+   * buttons to answer it were under the panel's fold; and the chip's Stop was
+   * past the window's edge.
+   */
+  for (const element of outer) {
+    if (!element.matches("[data-in-view]")) continue;
+    const seen = boxes.get(element);
+    if (seen === undefined) continue;
+    const whole =
+      seen.part !== undefined &&
+      seen.part.left <= seen.box.left + tolerance &&
+      seen.part.top <= seen.box.top + tolerance &&
+      seen.part.right >= seen.box.right - tolerance &&
+      seen.part.bottom >= seen.box.bottom - tolerance;
+    if (!whole) violations.push({ rule: "in-view", a: nameOf(element), detail: "a control a person must always see is cut, or out of sight until something is scrolled" });
   }
 
   /* target: smaller than 24 × 24, with its circle meeting another control's */
