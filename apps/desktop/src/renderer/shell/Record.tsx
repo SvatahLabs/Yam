@@ -178,6 +178,13 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               every time the screen renders would be noise; what this is, is a
               label on the session.
             */}
+            {state.gateway === "human" ? (
+              <p id="record-human-gateway" className="sv-card">
+                <Pill tone="info" label="human gateway" /> When a step needs an element, you click it
+                in the browser that opens. No model is asked.
+              </p>
+            ) : null}
+
             {state.gateway === "fake" ? (
               <p id="record-fake-gateway" className="sv-card">
                 <Pill tone="info" label="fake gateway" /> The groundings come from answers

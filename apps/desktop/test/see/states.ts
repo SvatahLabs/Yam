@@ -267,6 +267,20 @@ export const SEE_STATES: readonly SeeState[] = [
     },
   },
   { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-record") },
+  /*
+   * Record as most people first meet it (W2U-82): Yam's service on their own
+   * computer, which can open a browser for them, and no model credential — so
+   * the gateway chosen is the person, with its longest name. The fixture
+   * project's service has no display, which chose "fake"; the packaged pass,
+   * on a Mac, found the name cut at 1100×760.
+   */
+  {
+    name: "session-record-display",
+    kind: "mode",
+    screen: "session",
+    responses: project({ project: { ...(PROJECT.project as Raw), gateway: { credential: false, display: true } } }),
+    reach: async (page) => clickIf(page, "#session-mode-record"),
+  },
   { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
   { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
   { name: "session-many", kind: "many", screen: "session", responses: project({ surface: SURFACE_MANY }), reach: connect },
@@ -499,6 +513,7 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "session-one",
   "session-connect-failed",
   "session-record",
+  "session-record-display",
   "session-request",
   "session-requests-many",
   "session-stopped",

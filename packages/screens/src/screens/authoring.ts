@@ -632,9 +632,14 @@ export async function loadRecord(
       gateways: [
         {
           id: "human",
-          label: display
-            ? "human — you click each element in the browser that opens"
-            : "human — no display on the service's machine",
+          /*
+           * As short as the others (W2U-82): a chosen gateway is drawn whole in
+           * the bar, and "human — you click each element in the browser that
+           * opens" was cut at 1100 pixels on the machine most people record on,
+           * one with a display and no credential, where it is the default.
+           * Record says the rest under the bar once it is chosen.
+           */
+          label: display ? "human — you click each element" : "human — no display on the service's machine",
           available: display,
         },
         {
