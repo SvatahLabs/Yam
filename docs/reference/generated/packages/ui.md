@@ -75,3 +75,4 @@ The Yam design system: React components on Radix primitives, every one of them n
 | `TreeNode` | interface | `export interface TreeNode` |  |
 | `TreeProps` | interface | `export interface TreeProps` |  |
 | `UnnamedControlError` | class | `export class UnnamedControlError extends Error` |  |
+| `withCommands` | function | `export function withCommands(text: string): ReactNode` | A sentence with each command it marks `like this` drawn as a command, and the marks gone (W2U-17). |

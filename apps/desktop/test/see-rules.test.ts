@@ -282,4 +282,43 @@ describe("the words check", () => {
   it("the person's own content is theirs", () => {
     expect(rules("/Users/someone/.ssh", { yours: true })).toEqual([]);
   });
+
+  /*
+   * W2U-17: what the rules said they caught and did not. Each string was on a
+   * screen at ff45ec6, or is one the CA-X01 check showed the rules let through
+   * (its x01 item 5): the passes were clean because the rules were blind.
+   */
+  describe("what the rules missed (W2U-17)", () => {
+    it("task-id: a requirement id with a part between its letters and its number", () => {
+      for (const said of ["Every exposed story is idempotent (REQ-AUTO-8).", "never reaches a prompt, the audit, a result, a trace or a screenshot (REQ-NFR-6)", "REQ-ADE-10"]) {
+        expect(rules(said), said).toContain("task-id");
+      }
+    });
+    it("backtick: a command marked for a document and drawn with its marks", () => {
+      for (const said of ["No runs yet. `yam run` writes one.", "no flow files · run `yam init` to write one"]) expect(rules(said), said).toContain("backtick");
+      expect(rules("No runs yet. yam run writes one.")).toEqual([]);
+    });
+    it("service-address: the service's address without the word service", () => {
+      for (const said of ["Yam is running at 127.0.0.1:61561", "http://127.0.0.1:55702"]) expect(rules(said), said).toContain("service-address");
+      // A page a person connected to is theirs to see, with its address.
+      expect(rules("Page · 127.0.0.1:4173/checkout")).toEqual([]);
+      expect(rules("Connected to http://localhost:5173")).toEqual([]);
+    });
+    it("id-as-label: an id with no prefix the rule knew, or a short one", () => {
+      for (const said of ["Request 45d98ad0efc6db0a91ed306c", "session 1a2b3c4d5e6f", "ses_1a2b3c", "belongs to snapshot snap_1"]) {
+        expect(rules(said), said).toContain("id-as-label");
+      }
+      expect(rules("Run comp · 7 steps · 9.29 s")).toEqual([]);
+    });
+    it("process-id: a process id written with a colon", () => expect(rules("pid: 4121")).toContain("process-id"));
+    it("path: where a program or an app is installed", () => {
+      for (const said of ["/opt/homebrew/bin/node", "/Applications/Yam Test.app/Contents/Resources/app.asar"]) expect(rules(said), said).toContain("path");
+    });
+    it("iso-time: a timestamp with a space where its T was", () => expect(rules("Expires 2026-10-10 23:52:34")).toContain("iso-time"));
+    it("exception: an error's code, and what a program throws", () => {
+      for (const said of ["Error: connect EHOSTUNREACH 10.0.0.7:443", "getaddrinfo ENOTFOUND example.com", "Cannot read properties of null (reading 'name')"]) {
+        expect(rules(said), said).toContain("exception");
+      }
+    });
+  });
 });

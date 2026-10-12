@@ -58,6 +58,17 @@ const ASKED = [
  * one of the lines above (W2U-51's sweep).
  */
 const ASKED_WORDS = new Set(ASKED.flatMap((one) => one.split(" ")).filter((word) => /[/:=]/.test(word)));
+/**
+ * A word of what was asked, whole or cut short where a list's column ends: at
+ * 80 columns Access lists cursor's request as "start /opt/hom…", which is the
+ * ask, shortened, its whole a key away (W2-14). The words check's path rule
+ * reads /opt/ since W2U-17, and would take the ask for Yam's own words.
+ */
+const askedWord = (word: string): boolean => {
+  if (ASKED_WORDS.has(word)) return true;
+  const cut = /^(.{4,})…$/.exec(word)?.[1];
+  return cut !== undefined && [...ASKED_WORDS].some((one) => one.startsWith(cut));
+};
 
 /**
  * The person's own content in the frames: the fixtures project's files and its
@@ -190,7 +201,7 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
     for (const asked of ASKED) text = text.split(asked).join(" … ");
     text = text
       .split(" ")
-      .map((word) => (ASKED_WORDS.has(word) ? "…" : word))
+      .map((word) => (askedWord(word) ? "…" : word))
       .join(" ");
     text = text
       .split(/\s{2,}/)
@@ -295,6 +306,14 @@ describe("each cockpit rule bites", () => {
   });
   it("words: an id, a permission and an ISO time", () => {
     expect(rules([" yam Session    20×8", "request ar_31d0", "program.start", "2026-09-09T20:00"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:id-as-label", "words:permission-id", "words:iso-time"]);
+  });
+  it("words: an ask cut short in a list is what was asked; a path of Yam's own cut short is still a path (W2U-17)", () => {
+    const words = (line: string): string[] => rules([" yam Access    40×8", line], 40, 8).filter((one) => one.startsWith("words"));
+    expect(words("cursor start /opt/hom… high risk")).toEqual([]);
+    expect(words("project /Users/person/Proj…")).toEqual(["words:path"]);
+  });
+  it("words: a command drawn with a document's backticks, and a requirement's id (W2U-17)", () => {
+    expect(rules([" yam Session    20×8", "run `yam init`", "idempotent (REQ-AUTO-8)"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:backtick", "words:task-id"]);
   });
   it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
     expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);

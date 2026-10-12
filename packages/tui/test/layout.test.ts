@@ -27,6 +27,7 @@ import {
   footerFor,
   layoutFor,
   sizeOf,
+  unmarked,
   wrap,
   type Sized,
 } from "../src/layout.js";
@@ -220,6 +221,15 @@ describe("the footer fits the terminal (P10-F9)", () => {
     const keys = footerFor(100, actions);
     expect(keys.length).toBeGreaterThan(7);
     expect(keys.length).toBeLessThan(7 + actions.length);
+  });
+});
+
+describe("a command the model marks is drawn as its words (W2U-17)", () => {
+  it("drops the marks a document would have read, and keeps every word", () => {
+    expect(unmarked("Run `yam bindings prune` from a terminal; the service has no route for it.")).toBe(
+      "Run yam bindings prune from a terminal; the service has no route for it.",
+    );
+    expect(unmarked("Nothing is waiting for you.")).toBe("Nothing is waiting for you.");
   });
 });
 

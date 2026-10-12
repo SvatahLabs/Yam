@@ -29,6 +29,7 @@ import {
   FailureNotice,
   FieldRow,
   Shortened,
+  withCommands,
 } from "@svatah/yam-ui";
 import {
   CONNECT_KINDS,
@@ -573,7 +574,7 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
   if (!preview.shown) {
     return (
       <p className="sv-empty" id="surfaces-preview-unavailable">
-        No picture: {preview.message}
+        No picture: {withCommands(preview.message)}
         {preview.problem === undefined ? "" : ` ${preview.problem.nextAction}.`} The tree below is the
         whole page or app either way.
       </p>
@@ -1000,7 +1001,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
                 </pre>
                 <ul className="sv-notes" id="surfaces-copy-notes">
                   {commands.notes.map((note) => (
-                    <li key={note}>{note}</li>
+                    <li key={note}>{withCommands(note)}</li>
                   ))}
                 </ul>
               </details>
@@ -1160,7 +1161,7 @@ function AgentPanel(
             key: "MCP server",
             value: <Pill tone={handshake.tone} label={handshake.label} />,
           },
-          ...checks.map((one, at) => ({ key: at === 0 ? "Checked" : " ", value: one })),
+          ...checks.map((one, at) => ({ key: at === 0 ? "Checked" : " ", value: withCommands(one) })),
         ]}
       />
     </>

@@ -54,7 +54,7 @@ import {
   type Pane,
   type UiState,
 } from "./model.js";
-import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, wrap } from "./layout.js";
+import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, unmarked, wrap } from "./layout.js";
 import { Regions, regionsShowContent, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
@@ -1021,7 +1021,7 @@ export function App(props: AppProps): React.JSX.Element {
   const messageLines =
     ui.message === undefined && !busy
       ? []
-      : wrap(busy ? "working…" : (ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
+      : wrap(busy ? "working…" : unmarked(ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
   const messageShown = messageLines.length <= 3 ? messageLines : [...messageLines.slice(0, 2), messageLines.slice(2).join(" ")];
   const messageRows = messageShown.length;
   const typingRows = ui.typing === undefined ? 0 : 1;

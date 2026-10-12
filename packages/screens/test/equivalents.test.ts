@@ -12,10 +12,12 @@ import { spawnSync } from "node:child_process";
 import { isSecretField, type ElementDescription } from "@svatah/yam-schema";
 import {
   actionCommands,
+  drawnFindings,
   secretField,
   shellWord,
   SECRET_PLACEHOLDER,
   SECRET_VARIABLE,
+  WORDS_RULES,
 } from "../src/index.js";
 
 /** What `yam` saw when the copied command ran: its stdin and its arguments. */
@@ -174,6 +176,19 @@ describe("the notes say what will stop either working (SF-10, SF-13)", () => {
     });
     expect(notes.join(" ")).toContain("agent-1 holds this target");
     expect(notes.join(" ")).toContain("`yam surface check`");
+  });
+
+  /*
+   * W2U-17. The notes are drawn under *What Copy command and Copy MCP call
+   * copy*, a disclosure no fixture state opens, so the words pass never read
+   * them: one ended "(SF-13)", and the commands in them were drawn with their
+   * backticks. Every note any act can bring, as the app draws it.
+   */
+  it("draws no requirement id and no backtick in any note (W2U-17)", () => {
+    const every = actionCommands({ session: "s_1", action: "type", ref: "r2", snapshotId: "snap_1", args: { value: "x" }, secret: true, holder: "Claude Code (MCP)", verify: true }).notes;
+    expect(every.length, "a note that never shows is not checked").toBeGreaterThanOrEqual(5);
+    const rules = WORDS_RULES.filter((one) => one.id === "task-id" || one.id === "backtick");
+    expect(every.flatMap((note) => drawnFindings(note, rules)).map((one) => `${one.rule} "${one.match}": ${one.text}`)).toEqual([]);
   });
 });
 

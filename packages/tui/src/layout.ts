@@ -251,6 +251,14 @@ export const drawnWidth = (sizes: readonly number[]): number => {
 };
 
 /**
+ * A sentence the model wrote, as the cockpit draws it (W2U-17). The model marks
+ * a command a person may type as a document does, `yam bindings prune`, and the
+ * app draws the mark as code; a terminal has no code style, so the command is
+ * drawn as its words and the marks are not drawn at all.
+ */
+export const unmarked = (text: string): string => text.replace(/`([^`\n]+)`/g, "$1");
+
+/**
  * Text as lines no wider than `width`, every character of it kept (W2-14).
  *
  * The cockpit cut what did not fit with an ellipsis, which is right for a row

@@ -155,7 +155,7 @@ function flows(state: FlowsState, now: number): PaneModel {
   return {
     tree: {
       title: "Flows",
-      empty: "no flow files · run `yam init` to write one",
+      empty: "no flow files · run yam init to write one",
       nextActions: ["capture.start", "flows.compile"],
       lines: state.files.map((file) => ({
         key: file.file,
@@ -369,7 +369,7 @@ function runs(state: RunsState, now: number): PaneModel {
     },
     main: {
       title: "Runs",
-      empty: state.total === 0 ? "`yam run` writes one" : "no run matches these filters",
+      empty: state.total === 0 ? "yam run writes one" : "no run matches these filters",
       lines: state.rows.map((row) => ({
         key: row.runId,
         cells: [
@@ -757,7 +757,7 @@ function agents(state: AgentsState): PaneModel {
     tree: {
       // Who is connected is on Access now (D3; CA-U02); this is what they may call.
       title: `Tools · ${state.tools.length}`,
-      empty: "no story is exposed as a tool · run `yam tool serve --expose` to choose them",
+      empty: "no story is exposed as a tool · run yam tool serve --expose to choose them",
       lines: [
         ...state.tools.map((one) => ({
         key: one.name,
@@ -775,7 +775,7 @@ function agents(state: AgentsState): PaneModel {
     },
     main: {
       title: "Invocations",
-      empty: "no agent has called a tool yet · run `yam tool serve` to expose them",
+      empty: "no agent has called a tool yet · run yam tool serve to expose them",
       lines: state.invocations.map((one, at) => ({
         key: `invocation-${at}`,
         cells: [
@@ -813,7 +813,7 @@ function agents(state: AgentsState): PaneModel {
           dim(one.reason, { grow: true }),
         ],
       })),
-      footer: dim("`yam tool serve` exposes them over MCP"),
+      footer: dim("yam tool serve exposes them over MCP"),
     },
   };
 }
@@ -1175,7 +1175,7 @@ function importing(state: ImportState): PaneModel {
     },
     audit: {
       title: "migration-review.md",
-      empty: "nothing imported yet · run `yam import prototype <file>` to bring one in",
+      empty: "nothing imported yet · run yam import prototype <file> to bring one in",
       lines: (result?.notes ?? []).map((note, at) => ({
         key: `note-${at}`,
         cells: [
@@ -1342,7 +1342,7 @@ function settings(state: SettingsState): PaneModel {
     },
     main: {
       title: "Settings",
-      empty: "no project here · run `yam init` to start one",
+      empty: "no project here · run yam init to start one",
       lines: groups.flatMap((group) => [
         heading(group),
         ...state.rows

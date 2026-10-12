@@ -163,7 +163,11 @@ export interface ScreenStateBase {
   readonly screen: ScreenId;
   readonly title: string;
   readonly subtitle: string;
-  /** The status bar's context, left-hand side. */
+  /**
+   * The status bar's context, left-hand side: a name as it is written, or a
+   * sentence that begins as one. A command a person may type in it is marked
+   * `like this`, and a renderer draws it as a command, never the marks (W2U-17).
+   */
   readonly status: string;
   /** The endpoints this state was assembled from, in call order. */
   readonly sources: readonly string[];

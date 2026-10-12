@@ -66,6 +66,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `DESKTOP_HOLDER` | variable | `DESKTOP_HOLDER = "Yam desktop"` | How this desktop names itself when it takes a target (SF-13, T16). |
 | `Diagnostic` | interface | `export interface Diagnostic` |  |
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. The mockups' subtitle style. |
+| `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn (W2U-17). |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
 | `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |

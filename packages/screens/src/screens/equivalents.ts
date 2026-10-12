@@ -196,7 +196,7 @@ export function actionCommands(input: ActionCommandInput): ActionCommands {
   }
   if (input.holder !== undefined) {
     notes.push(
-      `${input.holder} holds this target, so the act is refused from anyone else until control is given up (SF-13).`,
+      `${input.holder} holds this target, so the act is refused from anyone else until control is given up.`,
     );
   }
   if (input.verify === true) {

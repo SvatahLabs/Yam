@@ -27,6 +27,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./controls.js";
 import { ConfirmDialog } from "./access.js";
+import { withCommands } from "./inline.js";
 import { requireNamed, type Named } from "../named.js";
 
 /* ── FieldRow ────────────────────────────────────────────────────────────── */
@@ -160,7 +161,7 @@ export function ShedBar(props: ShedBarProps): React.JSX.Element {
 /* ── StatusLine ──────────────────────────────────────────────────────────── */
 
 export interface StatusLineProps extends Named {
-  /** The sentence, in a person's words. */
+  /** The sentence, in a person's words; a command in it is marked `like this`, and drawn as one. */
   readonly message: string;
   readonly tone?: "neutral" | "pass" | "fail" | "abort";
   /** What the system said, word for word, shown only when asked for. */
@@ -180,7 +181,7 @@ export function StatusLine(props: StatusLineProps): React.JSX.Element {
   return (
     <div className={`sv-status-line sv-status-${props.tone ?? "neutral"}`} aria-label={label}>
       <span id={props.id} className="sv-status-message" role="status" aria-live="polite">
-        {props.message}
+        {withCommands(props.message)}
       </span>
       {props.action === undefined ? null : <Button id={props.action.id} label={props.action.label} onPress={props.action.onPress} />}
       {props.details === undefined || props.details === "" ? null : <DetailsButton id={`${props.id}-details`} details={props.details} />}

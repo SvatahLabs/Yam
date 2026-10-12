@@ -17,6 +17,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { STATUS, type StatusTone } from "@svatah/yam-ui-tokens";
 import type { ReactNode } from "react";
+import { withCommands } from "./inline.js";
 import { requireNamed, type Named } from "../named.js";
 
 export interface PillProps {
@@ -113,7 +114,7 @@ export interface TableProps<Row> extends Named {
   readonly rowKey: (row: Row) => string;
   readonly selected?: string;
   readonly onSelect?: (key: string) => void;
-  /** What the table says when it has no rows, and what writes one. */
+  /** What the table says when it has no rows, and what writes one; a command in it is marked `like this`. */
   readonly empty?: ReactNode;
 }
 
@@ -161,7 +162,7 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
      */
     return (
       <div id={props.id} role="group" className="sv-table-empty" aria-label={label}>
-        <p className="sv-empty">{props.empty ?? "Nothing here yet."}</p>
+        <p className="sv-empty">{typeof props.empty === "string" ? withCommands(props.empty) : (props.empty ?? "Nothing here yet.")}</p>
       </div>
     );
   }

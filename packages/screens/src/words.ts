@@ -4,11 +4,17 @@
  * The rules every string the app or the cockpit draws is held to: no adapter
  * named as a name, no permission identifier, no wave or task id, no process id,
  * no temporary or repository path, no request's or session's id as a label, no
- * timestamp in ISO form, no exception text, and none of the words the glossary
+ * timestamp in ISO form, no exception text, no service address, no backtick a
+ * document would have turned into a command, and none of the words the glossary
  * retired (CA-X06). `REQ-CLI-9` and `SF-20` held the
  * command line to this; the screens were never checked, and the Access screen
  * named a request `AR_45D98AD0EFC6DB0A91ED306C` with an expiry of
  * `2026-10-10T23:52:34.903Z` and a broker in `/var/folders/…`.
+ *
+ * Each rule catches what it says it catches (W2U-17): the task-id rule let
+ * "REQ-AUTO-8" through, nothing caught `yam run` drawn with its backticks, and
+ * the CA-X01 check found addresses, ids, paths, times and errors the rules'
+ * spellings missed. `apps/desktop/test/see-rules.test.ts` holds each of them.
  *
  * What is exempt, and why:
  * - a command a person may type (`code`): `yam access approve` names the
@@ -75,25 +81,33 @@ export const WORDS_RULES: readonly WordsRule[] = [
     id: "task-id",
     what: "a wave, task or requirement id",
     inCommands: true,
-    pattern: /\b(CA|REQ|SF|AX|EX|CX|PA|TV|LLD)-[A-Z]*\d+\b|\bW\d[A-Z]?-\d+\b|\bLLD §|\bT\d+\.\d+\b|\bwave \d\b/,
+    // REQ-AUTO-8 and REQ-NFR-6 have a part between the letters and the number (W2U-17).
+    pattern: /\b(CA|REQ|SF|AX|EX|CX|PA|TV|LLD)-(?:[A-Z]+-)?[A-Z]*\d+\b|\bW\d[A-Z]?-\d+\b|\bLLD §|\bT\d+\.\d+\b|\bwave \d\b/,
   },
   {
     id: "process-id",
     what: "a process id",
     inCommands: true,
-    pattern: /\bpid\s*\d+|\b\d{3,7} · this one\b|\bprocess \d{3,}\b/i,
+    pattern: /\bpid\s*[:#=]?\s*\d+|\b\d{3,7} · this one\b|\bprocess \d{3,}\b/i,
   },
   {
     id: "path",
-    what: "a temporary, home or repository path",
+    what: "a temporary, home, repository or installation path",
     inCommands: true,
-    pattern: /(^|[\s("'`=:])(\/var\/folders|\/private\/var|\/tmp\/|\/Users\/|\/home\/|~\/|[A-Z]:\\Users)|<home>|<repo>|Application Support\/|node_modules|ms-playwright|\.broker\b/,
+    pattern: /(^|[\s("'`=:])(\/var\/folders|\/private\/var|\/tmp\/|\/Users\/|\/home\/|\/opt\/|\/Applications\/|~\/|[A-Z]:\\Users)|<home>|<repo>|Application Support\/|node_modules|ms-playwright|\.broker\b/,
   },
   {
     id: "id-as-label",
     what: "a request's, session's or grant's id where a name belongs",
     inCommands: true,
-    pattern: /\b(ar|AR|s|g|p|a|req|snap|sess)_[A-Za-z0-9]{2,}\b/,
+    /*
+     * The prefixes Yam's ids have; a short one (`snap_1`); any short prefix with
+     * a digit in what follows (`ses_1a2b3c`); and an id with no prefix at all
+     * where a name belongs, after the word for what it names (`Request
+     * 45d98ad0…`, `session 1a2b3c4d5e6f`). A hash on its own is not one of these.
+     */
+    pattern:
+      /\b(ar|AR|s|g|p|a|req|snap|sess)_[A-Za-z0-9]{2,}\b|\bsnap_\d+\b|\b[a-z]{1,5}_(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{4,}\b|\b([Rr]equest|[Ss]ession|[Gg]rant|[Ss]napshot|[Aa]gent|[Pp]rincipal)\s+(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{6,}\b/,
   },
   {
     id: "target-key",
@@ -105,14 +119,28 @@ export const WORDS_RULES: readonly WordsRule[] = [
     id: "iso-time",
     what: "a timestamp in ISO form instead of a relative time",
     inCommands: true,
-    pattern: /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/,
+    // With its T, or with the space a log writes there (W2U-17).
+    pattern: /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/,
   },
   {
     id: "exception",
     what: "exception text a person cannot act on",
     inCommands: true,
     pattern:
-      /\b(browserType|page|locator|context|frame|elementHandle)\.[a-zA-Z]+:|Executable doesn't exist|\bat \S+ \(.*:\d+:\d+\)|\b(ENOENT|EACCES|EPERM|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EADDRINUSE|EPIPE)\b|\b(TypeError|ReferenceError|SyntaxError|RangeError)\b|\[object Object\]|\bundefined\b|\bNaN\b|\b(GET|POST|PUT|PATCH|DELETE) \/[a-z]/,
+      /\b(browserType|page|locator|context|frame|elementHandle)\.[a-zA-Z]+:|Executable doesn't exist|\bat \S+ \(.*:\d+:\d+\)|\b(ENOENT|EACCES|EPERM|ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EADDRINUSE|EPIPE|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|ENOSPC|EEXIST|EISDIR|ENOTDIR|EMFILE|EBUSY)\b|\b(TypeError|ReferenceError|SyntaxError|RangeError)\b|\bCannot (read|set) propert(y|ies) of\b|\bis not a function\b|\[object Object\]|\bundefined\b|\bNaN\b|\b(GET|POST|PUT|PATCH|DELETE) \/[a-z]/,
+  },
+  {
+    /*
+     * A command a document would have set as code, drawn with the backticks
+     * that mark it (W2U-17): "No runs yet. `yam run` writes one." on Runs, "run
+     * `yam init`" in the cockpit. The app draws a command as one — `<code>`, or
+     * `data-command` — and the cockpit draws it plain; a backtick a person can
+     * see is markup that was never read. Inside a command it is the shell's.
+     */
+    id: "backtick",
+    what: "a backtick drawn as text: a command marked for a document, shown with its marks",
+    inCommands: false,
+    pattern: /`/,
   },
   {
     /*
@@ -133,7 +161,15 @@ export const WORDS_RULES: readonly WordsRule[] = [
     id: "service-address",
     what: "the service's address as its status",
     inCommands: false,
-    pattern: /\bservice\s+(127\.0\.0\.1|localhost|\[::1\]):\d+/,
+    /*
+     * Named as the service's, said to be what Yam runs at, or on its own: the
+     * cockpit's status line drew "http://127.0.0.1:55702" with no word beside
+     * it (W2U-17). A loopback address alone, with a port the system handed out
+     * and no path, is the service's; a page a person opened has its own port
+     * and its path, and is theirs to see.
+     */
+    pattern:
+      /\bservice\s+(127\.0\.0\.1|localhost|\[::1\]):\d+|\b(running|serving|listening)\s+(at|on)\s+(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\]):\d+|(?<![\w/.:@-])(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\]):[3-6]\d{4}\/?(?![\w/.:?#%-])/,
   },
 ];
 
@@ -158,4 +194,24 @@ export function wordsFindings(text: string, where: { code?: boolean; yours?: boo
     if (found !== null) findings.push({ rule: rule.id, match: found[0].trim(), text });
   }
   return findings;
+}
+
+/**
+ * Every rule a sentence the model wrote breaks as it is drawn (W2U-17).
+ *
+ * The model marks a command a person may type as a document does, `yam run`,
+ * and a renderer draws the mark as a command: the app as `<code>` (the words
+ * check reads it as one), the cockpit as plain words. So what is between two
+ * marks is held to the command rules, the rest of the sentence to every rule,
+ * and a mark with no partner is a backtick drawn — which is how a sentence the
+ * model wrote is checked without a renderer.
+ */
+export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[] {
+  const parts = text.split(/`([^`\n]+)`/g);
+  const prose = parts.filter((_, at) => at % 2 === 0).join(" … ");
+  const commands = parts.filter((_, at) => at % 2 === 1);
+  return [
+    ...wordsFindings(prose, {}, rules).map((one) => ({ ...one, text })),
+    ...commands.flatMap((command) => wordsFindings(command, { code: true }, rules).map((one) => ({ ...one, text }))),
+  ];
 }

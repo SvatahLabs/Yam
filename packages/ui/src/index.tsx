@@ -79,6 +79,9 @@ export type { ConfirmDialogProps, SwitchProps } from "./components/access.js";
 export { DetailsButton, EmptyState, FailureNotice, FieldRow, Section, ShedBar, Shortened, StatusLine } from "./components/layout.js";
 export type { EmptyStateProps, FailureNoticeProps, FieldRowProps, SectionProps, ShedBarProps, ShortenedProps, StatusLineProps } from "./components/layout.js";
 
+/* A command in a sentence, drawn as one (W2U-17). */
+export { withCommands } from "./components/inline.js";
+
 /* The primitives Session needs (TV-A03). */
 export { Tree, Log, ModeStrip, PickerOverlay, AskOverlay, Toast, Split } from "./components/session.js";
 export type { TreeNode, TreeProps, LogLine } from "./components/session.js";

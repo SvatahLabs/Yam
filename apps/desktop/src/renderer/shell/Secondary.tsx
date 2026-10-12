@@ -165,7 +165,7 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
 
       <InspectorSection id="inspector-refused" title="Refused">
         {props.state.refused.length === 0 ? (
-          <p className="sv-empty">Every exposed story is idempotent (REQ-AUTO-8).</p>
+          <p className="sv-empty">Every exposed story is idempotent.</p>
         ) : (
           <KeyValues
             rows={props.state.refused.map((one) => ({ key: one.story, value: one.reason }))}
@@ -449,7 +449,7 @@ export function DataScreen(props: ScreenProps<DataState>): React.JSX.Element {
           rowKey={(row) => row.path}
           selected={state.selected ?? ""}
           onSelect={(selected) => props.onParams({ ...props.params, selected })}
-          empty="This project has no run data. `data.yaml` is where it goes."
+          empty="This project has no run data yet. It goes in data.yaml."
           columns={[
             { key: "path", header: "key", monospace: true, cell: (row) => row.path },
             {
@@ -513,8 +513,8 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
       {chosen.secret ? (
         <p className="sv-card">
           The value is never shown, never saved to <span className="sv-mono">data.yaml</span>, and
-          never reaches a prompt, the audit, a result, a trace or a screenshot (REQ-NFR-6). What is
-          edited here is the <i>name</i> of the variable it is read from.
+          never reaches a prompt, the audit, a result, a trace or a screenshot. What is edited here
+          is the <i>name</i> of the variable it is read from.
         </p>
       ) : null}
     </InspectorSection>

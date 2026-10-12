@@ -90,7 +90,7 @@ describe("the status line (W2U-16)", () => {
   it("begins every sentence as a sentence: a capital, a number, or a command as it is typed", () => {
     const lower = [...said]
       .filter(([name, one]) => !(name in NAMES) && one !== undefined && one.text !== "")
-      .filter(([, one]) => !one!.command && !/^[\p{Lu}\p{N}`]/u.test(one!.text))
+      .filter(([, one]) => !one!.command && !/^[\p{Lu}\p{N}]/u.test(one!.text))
       .map(([name, one]) => `${name}: "${one!.text}"`);
     expect(said.size, "no state was read").toBeGreaterThan(20);
     expect(lower).toEqual([]);
