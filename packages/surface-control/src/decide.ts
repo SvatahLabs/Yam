@@ -91,6 +91,20 @@ const COMPUTER_CONTROL = new Set<Permission>([
   "window.manage",
 ]);
 
+/*
+ * What touches the person's display besides computer control (PA-08,
+ * W2U-68): an application, driven through its accessibility interface, and a
+ * browser that was already running — the person's own, with its signed-in
+ * sessions, or an application's renderer, Yam's among them; design §10.2
+ * names these two as the ways onto Yam's own window. Neither is computer
+ * control by the catalogue's flag, so a stop let anyone but an agent drive
+ * them. A page opened or scripted in a browser Yam starts for the session is
+ * not here: it is headless unless asked for, driven through the browser's own
+ * protocol rather than the person's pointer and keyboard, and reaches nothing
+ * else on the display, so a script keeps it through a stop (D4, W1B-06).
+ */
+const TOUCHES_THE_DISPLAY = new Set<Permission>(["app.drive", "web.attach"]);
+
 /** What an agent can be told to pass on when nobody can be asked (§7.3). */
 const NOBODY_TO_ASK: ErrorNext = {
   kind: "tell-person",
@@ -303,14 +317,16 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
       (principal.agent !== undefined && context.stopped.agents.includes(principal.agent)));
   /*
    * What a stop refuses (PA-08, design §8; W1B-06): anything that touches the
-   * display or starts a program — and a project's run starts browsers and
+   * display — computer control, an application, a browser already running
+   * (W2U-68) — or starts a program — and a project's run starts browsers and
    * applications — for anyone but the app; and a stopped agent, everything it
    * would do, as the broker already refuses its operations that act. Reading
    * another principal's session only looks. Before, an agent's `yam_run` and
    * `yam_record` went on through a stop, and a call that had waited for the
    * person went on once they approved it, whatever had been stopped meanwhile.
    */
-  const actsAnywhere = control || check.permission === "program.start" || check.permission === "project.run";
+  const actsAnywhere =
+    control || TOUCHES_THE_DISPLAY.has(check.permission) || check.permission === "program.start" || check.permission === "project.run";
   const agentActs = principal.kind === "agent" && check.permission !== "session.observe";
   if (stopped && (actsAnywhere || agentActs) && !(principal.kind === "person" && principal.channel === "app")) {
     return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });

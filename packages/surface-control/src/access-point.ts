@@ -75,6 +75,19 @@ function actsWhileStopped(operation: BrokerOperation, args: Record<string, unkno
   return operation === "connect" || operation === "act" || operation === "request" || (operation === "control" && args["action"] === "take");
 }
 
+/**
+ * Whether a session was opened on something on the person's display (W2U-68):
+ * an application, by its name — what `app.drive` was asked about — or a
+ * browser that was already running, by its endpoint — what `web.attach` was.
+ * Its target says which (`targetIdFor`, on the same condition as `checksFor`);
+ * a desktop adapter opens nothing without an application's name. A page in a
+ * browser Yam started, and a terminal's program, are neither.
+ */
+function touchesTheDisplay(entry: SessionEntry | undefined): boolean {
+  const target = entry?.targetId ?? "";
+  return target.startsWith("app:") || target.startsWith("attach:");
+}
+
 /** `ACCESS_STOPPED`, and nothing to retry until a person resumes. */
 export function stoppedRefusal(session: string | undefined): Record<string, unknown> {
   const envelope = refusedEnvelope(makeRequestId(), session, "ACCESS_STOPPED", STOPPED_MESSAGE) as { error: Record<string, unknown> } & Record<string, unknown>;
@@ -711,6 +724,21 @@ export async function admit(
   const stop = ctx.stop?.();
   const stoppedHere = agent !== undefined && stop !== undefined && (isStopped(stop, agent.id, agent.configuration) || (agent.paired !== undefined && stop.agents.includes(agent.paired)));
   if (stoppedHere && actsWhileStopped(operation, args)) {
+    return { refused: stoppedRefusal(session) };
+  }
+  /*
+   * And what acts in a session already open on the display, for anyone but
+   * the person on the app channel, as the decision point's own rule has it
+   * (§5.2; W2U-68): an application driven through its accessibility interface,
+   * or a browser that was already running. Opening one is decided, and so is
+   * what an action opens, uploads or runs as script; a key pressed or a
+   * button clicked in it asks nothing, so a script, or the person's terminal
+   * an agent's shell can pass for (§3.4), went on driving it through a stop.
+   * Looking at it is not acting, and neither is holding it: in a stop the
+   * person takes any target (§8 step 5).
+   */
+  const onTheApp = principal.kind === "person" && principal.channel === "app";
+  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request") && touchesTheDisplay(session === undefined ? undefined : ctx.sessions.get(session))) {
     return { refused: stoppedRefusal(session) };
   }
 

@@ -212,14 +212,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   revoked — an answer to a request or a grant you made for a time, and on a
   stop of every agent what scripts were allowed too — what a paired agent is
   allowed always is paused, their holds are released, and every later call of
-  theirs that would act — and any program start, by anyone but the app — is
-  refused `ACCESS_STOPPED` (exit 24) until you resume with `yam access resume`, which
-  only you can. The stop is a file the broker reads on every call, written by
-  the trigger itself before it tells the broker, so a broker that is busy
-  cannot delay it, and it survives a restart. The log and the Access screen say
-  who stopped: a stop made in Yam is yours. A broker too busy to hear a stop
-  does the rest of it — cancels, revokes, releases and logs — the moment it
-  finds the file.
+  theirs that would act — and, by anyone but the app, any program start, and
+  any use of an application through its accessibility interface or of a
+  browser that was already running, a script's and your terminal's included —
+  is refused `ACCESS_STOPPED` (exit 24) until you resume with `yam access
+  resume`, which only you can. The stop is a file the broker reads on every
+  call, written by the trigger itself before it tells the broker, so a broker
+  that is busy cannot delay it, and it survives a restart. The log and the
+  Access screen say who stopped: a stop made in Yam is yours. A broker too
+  busy to hear a stop does the rest of it — cancels, revokes, releases and
+  logs — the moment it finds the file.
   `yam stop` that cannot write into a broker's state, or read the list of
   brokers or a broker's record in it, still stops every broker it can, names
   what it could not reach and exits failed. A stop file that cannot be read

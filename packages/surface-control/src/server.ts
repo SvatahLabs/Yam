@@ -487,13 +487,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * grant can name: each connection, configuration and paired agent, every
      * agent (`*`), and scripts (`unattributed`), whom the decision point stops
      * too (§5.2). For scripts that is the stronger reading of §8's "every
-     * agent", and the one that holds: a script's `app.drive` is not refused
-     * during a stop, so a grant naming Yam for scripts (W1B-17) was not even
-     * suspended by it. A stop of one agent takes back that agent's alone, and
-     * not a grant to every agent or to scripts, whom it did not stop. What
-     * lasts — a paired agent's *always* — is suspended, as before. A policy
-     * that cannot be written keeps them, suspended as every grant is: the stop
-     * is not held up for it (W2-20).
+     * agent", and the one that holds: a grant naming Yam for scripts (W1B-17)
+     * was not even suspended by a stop until a stop refused a script's
+     * `app.drive` too (W2U-68). A stop of one agent takes back that agent's
+     * alone, and not a grant to every agent or to scripts, whom it did not
+     * stop. What lasts — a paired agent's *always* — is suspended, as before.
+     * A policy that cannot be written keeps them, suspended as every grant is:
+     * the stop is not held up for it (W2-20).
      */
     let fromPolicy: Grant[] = [];
     try {

@@ -692,6 +692,56 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   /*
+   * W2U-68, from the W2U-06 fix's report. A stop refuses what would touch the
+   * display or start a program to anyone but the app (PA-08, design §5.2, §8
+   * step 1), and the decision point counted computer control, program starts
+   * and runs. Driving an application through its accessibility interface is
+   * none of these by the catalogue's flag: a script — or the person's
+   * terminal, which an agent's shell can pass for (§3.4) — opened a desktop
+   * session through a stop, and acted in one already open, which no check
+   * covers at all.
+   */
+  it("refuses anyone but the app an application, or a browser already running, while every agent is stopped, and leaves Yam's own browser alone (W2U-68)", async () => {
+    const opened: string[] = [];
+    const open = async (as: Parameters<typeof callBroker>[0], args: Record<string, unknown>): Promise<Answer> => {
+      const answer = await op(as, "connect", args);
+      if (answer.result?.sessionId !== undefined) opened.push(answer.result.sessionId);
+      return answer;
+    };
+    // Before the stop, a script has an application, a browser that was already running, and a page in Yam's own browser.
+    const app = (await open(unattributed(), { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
+    const joined = (await open(unattributed(), { attach: "http://127.0.0.1:9222" })).result!.sessionId!;
+    const page = (await open(unattributed(), { url: "https://example.com/" })).result!.sessionId!;
+    try {
+      expect((await accessBroker(unattributed(), "POST", "/access/stop", {})).status).toBe(200);
+      const before = reached.length;
+      const refused: Array<[string, Parameters<typeof callBroker>[0], "connect" | "act", Record<string, unknown>]> = [
+        ["a script opens an application", unattributed(), "connect", { app: "TextEdit", adapter: DESKTOP }],
+        ["a script presses a key in the application it has open", unattributed(), "act", { session: app, action: "press", args: { key: "Enter" } }],
+        ["the person's terminal presses a key in it", person(), "act", { session: app, action: "press", args: { key: "Enter" } }],
+        ["a script joins a browser already running", unattributed(), "connect", { attach: "http://127.0.0.1:9223" }],
+        ["a script presses a key in the browser it joined", unattributed(), "act", { session: joined, action: "press", args: { key: "Enter" } }],
+      ];
+      for (const [what, as, operation, args] of refused) {
+        const answer = operation === "connect" ? await open(as, args) : await op(as, operation, args);
+        expect(answer.error?.code ?? answer.status, what).toBe("ACCESS_STOPPED");
+      }
+      expect(reached.slice(before), "what the stop refused reached the adapter").toEqual([]);
+      // Yam's own browser, whose pages reach nothing on the person's display, works as it did (D4).
+      expect((await op(unattributed(), "act", { session: page, action: "navigate", args: { url: "https://example.com/next" } })).status).toBe("succeeded");
+      // Looking is not acting, and the person may take any target (§8 step 5).
+      expect((await op(unattributed(), "snapshot", { session: app })).status).toBe("succeeded");
+      expect((await op(person(), "control", { session: app, action: "take" })).status).toBe("succeeded");
+      await op(person(), "control", { session: app, action: "release" });
+    } finally {
+      await resume();
+    }
+    // And after the resume the script drives its application again.
+    expect((await op(unattributed(), "act", { session: app, action: "press", args: { key: "Enter" } })).status).toBe("succeeded");
+    for (const session of opened) await op(person(), "close", { session });
+  });
+
+  /*
    * Every trigger reaches the driver helpers without the broker (design §8),
    * tested now with a fake helper: it registers, and records the signal.
    */

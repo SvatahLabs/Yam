@@ -203,7 +203,8 @@ interface Grant {
 
 ```
 decide(principal, permission, target):
-  if stopped(globally or for principal) and permission is computer-control or program.start
+  if stopped(globally or for principal)
+     and permission is computer-control, app.drive, web.attach, program.start or project.run
      and not (principal.kind == "person" and principal.channel == "app"):
                                             return refuse ACCESS_STOPPED
   if principal.kind == "person":            return allow            # recorded all the same
@@ -348,7 +349,7 @@ stateDiagram-v2
 
 **What stopping does, in order:**
 
-1. The stop state — a global flag and a set of stopped agents, so a narrower stop never replaces a wider one — is on disk. From here `decide` refuses every agent operation that would touch the display or start a program, `ACCESS_STOPPED`.
+1. The stop state — a global flag and a set of stopped agents, so a narrower stop never replaces a wider one — is on disk. From here `decide` refuses every agent operation that would touch the display or start a program, `ACCESS_STOPPED`. A stop of everyone refuses the same to anyone but the app: computer control, an application driven through its accessibility interface (`app.drive`) or a browser that was already running (`web.attach`) — opening one, or acting in one already open — and a program start or a project's run (W1B-06, W2U-68). A page in a browser Yam starts for the session, which reaches nothing else on the display, stays a script's (D4).
 2. Each helper abandons its batch, releases every key and button in its pressed set, and answers with what it released.
 3. Running agent operations are cancelled at their next cancellation point (`AbortSignal`, which `act`, `snapshot`, `read` and `check` gain in this work). An adapter call that cannot be interrupted finishes, and its outcome is recorded `unknown` if it lands after the stop.
 4. Temporary grants of the stopped principals are revoked — every grant that allows for a while, an answer to a request or one a person made for a time, from the policy too — and persistent ones (a paired agent's *always*) are suspended until resume. A stop of everyone stops every principal a grant names: each agent, every agent (`*`) and scripts (`unattributed`); a stop of one agent, that agent's own. A refusal for a while stays, because a stop only lowers access (W2U-06).

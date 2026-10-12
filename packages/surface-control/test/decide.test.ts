@@ -132,6 +132,12 @@ const ROWS: Row[] = [
   { when: "a stop of one agent's configuration refuses it under a new connection", principal: { ...AGENT, id: "p_new" }, check: check("program.start", "bash"), context: ctx([grant("p_new", "program.start", ["bash"], { origin: "launch" })], { configuration: "cfg_one", stopped: { global: false, agents: ["p_agent", "cfg_one"] } }), expect: "deny:stopped" },
   { when: "a stop refuses a terminal person's computer control", principal: PERSON, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
   { when: "the app is not stopped by a stop", principal: APP, check: check("input.pointer", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
+  // W2U-68: an application on the display, or a browser already running there, is what a stop keeps anyone but the app from.
+  { when: "a stop refuses an unattributed client an application", principal: NOBODY, check: check("app.drive", "gedit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
+  { when: "a stop refuses a terminal person an application", principal: PERSON, check: check("app.drive", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
+  { when: "a stop refuses an unattributed client a browser already running", principal: NOBODY, check: check("web.attach", "http://127.0.0.1:9222"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
+  { when: "a stop leaves the app an application", principal: APP, check: check("app.drive", "TextEdit"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
+  { when: "a stop leaves an unattributed client's script in a page of its own alone (D4)", principal: NOBODY, check: check("web.script", "this page"), context: ctx([], { stopped: { global: true, agents: [] } }), expect: "allow" },
 ];
 
 describe("the decision point (design §5.2)", () => {
