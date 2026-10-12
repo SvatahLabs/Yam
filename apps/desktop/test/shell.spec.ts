@@ -1132,8 +1132,22 @@ test("the Heal review offers the runs worth healing", async () => {
   await goTo("heal", "Heal review");
   await expect(page.locator("#heal-candidates")).toBeVisible();
   await expect(page.locator("#heal-proposals")).toBeVisible();
-  // Nothing is written until a proposal is applied, and the screen says so.
-  await expect(page.locator("#heal-proposals")).toContainText("Nothing is written");
+  /*
+   * What the screen says follows from what there is to heal (W2U-18, W2U-79).
+   * With a run that failed, Heal run <id> is the way, and nothing is written
+   * until a proposal is applied; with none, there is nothing to propose — and
+   * this suite's runs, which pass or are stopped, leave none. This expected
+   * "Nothing is written" whatever there was, which W2U-18's sentence made
+   * false, and the packaged runs on the final head failed on it.
+   */
+  if ((await page.locator("#heal-candidates tbody tr").count()) === 0) {
+    await expect(page.locator("#heal-candidates")).toContainText("No run has a failure to heal.");
+    await expect(page.locator("#heal-proposals")).toContainText("Nothing to propose: no run has a failure.");
+  } else {
+    await expect(page.locator("#heal-proposals")).toContainText(/Press Heal run \S+ to propose a repair/);
+    await expect(page.locator("#heal-proposals")).toContainText("Nothing is written until you apply a proposal");
+    await expect(page.locator("#action-heal-run")).toBeVisible();
+  }
 });
 
 test("the Record review chooses its gateway and says what a fake session is", async () => {
