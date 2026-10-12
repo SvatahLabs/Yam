@@ -72,7 +72,24 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
     key: row === 0 ? line.key : `${line.key}~${String(row)}`,
     cells: line.cells.map((cell, index) => ({ ...cell, text: index === at ? part : row === 0 ? cell.text : "", width: sizes[index] ?? 0, grow: false })),
     ...(row === 0 && line.select !== undefined ? { select: line.select } : {}),
+    // Every row of an ask is part of it: read whole is every one of them on screen (W2U-47).
+    ...(line.ask === undefined ? {} : { ask: line.ask }),
   }));
+}
+
+/**
+ * What a frame put on screen (W2U-47): every row its lines were laid out on,
+ * at the width they were laid out at — a line wraps onto other rows at another
+ * — and which of those rows are drawn now. Reported by the frame that drew
+ * them, as the boxes are for the mouse: what counts is what was in front of a
+ * person, not what a renderer expects a pane to hold.
+ */
+export interface FrameDrawn {
+  readonly width: number;
+  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"] }>;
+  /** The rows on screen now are `rows.slice(from, to)`. */
+  readonly from: number;
+  readonly to: number;
 }
 
 /**
@@ -105,6 +122,8 @@ export interface FrameProps {
   readonly cursor: number;
   /** Draw the cursor row highlighted; false while another region has focus. */
   readonly showCursor?: boolean;
+  /** Told what this frame drew, each time it draws (W2U-47). */
+  readonly onDrawn?: (drawn: FrameDrawn) => void;
 }
 
 /**
@@ -139,6 +158,13 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const bar = scrollbar(start, rows, total, rows);
   const gutter = total > rows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
+  /* What is on screen is what is drawn below: the title takes the first of `rows`. */
+  props.onDrawn?.({
+    width: visual === narrow ? inner - 1 : inner - 2,
+    rows: visual.map(({ row }) => (row.ask === undefined ? { key: row.key } : { key: row.key, ask: row.ask })),
+    from: total === 0 ? 0 : start,
+    to: total === 0 ? 0 : Math.min(total, start + Math.max(0, rows - 1)),
+  });
 
   const drawn: React.JSX.Element[] = [];
   if (total === 0) {

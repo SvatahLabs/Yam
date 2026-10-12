@@ -56,7 +56,7 @@ import {
 } from "./model.js";
 import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, wrap } from "./layout.js";
 import { Regions, viewFor } from "./views.js";
-import { RailStrip, StatusBar } from "./widgets.js";
+import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -167,6 +167,25 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const overlayDrawn = useRef<{ id: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
   const readToEnd = useRef(new Set<string>());
+  /*
+   * And what Access's inspector has drawn of each request's asks (W2U-47):
+   * every row of an ask it put on screen, at the width it laid them out at —
+   * an ask wraps onto other rows at another. A request whose every ask row has
+   * been there is read whole, as one the overlay showed to its end is. At 120
+   * columns the inspector draws twenty-four of a request's forty asks, and
+   * reading down it with `j` puts the rest on screen.
+   */
+  const inspected = useRef(new Set<string>());
+  const noteDrawn = useCallback((_region: string, drawn: FrameDrawn): void => {
+    const asks = new Map<string, string[]>();
+    drawn.rows.forEach((row, at) => {
+      if (row.ask === undefined) return;
+      const seen = `${row.ask.request}\u0000${String(drawn.width)}\u0000${row.key}`;
+      if (at >= drawn.from && at < drawn.to) inspected.current.add(seen);
+      asks.set(row.ask.request, [...(asks.get(row.ask.request) ?? []), seen]);
+    });
+    for (const [request, rows] of asks) if (rows.every((one) => inspected.current.has(one))) readToEnd.current.add(request);
+  }, []);
   const loadAccess = useCallback(async (): Promise<void> => {
     try {
       setAccess((await screenById("access").load(props.service, {})) as AccessState);
@@ -440,12 +459,55 @@ export function App(props: AppProps): React.JSX.Element {
     }
   }, [props.service, reload, ui]);
 
+  /**
+   * The request an allow would answer, when it has not been read whole
+   * (design §7.1; W2-14, W2-42, W2U-47): the one the action is given, read as
+   * the action reads it — `request`, then `selected` — or, on Access with none
+   * chosen, the one the screen shows as chosen, or the first that waits.
+   */
+  const unreadAllow = useCallback(
+    (actionId: string, args: Record<string, unknown>): string | undefined => {
+      if (actionId !== "access.approve") return undefined;
+      const named = [args["request"], args["selected"]].find((one): one is string => typeof one === "string" && one.trim() !== "")?.trim();
+      const id = named ?? (ui?.screen === "access" ? ((ui.state as AccessState).selected ?? access?.requests[0]?.id) : undefined);
+      return id === undefined || readToEnd.current.has(id) ? undefined : id;
+    },
+    [access, ui],
+  );
+
   /** Run one action by id, then show the screen it points at. */
   const run = useCallback(
     async (actionId: string, answers: Record<string, string> = {}): Promise<void> => {
       if (ui === undefined) return;
       const action = actionById(actionId);
       if (action === undefined) return;
+      const given = { ...(ui.params as Record<string, unknown>), ...answers };
+      /*
+       * What a person allows is what they read (design §7.1; W2U-47), on every
+       * path that allows. W2-42 held the `a` key alone, and only under 120
+       * columns: the palette's *Allow the request*, and the line that asks for
+       * how long, reach this action here, and allowed twelve asks of which one
+       * was on screen; and at 120 columns `a` allowed forty asks of which the
+       * inspector had drawn twenty-four — the schema puts no bound on asks, so
+       * no width draws every request whole. So the gate is here, before
+       * anything is asked, and read whole is what the overlay and the inspector
+       * reported drawing: every ask on screen. A request not yet read opens in
+       * the overlay, which reads on with `j` and allows with o or t at its end.
+       */
+      const unread = unreadAllow(actionId, given);
+      if (unread !== undefined) {
+        const waiting = access?.requests.some((one) => one.id === unread) === true;
+        if (waiting) setOverlay({ id: unread, shownAt: Date.now(), top: 0 });
+        setUi({
+          ...ui,
+          paletteOpen: false,
+          paletteQuery: "",
+          typing: undefined,
+          message: waiting ? "Read the whole request here first: o or t allows it once every ask has been on screen." : "Choose a waiting request to allow first.",
+          messageTone: "abort",
+        });
+        return;
+      }
       /*
        * What the action said it needs, asked for before it is run (TV-06).
        *
@@ -454,7 +516,6 @@ export function App(props: AppProps): React.JSX.Element {
        * every time. The action declares the field; the cockpit opens a line for
        * it; neither invents the other's half.
        */
-      const given = { ...(ui.params as Record<string, unknown>), ...answers };
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
@@ -511,7 +572,7 @@ export function App(props: AppProps): React.JSX.Element {
         setBusy(false);
       }
     },
-    [props.service, reload, ui],
+    [access, props.service, reload, ui, unreadAllow],
   );
 
   /** Run an access action from a global key, saying what it did. */
@@ -519,11 +580,16 @@ export function App(props: AppProps): React.JSX.Element {
     async (actionId: string, args: Record<string, unknown>): Promise<void> => {
       const action = actionById(actionId);
       if (action === undefined) return;
+      // The overlay says why an allow waits before it gets here; this is the gate every allow passes (W2U-47).
+      if (unreadAllow(actionId, args) !== undefined) {
+        setUi((before) => (before === undefined ? before : { ...before, message: "Read the whole request before allowing it.", messageTone: "skip" }));
+        return;
+      }
       const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
       setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : failureLine(outcome.message), messageTone: outcome.ok ? "pass" : "abort" }));
       await loadAccess();
     },
-    [loadAccess, props.service],
+    [loadAccess, props.service, unreadAllow],
   );
 
   useInput((input, key) => {
@@ -767,23 +833,10 @@ export function App(props: AppProps): React.JSX.Element {
         return;
       }
       /*
-       * Allowing from Access is allowing what was read (design §7.1; W2-42).
-       * Under 120 columns the inspector is folded and the list draws a
-       * request's first ask, cut at the pane's edge, and `a` allowed all of it
-       * from there. A request not yet read whole opens in the overlay instead,
-       * which shows every ask and allows with o or t once the last has been on
-       * screen (W2-14). From 120 on, the inspector draws the request whole
-       * beside the list, and `a` asks for how long as it did.
+       * Allowing from Access is allowing what was read (design §7.1; W2-42):
+       * `run()` holds every allow, this key's included, until every ask of the
+       * request has been on screen (W2U-47).
        */
-      if (bound === "access.approve" && ui.screen === "access" && ui.layout.columns < INSPECTOR_MIN_COLUMNS) {
-        const selected = (ui.state as AccessState).selected;
-        const request = access?.requests.find((one) => one.id === selected) ?? access?.requests[0];
-        if (request !== undefined && !readToEnd.current.has(request.id)) {
-          setOverlay({ id: request.id, shownAt: Date.now(), top: 0 });
-          setUi({ ...ui, message: "Read the whole request here first: o or t allows it once every ask has been on screen.", messageTone: "abort" });
-          return;
-        }
-      }
       void run(bound);
       return;
     }
@@ -1058,6 +1111,7 @@ export function App(props: AppProps): React.JSX.Element {
           onBoxes={(drawn) => {
             boxes.current = drawn;
           }}
+          onDrawn={noteDrawn}
         />
       )}
 

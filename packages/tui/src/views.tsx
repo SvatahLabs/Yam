@@ -12,7 +12,7 @@
 import { Box as InkBox, Text } from "ink";
 import { isSplit, place, solve, type Box, type Placed, type Region } from "./regions.js";
 import { paneModel, type PaneContent, type PaneModel } from "./rows.js";
-import { Frame } from "./widgets.js";
+import { Frame, type FrameDrawn } from "./widgets.js";
 import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
@@ -143,6 +143,12 @@ export interface RegionsProps {
    * after somebody changes a minimum.
    */
   readonly onBoxes?: (boxes: ReadonlyMap<string, Box>) => void;
+  /**
+   * What each region's frame put on screen, by region (W2U-47): a request is
+   * allowed only once every row of every ask has been in front of a person,
+   * and the frame is what knows which rows those were.
+   */
+  readonly onDrawn?: (region: string, drawn: FrameDrawn) => void;
 }
 
 /**
@@ -216,6 +222,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
         focused={props.focus === region.id}
         content={content}
         cursor={props.cursor[region.id] ?? 0}
+        onDrawn={(drawn) => props.onDrawn?.(region.id, drawn)}
       />
     );
   };
@@ -241,6 +248,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
           focused
           content={props.view.panes[props.focus] ?? { title: "", lines: [], empty: "" }}
           cursor={props.cursor[props.focus] ?? 0}
+          onDrawn={(drawn) => props.onDrawn?.(props.focus, drawn)}
         />
       ) : null}
     </InkBox>

@@ -63,6 +63,13 @@ export interface Line {
    * to its end, such as why a view cannot decide and what to do instead.
    */
   readonly wrap?: boolean;
+  /**
+   * Which ask of which waiting request this line draws (design §7.1; W2U-47).
+   * A frame reports the rows it put on screen, and an allow waits until every
+   * row of every ask has been there: the line says what it is, so the cockpit
+   * does not work out from the model what a pane happened to draw.
+   */
+  readonly ask?: { readonly request: string; readonly at: number };
 }
 
 export interface PaneContent {
@@ -1306,7 +1313,7 @@ function access(state: AccessState): PaneModel {
               { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13).
               ...(request.paired === undefined ? [{ ...kv("", NOT_PAIRED, "abort"), key: "unpaired", wrap: true }] : []),
-              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: true })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: true, ask: { request: request.id, at } })),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
               ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
               kv("goes away", relative(request.expiresAt, now) ?? "soon"),

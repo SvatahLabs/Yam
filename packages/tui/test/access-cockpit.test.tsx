@@ -375,6 +375,89 @@ describe("`a` on Access allows only a request read whole (W2-42)", () => {
 });
 
 /*
+ * W2U-47: W2-42's gate sat on the `a` key alone, and only under 120 columns.
+ * The palette's *Allow the request* reaches the same action through `run()`,
+ * and allowed a request of twelve asks with eleven never on screen — after `v`
+ * from the overlay too, where `a` was held. And at 120 columns `a` allowed a
+ * request of forty asks of which the inspector had drawn twenty-four: the
+ * schema puts no bound on asks, so no width shows every request whole.
+ */
+describe("every way to allow waits for a request read whole (W2U-47)", () => {
+  /** Forty asks: more than the inspector has rows for at 120×40. */
+  const MANY = Array.from({ length: 40 }, (_, at) => `App${String(at + 1).padStart(2, "0")}`);
+  const FORTY_ASKS = { ...THREE_ASKS, id: "ar_forty", asks: MANY.map((app) => ({ permission: "app.drive", scope: [app] })), preview: MANY.map((app) => `use ${app}`) };
+
+  /** `^K`, *Allow the request*, `Enter` — and when a line asks for how long, a person's answer. */
+  async function allowFromPalette(one: Awaited<ReturnType<typeof cockpit>>): Promise<void> {
+    await one.press("\u000b");
+    await one.press("allow the request");
+    expect(plain(one.frame())).toMatch(/access\s+Allow the request/);
+    await one.press("\r");
+    await settle(150);
+    await answerHowLong(one);
+  }
+  /** What a person types when a line asks for how long: whatever happens next must still allow nothing unread. */
+  async function answerHowLong(one: Awaited<ReturnType<typeof cockpit>>): Promise<void> {
+    if (!/For how long/.test(plain(one.frame()))) return;
+    await one.press("once");
+    await one.press("\r");
+    await settle(150);
+  }
+
+  it("the palette's Allow the request, at 80×24, opens a request not read whole in the overlay rather than allowing it", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [TWELVE_ASKS] }, { columns: 80, rows: 24 });
+    await settle(900);
+    // Its row in the list, chosen: the list draws its first ask, cut at the pane's edge.
+    await one.press("\r");
+    await settle(150);
+    await allowFromPalette(one);
+    expect(decisions(one.service), "the palette allowed twelve asks of which one was on screen").toEqual([]);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from ");
+  });
+
+  it("after v from the overlay, the palette waits as a does", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [TWELVE_ASKS] }, { columns: 80, rows: 24 });
+    await settle(900);
+    await one.press("\u000f");
+    await settle(150);
+    await one.press("v");
+    await settle(200);
+    expect(overlayOf(one.frame())).toEqual([]);
+    await allowFromPalette(one);
+    expect(decisions(one.service), "the palette allowed what the overlay held").toEqual([]);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from ");
+  });
+
+  it("a, at 120×40, waits for a request longer than the inspector draws", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [FORTY_ASKS] }, { columns: 120, rows: 40 });
+    await settle(900);
+    await one.press("\r");
+    await settle(150);
+    await one.press("a");
+    await settle(150);
+    await answerHowLong(one);
+    expect(decisions(one.service), "a allowed forty asks with the inspector showing part of them").toEqual([]);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from ");
+  });
+
+  it("a, at 120×40, allows once the inspector has drawn every ask", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [FORTY_ASKS] }, { columns: 120, rows: 40 });
+    await settle(900);
+    await one.press("\r");
+    await settle(150);
+    // Read down the inspector to its end: every ask is on screen at some point.
+    await one.press("3");
+    for (let row = 0; row < 48; row += 1) await one.press("j");
+    expect(squash(paneOf(one.frame(), "3 Request from cursor").join(" "))).toContain(squash("use the app App40"));
+    await one.press("a");
+    await settle(150);
+    expect(plain(one.frame())).toMatch(/For how long/);
+    await answerHowLong(one);
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_forty", { until: "once" }]]);
+  });
+});
+
+/*
  * W2-45: before Access has loaded, the cockpit knows of no request, which is
  * not knowing that none waits; `^o` said "Nothing is waiting for you." It
  * says it has not heard who may use the computer yet, and where to look.

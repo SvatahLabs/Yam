@@ -201,8 +201,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   wrapped rather than cut, and when there are more than it has room for it
   says how many are below and takes no allow key until you have read on to
   the last (`j`), while no is always a key away, and Access, where `v` takes
-  it, shows it whole as well — in a terminal too narrow for Access to show it
-  whole, `a` opens it in the overlay first; a call that
+  it, shows it whole as well — and neither `a` there nor the palette's *Allow
+  the request* allows a request until every one of its asks has been on
+  screen, in the overlay or in Access's inspector, at any width: one that has
+  not been opens in the overlay first; a call that
   waits for you says that allowing it for a while allows its program with any
   arguments; a call that declares as a secret the program it starts, the file
   it uploads or where an address goes — or the words beside them that say what
