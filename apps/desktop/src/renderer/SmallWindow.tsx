@@ -9,15 +9,30 @@
  * preload — so it adds nothing to the bridge, and its requests carry the
  * launch's secret as the main window's do.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { actionById, applyAccessEvent, screenById, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
-import { AccessChip, RequestPanel } from "./shell/Access.js";
+import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
 import { refusal } from "./shell/access-state.js";
 
 export function SmallWindow(props: { readonly client: ServiceClient }): React.JSX.Element {
   const [state, setState] = useState<AccessState | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  /*
+   * ⌘⇧A moves focus to the waiting request here too, as the panel says it
+   * does — the request itself, never one of its answers (W2U-45). Nothing here
+   * bound the key, so the panel's "⌘⇧A moves here." was not so.
+   */
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!isRequestKey(event) || panelRef.current === null) return;
+      event.preventDefault();
+      panelRef.current.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const load = useCallback(async () => {
     setState((await screenById("access").load(props.client, {})) as AccessState);
   }, [props.client]);
@@ -50,7 +65,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
       <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
-      {state === undefined ? null : <RequestPanel state={state} onAction={onAction} />}
+      {state === undefined ? null : <RequestPanel state={state} onAction={onAction} panelRef={panelRef} />}
       <p className="sv-small-note" id="small-window-status" role="status">
         {message ?? "Yam stays here while an agent may use your screen."}
       </p>

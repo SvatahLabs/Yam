@@ -20,7 +20,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { access, allows, holdClock, mountShell, pending, settle, type Mounted } from "./shell-harness.js";
+import { access, allows, holdClock, mountShell, mountSmall, pending, settle, type Mounted } from "./shell-harness.js";
 
 let clock: ReturnType<typeof holdClock> | undefined;
 afterEach(() => {
@@ -112,6 +112,57 @@ describe("a request never defaults to Allow (design §7.2, §16.2)", () => {
     enter();
     await settle(50);
     expect(shell.approved(), "Enter allowed the request").toEqual([]);
+  });
+});
+
+describe("⌘⇧A moves focus to the waiting request, never to one of its answers (design §16.2)", () => {
+  /*
+   * ⌘⇧A focused the panel's first enabled button, which is Allow until it
+   * disconnects: ⌘⇧A, then Enter once the guard had lapsed, allowed — a
+   * keyboard path whose first answer is Allow, a default to Allow by another
+   * name. And on Access, where the request is in the inspector, and in the
+   * small window, the key moved focus nowhere (W2U-45).
+   */
+  const chord = (): void => void fireEvent.keyDown(window, { key: "A", code: "KeyA", metaKey: true, shiftKey: true });
+  /** What Enter on the focused element does, once the guard has lapsed: on a button, a press. */
+  const enter = (): void => {
+    const focused = document.activeElement as HTMLElement;
+    fireEvent.keyDown(focused, { key: "Enter", code: "Enter" });
+    act(() => focused.click());
+  };
+  const checked = async (shell: Mounted, where: string): Promise<void> => {
+    const focused = document.activeElement as HTMLElement | null;
+    clock!.advance(800);
+    enter();
+    await settle();
+    expect(shell.approved(), `⌘⇧A, then Enter, allowed the request (focus was on "${focused?.textContent ?? ""}")`).toEqual([]);
+    expect(focused?.closest(where) ?? null, `⌘⇧A did not move focus to the request (${where})`).not.toBeNull();
+    expect(focused?.closest("button") ?? null, `⌘⇧A moved focus to an answer: "${focused?.textContent ?? ""}"`).toBeNull();
+  };
+
+  it("on Session: the docked request itself (W2U-45)", async () => {
+    const shell = await mountShell(access());
+    clock = holdClock();
+    await arrive(shell, "ar_key");
+    chord();
+    await checked(shell, "#request-panel");
+  });
+
+  it("on Access: the request in the inspector (W2U-45)", async () => {
+    const shell = await mountShell(access({ requests: [pending("ar_on_access")] }));
+    clock = holdClock();
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await found(shell, "#inspector-request-allow-disconnect");
+    chord();
+    await checked(shell, "#inspector-request");
+  });
+
+  it("in the small window: its request (W2U-45)", async () => {
+    const small = await mountSmall(access({ requests: [pending("ar_small")] }));
+    clock = holdClock();
+    await found(small, "#request-panel");
+    chord();
+    await checked(small, "#request-panel");
   });
 });
 

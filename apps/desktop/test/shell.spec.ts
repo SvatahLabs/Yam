@@ -2254,6 +2254,8 @@ test("every control on a request is named and id'd, and a key reaches it (CA-U03
   await expect(page.locator("#request-panel [aria-live='polite']")).toContainText("e2e-named");
   await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+A" : "Control+Shift+A");
   expect(await page.evaluate(() => document.activeElement?.closest("#request-panel") !== null)).toBe(true);
+  // To the request itself, never to one of its answers: ⌘⇧A then Enter allowed (W2U-45).
+  expect(await page.evaluate(() => (document.activeElement?.closest("button") ?? null) === null), "⌘⇧A moved focus to an answer").toBe(true);
   await readIt();
   await page.locator("#request-panel-deny").click();
   await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");

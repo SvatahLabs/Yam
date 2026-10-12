@@ -45,6 +45,9 @@ import type { ScreenProps } from "./Secondary.js";
 /** How long a new request ignores clicks (design §16.2, T5). */
 export const CLICK_GUARD_MS = 750;
 
+/** ⌘⇧A (`Ctrl+Shift+A`): the key that moves focus to a waiting request, in the main window and the small one (design §16.2). */
+export const isRequestKey = (event: KeyboardEvent): boolean => (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "a";
+
 /** The toolbar's share of the screen's actions: the ones a person reaches for here. */
 const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access.os-recheck", "access.export-log", "access.adopt-broker"]);
 
@@ -223,9 +226,12 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
  * CA-X02).
  *
  * It is a region, not a dialog: nothing moves focus to it, and the screen
- * under it keeps working. `⌘⇧A` (`Ctrl+Shift+A`) moves focus to it — the shell
- * binds the key and calls `focus()` through the ref. A polite live region
- * says it arrived, so a screen reader hears it without being interrupted.
+ * under it keeps working. `⌘⇧A` (`Ctrl+Shift+A`) moves focus to it — the
+ * window binds the key and calls `focus()` through the ref — to the region
+ * itself, never to one of its answers (W2U-45): the key used to focus the
+ * first enabled button, Allow until it disconnects, so ⌘⇧A then Enter
+ * allowed once the guard had lapsed. A polite live region says it arrived, so
+ * a screen reader hears it without being interrupted.
  */
 export function RequestPanel(props: {
   readonly state: AccessState;
@@ -638,7 +644,13 @@ function viewsWords(views: AccessState["views"]): string {
   return places.length === 0 ? "nowhere else" : places.join(", ");
 }
 
-export function AccessInspector(props: ScreenProps<AccessState> & { readonly notifications?: "on" | "off" | "unknown" }): React.JSX.Element {
+export function AccessInspector(
+  props: ScreenProps<AccessState> & {
+    readonly notifications?: "on" | "off" | "unknown";
+    /** Where ⌘⇧A puts focus on Access, which draws no docked panel: the request itself, never one of its answers (W2U-45). */
+    readonly requestRef?: React.RefObject<HTMLDivElement | null>;
+  },
+): React.JSX.Element {
   const { state } = props;
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
   /*
@@ -673,7 +685,7 @@ export function AccessInspector(props: ScreenProps<AccessState> & { readonly not
               { key: "For a script", value: <Shortened id="inspector-request-copy-id" label="Copy id" value={request.id} shown="this request's id" /> },
             ]}
           />
-          <div className="sv-access-quote">
+          <div className="sv-access-quote sv-request-focus" id="inspector-request-body" role="group" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.requestRef}>
             <RequestBody request={request} idPrefix="inspector-request" />
           </div>
           {/* Guarded as the panel's are, from when this request is shown here: one arrives here too, and takes another's place (W2U-43). */}

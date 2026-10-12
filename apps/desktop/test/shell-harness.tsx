@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { Shell } from "../src/renderer/shell/Shell.js";
+import { SmallWindow } from "../src/renderer/SmallWindow.js";
 import type { ServiceClient } from "../src/renderer/client.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -117,6 +118,15 @@ export async function mountShell(answers: AccessAnswers): Promise<Mounted> {
   const view = render(<Shell client={fake as unknown as ServiceClient} project="/tmp/yam-shell-harness" serviceUrl="http://127.0.0.1:1" />);
   await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toBe("Access: No agents"));
   await waitFor(() => expect(view.container.querySelector("#workspace")?.textContent ?? "").not.toContain("Loading"));
+  return mounted(view, fake, responses);
+}
+
+/** The small window (`?small=1`, a desktop with no tray), once its Access has loaded. */
+export async function mountSmall(answers: AccessAnswers): Promise<Mounted> {
+  const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
+  const fake = fakeService(responses);
+  const view = render(<SmallWindow client={fake as unknown as ServiceClient} />);
+  await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toBe("Access: No agents"));
   return mounted(view, fake, responses);
 }
 

@@ -72,7 +72,7 @@ import {
 } from "@svatah/yam-screens";
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
-import { AccessChip, AccessInspector, AccessScreen, RequestPanel } from "./Access.js";
+import { AccessChip, AccessInspector, AccessScreen, RequestPanel, isRequestKey } from "./Access.js";
 import { refusal, useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
@@ -180,6 +180,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * the person on the app channel.
    */
   const panelRef = useRef<HTMLDivElement | null>(null);
+  /** The waiting request in Access's inspector, where ⌘⇧A goes on Access: no panel is docked there (W2U-45). */
+  const inspectorRequestRef = useRef<HTMLDivElement | null>(null);
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
   const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
@@ -496,12 +498,19 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void runAction("access.stop");
         return;
       }
-      // ⌘⇧A moves focus to a waiting request; nothing else ever does (design §16.2).
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "a") {
-        if (panelRef.current !== null) {
+      /*
+       * ⌘⇧A moves focus to a waiting request; nothing else ever does (design
+       * §16.2). To the request itself, never to one of its answers (W2U-45): it
+       * focused the panel's first enabled button, Allow until it disconnects,
+       * so ⌘⇧A then Enter allowed once the guard had lapsed — a default to
+       * Allow by keyboard. On Access, which draws no docked panel, the request
+       * is the one in the inspector, and the key went nowhere there.
+       */
+      if (isRequestKey(event)) {
+        const request = panelRef.current ?? inspectorRequestRef.current;
+        if (request !== null) {
           event.preventDefault();
-          const first = panelRef.current.querySelector<HTMLElement>("button:not([disabled])");
-          (first ?? panelRef.current).focus();
+          request.focus();
         }
         return;
       }
@@ -759,7 +768,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
       case "access":
-        return <AccessInspector state={state as AccessState} {...shared} {...(notifying === undefined ? {} : { notifications: notifying })} />;
+        return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
       default:

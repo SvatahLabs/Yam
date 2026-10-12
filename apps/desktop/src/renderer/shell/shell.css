@@ -333,6 +333,17 @@ body {
 }
 
 /*
+ * Where ⌘⇧A puts focus: the waiting request itself, never one of its answers
+ * (W2U-45) — ringed as every focused control is, so a person sees where the
+ * key went.
+ */
+.sv-request-panel:focus-visible,
+.sv-request-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/*
  * The toolbar is one row, and what gives is the words (P9-F5, Draft 2.12 §13.7).
  *
  * "a toolbar never wraps its buttons: a long title truncates". `Run
