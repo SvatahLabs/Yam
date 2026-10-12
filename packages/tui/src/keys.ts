@@ -109,6 +109,46 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
   { key: "q", command: "quit", label: "quit" , footer: "quit" },
 ];
 
+/** What holds the keyboard over a screen, when something does: the input handler takes these before the screen's keys. */
+export type Held = "request" | "palette" | "typing" | "help";
+
+/**
+ * What the footer prints while something holds the keyboard (W2U-31).
+ *
+ * The footer printed the screen's keys under the request overlay — "c connect
+ * s refresh the tree t take control" — while the overlay took every key, and
+ * `t` as *until it disconnects*: a person pressing t to take control allowed
+ * a high-risk request until its agent disconnected. Under the palette, the
+ * help overlay and a line being typed it printed the same keys, and none of
+ * them did there what it said. So while one of these holds the keyboard the
+ * footer prints its keys and nothing else. A request's answers are not here:
+ * they are on the overlay's own last row, beside what they answer; these are
+ * the keys that read it, leave it, and stop every agent, which `^x` does from
+ * anywhere. `j k` is printed only while the request has more rows than show.
+ */
+export const HELD_KEYS: Readonly<Record<Held, ReadonlyArray<{ readonly key: string; readonly label: string }>>> = {
+  request: [
+    { key: "j k", label: "read on / back" },
+    { key: "esc", label: "back to the screen" },
+    { key: "^x", label: "stop every agent" },
+  ],
+  palette: [
+    { key: "↑ ↓", label: "move" },
+    { key: "Enter", label: "run" },
+    { key: "esc", label: "close" },
+    { key: "^x", label: "stop every agent" },
+  ],
+  typing: [
+    { key: "Enter", label: "done" },
+    { key: "esc", label: "cancel" },
+    { key: "^x", label: "stop every agent" },
+  ],
+  help: [
+    { key: "esc", label: "close" },
+    { key: "^x", label: "stop every agent" },
+  ],
+};
+
 /**
  * The keys a screen may not bind, expanded from `COMMAND_KEYS`.
  *

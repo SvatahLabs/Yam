@@ -998,3 +998,60 @@ describe("a paired agent, listed once, in the cockpit (W2U-76)", () => {
     expect(plain(one.frame()).split("\n")[0]).toContain("2 agents connected");
   });
 });
+
+/* ── the footer says the keys that work now (W2U-31) ─────────────────────── */
+
+/*
+ * W2U-31: with a request open, the footer still printed the screen's keys —
+ * "c connect  s refresh the tree  t take control" — while the overlay held the
+ * keyboard and took `t` as "until it disconnects". A person pressing t to take
+ * control allowed a high-risk request until its agent disconnected. The help
+ * overlay and the palette hold the keyboard too, and the footer printed the
+ * same keys under them: none of them did what it said there.
+ */
+describe("the footer while something holds the keyboard (W2U-31)", () => {
+  /** The footer: the last row that is not inside a box — the help overlay and the palette are drawn under it. */
+  const footerOf = (frame: string): string =>
+    plain(frame)
+      .replace(/\n$/, "")
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !/^[┌│└┏┃┗]/.test(line))
+      .at(-1) ?? "";
+  /** Every key the screen and the cockpit print in the footer when nothing holds the keyboard, as printed. */
+  const screenKeys = async (screen: "session" | "flows" | "access"): Promise<string[]> => {
+    const { FOOTER_KEYS, keysFor } = await import("../src/keys.js");
+    return [...FOOTER_KEYS, ...keysFor(screen, screen === "session" ? "do" : undefined)].map((one) => `${one.key} ${one.label.toLowerCase()}`);
+  };
+
+  for (const [columns, rows] of [
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`prints none of the screen's keys while a request is open, and says how to leave and to stop, at ${columns}×${rows}`, async () => {
+      const one = await cockpit("session", QUIET, { columns, rows });
+      // Before: the screen's keys, take control among them where there is room.
+      if (columns >= 120) expect(footerOf(one.frame())).toContain("t take control");
+      one.service.emit({ kind: "access.requested", request: REQUEST });
+      await settle(150);
+      const footer = footerOf(one.frame());
+      expect(overlayOf(one.frame()).join("\n"), "the overlay is not open").toContain("Request from cursor");
+      for (const key of await screenKeys("session")) expect(footer, `the footer offers "${key}" while the request holds the keyboard`).not.toContain(key);
+      expect(footer).toContain("esc");
+      expect(footer).toContain("^x stop every agent");
+    });
+  }
+
+  it("prints none of the screen's keys while the help overlay or the palette is open", async () => {
+    const help = await cockpit("session", QUIET);
+    await help.press("?");
+    expect(plain(help.frame())).toContain("Keys · generated from the key map");
+    for (const key of await screenKeys("session")) expect(footerOf(help.frame()), `help: "${key}"`).not.toContain(key);
+    expect(footerOf(help.frame())).toContain("esc");
+
+    const palette = await cockpit("session", QUIET);
+    await palette.press(String.fromCharCode(11));
+    expect(plain(palette.frame())).toContain("greyed rows say why");
+    for (const key of await screenKeys("session")) expect(footerOf(palette.frame()), `palette: "${key}"`).not.toContain(key);
+    expect(footerOf(palette.frame())).toContain("esc");
+  });
+});

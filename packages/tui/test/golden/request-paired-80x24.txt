@@ -21,4 +21,4 @@
 │ in its own words: "run the build to check it"                                │
 │ o once  t until it disconnects  A always  n deny  v view  esc                │
 └──────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+esc back to the screen  ^x stop every agent

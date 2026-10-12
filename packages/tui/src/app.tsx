@@ -62,7 +62,7 @@ import { useAccess } from "./access-state.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
-import { COMMAND_KEYS, DEFAULT_SCREEN, actionForKey, keysFor } from "./keys.js";
+import { COMMAND_KEYS, DEFAULT_SCREEN, HELD_KEYS, actionForKey, keysFor } from "./keys.js";
 import { moveSelection, rowsFor, type PaletteRow } from "./palette.js";
 import { decodeMouse, hitTest, isMouse } from "./mouse.js";
 import type { Box as RegionBox } from "./regions.js";
@@ -1100,6 +1100,24 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const subtitle = ui.state.error === undefined ? ui.state.subtitle : "did not load";
 
+  /*
+   * The footer prints the keys that work now (W2U-31): the screen's, or — while
+   * the request overlay, the palette, a line being typed or the help overlay
+   * holds the keyboard — that one's, in the order the input handler takes them.
+   * Under a request it printed "t take control", and t there allows the
+   * request until its agent disconnects.
+   */
+  const footer =
+    request !== undefined
+      ? HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits)
+      : ui.paletteOpen
+        ? HELD_KEYS.palette
+        : ui.typing !== undefined
+          ? HELD_KEYS.typing
+          : helpOpen
+            ? HELD_KEYS.help
+            : footerFor(ui.layout.columns, keys);
+
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>
       <StatusBar
@@ -1234,7 +1252,7 @@ export function App(props: AppProps): React.JSX.Element {
 
       <Box width={ui.layout.columns}>
         <Text {...ink(CHROME.dim)} wrap="truncate-end">
-          {footerFor(ui.layout.columns, keys).map((one, at) => (
+          {footer.map((one, at) => (
             <Text key={one.key}>
               {at === 0 ? "" : "  "}
               <Text color="white">{one.key}</Text> {one.label}

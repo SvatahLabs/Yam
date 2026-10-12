@@ -21,4 +21,4 @@ The screen is behind this request · esc goes back to it
 │ allows everything you can do.                                                │
 │ o once  t until it disconnects  n deny  v view  esc                          │
 └──────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+esc back to the screen  ^x stop every agent
