@@ -273,14 +273,34 @@ export class Principals {
     }
     const id = principal.actingFor ?? principal.id;
     const writers = [principal.configuration ?? id];
-    const record = this.agents.get(id);
-    if (record !== undefined && record.principal.agent === undefined && record.server !== undefined) writers.push(`server:${String(record.server.pid)}:${record.server.start}`);
+    const server = this.serverOf(this.agents.get(id));
+    if (server !== undefined) writers.push(server);
     return writers;
+  }
+
+  /**
+   * An unpaired agent's MCP server, by its process's pid and start: what its
+   * audit writes (W2-17) and its requests (W2U-07) count against as well as
+   * its configuration, which for such a client is the name it declares. None
+   * for a paired agent, whose configuration follows its record, not a name.
+   */
+  private serverOf(record: AgentRecord | undefined): string | undefined {
+    return record === undefined || record.principal.agent !== undefined || record.server === undefined
+      ? undefined
+      : `server:${String(record.server.pid)}:${record.server.start}`;
   }
 
   /** The agent a connection is or acts for, when it is one this broker knows. */
   agentOf(connection: Connection):
-    | { readonly id: string; readonly label: string; readonly name: string; readonly configuration: string; readonly live: boolean; readonly paired?: string }
+    | {
+        readonly id: string;
+        readonly label: string;
+        readonly name: string;
+        readonly configuration: string;
+        readonly live: boolean;
+        readonly paired?: string;
+        readonly server?: string;
+      }
     | undefined {
     if (connection.principal.kind !== "agent") return undefined;
     const id = connection.principal.actingFor ?? connection.principal.id;
@@ -291,6 +311,7 @@ export class Principals {
     }
     // `name` is what a sentence calls it: the name its client gave, as a person knows it.
     const name = record.principal.client?.name ?? "an agent";
+    const server = this.serverOf(record);
     return {
       id,
       label: record.principal.label,
@@ -298,6 +319,7 @@ export class Principals {
       configuration: record.principal.configuration ?? id,
       live: record.live,
       ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
+      ...(server === undefined ? {} : { server }),
     };
   }
 

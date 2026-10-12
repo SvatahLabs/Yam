@@ -2094,9 +2094,24 @@ async function introduceAgent(name: string, launch: Record<string, unknown> = {}
   return String(hello["connection"]);
 }
 
-/** The agent asks, once, with a reason; answers the request's id. */
+/**
+ * The agent asks, once, with a reason; answers the request's id.
+ *
+ * Every agent this suite introduces is this process, which the broker takes
+ * for one MCP server serving them unpaired: it takes four new requests a
+ * minute from such a server, and ten from all agents (design §7.4; W2U-07).
+ * The cases that ask make five within seconds of each other, so a request
+ * refused for the minute's limit waits the minute out, once — and each case
+ * that asks is given two minutes for it.
+ */
 async function raise(connection: string, program: string): Promise<string> {
-  const made = await brokerFetch("/access/requests", { method: "POST", connection, body: { asks: [{ permission: "program.start", scope: [program] }], reason: `check ${program}` } });
+  const ask = async (): Promise<Record<string, unknown>> =>
+    await brokerFetch("/access/requests", { method: "POST", connection, body: { asks: [{ permission: "program.start", scope: [program] }], reason: `check ${program}` } });
+  let made = await ask();
+  if (made["request"] === undefined && JSON.stringify(made).includes("in the last minute")) {
+    await new Promise((done) => setTimeout(done, 61_000));
+    made = await ask();
+  }
   const request = made["request"] as { id: string } | undefined;
   if (request === undefined) throw new Error(`the broker did not take the request: ${JSON.stringify(made)}`);
   return String(request.id);
@@ -2128,6 +2143,8 @@ function audited(): Array<{ kind: string; principal?: { label?: string; kind?: s
 const readIt = async (): Promise<void> => await new Promise((done) => setTimeout(done, 900));
 
 test("a request on Session takes no focus, ignores a click in its first 750 ms, and is allowed there (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   await goTo("session", "Session");
   await page.locator("#toolbar-title").focus();
   const agent = await introduceAgent("e2e-asker");
@@ -2150,6 +2167,8 @@ test("a request on Session takes no focus, ignores a click in its first 750 ms, 
 });
 
 test("a person revokes what they just allowed, on Session (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   await goTo("session", "Session");
   const agent = await introduceAgent("e2e-revoked");
   const request = await raise(agent, "hostname");
@@ -2174,6 +2193,8 @@ test("a person revokes what they just allowed, on Session (CA-U03)", async () =>
 });
 
 test("a request on Session is denied there (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   await goTo("session", "Session");
   const agent = await introduceAgent("e2e-denied");
   const request = await raise(agent, "whoami");
@@ -2222,6 +2243,8 @@ test("one key stops every agent from any screen (CA-U03)", async () => {
 });
 
 test("every control on a request is named and id'd, and a key reaches it (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   await goTo("session", "Session");
   const agent = await introduceAgent("e2e-named");
   const request = await raise(agent, "date");
@@ -2237,6 +2260,8 @@ test("every control on a request is named and id'd, and a key reaches it (CA-U03
 });
 
 test("while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   await goTo("session", "Session");
   // Its server's flags name Yam (`--allow-app Yam`): it may drive this window, so it could click Allow.
   const driver = await introduceAgent("e2e-yam-driver", { allowApps: ["Yam"] });
@@ -2312,6 +2337,8 @@ test("a person pairs an agent from Session, and its configuration carries the ag
 });
 
 test("a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
   /*
    * The broker labels a client that declares a paired agent's name with that
    * agent's label, and the panel told them apart by label: it showed the
@@ -2420,16 +2447,8 @@ test("what a person sees on the packaged app, at both sizes and in both themes (
         await goTo("session", "Session");
         // Introduced once Access has loaded, which is when the app's service has reached its broker.
         const agent = await introduceAgent(`e2e onlooker ${run} ${String(size.width)} ${theme}`);
-        /*
-         * The broker takes ten new requests a minute from all agents (design
-         * §7.4), and in the full suite the cases before this one can have
-         * spent them: refused for that, it waits the minute out once.
-         */
-        const asked = await raise(agent, "uptime").catch(async (error: unknown) => {
-          if (!String(error).includes("too often in the last minute")) throw error;
-          await page.waitForTimeout(61_000);
-          return await raise(agent, "uptime");
-        });
+        // In the full suite the cases before this one can have spent the broker's minute: `raise` waits it out once.
+        const asked = await raise(agent, "uptime");
         await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
         await readIt();
         for (const one of await findingsOf(page, "packaged:session-request", at)) found.set(one.key, `${one.detail} [${at}]`);

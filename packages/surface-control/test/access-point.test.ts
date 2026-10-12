@@ -24,6 +24,7 @@ import {
   generateToken,
   goodbyeBroker,
   helloBroker,
+  pairAgent,
   policyPath,
   startBroker,
   readStop,
@@ -105,6 +106,18 @@ const agent = (launch: Record<string, unknown> = {}, project?: string) => ({
   instance: `agent-${(n += 1)}`,
   hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "probe" }, launch, ...(project === undefined ? {} : { project }) },
 });
+/*
+ * Every agent here is one process, this one, and the broker holds the server
+ * of an agent that is not paired to three waiting requests and four new ones a
+ * minute, whatever names it gives (W2U-07). A case that reads what a request
+ * says asks as a paired agent of its own, whose budget follows its record, so
+ * that no case meets the requests another left.
+ */
+const pairedAgent = (launch: Record<string, unknown> = {}) => {
+  const address = agent(launch);
+  const { credential } = pairAgent(state, { name: `asker ${String(n)}`, by: "You (terminal)" });
+  return { ...address, hello: { ...address.hello, credential } };
+};
 const nobody = { url: () => broker.url };
 
 type Answer = { status: string; error?: { code: string; message: string; details?: { kind?: string }; next?: { kind: string } }; result?: { sessionId?: string } };
@@ -268,8 +281,10 @@ describe.skipIf(!posix)("operations outside the broker ask it (design §4, POST 
 });
 
 describe.skipIf(!posix)("what a person approves is what they read (PA-07, design §7.1)", () => {
+  // The paired askers' records go, so that a later case finds no policy it did not write.
+  afterAll(() => rmSync(policyPath(state), { force: true }));
   const ask = async (scope: string[]): Promise<{ status: number; body: { request?: { preview: string[] }; error?: { message: string } } }> => {
-    const address = agent();
+    const address = pairedAgent();
     const { connection } = await helloBroker(address);
     const response = await fetch(`${broker.url}/access/requests`, {
       method: "POST",
@@ -312,10 +327,10 @@ describe.skipIf(!posix)("what a person approves is what they read (PA-07, design
  * disconnects allowed bash with any arguments.
  */
 describe.skipIf(!posix)("what a grant covers is what the person read (PA-07, W1B-19)", () => {
-  // Each its own configuration, so no case meets another's three waiting requests.
-  let asker = 0;
+  // Each a paired agent of its own, so no case meets another's three waiting requests; and their records go after.
+  afterAll(() => rmSync(policyPath(state), { force: true }));
   const ask = async (permission: string, scope: string[]): Promise<{ status: number; body: { request?: { preview: string[]; asks: Array<{ scope: string[] }> } } }> => {
-    const address = agent({ allowApps: [`asker-${String((asker += 1))}`] });
+    const address = pairedAgent();
     const { connection } = await helloBroker(address);
     const response = await fetch(`${broker.url}/access/requests`, {
       method: "POST",
@@ -379,7 +394,7 @@ describe.skipIf(!posix)("what a grant covers is what the person read (PA-07, W1B
   });
 
   it("says what allowing a waiting call until the agent disconnects allows, beside the call it waits on", async () => {
-    const address = agent({ allowApps: ["waiting-call"] });
+    const address = pairedAgent();
     const answer = (await callBroker(address, "connect", { app: "bash", adapter: "process", launch: { args: ["-c", "ls"] } })) as Answer;
     expect(answer.status).toBe("refused");
     const { connection } = await helloBroker(address);

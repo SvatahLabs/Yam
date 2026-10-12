@@ -13,7 +13,9 @@
  *   agent can pass on; the request stays, so a person can still answer it.
  * - **Without nagging.** Identical requests merge; an agent configuration has
  *   at most three waiting, so reconnecting resets nothing; ten new requests a
- *   minute across all agents; a request denied for good, and an agent denied
+ *   minute across all agents, four of them from one configuration; an unpaired
+ *   agent's server is held to the three and the four as well, so renaming
+ *   resets nothing either; a request denied for good, and an agent denied
  *   three times in five minutes, are refused without a prompt.
  * - **Without letting the agent answer.** Its reason is shown as its words,
  *   cleaned of control and direction characters and capped.
@@ -32,14 +34,16 @@ import { cleanName } from "./principals.js";
 export const ASK_WAIT_MS = 25_000;
 /** How long a request waits for an answer at all (design §7.1). */
 export const REQUEST_LIFETIME_MS = 10 * 60_000;
-/** Waiting at once, per agent configuration (§7.4). */
+/** Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). */
 export const PENDING_PER_CONFIGURATION = 3;
 /** New requests a minute, across every agent (§7.4). */
 export const NEW_PER_MINUTE = 10;
 /**
  * Of those, how many one agent configuration may make (W2-16, the owner's
  * answer of 2026-10-11): ten a minute across every agent let one agent's
- * requests — four rotated names, one configuration — crowd out another's.
+ * requests crowd out another's. An unpaired agent's server is held to it as
+ * well (W2U-07): such a client's configuration is the name it declares, and
+ * four rotated names were four configurations.
  */
 export const NEW_PER_CONFIGURATION_PER_MINUTE = 4;
 /** Denials in a window that start a cool-down, and the window and the cool-down (§7.4). */
@@ -66,6 +70,21 @@ export interface Asker {
   readonly label: string;
   /** The paired agent it is (PA-16): what *always* and deny-always name. */
   readonly paired?: string;
+  /**
+   * For an agent that is not paired: its MCP server's process, by pid and
+   * start, which its requests count against as well as its configuration
+   * (W2U-07) — the one thing about it a new name does not change.
+   */
+  readonly server?: string;
+}
+
+/**
+ * The budgets a request counts against (§7.4): its configuration, so that
+ * reconnecting resets nothing, and an unpaired agent's server as well, so
+ * that renaming resets nothing either (W2U-07).
+ */
+function budgetsOf(asker: Asker): string[] {
+  return asker.server === undefined ? [asker.configuration] : [asker.configuration, asker.server];
 }
 
 export interface AskInput {
@@ -143,7 +162,7 @@ export class AccessRequests {
   private readonly kept = new Map<string, Kept>();
   /** When requests were made, for the per-minute limit. */
   private readonly made: number[] = [];
-  /** When each configuration made its requests in the last minute (W2-16). */
+  /** When each budget — a configuration, an unpaired agent's server — made its requests in the last minute (W2-16, W2U-07). */
   private readonly madeBy = new Map<string, number[]>();
   /** When each configuration was denied, for the cool-down. */
   private readonly denials = new Map<string, number[]>();
@@ -226,10 +245,16 @@ export class AccessRequests {
     return this.kept.get(id)?.asker;
   }
 
+  /** What an unpaired agent's server has waiting, under every name it gave (W2U-07). */
+  private waitingFrom(server: string): AccessRequest[] {
+    return [...this.kept.values()].filter((one) => one.request.status === "pending" && one.asker.server === server).map((one) => one.request);
+  }
+
   /**
    * One request for what an agent would do, or why none was made (§7.4): an
-   * identical one waiting is that one; a configuration with three waiting, a
-   * minute with ten new ones, or a configuration cooling down gets none.
+   * identical one waiting is that one; a configuration or an unpaired agent's
+   * server with three waiting or four new in the last minute, a minute with
+   * ten new ones, or a configuration cooling down gets none.
    */
   ask(asker: Asker, input: AskInput): Asked {
     this.expire();
@@ -266,17 +291,44 @@ export class AccessRequests {
         waiting: waiting[0]!,
       };
     }
+    /*
+     * An unpaired agent's server is held to the same three, and to the four a
+     * minute below (W2U-07). Such a client's configuration is a hash of the
+     * name it declares (§5.3), so one process that gave each request a new
+     * name — "rotating-0", "rotating-1", … — had a new configuration each
+     * time: seven of the ten a minute, and three more waiting per name, where
+     * W2-16 said that rotating names did not help. The server's process is
+     * what a new name does not change, as W2-17 charges its audit writes; the
+     * agents one server serves unpaired share it, and pairing them parts them.
+     * The cool-down after three denials is still the configuration's alone:
+     * held to the server, refusing one agent would silence every agent that
+     * server serves, which is the owner's to decide.
+     */
+    const fromServer = asker.server === undefined ? [] : this.waitingFrom(asker.server);
+    if (fromServer.length >= PENDING_PER_CONFIGURATION) {
+      return {
+        refused: `This agent's server already has ${String(fromServer.length)} requests waiting for the person; Yam asks no more from it until they are answered. Nothing was done.`,
+        why: "quota",
+        // Its own, when it has one: a request another name made is not this agent's to wait on.
+        ...(waiting[0] === undefined ? {} : { waiting: waiting[0] }),
+      };
+    }
     while (this.made.length > 0 && at - this.made[0]! >= 60_000) this.made.shift();
-    const mine = (this.madeBy.get(asker.configuration) ?? []).filter((when) => at - when < 60_000);
-    this.madeBy.set(asker.configuration, mine);
-    if (mine.length >= NEW_PER_CONFIGURATION_PER_MINUTE) {
-      return { refused: "This agent has asked the person four times in the last minute; Yam is not asking for it again yet. Nothing was done.", why: "rate" };
+    const recent = budgetsOf(asker).map((budget) => {
+      const times = (this.madeBy.get(budget) ?? []).filter((when) => at - when < 60_000);
+      this.madeBy.set(budget, times);
+      return { budget, times };
+    });
+    const spent = recent.find((one) => one.times.length >= NEW_PER_CONFIGURATION_PER_MINUTE);
+    if (spent !== undefined) {
+      const who = spent.budget === asker.configuration ? "This agent" : "This agent's server";
+      return { refused: `${who} has asked the person four times in the last minute; Yam is not asking for it again yet. Nothing was done.`, why: "rate" };
     }
     if (this.made.length >= NEW_PER_MINUTE) {
       return { refused: "Agents have asked the person too often in the last minute; Yam is not asking again yet. Nothing was done.", why: "rate" };
     }
     this.made.push(at);
-    mine.push(at);
+    for (const one of recent) one.times.push(at);
     const reason = input.reason === undefined ? undefined : cleanName(input.reason, REASON_CAP);
     const request = accessRequestSchema.parse({
       id: `ar_${randomBytes(12).toString("hex")}`,

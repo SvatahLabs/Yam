@@ -180,8 +180,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   to its connection, its configuration, every agent, and a paired agent's
   record, *always* included. Identical requests merge, an agent has at most
   three waiting however often it reconnects, ten a minute are asked across all
-  agents, and an agent you refuse three times in five minutes is not asked
-  about for five. Nothing the agent's own client answers counts. What you
+  agents and four of them for any one, and an agent you refuse three times in
+  five minutes is not asked about for five. An agent you have not paired is
+  held to the three and the four by the MCP server it runs in as well: a new
+  name for each request gets it no more, and the agents one server serves
+  unpaired share them. Nothing the agent's own client answers counts. What you
   approve is exactly what you read: a request is shown whole — a `*` as
   "anything (*)", a path or an address with its `..` resolved, and never an
   empty entry — or, longer than 500 characters, not made at all; the cockpit's

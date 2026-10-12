@@ -3,15 +3,32 @@
  * answer (PA-07, computer-control design §7; CA-F06).
  *
  * The request queue over a clock the test moves, and the evaluator's answers
- * once a person view is live. The journeys through MCP, the command line and
- * `yam access watch` are `packages/mcp/test/asking.test.ts`.
+ * once a person view is live. Whose budget a request counts against is also
+ * shown in a broker of its own (W2U-07), since that is decided where a client
+ * introduces itself. The journeys through MCP, the command line and `yam
+ * access watch` are `packages/mcp/test/asking.test.ts`.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Grant, Principal } from "@svatah/yam-contract";
-import { AccessRequests, NEW_PER_MINUTE, PENDING_PER_CONFIGURATION, decide, parseUntil } from "../src/index.js";
+import type { AgentSurface } from "@svatah/yam-surface";
+import {
+  AccessRequests,
+  NEW_PER_MINUTE,
+  PENDING_PER_CONFIGURATION,
+  accessBroker,
+  callBroker,
+  createAdapterFactory,
+  decide,
+  generateToken,
+  parseUntil,
+  startBroker,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
 
 const AGENT = { agent: "p_agent", configuration: "cfg_one", label: "Claude Code (MCP)" };
 const ask = (target: string) => ({ asks: [{ permission: "program.start" as const, scope: [target] }], preview: [`start ${target}`] });
@@ -77,10 +94,43 @@ describe("the request queue (design §7.1, §7.4)", () => {
       }
       const fifth = requests.ask(AGENT, ask("e"));
       expect("refused" in fifth && fifth.why).toBe("rate");
-      // Its rotating names are one configuration; another agent still has room.
+      // One configuration, however often it reconnects (renaming is W2U-07's, below); another agent still has room.
       expect("request" in requests.ask({ agent: "p_other", configuration: "cfg_other", label: "Cursor (MCP)" }, ask("ls"))).toBe(true);
       now.at += 60_000;
       expect("request" in requests.ask(AGENT, ask("e"))).toBe(true);
+    } finally {
+      done();
+    }
+  });
+
+  /*
+   * W2U-07, from the wave 2U verification's check of W2-16 (decisions,
+   * w2-16-attack): an unpaired client's configuration is a hash of the name it
+   * declares, so one process that gave each request a new name had a new
+   * configuration each time, and took seven of the ten a minute.
+   */
+  it("counts an unpaired agent's requests against its server too, so a new name each time is no new budget (W2U-07)", () => {
+    const now = { at: 2_700_000 };
+    const { requests, done } = queue(now);
+    const server = "server:100:t100";
+    const named = (n: number) => ({ agent: `p_rotating_${String(n)}`, configuration: `cfg_rotating_${String(n)}`, label: `rotating-${String(n)} (MCP)`, server });
+    try {
+      // Four a minute from one server, under four names: each answered, so the three-waiting limit is not what stops it.
+      for (let n = 0; n < 4; n += 1) {
+        const made = requests.ask(named(n), ask(`tool${String(n)}`));
+        if (!("request" in made)) throw new Error(`refused at ${String(n)}: ${made.refused}`);
+        requests.approve(made.request.id, "You (terminal)", "disconnect");
+      }
+      const fifth = requests.ask(named(4), ask("tool4"));
+      expect("refused" in fifth && fifth.why).toBe("rate");
+      // Another server is another budget.
+      expect("request" in requests.ask({ ...named(5), server: "server:200:t200" }, ask("tool5"))).toBe(true);
+
+      // A minute on: three waiting from one server, whatever names they came under.
+      now.at += 60_000;
+      for (let n = 6; n < 9; n += 1) expect("request" in requests.ask(named(n), ask(`tool${String(n)}`)), `request ${String(n)}`).toBe(true);
+      const fourth = requests.ask(named(9), ask("tool9"));
+      expect("refused" in fourth && fourth.why).toBe("quota");
     } finally {
       done();
     }
@@ -252,5 +302,105 @@ describe("what asking changes in the decision (design §5.2, §7)", () => {
     } finally {
       done();
     }
+  });
+});
+
+/* ── whose budget a request counts against, in a broker (W2U-07) ──────────── */
+
+function fakeSurface(): AgentSurface {
+  return {
+    kind: "web",
+    capabilities: () => ({}),
+    open: async () => undefined,
+    close: async () => undefined,
+    snapshot: async () => ({ tree: "", hash: "h", nodes: [] }),
+    act: async () => ({ ok: true }),
+    read: async () => "https://example.com/",
+    check: async () => ({ ok: true }),
+    describe: async () => ({ role: "button", name: "Go" }),
+    screenshot: async () => undefined,
+  } as unknown as AgentSurface;
+}
+
+const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+  pid,
+  parent,
+  start: `t${String(pid)}`,
+  executable: "/usr/bin/node",
+  command: ["node"],
+  session: 10,
+  group: pid,
+  terminal: 34816,
+  foreground: pid,
+  stdinTerminal: true,
+  stdoutTerminal: true,
+  ...extra,
+});
+const off = { terminal: 0, stdinTerminal: false, stdoutTerminal: false };
+// The person's terminal (30), and three MCP servers over HTTP that a person started from it (100, 101, 200).
+const TREE = [proc(1, 0, { session: 1, terminal: 0 }), proc(10, 1, { executable: "/bin/bash" }), proc(30, 10, { group: 30, foreground: 30 }), proc(100, 10, off), proc(101, 10, off), proc(200, 10, off)];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+
+describe("whose budget a request counts against, in a broker (W2U-07)", () => {
+  let broker: RunningBroker;
+  let token: string;
+  let state: string;
+  /** The broker's clock, so that each case has a minute of its own. */
+  let clock = Date.parse("2026-10-11T12:00:00Z");
+  beforeAll(async () => {
+    state = mkdtempSync(join(tmpdir(), "yam-request-budgets-"));
+    token = generateToken();
+    broker = await startBroker({
+      token,
+      stateDir: state,
+      processTable: table,
+      now: () => clock,
+      registeredAdapters: ["playwright"],
+      factory: createAdapterFactory(async () => fakeSurface(), () => ["playwright"]),
+    });
+  });
+  afterAll(async () => {
+    await broker.close();
+    rmSync(state, { recursive: true, force: true });
+  });
+
+  let n = 0;
+  // Over HTTP an MCP server's agents are its sessions, each under the name its client declares (design §3.5).
+  const agent = (pid: number, name: string) => ({
+    url: broker.url,
+    token,
+    instance: `agent-${name}-${String((n += 1))}`,
+    hello: { kind: "agent" as const, transport: "http" as const, client: { name }, pid },
+  });
+  const person = () => ({ url: broker.url, token, instance: `person-${String((n += 1))}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
+
+  it("refuses the fifth request in a minute from one server process, whatever name each came under", async () => {
+    const statuses: number[] = [];
+    for (let at = 0; at < 6; at += 1) {
+      // One server process, and each request under a new name, as w2-16-attack rotated them.
+      const asked = await accessBroker(agent(100, `rotating-${String(at)}`), "POST", "/access/requests", {
+        asks: [{ permission: "input.keyboard", scope: [`k-${String(at)}`] }],
+        reason: "to type",
+      });
+      statuses.push(asked.status);
+      const id = (asked.body as { request?: { id: string } }).request?.id;
+      // Answered, so that the three-waiting limit is not what stops it.
+      if (id !== undefined) expect((await accessBroker(person(), "POST", `/access/requests/${id}/approve`, { until: "disconnect" })).status).toBe(200);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 429, 429]);
+    // Another server's agent still asks.
+    const other = await accessBroker(agent(200, "bystander"), "POST", "/access/requests", { asks: [{ permission: "input.keyboard", scope: ["k-other"] }], reason: "to type" });
+    expect(other.status, JSON.stringify(other.body)).toBe(200);
+  });
+
+  it("keeps three requests waiting from one server process, whatever name each came under, those its calls make included", async () => {
+    clock += 61_000;
+    // Each call starts a program nothing allows, which makes a request for the person (design §7), under a new name each time.
+    for (let at = 0; at < 5; at += 1) await callBroker(agent(101, `renamed-${String(at)}`), "connect", { app: `tool${String(at)}`, adapter: "process" });
+    const waiting = ((await accessBroker(person(), "GET", "/access/requests")).body as { requests: Array<{ preview: string[] }> }).requests.filter((one) =>
+      one.preview.some((line) => line.includes("tool")),
+    );
+    expect(waiting).toHaveLength(3);
   });
 });

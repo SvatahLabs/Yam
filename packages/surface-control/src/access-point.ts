@@ -630,7 +630,14 @@ export async function decideAsking(
    */
   if (hidesWhatItAllows(preview, check.permission, scope, check.secrets ?? [])) return { refused: hiddenRefusal(session, check.permission) };
   const made = ctx.requests.ask(
-    { agent: agent.id, configuration: agent.configuration, label: agent.label, ...(agent.paired === undefined ? {} : { paired: agent.paired }) },
+    {
+      agent: agent.id,
+      configuration: agent.configuration,
+      label: agent.label,
+      ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+      // An unpaired agent's server, which a new name does not change (W2U-07).
+      ...(agent.server === undefined ? {} : { server: agent.server }),
+    },
     {
       asks: [{ permission: check.permission, scope: [scope] }],
       ...(batch === undefined ? {} : { batch }),

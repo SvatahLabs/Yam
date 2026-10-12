@@ -211,7 +211,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
 | `parseUntil` | function | `export function parseUntil(text: string \| undefined, now: number): Until \| { readonly invalid: string }` | Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. |
 | `parseWindowsProcesses` | function | `export function parseWindowsProcesses(text: string): WindowsRaw[]` | `ConvertTo-Json` writes one object without the array around it. |
-| `PENDING_PER_CONFIGURATION` | variable | `PENDING_PER_CONFIGURATION = 3` | Waiting at once, per agent configuration (§7.4). |
+| `PENDING_PER_CONFIGURATION` | variable | `PENDING_PER_CONFIGURATION = 3` | Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). |
 | `Permission` | typealias | `type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[]` |  |
 | `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS: readonly ["grant", "os", "excluded", "unattended"]` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |

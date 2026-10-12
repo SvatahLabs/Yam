@@ -889,7 +889,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
       }
       const made = requests.ask(
-        { agent: agent.id, configuration: agent.configuration, label: agent.label, ...(agent.paired === undefined ? {} : { paired: agent.paired }) },
+        {
+          agent: agent.id,
+          configuration: agent.configuration,
+          label: agent.label,
+          ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+          // An unpaired agent's server, which a new name does not change (W2U-07).
+          ...(agent.server === undefined ? {} : { server: agent.server }),
+        },
         {
           asks: asks as Array<{ permission: Permission; scope: string[] }>,
           // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
