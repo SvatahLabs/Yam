@@ -176,6 +176,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   fragment key that names a secret (a token, a key, a password, a signature,
   an authorisation code), each drawn as `•••`; *Copy* copies the same. An
   agent's request is still shown exactly as asked.
+- **A declared secret is withheld from what failed, too.** The broker
+  withheld a secret a call declared from its answer when the call worked,
+  and from nothing when it failed: a request whose address carried it came
+  back as `GET …?key=<the secret> failed: fetch failed`, in its answer and in
+  the session's events, and Yam drew it in Session's alert and the Last
+  action card. Every answer withholds it now, failed or not, and so do the
+  session's events and its name in the list of sessions. A secret `connect`
+  or `request` declares is kept with the session, as one `act` declares has
+  been, and is withheld however an address encodes it.
 
 ### Added
 

@@ -219,6 +219,9 @@ importers:
       '@svatah/yam-service':
         specifier: workspace:*
         version: link:../../packages/service
+      '@svatah/yam-surface-control':
+        specifier: workspace:*
+        version: link:../../packages/surface-control
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1

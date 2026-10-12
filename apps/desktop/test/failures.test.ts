@@ -10,7 +10,11 @@
  * none of the raw message is on the screen until *Details* is asked for.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
+import { callBroker, createAdapterFactory, generateToken, startBroker, type ProcessFacts } from "@svatah/yam-surface-control";
 import { Answered, bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
 import { BROWSER_MISSING, SEE_NOW, connect, goTo, ok, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
 import type { FakeResponses, FakeService } from "@svatah/yam-screens";
@@ -251,6 +255,94 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
       expect(copied, `${button}: Copy`).toContain("127.0.0.1:59999/callback");
       expect(copied, `${button}: Copy`).not.toMatch(SECRET);
     }
+    await page.context().close();
+  }, 120_000);
+});
+
+/*
+ * A secret a session declared is not drawn when its request fails (SF-15;
+ * the wave 2U verification, W2U-55). The broker withheld a declared secret
+ * from what worked and from nothing that failed, and the app drew the failure
+ * in Session's problem alert, the Last action card and the status line's
+ * Details. Here the session is opened on a real broker, in this process, by a
+ * caller that declares the secret in the address it opens — as an agent's
+ * `surface_connect` does (W1B-32) — and the person sends a request on it from
+ * the app. Every answer the app is given is the broker's own. The secret is in
+ * the address's path, where nothing in the app could know it for one (the
+ * check's `?key=` is masked by its name since W2U-54): only the broker can
+ * withhold it.
+ */
+describe("a secret the session declared is not drawn when its request fails (W2U-55)", () => {
+  const SECRET = "DECLARED_SECRET_42";
+  const API = `http://127.0.0.1:59999/api/${SECRET}`;
+
+  /** What a real broker answers: the session it lists, its capabilities, and the request that failed. */
+  async function brokerAnswers(): Promise<{ connect: unknown; sessions: unknown; capabilities: unknown; request: unknown }> {
+    const state = mkdtempSync(join(tmpdir(), "yam-w2u55-"));
+    const token = generateToken();
+    let base = "";
+    // An API that does not answer, failing in adapter-http's own words (packages/adapter-http/src/request.ts).
+    const api = {
+      kind: "http",
+      capabilities: () => ({}),
+      open: async (init: { baseUrl?: string }) => {
+        base = init.baseUrl ?? "";
+      },
+      close: async () => undefined,
+      snapshot: async () => ({ tree: "", hash: "h", nodes: [] }),
+      act: async () => ({ ok: true }),
+      read: async () => base,
+      check: async () => ({ ok: true }),
+      describe: async () => ({ role: "none" }),
+      screenshot: async () => undefined,
+      request: async (request: { method?: string; url?: string }) => {
+        throw new Error(`${request.method ?? "GET"} ${base}${request.url ?? ""} failed: fetch failed`);
+      },
+    };
+    // The caller is a script on a pipe (40): what the service is to the broker.
+    const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({ pid, parent, start: `t${pid}`, executable: "/usr/bin/node", command: ["node"], session: 10, group: pid, terminal: 0, foreground: pid, stdinTerminal: false, stdoutTerminal: false, ...extra });
+    const tree = new Map([proc(1, 0, { session: 1 }), proc(10, 1), proc(40, 10)].map((one) => [one.pid, one]));
+    const broker = await startBroker({
+      token,
+      stateDir: state,
+      processTable: { verifies: true, read: async (pid) => tree.get(pid), ownsConnection: async (pid) => tree.has(pid) },
+      registeredAdapters: ["http"],
+      factory: createAdapterFactory(async () => api as never, () => ["http"]),
+    });
+    try {
+      const caller = { url: broker.url, token, instance: "w2u55", hello: { kind: "unattributed" as const, transport: "service" as const, pid: 40 } };
+      const connect = (await callBroker(caller, "connect", { url: API, adapter: "http", secrets: [SECRET] })) as { result: { sessionId: string } };
+      const session = connect.result.sessionId;
+      return {
+        connect,
+        sessions: await callBroker(caller, "sessions", {}),
+        capabilities: await callBroker(caller, "capabilities", { session }),
+        request: await callBroker(caller, "request", { session, request: { name: "request", method: "GET", url: "/items" } }),
+      };
+    } finally {
+      await broker.close();
+      rmSync(state, { recursive: true, force: true });
+    }
+  }
+
+  it("the session list, the problem, the Last action card, the status line and each Details withhold it", async () => {
+    const answers = await brokerAnswers();
+    const { page } = await open(
+      "declared-secret-request",
+      project({ surface: { ...SURFACE_EMPTY, sessions: answers.sessions, capabilities: answers.capabilities, request: answers.request } }),
+    );
+    await page.locator("#surfaces-sessions tbody tr").first().click();
+    await page.locator("#surfaces-http-url").fill("/items");
+    await page.locator("#action-surface-request").click();
+    await expect.poll(async () => await page.locator("#surfaces-last-result").count()).toBe(1);
+    await expect.poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
+    expect(await shown(page), "on the screen").not.toContain(SECRET);
+    await page.locator("#surfaces-result-details").click();
+    expect(await page.locator("#surfaces-result-raw").innerText(), "the Last action card's Details").not.toContain(SECRET);
+    await page.locator("#status-context-details").click();
+    const said = await page.locator("#status-context-details-dialog").innerText();
+    expect(said, "the status line's Details").toContain("failed: fetch failed");
+    expect(said, "the status line's Details").not.toContain(SECRET);
     await page.context().close();
   }, 120_000);
 });

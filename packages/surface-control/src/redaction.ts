@@ -80,7 +80,14 @@ export function redactString(policy: RedactionPolicy, value: string, session?: s
   };
   for (const literal of literals) {
     if (literal.length < SHORTEST_SUBSTRING_SECRET) continue;
-    splitBy((text) => text.split(literal));
+    /*
+     * As written and however an address encodes it (W1B-22): the audit has
+     * withheld every form since W1B-22, and an answer only the one written,
+     * so a failure that quoted the address it was sent to — `new URL(…)`
+     * writes a space as %20, a form as + — kept the secret (W2U-55).
+     */
+    const forms = secretPattern(literal);
+    splitBy((text) => text.split(forms));
   }
   for (const pattern of policy.patterns) {
     const every = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);

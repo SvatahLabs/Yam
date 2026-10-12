@@ -19,6 +19,7 @@ import type { PromotionStore } from "./promotion.js";
 import { defaultScreenshotStore, type ScreenshotStore } from "./screenshots.js";
 import {
   addSecretLiteral,
+  createRedactionPolicy,
   forgetSecrets,
   redactObject,
   withholdFieldValues,
@@ -68,14 +69,34 @@ export interface DispatchContext {
 /**
  * An answer with every secret withheld: the ones declared for everybody, and
  * the ones this session's own caller declared (SF-15).
+ *
+ * And the ones this call declared (W2U-55), which matter where there is no
+ * session to have kept them: a connect that failed has none, and its message
+ * is the address it was given. A failed answer goes through here as a
+ * succeeded one does — `handleError` — because a failure's message is where an
+ * adapter writes the address or the text it was working with.
  */
 function maybeRedact(
   ctx: DispatchContext,
   result: Record<string, unknown>,
   session: string | undefined,
+  declared: readonly string[] = [],
 ): Record<string, unknown> {
-  if (!ctx.redaction) return result;
-  return redactObject(ctx.redaction, result, session) as Record<string, unknown>;
+  const own = declared.filter((one) => one !== "");
+  if (!ctx.redaction && own.length === 0) return result;
+  const policy = ctx.redaction ?? createRedactionPolicy();
+  return redactObject(own.length === 0 ? policy : { ...policy, literals: [...policy.literals, ...own] }, result, session) as Record<string, unknown>;
+}
+
+/**
+ * Keep what a call declared secret with its session (SF-15), so every later
+ * answer and event of that session withholds it too. `act` has done this since
+ * SF-15; `connect` and `request` declared secrets the audit honoured (W1B-22,
+ * W1B-32) and the session's answers and events did not (W2U-55).
+ */
+function declare(ctx: DispatchContext, session: string, secrets: readonly string[] | undefined): void {
+  if (!ctx.redaction) return;
+  for (const secret of secrets ?? []) addSecretLiteral(ctx.redaction, secret, session);
 }
 
 /**
@@ -248,6 +269,8 @@ export async function dispatchConnect(
     registeredAdapters?: string[];
     /** Who is opening it (PA-15), set by the broker from the connection — never by the caller. */
     owner?: SessionOwner;
+    /** Values never to come back (W1B-32): in the session's answers and events, and in this call's failure (W2U-55). */
+    secrets?: readonly string[];
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -328,6 +351,8 @@ export async function dispatchConnect(
       ...(label === undefined ? {} : { label }),
     });
     opening = { sessionId, surface };
+    // What it declared is the session's from here on: the address it opens is in its answers and events (W2U-55).
+    declare(ctx, sessionId, input.secrets);
 
     /*
      * `SessionInit` already carried all three of these; nothing but the
@@ -380,10 +405,11 @@ export async function dispatchConnect(
   } catch (err) {
     if (opening !== undefined) {
       ctx.sessions.remove(opening.sessionId);
+      if (ctx.redaction) forgetSecrets(ctx.redaction, opening.sessionId);
       await opening.surface.close().catch(() => undefined);
     }
     const elapsed = Date.now() - start;
-    return handleError(requestId, undefined, err, elapsed, true);
+    return handleError(ctx, requestId, undefined, err, elapsed, true, input.secrets);
   }
 }
 
@@ -439,7 +465,7 @@ export async function dispatchSnapshot(
     }, elapsed);
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -470,9 +496,7 @@ export async function dispatchAct(
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
-  if (ctx.redaction) {
-    for (const secret of input.secrets ?? []) addSecretLiteral(ctx.redaction, secret, input.session);
-  }
+  declare(ctx, input.session, input.secrets);
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
@@ -702,7 +726,7 @@ export async function dispatchAct(
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");
-    const answer = handleError(requestId, input.session, err, Date.now() - start);
+    const answer = handleError(ctx, requestId, input.session, err, Date.now() - start);
     // An adapter's own refusal is a refusal in the record too, not a failure.
     ctx.events?.emit({
       sessionId: input.session,
@@ -710,7 +734,7 @@ export async function dispatchAct(
       operationName: input.action,
       data: { ref: input.ref, error: err instanceof Error ? err.message : String(err) },
     });
-    return maybeRedact(ctx, answer, input.session);
+    return answer;
   }
 }
 
@@ -741,7 +765,7 @@ export async function dispatchRead(
     // secret would otherwise come straight back out (SF-15).
     return maybeRedact(ctx, successEnvelope(requestId, input.session, { value }, elapsed), input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -795,7 +819,7 @@ export async function dispatchCheck(
     }
     return maybeRedact(ctx, successEnvelope(requestId, input.session, result, elapsed), input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -820,7 +844,7 @@ export async function dispatchClose(
   } catch (err) {
     ctx.sessions.remove(input.session);
     ctx.references?.invalidateSession(input.session);
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -835,12 +859,17 @@ export async function dispatchSessions(
    */
   const sessions = ctx.sessions.list().map((one) => {
     const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(one.sessionId));
-    return {
+    /*
+     * Each row withheld of what its own session declared (W2U-55): its label
+     * is the address it opened, and a secret in that address's path is in the
+     * label as much as in the session's answers.
+     */
+    return maybeRedact(ctx, {
       ...one,
       ...(held === undefined
         ? {}
         : { controller: held.holder, controlledSince: new Date(held.since).toISOString() }),
-    };
+    }, one.sessionId);
   });
   return successEnvelope(requestId, undefined, { sessions });
 }
@@ -986,7 +1015,7 @@ export async function dispatchDescribe(
     const elapsed = Date.now() - start;
     return successEnvelope(requestId, input.session, desc, elapsed);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -1005,10 +1034,18 @@ export async function dispatchRequest(
     request: Record<string, unknown>;
     withSessionCookies?: boolean;
     holder?: string;
+    /**
+     * Values never to come back (W2U-55), as for `act` (SF-15). The access
+     * point and the audit already withheld what a request declared (W1B-22);
+     * its answer — the response, or the failure, which names the address —
+     * and the session's events did not.
+     */
+    secrets?: readonly string[];
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
+  declare(ctx, input.session, input.secrets);
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
@@ -1054,7 +1091,7 @@ export async function dispatchRequest(
       operationName: "request",
       data: { error: err instanceof Error ? err.message : String(err) },
     });
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -1082,11 +1119,12 @@ export async function dispatchScreenshot(
     const elapsed = Date.now() - start;
     return successEnvelope(requestId, input.session, { path: outPath }, elapsed);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
 function handleError(
+  ctx: DispatchContext,
   requestId: string,
   sessionId: string | undefined,
   err: unknown,
@@ -1107,6 +1145,19 @@ function handleError(
    * act on.
    */
   opening = false,
+  /** What the call declared secret, withheld when no session holds it (a connect that failed). */
+  declared: readonly string[] = [],
+): Record<string, unknown> {
+  return maybeRedact(ctx, errorEnvelope(requestId, sessionId, err, elapsedMs, opening), sessionId, declared);
+}
+
+/** A failure as an envelope, in the adapter's words: `handleError` withholds what was declared from it. */
+function errorEnvelope(
+  requestId: string,
+  sessionId: string | undefined,
+  err: unknown,
+  elapsedMs: number,
+  opening: boolean,
 ): Record<string, unknown> {
   if (err instanceof SurfaceError) {
     const code = opening && surfaceErrorToCode(err) === "SESSION_CLOSED"
