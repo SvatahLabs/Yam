@@ -351,6 +351,130 @@ describe("every launch carries a profile and a broker of its own (W2-10, W2U-40)
     }
   });
 
+  /*
+   * A profile goes only once nothing started on it is running (W2U-40b).
+   *
+   * CA-X07 gave the removal `maxRetries: 10, retryDelay: 200` against "an app
+   * that is still quitting writes its caches". Node 22's `rmSync` lists a
+   * directory once and then retries only its `rmdir`, so a file written after
+   * the listing fails every retry, eleven seconds of them (W2U-22 measured it).
+   * And `quit()` found the app's processes by the profile on their command
+   * lines, which not every helper carries: an Electron app's audio and capture
+   * services do not, and the app's group outlives the app.
+   *
+   * The stand-ins: an app named by `--user-data-dir`, whose helper — named by
+   * nothing — adds a file to `Default` every 2 ms until it is killed; the same
+   * helper left in the app's group after the app has died; and a broker in the
+   * profile's broker state that does not go on SIGTERM. Each case asks that
+   * `remove()` succeed, that the folder stay gone, and that nothing is left.
+   */
+  const WRITER = (marker: string): string =>
+    `/* ${marker} */ const { mkdirSync, writeFileSync } = require("node:fs"); const { join } = require("node:path");` +
+    ` const into = join(process.env.STAND_IN_PROFILE, process.env.STAND_IN_INTO ?? "Default"); let n = 0;` +
+    ` if (process.env.STAND_IN_IGNORES_TERM === "1") process.on("SIGTERM", () => undefined);` +
+    ` setInterval(() => { try { mkdirSync(into, { recursive: true }); writeFileSync(join(into, ".org.chromium.Chromium." + process.pid + "." + n++), "x"); } catch {} }, 2);`;
+  const APP = (marker: string): string =>
+    `/* ${marker} */ const { spawn } = require("node:child_process");` +
+    ` const dir = process.argv.find((one) => one.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);` +
+    ` spawn(process.execPath, ["-e", process.env.STAND_IN_WRITER], { stdio: "ignore", env: { ...process.env, STAND_IN_PROFILE: dir } });` +
+    ` setInterval(() => undefined, 1000);`;
+  /** The stand-ins still running, by the marker in their code. */
+  const running = (marker: string): number[] =>
+    (spawnSync("pgrep", ["-f", marker], { encoding: "utf8" }).stdout ?? "")
+      .split("\n")
+      .map((one) => Number(one.trim()))
+      .filter((one) => Number.isInteger(one) && one > 0);
+  const until = async (condition: () => boolean, ms = 10_000): Promise<void> => {
+    for (const deadline = Date.now() + ms; !condition(); ) {
+      if (Date.now() > deadline) throw new Error("the stand-in never started writing");
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+  const written = (dir: string): number => (existsSync(dir) ? readdirSync(dir).length : 0);
+  /** `remove()`, and what is left of the profile a moment later. */
+  const removed = async (profile: { dir: string; remove(): void }, marker: string): Promise<{ error: string | undefined; ms: number; there: boolean; left: number[] }> => {
+    const startedAt = Date.now();
+    let error: string | undefined;
+    try {
+      profile.remove();
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught);
+    }
+    const ms = Date.now() - startedAt;
+    await new Promise((done) => setTimeout(done, 300));
+    return { error, ms, there: existsSync(profile.dir), left: running(marker) };
+  };
+  const profiles = async (): Promise<{ throwawayProfile(options?: { prefix?: string }): { dir: string; env: Record<string, string>; processes(): number[]; remove(): void } }> =>
+    (await import(pathToFileURL(fromRoot("scripts", "lib", "app-profile.mjs")).href)) as never;
+
+  it.skipIf(process.platform === "win32")("removes a profile only once the app and every process it started have gone (W2U-40b)", async () => {
+    const profile = (await profiles()).throwawayProfile({ prefix: "yam-profile-writer-" });
+    const marker = `w2u40b-${String(Math.random()).slice(2, 10)}`;
+    const app = spawn(process.execPath, ["-e", APP(marker), "--", `--user-data-dir=${profile.dir}`], {
+      stdio: "ignore",
+      env: { ...process.env, STAND_IN_WRITER: WRITER(marker) },
+    });
+    try {
+      await until(() => written(join(profile.dir, "Default")) > 3);
+      const after = await removed(profile, marker);
+      expect(after.error, `remove() failed after ${after.ms} ms`).toBeUndefined();
+      expect(after.there, "something the app started still writes into its profile").toBe(false);
+      expect(after.left, "the app or a process it started is still running").toEqual([]);
+    } finally {
+      app.kill("SIGKILL");
+      for (const pid of running(marker)) process.kill(pid, "SIGKILL");
+      rmSync(profile.dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("ends the helpers an app leaves in its group when the app goes first (W2U-40b)", async () => {
+    const profile = (await profiles()).throwawayProfile({ prefix: "yam-profile-orphan-" });
+    const marker = `w2u40b-${String(Math.random()).slice(2, 10)}`;
+    // Detached: a group of its own, as LaunchServices gives an app.
+    const app = spawn(process.execPath, ["-e", APP(marker), "--", `--user-data-dir=${profile.dir}`], {
+      stdio: "ignore",
+      detached: true,
+      env: { ...process.env, STAND_IN_WRITER: WRITER(marker) },
+    });
+    try {
+      await until(() => written(join(profile.dir, "Default")) > 3);
+      expect(profile.processes(), "the profile does not see its app").toContain(app.pid);
+      app.kill("SIGKILL");
+      await until(() => app.exitCode !== null || app.signalCode !== null);
+      const after = await removed(profile, marker);
+      expect(after.error, `remove() failed after ${after.ms} ms`).toBeUndefined();
+      expect(after.there, "a helper the app left behind still writes into its profile").toBe(false);
+      expect(after.left, "a helper the app left behind is still running").toEqual([]);
+    } finally {
+      app.kill("SIGKILL");
+      for (const pid of running(marker)) process.kill(pid, "SIGKILL");
+      rmSync(profile.dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("waits for the profile's broker to go, and ends it if it will not, before the folder goes (W2U-40b)", async () => {
+    const profile = (await profiles()).throwawayProfile({ prefix: "yam-profile-broker-" });
+    const marker = `w2u40b-${String(Math.random()).slice(2, 10)}`;
+    const state = profile.env["YAM_BROKER_STATE_DIR"]!;
+    // A broker as the app's service starts it: its own command line, its descriptor in the state it writes to.
+    const broker = spawn(process.execPath, ["-e", WRITER(marker), "surface", "broker"], {
+      stdio: "ignore",
+      env: { ...process.env, STAND_IN_PROFILE: profile.dir, STAND_IN_INTO: "broker", STAND_IN_IGNORES_TERM: "1" },
+    });
+    try {
+      await until(() => written(state) > 3);
+      writeFileSync(join(state, "broker.json"), `${JSON.stringify({ pid: broker.pid, url: "http://127.0.0.1:1", token: "t" })}\n`);
+      const after = await removed(profile, marker);
+      expect(after.error, `remove() failed after ${after.ms} ms`).toBeUndefined();
+      expect(after.there, "the broker still writes into the profile's broker state").toBe(false);
+      expect(after.left, "the profile's broker is still running").toEqual([]);
+    } finally {
+      broker.kill("SIGKILL");
+      for (const pid of running(marker)) process.kill(pid, "SIGKILL");
+      rmSync(profile.dir, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === "win32")("sees a Yam it did not start, by the name the app is read by", async () => {
     const { yamsRunning } = (await import(pathToFileURL(fromRoot("scripts", "lib", "app-profile.mjs")).href)) as {
       yamsRunning(name?: string): Array<{ pid: number; command: string }>;

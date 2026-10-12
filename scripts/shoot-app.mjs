@@ -27,7 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { startSampleApp } from "sample-web";
-import { throwawayProfile } from "./lib/app-profile.mjs";
+import { endBrokerIn, throwawayProfile } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -353,14 +353,21 @@ try {
     }
   }
 } finally {
+  /*
+   * The app and every process it started, while it is still there to be
+   * followed to them (W2U-40b): a SIGTERM to its first process returned at
+   * once, and its helpers, which go only once they notice, were still writing
+   * into the profile as it was removed — the ENOTEMPTY wave 2U's shoot met.
+   */
+  profile.quit({ gracefulMs: 10_000, signalMs: 10_000 });
   desktopApp.kill("SIGTERM");
   await app.close();
-  // The shots' broker, by the pid in its own descriptor.
-  try {
-    process.kill(JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")).pid, "SIGTERM");
-  } catch {
-    // None was started, or it is gone.
+  // The shots' broker, by the pid in its own descriptor, and waited for: its state is in the project, which goes next (W2U-40b).
+  const broker = endBrokerIn(brokerState);
+  if (broker === undefined) rmSync(project, { recursive: true, force: true });
+  else {
+    process.stderr.write(`${project} was not removed: the shots' broker is still running after SIGKILL — ${broker.pid} ${broker.command}\n`);
+    process.exitCode = 1;
   }
-  rmSync(project, { recursive: true, force: true });
   profile.remove();
 }

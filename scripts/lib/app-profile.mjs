@@ -28,12 +28,13 @@
  * harness's — the two share the name and the identifier, and a person may well
  * run this very build — and a harness that cleared the field before it started
  * quit the person's Yam to do it. A throwaway profile names the app it was
- * given to: its directory is on that app's command line, and on its helpers'
- * and its workspace service's. So `quit()` asks that app, by its process id, and
- * signals only the processes that name the profile; `remove()` ends whatever is
- * still running on the profile before the folder goes. And `yamsRunning()` lets a
- * harness see a Yam it did not start, and refuse to start beside it rather than
- * end it.
+ * given to: its directory is on that app's command line, and on most of its
+ * helpers'. So `quit()` asks that app, by its process id, and signals only
+ * what was started on the profile — the processes that name it, every process
+ * they started, and the group the app leads (W2U-40b); `remove()` ends all of
+ * that, and the profile's broker, before the folder goes, and says what it could
+ * not end rather than removing around it. And `yamsRunning()` lets a harness see
+ * a Yam it did not start, and refuse to start beside it rather than end it.
  *
  * ## A broker of its own without an app (W2U-40)
  *
@@ -44,21 +45,45 @@
  * harness's `throwawayProfile()`.
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /** A pause for the synchronous waits here, which also run from `process.on("exit")`. */
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Every process on the machine with its command line. None on Windows, which has no `ps`. */
-function commandLines() {
+/**
+ * Every running process on the machine: its id, its parent's, its group's, and
+ * its command line. Not zombies, which write nothing, and not this process.
+ * None on Windows, which has no `ps`.
+ */
+function processTable() {
   if (process.platform === "win32") return [];
-  const listed = spawnSync("ps", ["-A", "-ww", "-o", "pid=,command="], { encoding: "utf8" });
+  const listed = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,pgid=,stat=,command="], { encoding: "utf8" });
   return (listed.stdout ?? "").split("\n").flatMap((line) => {
-    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    return match === null || Number(match[1]) === process.pid ? [] : [{ pid: Number(match[1]), command: match[2] }];
+    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line);
+    if (match === null || Number(match[1]) === process.pid || match[4].startsWith("Z")) return [];
+    return [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), command: match[5] }];
   });
+}
+
+/** Every running process with its command line. */
+function commandLines() {
+  return processTable().map(({ pid, command }) => ({ pid, command }));
+}
+
+/** Signal a process, if it is still there to signal. */
+function signalOne(pid, name) {
+  try {
+    process.kill(pid, name);
+  } catch {
+    // It went between the look and the signal.
+  }
+}
+
+/** Whether a process is still running, not a zombie. */
+function runningNow(pid) {
+  return processTable().some((one) => one.pid === pid);
 }
 
 /**
@@ -86,13 +111,38 @@ function askToQuit(pid) {
   }
 }
 
-/** Stop the broker a state directory's descriptor names, if one is running there. */
-function stopBrokerIn(state) {
+/** The broker a state directory's descriptor names, when that process is still a broker. */
+function brokerIn(state, table = processTable()) {
+  let pid;
   try {
-    process.kill(JSON.parse(readFileSync(join(state, "broker.json"), "utf8")).pid, "SIGTERM");
+    pid = JSON.parse(readFileSync(join(state, "broker.json"), "utf8")).pid;
   } catch {
-    // No broker started, or it has gone.
+    return undefined;
   }
+  // A descriptor outlives a broker that crashed, and its id can be anybody's by now.
+  const one = table.find((each) => each.pid === pid);
+  return one !== undefined && / surface broker\b/.test(one.command) ? one : undefined;
+}
+
+/**
+ * End the broker a state directory's descriptor names, and wait until it has
+ * gone (W2U-40b): `SIGTERM`, on which it takes its record out of the account's
+ * registry and goes, then `SIGKILL` if it has not. Answers what is still
+ * running, if anything is, so that a caller removes the state only once nothing
+ * is writing into it.
+ *
+ * @param {string} state
+ * @returns {{ pid: number, command: string } | undefined}
+ */
+export function endBrokerIn(state) {
+  const broker = brokerIn(state);
+  if (broker === undefined) return undefined;
+  for (const [name, ms] of [["SIGTERM", 5_000], ["SIGKILL", 2_000]]) {
+    signalOne(broker.pid, name);
+    for (const until = Date.now() + ms; runningNow(broker.pid) && Date.now() < until; ) pause(50);
+    if (!runningNow(broker.pid)) return undefined;
+  }
+  return broker;
 }
 
 /**
@@ -116,7 +166,7 @@ function stopBrokerIn(state) {
  * @returns {{
  *   dir: string, args: string[], env: Record<string, string>, openEnv: string[],
  *   processes: () => number[], askToQuit: () => void, signal: (name: NodeJS.Signals) => void,
- *   quit: (options?: { gracefulMs?: number, signalMs?: number }) => { gone: boolean, route: string, ms: number },
+ *   quit: (options?: { gracefulMs?: number, signalMs?: number }) => { gone: boolean, route: string, ms: number, left: { pid: number, command: string }[] },
  *   remove: () => void,
  * }}
  */
@@ -146,45 +196,86 @@ export function throwawayProfile(options = {}) {
 
   /** The directory as a path on a command line, not as the start of another one's name. */
   const names = (command) => command.includes(`${dir}/`) || command.includes(`${dir} `) || command.endsWith(dir);
-  /** Everything started on this profile: the app, its helpers, the service in its workspace. */
-  const processes = () => commandLines().filter((one) => names(one.command)).map((one) => one.pid);
+
+  /*
+   * What was started on this profile, kept as it is seen (W2U-40b).
+   *
+   * Its name on a command line is not enough. Chromium passes `--user-data-dir`
+   * to most of an app's helpers but not to all of them — an Electron app's
+   * audio and video-capture services go without — and a helper outlives its app
+   * by however long it takes to notice the app has gone, writing into the
+   * profile all the while. So a process is the profile's when it names the
+   * profile; when its parent is one of the profile's; or when it is in a process
+   * group the app leads: an app LaunchServices starts leads a group of its own,
+   * every helper it starts is in it, and stays in it after the app has gone.
+   * A process is remembered once it has been seen, and forgotten once it has
+   * gone, so that its id can be somebody else's later; a group likewise. The
+   * profile's broker is not counted here: it runs in a session of its own, it
+   * outlives the app on purpose, and `remove()` ends it on its own terms.
+   */
+  const seen = new Set();
+  const groups = new Set();
+  const started = () => {
+    const table = processTable();
+    const broker = brokerIn(env.YAM_BROKER_STATE_DIR, table)?.pid;
+    const alive = new Set(table.map((one) => one.pid));
+    for (const pid of [...seen]) if (!alive.has(pid)) seen.delete(pid);
+    for (const group of [...groups]) if (!table.some((one) => one.pgid === group)) groups.delete(group);
+    for (const one of table) {
+      if (one.pid === broker || !names(one.command)) continue;
+      seen.add(one.pid);
+      if (one.pgid === one.pid) groups.add(one.pgid);
+    }
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const one of table) {
+        if (seen.has(one.pid) || one.pid === broker) continue;
+        if (seen.has(one.ppid) || groups.has(one.pgid)) {
+          seen.add(one.pid);
+          grew = true;
+        }
+      }
+    }
+    return table.filter((one) => seen.has(one.pid));
+  };
+  /** Everything started on this profile and running now: the app, every process it started, the service in its workspace. */
+  const processes = () => started().map((one) => one.pid);
   /** The app itself: the process given the profile, not a helper it started (`--type=`). */
   const apps = () =>
-    commandLines()
+    started()
       .filter((one) => (one.command.includes(`--user-data-dir=${dir} `) || one.command.endsWith(`--user-data-dir=${dir}`)) && !one.command.includes("--type="))
       .map((one) => one.pid);
   const askAppsToQuit = () => {
     for (const pid of apps()) askToQuit(pid);
   };
   const signal = (name) => {
-    for (const pid of processes()) {
-      try {
-        process.kill(pid, name);
-      } catch {
-        // Already gone.
-      }
-    }
+    for (const one of started()) signalOne(one.pid, name);
   };
   const goneWithin = (ms) => {
     const until = Date.now() + ms;
-    while (processes().length > 0 && Date.now() < until) pause(250);
-    return processes().length === 0;
+    while (started().length > 0 && Date.now() < until) pause(100);
+    return started().length === 0;
   };
 
   /**
    * End what was started on this profile: the app's own quit, then `SIGTERM`,
    * then `SIGKILL`, each phase on its own clock, and back only when nothing of
-   * the profile's is left or the last phase has had its say.
+   * the profile's is left or the last phase has had its say — answering, then,
+   * what is left. With no app to ask, as when it has died and left its helpers,
+   * the signals come at once.
    */
   const quit = ({ gracefulMs = 10_000, signalMs = 15_000 } = {}) => {
     const startedAt = Date.now();
-    if (processes().length === 0) return { gone: true, route: "nothing running", ms: 0 };
-    askAppsToQuit();
-    if (goneWithin(gracefulMs)) return { gone: true, route: "graceful", ms: Date.now() - startedAt };
+    const done = (gone, route) => ({ gone, route, ms: Date.now() - startedAt, left: gone ? [] : started().map(({ pid, command }) => ({ pid, command })) });
+    if (started().length === 0) return { gone: true, route: "nothing running", ms: 0, left: [] };
+    if (apps().length > 0) {
+      askAppsToQuit();
+      if (goneWithin(gracefulMs)) return done(true, "graceful");
+    }
     signal("SIGTERM");
-    if (goneWithin(signalMs)) return { gone: true, route: "signal", ms: Date.now() - startedAt };
+    if (goneWithin(signalMs)) return done(true, "signal");
     signal("SIGKILL");
-    return { gone: goneWithin(2_000), route: "SIGKILL", ms: Date.now() - startedAt };
+    return done(goneWithin(5_000), "SIGKILL");
   };
 
   return {
@@ -196,13 +287,42 @@ export function throwawayProfile(options = {}) {
     askToQuit: askAppsToQuit,
     signal,
     quit,
+    /**
+     * End everything started on the profile, then remove it once (W2U-40b).
+     *
+     * CA-X07 retried the removal instead, `maxRetries: 10, retryDelay: 200`,
+     * against "an app that is still quitting writes its caches". The retries
+     * could not help with that: Node's `rmSync` lists a directory once and
+     * retries only its `rmdir`, so a file written after the listing fails every
+     * retry, for eleven seconds. Nothing is writing once nothing started on the
+     * profile is running, and then one removal is enough; if something cannot
+     * be ended, this says what, and removes nothing.
+     *
+     * On Windows there is no `ps` to find what was started, and a harness ends
+     * its app by its own route before this; the retries stay there for what
+     * Node keeps them for, a handle Windows closes late.
+     */
     remove: () => {
-      // Whatever is still running on it first, so nothing is writing into a folder that is going.
-      quit({ gracefulMs: 5_000, signalMs: 5_000 });
-      // The app's broker can outlive the app's service by a moment: gone first, so it does not write into a removed state.
-      stopBrokerIn(env.YAM_BROKER_STATE_DIR);
-      // An app that is still quitting writes its caches as the folder goes (ENOTEMPTY, seen in wave 2U's shoot): retried, not given up on.
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      if (process.platform === "win32") {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        return;
+      }
+      const ended = quit({ gracefulMs: 5_000, signalMs: 5_000 });
+      const broker = endBrokerIn(env.YAM_BROKER_STATE_DIR);
+      const left = [...ended.left, ...(broker === undefined ? [] : [broker])];
+      if (left.length > 0) {
+        throw new Error(
+          `${dir} was not removed: what was started on it is still running after SIGKILL — ` +
+            left.map(({ pid, command }) => `${pid} ${command}`).join("; "),
+        );
+      }
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch (error) {
+        // Nothing started on it is running, so something else is writing into it: said, with what it wrote, not retried.
+        const there = existsSync(dir) ? readdirSync(dir, { recursive: true }).slice(0, 8).join(", ") : "";
+        throw new Error(`${dir} was not removed (${error.code ?? error.message}): something not started on it is still writing into it — ${there}`);
+      }
     },
   };
 }
@@ -253,7 +373,7 @@ let chosen;
  * server with a short list of the caller's variables and none of Yam's (W2-18).
  * A run that was given `YAM_BROKER_STATE_DIR` keeps it, as yam-on-yam's
  * `suiteBroker()` does; a state this makes is gone when the run is, its broker
- * stopped first. Calling it again answers the same broker.
+ * ended and waited for first. Calling it again answers the same broker.
  *
  * @returns {{ YAM_BROKER_STATE_DIR: string, YAM_STOP_REGISTRY: string }}
  */
@@ -265,8 +385,14 @@ export function ownBroker() {
     process.env["YAM_BROKER_STATE_DIR"] = join(made, "state");
     process.env["YAM_STOP_REGISTRY"] = join(made, "registry");
     process.on("exit", () => {
-      stopBrokerIn(join(made, "state"));
-      rmSync(made, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      // Its broker gone, and waited for, before its state goes: retries could not outlast a broker still writing (W2U-40b).
+      const left = process.platform === "win32" ? undefined : endBrokerIn(join(made, "state"));
+      if (left !== undefined) {
+        process.stderr.write(`${made} was not removed: its broker is still running after SIGKILL — ${left.pid} ${left.command}\n`);
+        if (process.exitCode === undefined || process.exitCode === 0) process.exitCode = 1;
+        return;
+      }
+      rmSync(made, { recursive: true, force: true, ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 200 } : {}) });
     });
   }
   if ((process.env["YAM_STOP_REGISTRY"] ?? "").trim() === "") {

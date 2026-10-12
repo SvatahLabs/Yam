@@ -36,11 +36,11 @@
  * `app.launch.bundle`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { throwawayProfile } from "../../../scripts/lib/app-profile.mjs";
+import { endBrokerIn, throwawayProfile } from "../../../scripts/lib/app-profile.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -75,13 +75,18 @@ export function suiteBroker() {
   return { YAM_BROKER_STATE_DIR: process.env["YAM_BROKER_STATE_DIR"], YAM_STOP_REGISTRY: process.env["YAM_STOP_REGISTRY"] };
 }
 
-/** The suite's broker gone, and its state with it when the suite made it. */
+/**
+ * The suite's broker gone, and its state with it when the suite made it.
+ *
+ * Gone, and waited for (W2U-40b): a broker signalled and not waited for was
+ * still writing its state as the folder went. One that will not go is named,
+ * and its state is left where it is.
+ */
 export function stopSuiteBroker() {
   const state = process.env["YAM_BROKER_STATE_DIR"];
-  try {
-    if (state !== undefined) process.kill(JSON.parse(readFileSync(join(state, "broker.json"), "utf8")).pid, "SIGTERM");
-  } catch {
-    // None started, or it has gone.
+  const left = state === undefined ? undefined : endBrokerIn(state);
+  if (left !== undefined) {
+    throw new Error(`the suite's broker is still running after SIGKILL — ${left.pid} ${left.command}; ${state} was not removed`);
   }
   if (ownBroker !== undefined) rmSync(ownBroker, { recursive: true, force: true });
   ownBroker = undefined;
