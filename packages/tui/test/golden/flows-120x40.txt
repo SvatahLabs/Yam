@@ -34,7 +34,7 @@
 └───────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                               │
-│ 0     W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need … │
-│ 0     W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need… │
+│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need … │
+│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need… │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  h heal the last run  q quit

@@ -12,7 +12,7 @@
  * each goes on a page.
  */
 import { useEffect, useState } from "react";
-import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCode } from "@svatah/yam-ui";
 import { folderOf, type FailureAction } from "@svatah/yam-screens";
 import type {
   Action,
@@ -711,7 +711,7 @@ export function SettingsInspector(props: ScreenProps<SettingsState>): React.JSX.
           state.diagnostics.map((one, at) => (
             <p key={at} className="sv-card">
               <Pill tone={one.severity.tone} label={one.severity.label} />{" "}
-              <span className="sv-mono">{one.code}</span> {one.message}
+              <span className="sv-mono">{one.code}</span> {withCode(one.message)}
             </p>
           ))
         )}

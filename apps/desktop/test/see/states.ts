@@ -30,6 +30,15 @@ const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
 export const SEE_NOW = "2026-09-09T18:45:00.000Z";
 
+/** What the project's check says of a request file it cannot read, as `readApiRequest` words it (W2U-81). */
+const BROKEN_REQUEST: Raw = {
+  code: "E_SYNTAX",
+  severity: "error",
+  message: "api/orders.yaml at `headers`: Expected object, received array",
+  file: "api/orders.yaml",
+  line: 0,
+};
+
 export const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "succeeded", result });
 export const refusedEnvelope = (code: string, message: string): unknown => ({ schemaVersion: "1.0", requestId: "req_see", status: "failed", error: { code, message, retryable: false } });
 
@@ -337,6 +346,23 @@ export const SEE_STATES: readonly SeeState[] = [
     responses: project({ project: { ...(PROJECT.project as Raw), flows: [], stories: [] }, plan: { ...(PROJECT.plan as Raw), stories: [] }, flows: {} }),
     reach: async (page) => goTo(page, "flows"),
   },
+  {
+    /*
+     * A request file the project cannot read (W2U-81). The project's check says
+     * where in the file as a document would — "at `headers`" — and puts a
+     * problem with the whole file at line 0; Flows drew the marks and a line
+     * 0. The packaged pass found it after Save wrote such a file (W2U-80).
+     */
+    name: "flows-broken-request",
+    kind: "error",
+    screen: "flows",
+    responses: project({ compile: { ...(PROJECT.compile as Raw), ok: false, errors: [BROKEN_REQUEST] } }),
+    reach: async (page) => {
+      await goTo(page, "flows");
+      await page.locator("#flows-list").getByText("guards-and-compensation.flow").click().catch(() => undefined);
+      await settle(page);
+    },
+  },
   { name: "runs", kind: "one", screen: "runs", responses: project(), reach: async (page) => { await goTo(page, "runs"); await clickIf(page, "#runs-table tbody tr"); } },
   { name: "runs-empty", kind: "empty", screen: "runs", responses: project({ runs: [] }), reach: async (page) => goTo(page, "runs") },
   {
@@ -380,6 +406,14 @@ export const SEE_STATES: readonly SeeState[] = [
   },
   { name: "import", kind: "empty", screen: "import", responses: project(), reach: async (page) => goTo(page, "import") },
   { name: "settings", kind: "one", screen: "settings", responses: project(), reach: async (page) => goTo(page, "settings") },
+  /* The same file on Settings, which said its name twice and "line 0" between them (W2U-81). */
+  {
+    name: "settings-broken-request",
+    kind: "error",
+    screen: "settings",
+    responses: project({ project: { ...(PROJECT.project as Raw), diagnostics: [BROKEN_REQUEST, ...((PROJECT.project as Raw)["diagnostics"] as Raw[])] } }),
+    reach: async (page) => goTo(page, "settings"),
+  },
   /*
    * A project whose application runs at a port the system handed out, as the
    * packaged suite's sample-web does (PORT=0): its Base URL is a bare loopback

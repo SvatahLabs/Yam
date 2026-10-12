@@ -14,13 +14,27 @@ import type { ReactNode } from "react";
 
 /** A sentence with each command it marks `like this` drawn as a command, and the marks gone (W2U-17). */
 export function withCommands(text: string): ReactNode {
+  return marked(text, true);
+}
+
+/**
+ * A sentence with what it marks `like this` drawn as code, and the marks gone
+ * (W2U-81): what the project's check says of a person's file — "api/orders.yaml
+ * at `headers`: Expected object, received array" — marks a key or a value in
+ * that file, not a command to type, so it is code without `data-command`.
+ */
+export function withCode(text: string): ReactNode {
+  return marked(text, false);
+}
+
+function marked(text: string, command: boolean): ReactNode {
   const parts = text.split(/`([^`\n]+)`/g);
   if (parts.length === 1) return text;
   return (
     <>
       {parts.map((part, at) =>
         at % 2 === 1 ? (
-          <code key={at} className="sv-mono" data-command="true">
+          <code key={at} className="sv-mono" {...(command ? { "data-command": "true" } : {})}>
             {part}
           </code>
         ) : (

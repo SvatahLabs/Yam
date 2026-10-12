@@ -505,7 +505,15 @@ const settingsScreen: Screen<SettingsState> = {
             ? { tone: "fail", label: "error" }
             : { tone: "abort", label: "warning" },
         code: one.code ?? "",
-        message: dotted(one.file, one.line === undefined ? undefined : `line ${one.line}`, one.message),
+        /*
+         * The file once — the check's own words often begin with it — and a
+         * line only where there is one: line 0 is the whole file (W2U-81).
+         */
+        message: dotted(
+          one.file !== undefined && (one.message ?? "").startsWith(one.file) ? undefined : one.file,
+          one.line === undefined || one.line < 1 ? undefined : `line ${one.line}`,
+          one.message,
+        ),
       })),
     };
   },

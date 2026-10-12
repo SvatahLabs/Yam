@@ -15,6 +15,7 @@
  * in the cockpit and clicking it in the app reach the same state.
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
+import { unmarked } from "./layout.js";
 import {
   CONNECT_KINDS,
   relative,
@@ -201,7 +202,7 @@ function flows(state: FlowsState, now: number): PaneModel {
         ? {}
         : {
             footer: {
-              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${state.lint[0]?.message ?? ""}`,
+              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${unmarked(state.lint[0]?.message ?? "")}`,
               tone: "abort" as const,
             },
           }),
@@ -247,10 +248,12 @@ function flows(state: FlowsState, now: number): PaneModel {
         // is part of the key rather than a fallback for a missing line.
         key: `${one.code ?? ""}-${one.line ?? ""}-${at}`,
         cells: [
-          dim(String(one.line ?? ""), { width: 5 }),
+          // Line 0 is the whole file: there is no line to name (W2U-81).
+          dim(one.line === undefined || one.line < 1 ? "" : String(one.line), { width: 5 }),
           dim(one.code ?? "", { width: 22 }),
           {
-            text: one.message ?? "",
+            // A terminal has no code type: the key the check marks is drawn plain.
+            text: unmarked(one.message ?? ""),
             grow: true,
             tone: one.severity === "error" ? ("fail" as const) : ("abort" as const),
           },

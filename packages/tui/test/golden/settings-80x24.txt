@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Diagnostics · 3                                                            │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · user.password reads ${… │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · card.number reads ${YA… │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · card.cvv reads ${YAM_S… │
+│ warning  W_SECRET_UNSET         data.yaml · user.password reads ${YAM_SAMPL… │
+│ warning  W_SECRET_UNSET         data.yaml · card.number reads ${YAM_SAMPLE_… │
+│ warning  W_SECRET_UNSET         data.yaml · card.cvv reads ${YAM_SAMPLE_CAR… │
 └──────────────────────────────────────────────────────────────────────────────┘
  inspector collapsed at 80 cols · press its number to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

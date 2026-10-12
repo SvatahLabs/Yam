@@ -43,6 +43,7 @@ import { SEE_NOW, SEE_STATES } from "./see/states.js";
 /** The states whose status line is a name, and the name as the project writes it. */
 const NAMES: Readonly<Record<string, string>> = {
   flows: "guards-and-compensation.flow",
+  "flows-broken-request": "guards-and-compensation.flow",
   runs: "comp",
   run: "comp · 7 steps · 9.29 s",
   heal: "comp",

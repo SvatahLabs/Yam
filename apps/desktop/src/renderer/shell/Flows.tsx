@@ -17,6 +17,7 @@ import {
   Pill,
   Table,
   TabStrip,
+  withCode,
 } from "@svatah/yam-ui";
 import { useEffect, useState } from "react";
 import { ago } from "@svatah/yam-screens";
@@ -187,9 +188,10 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             ) : (
               state.lint.slice(0, 8).map((one, at) => (
                 <li key={`${one.code ?? ""}-${one.line ?? at}`}>
-                  <span className="sv-mono sv-lint-line">{one.line ?? ""}</span>
+                  {/* Line 0 is the whole file: there is no line to name (W2U-81). */}
+                  <span className="sv-mono sv-lint-line">{one.line === undefined || one.line < 1 ? "" : one.line}</span>
                   <span className="sv-lint-code">{one.code ?? ""}</span>
-                  <span>{one.message ?? ""}</span>
+                  <span>{withCode(one.message ?? "")}</span>
                 </li>
               ))
             )}
