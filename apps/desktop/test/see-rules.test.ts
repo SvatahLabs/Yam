@@ -99,6 +99,18 @@ describe("the geometry pass", () => {
     ).toContain("clip");
   });
 
+  /* A field's placeholder is drawn by the field, not by a node (W2U-20): Import's said "The prototype's databas". */
+  it("clip: a placeholder wider than its field (W2U-20)", async () => {
+    expect(await rulesOn(`<label>Prototype database <input id="source" placeholder="The prototype's database folder" style="width:120px"></label>`)).toContain("clip");
+  });
+
+  it("clip: a placeholder its field has room for, or one a value has replaced, is not cut", async () => {
+    expect(
+      await rulesOn(`<label>Prototype database <input id="source" placeholder="The prototype's database folder" style="width:320px"></label>
+        <label>Address <input id="url" placeholder="https://example.com/a/long/address/of/a/page" value="https://x.dev" style="width:120px"></label>`),
+    ).toEqual([]);
+  });
+
   it("reach: a control outside a box that hides its overflow and cannot scroll", async () => {
     expect(
       await rulesOn(`<div style="width:200px;height:60px;overflow:hidden"><div style="height:200px"></div><button id="lost">Stop every agent</button></div>`),

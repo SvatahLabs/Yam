@@ -491,6 +491,16 @@ body {
 }
 
 /*
+ * Import's one field has room for what its placeholder says (W2U-20). A field
+ * in a bar keeps its own width, and this one's was the browser's default:
+ * 147 px of room for "The prototype's database folder", which needs 193, so
+ * it read "The prototype's databas".
+ */
+#import-source {
+  width: 18rem;
+}
+
+/*
  * And it is a control, not a paragraph. The gateway's option label is a
  * sentence ("fake — committed answers from evals/grounding/cases"), which made
  * the select four hundred pixels wide and the toolbar overflow before a single

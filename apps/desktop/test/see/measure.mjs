@@ -12,7 +12,8 @@
  *   click at its middle lands on another element;
  * - **clip** — text cut by a box that hides its overflow, unless it is a
  *   shortened value whose whole is a hover away (`title`) and can be copied
- *   (`data-copy` beside it);
+ *   (`data-copy` beside it); and a field's placeholder wider than the field
+ *   (W2U-20);
  * - **reach** — a control outside the window or inside a box that hides its
  *   overflow and cannot be scrolled;
  * - **target** — a control smaller than 24×24 CSS pixels whose 24 px circle
@@ -519,6 +520,30 @@ export function measure(options) {
     clipped.add(at);
     if (shortenedWell(at) || shortenedWell(run.element)) continue;
     violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})` });
+  }
+
+  /*
+   * clip: a placeholder cut by its own field (W2U-20).
+   *
+   * The walk above reads text the page draws as nodes, and stops at a field:
+   * what a field draws inside itself is its own. A placeholder is drawn by the
+   * field, not by a node, so nothing measured it, and Import's said "The
+   * prototype's databas". It is measured here with the field's own font
+   * against the field's content box — while it shows, which is while the
+   * field is empty.
+   */
+  const pen = document.createElement("canvas").getContext("2d");
+  for (const field of Array.from(document.querySelectorAll("input[placeholder]"))) {
+    const input = /** @type {HTMLInputElement} */ (field);
+    if (pen === null || input.value !== "" || input.placeholder.trim() === "" || !shown(input) || !measured(input)) continue;
+    const style = getComputedStyle(input);
+    pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const spacing = Number.parseFloat(style.letterSpacing);
+    const wide = pen.measureText(input.placeholder).width + (Number.isNaN(spacing) ? 0 : spacing * input.placeholder.length);
+    const room = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    if (wide > room + tolerance) {
+      violations.push({ rule: "clip", a: nameOf(input), detail: `its placeholder is cut: "${input.placeholder.slice(0, 50)}" needs ${Math.ceil(wide)} px and has ${Math.floor(room)}` });
+    }
   }
 
   /* reach: a control a person cannot get to */
