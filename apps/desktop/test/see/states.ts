@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { FakeResponses } from "@svatah/yam-screens";
 import type { Page } from "@playwright/test";
-import { Answered } from "./host.js";
+import { Answered, settle } from "./host.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..", "..");
 const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(join(ROOT, path), "utf8")) as Record<string, unknown>;
@@ -175,19 +175,19 @@ export async function goTo(page: Page, screen: string): Promise<void> {
     await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     await page.locator(`#palette-go-${screen}`).click();
   }
-  await page.waitForTimeout(300);
+  await settle(page);
 }
 
 const clickIf = async (page: Page, selector: string): Promise<void> => {
   const found = page.locator(selector).first();
   if ((await found.count()) > 0) await found.click().catch(() => undefined);
-  await page.waitForTimeout(250);
+  await settle(page);
 };
 
 export const connect = async (page: Page): Promise<void> => {
   await page.locator("#surfaces-url, #connect-target").first().fill("http://127.0.0.1:4173/checkout");
   await page.locator("#action-surface-connect").click();
-  await page.waitForTimeout(500);
+  await settle(page);
 };
 
 export const SEE_STATES: readonly SeeState[] = [
@@ -235,7 +235,7 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => {
       await goTo(page, "flows");
       await page.locator("#flows-list").getByText("guards-and-compensation.flow").click().catch(() => undefined);
-      await page.waitForTimeout(300);
+      await settle(page);
     },
   },
   {
@@ -268,7 +268,7 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => {
       await goTo(page, "bindings");
       await page.locator("#bindings-table tbody tr").filter({ hasText: "checkout.pay-button" }).first().click().catch(() => undefined);
-      await page.waitForTimeout(300);
+      await settle(page);
     },
   },
   { name: "bindings-empty", kind: "empty", screen: "bindings", responses: project({ bindings: [] }), reach: async (page) => goTo(page, "bindings") },
@@ -283,7 +283,7 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => {
       await goTo(page, "data");
       await page.locator("#data-table tbody tr").filter({ hasText: "user.password" }).first().click().catch(() => undefined);
-      await page.waitForTimeout(300);
+      await settle(page);
     },
   },
   { name: "import", kind: "empty", screen: "import", responses: project(), reach: async (page) => goTo(page, "import") },

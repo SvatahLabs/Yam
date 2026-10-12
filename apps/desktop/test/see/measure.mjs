@@ -171,10 +171,23 @@ export function measure(options) {
     }
   }
 
-  /* overlap: a control drawn under something that takes its click */
+  /*
+   * overlap: a control drawn under something that takes its click.
+   *
+   * Not for a sliver (W2U-67). A control whose top lands a pixel short of a
+   * scrolling box's bottom edge shows a line 1 px high, and the browser's hit
+   * test, which rounds to whole pixels, finds the status bar at its middle: a
+   * finding a person could never meet, which came and went with unrelated
+   * layout changes. Under 8 px showing, in either direction, a control is not
+   * something a person aims at — a third of the 24 px WCAG 2.5.8 asks of a
+   * target, and well clear of the rounding — but something scrolled out of
+   * view, and whether it can be scrolled back is the reach rule's to say.
+   */
+  const SLIVER = 8;
   for (const element of outer) {
     const seen = boxes.get(element);
     if (seen === undefined || seen.part === undefined) continue;
+    if (seen.part.right - seen.part.left < SLIVER || seen.part.bottom - seen.part.top < SLIVER) continue;
     const x = (seen.part.left + seen.part.right) / 2;
     const y = (seen.part.top + seen.part.bottom) / 2;
     const hit = document.elementFromPoint(x, y);

@@ -17,6 +17,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
 import { ENDPOINTS } from "../../src/renderer/client.generated.js";
 
@@ -71,8 +72,11 @@ const TYPES: Record<string, string> = {
 
 export interface SeeHost {
   readonly origin: string;
-  /** Put a state's answers behind `/s/<name>/`. */
-  set(name: string, responses: FakeResponses): FakeService;
+  /**
+   * Put a state's answers behind `/s/<name>/`; with `slow`, each one that many
+   * milliseconds late, as a loaded machine's service can be (W2U-67).
+   */
+  set(name: string, responses: FakeResponses, options?: { readonly slow?: number }): FakeService;
   /** Send an event on the state's stream, as the service does over SSE. */
   emit(name: string, event: Record<string, unknown>): void;
   close(): Promise<void>;
@@ -95,6 +99,7 @@ async function bodyOf(request: IncomingMessage): Promise<unknown> {
 
 export async function startHost(rendererDir: string): Promise<SeeHost> {
   const states = new Map<string, FakeService>();
+  const slow = new Map<string, number>();
   const streams = new Map<string, Set<ServerResponse>>();
 
   const serveStatic = (path: string, response: ServerResponse): void => {
@@ -138,6 +143,8 @@ export async function startHost(rendererDir: string): Promise<SeeHost> {
       }
       const params = (route.pattern.exec(path) ?? []).slice(1).map((one) => decodeURIComponent(one));
       const body = request.method === "GET" || request.method === "DELETE" ? undefined : await bodyOf(request);
+      const late = slow.get(name) ?? 0;
+      if (late > 0) await new Promise((done) => setTimeout(done, late));
       try {
         const value = await (method as (...args: unknown[]) => Promise<unknown>).apply(service, body === undefined ? params : [...params, body]);
         if (route.text) {
@@ -160,9 +167,10 @@ export async function startHost(rendererDir: string): Promise<SeeHost> {
 
   return {
     origin,
-    set(name, responses) {
+    set(name, responses, options = {}) {
       const service = fakeService(responses);
       states.set(name, service);
+      slow.set(name, options.slow ?? 0);
       return service;
     },
     emit(name, event) {
@@ -192,6 +200,23 @@ export function bridgeScript(): string {
     // What the renderer asked of the bridge, for a test to read (CA-X05's actions).
     const calls = [];
     Object.defineProperty(window, "__bridgeCalls", { value: calls });
+    /*
+     * How many of the renderer's asks of the service are still on their way,
+     * body and all, for \`settle\` (W2U-67). The event stream never ends, and
+     * is not one of them.
+     */
+    let asking = 0;
+    Object.defineProperty(window, "__seeAsking", { get: () => asking });
+    const fetched = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/events/sse")) return fetched(input, init);
+      asking += 1;
+      return fetched(input, init).then(
+        (response) => response.clone().arrayBuffer().then(() => response, () => response).finally(() => { asking -= 1; }),
+        (error) => { asking -= 1; throw error; },
+      );
+    };
     Object.defineProperty(window, "yam", {
       value: {
         openProject: async (directory) => { calls.push(["openProject", directory]); return info; },
@@ -204,4 +229,46 @@ export function bridgeScript(): string {
       },
     });
   })();`;
+}
+
+/**
+ * Wait until a page has settled (W2U-67): its fonts are in, nothing it asked
+ * the service is still on its way, no animation that ends is still running,
+ * and what it draws has not moved for three frames in a row.
+ *
+ * The pass slept instead: 400 ms once the window opened, 800 ms once a state
+ * was reached, and a few hundred after each click. Under load that was not
+ * always enough — one context measured Access before its copies-of-Yam table
+ * had drawn and saw a finding the other three did not — and a sleep long
+ * enough for the most loaded machine is too long for every other. A condition
+ * takes as long as the page does, and no longer.
+ */
+export async function settle(page: Page, timeout = 20_000): Promise<void> {
+  const settled = await page.evaluate(async (limit) => {
+    await document.fonts.ready;
+    const drawn = (): string => {
+      const root = document.documentElement;
+      const parts = [document.getElementsByTagName("*").length, document.body.innerText.length, root.scrollWidth, root.scrollHeight];
+      const boxes = Array.from(document.querySelectorAll("main, aside, nav, header, footer, section, table, [role=region], [role=dialog]")).slice(0, 200);
+      for (const one of boxes) {
+        const box = one.getBoundingClientRect();
+        parts.push(Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height));
+      }
+      return parts.join(",");
+    };
+    const started = performance.now();
+    let last = "";
+    let still = 0;
+    while (performance.now() - started < limit) {
+      await new Promise((done) => requestAnimationFrame(() => done(undefined)));
+      const asking = (window as unknown as { __seeAsking?: number }).__seeAsking ?? 0;
+      const moving = document.getAnimations().some((one) => one.playState === "running" && Number.isFinite(Number(one.effect?.getComputedTiming().endTime ?? Infinity)));
+      const now = drawn();
+      still = asking === 0 && !moving && now === last ? still + 1 : 0;
+      last = now;
+      if (still >= 3) return true;
+    }
+    return false;
+  }, timeout);
+  if (!settled) throw new Error(`the page did not settle in ${String(timeout)} ms: something it asks for never arrives, or it never stops moving`);
 }

@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./host.js";
+import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./host.js";
 import { findingsOf, type SeeFinding } from "./findings.js";
 
 export type { SeeFinding };
@@ -23,7 +23,8 @@ export interface SeeReport {
   readonly states: readonly string[];
 }
 
-async function open(page: Page, host: SeeHost, state: SeeState, theme: string): Promise<void> {
+/** Open a state in a page, and reach it as a person does. */
+export async function open(page: Page, host: SeeHost, state: SeeState, theme: string): Promise<void> {
   host.set(state.name, state.responses);
   const hash = new URLSearchParams({ state: state.name, theme, ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }) });
   await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}#${hash.toString()}`);
@@ -32,13 +33,12 @@ async function open(page: Page, host: SeeHost, state: SeeState, theme: string): 
   } else {
     await page.locator("#screen-welcome, .sv-welcome").first().waitFor({ timeout: 30_000 });
   }
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-  });
-  await page.waitForTimeout(400);
-  if (state.reach !== undefined) await state.reach(page);
-  // The request panel's click guard and any reveal settle inside a second.
-  await page.waitForTimeout(800);
+  // Until it has settled, not for a fixed while (W2U-67): fonts in, the service's answers drawn, nothing moving.
+  await settle(page);
+  if (state.reach !== undefined) {
+    await state.reach(page);
+    await settle(page);
+  }
 }
 
 export async function seeAll(options: { shots?: string; only?: (name: string) => boolean } = {}): Promise<SeeReport> {

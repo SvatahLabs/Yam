@@ -57,6 +57,18 @@ describe("the geometry pass", () => {
     ).toContain("overlap");
   });
 
+  /*
+   * A control showing 1 px at the bottom of a box that scrolls, over the status
+   * line: the hit test rounds its middle into the line below (W2U-67). It is
+   * scrolled out of view, not drawn under anything.
+   */
+  it("overlap: not a 1 px sliver of a control at a scroll edge (W2U-67)", async () => {
+    expect(
+      await rulesOn(`<main id="sections" style="height:200px;overflow:auto"><div style="height:199px"></div><button id="copy">Copy id</button><div style="height:300px"></div></main>
+        <footer id="status" style="height:40px">Who may use your sessions, and how to take it back.</footer>`),
+    ).toEqual([]);
+  });
+
   it("overlap: text drawn over text", async () => {
     expect(
       await rulesOn(`<div style="position:relative;height:40px">
