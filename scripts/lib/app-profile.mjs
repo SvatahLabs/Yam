@@ -75,7 +75,8 @@ export function throwawayProfile(options = {}) {
       } catch {
         // No broker started, or it went with the app.
       }
-      rmSync(dir, { recursive: true, force: true });
+      // An app that is still quitting writes its caches as the folder goes (ENOTEMPTY, seen in wave 2U's shoot): retried, not given up on.
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }
