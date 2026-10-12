@@ -368,7 +368,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   row, so the part that said what to do was what went: "No agent is
   connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
   Session. It now wraps onto the rows under it, and so does the reason a view
-  of Access gives for not being able to decide, with where you can.
+  of Access gives for not being able to decide, with where you can — down to
+  the cockpit's smallest size, 60×16, where a bottom pane with nothing in it
+  now takes only the rows its sentence needs and the panes above get the rest.
 - **The cockpit's status line keeps its title, the stop key and the size,
   whatever an agent calls itself.** An agent names itself, up to 80
   characters, and a long name in the chip — "Visual Studio Code Insiders Agent

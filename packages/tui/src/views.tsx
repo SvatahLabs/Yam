@@ -16,9 +16,12 @@ import { Frame, type FrameDrawn } from "./widgets.js";
 import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
+import { wrap } from "./layout.js";
 
 /** A screen's regions: the tree, what is in each, and the order `Tab` walks. */
 export interface View {
+  /** Which screen it is, so a zero state can name the key that changes it. */
+  readonly screen: ScreenId;
   readonly tree: Region;
   readonly panes: Readonly<Record<string, PaneContent>>;
   /** The regions a person can focus, in `Tab` order. Numbered `1`… in the frame. */
@@ -121,10 +124,27 @@ export function viewFor(state: ScreenStateBase, now?: number): View {
   const model: PaneModel = paneModel(state, now);
   const tree = (TREES[state.screen] ?? classicTree)();
   return {
+    screen: state.screen,
     tree,
     panes: model as unknown as Readonly<Record<string, PaneContent>>,
     focusOrder: ["tree", "main", "inspector", "audit"],
   };
+}
+
+/**
+ * What a zero state offers, as the frame draws it: each next action that a
+ * key on this screen runs, with the registry's word for it (TV-01, TV-06).
+ * `rows.ts` names an action id and nothing else, so a zero state cannot spell
+ * either.
+ */
+export function offersOf(content: PaneContent, screen: ScreenId): Array<{ key: string; label: string }> {
+  return (content.nextActions ?? [])
+    .map((id) => {
+      const bound = keysFor(screen).find((one) => one.action === id);
+      const action = actionById(id);
+      return bound === undefined || action === undefined ? undefined : { key: bound.key, label: action.label };
+    })
+    .filter((one): one is { key: string; label: string } => one !== undefined);
 }
 
 export interface RegionsProps {
@@ -160,9 +180,55 @@ export interface RegionsLayout {
   readonly openHeight: number;
   /** The one row that says which regions left, when the focused one is not among them. */
   readonly noticeRows: number;
-  /** What is left for the tree, and the boxes it was solved into. */
+  /** What is left for the tree, the tree as fitted to what is in it, and the boxes it was solved into. */
   readonly bodyRows: number;
+  readonly tree: Region;
   readonly boxes: ReadonlyMap<string, Box>;
+}
+
+/** Fewer rows than this for a screen's regions, and the screen is short (W2U-53). */
+const SHORT_ROWS = 14;
+
+/**
+ * The rows a region needs to show what is in it (W2U-51, W2U-53): two
+ * borders and its title, and then a row of its list — or every row of its
+ * zero state, the sentence wrapped as the frame wraps it and each action it
+ * offers — and its footer's row, when it has one.
+ */
+export function rowsWanted(content: PaneContent, width: number, screen: ScreenId): number {
+  const footer = content.footer === undefined ? 0 : 1;
+  if (content.lines.length > 0) return 4 + footer;
+  return 3 + wrap(content.empty, Math.max(1, width - 4)).length + offersOf(content, screen).length + footer;
+}
+
+/**
+ * The tree, its tail fitted to what is in it (W2U-53): the region under the
+ * others, which takes no share of the rows left over, given the rows its zero
+ * state needs when it has nothing — more than its least, if that is what the
+ * sentence needs, and on a short screen no more than the sentence needs.
+ *
+ * A zero state says what is not here and what changes it (TV-06), and cut, the
+ * part that went was the end — the next action (W2-25). At the cockpit's
+ * least, 60×16, Access drew "Choose Connect an agent in Yam to set o…" and
+ * "Run yam access grant …" above a "Recent" pane holding its six rows for a
+ * two-line sentence; Bindings at 60 columns cut its store's "…they are written
+ * fo…" at any height.
+ */
+function fitted(tree: Region, view: View, columns: number, short: boolean): Region {
+  if (!isSplit(tree) || tree.split !== "rows") return tree;
+  return {
+    ...tree,
+    children: tree.children.map((child) => {
+      if (isSplit(child) || (child.weight ?? 1) !== 0) return child;
+      const content = view.panes[child.id];
+      if (content === undefined || content.lines.length > 0) return child;
+      const need = rowsWanted(content, columns, view.screen);
+      const least = child.min ?? 1;
+      if (need > least) return { ...child, min: Math.min(need, child.max ?? need) };
+      if (short && need < least) return { ...child, min: need, max: need };
+      return child;
+    }),
+  };
 }
 
 export function regionsLayout(view: View, columns: number, rows: number, focus: string): RegionsLayout {
@@ -174,9 +240,17 @@ export function regionsLayout(view: View, columns: number, rows: number, focus: 
    * out of the row it left — so the frame is still exactly the terminal (TV-04).
    */
   const openHeight = showsCollapsed ? Math.max(4, Math.floor(rows / 3)) : 0;
-  const noticeRows = collapsed.length > 0 && !showsCollapsed ? 1 : 0;
+  /*
+   * On a short screen the regions come before the notice of which left the
+   * row (W2U-53): at 60 columns the notice was cut itself, "…press its number
+   * to open …", and its row was the one a zero state above it needed. The
+   * footer still says that 1-4 focuses a pane.
+   */
+  const short = rows - openHeight < SHORT_ROWS;
+  const noticeRows = collapsed.length > 0 && !showsCollapsed && !short ? 1 : 0;
   const bodyRows = Math.max(3, rows - openHeight - noticeRows);
-  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, boxes: solve(view.tree, columns, bodyRows).boxes };
+  const tree = fitted(view.tree, view, columns, short);
+  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: solve(tree, columns, bodyRows).boxes };
 }
 
 /**
@@ -196,9 +270,13 @@ export function regionsShowContent(view: View, columns: number, rows: number, fo
   const layout = regionsLayout(view, columns, rows, focus);
   // The tree's own floor of three rows can take more than there is.
   if (layout.bodyRows + layout.openHeight + layout.noticeRows > rows) return false;
-  const roomFor = (id: string, height: number): boolean => height >= 4 + (view.panes[id]?.footer === undefined ? 0 : 1);
-  if (layout.showsCollapsed && !roomFor(focus, layout.openHeight)) return false;
-  return [...layout.boxes].every(([id, box]) => roomFor(id, box.height));
+  // A zero state is shown whole or not at all (W2U-53): cut, it lost its next action.
+  const roomFor = (id: string, width: number, height: number): boolean => {
+    const content = view.panes[id];
+    return content === undefined || height >= rowsWanted(content, width, view.screen);
+  };
+  if (layout.showsCollapsed && !roomFor(focus, columns, layout.openHeight)) return false;
+  return [...layout.boxes].every(([id, box]) => roomFor(id, box.width, box.height));
 }
 
 /**
@@ -210,8 +288,8 @@ export function regionsShowContent(view: View, columns: number, rows: number, fo
  * TV-T00 spike established it will do exactly.
  */
 export function Regions(props: RegionsProps): React.JSX.Element {
-  const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus);
-  const placed = place(props.view.tree, props.columns, bodyRows);
+  const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus);
+  const placed = place(tree, props.columns, bodyRows);
   props.onBoxes?.(drawnBoxes);
 
   const drawRegion = (node: Placed, key: string): React.JSX.Element | null => {
@@ -238,19 +316,8 @@ export function Regions(props: RegionsProps): React.JSX.Element {
     const content = props.view.panes[region.id];
     if (content === undefined) return null;
     const number = props.view.focusOrder.indexOf(region.id);
-    /*
-     * The key is the cockpit's and the word is the registry's (TV-01). `rows.ts`
-     * names an action id and nothing else, so a zero state cannot spell either.
-     */
-    const next = (content.nextActions ?? [])
-      .map((id) => {
-        const bound = keysFor(props.screen).find((one) => one.action === id);
-        const action = actionById(id);
-        return bound === undefined || action === undefined
-          ? undefined
-          : { key: bound.key, label: action.label };
-      })
-      .filter((one): one is { key: string; label: string } => one !== undefined);
+    /* The key is the cockpit's and the word is the registry's (TV-01). */
+    const next = offersOf(content, props.screen);
     return (
       <Frame
         key={region.id}

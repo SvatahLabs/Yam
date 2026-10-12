@@ -16,6 +16,9 @@
  *   be read — the status line, and a request, whose every ask a person must
  *   read before answering (design §7.1, W2-14), found by its own keys (W2U-50);
  * - **request**: a request whose own keys are not on screen whole;
+ * - **cut-empty**: a pane's zero state not whole from the row under its title
+ *   — the model's own sentence, so its end, the next action, is read too
+ *   (design §16.1; W2-25, W2U-53);
  *
  * and every line goes through the same words check as the app's strings, with
  * what an agent asks for (a request's scopes, exactly as asked) left out of it.
@@ -32,8 +35,9 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { render } from "ink";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { fakeService, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
+import { SCREEN_IDS, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
+import { paneModel } from "../src/rows.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(HERE, "golden");
@@ -69,6 +73,7 @@ const theirs = (segment: string): boolean => {
 
 const BOX = /[─━│┃┌┐└┘┏┓┗┛╭╮╰╯├┤┬┴┼╋▌▐]/g;
 const TOP_LEFT = new Set(["┌", "┏", "╭"]);
+const TOP_RIGHT = new Set(["┐", "┓", "╮"]);
 const BOTTOM_LEFT = new Set(["└", "┗", "╰"]);
 const VERTICAL = new Set(["│", "┃"]);
 
@@ -101,8 +106,33 @@ export function requestBox(lines: readonly string[]): { top: number; bottom: num
   return { top, bottom, keys: lines.slice(top, bottom + 1).some(keysRow) };
 }
 
+/** Text with its spaces, a scrolling pane's bar and the cursor's mark taken out: a sentence wrapped anywhere still reads as one. */
+const squashed = (text: string): string => text.replace(/[\s▓░▌]+/g, "");
+
+/** Every box a frame draws: where its top-left corner is, and the rows inside its border. */
+function boxesOf(lines: readonly string[]): Array<{ row: number; col: number; rows: string[] }> {
+  const out: Array<{ row: number; col: number; rows: string[] }> = [];
+  lines.forEach((line, row) => {
+    const chars = [...line];
+    chars.forEach((char, col) => {
+      if (!TOP_LEFT.has(char)) return;
+      let right = col + 1;
+      while (right < chars.length && !TOP_RIGHT.has(chars[right] ?? "")) right += 1;
+      if (right >= chars.length) return;
+      const inside: string[] = [];
+      for (let at = row + 1; at < lines.length; at += 1) {
+        const here = [...(lines[at] ?? "")];
+        if (!VERTICAL.has(here[col] ?? "")) break;
+        inside.push(here.slice(col + 1, right).join(""));
+      }
+      out.push({ row, col, rows: inside });
+    });
+  });
+  return out;
+}
+
 /** Every finding in one frame, named by the frame's file. */
-export function frameFindings(name: string, frame: string, cols: number, rows: number): FrameFinding[] {
+export function frameFindings(name: string, frame: string, cols: number, rows: number, empties: readonly string[] = []): FrameFinding[] {
   const out: FrameFinding[] = [];
   const lines = frame.split("\n");
   if (lines.length > rows) out.push({ key: `${name} · overflow · rows`, detail: `${lines.length} lines in a terminal of ${rows}` });
@@ -140,6 +170,20 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
     if (!request.keys) out.push({ key: `${name} · request · keys`, detail: "the overlay's own keys are not on screen whole" });
   }
 
+  /*
+   * A pane's zero state — what it says when it has nothing, and what would
+   * change that — whole, from the row under the pane's title where it starts
+   * (design §16.1; W2-25, W2U-53). Cut, the part that goes is the end, which
+   * is the next action.
+   */
+  for (const box of boxesOf(lines)) {
+    const body = squashed(box.rows.slice(1).join(" "));
+    for (const empty of empties) {
+      const whole = squashed(empty);
+      if (body.startsWith(whole.slice(0, 16)) && !body.startsWith(whole)) out.push({ key: `${name} · cut-empty · row ${box.row + 1} col ${box.col + 1}`, detail: `"${empty}"` });
+    }
+  }
+
   /* The words check, on what is written: borders out, what was asked for out. */
   lines.forEach((line) => {
     let text = line.replace(BOX, " ");
@@ -171,9 +215,10 @@ function frames(): Array<{ name: string; frame: string; cols: number; rows: numb
 }
 
 describe("what a person sees in the cockpit (EX-03, EX-04)", () => {
-  it("matches the ledger: no new finding, and every fixed one taken off it", () => {
+  it("matches the ledger: no new finding, and every fixed one taken off it", async () => {
+    const empties = await zeroStates();
     const found = new Map<string, string>();
-    for (const one of frames()) for (const finding of frameFindings(one.name, one.frame, one.cols, one.rows)) found.set(finding.key, finding.detail);
+    for (const one of frames()) for (const finding of frameFindings(one.name, one.frame, one.cols, one.rows, empties)) found.set(finding.key, finding.detail);
     if (process.env["YAM_SEE_REPORT"]) writeFileSync(process.env["YAM_SEE_REPORT"], JSON.stringify([...found].map(([key, detail]) => ({ key, detail })), null, 2) + "\n");
     const ledger = new Set((JSON.parse(readFileSync(LEDGER, "utf8")) as { findings: string[] }).findings);
     const fresh = [...found].filter(([key]) => !ledger.has(key)).map(([key, detail]) => `${key}\n    ${detail}`);
@@ -297,16 +342,38 @@ const RECORDED = JSON.parse(readFileSync(join(SCREENS, "fixtures-project.json"),
 const PERSON = JSON.parse(readFileSync(join(SCREENS, "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
 const AS_PERSON: FakeResponses = { ...RECORDED, access: { status: { ...PERSON.status, requests: [], holds: [] }, agents: PERSON.agents, os: PERSON.os } };
 const COLOUR = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
+
+/** The parameters the golden frames open two screens with, so they show something. */
+const OPENED: Partial<Record<ScreenId, Record<string, string>>> = { run: { runId: "comp" }, flows: { file: "flows/guards-and-compensation.flow" } };
+
+/**
+ * Every zero state the frames can show (W2U-53): what each pane of each
+ * screen says when it has nothing, from the pane model itself, for the
+ * recorded fixtures and for a person's view of Access — the sentences the
+ * frames are drawn from, so the rule reads what the cockpit was given to say.
+ */
+async function zeroStates(): Promise<string[]> {
+  const found = new Set<string>();
+  for (const responses of [RECORDED, AS_PERSON]) {
+    for (const screen of SCREEN_IDS) {
+      for (const params of [{}, OPENED[screen] ?? {}]) {
+        const model = paneModel(await screenById(screen).load(fakeService(responses), params));
+        for (const pane of [model.tree, model.main, model.inspector, model.audit]) if (pane.empty.length >= 16) found.add(pane.empty);
+      }
+    }
+  }
+  return [...found];
+}
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
  * The cockpit as a person sees it, without its colour: a screen at a size,
  * after these keys, and after an event — a request arriving — when there is one.
  */
-async function sight(screen: ScreenId, columns: number, rows: number, then: { keys?: readonly string[]; event?: ServiceEventLike } = {}): Promise<string> {
+async function sight(screen: ScreenId, columns: number, rows: number, then: { keys?: readonly string[]; event?: ServiceEventLike; responses?: FakeResponses } = {}): Promise<string> {
   const stdout = new SweepStdout(columns, rows);
   const stdin = new SweepStdin();
-  const service = fakeService(AS_PERSON);
+  const service = fakeService(then.responses ?? AS_PERSON);
   const instance = render(createElement(App, { service, connection: { url: "http://127.0.0.1:55702", project: "yam-fixtures" }, screen, params: {} }), {
     stdout: stdout as unknown as NodeJS.WriteStream,
     stdin: stdin as unknown as NodeJS.ReadStream,
@@ -327,7 +394,7 @@ async function sight(screen: ScreenId, columns: number, rows: number, then: { ke
     const frame = (stdout.frames.at(-1) ?? "").replace(COLOUR, "").replace(/\n$/, "");
     // `YAM_SEE_FRAMES=<dir>` keeps every frame the sweep read, to be looked at.
     const keep = process.env["YAM_SEE_FRAMES"];
-    if (keep !== undefined && keep !== "") writeFileSync(join(keep, `${screen}-${columns}x${rows}${then.keys === undefined ? "" : `-${then.keys.join("")}`}-${String((then.event as { request?: { id?: string } } | undefined)?.request?.id ?? "none")}.txt`), `${frame}\n`);
+    if (keep !== undefined && keep !== "") writeFileSync(join(keep, `${screen}-${columns}x${rows}${then.keys === undefined ? "" : `-${then.keys.join("")}`}-${String((then.event as { request?: { id?: string } } | undefined)?.request?.id ?? "none")}${then.responses === RECORDED ? "-recorded" : ""}.txt`), `${frame}\n`);
     return frame;
   } finally {
     instance.unmount();
@@ -387,11 +454,12 @@ describe("what a person sees behind a request, at the sizes the goldens do not d
   ];
   for (const screen of ["session", "access"] as const) {
     it(`over ${screen}`, async () => {
+      const empties = await zeroStates();
       const found: string[] = [];
       for (const [columns, rows] of SIZES) {
         for (const [name, request] of Object.entries(ASKING)) {
           const frame = await sight(screen, columns, rows, { event: { kind: "access.requested", request } });
-          for (const one of frameFindings(`${screen} ${name} ${columns}x${rows}`, frame, columns, rows)) found.push(`${one.key}\n    ${one.detail}`);
+          for (const one of frameFindings(`${screen} ${name} ${columns}x${rows}`, frame, columns, rows, empties)) found.push(`${one.key}\n    ${one.detail}`);
         }
       }
       expect(found, "a person would see these").toEqual([]);
@@ -399,10 +467,56 @@ describe("what a person sees behind a request, at the sizes the goldens do not d
   }
 
   it("over Access with its inspector opened below", async () => {
+    const empties = await zeroStates();
     const found: string[] = [];
     for (const rows of [24, 26, 30, 34]) {
       const frame = await sight("access", 80, rows, { keys: ["3"], event: { kind: "access.requested", request: ASKING.three } });
-      for (const one of frameFindings(`access inspector-below 80x${rows}`, frame, 80, rows)) found.push(`${one.key}\n    ${one.detail}`);
+      for (const one of frameFindings(`access inspector-below 80x${rows}`, frame, 80, rows, empties)) found.push(`${one.key}\n    ${one.detail}`);
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+});
+
+/*
+ * W2U-53: a zero state says what is not here and what changes it (TV-06), and
+ * W2-25 wrapped it rather than cut it, so its end — the next action — was on
+ * screen. At the cockpit's least, 60×16, it was cut still: Access drew
+ * "Choose Connect an agent in Yam to set o…" and "Run yam access grant …",
+ * Agents and tools "serve --expose` to ch…", and at 60 columns Bindings cut
+ * its store's "…they are written fo…" at any height. No rule read a zero
+ * state, so a golden 2U added — "no session open · press c to connect
+ * somethi…" — was accepted cut. Every screen, as a person and as the recorded
+ * view that is not one, at the least the cockpit fits and at the two edges of
+ * it.
+ */
+describe("every zero state whole, down to the cockpit's least size (W2U-53)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("on every screen at 60×16, 60×24 and 80×16", async () => {
+    const empties = await zeroStates();
+    const found: string[] = [];
+    for (const [columns, rows] of [
+      [60, 16],
+      [60, 24],
+      [80, 16],
+    ] as const) {
+      for (const screen of SCREEN_IDS) {
+        for (const [view, responses] of [
+          ["recorded", RECORDED],
+          ["person", AS_PERSON],
+        ] as const) {
+          const frame = await sight(screen, columns, rows, { responses });
+          for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
+            if (/ · (cut-empty|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          }
+        }
+      }
     }
     expect(found, "a person would see these").toEqual([]);
   });

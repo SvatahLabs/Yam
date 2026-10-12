@@ -2,15 +2,15 @@
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Can connect to            │┃ 2 Sessions                                    ┃
-│ A page         unknown   ▓  │┃ no session open · press c to connect somethi… ┃
+│ A page          unknown     │┃ no session open · press c to connect          ┃
+│ An app on this… unknown     │┃ something                                     ┃
+│ An API          unknown     │┃                                               ┃
+│ A program       unknown     │┃                                               ┃
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Ways to connect                                                            │
 │ none reported · press s to check again                                       │
-│                                                                              │
-│                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Request from Claude Cоde · high risk                                         │
 │ not paired — this is the name it gives itself                                │
