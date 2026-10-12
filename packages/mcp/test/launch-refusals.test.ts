@@ -21,7 +21,7 @@
  * not be refused by any path.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -37,6 +37,7 @@ const ROOT = join(HERE, "..", "..", "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 const MCP = join(ROOT, "packages", "mcp", "dist", "bin.js");
 const HOST = join(HERE, "fixtures", "test-host.mjs");
+const WRITER = join(HERE, "fixtures", "profile-writer.mjs");
 const FIXTURE = JSON.parse(
   readFileSync(join(ROOT, "packages", "surface-control", "test", "fixtures", "launch-refusals.json"), "utf8"),
 ) as {
@@ -60,14 +61,29 @@ const io = { out: () => undefined, err: () => undefined };
 const posix = process.platform === "linux" || process.platform === "darwin";
 const NO_SESSION = "s_000000000000";
 const made: string[] = [];
-afterAll(() => {
+/** The browsers this file started and has not ended yet (W2U-22). */
+const browsers = new Set<ChildProcess>();
+afterAll(async () => {
   /*
-   * A browser the broker opened for one of these cases can still be writing
-   * its profile here as the file ends (seen on Linux, W2-08: `ENOTEMPTY` on
-   * `Default`); `rmSync` retries exactly that.
+   * Nothing this file started is running when its directories go (W2U-22).
+   *
+   * The Linux leg failed this removal twice, with `ENOTEMPTY` on a profile's
+   * `Default` (W2-08 at b2f4722, W2U-22 at ff45ec6). The profile belonged to
+   * the browser the held-target case starts itself — the broker only attaches
+   * to it — and the case killed the browser's first process and went on, so
+   * this began while the browser was still running: on Linux about ten
+   * processes, which go only once they notice the first has. A file it was
+   * writing then landed in `Default` after `rmSync` had listed it (Chromium
+   * writes a profile's files through temporary ones beside them).
+   *
+   * W2-08's retries could not help. `rmSync` lists a directory once and then
+   * retries only its `rmdir`, so a file added after the listing fails every
+   * retry — eleven seconds of them, which is the eleven seconds the failing run
+   * spent here. With nothing left writing, the removal needs no retries.
    */
-  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-});
+  for (const browser of browsers) await end(browser);
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+}, 60_000);
 const scratch = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "yam-refusals-"));
   made.push(dir);
@@ -272,17 +288,82 @@ function chromium(): string | undefined {
   return undefined;
 }
 
+/**
+ * Start a browser of this file's own, in a process group of its own (W2U-22).
+ *
+ * The process `spawn` returns is only the first of a browser's. Chromium starts
+ * its network and storage services, a GPU process and renderers beside it, and
+ * the services write into the profile too. A group holds all of them, so `end`
+ * can find every one and see that it has gone. (Its crash handler, on Linux,
+ * starts a session of its own; it writes outside the profile and goes with the
+ * browser.)
+ *
+ * A group of its own is out of reach of a terminal's ^C as well. Descriptors 3
+ * and 4 give that back: they are the pipe `--remote-debugging-pipe` talks over,
+ * and Chromium exits when it closes, which it does when this worker goes.
+ */
+function startBrowser(executable: string, args: readonly string[]): ChildProcess {
+  const browser = spawn(executable, args, { detached: true, stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  browsers.add(browser);
+  return browser;
+}
+
+/**
+ * End a browser this file started — every process of it — and return once none
+ * is running (W2U-22).
+ *
+ * `kill` signals one process and returns at once. This kills whatever of the
+ * browser's group is still running, and looks again, until nothing is.
+ */
+async function end(browser: ChildProcess): Promise<void> {
+  const group = browser.pid;
+  if (group !== undefined) {
+    const deadline = Date.now() + 30_000;
+    for (let left = runningIn(group); left.length > 0; left = runningIn(group)) {
+      if (Date.now() > deadline) throw new Error(`the browser's processes ${left.join(", ")} were still running after 30 s of SIGKILL`);
+      for (const pid of left) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // It went between the list and the signal.
+        }
+      }
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  }
+  browsers.delete(browser);
+}
+
+/**
+ * The processes of a group that are still running.
+ *
+ * Not the zombies: a zombie writes nothing, and in a container whose first
+ * process never reaps, a browser's re-parented helper stays one for good.
+ */
+function runningIn(group: number): number[] {
+  return execFileSync("ps", ["-A", "-o", "pid=,pgid=,stat="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([, pgid, state]) => Number(pgid) === group && state !== undefined && !state.startsWith("Z"))
+    .map(([pid]) => Number(pid));
+}
+
 describe.skipIf(!posix || chromium() === undefined)("a second session on a target somebody holds, through every path", () => {
   it("is refused CONTROL_BUSY with e5cd7c2's sentence: MCP, raw, and the attributed command line", async () => {
     const profile = scratch();
-    const browser = spawn(chromium()!, ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
+    const browser = startBrowser(chromium()!, [
+      "--headless",
+      "--no-sandbox",
+      "--remote-debugging-port=0",
+      "--remote-debugging-pipe",
+      `--user-data-dir=${profile}`,
+      "about:blank",
+    ]);
     try {
       const endpoint = await new Promise<string>((done, fail) => {
         let seen = "";
         const timer = setTimeout(() => fail(new Error(`no DevTools endpoint: ${seen}`)), 30_000);
-        browser.stderr.on("data", (chunk) => {
+        browser.stderr!.on("data", (chunk) => {
           seen += String(chunk);
           const found = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(seen);
           if (found !== null) {
@@ -322,9 +403,42 @@ describe.skipIf(!posix || chromium() === undefined)("a second session on a targe
         await callBroker(broker, "close", { session });
       }
     } finally {
-      browser.kill("SIGKILL");
+      await end(browser);
     }
   }, 120_000);
+});
+
+describe.skipIf(!posix)("ending a browser this file started (W2U-22)", () => {
+  it("leaves none of its processes writing into the profile", async () => {
+    const profile = scratch();
+    const browser = startBrowser(process.execPath, [WRITER, profile]);
+    const helper = await new Promise<number>((done, fail) => {
+      let seen = "";
+      const timer = setTimeout(() => fail(new Error(`the stand-in never started writing: ${seen}`)), 30_000);
+      browser.stderr!.on("data", (chunk) => {
+        seen += String(chunk);
+        const found = /writing as (\d+)/.exec(seen);
+        if (found !== null) {
+          clearTimeout(timer);
+          done(Number(found[1]));
+        }
+      });
+    });
+    try {
+      await end(browser);
+      const ended = readdirSync(join(profile, "Default")).length;
+      // The helper adds a file every 5 ms while it runs: sixty chances to show it does.
+      await new Promise((done) => setTimeout(done, 300));
+      expect(readdirSync(join(profile, "Default")).length, "something of the browser wrote into its profile after `end`").toBe(ended);
+    } finally {
+      // Should `end` ever miss the helper again, it goes now rather than writing on.
+      try {
+        process.kill(helper, "SIGKILL");
+      } catch {
+        // Gone, as it should be.
+      }
+    }
+  }, 60_000);
 });
 
 describe("a raw call that skips the introduction is refused, not decided (design §3.2)", () => {
