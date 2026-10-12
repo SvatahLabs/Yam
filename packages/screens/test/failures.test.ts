@@ -204,6 +204,9 @@ describe("each failure is said for what it is, on the runtime's real words (W2U-
     { name: "appNoWindow", kind: "app-no-window", sentence: "Yam could not find a window of that app. Check that it is open and one of its windows is showing — not minimised — then try again.", not: ["app-not-running"] },
     { name: "configUnreadable", kind: "file-unreadable", sentence: "Yam is not allowed to open yam.config.yaml. Check that your account may open it, then try again.", action: "app.retry", not: [] },
     { name: "unsafePort", kind: "not-reachable", sentence: "The browser will not open that address: browsers keep its port for other uses. Use another port, then connect again.", not: [] },
+    // A program that is not there is a connect that failed, said for what it is (W2U-60).
+    { name: "programMissing", kind: "program-missing", sentence: "This computer has no program called \"nosuchprogram-v2u\". Check its name, then connect again.", not: [] },
+    { name: "programNotRunnable", kind: "program-missing", sentence: "\"notes.txt\" is not a program this computer can run. Choose a program, then connect again.", not: [] },
   ];
   for (const one of cases) {
     it(`${one.name}: ${one.kind}`, () => {

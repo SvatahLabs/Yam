@@ -117,5 +117,15 @@
     "where": "packages/surface-control/src/dispatcher.ts dispatchControl release: giving up control someone else holds",
     "code": "CONTROL_BUSY",
     "said": "\"Claude Code (MCP)\" holds this target; only its holder can give it up."
+  },
+  "programMissing": {
+    "where": "packages/adapter-process/src/surface.ts programMissing, through the broker's connect (CONNECT_FAILED), for the check's real-U17 program",
+    "code": "CONNECT_FAILED",
+    "said": "No program called \"nosuchprogram-v2u\" is on this computer: no folder on PATH has one that can run. Check the name, or give the program's full path."
+  },
+  "programNotRunnable": {
+    "where": "packages/adapter-process/src/surface.ts programMissing, a path to a file without execute permission, through the broker's connect",
+    "code": "CONNECT_FAILED",
+    "said": "\"/Users/person/notes.txt\" is not a program this computer can run: it is not marked as one (it has no execute permission). Give the path of a program, or its name on PATH."
   }
 }

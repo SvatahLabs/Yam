@@ -460,6 +460,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   stream has opened, and "offline · ^r" when it fails or ends. The SDK's
   `subscribe` tells a caller the same, with `onOpen`, and `onError` for a
   stream that ended.
+- **A program that cannot start is not connected.** Connecting to a program
+  that is not on the computer — in Yam, `yam ui` or `yam surface connect --app
+  <name> --adapter process` — succeeded, the session was listed *ready*, and
+  its terminal read `couldn't execute "…": no such file or directory` and
+  "exited 0". The program is now looked for first, on the `PATH` it is given
+  or at the path named, and a name with no program behind it, a path that is
+  not there, a folder or a file that is not a program is a connect that failed
+  (`CONNECT_FAILED`, exit 23): "This computer has no program called "…". Check
+  its name, then connect again."
 
 ## [0.2.0] — 2026-09-19
 

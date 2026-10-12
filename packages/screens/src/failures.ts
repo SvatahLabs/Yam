@@ -306,6 +306,10 @@ const VERBS: Readonly<Record<string, string>> = {
 const AGENT_SERVER_MISSING = /^(?:MCP handshake failed at \w+: (?:Could not start `[^`]*`: )?(?:spawn (\S+) ENOENT|no such file\.))/;
 /** The broker's words for a target someone else holds, naming who (dispatcher.ts). */
 const HELD = /^(?:Target is held by "(.+?)"|"(.+?)" holds this target)/;
+/** The terminal adapter's words for a name no folder on PATH has a program for (adapter-process `programMissing`). */
+const NO_PROGRAM = /^(?:No program called "(.+?)" is on this computer:)/;
+/** And for a path that is not a program: not there, a folder, or not marked as one. */
+const NOT_A_PROGRAM = /^"(.+?)" is not a program this computer can run: (it is not there|it is a folder|it is not marked as one)/;
 /** A file Node could not open, by its code. */
 const FILE_CODES: ReadonlySet<string> = new Set(["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOTDIR"]);
 /** An open of a folder that failed on a file in it: "Could not open <folder>: ENOENT: …". */
@@ -579,8 +583,28 @@ export const FAILURES: readonly Entry[] = [
      * by path, or not on the service's PATH. It said "Yam could not read a
      * file it needs" (W2U-58).
      */
-    when: (read) => AGENT_SERVER_MISSING.test(read.said),
+    when: (read) => AGENT_SERVER_MISSING.test(read.said) || NO_PROGRAM.test(read.said) || NOT_A_PROGRAM.test(read.said),
     words: (read) => {
+      /*
+       * A program connected to that is not there, or is not a program (W2U-60):
+       * the terminal adapter's own words, which the broker now answers with
+       * instead of opening a terminal that said `couldn't execute`. The name is
+       * the person's own, by its last part when it was a path.
+       */
+      const named = NO_PROGRAM.exec(read.said)?.[1];
+      if (named !== undefined) return { sentence: `This computer has no program called "${named}". Check its name, then connect again.` };
+      const notOne = NOT_A_PROGRAM.exec(read.said);
+      if (notOne !== null) {
+        const last = notOne[1]!.split(/[\\/]/).pop() ?? notOne[1]!;
+        return {
+          sentence:
+            notOne[2] === "it is not there"
+              ? "There is no program at that path. Check it, then connect again."
+              : notOne[2] === "it is a folder"
+                ? "That path is a folder, not a program. Give the program inside it, then connect again."
+                : `"${last}" is not a program this computer can run. Choose a program, then connect again.`,
+        };
+      }
       const program = AGENT_SERVER_MISSING.exec(read.said)?.[1] ?? "";
       const name = program.split(/[\\/]/).pop() ?? program;
       return {

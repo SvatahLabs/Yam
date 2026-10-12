@@ -44,7 +44,7 @@
  * approximately. That is said here, in `capabilities()` and in the support
  * matrix, rather than discovered.
  */
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants as fsConstants, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type {
   ActArgs,
@@ -217,20 +217,33 @@ export class ProcessSurface implements AgentSurface {
     ];
     const screen = new Screen({ columns, rows });
     const args = session.launch?.args ?? [];
+    const env: Record<string, string> = {
+      ...(session.launch?.inheritEnv === false
+        ? shellEnvironment()
+        : (Object.fromEntries(
+            Object.entries(process.env).filter(([, value]) => value !== undefined),
+          ) as Record<string, string>)),
+      ...(session.launch?.env ?? {}),
+      COLUMNS: String(columns),
+      LINES: String(rows),
+    };
+    /*
+     * The program, found before anything is started (EX-05; W2U-60).
+     *
+     * The allocator starts, and it is the allocator's own `spawn` (or
+     * `execvp`) that finds the program — inside the terminal. One that is not
+     * there was a terminal that opened, said `couldn't execute "…": no such
+     * file or directory` and ended with 0, and the session was listed ready.
+     * So it is looked for here as the allocator would look: a name on the PATH
+     * the program is given, a path from the folder it runs in.
+     */
+    const missing = programMissing(command, env["PATH"], root);
+    if (missing !== undefined) throw new SessionError(missing, { adapter: ADAPTER });
     const pty = openPty({
       command,
       args,
       cwd: root,
-      env: {
-        ...(session.launch?.inheritEnv === false
-          ? shellEnvironment()
-          : (Object.fromEntries(
-              Object.entries(process.env).filter(([, value]) => value !== undefined),
-            ) as Record<string, string>)),
-        ...(session.launch?.env ?? {}),
-        COLUMNS: String(columns),
-        LINES: String(rows),
-      },
+      env,
       columns,
       rows,
       allocator: readiness.allocator!,
@@ -739,6 +752,40 @@ export function createProcessSurface(config: Config): ProcessSurface {
  * can carry a model credential, a service token or a cloud key that a program
  * an agent launched could print to the screen the agent then reads.
  */
+/**
+ * Why a command names no program this computer can run, or nothing when it
+ * does (W2U-60). A name with a separator is a path, from `cwd`; any other
+ * name is looked for in each folder of `path`, an empty entry being `cwd` —
+ * as `execvp` looks, and `expect`'s `spawn`, which uses it. Without a PATH,
+ * the default `execvp` uses.
+ */
+export function programMissing(command: string, path: string | undefined, cwd: string): string | undefined {
+  const runnable = (candidate: string): "yes" | "absent" | "folder" | "not-executable" => {
+    let stats;
+    try {
+      stats = statSync(candidate);
+    } catch {
+      return "absent";
+    }
+    if (stats.isDirectory()) return "folder";
+    try {
+      accessSync(candidate, fsConstants.X_OK);
+    } catch {
+      return "not-executable";
+    }
+    return stats.isFile() ? "yes" : "not-executable";
+  };
+  if (command.includes("/")) {
+    const found = runnable(resolve(cwd, command));
+    if (found === "yes") return undefined;
+    const why = found === "absent" ? "it is not there" : found === "folder" ? "it is a folder" : "it is not marked as one (it has no execute permission)";
+    return `"${command}" is not a program this computer can run: ${why}. Give the path of a program, or its name on PATH.`;
+  }
+  const folders = (path ?? "/usr/bin:/bin").split(":").map((one) => (one === "" ? cwd : one));
+  if (folders.some((folder) => runnable(resolve(cwd, folder, command)) === "yes")) return undefined;
+  return `No program called "${command}" is on this computer: no folder on PATH has one that can run. Check the name, or give the program's full path.`;
+}
+
 export function shellEnvironment(from: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(from)) {

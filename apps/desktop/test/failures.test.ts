@@ -611,3 +611,29 @@ describe("Session's alert and Last action card say what happened in words (W2U-5
     await page.context().close();
   }, 120_000);
 });
+
+/*
+ * A program that cannot start is a connect that failed, said in words, and
+ * no session is listed (EX-05; the wave 2U verification, W2U-60). The broker
+ * listed it ready and its tree read `couldn't execute "nosuchprogram-v2u"`,
+ * `while executing "spawn -noecho {*}$cmd"`, "exited 0" (real-U17). The
+ * broker now refuses the connect with the terminal adapter's own words
+ * (packages/cli/test/process-connect.test.ts holds the broker to it); this is
+ * what a person then reads.
+ */
+describe("a program that cannot start is a failed connect, said in words (W2U-60)", () => {
+  it("A program, with a name this computer has no program for: the sentence, and no session", async () => {
+    const said = real("programMissing");
+    const { page } = await open("program-missing", refusedConnect(said.said, said.code));
+    await page.locator("#connect-kind-program").click();
+    await page.locator("#surfaces-url").fill("nosuchprogram-v2u");
+    await page.locator("#action-surface-connect").click();
+    const sentence = 'This computer has no program called "nosuchprogram-v2u". Check its name, then connect again.';
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe(sentence);
+    expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
+    expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
+    const text = await shown(page);
+    expect(text).not.toMatch(/couldn't execute|spawn -noecho|exited 0|on PATH/);
+    await page.context().close();
+  }, 120_000);
+});
