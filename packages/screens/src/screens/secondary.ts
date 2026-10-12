@@ -463,11 +463,12 @@ const settingsScreen: Screen<SettingsState> = {
          * This was the project root on its own — a path, which says where you
          * are and not what this screen is about. Settings produces nothing; what
          * it shows is `yam.config.yaml`, and naming the file is how a screen
-         * that is a *place* says where its work goes.
+         * that is a *place* says where its work goes. A sentence, so it begins
+         * as one: the status line draws it as it is written (W2U-16).
          */
         project.root === undefined
-          ? "this project's settings, from yam.config.yaml"
-          : `this project's settings, from yam.config.yaml in ${folderOf(project.root)}`,
+          ? "This project's settings, from yam.config.yaml"
+          : `This project's settings, from yam.config.yaml in ${folderOf(project.root)}`,
       ),
       screen: "settings",
       rows: [

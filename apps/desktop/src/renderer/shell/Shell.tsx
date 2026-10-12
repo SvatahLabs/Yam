@@ -1098,8 +1098,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
         <StatusLine
           id="status-context"
           label="Status"
-          // A screen's status is a line on its own, so it starts as a sentence does.
-          message={message ?? (state?.status ?? "").replace(/^\p{Ll}/u, (first) => first.toUpperCase())}
+          /*
+           * What the screen said, as it said it (W2U-16). A status is a name as
+           * often as a sentence — data.yaml, the run comp, the binding
+           * checkout.pay-button — and capitalising its first letter here made
+           * those "Data.yaml", "Comp" and "Checkout.pay-button". A sentence is
+           * written as one where it is made, in the screens' model.
+           */
+          message={message ?? state?.status ?? ""}
           {...(failure === undefined ? {} : { tone: "fail" as const })}
           {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
           {...(failure?.action === undefined
