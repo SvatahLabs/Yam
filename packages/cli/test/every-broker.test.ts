@@ -44,7 +44,8 @@ describe("every broker on the account, for the person (W2-15)", () => {
     // Answered as the views answer it: with the copy its row names (W2U-10).
     const broker = (requests.find((one) => one.id === "ar_elsewhere") as { broker?: string } | undefined)?.broker;
     await route("approve").run({ id: "ar_elsewhere", until: "disconnect", broker }, { person: true });
-    expect(calls).toEqual([{ url: OTHER.url, method: "POST", path: "/access/requests/ar_elsewhere/approve" }]);
+    // The answer (an approve first reads who may drive Yam, W2U-69).
+    expect(calls.filter((one) => one.method === "POST")).toEqual([{ url: OTHER.url, method: "POST", path: "/access/requests/ar_elsewhere/approve" }]);
     calls.length = 0;
     await route("deny").run({ id: "ar_own" }, { person: true });
     expect(calls).toEqual([{ url: OWN.url, method: "POST", path: "/access/requests/ar_own/deny" }]);
@@ -300,5 +301,58 @@ describe("a request id two copies of Yam both give (W2U-10)", () => {
       { url: OWN.url, path: "/access/requests/ar_only_there/deny" },
       { url: OTHER.url, path: "/access/requests/ar_only_there/deny" },
     ]);
+  });
+});
+
+/*
+ * W2U-69, the inert rule's service half. Since W2-15 the app answers the
+ * requests of every broker it follows through the service, and each broker
+ * knows only its own drivers: an agent that may drive Yam through one copy
+ * left another copy taking the app's approve, whatever the views drew. The
+ * service now refuses the app a call that raises access while an agent may
+ * drive Yam on any copy it follows (W2U-28's merge), and says where to answer.
+ */
+describe("the inert rule across every broker the app follows (W2U-69)", () => {
+  function app(drivers: Record<string, string[]>) {
+    const posts: Array<{ url: string; path: string }> = [];
+    const routes = accessRoutes(async () => OWN, {
+      call: (async (address: { url: string }, method: string, path: string) => {
+        if (method === "GET") return { status: 200, body: { requests: [pending(address.url === OWN.url ? "ar_own" : "ar_there")], yamDrivers: drivers[address.url] ?? [] } };
+        posts.push({ url: address.url, path });
+        return { status: 200, body: { ok: true } };
+      }) as never,
+      others: async () => [OTHER],
+    });
+    const route = (name: string) => routes.find((one) => one.name === name)!;
+    return { route, posts };
+  }
+
+  it("refuses the app what raises access while an agent may drive Yam through another copy, and leaves lowering it alone", async () => {
+    const { route, posts } = app({ [OTHER.url]: ["every agent"] });
+    for (const [name, args] of [
+      ["approve", { id: "ar_own", until: "disconnect" }],
+      ["approve", { id: "ar_there", until: "disconnect", broker: OTHER.url }],
+      ["grant", { permission: "program.start", scope: ["ls"], agent: "*", until: "15m" }],
+      ["resume", {}],
+      ["os-request", { permission: "screen-recording" }],
+    ] as const) {
+      const refused = await route(name).run({ ...args }, { person: true });
+      expect(refused.status, name).toBe(403);
+      expect((refused.body as { error?: { message?: string } }).error?.message, name).toContain("every agent can use Yam right now");
+    }
+    expect(posts, "a raising call reached a broker").toEqual([]);
+    // No, and opening a setting, still go through.
+    await route("deny").run({ id: "ar_own" }, { person: true });
+    await route("os-request").run({ permission: "screen-recording", open: true }, { person: true });
+    expect(posts.map((one) => one.path)).toEqual(["/access/requests/ar_own/deny", "/access/os/screen-recording"]);
+  });
+
+  it("takes them once nobody may drive Yam on any copy, and does not judge a caller that is not the app", async () => {
+    const quiet = app({});
+    expect((await quiet.route("approve").run({ id: "ar_own", until: "disconnect" }, { person: true })).status).toBe(200);
+    // Not the app's renderer: the broker judges who the caller is, and refuses one that is not the person.
+    const notTheApp = app({ [OTHER.url]: ["every agent"] });
+    await notTheApp.route("approve").run({ id: "ar_own", until: "disconnect" }, { person: false });
+    expect(notTheApp.posts.map((one) => one.path)).toEqual(["/access/requests/ar_own/approve"]);
   });
 });

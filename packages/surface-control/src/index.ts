@@ -289,7 +289,7 @@ export {
   type LaunchPolicy,
 } from "./launch-rules.js";
 export { decide, scopeCovers, normalizeScope, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
-export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, type AccessPointContext, type Admission } from "./access-point.js";
+export { admit, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, type AccessPointContext, type Admission } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {
   AccessRequests,

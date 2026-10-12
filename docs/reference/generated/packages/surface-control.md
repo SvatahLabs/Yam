@@ -170,6 +170,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `HelperRecord` | interface | `export interface HelperRecord` | A live driver helper, as it registers itself (design §6, §8). |
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
+| `inertRefusal` | function | `export function inertRefusal(drivers: readonly string[]): Record<string, unknown>` | The app's raising call, refused while an agent may drive Yam (W2U-69). |
 | `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
 | `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | A key that types a character, as against a named key or a shortcut: one |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
@@ -241,6 +242,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
+| `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). |
+| `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request"])` | The access operations that raise what an agent may do (W2U-69). |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |

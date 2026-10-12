@@ -97,9 +97,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   a script has a session open on Yam (taking back the grant it was opened
   under does not close it), Yam's own answers to requests are off — whichever
   copy of Yam on your computer the grant or the session is on — and you
-  answer from a terminal with `yam access approve`. A grant that names Yam, by
-  name or by that port, lasts an hour at most, unless it is to an agent you
-  paired.
+  answer from a terminal with `yam access approve`. Yam refuses those answers
+  itself then, not only its buttons, so an agent driving its window cannot
+  answer for you through it. A grant that names Yam, by name or by that port,
+  lasts an hour at most, unless it is to an agent you paired.
 - **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
   adapters' keyboard and click fallbacks post input to whatever is in front;
   they now send nothing unless the application in front, or the one under the

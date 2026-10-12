@@ -61,8 +61,10 @@ import {
   drivesYam,
   excludedSession,
   auditPrincipal,
+  inertRefusal,
   namesYam,
   ownerOf,
+  raisesAccess,
   previewOf,
   sessionUse,
   visibleTo,
@@ -679,8 +681,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    */
   /** The app's stop chord, as it last reported it (CA-U04). */
   let chord: { keys: string; registered: boolean; reason?: string } | undefined;
-  const forAPerson = async (): Promise<Record<string, unknown>> => {
-    const stop = stopOnDisk();
+  /**
+   * Who may see or drive Yam right now, by the names a person knows them by:
+   * while anyone may, the app's answers that raise access are inert (design
+   * §10.2) — drawn so by the views from a person's status, and refused here to
+   * the app's channel (W2U-69).
+   */
+  const yamDriversNow = async (): Promise<string[]> => {
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
     /*
@@ -700,7 +707,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     // A session on Yam that is closed drives nothing.
     for (const session of onYam) if (sessions.get(session) === undefined) onYam.delete(session);
-    const yamDrivers = [...new Set([
+    return [...new Set([
       ...naming.map((grant) => principals.labelFor(grant.principal)),
       // A session on Yam an agent or a script opened, while it is open (W2U-27): by the label its agent goes by now.
       ...[...onYam].flatMap((session) => {
@@ -714,6 +721,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         .filter((one) => onYam.has(one.session))
         .map((one) => principals.labelFor(one.agent)),
     ])];
+  };
+  const forAPerson = async (): Promise<Record<string, unknown>> => {
+    const stop = stopOnDisk();
+    const yamDrivers = await yamDriversNow();
     const quiet = new Set(["agent.connected", "agent.left"]);
     return {
       stop: {
@@ -1598,6 +1609,27 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         // `POST /access/os/:permission` (CA-U06).
         const permission = /^\/access\/os\/([^/?]+)/.exec(request.url ?? "")?.[1];
         if (permission !== undefined) input["permission"] ??= decodeURIComponent(permission);
+        /*
+         * The inert rule, here as well as in the views (design §10.2; W2U-69).
+         * While any agent may drive Yam, the app's answers that raise access
+         * are off: an agent that can click Yam's window could answer for the
+         * person. The views drew them so from `yamDrivers`, and this route
+         * took a raising call from the app's channel whatever that said — so
+         * a control drawn live by mistake, or an agent driving the window
+         * that reached the bridge behind it, raised access all the same. The
+         * call is refused, and recorded as refused, with where the person can
+         * answer. The person's own terminal, and lowering access, are as they
+         * were.
+         */
+        if (connection.principal.kind === "person" && connection.principal.channel === "app" && raisesAccess(access_.name, input)) {
+          const drivers = await yamDriversNow();
+          if (drivers.length > 0) {
+            const refused = inertRefusal(drivers);
+            recordRefusedAccess(connection, access_.name, request.url, (refused as { requestId?: string }).requestId ?? makeRequestId());
+            send(403, refused);
+            return;
+          }
+        }
         const [code, body] = await handler(connection, input);
         // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.
         if (code === 403 && connection.principal.kind !== "person") {

@@ -406,6 +406,41 @@ export const PERSON_ONLY =
   "Only a person can do this, from Yam or from their own terminal: it changes what agents may do. Nothing was changed.";
 
 /**
+ * The access operations that raise what an agent may do (W2U-69).
+ *
+ * The app's answers that are inert while any agent may drive Yam (design
+ * §10.2), as the views gate them (the screens' `raising`). Asking the
+ * operating system for a permission raises; opening its setting does not.
+ * Lowering — deny, revoke, unshare, stop, forget — is never inert: it is never
+ * an agent's way in.
+ */
+export const RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request"]);
+
+/** Whether this access call raises what an agent may do (W2U-69). */
+export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean {
+  return RAISING_ACCESS.has(name) && !(name === "os-request" && input["open"] === true);
+}
+
+/**
+ * The app's raising call, refused while an agent may drive Yam (W2U-69).
+ *
+ * In the words the app says it in (design §10.2), and where the person can
+ * answer instead: a terminal of their own, which an agent driving Yam's
+ * window cannot type into as them.
+ */
+export function inertRefusal(drivers: readonly string[]): Record<string, unknown> {
+  const who = drivers.length === 0 ? "An agent" : drivers.join(", ");
+  return refusedEnvelope(
+    makeRequestId(),
+    undefined,
+    "PERMISSION_REQUIRED",
+    `${who} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. Nothing was changed. ` +
+      "Answer from a terminal of your own (yam access), or take back what lets it use Yam.",
+    { kind: "excluded", permissions: [] },
+  );
+}
+
+/**
  * The access operation a request is for, by its method and route (design
  * §14.1), or nothing when it is none. `/decide` is answered on its own: every
  * caller may ask it.

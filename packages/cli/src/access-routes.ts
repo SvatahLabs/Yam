@@ -16,7 +16,7 @@
  * `yam serve` — and the broker refuses it to anything else.
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
-import { accessBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
+import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, triggerStop } from "./commands/access.js";
 import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
@@ -119,8 +119,8 @@ export function accessRoutes(
        * And each broker that could not be read, and why (W2U-09): one passed
        * over without a word hid whatever waited on it.
        */
-      if (operation.name === "status" && caller.person) {
-        const own = await call(address, "GET", path);
+      const status = async (): Promise<{ status: number; body: unknown }> => {
+        const own = await call({ ...broker, hello: AS_APP }, "GET", "/access");
         if (own.status !== 200) return own;
         const body = await withFollowed(
           own.body as Record<string, unknown>,
@@ -129,6 +129,22 @@ export function accessRoutes(
           (request, other) => elsewhere.set(waitingKey(other.url, request), other),
         );
         return { status: 200, body };
+      };
+      if (operation.name === "status" && caller.person) return await status();
+      /*
+       * The inert rule, for every broker the app answers through (design
+       * §10.2; W2U-69). Each broker refuses the app's channel a raising call
+       * while an agent may drive Yam through it — and knows nothing of the
+       * others: an agent named for Yam on one copy left another taking the
+       * app's approve. So the app's call that raises access is refused here
+       * while an agent may drive Yam on any copy the app follows, as its
+       * status says. One its own broker cannot answer for is left to it.
+       */
+      if (caller.person && raisesAccess(operation.name, rest)) {
+        const now = await status();
+        const drivers = now.status !== 200 ? [] : ((now.body as { yamDrivers?: unknown }).yamDrivers as unknown[] | undefined) ?? [];
+        const named = drivers.filter((one): one is string => typeof one === "string");
+        if (named.length > 0) return { status: 403, body: inertRefusal(named) };
       }
       /*
        * An answer goes where the request it answers waits (W2-15): the broker

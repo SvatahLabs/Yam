@@ -634,6 +634,80 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 });
 
+/*
+ * W2U-69, the inert rule's broker half (the wave 2U verification). While any
+ * agent may drive Yam, the app's answers that raise access are inert (design
+ * §10.2) — and only the renderer made them so: the broker worked out
+ * `yamDrivers` for the views and took a raising call from the app's channel
+ * whatever it said. A renderer that drew a control live by mistake, or an
+ * agent driving Yam's window that reached the bridge behind it, could answer
+ * for the person. The broker now refuses them from the app's channel itself,
+ * and says where the person can answer; lowering access, and the person's
+ * own terminal, are as they were.
+ */
+describe("the inert rule at the broker (W2U-69)", () => {
+  it("refuses the app's channel what raises access while an agent may drive Yam, and leaves lowering it and the person's terminal alone", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    // The app, a build in a folder of the test's own, as the app's channel is proven (principals.test.ts), and its service.
+    const root = mkdtempSync(join(tmpdir(), "yam-inert-app-"));
+    const bundle = join(root, "Yam Test.app");
+    mkdirSync(join(bundle, "Contents", "MacOS"), { recursive: true });
+    mkdirSync(join(bundle, "Contents", "Resources"), { recursive: true });
+    writeFileSync(join(bundle, "Contents", "MacOS", "Yam Test"), "");
+    writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
+    byPid.set(600, proc(600, 1, { executable: join(bundle, "Contents", "MacOS", "Yam Test"), session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    byPid.set(601, proc(601, 600, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const app = () => ({ url: broker.url, token, instance: `app-${(n += 1)}`, hello: { kind: "person" as const, channel: "app" as const, transport: "service" as const, pid: 601 } });
+    /*
+     * A server of this case's own: an unpaired agent's requests count against its
+     * server too (W2U-07), and every other case here asks from the server at 300.
+     */
+    byPid.set(320, proc(320, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const asker = agent(320, "asks-the-app");
+    const ask = async (scope: string): Promise<string> =>
+      ((await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: [scope] }], reason: "the inert rule" })).body as { request: { id: string } }).request.id;
+    try {
+      expect(((await accessBroker(app(), "GET", "/access")).body as { you?: { channel?: string } }).you?.channel, "the app's channel").toBe("app");
+      // Nobody may drive Yam: the app's answers are its own.
+      expect((await accessBroker(app(), "POST", `/access/requests/${await ask("date")}/approve`, { until: "disconnect" })).status).toBe(200);
+
+      // A grant names Yam for every agent: every call that raises access is refused to the app's channel, saying where to answer.
+      const naming = (await accessBroker(person(), "POST", "/access/grants", { permission: "app.drive", scope: ["Yam"], agent: "*", until: "15m" })).body as { grant: { id: string } };
+      const waiting = await ask("uptime");
+      for (const [method, path, body] of [
+        ["POST", `/access/requests/${waiting}/approve`, { until: "disconnect" }],
+        ["POST", "/access/grants", { permission: "program.start", scope: ["ls"], agent: "*", until: "15m" }],
+        ["POST", "/access/shares", { session: "s_nothing", agent: "p_nobody" }],
+        ["POST", "/access/confirmations", { configuration: "cfg_00000000" }],
+        ["POST", "/access/resume", {}],
+        ["POST", "/access/agents", { name: "a paired agent" }],
+        ["PATCH", "/access/agents/p_nobody", { name: "a new name" }],
+        ["POST", "/access/broker/adopt", {}],
+        ["POST", "/access/os/screen-recording", {}],
+      ] as const) {
+        const refused = await accessBroker(app(), method, path, body);
+        expect(refused.status, `${method} ${path}`).toBe(403);
+        const message = (refused.body as { error?: { message?: string } }).error?.message ?? "";
+        expect(message, `${method} ${path}`).toContain("every agent can use Yam right now");
+        expect(message, `${method} ${path}`).toContain("a terminal of your own");
+      }
+      // What lowers access stays the app's: no to the request.
+      expect((await accessBroker(app(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
+      // The person's own terminal answers as before.
+      expect((await accessBroker(person(), "POST", `/access/requests/${await ask("whoami")}/approve`, { until: "disconnect" })).status).toBe(200);
+      // Taken back, and the app's answers are its own again.
+      expect((await accessBroker(app(), "DELETE", `/access/grants/${naming.grant.id}`)).status).toBe(200);
+      expect((await accessBroker(app(), "POST", `/access/requests/${await ask("hostname")}/approve`, { until: "disconnect" })).status).toBe(200);
+    } finally {
+      await goodbyeBroker(asker);
+      byPid.delete(320);
+      byPid.delete(600);
+      byPid.delete(601);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("holds and leases are kept per target (PA-15)", () => {
   /*
    * Two sessions on one running application are one target. Shown failing by
