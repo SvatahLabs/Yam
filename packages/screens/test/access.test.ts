@@ -168,7 +168,8 @@ describe("the Access screen (CA-U02)", () => {
       expect(state.subtitle).not.toMatch(/0 agents/);
       expect(state.you).toMatchObject({ channel: "none", decides: false });
       expect(state.you.reason).not.toMatch(/not a person's/);
-      expect(chipOf(state).words).not.toBe("no agents");
+      // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
+      expect(chipOf(state).words).not.toMatch(/no agents/i);
     }
     // The status answered and one route did not: still not a screen with nothing in it.
     expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not check who may use your computer/);

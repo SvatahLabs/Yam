@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+/**
+ * A request in the whole window: what a person — or an agent that can click
+ * in Yam — can do with it (computer-control design §7.1, §10.2, §16.2; CA-U03).
+ *
+ * The request panel holds to four things, and the wave 2U verification broke
+ * each of them in `Access.tsx` without failing a unit test (W2U-46): only the
+ * packaged e2e, which a clean checkout's `pnpm -r test` skips, guarded three
+ * of them, and nothing guarded "never defaults to Allow" or the "per request"
+ * half of the click guard. So each is a case here, through the whole window —
+ * the request arrives as the broker's event, as it does in the app:
+ *
+ *   * a request never takes focus;
+ *   * it never defaults to Allow: no answer is the primary or focused, and
+ *     Enter answers nothing;
+ *   * a click is no answer for 750 ms after it appears — per request, so a
+ *     request that takes another's place is guarded afresh;
+ *   * while an agent may drive Yam, every Allow is inert and says to answer
+ *     from a terminal, and lowering access (Deny) is not.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { access, allows, holdClock, mountShell, pending, settle, type Mounted } from "./shell-harness.js";
+
+let clock: ReturnType<typeof holdClock> | undefined;
+afterEach(() => {
+  clock?.release();
+  clock = undefined;
+  cleanup();
+});
+
+/** A request arrives, as the broker's event and in what it answers from then on, and is drawn above the screen. */
+async function arrive(shell: Mounted, id: string, program = "uptime"): Promise<HTMLElement> {
+  shell.responses.access = access({ ...(shell.responses.access.status as object), requests: [pending(id, program)] });
+  shell.fire({ kind: "access.requested", request: pending(id, program) });
+  return await waitFor(() => {
+    const panel = shell.container.querySelector<HTMLElement>("#request-panel");
+    expect(panel?.textContent ?? "").toContain(program);
+    return panel!;
+  });
+}
+
+/** The broker says a request was answered, and answers without it from then on. */
+function decided(shell: Mounted, id: string, waiting: Record<string, unknown>[] = []): void {
+  shell.responses.access = access({ ...(shell.responses.access.status as object), requests: waiting });
+  shell.fire({ kind: "access.decided", request: { id, principal: "p_one", status: "denied" }, by: "You (terminal)" });
+}
+
+const press = (shell: Mounted, id: string): void => act(() => shell.container.querySelector<HTMLButtonElement>(`#${id}`)!.click());
+
+describe("a request takes no focus (design §16.2)", () => {
+  it("leaves focus in the field a person is typing in, and takes none in a window where nothing has it", async () => {
+    const shell = await mountShell(access());
+    const field = await waitFor(() => {
+      const found = shell.container.querySelector<HTMLInputElement>("#surfaces-url");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    field.focus();
+    fireEvent.change(field, { target: { value: "https://exa" } });
+    await arrive(shell, "ar_typing");
+    await settle(50);
+    expect(document.activeElement?.id, "the request took focus from the field a person was typing in").toBe("surfaces-url");
+
+    (document.activeElement as HTMLElement).blur();
+    decided(shell, "ar_typing");
+    await waitFor(() => expect(shell.container.querySelector("#request-panel")).toBeNull());
+    await arrive(shell, "ar_idle", "hostname");
+    await settle(50);
+    expect(document.activeElement?.closest("#request-panel"), "a request took focus in a window where nothing had it").toBeNull();
+  });
+});
+
+describe("a request never defaults to Allow (design §7.2, §16.2)", () => {
+  it("draws no answer as the primary one or one to focus, on Session and on Access", async () => {
+    const shell = await mountShell(access());
+    const panel = await arrive(shell, "ar_look");
+    expect(panel.querySelectorAll(".sv-btn-primary, [autofocus]").length, "an answer is drawn as the one to press").toBe(0);
+    expect(panel.querySelector("form"), "the panel is a form, which Enter submits").toBeNull();
+    // The same answers, in the Access screen's inspector.
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    const inspector = await waitFor(() => {
+      const found = shell.container.querySelector<HTMLElement>("#inspector-request");
+      expect(found?.querySelector("#inspector-request-deny") ?? null).not.toBeNull();
+      return found!;
+    });
+    expect(inspector.querySelectorAll(".sv-btn-primary, [autofocus]").length, "an answer is drawn as the one to press on Access").toBe(0);
+  });
+
+  it("answers nothing to Enter, wherever it is pressed, as the request arrives and after the guard", async () => {
+    const shell = await mountShell(access());
+    clock = holdClock();
+    const field = shell.container.querySelector<HTMLInputElement>("#surfaces-url")!;
+    const panel = await arrive(shell, "ar_enter");
+    const enter = (): void => {
+      for (const target of [document.body, field, panel]) {
+        fireEvent.keyDown(target, { key: "Enter", code: "Enter" });
+        fireEvent.keyUp(target, { key: "Enter", code: "Enter" });
+      }
+    };
+    enter();
+    clock.advance(800);
+    enter();
+    await settle(50);
+    expect(shell.approved(), "Enter allowed the request").toEqual([]);
+  });
+});
+
+describe("a click is no answer for 750 ms after a request appears, per request (design §16.2)", () => {
+  it("ignores a click at once, takes one after, and guards the next request afresh", async () => {
+    const shell = await mountShell(access());
+    clock = holdClock();
+    await arrive(shell, "ar_first");
+    clock.advance(40);
+    press(shell, "request-panel-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "a click 40 ms after the request appeared was taken").toEqual([]);
+    clock.advance(800);
+    press(shell, "request-panel-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_first"]));
+
+    // It is answered and goes; a while later, the next one arrives in the same place.
+    decided(shell, "ar_first");
+    await waitFor(() => expect(shell.container.querySelector("#request-panel")).toBeNull());
+    clock.advance(5_000);
+    await arrive(shell, "ar_next", "hostname");
+    clock.advance(40);
+    press(shell, "request-panel-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "the next request: a click 40 ms after it appeared was taken").toEqual(["ar_first"]);
+    clock.advance(800);
+    press(shell, "request-panel-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_first", "ar_next"]));
+  });
+
+  it("guards a request that takes the place of the one answered before it", async () => {
+    const shell = await mountShell(access());
+    clock = holdClock();
+    await arrive(shell, "ar_front");
+    // A second request waits behind the first, long enough for the first's guard to lapse.
+    shell.responses.access = access({ ...(shell.responses.access.status as object), requests: [pending("ar_front"), pending("ar_behind", "whoami")] });
+    shell.fire({ kind: "access.requested", request: pending("ar_behind", "whoami") });
+    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 2 requests waiting"));
+    clock.advance(900);
+    // The first is answered from a terminal: the second moves into its place, under the pointer.
+    decided(shell, "ar_front", [pending("ar_behind", "whoami")]);
+    await waitFor(() => expect(shell.container.querySelector("#request-panel")?.textContent ?? "").toContain("whoami"));
+    clock.advance(40);
+    press(shell, "request-panel-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "a click as the next request moved into the panel was taken").toEqual([]);
+  });
+});
+
+describe("while an agent may drive Yam, the answers that raise access are inert (design §10.2)", () => {
+  it("disables every Allow, on Session and on Access, leaves Deny live, and says to answer from a terminal", async () => {
+    const shell = await mountShell(access({ yamDrivers: ["driver (MCP)"] }));
+    clock = holdClock();
+    const panel = await arrive(shell, "ar_inert");
+    fireEvent.click(panel.querySelector("#request-panel-more")!);
+    const checked = (where: HTMLElement, prefix: string): void => {
+      const allow = allows(where);
+      expect(allow.length, `${prefix}: no Allow drawn`).toBeGreaterThanOrEqual(3);
+      for (const one of allow) expect(one.disabled, `${prefix}: "${one.textContent ?? ""}" is live`).toBe(true);
+      expect(where.querySelector<HTMLButtonElement>(`#${prefix}-deny`)?.disabled, `${prefix}: Deny is inert`).toBe(false);
+      expect(where.querySelector<HTMLButtonElement>(`#${prefix}-deny-always`)?.disabled, `${prefix}: Deny always is inert`).toBe(false);
+      const inert = where.querySelector(`#${prefix}-inert`)?.textContent ?? "";
+      expect(inert).toContain("from a terminal");
+      expect(inert).toContain("yam access watch");
+    };
+    checked(panel, "request-panel");
+    clock.advance(800);
+    for (const one of allows(panel)) act(() => one.click());
+    await settle();
+    expect(shell.approved(), "an inert Allow allowed").toEqual([]);
+
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    const inspector = await waitFor(() => {
+      const found = shell.container.querySelector<HTMLElement>("#inspector-request");
+      expect(found?.querySelector("#inspector-request-more") ?? null).not.toBeNull();
+      return found!;
+    });
+    fireEvent.click(inspector.querySelector("#inspector-request-more")!);
+    checked(inspector, "inspector-request");
+  });
+});

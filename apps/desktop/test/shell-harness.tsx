@@ -1,0 +1,150 @@
+/**
+ * The whole window in jsdom, on the screen model's fake service (wave 2U's
+ * fixes; the shape of the wave 2U verification's own harness).
+ *
+ * A component drawn on its own is drawn with whatever props a test gives it,
+ * and the defects this is for live between the parts: a request arrives as the
+ * broker's event and goes where the shell puts it; a button runs through the
+ * shell's `runAction`; a key reaches the shell's handler; a load and an event
+ * race in the shell's state. So the request arrives here as it does in the
+ * app — `fake.emit`, the service's stream — and what the broker answers next
+ * is whatever the test has put in `responses.access` by then.
+ *
+ * Not a test file (`*.test.tsx` is what vitest collects): the tests that use
+ * it import it.
+ */
+import { expect } from "vitest";
+import { act, render, waitFor, type RenderResult } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { fakeService, type FakeResponses, type FakeService } from "@svatah/yam-screens";
+import { Shell } from "../src/renderer/shell/Shell.js";
+import type { ServiceClient } from "../src/renderer/client.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const FIXTURES = JSON.parse(
+  readFileSync(join(HERE, "..", "..", "..", "packages", "screens", "test", "fixtures", "fixtures-project.json"), "utf8"),
+) as FakeResponses;
+
+type Raw = Record<string, unknown>;
+export type AccessAnswers = NonNullable<FakeResponses["access"]>;
+
+/** A person on the app channel, as the broker names them. */
+export const YOU = { kind: "person", label: "You (Yam)", channel: "app" };
+
+/** A request waiting for a person's answer, as the broker sends it: `start <program>`, asked by `principal`. */
+export const pending = (id: string, program = "uptime", principal = "p_one"): Raw => ({
+  id,
+  principal,
+  asks: [{ permission: "program.start", scope: [program] }],
+  preview: [`start ${program}`],
+  reason: { text: `check ${program}`, by: "agent" },
+  risk: "high",
+  status: "pending",
+  expiresAt: "2099-12-09T18:59:00.000Z",
+});
+
+/** The broker's `GET /access` for a person, with whatever a test changes. */
+export const status = (change: Raw = {}): Raw => ({
+  you: YOU,
+  stopped: false,
+  views: { app: true },
+  brokers: [],
+  holds: [],
+  shares: [],
+  recent: [],
+  yamDrivers: [],
+  grants: [],
+  requests: [],
+  ...change,
+});
+
+/** One agent connected, unpaired: the asker of `pending`'s requests. */
+export const AGENTS = { agents: [{ id: "p_one", label: "one (MCP)", connected: true, transport: "stdio", verified: true, paired: false, holder: "one (MCP)" }] };
+
+/** What the broker answers: a person, the given requests, nobody driving Yam unless a test says so. */
+export const access = (change: Raw = {}): AccessAnswers => ({ status: status(change), agents: AGENTS, os: { rows: [] } });
+
+/** The preload bridge, as much of it as the shell calls. */
+function installBridge(): void {
+  Object.defineProperty(window, "yam", {
+    configurable: true,
+    value: {
+      openProject: async () => ({ url: "http://127.0.0.1:1", token: "t", project: "/tmp/yam-shell-harness", adopted: false }),
+      serviceInfo: async () => null,
+      pickFile: async () => null,
+      preferences: async () => ({ theme: "system", window: { width: 1280, height: 800 }, recentProjects: [], notifications: "unknown" }),
+      onServiceLog: () => () => undefined,
+      onTheme: () => () => undefined,
+      onServiceOpened: () => () => undefined,
+    },
+  });
+}
+
+export interface Mounted extends RenderResult {
+  readonly fake: FakeService;
+  /** What the broker answers from now on: change `access` to change it. */
+  readonly responses: FakeResponses & { access: AccessAnswers };
+  /** One of the broker's events, as the service streams it to the window. */
+  fire(event: Raw & { kind: string }): void;
+  /** The service methods called so far, by name. */
+  called(): string[];
+  /** The requests an approval was sent for, in order. */
+  approved(): string[];
+}
+
+function mounted(view: RenderResult, fake: FakeService, responses: FakeResponses & { access: AccessAnswers }): Mounted {
+  return {
+    ...view,
+    fake,
+    responses,
+    fire: (event) => act(() => fake.emit(event as never)),
+    called: () => fake.calls.map((one) => one.method),
+    approved: () => fake.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => String(one.args[0])),
+  };
+}
+
+/**
+ * The main window, on Session, once Session and the window's Access have
+ * loaded — which the chip says when the broker's answers have an agent or a
+ * request in them, as `access()`'s do.
+ */
+export async function mountShell(answers: AccessAnswers): Promise<Mounted> {
+  installBridge();
+  const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
+  const fake = fakeService(responses);
+  const view = render(<Shell client={fake as unknown as ServiceClient} project="/tmp/yam-shell-harness" serviceUrl="http://127.0.0.1:1" />);
+  await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toBe("Access: No agents"));
+  await waitFor(() => expect(view.container.querySelector("#workspace")?.textContent ?? "").not.toContain("Loading"));
+  return mounted(view, fake, responses);
+}
+
+/** Let promises and effects settle. */
+export async function settle(ms = 30): Promise<void> {
+  await act(async () => await new Promise((done) => setTimeout(done, ms)));
+}
+
+/**
+ * The clock a request's click guard reads (`Date.now`), held still and moved
+ * by hand: "a click 40 ms after it appeared" is then 40 ms whatever else the
+ * machine is doing, and waiting out the guard takes no time.
+ */
+export function holdClock(): { advance(ms: number): void; release(): void } {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  return {
+    advance: (ms) => {
+      now += ms;
+    },
+    release: () => {
+      Date.now = real;
+    },
+  };
+}
+
+/** Every answer drawn under `root` that allows: its buttons whose label starts "Allow". */
+export function allows(root: ParentNode): HTMLButtonElement[] {
+  return [...root.querySelectorAll<HTMLButtonElement>("button")].filter((one) => /^Allow/.test(one.textContent ?? ""));
+}

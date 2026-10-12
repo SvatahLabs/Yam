@@ -39,8 +39,8 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
   };
   const asking = async (request: Record<string, unknown>): Promise<AccessState> =>
     await load({ status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...pending, ...request }] }, agents, os: { rows: [] } });
-  /** The panel, its "More answers" open; what it says, and whether it offers always. */
-  const panel = (state: AccessState): { text: string; who: string; unpaired: string | undefined; always: boolean } => {
+  /** The panel, its "More answers" open; what it says, what its live region says, and whether it offers always. */
+  const panel = (state: AccessState): { text: string; who: string; unpaired: string | undefined; announced: string; always: boolean } => {
     const { container } = render(<RequestPanel state={state} onAction={() => undefined} />);
     const more = container.querySelector<HTMLButtonElement>("#request-panel-more");
     if (more !== null) fireEvent.click(more);
@@ -48,6 +48,7 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
       text: container.textContent ?? "",
       who: container.querySelector("#request-panel-agent")?.textContent ?? "",
       unpaired: container.querySelector("#request-panel-unpaired")?.textContent ?? undefined,
+      announced: container.querySelector("#request-panel-announce")?.textContent ?? "",
       always: container.querySelector("#request-panel-allow-always") !== null,
     };
   };
@@ -58,6 +59,8 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
     expect(shown.who).toBe("Claude Code");
     expect(shown.always, "always offered to a client that is not paired").toBe(false);
     expect(shown.unpaired).toBe("not paired — this is the name it gives itself");
+    // What a screen reader hears says it too: the live region, on its own (W2U-46) — the mark beside the name made the panel's text say it whatever the live region did.
+    expect(shown.announced, "the live region names the impostor as the paired agent").toContain("not paired");
     cleanup();
     // On the Access screen too: the table's row, and the inspector beside it.
     const table = render(<AccessScreen state={state} {...shared} />).container.querySelector("#access-requests")?.textContent ?? "";
@@ -65,7 +68,10 @@ describe("a client that gives a paired agent's name (W2-13)", () => {
     cleanup();
     const inspector = render(<AccessInspector state={state} {...shared} />).container;
     expect(inspector.querySelector("#inspector-request-unpaired")?.textContent).toBe("not paired — this is the name it gives itself");
-    expect(inspector.querySelector("#inspector-request-allow-always")).toBeNull();
+    // Always is behind More answers: opened first, or its absence says nothing (W2U-46).
+    fireEvent.click(inspector.querySelector("#inspector-request-more")!);
+    expect(inspector.querySelector("#inspector-request-deny-always"), "More answers did not open").not.toBeNull();
+    expect(inspector.querySelector("#inspector-request-allow-always"), "always offered in the inspector to a client that is not paired").toBeNull();
   });
 
   it("offers the paired agent its Allow always, and marks nothing", async () => {
@@ -108,7 +114,8 @@ describe("Access that did not load (W2-26)", () => {
     expect(inspector).not.toContain("Nothing has been decided yet");
     expect(inspector).toContain("could not check who may use your computer");
     const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
-    expect(chip.textContent).not.toContain("no agents");
+    // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
+    expect(chip.textContent).not.toMatch(/no agents/i);
     expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
   });
 });
