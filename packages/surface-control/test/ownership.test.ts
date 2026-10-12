@@ -401,6 +401,59 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 
   /*
+   * W2U-26, from the wave 2U re-check of W2-11 (recheck-broker, variant
+   * (a)). Yam's renderer debugging port is Yam (design §10.2): an agent is
+   * refused it, as it is refused Yam by name (W1A-10). A person's
+   * `web.attach` grant naming that endpoint let an agent join Yam's
+   * renderer, and nothing counted it as naming Yam: `yamDrivers` stayed
+   * empty, so the app's answers stayed live, and the one-hour cap on a grant
+   * that names Yam (W2-35) took it until 3650d. Both asked of a grant only
+   * whether its scope spelled one of Yam's names.
+   */
+  it("takes a grant of Yam's debugging endpoint as naming Yam: the app's answers go inert, and it lasts an hour at most (W2U-26)", async () => {
+    const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
+    const grant = async (body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> =>
+      (await accessBroker(person(), "POST", "/access/grants", body)) as { status: number; body: Record<string, unknown> };
+    const revoke = async (made: { body: Record<string, unknown> }): Promise<void> => {
+      const id = (made.body["grant"] as { id?: string } | undefined)?.id;
+      if (id !== undefined) expect((await accessBroker(person(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+    };
+    expect(await drivers()).toEqual([]);
+
+    // However the endpoint is written, while the grant stands the agent may join Yam's renderer, and Yam's answers are off.
+    for (const endpoint of ["http://127.0.0.1:9333", "http://localhost:9333/json/version", "ws://127.0.0.1:9333/devtools/browser/b-1"]) {
+      const made = await grant({ permission: "web.attach", scope: [endpoint], agent: "*", until: "15m" });
+      expect(made.status, JSON.stringify(made.body)).toBe(200);
+      expect(await drivers(), endpoint).toEqual(["every agent"]);
+      if (endpoint === "http://127.0.0.1:9333") {
+        const joined = await op(agent(100, "joins-yam"), "connect", { attach: endpoint });
+        expect(joined.status, "the grant is what lets an agent join Yam's renderer").toBe("succeeded");
+        await op(person(), "close", { session: joined.result!.sessionId! });
+      }
+      await revoke(made);
+      expect(await drivers(), `${endpoint}, revoked`).toEqual([]);
+    }
+
+    // An hour at most, as any grant that names Yam (W2-35), unless it is to a paired agent.
+    const tenYears = await grant({ permission: "web.attach", scope: ["http://127.0.0.1:9333"], agent: "*", until: "3650d" });
+    expect(tenYears.status, JSON.stringify(tenYears.body)).toBe(400);
+    expect(JSON.stringify(tenYears.body)).toContain("an hour");
+    expect((await grant({ permission: "web.attach", scope: ["http://127.0.0.1:9333"], agent: "unattributed", until: "2h" })).status).toBe(400);
+    const paired = (await accessBroker(person(), "POST", "/access/agents", { name: "tests Yam's renderer" })).body as { agent: { id: string } };
+    const always = await grant({ permission: "web.attach", scope: ["http://127.0.0.1:9333"], agent: paired.agent.id, until: "always" });
+    expect(always.status, JSON.stringify(always.body)).toBe(200);
+    expect(await drivers(), "a paired agent named for Yam's renderer").not.toEqual([]);
+    await revoke(always);
+    expect((await accessBroker(person(), "DELETE", `/access/agents/${paired.agent.id}`)).status).toBe(200);
+
+    // A debugging port Yam does not serve is any browser's: it names nothing, and is not capped.
+    const elsewhere = await grant({ permission: "web.attach", scope: ["http://127.0.0.1:9222"], agent: "*", until: "3650d" });
+    expect(elsewhere.status, JSON.stringify(elsewhere.body)).toBe(200);
+    expect(await drivers()).toEqual([]);
+    await revoke(elsewhere);
+  });
+
+  /*
    * W1A-11 (accepted until CA-U05, closed there): a process that left an
    * agent's tree, session and variable is unattributed, and could still take
    * the person's target by force, or act under the app's own name.

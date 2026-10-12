@@ -61,13 +61,14 @@ import {
   drivesYam,
   excludedSession,
   auditPrincipal,
+  namesYam,
   ownerOf,
   previewOf,
   sessionUse,
   visibleTo,
   type AccessPointContext,
 } from "./access-point.js";
-import { YAM_NAMES, namesPrincipal, normalizeScope } from "./decide.js";
+import { namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
@@ -674,7 +675,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    */
   /** The app's stop chord, as it last reported it (CA-U04). */
   let chord: { keys: string; registered: boolean; reason?: string } | undefined;
-  const forAPerson = (): Record<string, unknown> => {
+  const forAPerson = async (): Promise<Record<string, unknown>> => {
     const stop = stopOnDisk();
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
@@ -682,19 +683,19 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * Whatever sees or drives an application, not `app.drive` alone (W2-11):
      * the approval an agent asks for by default, *Use application*, is
      * `screen.view`, `input.pointer` and `input.keyboard` (D7), and a grant of
-     * any of them naming Yam left the app's answers live.
+     * any of them naming Yam left the app's answers live. And `web.attach`,
+     * which joins a browser: Yam's renderer, when it names Yam's debugging
+     * endpoint (W2U-26). Whether a grant names Yam is `namesYam`'s to say,
+     * as it is for the hour such a grant may last.
      */
-    const seesOrDrives = (permission: Permission): boolean => permission === "app.drive" || permissionByName(permission)?.computerControl === true;
+    const seesOrDrives = (permission: Permission): boolean =>
+      permission === "app.drive" || permission === "web.attach" || permissionByName(permission)?.computerControl === true;
+    const naming: Grant[] = [];
+    for (const grant of [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]) {
+      if (seesOrDrives(grant.permission) && grant.effect === "allow" && live(grant) && (await namesYam(table, grant))) naming.push(grant);
+    }
     const yamDrivers = [...new Set([
-      ...[...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]
-        .filter(
-          (grant) =>
-            seesOrDrives(grant.permission) &&
-            grant.effect === "allow" &&
-            live(grant) &&
-            grant.scope.some((entry) => !entry.includes("*") && YAM_NAMES.test(entry.trim())),
-        )
-        .map((grant) => principals.labelFor(grant.principal)),
+      ...naming.map((grant) => principals.labelFor(grant.principal)),
       // A session on Yam a person shared with an agent, while it is shared and open (W2-12).
       ...shares
         .list()
@@ -861,7 +862,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
               }
             : {}),
           watched: views.live() > 0,
-          ...(everything ? forAPerson() : {}),
+          ...(everything ? await forAPerson() : {}),
           grants,
           requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
         },
@@ -1076,11 +1077,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * agent (W2-35, the owner's answer of 2026-10-11): W1B-17's time box for
        * scripts refused only *always*, so `--until 3650d` named Yam for every
        * script for ten years. Until it disconnects can last as long, so it is
-       * refused for an unpaired principal too.
+       * refused for an unpaired principal too. Naming Yam is `namesYam`'s
+       * rule, the inert answers' too: Yam's debugging endpoint, granted to
+       * `web.attach`, names it as surely as its name (W2U-26).
        */
       const pairedTo = readPolicy(stateDir).agents.some((one) => one.id === principal);
-      const namesYam = asked.scope.some((one) => YAM_NAMES.test(one.trim()));
-      if (namesYam && !pairedTo) {
+      if (!pairedTo && (await namesYam(table, asked))) {
         const now = (options.now ?? Date.now)();
         const ends = until === "disconnect" || until === "always" ? Number.POSITIVE_INFINITY : Date.parse(until.until);
         if (!(ends - now <= 60 * 60_000)) {

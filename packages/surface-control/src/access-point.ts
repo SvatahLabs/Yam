@@ -290,6 +290,29 @@ async function exclusionOf(check: Check, table: ProcessTable): Promise<string | 
 }
 
 /**
+ * Whether a grant names Yam (design §10.2; W2U-26): a scope entry, never a
+ * wildcard, that is Yam — one of Yam's names, or, for `web.attach`, an
+ * endpoint Yam's own process serves, its renderer's debugging port, which an
+ * agent is refused just as it is refused Yam by name (`exclusionOf`, W1A-10).
+ * A grant that names Yam is what lifts that exclusion, so this one rule is
+ * asked wherever naming Yam matters: the hour a grant naming Yam may last
+ * unless it is to a paired agent (W2-35), and the app's answers going inert
+ * while such a grant lets an agent see or drive Yam (W2-11). Each spelled
+ * Yam's names out for itself, and a grant of Yam's debugging port passed both:
+ * it let an agent join Yam's renderer with the app's answers live, for ten
+ * years. An endpoint is Yam's while Yam's process serves it, so it is judged
+ * when asked.
+ */
+export async function namesYam(table: ProcessTable, grant: { readonly permission: Permission; readonly scope: readonly string[] }): Promise<boolean> {
+  for (const entry of grant.scope) {
+    if (entry.includes("*")) continue;
+    if (YAM.test(entry.trim())) return true;
+    if (grant.permission === "web.attach" && (await exclusionOf({ permission: "web.attach", target: entry.trim() }, table)) !== undefined) return true;
+  }
+  return false;
+}
+
+/**
  * Whether the application an agent's new session drives is Yam, whatever name
  * it was asked for by (design §10.2). Asked after the session opens — an
  * adapter only knows which process a name means once it has looked — and
