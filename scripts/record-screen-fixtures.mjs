@@ -62,6 +62,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startSampleApp } from "sample-web";
+import { parse as parseYaml } from "yaml";
 /* The comparator lives in `scripts/lib/` so a test can drive it without a recording. */
 import { comparable } from "./lib/screen-fixture-compare.mjs";
 
@@ -80,18 +81,33 @@ const STORIES = ["I want to book and then fail", "cancel a booking"];
 const check = process.argv.includes("--check");
 
 /**
+ * Where the committed project says its application is: `app.baseUrl` in
+ * `evals/fixtures/yam.config.yaml`, `127.0.0.1:4173`, which the service
+ * answers as written. The run is pointed at the port the sample application
+ * took instead, and the recording says the project's address for that too, as
+ * it says `<repo>/evals/fixtures` for the copy the run was made in (W2U-23).
+ * Every loopback port read `PORT`, the project's own among them, so Settings
+ * showed "Base URL http://127.0.0.1:PORT" — a setting no project can have, a
+ * port being a number — beside Data's `baseUrl`, which `data.yaml` writes
+ * `http://localhost:4173`.
+ */
+const PROJECT_ADDRESS = new URL(parseYaml(readFileSync(join(SOURCE, "yam.config.yaml"), "utf8")).app.baseUrl).host;
+
+/**
  * What is normalised out of the recording, and why.
  *
  * Two things, both about *this machine* rather than about the project: the
- * ephemeral port the sample application took, and this checkout's absolute
- * path. Everything else is kept, timestamps included — the Run screen stamps
- * its audit lines from the run's start (`08.451`), so a fixture with the times
- * removed could not test the screen that shows them.
+ * ephemeral port the sample application took, said as the project's own
+ * address (above), and this checkout's absolute path. Any other loopback port
+ * — none is recorded today — would read `PORT`. Everything else is kept,
+ * timestamps included — the Run screen stamps its audit lines from the run's
+ * start (`08.451`), so a fixture with the times removed could not test the
+ * screen that shows them.
  *
  * Stacks are dropped: they are the only field that names files this repository
  * will rename, and no screen shows one.
  */
-function stable(value, workspace) {
+function stable(value, workspace, borrowed) {
   const seen = JSON.stringify(value, (key, one) => {
     if (key === "stack") return undefined;
     if (typeof one === "string") {
@@ -110,11 +126,8 @@ function stable(value, workspace) {
           .split(prefix)
           .map((part, index) => (index === 0 ? part : part.replace(/^[^\s"'`]*/, (path) => path.replaceAll("\\", "/"))))
           .join(as);
-      return underneath(
-        underneath(one.replace(/127\.0\.0\.1:\d+/g, "127.0.0.1:PORT"), workspace, AS_RECORDED),
-        ROOT,
-        "<repo>",
-      );
+      const addresses = one.replace(/127\.0\.0\.1:\d+/g, (address) => (address === borrowed || address === PROJECT_ADDRESS ? PROJECT_ADDRESS : "127.0.0.1:PORT"));
+      return underneath(underneath(addresses, workspace, AS_RECORDED), ROOT, "<repo>");
     }
     return one;
   });
@@ -312,7 +325,7 @@ try {
     },
   };
 
-  const text = `${JSON.stringify(stable(fixtures, PROJECT), null, 2)}\n`;
+  const text = `${JSON.stringify(stable(fixtures, PROJECT, new URL(app.origin).host), null, 2)}\n`;
   const path = join(OUT, "fixtures-project.json");
 
   if (check) {

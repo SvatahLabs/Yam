@@ -10,7 +10,7 @@
 │                                │┃ bindings      bindings                                                                                               ┃│                                            │
 │                                │┃ RUN                                                                                                                  ┃│                                            │
 │                                │┃ connect using Browser                                                                                                ┃│                                            │
-│                                │┃ base url      http://127.0.0.1:PORT                                                                                  ┃│                                            │
+│                                │┃ base url      http://127.0.0.1:4173                                                                                  ┃│                                            │
 │                                │┃ workers       1                                                                                                      ┃│                                            │
 │                                │┃ headless      true                                                                                                   ┃│                                            │
 │                                │┃ output        runs                                                                                                   ┃│                                            │

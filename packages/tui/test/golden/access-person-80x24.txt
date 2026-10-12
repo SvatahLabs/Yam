@@ -5,7 +5,7 @@
 │ Claude Code     controlling  │┃ ▌Claude Code    start bash -c n… high risk   ┃
 │ cursor          connected    │┃ WHAT AGENTS MAY DO · 3                       ┃
 │                              │┃ Claude Code    use the a… until it disconne… ┃
-│                              │┃ Claude Code    start bash until it disconne… ┃
+│                              │┃ Claude Code    start git  until it disconne… ┃
 │                              │┃ cursor         open http… until in 1 hour    ┃
 │                              │┃ SESSIONS YOU SHARED                          ┃
 │                              │┃ a session     shared with cursor             ┃

@@ -7,7 +7,7 @@
       "environment": "test",
       "adapter": "playwright",
       "app": {
-        "baseUrl": "http://127.0.0.1:PORT"
+        "baseUrl": "http://127.0.0.1:4173"
       },
       "flows": {
         "dir": "flows"
@@ -3631,7 +3631,7 @@
           "durationMs": 8965,
           "failure": {
             "class": "locator",
-            "message": "Could not resolve \"checkout.pay-button\" (the pay button): 5 candidates tried, none matched exactly one element.\n  testid \"pay\" — matched nothing (1781 ms)\n  role button \"Pay\" — matched nothing (1792 ms)\n  text \"Pay\" — matched nothing (1784 ms)\n  css \"[data-testid=\\\"pay\\\"]\" — matched nothing (1785 ms)\n  xpath \"//*[@data-testid='pay']\" — matched nothing (1775 ms)\n  session at http://127.0.0.1:PORT/booking",
+            "message": "Could not resolve \"checkout.pay-button\" (the pay button): 5 candidates tried, none matched exactly one element.\n  testid \"pay\" — matched nothing (1781 ms)\n  role button \"Pay\" — matched nothing (1792 ms)\n  text \"Pay\" — matched nothing (1784 ms)\n  css \"[data-testid=\\\"pay\\\"]\" — matched nothing (1785 ms)\n  xpath \"//*[@data-testid='pay']\" — matched nothing (1775 ms)\n  session at http://127.0.0.1:4173/booking",
             "candidatesTried": [
               {
                 "by": "testid",
@@ -3666,7 +3666,7 @@
             "screenshot": "<repo>/evals/fixtures/runs/comp/screenshots/I-want-to-book-and-then-fail-5.png",
             "session": {
               "kind": "web",
-              "url": "http://127.0.0.1:PORT/booking",
+              "url": "http://127.0.0.1:4173/booking",
               "windowIndex": 0,
               "windowTitle": "Booking · Yam Sample",
               "dialog": null

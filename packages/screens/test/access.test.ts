@@ -149,10 +149,11 @@ describe("the Access screen (CA-U02)", () => {
     expect(state.subtitle).toBe("2 agents connected · 2 requests waiting · 3 permissions given");
     state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" }, by: "You (Yam)" });
     expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 3 permissions given");
-    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit"] });
-    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 2 permissions given · every agent stopped");
+    // A stop takes back both permissions for a while, the person's hour for cursor too (W2U-06); the configuration's stays, paused.
+    state = applyAccessEvent(state, { kind: "access.stopped", stop: { global: true, agents: [], by: "You (Yam)" }, revoked: ["g_textedit", "g_docs"] });
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 1 permission given · every agent stopped");
     state = applyAccessEvent(state, { kind: "agent.left", agent: "p_cursor" });
-    expect(state.subtitle).toBe("1 agent connected · 1 request waiting · 2 permissions given · every agent stopped");
+    expect(state.subtitle).toBe("1 agent connected · 1 request waiting · 1 permission given · every agent stopped");
     // Access that did not load counts nothing, events or not (W2-26).
     const unreached = await load({ status: new TypeError("fetch failed"), agents: new TypeError("fetch failed"), os: new TypeError("fetch failed") });
     expect(applyAccessEvent(unreached, { kind: "access.requested", request: { id: "ar_x", principal: "p_cursor", asks: [], status: "pending" } }).subtitle).toBe("did not load");

@@ -1,5 +1,5 @@
 {
-  "$comment": "What the broker answers a person on the app channel (computer-control design §16.1; CA-U02): the shapes are the ones a live broker gave `yam access status --json` and `yam access agents --json` on 2026-10-10, with the values written to be deterministic — fixed times, fixed ids — so the goldens and the screenshot of the Access screen do not move. Recorded fixtures (fixtures-project.json) cannot hold a person's view: the recorder is not one.",
+  "$comment": "What the broker answers a person on the app channel (computer-control design §16.1; CA-U02): the shapes are the ones a live broker gave `yam access status --json` and `yam access agents --json` on 2026-10-10, with the values written to be deterministic — fixed times, fixed ids — so the goldens and the screenshot of the Access screen do not move. Recorded fixtures (fixtures-project.json) cannot hold a person's view: the recorder is not one. The values are ones a broker can hold at once (W2U-23): Claude Code's configuration allows git, not the bash it asks for — a grant for a program covers it with any arguments, so a call to start bash would have been allowed, not asked about.",
   "status": {
     "you": { "kind": "person", "label": "You (Yam)", "channel": "app" },
     "stopped": false,
@@ -21,7 +21,7 @@
     "yamDrivers": [],
     "grants": [
       { "id": "g_textedit", "principal": "p_claude", "permission": "app.drive", "scope": ["TextEdit"], "effect": "allow", "lifetime": { "kind": "disconnect" }, "attendance": "attended", "origin": "approval", "createdBy": "You (Yam)", "createdAt": "2026-09-09T18:41:00.000Z" },
-      { "id": "g_launch_1", "principal": "p_claude", "permission": "program.start", "scope": ["bash"], "effect": "allow", "lifetime": { "kind": "disconnect" }, "attendance": "attended", "origin": "launch", "createdBy": "configuration", "createdAt": "2026-09-09T18:02:00.000Z" },
+      { "id": "g_launch_1", "principal": "p_claude", "permission": "program.start", "scope": ["git"], "effect": "allow", "lifetime": { "kind": "disconnect" }, "attendance": "attended", "origin": "launch", "createdBy": "configuration", "createdAt": "2026-09-09T18:02:00.000Z" },
       { "id": "g_docs", "principal": "p_cursor", "permission": "web.open", "scope": ["https://docs.example.com"], "effect": "allow", "lifetime": { "kind": "until", "until": "2026-09-09T20:00:00.000Z" }, "attendance": "attended", "origin": "policy", "createdBy": "You (Yam)", "createdAt": "2026-09-09T18:30:00.000Z" }
     ],
     "requests": [

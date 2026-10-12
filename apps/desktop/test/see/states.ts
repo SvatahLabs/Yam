@@ -95,8 +95,33 @@ const MANY_REQUESTS: NonNullable<FakeResponses["access"]> = {
   os: PERSON.os,
 };
 
+/*
+ * The same person after "Stop every agent" at 18:44, as the broker then
+ * answers (design §8 step 4; W2U-06, W2U-23): a stop takes back every
+ * permission for a while — what answering a request allowed, and the
+ * person's own grants for a time — and releases every hold. It keeps what
+ * lasts, paused — a paired agent's *always* and what a configuration allows —
+ * and any refusal or ask. Its own line goes into the record, which Recent
+ * reads. A request already waiting stays waiting.
+ */
+const STOP_AT = "2026-09-09T18:44:00.000Z";
+const BEFORE_STOP = PERSON.status["grants"] as Raw[];
+const lasts = (grant: Raw): boolean => grant["origin"] === "launch" || (grant["lifetime"] as Raw)["kind"] === "always" || grant["effect"] !== "allow";
 const STOPPED: NonNullable<FakeResponses["access"]> = {
-  status: personStatus({ stop: { global: true, agents: [], by: "You (Yam)", at: "2026-09-09T18:44:00.000Z" } }),
+  status: personStatus({
+    stopped: true,
+    stop: { global: true, agents: [], by: "You (Yam)", at: STOP_AT },
+    holds: [],
+    grants: BEFORE_STOP.filter(lasts),
+    recent: [
+      ...(PERSON.status["recent"] as Raw[]),
+      {
+        at: STOP_AT,
+        kind: "access",
+        detail: { event: "access.stopped", global: true, stoppedAgents: 0, by: "You (Yam)", revoked: BEFORE_STOP.filter((one) => !lasts(one)).map((one) => one["id"]) },
+      },
+    ],
+  }),
   agents: PERSON.agents,
   os: PERSON.os,
 };
@@ -135,6 +160,12 @@ const SURFACE_ONE: NonNullable<FakeResponses["surface"]> = {
   capabilities: CAPS,
   snapshot: SNAPSHOT,
 };
+/*
+ * Six open, none of them held: session-many draws the chip from QUIET, where
+ * no agent is connected, and a session an agent held would be a hold in Access
+ * too — the broker answers both from one record — with the agent connected and
+ * the chip naming it (W2U-23).
+ */
 const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
   ...SURFACE_ONE,
   sessions: ok({
@@ -144,7 +175,7 @@ const SURFACE_MANY: NonNullable<FakeResponses["surface"]> = {
       session("s_3c4d5e6f7a8b", "http", "http", { label: "https://api.example.com/v2/orders" }),
       session("s_4d5e6f7a8b9c", "process", "process", { label: "python3" }),
       session("s_5e6f7a8b9c0d", "appium", "native", { targetId: "device:Pixel_9_Pro_API_36_with_a_very_long_emulator_name", label: "Pixel_9_Pro_API_36_with_a_very_long_emulator_name" }),
-      session("s_6f7a8b9c0d1e", "playwright", "web", { controller: "Claude Code (MCP)", label: "https://shop.example.com/a/very/long/path/to/the/checkout/confirmation/page" }),
+      session("s_6f7a8b9c0d1e", "playwright", "web", { label: "https://shop.example.com/a/very/long/path/to/the/checkout/confirmation/page" }),
     ],
   }),
 };
@@ -297,10 +328,11 @@ export const SEE_STATES: readonly SeeState[] = [
     },
   },
   {
+    /* No flow files, so none of the stories they declare (W2U-23): a project's stories and its plan's are read from its flows. */
     name: "flows-empty",
     kind: "empty",
     screen: "flows",
-    responses: project({ project: { ...(PROJECT.project as Raw), flows: [] }, flows: {} }),
+    responses: project({ project: { ...(PROJECT.project as Raw), flows: [], stories: [] }, plan: { ...(PROJECT.plan as Raw), stories: [] }, flows: {} }),
     reach: async (page) => goTo(page, "flows"),
   },
   { name: "runs", kind: "one", screen: "runs", responses: project(), reach: async (page) => { await goTo(page, "runs"); await clickIf(page, "#runs-table tbody tr"); } },
