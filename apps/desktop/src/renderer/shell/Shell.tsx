@@ -53,7 +53,6 @@ import {
   StatusLine,
 } from "@svatah/yam-ui";
 import {
-  applyAccessEvent,
   applyHealEvent,
   applyRecordEvent,
   SCREEN_IDS,
@@ -184,7 +183,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const inspectorRequestRef = useRef<HTMLDivElement | null>(null);
   // Kept newest: a load that set out before an event is not put back over it (W2-51).
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
-  const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
+  const { access, reload: loadAccess, follow: followAccess } = useAccess(loadAccessState);
   const waitingCount = access?.requests.length ?? 0;
   useEffect(() => {
     if (showing !== "access") return;
@@ -207,17 +206,42 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const load = useCallback(
     async (which: ScreenId, next: ScreenParams): Promise<void> => {
       const token = ++latest.current;
+      // Access is the window's state, read again here, and drawn by the effect below (W2U-42).
+      if (which === "access") {
+        await loadAccess();
+        return;
+      }
       const loaded = await screenById(which).load(props.client, next);
       // A screen the user has already left must not overwrite the one they are
       // on: two loads in flight is the ordinary case when someone clicks twice.
       if (token === latest.current) setState(loaded);
     },
-    [props.client],
+    [loadAccess, props.client],
   );
 
   useEffect(() => {
     void load(showing, params);
   }, [showing, params, load]);
+
+  /*
+   * The Access screen is the window's Access state, with the screen's own
+   * selection — not a second copy of it (W2U-42).
+   *
+   * It had its own, loaded by the load above and folded by the subscription
+   * below. The newest *load* won, and an event that came between a load
+   * setting out and its answer lost: a person allows A on Access, the window
+   * and the screen read Access again, the broker says A was decided and B
+   * arrives while those reads are out, and they come back with the state
+   * after A and before B. The table and the inspector said "Nothing is waiting
+   * for you." while the chip said a request waited, and nothing read the
+   * screen's state again until a person navigated, selected or opened Access
+   * once more. The window's state keeps the newest answer and reads again
+   * after an event (`useAccess`, W2-51), so the screen drawn from it does too.
+   */
+  useEffect(() => {
+    if (showing !== "access" || access === undefined) return;
+    setState(params.selected === undefined ? access : { ...access, selected: params.selected });
+  }, [access, params, showing]);
 
   /* ── the live run (LLD §13.5's stream) ─────────────────────────────────── */
 
@@ -274,14 +298,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
           return { ...session, record: applyRecordEvent(session.record, event) };
         }
         if (before.screen === "heal") return applyHealEvent(before as HealState, event);
-        if (before.screen === "access") return applyAccessEvent(before as AccessState, event);
+        // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
         return before;
       });
-      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
-        applyAccess(event);
-        // A new agent, a stop or a resume changes more than the event says; read it again.
-        if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
-      }
+      // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
+      followAccess(event);
       /*
        * When the run ends, load the screen again from the files it wrote.
        *
@@ -311,7 +332,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void load("run", next);
       }
     });
-  }, [load, loadAccess, props.client]);
+  }, [followAccess, load, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */
 

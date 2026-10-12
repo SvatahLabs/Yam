@@ -10,13 +10,22 @@
  * launch's secret as the main window's do.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { actionById, applyAccessEvent, screenById, type AccessState } from "@svatah/yam-screens";
+import { actionById, screenById, type AccessState } from "@svatah/yam-screens";
 import type { ServiceClient } from "./client.js";
 import { AccessChip, RequestPanel, isRequestKey } from "./shell/Access.js";
-import { refusal } from "./shell/access-state.js";
+import { refusal, useAccess } from "./shell/access-state.js";
 
 export function SmallWindow(props: { readonly client: ServiceClient }): React.JSX.Element {
-  const [state, setState] = useState<AccessState | undefined>(undefined);
+  /*
+   * Its Access is kept as the main window's is — the newest answer, read again
+   * after an event (W2U-42). It loaded and folded its own: a read that set out
+   * before a request arrived put the request out of sight when it came back,
+   * and of two reads the one that answered last won, until the next read up
+   * to fifteen seconds later.
+   */
+  const load = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
+  const { access: state, reload, follow } = useAccess(load);
+  useEffect(() => props.client.subscribe(follow), [follow, props.client]);
   const [message, setMessage] = useState<string | undefined>(undefined);
   /*
    * ⌘⇧A moves focus to the waiting request here too, as the panel says it
@@ -33,21 +42,6 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const load = useCallback(async () => {
-    setState((await screenById("access").load(props.client, {})) as AccessState);
-  }, [props.client]);
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 15_000);
-    const off = props.client.subscribe((event) => {
-      setState((before) => (before === undefined ? before : applyAccessEvent(before, event)));
-      if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void load();
-    });
-    return () => {
-      clearInterval(timer);
-      off();
-    };
-  }, [load, props.client]);
   const onAction = (id: string, args: Readonly<Record<string, unknown>> = {}): void => {
     const action = actionById(id);
     if (action === undefined) return;
@@ -59,7 +53,7 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
     }
     void action.run(props.client, { ...args }).then((outcome) => {
       setMessage(outcome.message);
-      void load();
+      void reload();
     });
   };
   return (

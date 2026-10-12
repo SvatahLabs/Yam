@@ -15,6 +15,16 @@
  * once, for what the event could not say (a grant an approval made, which the
  * just-allowed receipt is drawn from).
  *
+ * Every holder of Access is this one (W2U-42). The Access screen drew a state
+ * of its own, loaded by the shell's screen load and folded by its own fold,
+ * and the small window kept another: each kept whatever load answered last, so
+ * a request that arrived while one was out went out of sight there — on
+ * Access, "Nothing is waiting for you." beside a chip saying a request waits,
+ * with no timer to bring it back. The Access screen is now drawn from the
+ * window's state, and the small window holds its own through this hook; both
+ * take the broker's events through `follow`, so they cannot take them
+ * differently either.
+ *
  * And what the window may not do while the state says so (W2U-44): `refusal`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,10 +32,15 @@ import { applyAccessEvent, type AccessState, type Action, type ScreenStateBase }
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
+/** The events that change more than they say — a new agent's grants, what a stop took back — so the window reads Access again on them. */
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
+
 export function useAccess(load: () => Promise<AccessState>): {
   readonly access: AccessState | undefined;
   readonly reload: () => Promise<void>;
   readonly apply: (event: AccessEvent) => void;
+  /** One of the service's events: folded in when it is about Access, and read again after when it changes more than it says. */
+  readonly follow: (event: AccessEvent) => void;
 } {
   const [access, setAccess] = useState<AccessState | undefined>(undefined);
   const turn = useRef(0);
@@ -40,13 +55,21 @@ export function useAccess(load: () => Promise<AccessState>): {
     lastEvent.current = ++turn.current;
     setAccess((before) => (before === undefined ? before : applyAccessEvent(before, event)));
   }, []);
+  const follow = useCallback(
+    (event: AccessEvent): void => {
+      if (!event.kind.startsWith("access.") && !event.kind.startsWith("agent.") && event.kind !== "control.changed") return;
+      apply(event);
+      if (READ_AGAIN.has(event.kind)) void reload();
+    },
+    [apply, reload],
+  );
   useEffect(() => {
     void reload();
     // What an event cannot carry — a new agent's grants, a share — arrives with a load now and then.
     const timer = setInterval(() => void reload(), 15_000);
     return () => clearInterval(timer);
   }, [reload]);
-  return { access, reload, apply };
+  return { access, reload, apply, follow };
 }
 
 /** What a window knows about Access before the broker's first answer: nothing yet. */

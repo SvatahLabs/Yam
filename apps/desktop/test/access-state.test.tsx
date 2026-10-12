@@ -12,13 +12,24 @@
  * bring it back sooner (a request's arrival starts no load). Under load the
  * wave 2 verification's desktop e2e met it as a request panel, its live region
  * or a just-allowed receipt that was not there, in a different case each run.
+ *
+ * And not only the main window's chip and panel hold an Access state (W2U-42):
+ * the Access screen drew its own, and the small window kept another, each
+ * loaded and folded the old way. They are the same state now, and kept the
+ * same way — so each is a case here too.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { fakeService, screenById, type AccessState } from "@svatah/yam-screens";
 import { useAccess } from "../src/renderer/shell/access-state.js";
+import { access, holdClock, mountShell, mountSmall, pending as asked, settle, status as answered, type Mounted } from "./shell-harness.js";
 
-afterEach(cleanup);
+let clock: ReturnType<typeof holdClock> | undefined;
+afterEach(() => {
+  clock?.release();
+  clock = undefined;
+  cleanup();
+});
 
 const you = { kind: "person", label: "You (Yam)", channel: "app" };
 const pending = { asks: [{ permission: "program.start", scope: ["uptime"] }], preview: ["start uptime"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" };
@@ -76,5 +87,115 @@ describe("the window's Access keeps what is newest (W2-51)", () => {
     await act(async () => loads[2]!.answer(one));
     await act(async () => loads[1]!.answer(none));
     expect(result.current.access?.requests.map((row) => row.id), "the older load's answer replaced the newer one's").toEqual(["ar_one"]);
+  });
+});
+
+/** The broker's `GET /access` held until the test answers it: each read waits in `held`, in the order it set out. */
+function holdLoads(window: Mounted): { held: Array<(answer: unknown) => void>; release(): void } {
+  const service = window.fake as unknown as { getAccess: () => Promise<unknown> };
+  const real = service.getAccess;
+  const held: Array<(answer: unknown) => void> = [];
+  service.getAccess = () => new Promise((done) => held.push(done));
+  return { held, release: () => (service.getAccess = real) };
+}
+
+/** What the Access screen shows: its table of requests, whether its inspector says nothing waits, and the chip. */
+const accessScreen = (window: Mounted): { table: string; nothing: boolean; chip: string } => ({
+  table: window.container.querySelector("#access-requests")?.textContent ?? "",
+  nothing: /Nothing is waiting for you/.test(window.container.querySelector("#inspector")?.textContent ?? ""),
+  chip: window.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "",
+});
+
+describe("every holder of Access keeps the newest (W2U-42)", () => {
+  /*
+   * W2-51 made the window's chip and panel keep the newest answer. The small
+   * window loaded its own Access, on start, on the events that change more
+   * than they say, after an answer and every fifteen seconds, and kept every
+   * load's answer: a load that set out before a request arrived put it out of
+   * sight, and an older load coming back last replaced the newer one's — until
+   * the next load, up to fifteen seconds later.
+   */
+  it("the small window: a load that set out before a request arrived does not put the request out of sight", async () => {
+    const small = await mountSmall(access());
+    const loads = holdLoads(small);
+    // An agent connects: the window reads Access again, as it does on that event.
+    small.fire({ kind: "agent.connected", agent: { id: "p_two", label: "two (MCP)", transport: "stdio" } });
+    await waitFor(() => expect(loads.held.length).toBe(1));
+    // A request arrives while that read is out.
+    small.fire({ kind: "access.requested", request: asked("ar_new") });
+    await waitFor(() => expect(small.container.querySelector("#request-panel")).not.toBeNull());
+    // The read comes back with what was true when it set out.
+    await act(async () => loads.held[0]!(answered()));
+    await settle(50);
+    expect(small.container.querySelector("#request-panel"), "the small window put the request out of sight").not.toBeNull();
+    expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 request waiting");
+  });
+
+  it("the small window: two reads that come back out of order keep the newer one's answer", async () => {
+    const small = await mountSmall(access());
+    const loads = holdLoads(small);
+    small.fire({ kind: "agent.connected", agent: { id: "p_two", label: "two (MCP)", transport: "stdio" } });
+    small.fire({ kind: "agent.left", agent: "p_two" });
+    await waitFor(() => expect(loads.held.length).toBe(2));
+    // The newer read answers first, with a request waiting; then the older one, without it.
+    await act(async () => loads.held[1]!(answered({ requests: [asked("ar_one")] })));
+    await waitFor(() => expect(small.container.querySelector("#request-panel")).not.toBeNull());
+    await act(async () => loads.held[0]!(answered()));
+    await settle(50);
+    expect(small.container.querySelector("#request-panel"), "the older read's answer replaced the newer one's").not.toBeNull();
+  });
+
+  /*
+   * The Access screen's table and inspector were drawn from the screen's own
+   * state, loaded by the shell's screen load and folded by its own fold —
+   * newest load wins, and an event between the two lost. On Access the docked
+   * panel is not drawn, so they are the only place the request shows there.
+   */
+  it("the Access screen: a read that set out before a request arrived does not put it out of the table and the inspector", async () => {
+    const shell = await mountShell(access());
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await waitFor(() => expect(shell.container.querySelector("#access-requests")).not.toBeNull());
+    await settle(50);
+    const loads = holdLoads(shell);
+    // The screen reads again — the chip's open does, as a selection, an answer and a return to the screen do.
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await waitFor(() => expect(loads.held.length).toBeGreaterThanOrEqual(1));
+    shell.fire({ kind: "access.requested", request: asked("ar_new") });
+    await waitFor(() => expect(accessScreen(shell).table).toContain("uptime"));
+    // The reads come back with what was true when they set out.
+    for (const one of loads.held.splice(0)) await act(async () => one(answered()));
+    await settle(100);
+    const shown = accessScreen(shell);
+    expect(shown.table, "the Access screen put the request out of sight").toContain("uptime");
+    expect(shown.nothing, "the inspector says nothing is waiting").toBe(false);
+    expect(shown.chip).toBe("Access: 1 request waiting");
+  });
+
+  it("the Access screen: the next request, arriving while the screen reads Access after an answer, is not put out of sight", async () => {
+    const shell = await mountShell(access({ requests: [asked("ar_a", "hostname")] }));
+    clock = holdClock();
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await waitFor(() => expect(shell.container.querySelector("#inspector-request-deny")).not.toBeNull());
+    clock.advance(900);
+    const loads = holdLoads(shell);
+    // A person allows A on Access: the window and the screen read Access again.
+    act(() => shell.container.querySelector<HTMLButtonElement>("#inspector-request-allow-disconnect")!.click());
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_a"]));
+    await waitFor(() => expect(loads.held.length).toBeGreaterThanOrEqual(1));
+    // While those reads are out, the broker says A was decided, and B arrives.
+    shell.fire({ kind: "access.decided", request: { id: "ar_a", principal: "p_one", status: "approved" }, by: "You (Yam)" });
+    shell.fire({ kind: "access.requested", request: asked("ar_b", "uptime") });
+    // The reads answer with what the broker said after A and before B.
+    for (const one of loads.held.splice(0)) await act(async () => one(answered()));
+    // From then on the broker answers truthfully: B waits.
+    shell.responses.access = access({ requests: [asked("ar_b", "uptime")] });
+    loads.release();
+    for (const one of loads.held.splice(0)) await act(async () => one(answered({ requests: [asked("ar_b", "uptime")] })));
+    await settle(100);
+    // The wave 2U verification found this unchanged 16 s later: the screen's state has no timer.
+    const shown = accessScreen(shell);
+    expect(shown.table, "B is not on the Access screen").toContain("uptime");
+    expect(shown.nothing, "the inspector says nothing is waiting").toBe(false);
+    expect(shown.chip).toBe("Access: 1 request waiting");
   });
 });
