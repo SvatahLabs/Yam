@@ -18,7 +18,7 @@
  * failing the line.
  */
 import { useState } from "react";
-import { Alert, Button, Field, Pill, Table } from "@svatah/yam-ui";
+import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import { SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
@@ -288,22 +288,24 @@ export function SessionInspector(props: ScreenProps<SessionState>): React.JSX.El
   const { state } = props;
   if (state.mode === "record") return <RecordInspector {...props} state={recordOf(state)} />;
   if (state.mode === "do") return <SurfacesInspector {...props} state={surfaceOf(state)} />;
+  /*
+   * An inspector section, as Do's and Record's are (W2U-21). It was a bare `h2`
+   * at the browser's own size — 21 px, bigger than any title, flush against
+   * the inspector's edge — over lower-case labels no other inspector used.
+   */
   return (
-    <div className="sv-isec">
-      <h2>Will be written</h2>
-      <dl className="sv-kv">
-        <dt>flow</dt>
-        <dd>{state.say.file ?? "not yet named"}</dd>
-        <dt>lines</dt>
-        <dd>{state.say.flow.length}</dd>
-        <dt>bindings</dt>
-        <dd>
-          {state.say.bindings}
-          {state.say.unverified > 0 ? `, ${state.say.unverified} unverified` : ""}
-        </dd>
-        <dt>on disk</dt>
-        <dd>{state.say.written ? "written" : "nothing yet"}</dd>
-      </dl>
-    </div>
+    <InspectorSection id="inspector-say" title="Will be written">
+      <KeyValues
+        rows={[
+          { key: "Flow", value: state.say.file ?? "not yet named" },
+          { key: "Lines", value: state.say.flow.length },
+          {
+            key: "Bindings",
+            value: `${String(state.say.bindings)}${state.say.unverified > 0 ? `, ${String(state.say.unverified)} unverified` : ""}`,
+          },
+          { key: "On disk", value: state.say.written ? "written" : "nothing yet" },
+        ]}
+      />
+    </InspectorSection>
   );
 }

@@ -1,6 +1,6 @@
 /** One thing a person would trip on, by rule (EX-03). */
 export interface Violation {
-  readonly rule: "overlap" | "clip" | "reach" | "target" | "in-view" | "broken-word" | "word-per-line";
+  readonly rule: "overlap" | "clip" | "reach" | "target" | "in-view" | "broken-word" | "word-per-line" | "heading";
   /** The element, by id or by its nearest id and its words. */
   readonly a: string;
   /** The other element, for an overlap. */

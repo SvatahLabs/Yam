@@ -667,6 +667,19 @@ body {
   flex: none;
 }
 
+/*
+ * A heading in a panel's head is drawn as the head is (W2U-21): Session's
+ * "What you can connect to here" was an `h2` at the browser's own size, 19.5 px
+ * under a 16 px "Session", where the panel beside it says "What you connected
+ * to" in the head's 13 px.
+ */
+.sv-panel-head > h2,
+.sv-panel-head > h3 {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
 .sv-lint {
   list-style: none;
   margin: 0;

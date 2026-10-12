@@ -212,6 +212,15 @@ button</pre>`),
     ).toEqual([]);
   });
 
+  /* A part's heading drawn bigger than the screen's title (W2U-21): an `h2` at the browser's own size. */
+  it("heading: a heading larger than the screen's title (W2U-21)", async () => {
+    expect(await rulesOn(`<main><h1 id="title" style="font-size:16px">Session</h1><section><h2 id="part">What you can connect to here</h2></section></main>`)).toContain("heading");
+  });
+
+  it("heading: not a part's heading drawn smaller than the title", async () => {
+    expect(await rulesOn(`<main><h1 id="title" style="font-size:16px">Session</h1><section><h2 id="part" style="font-size:13px">What you can connect to here</h2></section></main>`)).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),

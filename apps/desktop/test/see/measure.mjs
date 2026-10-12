@@ -25,7 +25,9 @@
  *   drawn across two lines: "Scor/e", "0.9/8", "check/out" (W2U-14). A
  *   longer run of them — a hash, a key — may break;
  * - **word-per-line** — a phrase of three words or more drawn with every word
- *   on a line of its own (W2U-19).
+ *   on a line of its own (W2U-19);
+ * - **heading** — a heading drawn larger than the screen's title, its `h1`
+ *   (W2U-21).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -543,6 +545,25 @@ export function measure(options) {
     const room = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
     if (wide > room + tolerance) {
       violations.push({ rule: "clip", a: nameOf(input), detail: `its placeholder is cut: "${input.placeholder.slice(0, 50)}" needs ${Math.ceil(wide)} px and has ${Math.floor(room)}` });
+    }
+  }
+
+  /*
+   * heading: a heading drawn larger than the screen's title (W2U-21).
+   *
+   * The title is the screen's `h1`, and every other heading names a part of
+   * it. Two were drawn bigger than it, both by the browser's own size for an
+   * `h2`: Session's "What you can connect to here", 19.5 px under a 16 px
+   * "Session", and Say's inspector heading "Will be written", 21 px and flush
+   * against the inspector's edge. A screen with no `h1` has nothing to compare.
+   */
+  const title = Array.from(document.querySelectorAll("h1")).find((one) => shown(one) && measured(one));
+  if (title !== undefined) {
+    const size = Number.parseFloat(getComputedStyle(title).fontSize);
+    for (const heading of Array.from(document.querySelectorAll("h2, h3, h4, h5, h6, [role=heading]:not(h1)"))) {
+      if (!shown(heading) || !measured(heading)) continue;
+      const own = Number.parseFloat(getComputedStyle(heading).fontSize);
+      if (own > size + 0.5) violations.push({ rule: "heading", a: nameOf(heading), detail: `a heading drawn larger (${own} px) than the screen's title (${size} px)` });
     }
   }
 

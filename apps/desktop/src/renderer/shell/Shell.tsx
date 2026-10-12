@@ -494,13 +494,30 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * (SF-18). Disconnect closes the session and the action that closed it is
    * no longer offered, so the button under the keyboard is removed and focus
    * fell to the document — the next Tab started over from the top of the
-   * window. After every render that leaves nothing focused, the screen's own
-   * title takes it: the start of the screen, one Tab from its first control.
+   * window. When a render leaves nothing focused because the control that had
+   * focus is gone, the screen's own title takes it: the start of the screen,
+   * one Tab from its first control.
+   *
+   * Only then (W2U-21). It took focus after any render that left nothing
+   * focused, and on arrival nothing is: the title took focus as the window
+   * opened, and the browser drew its focus mark — an accent underline — where
+   * nobody had put focus. "Session" was underlined on some states and not on
+   * others, and looked like a link.
    */
+  const hadFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const note = (event: FocusEvent): void => {
+      hadFocus.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
   useEffect(() => {
     if (typeof document === "undefined") return;
     const active = document.activeElement;
-    if (active === null || active === document.body) {
+    const gone = hadFocus.current !== null && !hadFocus.current.isConnected;
+    if ((active === null || active === document.body) && gone) {
       /*
        * Without scrolling to it (W2U-13): in a short window the page scrolls,
        * and focusing the title scrolled the request docked above it, and the
