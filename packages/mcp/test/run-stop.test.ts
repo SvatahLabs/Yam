@@ -5,10 +5,11 @@
  * A project run happens in the MCP server's own process. The broker cancels
  * the calls it is running when a person stops, and a `yam_run` it never saw:
  * the run went on to its end, every step after the stop included. Here an
- * agent's run is held up on a step that waits for something that never comes;
- * a person stops agents the way `yam stop` does — the stop file written, then
- * every registered helper signalled — and the agent must be told at once, with
- * the outcome unknown, and the steps after the one under way must not run.
+ * agent's run is held up on a step that waits, with a step after it that opens
+ * the page again; a person stops agents the way `yam stop` does — the stop
+ * file written, then every registered helper signalled — and the agent must be
+ * told at once, with the outcome unknown, and the steps after the one under
+ * way must not run.
  *
  * So must a `yam_record` and a `yam_heal` (W2-05), which are in the MCP
  * server's process too and took no stop at all: each is held up on a step that
@@ -60,11 +61,11 @@ beforeAll(async () => {
     join(project, "yam.config.yaml"),
     readFileSync(join(FIXTURES, "yam.config.yaml"), "utf8").replace(/baseUrl: ".*"/, `baseUrl: "${app.origin}"`),
   );
-  // The second step waits its whole timeout for a heading that is not there before signing in.
+  // W1B-27: a run whose second step waits six seconds and passes, and whose third opens the page again (W2U-39).
   writeFileSync(
-    join(project, "flows", "slow.flow"),
-    "story: Wait for what never comes\n  Click the sign in button\n  The schedule heading should be visible\n  Click the login button\n  Click the logout link\n\n" +
-      "test: Run the slow story\n  Wait for what never comes\n",
+    join(project, "flows", "run-slow.flow"),
+    'story: Wait and open again\n  Click the sign in button\n  Wait 6 seconds\n  Open "/?again"\n  Click the sign in button\n\n' +
+      "test: Run the waiting story\n  Wait and open again\n",
   );
   // W2-05: a recording that waits eight seconds and then calls the application.
   writeFileSync(
@@ -103,7 +104,7 @@ describe("a stop ends a run already going (W1B-27)", () => {
     try {
       let answeredAt = 0;
       const since = Date.now();
-      const call = client.callTool({ name: "yam_run", arguments: { flows: ["flows/slow.flow"] } }).then((result) => {
+      const call = client.callTool({ name: "yam_run", arguments: { flows: ["flows/run-slow.flow"] } }).then((result) => {
         answeredAt = Date.now();
         return result as { content: Array<{ type: string; text?: string }> };
       });
@@ -142,6 +143,15 @@ describe("a stop ends a run already going (W1B-27)", () => {
       const statuses = results.split("\n").filter((one) => one.trim() !== "").map((line) => (JSON.parse(line) as { status: string }).status);
       // A run that was going: its first step done before the stop came (W2-46), and none after the one under way.
       expect(statuses[0], `the stop came before the run had done anything: ${JSON.stringify(statuses)}`).toBe("passed");
+      /*
+       * Nothing after the stop reached the application (W2U-39). The step this
+       * stopped in waited for a heading that never came, and failed — and a
+       * failed step skips the rest whether a stop came or not, so with
+       * `yam_run` given no stop at all, the run going on, the case still
+       * passed (the wave 2U re-check of W2-46). The wait here passes: only
+       * the stop keeps the run from opening the page again.
+       */
+      expect(requests.filter((one) => one.at >= stoppedAt).map((one) => one.path), "the run went on after the stop").not.toContain("/?again");
       expect(statuses.slice(2), JSON.stringify(statuses)).toEqual(["skipped", "skipped"]);
       expect(existsSync(join(state, "helpers", `${String(process.pid)}.json`)), "the run left itself registered").toBe(false);
     } finally {
