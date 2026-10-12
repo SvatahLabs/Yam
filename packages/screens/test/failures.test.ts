@@ -4,40 +4,63 @@
  * internal word in it and an action the registry (or the app) has.
  */
 import { describe, expect, it } from "vitest";
-import { ACTIONS, FAILURES, actionById, failureLine, failureWords, fakeService, readFailure, wordsFindings, type FailureKind } from "../src/index.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ACTIONS, actionById, failureLine, failureWords, fakeService, hideAddressSecrets, wordsFindings, type FailureKind } from "../src/index.js";
 
-/** What each runtime said, recorded or quoted from its source, by the failure it is. */
-const SAID: Record<Exclude<FailureKind, "unknown">, string> = {
-  "browser-missing":
-    "Could not launch chromium: browserType.launch: Executable doesn't exist at /Users/person/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing. Run `npx playwright@1.56.0 install chromium`, which installs the browser this Playwright drives.",
-  "browser-failed": "Could not launch chromium: browserType.launch: Target page, context or browser has been closed. If its browser is not installed, run `npx playwright@1.56.0 install chromium`.",
-  "broker-unreachable": "The surface broker did not answer within 10 s (broker.json at /Users/person/Library/Application Support/yam).",
-  "service-gone": "getFlows failed: Failed to fetch",
-  "permission-refused": "Accessibility is not granted to /Applications/Yam.app (AXIsProcessTrusted answered false).",
-  "app-not-running": "No running application named Notes (ax). Open it first.",
-  "file-unreadable": "Could not open /Users/person/Projects/checkout: ENOENT: no such file or directory, open '/Users/person/Projects/checkout/yam.config.yaml'",
+/**
+ * What the runtime really says (W2U-58): captured from a real broker and
+ * service by the wave 2U verification, or written exactly as the code that
+ * writes it does, with where each came from (`fixtures/real-failures.json`).
+ * This table had texts written for it — "No running application named Notes
+ * (ax). Open it first.", "Accessibility is not granted to … (AXIsProcessTrusted
+ * answered false)" — which no runtime produces, so the catalogue was held to
+ * messages nobody would meet, and missed the ones people do.
+ */
+type Real = { readonly where: string; readonly code?: string; readonly said: string };
+const REAL = Object.fromEntries(
+  Object.entries(JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "real-failures.json"), "utf8")) as Record<string, unknown>).filter(([name]) => !name.startsWith("$")),
+) as Record<string, Real>;
+const real = (name: string): Real => {
+  const found = REAL[name];
+  if (found === undefined) throw new Error(`no real failure called ${name}`);
+  return found;
+};
+
+/** What each runtime said, by the failure it is. */
+const SAID: Partial<Record<Exclude<FailureKind, "unknown">, string>> = {
+  "browser-missing": real("browserMissing").said,
+  "browser-failed": real("browserClosed").said,
+  "broker-unreachable": real("brokerExited").said,
+  "service-gone": real("serviceGoneApp").said,
+  "permission-refused": real("axDenied").said,
+  "app-not-running": real("appNotRunning").said,
+  "file-unreadable": real("configUnreadable").said,
   // The real service, over a yam.config.yaml that is not valid YAML and a disk that filled (the wave 2U check, real-R8c).
   "config-invalid":
     'GET /project failed: /project answered 500: {"statusCode":500,"code":"BLOCK_AS_IMPLICIT_KEY","error":"Internal Server Error","message":"Nested mappings are not allowed in compact mappings at line 1, column 10:\\n\\nproject: x\\n         ^\\n"}',
   "disk-full": '/flows/guards-and-compensation.flow answered 500: {"statusCode":500,"code":"ENOSPC","error":"Internal Server Error","message":"ENOSPC: no space left on device, write"}',
-  "not-reachable": "page.goto: net::ERR_NAME_NOT_RESOLVED at https://checkout.invalid/",
+  "not-reachable": real("addressUnresolved").said,
 };
 
 const APP_ACTIONS = new Set(["app.retry", "app.reopen", "app.choose-project"]);
 
 describe("the failure catalogue (EX-05, CA-X05)", () => {
-  for (const [kind, said] of Object.entries(SAID)) {
+  for (const [kind, said] of Object.entries(SAID) as Array<[string, string]>) {
     it(`${kind}: recognised, said in words, with nothing raw in the sentence`, () => {
       const words = failureWords(said);
       expect(words.kind).toBe(kind);
-      expect(words.details).toBe(said);
+      // Word for word, but for an address's password and secret-looking values (W2U-54).
+      expect(words.details).toBe(hideAddressSecrets(said.trim()));
       expect(words.sentence).not.toMatch(/\/Users\/|ENOENT|AXIsProcessTrusted|browserType|net::|\bat \S+:\d+/);
       expect(wordsFindings(words.sentence)).toEqual([]);
     });
   }
 
   it("every action is one the registry has, with the same command, or one of the app's own", () => {
-    const actions = FAILURES.map((entry) => entry.words(readFailure(SAID[entry.kind as keyof typeof SAID] ?? "")).action).filter((one) => one !== undefined);
+    const actions = Object.values(REAL)
+      .map((one) => failureWords(one.said).action)
+      .filter((one) => one !== undefined);
     expect(actions.length).toBeGreaterThan(3);
     for (const action of actions) {
       if (APP_ACTIONS.has(action.id)) continue;
@@ -48,14 +71,15 @@ describe("the failure catalogue (EX-05, CA-X05)", () => {
   });
 
   it("the three actions EX-05 names exist: install the browser, start the broker again, open a setting", () => {
-    expect(failureWords(SAID["browser-missing"]).action?.id).toBe("surface.install-browser");
-    expect(failureWords(SAID["broker-unreachable"]).action?.label).toBe("Start it again");
-    expect(failureWords(SAID["permission-refused"]).action).toMatchObject({ id: "access.os-settings", args: { permission: "accessibility" } });
-    expect(failureWords("Screen Recording is not granted to Terminal.").action?.args).toEqual({ permission: "screen-recording" });
+    expect(failureWords(SAID["browser-missing"]!).action?.id).toBe("surface.install-browser");
+    expect(failureWords(SAID["broker-unreachable"]!).action?.label).toBe("Start it again");
+    expect(failureWords(SAID["permission-refused"]!).action).toMatchObject({ id: "access.os-settings", args: { permission: "accessibility" } });
+    const screen = real("screenRecordingDenied");
+    expect(failureWords({ message: screen.said, code: screen.code }).action?.args).toEqual({ permission: "screen-recording" });
   });
 
   it("a crash is not a missing browser, though its message mentions installing one", () => {
-    expect(failureWords(SAID["browser-failed"]).kind).toBe("browser-failed");
+    expect(failureWords(SAID["browser-failed"]!).kind).toBe("browser-failed");
   });
 
   it("a sentence already in words passes through; anything else is a plain sentence with the raw text kept", () => {
@@ -67,7 +91,7 @@ describe("the failure catalogue (EX-05, CA-X05)", () => {
   });
 
   it("the cockpit's line is the sentence and the command that fixes it", () => {
-    expect(failureLine(SAID["browser-missing"])).toBe("The browser Yam drives is not installed on this computer, so the page could not open. To fix it: yam surface install-browser");
+    expect(failureLine(SAID["browser-missing"]!)).toBe("The browser Yam drives is not installed on this computer, so the page could not open. To fix it: yam surface install-browser");
   });
 
   it("bites: a sentence with a path in it is caught", () => {
@@ -149,5 +173,66 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
     const answered = await actionById("access.approve")!.run(service, { request: "ar_8H2kQ9xZ", until: "disconnect" });
     expect(answered).toMatchObject({ ok: false, message: "Request ar_8H2kQ9xZ was already expired." });
     expect(failureWords(answered.message).sentence).toBe("That request was already expired.");
+  });
+});
+
+/*
+ * Each failure is said for what it is (EX-05; the wave 2U verification,
+ * W2U-58). The catalogue matched loose substrings anywhere in a message, so
+ * the first entry with a word in common won: an API that did not answer, and a
+ * browser download its host refused, both said "Yam's service has stopped"
+ * (fetch failed, ECONNREFUSED); three accessibility messages that say the
+ * permission could not be checked, or is granted, said macOS had not let Yam;
+ * a click that timed out, and an install offline, said the address did not
+ * answer; an agent's program that is not installed said a file could not be
+ * read; the runtime's own words for an app that is not running were not
+ * recognised, and its words for an app with no window said it was not open.
+ * Every text here is what the runtime says (fixtures/real-failures.json).
+ */
+describe("each failure is said for what it is, on the runtime's real words (W2U-58)", () => {
+  const RAW = /\/(Users|tmp|private)\/|browserType|locator\.|page\.goto|net::ERR_|osascript|ECONNREFUSED|ENOTFOUND|ENOENT|EACCES|fetch failed|answered \d{3}|\{"|-25211|spawn npx|LLD/;
+  const cases: ReadonlyArray<{ name: string; kind: FailureKind; sentence: string; action?: string; not: FailureKind[] }> = [
+    { name: "apiRefused", kind: "api-unreachable", sentence: "The API did not answer. Check its address, and that what serves it is running, then send the request again.", not: ["service-gone"] },
+    { name: "installRefused", kind: "download-failed", sentence: "The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.", action: "surface.install-browser", not: ["service-gone"] },
+    { name: "installOffline", kind: "download-failed", sentence: "The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.", action: "surface.install-browser", not: ["not-reachable"] },
+    { name: "axUnchecked", kind: "permission-unchecked", sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.", not: ["permission-refused"] },
+    { name: "axBudget", kind: "app-slow", sentence: "\"TextEdit\" has more in its window than Yam could read in time. Close what you do not need in it, then try again.", not: ["permission-refused"] },
+    { name: "screenLocked", kind: "screen-unavailable", sentence: "Yam could not take a picture of the screen: it may be locked or asleep. Unlock it, then try again.", not: ["permission-refused"] },
+    { name: "clickTimeout", kind: "action-timed-out", sentence: "Yam waited 30 seconds and could not click it: it was hidden, covered or not ready. Look at it as it is now before trying again.", action: "surface.refresh", not: ["not-reachable"] },
+    { name: "agentServerMissing", kind: "program-missing", sentence: "Yam could not start the program an agent uses to reach it: this computer has no npx, which comes with Node.js. Install Node.js, then test the connection again.", action: "surface.test-agent", not: ["file-unreadable"] },
+    { name: "appNotRunning", kind: "app-not-running", sentence: "That app is not open. Open it, then connect again.", not: ["unknown"] },
+    { name: "appNoWindow", kind: "app-no-window", sentence: "Yam could not find a window of that app. Check that it is open and one of its windows is showing — not minimised — then try again.", not: ["app-not-running"] },
+    { name: "configUnreadable", kind: "file-unreadable", sentence: "Yam is not allowed to open yam.config.yaml. Check that your account may open it, then try again.", action: "app.retry", not: [] },
+    { name: "unsafePort", kind: "not-reachable", sentence: "The browser will not open that address: browsers keep its port for other uses. Use another port, then connect again.", not: [] },
+  ];
+  for (const one of cases) {
+    it(`${one.name}: ${one.kind}`, () => {
+      const said = real(one.name);
+      const words = failureWords(said.said);
+      expect(words.kind, said.where).toBe(one.kind);
+      expect(one.not).not.toContain(words.kind);
+      expect(words.sentence).toBe(one.sentence);
+      expect(words.action?.id).toBe(one.action);
+      expect(words.sentence).not.toMatch(RAW);
+      expect(wordsFindings(words.sentence)).toEqual([]);
+    });
+  }
+
+  it("Yam's service has stopped only when the call to it got no answer at all", () => {
+    expect(failureWords(real("serviceGoneApp").said).kind).toBe("service-gone");
+    expect(failureWords(real("serviceGoneCockpit").said).kind).toBe("service-gone");
+    // The words "fetch failed" with an address in front, or a refusal a broker answered, are something else.
+    expect(failureWords(real("apiRefused").said).kind).not.toBe("service-gone");
+    expect(failureWords("connect ECONNREFUSED 127.0.0.1:53175").kind).not.toBe("service-gone");
+  });
+
+  it("macOS has not let Yam only when macOS said so", () => {
+    expect(failureWords(real("axDenied").said)).toMatchObject({ kind: "permission-refused", action: { id: "access.os-settings", args: { permission: "accessibility" } } });
+    expect(failureWords(real("axRevoked").said)).toMatchObject({ kind: "permission-refused", action: { args: { permission: "accessibility" } } });
+    // Its code, as the broker answers it: the same advice comes with a capture that only timed out, which is no refusal.
+    const screen = real("screenRecordingDenied");
+    expect(failureWords({ message: screen.said, code: screen.code })).toMatchObject({ kind: "permission-refused", action: { args: { permission: "screen-recording" } } });
+    expect(failureWords(screen.said).kind).not.toBe("permission-refused");
+    for (const name of ["axUnchecked", "axBudget", "screenLocked"]) expect(failureWords(real(name).said).kind, name).not.toBe("permission-refused");
   });
 });

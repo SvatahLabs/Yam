@@ -15,20 +15,53 @@ import { wordsFindings } from "./words.js";
  * (or the app's own, `app.*`) that fixes it, where one exists. Both renderers
  * use it: the app as a status line with a button and *Details*, the cockpit as
  * a message with the command or the key.
+ *
+ * Recognised by what the failure is (W2U-58): the code it came with, what
+ * raised it, and the words of the one thing that writes it — Playwright's
+ * `page.goto: net::ERR_…`, adapter-http's `GET <address> failed:`, the
+ * accessibility bridge's sentences, the connection test's, the installer's —
+ * each anchored where that writer puts it. A loose substring matched
+ * whatever happened to share a word with an entry above it: the installer's
+ * ECONNREFUSED was "Yam's service has stopped", and a click's deadline was "the
+ * address did not answer". The tests hold each entry to what the runtime
+ * really says (`test/fixtures/real-failures.json`).
  */
 
 export type FailureKind =
   | "browser-missing"
   | "browser-failed"
+  | "download-failed"
   | "broker-unreachable"
   | "service-gone"
   | "permission-refused"
+  | "permission-unchecked"
+  | "screen-unavailable"
+  | "app-slow"
   | "app-not-running"
+  | "app-no-window"
   | "file-unreadable"
   | "config-invalid"
   | "disk-full"
   | "not-reachable"
+  | "api-unreachable"
+  | "action-timed-out"
+  | "program-missing"
   | "unknown";
+
+/**
+ * A failure as a renderer has it (W2U-58): what the system said, and — when
+ * it knows them — the code that came with it and what raised it. The words
+ * alone were all the catalogue had, and it matched loose substrings of them,
+ * so "fetch failed" from an API and from Yam's own service were one failure.
+ */
+export interface Failure {
+  /** What the system said, word for word. */
+  readonly message: string;
+  /** The code it came with: a broker envelope's (`CONNECT_FAILED`, `TIMEOUT`, `PERMISSION_REQUIRED`) or the service's answer's. */
+  readonly code?: string;
+  /** What raised it: the registry action that failed (`surface.install-browser`), or `load` for a screen that did not load. */
+  readonly source?: string;
+}
 
 /**
  * The fixes only the app can make, so not in the registry: load the screen
@@ -80,6 +113,8 @@ export interface FailureRead {
   readonly status?: number;
   /** The call's method, when the text names it: a screen's load is a `GET`. */
   readonly method?: string;
+  /** What raised it, when the renderer said (`Failure.source`). */
+  readonly source?: string;
 }
 
 /** A body's `code` and `message`, whichever of the three shapes it has; a body cut short is read for the two fields. */
@@ -115,8 +150,9 @@ function bodyOf(text: string): { code?: string; message?: string } {
 }
 
 /** A failure's text, taken apart into what was said, its code and its status. */
-export function readFailure(raw: string): FailureRead {
-  const whole = raw.trim();
+export function readFailure(failure: string | Failure): FailureRead {
+  const given: Failure = typeof failure === "string" ? { message: failure } : failure;
+  const whole = given.message.trim();
   let said = whole;
   let method: string | undefined;
   const failed = /^(GET|POST|PUT|PATCH|DELETE) \/\S* failed: ([\s\S]*)$/.exec(said);
@@ -133,14 +169,15 @@ export function readFailure(raw: string): FailureRead {
     code = body.code;
     said = body.message?.trim() ?? answered[2]!.trim();
   }
-  // A Node error says its code first: `EACCES: permission denied, open '…'`.
-  code ??= /^(E[A-Z]{2,}): /.exec(said)?.[1];
+  // A Node error says its code first: `EACCES: permission denied, open '…'`; the caller's code, when it had one, is the envelope's.
+  code ??= given.code ?? /^(E[A-Z]{2,}): /.exec(said)?.[1];
   return {
     raw: whole,
     said,
     ...(code === undefined ? {} : { code }),
     ...(status === undefined ? {} : { status }),
     ...(method === undefined ? {} : { method }),
+    ...(given.source === undefined ? {} : { source: given.source }),
   };
 }
 
@@ -202,6 +239,74 @@ const YAML_CODES: ReadonlySet<string> = new Set([
   "BAD_COLLECTION_TYPE",
 ]);
 
+/*
+ * Each writer's words below are anchored as `^(?:…)`, the pattern grouped: the
+ * model's boundary check (tools/repo-checks, TV-01) reads a `^` before a
+ * capital, in code between quotes, as a keystroke such as `^R`.
+ */
+
+/** Installing the browser Yam drives, with the registry's own label and command. */
+const INSTALL: FailureAction = { id: "surface.install-browser", label: "Install the browser", cli: "yam surface install-browser" };
+
+/** Each runtime's words for a fetch that got no response at all: Chromium's, Node's, Firefox's, WebKit's. */
+const NO_ANSWER = /^(?:TypeError: )?(?:Failed to fetch|fetch failed|NetworkError when attempting to fetch resource\.?|Load failed)$/;
+
+/** What starting a broker says when it does not (`connectToBroker`), and Access's own sentence for a broker that did not answer. */
+const BROKER_DOWN =
+  /^(?:The surface broker exited with -?\d+ instead of starting\.|The surface broker did not start within \d+ s\.|Gave up after \d+ s waiting for |Yam could not check who may use your computer)/;
+
+/** adapter-ax's report of macOS refusing the Accessibility permission at open. */
+const AX_REFUSED = /^(?:The macOS Accessibility permission is not granted \()/;
+/** System Events' own refusal of an assistive-access call, mid-session. */
+const AX_REVOKED = /not allowed assistive access|\(-25211\)|\(-1719\)/;
+/** A screen capture that needs the Screen Recording permission. */
+const SCREEN_REFUSED = /needs the Screen Recording permission|could not create image from display/;
+/** The bridge's budget for reading a window, with the permission granted. */
+const SLOW_WINDOW = /^(?:The accessibility bridge did not finish reading the window of "(.+?)" within \d+ ms)/;
+/** No window to drive: macOS's, Windows', Linux's words for it. */
+const NO_WINDOW =
+  /^(?:The process ".+?" has no (?:main )?window\. Is it running|The action found no window for "|That application publishes no window on the accessibility bus\.)/;
+/** Several running apps with the name, and none with a window. */
+const AMBIGUOUS_APP = /processes are named ".+?"(?: \(pids [^)]*\))?, and none of them owns a window/;
+/** A page's address that did not answer, in the browsers' words, and a navigation's deadline. */
+const UNREACHABLE =
+  /^page\.goto: (?:net::ERR_(?:CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|CONNECTION_FAILED|CONNECTION_TIMED_OUT|TIMED_OUT|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED|EMPTY_RESPONSE|NETWORK_CHANGED|PROXY_CONNECTION_FAILED)\b|NS_ERROR_(?:CONNECTION_REFUSED|UNKNOWN_HOST|NET_TIMEOUT|NET_RESET|OFFLINE)\b|Timeout \d+ms exceeded)/;
+/** An address on a port the browser refuses to open. */
+const UNSAFE_PORT = /^page\.goto: net::ERR_UNSAFE_PORT\b/;
+/** adapter-http's words for a request that got no answer: the method, an address, "failed:". */
+const API_FAILED = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) [a-z][a-z0-9+.-]*:\/\/\S+ failed: /;
+/** Playwright's deadline for an action on a control. */
+const ACT_TIMEOUT = /^(locator|elementHandle|frame|page)\.(\w+): Timeout (\d+)ms exceeded/;
+/** What Yam could not do in time, by the call Playwright names. */
+const VERBS: Readonly<Record<string, string>> = {
+  click: "click",
+  dblclick: "double-click",
+  tap: "tap",
+  fill: "fill in",
+  type: "type into",
+  pressSequentially: "type into",
+  press: "press a key in",
+  check: "tick",
+  uncheck: "untick",
+  setChecked: "tick",
+  selectOption: "choose from",
+  hover: "point at",
+  focus: "move to",
+  dragTo: "drag",
+  setInputFiles: "put a file into",
+  scrollIntoViewIfNeeded: "scroll to",
+  waitFor: "find",
+  textContent: "read",
+  innerText: "read",
+  inputValue: "read",
+};
+/** The connection test's words for a program it could not start (packages/service/src/agent-test.ts). */
+const AGENT_SERVER_MISSING = /^(?:MCP handshake failed at \w+: (?:Could not start `[^`]*`: )?(?:spawn (\S+) ENOENT|no such file\.))/;
+/** A file Node could not open, by its code. */
+const FILE_CODES: ReadonlySet<string> = new Set(["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOTDIR"]);
+/** An open of a folder that failed on a file in it: "Could not open <folder>: ENOENT: …". */
+const OPEN_FAILED = /^(?:Could not open [^:]+: (ENOENT|EACCES|EPERM|EISDIR|ENOTDIR): )/;
+
 /** The config loader's own words for a file that parsed and is not a config (`ConfigError`). */
 const NOT_A_CONFIG = /^([\w.-]+\.(?:ya?ml|json)) is not a valid Yam config:/;
 
@@ -250,23 +355,125 @@ export const FAILURES: readonly Entry[] = [
         : { sentence: "The disk is full, so Yam could not save that. Free some space, then save again." },
   },
   {
+    kind: "service-gone",
+    /*
+     * Yam's own service did not answer at all: the call to it got no response,
+     * in the words each runtime's fetch uses for that, alone or after the
+     * route a screen was loading. Not an address something else was sent to:
+     * the broker's request to an API that is not there also ends "fetch
+     * failed", with the address in front and a code with it, and the browser
+     * installer's ECONNREFUSED is the download's (W2U-58).
+     */
+    when: (read) => read.code === undefined && read.status === undefined && NO_ANSWER.test(read.said),
+    words: () => ({
+      sentence: "Yam's service has stopped, so this window cannot show anything new.",
+      action: { id: APP_FIXES.reopen, label: "Start Yam's service again", cli: "yam serve" },
+    }),
+  },
+  {
+    kind: "broker-unreachable",
+    /*
+     * The broker that keeps sessions did not start or did not answer: what
+     * starting one says when it fails (`connectToBroker`), the service's 502
+     * for a broker behind it that failed, and the Access screen's own sentence
+     * for the same. Its own words, not any message with "broker" in it (W2U-58).
+     */
+    when: (read) => read.status === 502 || BROKER_DOWN.test(read.said),
+    /*
+     * Asking again is starting it again: every route that reaches the broker
+     * starts one when there is none (`connectToBroker`), so the action is the
+     * screen loaded again, not a second way to start a broker.
+     */
+    words: (read) => ({
+      sentence: /^(?:Yam could not check who may use your computer)/.test(read.said)
+        ? read.said
+        : "The part of Yam that keeps your sessions and decides who may do what is not answering.",
+      action: { id: APP_FIXES.retry, label: "Start it again", cli: "yam access status" },
+    }),
+  },
+  {
+    kind: "download-failed",
+    /*
+     * Installing the browser did not work: its action, or the registry's own
+     * words for it. What the installer could not reach is the download site,
+     * not Yam's service — its ECONNREFUSED said "Yam's service has stopped",
+     * and offline its ENOTFOUND said "The address did not answer" (W2U-58).
+     */
+    when: (read) => read.source === "surface.install-browser" || read.said.startsWith("The browser was not installed."),
+    words: (read) => ({
+      sentence: /\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ENETUNREACH|EHOSTUNREACH)\b|getaddrinfo|Download failure/.test(read.said)
+        ? "The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again."
+        : /\bENOSPC\b/.test(read.said)
+          ? "The disk is full, so the browser could not be installed. Free some space, then install it again."
+          : "The browser was not installed. Details says what the installer said.",
+      action: INSTALL,
+    }),
+  },
+  {
     kind: "browser-missing",
     /*
      * Playwright's own words for a browser that was never downloaded. Not "not
      * installed" alone: the launch failure for a crash says "if its browser is
      * not installed, run …", and a crash is not this.
      */
-    when: (read) => /executable doesn't exist|looks like playwright was just installed|download new browsers/i.test(read.raw),
+    when: (read) => /Executable doesn't exist at |Looks like Playwright (?:Test or Playwright )?was just installed or updated/.test(read.said),
     words: () => ({
       sentence: "The browser Yam drives is not installed on this computer, so the page could not open.",
-      action: { id: "surface.install-browser", label: "Install the browser", cli: "yam surface install-browser" },
+      action: INSTALL,
+    }),
+  },
+  {
+    kind: "permission-unchecked",
+    /*
+     * macOS did not answer when Yam asked whether it may use other apps: the
+     * check timed out (adapter-ax `open`), or a call through System Events did.
+     * Not a refusal — the adapter says the permission is granted, or cannot
+     * tell — so neither "macOS has not let Yam" nor a setting to open
+     * (W2U-58).
+     */
+    when: (read) => /^(?:The macOS Accessibility permission could not be checked\b|The accessibility call did not answer within \d+ ms)/.test(read.said),
+    words: () => ({
+      sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.",
+    }),
+  },
+  {
+    kind: "screen-unavailable",
+    /*
+     * A picture of the screen that could not be taken while Screen Recording is
+     * granted: the display is locked, or there is none (adapter-ax
+     * `screenshot`). Its message carries the advice for a missing permission
+     * as well, so this is decided before that is (W2U-58).
+     */
+    when: (read) => /Screen Recording is granted to this program, so this is the display|Whether Screen Recording is granted could not be asked/.test(read.said),
+    words: () => ({ sentence: "Yam could not take a picture of the screen: it may be locked or asleep. Unlock it, then try again." }),
+  },
+  {
+    kind: "app-slow",
+    /* The accessibility bridge's own budget, with the permission granted: a window with more in it than can be read in time (W2U-58). */
+    when: (read) => SLOW_WINDOW.test(read.said),
+    words: (read) => ({
+      sentence: `"${SLOW_WINDOW.exec(read.said)?.[1] ?? "That app"}" has more in its window than Yam could read in time. Close what you do not need in it, then try again.`,
     }),
   },
   {
     kind: "permission-refused",
-    when: (read) => /accessibility (permission|is not|access|was not)|not trusted|screen ?recording|AXIsProcessTrusted|\bk?TCC\b/i.test(read.raw),
+    /*
+     * macOS refused, in macOS's words or the adapter's report of them: a
+     * permission refused at open (`PERMISSION_REQUIRED` with the adapter's
+     * sentence), and an assistive-access call System Events turned down
+     * mid-session (-25211, -1719). Not any message that mentions the
+     * Accessibility permission or Screen Recording: three that say the check
+     * did not answer, or that the permission is granted, said macOS had not
+     * let Yam, beside a setting that was already on (W2U-58). And not the
+     * broker's own `PERMISSION_REQUIRED`, which is about what an agent may
+     * do, not macOS.
+     */
+    when: (read) =>
+      AX_REFUSED.test(read.said) ||
+      AX_REVOKED.test(read.said) ||
+      (read.code === "PERMISSION_REQUIRED" && SCREEN_REFUSED.test(read.said)),
     words: (read) => {
-      const screen = /screen ?recording/i.test(read.raw);
+      const screen = !AX_REFUSED.test(read.said) && !AX_REVOKED.test(read.said);
       return {
         sentence: screen ? "macOS has not let Yam see other apps' windows yet." : "macOS has not let Yam use other apps yet.",
         action: { id: "access.os-settings", label: "Open the setting", args: { permission: screen ? "screen-recording" : "accessibility" }, cli: `yam access os --open ${screen ? "screen-recording" : "accessibility"}` },
@@ -274,72 +481,137 @@ export const FAILURES: readonly Entry[] = [
     },
   },
   {
-    kind: "broker-unreachable",
-    when: (read) => /broker (did not|could not|is not|was not)|could not reach the (surface )?broker|surface broker|broker\.json|could not check who may use your computer/i.test(read.raw),
-    /*
-     * Asking again is starting it again: every route that reaches the broker
-     * starts one when there is none (`connectToBroker`), so the action is the
-     * screen loaded again, not a second way to start a broker.
-     */
-    words: (read) => ({
-      sentence: /could not check who may use your computer/i.test(read.raw)
-        ? read.raw
-        : "The part of Yam that keeps your sessions and decides who may do what is not answering.",
-      action: { id: APP_FIXES.retry, label: "Start it again", cli: "yam access status" },
-    }),
-  },
-  {
-    kind: "service-gone",
-    when: (read) => /failed to fetch|networkerror|load failed|fetch failed|ECONNREFUSED|ECONNRESET|socket hang up|service (has )?stopped/i.test(read.raw),
-    words: () => ({
-      sentence: "Yam's service has stopped, so this window cannot show anything new.",
-      action: { id: APP_FIXES.reopen, label: "Start Yam's service again", cli: "yam serve" },
-    }),
-  },
-  {
     kind: "app-not-running",
-    when: (read) => /is not running|no running (application|app)|could not find (the )?(application|app)|no window/i.test(read.raw),
+    /* The accessibility bridge's words for a name no running app has (adapter-ax `no-process`), which the catalogue did not know (W2U-58). */
+    when: (read) => /^(?:No application process is named ".+"\. Is it running\?)/.test(read.said),
     words: () => ({ sentence: "That app is not open. Open it, then connect again." }),
   },
   {
+    kind: "app-no-window",
+    /*
+     * A running app with no window the bridge can read — or, on Windows, one
+     * that may not be running at all — and more than one app of that name.
+     * "That app is not open" was said of an app that was open (W2U-58); this
+     * says what is true either way.
+     */
+    when: (read) => NO_WINDOW.test(read.said) || AMBIGUOUS_APP.test(read.said),
+    words: (read) => ({
+      sentence: AMBIGUOUS_APP.test(read.said)
+        ? "More than one app has that name, and none has a window Yam can use. Quit the others, then connect again."
+        : "Yam could not find a window of that app. Check that it is open and one of its windows is showing — not minimised — then try again.",
+    }),
+  },
+  {
+    kind: "browser-failed",
+    /* Launching the browser failed, in adapter-playwright's words, and it was not a browser that is missing (above). */
+    when: (read) => /^(?:Could not launch [\w-]+: )/.test(read.said),
+    words: () => ({ sentence: "The browser closed before Yam could use it. Connect again; if it happens again, Details says what the browser said." }),
+  },
+  {
+    kind: "not-reachable",
+    /*
+     * A page's address that did not answer, in the browser's own words for
+     * one: Chromium's `net::ERR_…` for a refused, unresolved, unreachable or
+     * timed-out address, Firefox's `NS_ERROR_…`, and a navigation's deadline.
+     * Not any timeout — a click that timed out said the address did not
+     * answer — and not any `net::` error (W2U-58).
+     */
+    when: (read) => UNREACHABLE.test(read.said) || UNSAFE_PORT.test(read.said),
+    words: (read) => ({
+      sentence: UNSAFE_PORT.test(read.said)
+        ? "The browser will not open that address: browsers keep its port for other uses. Use another port, then connect again."
+        : "The address did not answer. Check it is right and that what serves it is running, then connect again.",
+    }),
+  },
+  {
+    kind: "api-unreachable",
+    /*
+     * An API request that got no answer, in adapter-http's words: the method,
+     * the address and "failed:". It said "Yam's service has stopped" beside a
+     * chip saying Yam was running (W2U-58).
+     */
+    when: (read) => API_FAILED.test(read.said),
+    words: (read) => ({
+      sentence: /aborted due to timeout|TimeoutError|timed out/i.test(read.said)
+        ? "The API did not answer in time. Check that what serves it is running, then send the request again."
+        : "The API did not answer. Check its address, and that what serves it is running, then send the request again.",
+    }),
+  },
+  {
+    kind: "action-timed-out",
+    /*
+     * Playwright's deadline for a control: what it waited to do and for how
+     * long. Not a navigation (`page.goto`, above). The action may or may not
+     * have reached the page (SF-14), so the way out is to look again, never
+     * to repeat it.
+     */
+    when: (read) => ACT_TIMEOUT.test(read.said),
+    words: (read) => {
+      const [, , method, ms] = ACT_TIMEOUT.exec(read.said) ?? [];
+      const seconds = Math.round(Number(ms ?? "0") / 1000);
+      return {
+        sentence: `Yam waited ${seconds === 1 ? "a second" : `${String(seconds)} seconds`} and could not ${VERBS[method ?? ""] ?? "use"} it: it was hidden, covered or not ready. Look at it as it is now before trying again.`,
+        action: { id: "surface.refresh", label: "Refresh and select again", cli: "yam surface snapshot --session <id>" },
+      };
+    },
+  },
+  {
+    kind: "program-missing",
+    /*
+     * The program an agent uses to reach Yam could not be started, in the
+     * connection test's words (packages/service/src/agent-test.ts): not there,
+     * by path, or not on the service's PATH. It said "Yam could not read a
+     * file it needs" (W2U-58).
+     */
+    when: (read) => AGENT_SERVER_MISSING.test(read.said),
+    words: (read) => {
+      const program = AGENT_SERVER_MISSING.exec(read.said)?.[1] ?? "";
+      const name = program.split(/[\\/]/).pop() ?? program;
+      return {
+        sentence:
+          name === "npx"
+            ? "Yam could not start the program an agent uses to reach it: this computer has no npx, which comes with Node.js. Install Node.js, then test the connection again."
+            : `Yam could not start ${name === "" ? "the program an agent uses to reach it" : `${name}, the program an agent uses to reach it`}: it is not on this computer. Install it, then test the connection again.`,
+        action: { id: "surface.test-agent", label: "Test the connection", cli: "yam surface targets" },
+      };
+    },
+  },
+  {
     kind: "file-unreadable",
-    when: (read) => /ENOENT|EACCES|EPERM|no such file|permission denied|is a directory|not a directory/i.test(read.raw),
+    /*
+     * A file Node could not open: its code, from a service's answer or the
+     * error's own first word (`ENOENT: …`), or after the folder an open was
+     * for. Not "ENOENT" anywhere — a program that would not start says it too
+     * (W2U-58).
+     */
+    when: (read) => FILE_CODES.has(read.code ?? "") || OPEN_FAILED.test(read.said),
     words: (read) => {
       const file = fileOf(read.said) ?? fileOf(read.raw);
+      const code = read.code ?? OPEN_FAILED.exec(read.said)?.[1];
       /*
        * A file that is there and may not be read is not a file that is not
        * there (W2U-57): a yam.config.yaml without read permission said "That
        * folder is not a Yam project: it has no yam.config.yaml". Node says
        * which by its code, and what it was doing by the call it names.
        */
-      if (read.code === "EACCES" || read.code === "EPERM") {
+      if (code === "EACCES" || code === "EPERM") {
         const verb = /, (write|mkdir|rename|unlink|rmdir|copyfile|symlink|chmod|utime)\b/.test(read.said) ? "change" : "open";
         return {
           sentence: `Yam is not allowed to ${verb} ${file ?? "a file it needs"}. Check that your account may ${verb} it, then try again.`,
           ...(read.method === undefined ? {} : { action: RETRY }),
         };
       }
-      const missing = /ENOENT|no such file/i.test(read.raw);
+      const missing = code === "ENOENT";
       return {
         sentence:
           file === undefined
             ? `Yam could not read a file it needs${missing ? ": it is not there" : ""}.`
-            : file === "yam.config.yaml"
+            : file === "yam.config.yaml" && missing
               ? "That folder is not a Yam project: it has no yam.config.yaml. Choose a folder that has one, or make one with yam init."
-              : `Yam could not read ${file}${missing ? ": it is not there" : ": it is not allowed to"}.`,
-        ...(file === "yam.config.yaml" ? { action: { id: APP_FIXES.chooseProject, label: "Choose another folder", cli: "yam init" } } : {}),
+              : `Yam could not read ${file}${missing ? ": it is not there" : ""}.`,
+        ...(file === "yam.config.yaml" && missing ? { action: { id: APP_FIXES.chooseProject, label: "Choose another folder", cli: "yam init" } } : {}),
       };
     },
-  },
-  {
-    kind: "not-reachable",
-    when: (read) => /ENOTFOUND|EAI_AGAIN|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED|net::ERR_|ETIMEDOUT|timed? ?out/i.test(read.raw),
-    words: () => ({ sentence: "The address did not answer. Check it is right and that what serves it is running, then connect again." }),
-  },
-  {
-    kind: "browser-failed",
-    when: (read) => /could not launch|browser (closed|crashed|has been closed)|target (page, context or browser )?(has been )?closed/i.test(read.raw),
-    words: () => ({ sentence: "The browser closed before Yam could use it. Connect again; if it happens again, Details says what the browser said." }),
   },
 ];
 
@@ -353,8 +625,8 @@ export const FAILURES: readonly Entry[] = [
  * but for an address's password and its secret-looking values (W2U-54): a
  * report a person pastes somewhere is no place for a token.
  */
-export function failureWords(raw: string, fallback = "That did not work. Details says what Yam was told."): FailureWords {
-  const read = readFailure(raw);
+export function failureWords(failure: string | Failure, fallback = "That did not work. Details says what Yam was told."): FailureWords {
+  const read = readFailure(failure);
   const details = hideAddressSecrets(read.raw);
   for (const entry of FAILURES) {
     if (entry.when(read)) return { kind: entry.kind, details, ...entry.words(read) };
@@ -400,7 +672,7 @@ function inWords(said: string): string | undefined {
  * command that fixes it. A terminal has no dialog to hold the raw text; the
  * command, run by hand, prints what the system says.
  */
-export function failureLine(raw: string, fallback?: string): string {
-  const words = failureWords(raw, fallback);
+export function failureLine(failure: string | Failure, fallback?: string): string {
+  const words = failureWords(failure, fallback);
   return words.action?.cli === undefined ? words.sentence : `${words.sentence} To fix it: ${words.action.cli}`;
 }

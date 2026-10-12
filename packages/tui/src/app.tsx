@@ -86,6 +86,14 @@ export interface AppProps {
   readonly onState?: (ui: UiState) => void;
 }
 
+/**
+ * A refused action as one line: the catalogue's sentence and the command that
+ * fixes it, told the code the refusal came with and the action that raised it,
+ * so it says what the failure is (W2U-58).
+ */
+const refusalLine = (outcome: { readonly message: string; readonly code?: string }, source: string): string =>
+  failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+
 /** The palette's rows: the registry, scored and ordered for what was typed. */
 const paletteRows = (ui: UiState): PaletteRow[] =>
   rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents });
@@ -573,7 +581,7 @@ export function App(props: AppProps): React.JSX.Element {
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.ok ? outcome.message : failureLine(outcome.message),
+          outcome.ok ? outcome.message : refusalLine(outcome, actionId),
           outcome.ok ? "pass" : "abort",
         );
       } catch (cause) {
@@ -583,7 +591,7 @@ export function App(props: AppProps): React.JSX.Element {
             : {
                 ...before,
                 paletteOpen: false,
-                message: failureLine(cause instanceof Error ? cause.message : String(cause)),
+                message: refusalLine({ message: cause instanceof Error ? cause.message : String(cause) }, actionId),
                 messageTone: "fail" as StatusTone,
               },
         );
@@ -605,7 +613,7 @@ export function App(props: AppProps): React.JSX.Element {
         return;
       }
       const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
-      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : failureLine(outcome.message), messageTone: outcome.ok ? "pass" : "abort" }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort" }));
       await loadAccess();
     },
     [loadAccess, props.service, unreadAllow],

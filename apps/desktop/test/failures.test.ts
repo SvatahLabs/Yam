@@ -10,7 +10,7 @@
  * none of the raw message is on the screen until *Details* is asked for.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -72,8 +72,23 @@ async function expectNoRaw(page: Page): Promise<void> {
   for (const mark of RAW) expect(text, `raw text on the screen: ${String(mark)}`).not.toMatch(mark);
 }
 
-/** A connect the broker refused with `message`. */
-const refusedConnect = (message: string): FakeResponses => project({ surface: { ...SURFACE_EMPTY, connect: refusedEnvelope("CONNECT_FAILED", message) } });
+/** A connect the broker refused with `message`, and the code it refuses with (`CONNECT_FAILED` unless said). */
+const refusedConnect = (message: string, code = "CONNECT_FAILED"): FakeResponses => project({ surface: { ...SURFACE_EMPTY, connect: refusedEnvelope(code, message) } });
+
+/*
+ * What the runtime really says (W2U-58): captured from a real broker and
+ * service by the wave 2U verification, or written exactly as the code that
+ * writes it does — one file the model's tests read too. This file's cases
+ * used texts written for them ("No running application named Notes (ax): pid
+ * lookup failed at /usr/bin/pgrep. Open it first."), which no runtime says.
+ */
+type Real = { readonly where: string; readonly code?: string; readonly said: string };
+const REAL = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "packages", "screens", "test", "fixtures", "real-failures.json"), "utf8")) as Record<string, Real>;
+const real = (name: string): Real => {
+  const found = REAL[name];
+  if (found === undefined || typeof found !== "object") throw new Error(`no real failure called ${name}`);
+  return found;
+};
 
 describe("each failure says what happened and what to do (EX-05, CA-X05)", () => {
   it("a browser that was never installed: the sentence, Install the browser, and it installs", async () => {
@@ -102,7 +117,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("a browser that closed as it started: the sentence, and no raw text", async () => {
     const { page } = await open(
       "fail-browser-closed",
-      refusedConnect("Could not launch chromium: browserType.launch: Target page, context or browser has been closed. If its browser is not installed, run `npx playwright@1.56.0 install chromium`."),
+      refusedConnect(real("browserClosed").said),
     );
     await connect(page);
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The browser closed before Yam could use it");
@@ -112,7 +127,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   }, 120_000);
 
   it("an address that does not answer: the sentence, and no raw text", async () => {
-    const { page } = await open("fail-unreachable-page", refusedConnect("page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4173/checkout"));
+    const { page } = await open("fail-unreachable-page", refusedConnect(real("addressUnresolved").said));
     await connect(page);
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The address did not answer");
     await expectNoRaw(page);
@@ -120,7 +135,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   }, 120_000);
 
   it("an app that is not open: the sentence, and no raw text", async () => {
-    const { page } = await open("fail-app-not-running", refusedConnect("No running application named Notes (ax): pid lookup failed at /usr/bin/pgrep. Open it first."));
+    const { page } = await open("fail-app-not-running", refusedConnect(real("appNotRunning").said));
     await connect(page);
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("That app is not open");
     await expectNoRaw(page);
@@ -128,7 +143,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   }, 120_000);
 
   it("macOS has not allowed Yam: the sentence, Open the setting, and it asks for that setting", async () => {
-    const { page, fake } = await open("fail-permission", refusedConnect("Accessibility is not granted to /Applications/Yam.app (AXIsProcessTrusted answered false)."));
+    const { page, fake } = await open("fail-permission", refusedConnect(real("axDenied").said, "PERMISSION_REQUIRED"));
     await connect(page);
     await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("macOS has not let Yam use other apps yet");
     await expectNoRaw(page);
@@ -389,6 +404,121 @@ describe("a service's answer is said in words, never shown raw (W2U-57)", () => 
     await page.locator("#action-flows-save").click();
     await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("The disk is full, so Yam could not save that. Free some space, then save again.");
     await expectNoJson(page);
+    await page.context().close();
+  }, 120_000);
+});
+
+/*
+ * Each failure is said for what it is (EX-05; the wave 2U verification,
+ * W2U-58), as a person meets it, on the runtime's real words: an API that did
+ * not answer and a browser download that was refused said "Yam's service has
+ * stopped" beside "Yam is running"; an accessibility check that did not answer
+ * said macOS had not let Yam; a click that timed out said the address did not
+ * answer; an agent's program that is not installed said a file could not be
+ * read; an app with no window said it was not open.
+ */
+describe("each failure is said for what it is, as a person meets it (W2U-58)", () => {
+  const status = async (page: Page): Promise<string> => await page.locator("#status-context").innerText();
+  const fixes = async (page: Page): Promise<string[]> => await page.locator("#status-fix").allInnerTexts();
+
+  for (const one of [
+    { name: "axUnchecked", sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.", fix: [] as string[] },
+    { name: "axBudget", sentence: "\"TextEdit\" has more in its window than Yam could read in time. Close what you do not need in it, then try again.", fix: [] as string[] },
+    { name: "appNoWindow", sentence: "Yam could not find a window of that app. Check that it is open and one of its windows is showing — not minimised — then try again.", fix: [] as string[] },
+    { name: "unsafePort", sentence: "The browser will not open that address: browsers keep its port for other uses. Use another port, then connect again.", fix: [] as string[] },
+  ]) {
+    it(`a connect refused with ${one.name}: ${one.sentence}`, async () => {
+      const said = real(one.name);
+      const { page } = await open(`kind-${one.name}`, refusedConnect(said.said, said.code));
+      await connect(page);
+      await expect.poll(async () => await status(page)).toBe(one.sentence);
+      expect(await fixes(page)).toEqual(one.fix);
+      await expectNoRaw(page);
+      await page.context().close();
+    }, 120_000);
+  }
+
+  it("an API that does not answer: the API did not answer, and Yam's service is not said to have stopped", async () => {
+    const said = real("apiRefused");
+    const api = { sessionId: "s_bed1da91acee", adapter: "http", kind: "http", status: "ready", mode: "launch", label: "http://127.0.0.1:59999/api", createdAt: "2026-09-09T18:40:00.000Z", lastActivity: "2026-09-09T18:44:00.000Z" };
+    const { page } = await open(
+      "kind-api-refused",
+      project({
+        surface: {
+          ...SURFACE_EMPTY,
+          sessions: ok({ sessions: [api] }),
+          capabilities: ok({ adapter: "http", kind: "http", capabilities: {} }),
+          request: refusedEnvelope(said.code!, said.said),
+        },
+      }),
+    );
+    await page.locator("#surfaces-sessions tbody tr").first().click();
+    await page.locator("#surfaces-http-url").fill("/items?token=SEKRET_TOKEN_123");
+    await page.locator("#action-surface-request").click();
+    await expect.poll(async () => await status(page)).toBe("The API did not answer. Check its address, and that what serves it is running, then send the request again.");
+    expect(await fixes(page)).toEqual([]);
+    await page.context().close();
+  }, 120_000);
+
+  for (const name of ["installRefused", "installOffline"]) {
+    it(`the browser's download fails (${name}): it could not be downloaded, and Install the browser again`, async () => {
+      const said = real(name).said.replace(/^The browser was not installed\. /, "");
+      const { page } = await open(`kind-${name}`, {
+        ...refusedConnect(BROWSER_MISSING),
+        browserInstall: { ok: false, browser: "chromium", command: "npx playwright@1.62.1 install chromium", said },
+      } as FakeResponses);
+      await connect(page);
+      await page.locator("#status-fix").click();
+      await expect
+        .poll(async () => await status(page))
+        .toBe("The browser could not be downloaded: this computer could not reach the site it comes from. Check its connection to the internet, then install it again.");
+      expect(await fixes(page)).toEqual(["Install the browser"]);
+      await expectNoRaw(page);
+      await page.context().close();
+    }, 120_000);
+  }
+
+  it("a click that timed out: Yam waited and could not click it, and look again — not that the address did not answer", async () => {
+    const said = real("clickTimeout");
+    const { page } = await open(
+      "kind-click-timeout",
+      project({
+        surface: {
+          ...SURFACE_EMPTY,
+          connect: ok({ sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web" }),
+          sessions: ok({ sessions: [{ sessionId: "s_1a2b3c4d5e6f", adapter: "playwright", kind: "web", status: "ready", mode: "launch", label: "http://127.0.0.1:4173/checkout", createdAt: "2026-09-09T18:40:00.000Z", lastActivity: "2026-09-09T18:44:00.000Z" }] }),
+          capabilities: ok({ adapter: "playwright", kind: "web", capabilities: {} }),
+          snapshot: ok({ snapshotId: "snap_1", nodes: [{ ref: "r0", role: "WebArea", name: "Checkout", depth: 0, states: [] }, { ref: "r4", role: "button", name: "Pay now", depth: 1, states: [] }] }),
+          describe: ok({ ref: "r4", role: "button", name: "Pay now", states: [] }),
+          act: refusedEnvelope(said.code!, said.said),
+        },
+      }),
+    );
+    await connect(page);
+    await page.locator("#surfaces-node-r4").click();
+    await page.locator("#action-surface-act").click();
+    await expect
+      .poll(async () => await status(page))
+      .toBe("Yam waited 30 seconds and could not click it: it was hidden, covered or not ready. Look at it as it is now before trying again.");
+    expect(await fixes(page)).toEqual(["Refresh and select again"]);
+    await page.context().close();
+  }, 120_000);
+
+  it("an agent's program that is not installed: Yam could not start it, not that a file could not be read", async () => {
+    const { page } = await open(
+      "kind-agent-server",
+      project({
+        surface: SURFACE_EMPTY,
+        // The connection test's own answer when npx is not on the service's PATH (packages/service/src/agent-test.ts).
+        agentTest: { ok: false, stage: "start", message: "Could not start `npx -y @svatah/yam-mcp`: spawn npx ENOENT", command: "npx -y @svatah/yam-mcp", ms: 0 },
+      } as Record<string, unknown>),
+    );
+    await page.locator("#inspector-agent-summary").click();
+    await page.locator("#action-surface-test-agent").click();
+    await expect
+      .poll(async () => await status(page))
+      .toBe("Yam could not start the program an agent uses to reach it: this computer has no npx, which comes with Node.js. Install Node.js, then test the connection again.");
+    expect(await fixes(page)).toEqual(["Test the connection"]);
     await page.context().close();
   }, 120_000);
 });

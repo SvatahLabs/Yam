@@ -1,0 +1,106 @@
+{
+  "$comment": "What the runtime really says for each failure a person can meet (EX-05; W2U-58). `real` ones were captured from a real broker and a real service by the wave 2U verification (its errors-words/real-* files); the others are written exactly as the code quoted in `where` writes them, for a failure that cannot be produced on a machine this runs on. `code` is the envelope's code the broker answers with, where there is one.",
+  "browserMissing": {
+    "where": "real broker, connect, the browser not installed (real-A1)",
+    "code": "CONNECT_FAILED",
+    "said": "Could not launch chromium: browserType.launch: Executable doesn't exist at /tmp/v2u-ew.gyLRdy/pw-svc/chromium_headless_shell-1234/chrome-headless-shell-mac-arm64/chrome-headless-shell. Run `npx playwright@1.62.1 install chromium`, which installs the browser this Playwright drives."
+  },
+  "browserClosed": {
+    "where": "real broker, connect, a headless shell that exits at once (real-C2)",
+    "code": "CONNECT_FAILED",
+    "said": "Could not launch chromium: browserType.launch: Target page, context or browser has been closed. If its browser is not installed, run `npx playwright@1.62.1 install chromium`."
+  },
+  "brokerExited": {
+    "where": "packages/cli/src/commands/surface-control.ts, startBrokerProcess",
+    "said": "The surface broker exited with 1 instead of starting. Run `yam surface broker` in another terminal to see what it says."
+  },
+  "serviceGoneApp": {
+    "where": "the app's load of a screen (Sources: '<route> failed:') when Chromium's fetch got no answer",
+    "said": "GET /flows failed: Failed to fetch"
+  },
+  "serviceGoneCockpit": {
+    "where": "the cockpit's call when Node's fetch got no answer",
+    "said": "fetch failed"
+  },
+  "axDenied": {
+    "where": "packages/adapter-ax/src/surface.ts open(), the permission denied, with bridge.ts deniedAdvice",
+    "code": "PERMISSION_REQUIRED",
+    "said": "The macOS Accessibility permission is not granted (denied) to the program that is driving: /Applications/Yam.app/Contents/Resources/yam/dist/bin.js. The Accessibility permission was refused for Yam. macOS shows that prompt once per application and will not show it again, so this cannot be re-asked: open System Settings → Privacy & Security → Accessibility, switch it on for Yam, and restart it — macOS does not re-read the setting for a process that is already running. Grant it to that program — `yam surface doctor` reports the permission of whatever program *it* runs as, which is not always this one."
+  },
+  "screenRecordingDenied": {
+    "where": "packages/adapter-ax/src/surface.ts screenshot(), macOS saying Screen Recording is not granted, with bridge.ts SCREEN_RECORDING_ADVICE",
+    "code": "PERMISSION_REQUIRED",
+    "said": "No screenshot was written to \"/Users/person/Library/Application Support/yam/screenshots/s-1.png\": `screencapture` exited 1. Screenshots come from `screencapture`, which needs the Screen Recording permission — a different grant from Accessibility. Open System Settings → Privacy & Security → Screen & System Audio Recording, switch it on for the program running Yam, and restart it. `yam surface doctor --adapter ax` reports this grant on its own line. Without it the adapter still reads the accessibility tree; it simply cannot see the screen. (could not create image from display)"
+  },
+  "axUnchecked": {
+    "where": "packages/adapter-ax/src/surface.ts open(), the permission check timed out while macOS trusts the program (bridge.ts permission())",
+    "code": "CONNECT_FAILED",
+    "said": "The macOS Accessibility permission could not be checked, so the session was not opened: the permission check (an assistive-access call through System Events) did not answer within 5000 ms; macOS says the Accessibility permission is granted. macOS says this program is trusted for Accessibility, so this is not that prompt. System Events may be busy, or waiting on an Automation prompt of its own (System Settings → Privacy & Security → Automation). Run `yam surface doctor --adapter ax` again."
+  },
+  "axBudget": {
+    "where": "packages/adapter-ax/src/bridge.ts bridgeTimeout, the permission granted, through surface.ts readWindow",
+    "code": "SESSION_CLOSED",
+    "said": "The accessibility bridge did not finish reading the window of \"TextEdit\" within 8000 ms: 412 nodes in 8012 ms (19.45 ms per node, 1650 accessibility calls, 1 osascript invocation, load average 31.2 over 28 CPUs). The Accessibility permission is granted, so this is the bridge's own budget (LLD §7.5), not a permission prompt."
+  },
+  "screenLocked": {
+    "where": "packages/adapter-ax/src/surface.ts screenshot(), Screen Recording granted and the display locked",
+    "code": "SESSION_CLOSED",
+    "said": "No screenshot was written to \"/Users/person/Library/Application Support/yam/screenshots/s-1.png\": `screencapture` exited 1. Screenshots come from `screencapture`, which needs the Screen Recording permission — a different grant from Accessibility. Open System Settings → Privacy & Security → Screen & System Audio Recording, switch it on for the program running Yam, and restart it. `yam surface doctor --adapter ax` reports this grant on its own line. Without it the adapter still reads the accessibility tree; it simply cannot see the screen. (could not create image from display). Screen Recording is granted to this program, so this is the display: a locked screen, an SSH login or a session with no WindowServer answers the same way — `yam surface doctor --adapter ax` reports `ax/session`."
+  },
+  "axRevoked": {
+    "where": "packages/adapter-ax/src/bridge.ts call(), osascript refused, with System Events' own words (-25211), through surface.ts readWindow",
+    "code": "SESSION_CLOSED",
+    "said": "osascript refused the accessibility call. (execution error: System Events got an error: node is not allowed assistive access. (-25211))"
+  },
+  "appNotRunning": {
+    "where": "packages/adapter-ax/src/bridge.ts ambiguityAware, no-process",
+    "code": "CONNECT_FAILED",
+    "said": "No application process is named \"Notes\". Is it running?"
+  },
+  "appNoWindow": {
+    "where": "packages/adapter-ax/src/bridge.ts ambiguityAware, no-window",
+    "code": "CONNECT_FAILED",
+    "said": "The process \"Notes\" has no window. Is it running, and not minimised?"
+  },
+  "configUnreadable": {
+    "where": "real service, GET /project over a yam.config.yaml it may not read, through the app's client (real-R8c)",
+    "said": "GET /project failed: /project answered 500: {\"statusCode\":500,\"code\":\"EACCES\",\"error\":\"Internal Server Error\",\"message\":\"EACCES: permission denied, open '/tmp/v2u-ew.gyLRdy/unreadable/yam.config.yaml'\"}"
+  },
+  "addressRefused": {
+    "where": "real broker, connect to an address with a password and a token that does not answer (real-B5)",
+    "code": "CONNECT_FAILED",
+    "said": "page.goto: net::ERR_CONNECTION_REFUSED at http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456\nCall log:\n\u001b[2m  - navigating to \"http://alice:hunter2pw@127.0.0.1:59999/callback?token=SEKRET_TOKEN_123&code=AUTHCODE_456\", waiting until \"load\"\u001b[22m\n"
+  },
+  "addressUnresolved": {
+    "where": "real broker, connect to a name that does not resolve (real-B5b)",
+    "code": "CONNECT_FAILED",
+    "said": "page.goto: net::ERR_NAME_NOT_RESOLVED at https://no-such-host-v2u.invalid/reset?token=SEKRET_RESET_789\nCall log:\n\u001b[2m  - navigating to \"https://no-such-host-v2u.invalid/reset?token=SEKRET_RESET_789\", waiting until \"load\"\u001b[22m\n"
+  },
+  "unsafePort": {
+    "where": "real broker, connect to a port browsers refuse (real-B4)",
+    "code": "CONNECT_FAILED",
+    "said": "page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:9/\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:9/\", waiting until \"load\"\u001b[22m\n"
+  },
+  "apiRefused": {
+    "where": "real broker, an API request to an address that does not answer (real-A6)",
+    "code": "OUTCOME_UNKNOWN",
+    "said": "GET http://127.0.0.1:59999/api/items?token=SEKRET_TOKEN_123 failed: fetch failed"
+  },
+  "installRefused": {
+    "where": "real installer, its download host refusing (real-A7), as surface.install-browser says it",
+    "said": "The browser was not installed.   errno: -61,\n  code: 'ECONNREFUSED',\n  syscall: 'connect',\n  address: '127.0.0.1',\n  port: 9\n}\nFailed to install browsers\nError: Failed to download Chrome for Testing 151.0.7922.34 (playwright chromium v1234), caused by\nError: Download failure, code=1\n    at ChildProcess.<anonymous> (/Users/atulsharma/Workspace/Yam/.claude/worktrees/v2u-errors/node_modules/.pnpm/playwright-core@1.62.1/node_modules/playwright-core/lib/coreBundle.js:32015:32)\n    at ChildProcess.emit (node:events:514:28)\n    at ChildProcess._handle.onexit (node:internal/child_process:295:12)"
+  },
+  "installOffline": {
+    "where": "real installer, its download host not resolving (real-A7b), as surface.install-browser says it",
+    "said": "The browser was not installed.     at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:internal/dns/promises:102:17) {\n  errno: -3008,\n  code: 'ENOTFOUND',\n  syscall: 'getaddrinfo',\n  hostname: 'no-such-host.invalid'\n}\nFailed to install browsers\nError: Failed to download Chrome for Testing 151.0.7922.34 (playwright chromium v1234), caused by\nError: Download failure, code=1\n    at ChildProcess.<anonymous> (/Users/atulsharma/Workspace/Yam/.claude/worktrees/v2u-errors/node_modules/.pnpm/playwright-core@1.62.1/node_modules/playwright-core/lib/coreBundle.js:32015:32)\n    at ChildProcess.emit (node:events:514:28)\n    at ChildProcess._handle.onexit (node:internal/child_process:295:12)"
+  },
+  "clickTimeout": {
+    "where": "Playwright's locator.click deadline, as the broker answers it (TIMEOUT)",
+    "code": "TIMEOUT",
+    "said": "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('[data-yam-ref=\"r4\"]')"
+  },
+  "agentServerMissing": {
+    "where": "packages/service/src/agent-test.ts, npx not on PATH, as the Test the connection action says it with surfaces.ts agentTestView",
+    "said": "MCP handshake failed at start: Could not start `npx -y @svatah/yam-mcp`: spawn npx ENOENT Yam answered with 7 ways to connect, so an agent using this configuration reaches the same sessions."
+  }
+}

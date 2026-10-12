@@ -432,6 +432,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   anything else is "That did not work" with the answer behind *Details*.
   Allowing a request that had expired, or a permission the broker refused,
   says the broker's own sentence instead of "That did not work".
+- **Each failure is said for what it is.** Yam gave a failure the first
+  sentence it shared a word with: an API that did not answer, and a browser
+  download whose site refused, said "Yam's service has stopped" beside "Yam
+  is running"; an accessibility check that did not answer, a window too big
+  to read in time and a locked screen said macOS had not let Yam, with a
+  setting that was already on; a click that timed out and an install with no
+  internet said the address did not answer; an agent's program that was not
+  installed said a file could not be read; and an app with no window said it
+  was not open. Yam now goes by the code a failure came with and the words of
+  what raised it, and says each of these for what it is.
 
 ## [0.2.0] — 2026-09-19
 

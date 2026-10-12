@@ -108,7 +108,8 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
   ...extra,
 });
 
-const refused = (message: string): ActionOutcome => ({ ok: false, message });
+/** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
+const refused = (message: string, code?: string): ActionOutcome => ({ ok: false, message, ...(code === undefined ? {} : { code }) });
 
 /** `{ runId }` off an answer, whatever else came with it. */
 const runIdOf = (value: unknown): string | undefined => {
@@ -126,17 +127,19 @@ const runIdOf = (value: unknown): string | undefined => {
  */
 const envelopeOf = (
   value: unknown,
-): { ok: boolean; result: Record<string, unknown>; message?: string } => {
+): { ok: boolean; result: Record<string, unknown>; message?: string; code?: string } => {
   const env = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const result =
     typeof env["result"] === "object" && env["result"] !== null
       ? (env["result"] as Record<string, unknown>)
       : {};
-  const error = env["error"] as { message?: unknown } | undefined;
+  const error = env["error"] as { message?: unknown; code?: unknown } | undefined;
   return {
     ok: env["status"] === "succeeded",
     result,
     ...(typeof error?.message === "string" ? { message: error.message } : {}),
+    // What the failure is, for the catalogue (W2U-58): the words alone cannot always say.
+    ...(typeof error?.code === "string" ? { code: error.code } : {}),
   };
 };
 
@@ -253,11 +256,11 @@ const ACTIONS_ONLY: readonly Action[] = [
         headed,
         ...(adapter === undefined ? {} : { adapter }),
       });
-      const { ok: succeeded, result, message } = envelopeOf(answer);
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
       if (!succeeded) {
         // The service's own reason, not one invented here (SF-04, SF-17): a
         // missing adapter, an unreachable host, a refused connection.
-        return refused(message ?? "Could not connect.");
+        return refused(message ?? "Could not connect.", code);
       }
       const sessionId = typeof result["sessionId"] === "string" ? result["sessionId"] : undefined;
       /*
@@ -335,8 +338,8 @@ const ACTIONS_ONLY: readonly Action[] = [
         session = ids[0];
       }
       const answer = await service.deleteSessionsBySession(session!);
-      const { ok: succeeded, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not disconnect.");
+      const { ok: succeeded, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not disconnect.", code);
       // Back to Surfaces with nothing selected: the session is gone.
       return ok("Disconnected.", { value: answer, goTo: "session", params: { selected: undefined } });
     },
@@ -354,8 +357,8 @@ const ACTIONS_ONLY: readonly Action[] = [
       // Reads discovery again; the reload the shell does after an action is
       // what refreshes the screen, so this only reports what it found.
       const answer = await service.getTargets();
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Yam could not ask this computer what it can connect to.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Yam could not ask this computer what it can connect to.", code);
       const adapters = Array.isArray(result["adapters"]) ? result["adapters"] : [];
       const ready = adapters.filter((one) => (one as { available?: unknown }).available === true).length;
       return ok(ready === 0 ? "Nothing here is ready to connect to yet." : `${plural(ready, "way")} to connect ${ready === 1 ? "is" : "are"} ready here.`, { value: answer, goTo: "session" });
@@ -425,7 +428,7 @@ const ACTIONS_ONLY: readonly Action[] = [
       if (!dispatched.ok) {
         // The service's own reason and its domain code, so the screen can put
         // the inspector into the right SF-17 state with the right way out.
-        return { ok: false, message: dispatched.message ?? "The action was refused.", value: { act } };
+        return { ok: false, message: dispatched.message ?? "The action was refused.", value: { act }, ...(dispatched.code === undefined ? {} : { code: dispatched.code }) };
       }
 
       const verify = args["verify"];
@@ -483,7 +486,7 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args.ref === "string" ? { ref: args.ref } : {}),
       });
       const answer = envelopeOf(check);
-      if (!answer.ok) return { ok: false, message: answer.message ?? "The check could not run.", value: { act: check } };
+      if (!answer.ok) return { ok: false, message: answer.message ?? "The check could not run.", value: { act: check }, ...(answer.code === undefined ? {} : { code: answer.code }) };
       const held = answer.result["ok"] === true;
       return ok(held ? "The postcondition holds." : "The postcondition does not hold.", {
         // Shaped like an act outcome so one view renders both (SF-11).
@@ -508,7 +511,7 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args.ref === "string" ? { ref: args.ref } : {}),
       });
       const read = envelopeOf(answer);
-      if (!read.ok) return { ok: false, message: read.message ?? "Nothing could be read.", value: { act: answer } };
+      if (!read.ok) return { ok: false, message: read.message ?? "Nothing could be read.", value: { act: answer }, ...(read.code === undefined ? {} : { code: read.code }) };
       return ok(`${kind}: ${String(read.result["value"] ?? "")}`, { value: { act: answer } });
     },
   },
@@ -609,8 +612,8 @@ const ACTIONS_ONLY: readonly Action[] = [
         holder: DESKTOP_HOLDER,
         force: true,
       });
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not take control.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not take control.", code);
       return ok(`You control this target${result["holder"] === undefined ? "" : ""}.`, {
         value: answer,
         goTo: "session",
@@ -633,8 +636,8 @@ const ACTIONS_ONLY: readonly Action[] = [
         action: "release",
         holder: DESKTOP_HOLDER,
       });
-      const { ok: succeeded, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not give up control.");
+      const { ok: succeeded, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not give up control.", code);
       return ok("Anyone can drive this target now.", {
         value: answer,
         goTo: "session",
@@ -666,7 +669,7 @@ const ACTIONS_ONLY: readonly Action[] = [
       const broker = await service.getTargets();
       const brokerAnswer = envelopeOf(broker);
       if (service.postAgentsTest === undefined) {
-        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The part of Yam that keeps your sessions did not answer.");
+        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The part of Yam that keeps your sessions did not answer.", brokerAnswer.code);
         const adapters = Array.isArray(brokerAnswer.result["adapters"]) ? brokerAnswer.result["adapters"] : [];
         return ok(
           `Yam answered with ${plural(adapters.length, "way")} to connect. An agent using this configuration reaches the same sessions. This window cannot start an MCP server, so no handshake was tried.`,
@@ -714,8 +717,8 @@ const ACTIONS_ONLY: readonly Action[] = [
        * steps, and says so rather than writing an empty proposal.
        */
       const answer = await service.getSessionsBySessionEvents(session);
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not read what this session did.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not read what this session did.", code);
       const steps = Array.isArray(result["steps"]) ? result["steps"] : [];
       if (steps.length === 0) {
         return refused(
@@ -780,7 +783,7 @@ const ACTIONS_ONLY: readonly Action[] = [
         holder: DESKTOP_HOLDER,
       });
       const sent = envelopeOf(answer);
-      if (!sent.ok) return { ok: false, message: sent.message ?? "The request could not be sent.", value: { act: answer } };
+      if (!sent.ok) return { ok: false, message: sent.message ?? "The request could not be sent.", value: { act: answer }, ...(sent.code === undefined ? {} : { code: sent.code }) };
       const response = sent.result["response"] as { status?: unknown } | undefined;
       // The address as it was asked for, but for a secret-looking value in it (W2U-54).
       return ok(`${method} ${hideAddressSecrets(url)} → ${String(response?.status ?? "?")}`, { value: { act: answer } });

@@ -200,6 +200,13 @@ export interface ActionOutcome {
   readonly params?: ScreenParams;
   /** Whatever the service answered, unchanged. */
   readonly value?: unknown;
+  /**
+   * The code a refusal came with, when the broker or the service gave one
+   * (`CONNECT_FAILED`, `TIMEOUT`, `PERMISSION_REQUIRED`): what the failure
+   * catalogue matches on with the words, so it says what the failure is
+   * (W2U-58).
+   */
+  readonly code?: string;
 }
 
 /**

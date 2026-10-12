@@ -72,12 +72,13 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
 | `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |
 | `exactly` | function | `export function exactly(at: string \| undefined): string \| undefined` | The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. |
+| `Failure` | interface | `export interface Failure` | A failure as a renderer has it (W2U-58): what the system said, and — when |
 | `FailureAction` | interface | `export interface FailureAction` |  |
 | `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do (EX-05; computer-control CA-X05). |
-| `failureLine` | function | `export function failureLine(raw: string, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the |
+| `failureLine` | function | `export function failureLine(failure: string \| Failure, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the |
 | `FailureRead` | interface | `export interface FailureRead` | What a failure said, taken apart (EX-05; the wave 2U verification, W2U-57). |
 | `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins (EX-05). Each entry's sentence carries no path, id or exception text. |
-| `failureWords` | function | `export function failureWords(raw: string, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and |
+| `failureWords` | function | `export function failureWords(failure: string \| Failure, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and |
 | `FailureWords` | interface | `export interface FailureWords` |  |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. A test asserts on the screen rule with it. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. Screens treat it as an empty screen. |
@@ -121,7 +122,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `problemFor` | function | `export function problemFor(code: string \| undefined, said: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
-| `readFailure` | function | `export function readFailure(raw: string): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
+| `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
 | `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
 | `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |

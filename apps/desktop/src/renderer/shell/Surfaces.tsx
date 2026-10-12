@@ -203,7 +203,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
   const problem = state.problem ?? surfaceOutcomeView(props.lastOutcome?.value)?.problem;
   const connectFailure =
     props.lastOutcome?.id === "surface.connect" && !props.lastOutcome.ok && props.lastOutcome.message !== undefined
-      ? failureWords(props.lastOutcome.message)
+      ? failureWords({ message: props.lastOutcome.message, source: "surface.connect", ...(props.lastOutcome.code === undefined ? {} : { code: props.lastOutcome.code }) })
       : undefined;
 
   return (

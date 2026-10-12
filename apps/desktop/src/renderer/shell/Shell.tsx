@@ -148,9 +148,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
   const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
-  /** An action's answer on the status line: its sentence when it worked, the catalogue's when it did not. */
-  const say = useCallback((text: string, worked: boolean): void => {
-    const words = worked ? undefined : failureWords(text);
+  /**
+   * An action's answer on the status line: its sentence when it worked, the
+   * catalogue's when it did not — told the code the refusal came with and the
+   * action that raised it, so it says what the failure is (W2U-58).
+   */
+  const say = useCallback((text: string, worked: boolean, from: { readonly code?: string; readonly source?: string } = {}): void => {
+    const words = worked ? undefined : failureWords({ message: text, ...from });
     setFailure(words);
     setMessage(words?.sentence ?? text);
   }, []);
@@ -167,7 +171,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * a shape the model knew and nothing could feed.
    */
   const [lastOutcome, setLastOutcome] = useState<
-    { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string } | undefined
+    { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string; readonly code?: string } | undefined
   >(undefined);
   const [evidence, setEvidence] = useState<string | undefined>(undefined);
   const latest = useRef(0);
@@ -439,8 +443,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // to know, and the main process is the one that knows.
           projectless: props.projectless === true,
         });
-        say(outcome.message, outcome.ok);
-        setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message });
+        say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         if (id.startsWith("access.")) void loadAccess();
         const goTo = outcome.goTo;
         if (goTo !== undefined) {
@@ -452,7 +456,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         }
       } catch (cause) {
         const said = cause instanceof Error ? cause.message : String(cause);
-        say(said, false);
+        say(said, false, { source: id });
         setLastOutcome({ id, ok: false, value: undefined, message: said });
       }
     },
@@ -1160,7 +1164,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
  * the screen itself.
  */
 function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void }): React.JSX.Element {
-  const words = failureWords(props.raw);
+  const words = failureWords({ message: props.raw, source: "load" });
   const action = words.action ?? { id: APP_FIXES.retry, label: "Try again" };
   return (
     <FailureNotice
