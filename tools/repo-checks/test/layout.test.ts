@@ -44,6 +44,36 @@ function hldPackages(): string[] {
 const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
 
 /**
+ * Every row of HLD §12's `packages/` block, planned or not, as written.
+ *
+ * `hldPackages` skips a row marked `planned: …`, which is right while the
+ * package does not exist — and silently wrong once it does: wave 1a put the
+ * display adapter in as `planned: wave 3a`, CA-K01 added a second row for it
+ * rather than turning the first into the real one, and the count went on
+ * passing with the package listed twice, once as still to come (W3A-xx).
+ */
+function hldRows(): Array<{ name: string; planned: boolean }> {
+  const block = readFileSync(fromRoot("docs", "spec", "hld.md"), "utf8").split("## 12. Repository layout")[1]!.split("```")[1]!;
+  const rows: Array<{ name: string; planned: boolean }> = [];
+  let inPackages = false;
+  for (const line of block.split("\n")) {
+    if (/^\s{2}packages\/\s*$/.test(line)) {
+      inPackages = true;
+      continue;
+    }
+    if (inPackages) {
+      const m = /^\s{4}([a-z0-9-]+)\/\s/.exec(line);
+      if (m) {
+        rows.push({ name: m[1]!, planned: /planned: (Phase \d+|wave \d+[a-z]?)\b/.test(line) });
+        continue;
+      }
+      if (line.trim() !== "") break;
+    }
+  }
+  return rows;
+}
+
+/**
  * The packages Draft 2.11 requires and HLD §12's layout block does not list.
  *
  * Draft 2.11 adds the builder surfaces — `@svatah/yam-screens` (LLD §13.7),
@@ -115,6 +145,14 @@ describe("repository layout (HLD §12)", () => {
       existsSync(join(dir, "src", "index.ts")) || existsSync(join(dir, "src", "index.tsx")),
       `packages/${name} has no src/index.ts or src/index.tsx`,
     ).toBe(true);
+  });
+
+  it("lists each package once, and none as planned that already exists", () => {
+    const rows = hldRows();
+    const seen = new Map<string, number>();
+    for (const row of rows) seen.set(row.name, (seen.get(row.name) ?? 0) + 1);
+    expect([...seen].filter(([, count]) => count > 1).map(([name]) => name), "listed more than once").toEqual([]);
+    expect(rows.filter((row) => row.planned && isDir(fromRoot("packages", row.name))).map((row) => row.name), "marked planned, and already built").toEqual([]);
   });
 
   it("has no package under packages/ that HLD §12 does not list", () => {

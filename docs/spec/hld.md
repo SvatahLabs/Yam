@@ -298,7 +298,6 @@ yam/                      github.com/SvatahLabs/Yam (Draft 2.18)
     adapter-process/      command in a pseudo-terminal, streams, exit code, files under a root (T22)
     adapter-atspi/        Linux AT-SPI over the accessibility bus (T23; validated by CI's Linux leg, Draft 2.29)
     adapter-display/      the whole screen: frames, scaling, masking, PNG, input and the X11 driver helper (computer control, CA-K01)
-    adapter-display/      the screen as a surface: frames, input, the guard, platform helpers (ADR-18; planned: wave 3a)
     bindings/             store, resolver, synthesis, fingerprint, relocalization   ← module (a) core
     healer/               failure selection, repair, verify, diff                    ← module (a)
     playwright-test/      bind() fixture for plain Playwright tests                   ← module (a)
