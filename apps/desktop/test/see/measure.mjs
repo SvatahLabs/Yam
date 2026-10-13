@@ -32,7 +32,9 @@
  *   (W2U-21);
  * - **disabled** — a control that cannot be used drawn as one that can: its
  *   fill standing out from what is behind it at 3:1 or more (W2U-25);
- * - **primary** — more than one primary action in sight (W3A-89).
+ * - **primary** — more than one primary action in sight (W3A-89);
+ * - **repeat** — a table's caption drawn under a title that says the same
+ *   (W3A-89).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -631,6 +633,21 @@ export function measure(options) {
    */
   const primaries = Array.from(document.querySelectorAll(".sv-btn-primary")).filter((one) => shown(one) && measured(one) && !(/** @type {HTMLButtonElement} */ (one).disabled));
   if (primaries.length > 1) violations.push({ rule: "primary", a: nameOf(primaries[0]), b: nameOf(primaries[1]), detail: `${primaries.length} primary actions in sight` });
+
+  /*
+   * repeat: a table's caption drawn where the screen's title already says the
+   * same (W3A-89). Runs drew "Runs" over its table under the title "Runs",
+   * and Bindings "Bindings"; inside a titled section a caption is its
+   * table's name and is not drawn, and anywhere else it is drawn only where
+   * it says more than the title.
+   */
+  if (title !== undefined) {
+    const said = (title.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    for (const caption of Array.from(document.querySelectorAll("caption"))) {
+      if (!shown(caption) || !measured(caption)) continue;
+      if ((caption.textContent || "").replace(/\s+/g, " ").trim().toLowerCase() === said) violations.push({ rule: "repeat", a: nameOf(caption), detail: `a caption that repeats the screen's title, "${said}"` });
+    }
+  }
 
   /*
    * disabled: a control that cannot be used, drawn as one that can (W2U-25).

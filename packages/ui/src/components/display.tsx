@@ -126,6 +126,12 @@ export interface TableProps<Row> extends Named {
    * press.
    */
   readonly stack?: boolean;
+  /**
+   * The screen's title names this table (W3A-89): its caption stays its
+   * accessible name and is not drawn, as inside a titled section. Runs and
+   * Bindings drew "Runs" and "Bindings" over their tables, under that title.
+   */
+  readonly titled?: boolean;
 }
 
 /**
@@ -178,7 +184,7 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
   }
 
   return (
-    <div className={props.stack === true ? "sv-table-wrap sv-table-stack" : "sv-table-wrap"}>
+    <div className={["sv-table-wrap", ...(props.stack === true ? ["sv-table-stack"] : []), ...(props.titled === true ? ["sv-table-titled"] : [])].join(" ")}>
     <table id={props.id} className="sv-table">
       <caption className="sv-table-caption">{sentence(label)}</caption>
       <thead>

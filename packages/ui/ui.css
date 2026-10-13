@@ -373,6 +373,26 @@
   font-weight: 600;
 }
 
+/*
+ * A table the screen's title names (W3A-89): Runs and Bindings drew their
+ * captions, "Runs" and "Bindings", under that title. The caption stays the
+ * table's accessible name and is not drawn twice, as inside a titled
+ * section; the table's box holds it, so it is placed there and not at the
+ * page's foot (the wave 3a verification of W2U-13).
+ */
+.sv-table-titled {
+  position: relative;
+}
+.sv-table-titled .sv-table > .sv-table-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 .sv-table th {
   /* Sentence case at reading size (wave 2U's refresh); it was 10.5 px small capitals. */
   text-align: left;
