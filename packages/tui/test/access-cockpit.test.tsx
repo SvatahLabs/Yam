@@ -710,6 +710,67 @@ describe("Access follows the events the status line does (W2U-49)", () => {
 });
 
 /*
+ * W3A-49: Access folded the events, and an event says only what it says. An
+ * agent leaving ends what its connection was given — what it was allowed
+ * until it disconnects, and what its configuration allows (PA-06, W2U-74) —
+ * and an approval made elsewhere makes a permission; neither is in the event.
+ * The status line's chip read Access again on them, as the app's window does
+ * (READ_AGAIN); Access on screen did not, and listed ended permissions under
+ * "What agents may do · 3" and not the new one.
+ */
+describe("Access on screen reads again on the events that change more than they say (W3A-49)", () => {
+  const GRANTS = (PERSON.status["grants"] ?? []) as Array<Record<string, unknown>>;
+
+  it("an agent leaves: what its connection was given, its configuration's too, is no longer listed", async () => {
+    const now: Record<string, unknown> = { ...QUIET };
+    let agents = PERSON.agents as { agents: Array<Record<string, unknown>> };
+    const shown = await cockpit("access", undefined, { columns: 120, rows: 40 }, {
+      get status(): unknown {
+        return now;
+      },
+      get agents(): unknown {
+        return agents;
+      },
+      os: PERSON.os,
+    } as FakeResponses["access"]);
+    await settle(200);
+    expect(plain(shown.frame())).toContain("its configuration");
+    expect(plain(shown.frame())).toMatch(/What agents may do · 3/);
+    // Claude Code disconnects: the broker ends its until-it-disconnects grant and its configuration's.
+    now["grants"] = GRANTS.filter((one) => one["principal"] !== "p_claude");
+    agents = { agents: agents.agents.map((one) => (one["id"] === "p_claude" || one["id"] === "a_claude" ? { ...one, connected: false } : one)) };
+    shown.service.emit({ kind: "agent.left", agent: "p_claude" });
+    await settle(400);
+    const frame = plain(shown.frame());
+    expect(frame, "Access still counts the permissions that ended").toMatch(/What agents may do · 1/);
+    expect(frame, "Access still lists what Claude Code's configuration allowed after it disconnected").not.toContain("its configuration");
+  });
+
+  it("a request allowed elsewhere: the permission it made is listed", async () => {
+    const asking = { ...REQUEST, id: "ar_make", asks: [{ permission: "program.start", scope: ["make"] }], preview: ["start make"] };
+    const now: Record<string, unknown> = { ...QUIET, requests: [asking] };
+    const shown = await cockpit("access", undefined, { columns: 120, rows: 40 }, {
+      get status(): unknown {
+        return now;
+      },
+      agents: PERSON.agents,
+      os: PERSON.os,
+    } as FakeResponses["access"]);
+    await settle(200);
+    expect(plain(shown.frame())).toContain("Waiting for you · 1");
+    // Allowed in a terminal of its own, until it disconnects: the broker made a permission of it.
+    now["requests"] = [];
+    now["grants"] = [
+      ...GRANTS,
+      { id: "g_make", principal: "p_cursor", permission: "program.start", scope: ["make"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (terminal)", createdAt: "2026-09-09T18:45:00.000Z" },
+    ];
+    shown.service.emit({ kind: "access.decided", at: "2026-09-09T18:45:00.000Z", request: { ...asking, status: "approved" }, by: "You (terminal)" });
+    await settle(400);
+    expect(plain(shown.frame()), "Access does not list the permission the answer made").toMatch(/What agents may do · 4/);
+  });
+});
+
+/*
  * W2-40: `^o` re-aimed the overlay at the oldest waiting request, so a person
  * half way through reading one was moved to another, and what o or t would
  * answer changed under their eyes. Wave 2U kept the open request, and named

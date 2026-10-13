@@ -98,6 +98,17 @@ const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () =>
 });
 
 /**
+ * The events that change more than they say, so Access is read again on them
+ * — the chip's, and the screen's when Access is showing (W3A-49) — as the
+ * app's window reads its own (`READ_AGAIN`, apps/desktop access-state.ts). An
+ * agent leaving ends what its connection was given, its configuration's too,
+ * and an approval makes a permission; neither is in the event. Access on
+ * screen folded the events alone and listed ended permissions, and not a new
+ * one, while the chip beside it read again.
+ */
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
+
+/**
  * A refused action as one line: the catalogue's sentence and the command that
  * fixes it, told the code the refusal came with and the action that raised it,
  * so it says what the failure is (W2U-58).
@@ -432,7 +443,7 @@ export function App(props: AppProps): React.JSX.Element {
             if (typingNow.current) setWaitingBehind((was) => was ?? which);
             else setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
           }
-          if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
+          if (READ_AGAIN.has(event.kind)) void readAccessAgain();
         }
       }, STREAM_STATE((state) => {
         if (stopped) return;
