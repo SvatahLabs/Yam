@@ -248,6 +248,9 @@ describe("each failure is said for what it is, on the runtime's real words (W2U-
     // A program that is not there is a connect that failed, said for what it is (W2U-60).
     { name: "programMissing", kind: "program-missing", sentence: "This computer has no program called \"nosuchprogram-v2u\". Check its name, then connect again.", not: [] },
     { name: "programNotRunnable", kind: "program-missing", sentence: "\"notes.txt\" is not a program this computer can run. Choose a program, then connect again.", not: [] },
+    // A script whose first line names a program this computer does not have (W3A-75).
+    { name: "programInterpreterMissing", kind: "program-missing", sentence: "\"needs-interp\" runs with \"python3.9\", which this computer does not have. Install it, or change the script's first line, then connect again.", not: [] },
+    { name: "programInterpreterNotOnPath", kind: "program-missing", sentence: "\"tidy-logs\" runs with \"python\", which this computer does not have. Install it, or change the script's first line, then connect again.", not: [] },
     // Linux's accessibility bus not answering on connect: its own sentence and what to do, not "That did not work" (W3A-74).
     { name: "atspiBusDown", kind: "accessibility-off", sentence: SENTENCE_ATSPI, not: ["unknown", "permission-refused"] },
     { name: "atspiNoAddress", kind: "accessibility-off", sentence: SENTENCE_ATSPI, not: ["unknown", "permission-refused"] },

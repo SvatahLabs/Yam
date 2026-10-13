@@ -16,7 +16,7 @@ import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionError, UnsupportedError } from "@svatah/yam-surface";
-import { ProcessSurface, shellEnvironment } from "../src/surface.js";
+import { ProcessSurface, programMissing, shellEnvironment } from "../src/surface.js";
 import { ptyReadiness } from "../src/pty.js";
 
 const pty = ptyReadiness();
@@ -291,6 +291,38 @@ withPty("a program that cannot start is not opened (W2U-60)", () => {
     await expect(new ProcessSurface().open({ processName: join(dir, "gone") })).rejects.toThrow(/is not a program this computer can run: it is not there/u);
     await expect(new ProcessSurface().open({ processName: plain })).rejects.toThrow(/is not a program this computer can run: it is not marked as one/u);
     await expect(new ProcessSurface().open({ processName: dir })).rejects.toThrow(/is not a program this computer can run: it is a folder/u);
+  });
+
+  /*
+   * W3A-75: a script whose first line names a program that is not here. It is
+   * there and marked as a program, so it passed; the allocator's spawn then
+   * failed inside the terminal — `couldn't execute "…": no such file or
+   * directory` — and the session was listed ready, as W2U-60's were.
+   */
+  it("refuses a script whose first line runs it with a program this computer does not have (W3A-75)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-process-interpreter-"));
+    const byPath = join(dir, "needs-interp");
+    writeFileSync(byPath, "#!/nonexistent/interpreter-w3a75\necho hello\n", { mode: 0o755 });
+    const byName = join(dir, "needs-env-name");
+    writeFileSync(byName, "#!/usr/bin/env nosuchinterp-w3a75 -u\necho hello\n", { mode: 0o755 });
+    await expect(new ProcessSurface().open({ processName: byPath })).rejects.toThrow(SessionError);
+    await expect(new ProcessSurface().open({ processName: byPath })).rejects.toThrow(/is not a program this computer can run: it is run with "\/nonexistent\/interpreter-w3a75", which is not there/u);
+    await expect(new ProcessSurface().open({ processName: byName })).rejects.toThrow(/is not a program this computer can run: it is run with "nosuchinterp-w3a75", which no folder on PATH has/u);
+    // Found by its name on the PATH it is given, and checked the same way.
+    await expect(new ProcessSurface().open({ processName: "needs-interp", launch: { env: { PATH: `${dir}:/usr/bin:/bin` } } })).rejects.toThrow(/it is run with "\/nonexistent\/interpreter-w3a75", which is not there/u);
+  });
+
+  it("opens a script whose first line runs it with a program that is here", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-process-interpreter-ok-"));
+    const script = join(dir, "runs-with-env-sh");
+    writeFileSync(script, "#!/usr/bin/env sh\necho ran-with-sh\n", { mode: 0o755 });
+    const one = new ProcessSurface();
+    open.push(one);
+    await one.open({ processName: script });
+    expect((await until(one, "ran-with-sh")).found).toBe(true);
+    // An option of env's that takes a word is not that word taken for the program: nothing is refused for it.
+    writeFileSync(join(dir, "with-option"), "#!/usr/bin/env -u SOME_VARIABLE sh\necho with-option\n", { mode: 0o755 });
+    expect(programMissing(join(dir, "with-option"), process.env["PATH"], dir)).toBeUndefined();
   });
 
   it("finds a program by the PATH it is given, as the allocator will", async () => {

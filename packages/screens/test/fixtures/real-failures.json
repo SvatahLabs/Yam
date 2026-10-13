@@ -142,5 +142,15 @@
     "where": "packages/adapter-atspi/src/surface.ts open(), a bridge that gave no reason, through the broker's connect (CONNECT_FAILED)",
     "code": "CONNECT_FAILED",
     "said": "The accessibility bus is not reachable."
+  },
+  "programInterpreterMissing": {
+    "where": "packages/adapter-process/src/surface.ts programMissing, a script whose first line names a program that is not there (an interpreter an upgrade removed), through the broker's connect (CONNECT_FAILED)",
+    "code": "CONNECT_FAILED",
+    "said": "\"/Users/person/bin/needs-interp\" is not a program this computer can run: it is run with \"/usr/local/bin/python3.9\", which is not there. Install it, or change the script's first line."
+  },
+  "programInterpreterNotOnPath": {
+    "where": "packages/adapter-process/src/surface.ts programMissing, a script whose first line is /usr/bin/env and a name no folder on the PATH it is given has, through the broker's connect (CONNECT_FAILED)",
+    "code": "CONNECT_FAILED",
+    "said": "\"tidy-logs\" is not a program this computer can run: it is run with \"python\", which no folder on PATH has. Install it, or change the script's first line."
   }
 }

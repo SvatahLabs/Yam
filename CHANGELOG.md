@@ -487,7 +487,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   or at the path named, and a name with no program behind it, a path that is
   not there, a folder or a file that is not a program is a connect that failed
   (`CONNECT_FAILED`, exit 23): "This computer has no program called "…". Check
-  its name, then connect again."
+  its name, then connect again." So is a script whose first line (`#!`) names
+  a program that is not there, or a name `/usr/bin/env` finds on no folder of
+  its `PATH`: ""…" runs with "…", which this computer does not have."
 
 ## [0.2.0] — 2026-09-19
 

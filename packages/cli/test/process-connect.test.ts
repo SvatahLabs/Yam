@@ -12,7 +12,7 @@
  * with the adapter the command line uses, and asked as a person at a terminal.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProcessSurface, ptyReadiness } from "@svatah/yam-adapter-process";
@@ -79,6 +79,22 @@ describe.skipIf(!ptyReadiness().ready)("a program that cannot start is a failed 
     expect(answer.error?.message).toMatch(/^No program called "nosuchprogram-w2u60" is on this computer/);
     const listed = await op("sessions", {});
     expect(listed.result?.sessions?.filter((one) => one.label === "nosuchprogram-w2u60")).toEqual([]);
+  });
+
+  it("answers CONNECT_FAILED for a script whose first line names a program that is not here, and lists no session (W3A-75)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yam-process-connect-interp-"));
+    const script = join(dir, "needs-interp-w3a75");
+    writeFileSync(script, "#!/nonexistent/interpreter-w3a75\necho hello\n", { mode: 0o755 });
+    try {
+      const answer = await op("connect", { app: script, adapter: "process" });
+      expect(answer.status, JSON.stringify(answer)).toBe("failed");
+      expect(answer.error?.code).toBe("CONNECT_FAILED");
+      expect(answer.error?.message).toContain('it is run with "/nonexistent/interpreter-w3a75", which is not there');
+      const listed = await op("sessions", {});
+      expect(listed.result?.sessions?.filter((one) => (one.label ?? "").includes("needs-interp-w3a75"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("still opens a program that is there, listed ready", async () => {

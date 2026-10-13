@@ -698,4 +698,18 @@ describe("a program that cannot start is a failed connect, said in words (W2U-60
     expect(text).not.toMatch(/couldn't execute|spawn -noecho|exited 0|on PATH/);
     await page.context().close();
   }, 120_000);
+
+  it("A program, a script whose first line names one this computer does not have: the sentence, and no session (W3A-75)", async () => {
+    const said = real("programInterpreterMissing");
+    const { page } = await open("program-interpreter-missing", refusedConnect(said.said, said.code));
+    await page.locator("#connect-kind-program").click();
+    await page.locator("#surfaces-url").fill("/Users/person/bin/needs-interp");
+    await page.locator("#action-surface-connect").click();
+    const sentence = '"needs-interp" runs with "python3.9", which this computer does not have. Install it, or change the script\'s first line, then connect again.';
+    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe(sentence);
+    expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
+    expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
+    expect(await shown(page)).not.toMatch(/couldn't execute|\/usr\/local\/bin|is run with/);
+    await page.context().close();
+  }, 120_000);
 });
