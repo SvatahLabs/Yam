@@ -94,6 +94,13 @@ export interface ScreenParams {
   /** Which row the inspector is describing, when a screen has rows. */
   readonly selected?: string;
   /**
+   * `access`: the copy of Yam the selected request waits on, for one on
+   * another copy (W2U-10, W3A-53). Two copies may give one id, and each is a
+   * request of its own: its id alone does not say which is chosen, nor where
+   * its answer goes.
+   */
+  readonly broker?: string;
+  /**
    * `surfaces`: the snapshot the selected control (`ref`) was chosen from
    * (SF-10). The broker refuses the reference once the surface has moved on,
    * which is how a control picked before a navigation reads as stale rather

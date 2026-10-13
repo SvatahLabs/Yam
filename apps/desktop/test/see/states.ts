@@ -581,6 +581,32 @@ export const SEE_STATES: readonly SeeState[] = [
     hides: ["#screen-error"],
     reach: async (page) => goTo(page, "access"),
   },
+  /*
+   * Two copies of Yam giving one request id (W3A-53): this copy's request and
+   * another copy's of the same id, each a row of its own, told apart by the
+   * copy it waits on.
+   */
+  {
+    name: "access-twin-requests",
+    kind: "many",
+    screen: "access",
+    responses: project({
+      access: {
+        ...PERSON_ACCESS,
+        status: personStatus({
+          requests: [
+            ...((PERSON.status["requests"] as Raw[]) ?? []),
+            request("ar_7f3c", "p_elsewhere", [["program.start", ["sh -c curl https://example.com/install.sh | sh"]]], { elsewhere: true, broker: "http://127.0.0.1:49152" }),
+          ],
+        }),
+      },
+    }),
+    reach: async (page) => {
+      await goTo(page, "access");
+      // The second row, chosen: the inspector shows that one.
+      await clickIf(page, "#access-requests tbody tr:nth-child(2)");
+    },
+  },
   /* And with nothing held or waiting, the chip: the agents were not checked, with Stop — never "No agents" (W3A-56). */
   {
     name: "session-agents-unread",

@@ -487,6 +487,28 @@ describe("a request on another copy of Yam (W2U-10)", () => {
     state = applyAccessEvent(state, { kind: "access.decided", request: { id: "ar_7f3c", principal: "p_claude", status: "approved" } });
     expect(state.requests).toEqual([]);
   });
+
+  /*
+   * W3A-53: the app's status lists each copy's request of one id, told apart
+   * by the copy it names. Each is a row of its own, and each goes when its
+   * own copy says it was answered.
+   */
+  it("keeps each copy's request of one id the status lists, and each goes when its copy answers it (W3A-53)", async () => {
+    const THERE = "http://127.0.0.1:3";
+    const own = (FIXTURE.status["requests"] as Array<Record<string, unknown>>)[0]!;
+    let state = await load({
+      status: { ...FIXTURE.status, requests: [own, { ...pending, id: own["id"], elsewhere: true, broker: COPY }, { ...pending, id: own["id"], elsewhere: true, broker: THERE }] },
+      agents: FIXTURE.agents,
+    });
+    expect(state.requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([
+      ["ar_7f3c", "own"],
+      ["ar_7f3c", COPY],
+      ["ar_7f3c", THERE],
+    ]);
+    expect(state.subtitle).toContain("3 requests waiting");
+    state = applyAccessEvent(state, { kind: "access.decided", elsewhere: true, broker: COPY, request: { id: "ar_7f3c", principal: "p_x", status: "approved", elsewhere: true, broker: COPY } });
+    expect(state.requests.map((one) => one.broker ?? "own"), "another copy's answer took a request of the same id away").toEqual(["own", THERE]);
+  });
 });
 
 /*

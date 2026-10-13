@@ -153,6 +153,8 @@ export function accessRoutes(
           FOLLOW_WAIT_MS,
           // And each entry in the list of copies that could not be read, as one not reached (W3A-52).
           followedUnreadable(),
+          // Each copy's request, told apart by its copy, though two give one id: the app knows a request by both (W3A-53).
+          true,
         );
         return { status: 200, body };
       };

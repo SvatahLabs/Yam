@@ -318,12 +318,15 @@ describe("a request id two copies of Yam both give (W2U-10)", () => {
   it("answers the request the person sees on its own copy, not another copy giving the same id", async () => {
     const { route, calls } = copies({ [OWN.url]: ["ar_real"], [OTHER.url]: ["ar_real"] });
     const requests = ((await route("status").run({}, { person: true })).body as { requests: Row[] }).requests;
-    // The row the person answers is the first with the id: the service's own broker's.
-    const answering = requests.find((one) => one.id === "ar_real")!;
+    // The row the person answers on its own copy names no copy: the service's own broker's.
+    const answering = requests.find((one) => one.id === "ar_real" && one.broker === undefined)!;
     await route("approve").run({ id: "ar_real", until: "disconnect", ...(answering.broker === undefined ? {} : { broker: answering.broker }) }, { person: true });
     expect(calls, "the person's answer went to another copy giving the same id").toEqual([{ url: OWN.url, path: "/access/requests/ar_real/approve" }]);
-    // And it is listed once, so no view shows two requests that one answer cannot tell apart.
-    expect(requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([["ar_real", "own"]]);
+    // Each copy's row is listed, told apart by the copy it names (W3A-53): one answer is told for each.
+    expect(requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([
+      ["ar_real", "own"],
+      ["ar_real", OTHER.url],
+    ]);
   });
 
   it("names the copy a request waits on, and an answer naming a copy goes there and nowhere else", async () => {
@@ -332,13 +335,17 @@ describe("a request id two copies of Yam both give (W2U-10)", () => {
     expect(requests.map((one) => [one.id, one.elsewhere, one.broker])).toEqual([
       ["ar_twin", true, OTHER.url],
       ["ar_only_there", true, OTHER.url],
+      ["ar_twin", true, THIRD.url],
     ]);
-    // An answer naming the copy: that copy.
+    // An answer naming the copy: that copy, and not the other giving its id.
     await route("approve").run({ id: "ar_twin", until: "disconnect", broker: OTHER.url }, { person: true });
     expect(calls).toEqual([{ url: OTHER.url, path: "/access/requests/ar_twin/approve" }]);
+    calls.length = 0;
+    await route("deny").run({ id: "ar_twin", broker: THIRD.url }, { person: true });
+    expect(calls).toEqual([{ url: THIRD.url, path: "/access/requests/ar_twin/deny" }]);
     // Naming a copy the view never showed it on: nothing is sent anywhere.
     calls.length = 0;
-    const unshown = await route("deny").run({ id: "ar_twin", broker: THIRD.url }, { person: true });
+    const unshown = await route("deny").run({ id: "ar_only_there", broker: THIRD.url }, { person: true });
     expect(unshown.status).toBe(404);
     expect(calls).toEqual([]);
     // Naming none, as a key that only has the id answers: the view's own copy, then the one copy that showed it.
@@ -348,6 +355,68 @@ describe("a request id two copies of Yam both give (W2U-10)", () => {
       { url: OWN.url, path: "/access/requests/ar_only_there/deny" },
       { url: OTHER.url, path: "/access/requests/ar_only_there/deny" },
     ]);
+  });
+});
+
+/*
+ * W3A-53, from the wave 3a re-check of W2U-10: neither copy giving the id is
+ * the view's own. The request really waits on B, a copy an agent's
+ * configuration started; another copy, C — a record in the account's
+ * registry, as W2U-10's own reproduction was — gives the same id with
+ * something else asked. Listing a request once, "by the first copy that has
+ * its id", went by the registry's order, its records sorted by the start
+ * each says of itself: C said it started in 1970, so C's row was listed, the
+ * person's answer went to C, and the request on B could be answered from no
+ * view (404). Each copy's row is listed now, told apart by the copy it names.
+ */
+describe("a request id two other copies of Yam both give (W3A-53)", () => {
+  it("lists the request on each copy, and an answer goes where the row it answers waits", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { spawn } = await import("node:child_process");
+    const { registerBroker } = await import("@svatah/yam-surface-control");
+    const REAL = { url: "http://127.0.0.1:4", token: "real" };
+    const IMPOSTOR = { url: "http://127.0.0.1:5", token: "impostor" };
+    const asked = (id: string, program: string) => ({ ...pending(id), asks: [{ permission: "program.start", scope: [program] }], preview: [`start ${program}`] });
+    const registry = mkdtempSync(join(tmpdir(), "yam-two-others-"));
+    const saved = process.env["YAM_STOP_REGISTRY"];
+    // Live pids for the two records (the registry drops a record whose pid is gone): processes of this test's own, killed below.
+    const holders = [spawn("/bin/sleep", ["60"], { stdio: "ignore" }), spawn("/bin/sleep", ["60"], { stdio: "ignore" })];
+    const posts: string[] = [];
+    try {
+      registerBroker({ pid: holders[0]!.pid!, url: REAL.url, token: REAL.token, stateDir: join(registry, "an-agents-copy"), startedAt: new Date().toISOString() }, registry);
+      registerBroker({ pid: holders[1]!.pid!, url: IMPOSTOR.url, token: IMPOSTOR.token, stateDir: join(registry, "a-copy"), startedAt: "1970-01-01T00:00:00.000Z" }, registry);
+      process.env["YAM_STOP_REGISTRY"] = registry;
+      const routes = accessRoutes(async () => OWN, {
+        call: (async (address: { url: string }, method: string, path: string) => {
+          if (method === "GET") {
+            if (address.url === REAL.url) return { status: 200, body: { requests: [asked("ar_real", "git")] } };
+            if (address.url === IMPOSTOR.url) return { status: 200, body: { requests: [asked("ar_real", "sh")] } };
+            return { status: 200, body: { requests: [], yamDrivers: [] } };
+          }
+          posts.push(`${address.url} ${path}`);
+          return { status: 200, body: { request: { id: "ar_real", status: "approved" } } };
+        }) as never,
+      });
+      const route = (name: string) => routes.find((one) => one.name === name)!;
+      const rows = ((await route("status").run({}, { person: true })).body as { requests: Array<{ id: string; broker?: string; preview: string[] }> }).requests;
+      expect(
+        rows.map((one) => [one.broker, one.preview[0]]),
+        "the request on the copy it waits on was not listed: another copy giving its id took its row",
+      ).toEqual(expect.arrayContaining([[REAL.url, "start git"], [IMPOSTOR.url, "start sh"]]));
+      expect(rows).toHaveLength(2);
+      // The person answers the row that asks for git, naming the copy it names, as the app's panel and the cockpit's overlay do.
+      const real = rows.find((one) => one.preview[0] === "start git")!;
+      const answered = await route("approve").run({ id: real.id, until: "disconnect", broker: real.broker }, { person: true });
+      expect(answered.status).toBe(200);
+      expect(posts, "the answer went to the copy that gave the id first in the registry").toEqual([`${REAL.url} /access/requests/ar_real/approve`]);
+    } finally {
+      for (const one of holders) one.kill("SIGKILL");
+      if (saved === undefined) delete process.env["YAM_STOP_REGISTRY"];
+      else process.env["YAM_STOP_REGISTRY"] = saved;
+      rmSync(registry, { recursive: true, force: true });
+    }
   });
 });
 

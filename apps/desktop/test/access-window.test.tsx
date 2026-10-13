@@ -21,6 +21,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { access, allows, holdClock, mountShell, mountSmall, pending, settle, type Mounted } from "./shell-harness.js";
+import { CLICK_GUARD_MS } from "../src/renderer/shell/Access.js";
 
 let clock: ReturnType<typeof holdClock> | undefined;
 afterEach(() => {
@@ -242,6 +243,34 @@ describe("a click is no answer for 750 ms after a request appears, per request (
    * place of one answered: a double click on an Allow, 24 ms apart, allowed
    * request A and then request B, which nobody had read.
    */
+  /*
+   * W3A-53: a request is known by its copy and its id, and the person's
+   * status lists another copy's request of the same id as a request of its
+   * own. The guard knew a request by its id: the other copy's, taking the
+   * place of the one answered, was the same request to it, and a click as it
+   * moved in was taken as an answer to it, never read.
+   */
+  it("guards another copy's request of the same id that takes the place of the one answered (W3A-53)", async () => {
+    const copy = "http://127.0.0.1:2";
+    const theirs = { ...pending("ar_twin", "whoami"), elsewhere: true, broker: copy };
+    const shell = await mountShell(access({ requests: [pending("ar_twin"), theirs] }));
+    clock = holdClock();
+    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 2 requests waiting"));
+    clock.advance(900);
+    // This copy's is answered from a terminal: the other copy's, of the same id, moves into its place, under the pointer.
+    decided(shell, "ar_twin", [theirs]);
+    await waitFor(() => expect(shell.container.querySelector("#request-panel")?.textContent ?? "").toContain("whoami"));
+    clock.advance(40);
+    press(shell, "request-panel-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "a click as another copy's request of the same id moved into the panel was taken").toEqual([]);
+    // Read, it is answered — at its copy.
+    clock.advance(CLICK_GUARD_MS);
+    press(shell, "request-panel-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_twin"]));
+    expect(shell.fake.calls.find((one) => one.method === "postAccessRequestsByIdApprove")?.args[1]).toMatchObject({ broker: copy });
+  });
+
   it("guards the Access screen's answers too: a double click answers the request it was meant for, not the next (W2U-43)", async () => {
     const shell = await mountShell(access({ requests: [pending("ar_a", "hostname"), pending("ar_b", "uptime")] }));
     clock = holdClock();

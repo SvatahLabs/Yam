@@ -41,6 +41,7 @@ import {
   type Action,
   type ChipKind,
   type SaidAsk,
+  type ScreenParams,
   type ScreenStateBase,
 } from "@svatah/yam-screens";
 import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
@@ -71,6 +72,11 @@ const columnsOf = (name: string): number =>
  * cell, beside it, and a hover away on the button.
  */
 export const stopLabel = (name: string): string => (columnsOf(name) <= 20 ? `Stop ${name}` : "Stop this agent");
+
+/** The request chosen on Access: by its id and, for one on another copy, that copy (`broker`, a screen parameter, W3A-53). */
+function chosenRequest(state: AccessState, params: ScreenParams): AccessRequestRow | undefined {
+  return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+}
 
 const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
 const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
@@ -799,6 +805,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   const toDo = (row: AccessState["os"][number]): string | undefined =>
     row.state === "granted" || row.state === "not-applicable" || row.canRequest || row.settings !== undefined ? undefined : row.fix;
   const recheck = state.os.some((row) => toDo(row) !== undefined) && action("access.os-recheck")?.availableWhen(state) === true;
+  const chosen = chosenRequest(state, props.params);
   return (
     <>
       <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
@@ -827,17 +834,34 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             stack
             label="Requests"
             rows={[...state.requests]}
-            rowKey={(row) => row.id}
-            selected={state.selected ?? ""}
-            onSelect={(selected) => props.onParams({ ...props.params, selected })}
+            // A row for each copy's request, though two give one id (W3A-53); chosen by its id and its copy.
+            rowKey={requestKey}
+            selected={chosen === undefined ? "" : requestKey(chosen)}
+            onSelect={(key) => {
+              const row = state.requests.find((one) => requestKey(one) === key);
+              if (row === undefined) return;
+              const { broker: _was, ...params } = props.params;
+              void _was;
+              props.onParams({ ...params, selected: row.id, ...(row.broker === undefined ? {} : { broker: row.broker }) });
+            }}
             empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
             columns={[
               {
                 key: "agent",
                 header: "Who",
                 floor: 160,
-                // An unpaired asker's name is what it calls itself, and says so here too (W2-13).
-                cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} />,
+                /*
+                 * An unpaired asker's name is what it calls itself, and says so
+                 * here too (W2-13); and one waiting on another copy of Yam says
+                 * that, as the panel does — what tells two rows of one id
+                 * apart (W3A-53).
+                 */
+                cell: (row) => (
+                  <>
+                    <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} />
+                    {row.elsewhere === true ? <span className="sv-muted"> · on another copy of Yam</span> : null}
+                  </>
+                ),
               },
               {
                 key: "wants",
@@ -1134,7 +1158,7 @@ export function AccessInspector(
   },
 ): React.JSX.Element {
   const { state } = props;
-  const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  const request = chosenRequest(state, props.params);
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
   const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
   /*
@@ -1176,6 +1200,8 @@ export function AccessInspector(
                   />
                 ),
               },
+              // Where it waits, for one on another copy of Yam: what its answers go to (W2U-10, W3A-53).
+              ...(request.elsewhere === true ? [{ key: "Waits on", value: <span id="inspector-request-elsewhere">another copy of Yam on this computer</span> }] : []),
               { key: "Goes away", value: <When at={request.expiresAt} id="inspector-request-expires" /> },
               { key: "For a script", value: <Shortened id="inspector-request-copy-id" label="Copy id" value={request.id} shown="this request's id" /> },
             ]}

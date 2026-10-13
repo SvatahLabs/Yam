@@ -240,6 +240,57 @@ describe("an answer to a request on another copy of Yam (W2U-10)", () => {
       ["access.deny", { request: "ar_there", broker: copy, for: "once" }],
     ]);
   });
+
+  /*
+   * W3A-53: the person's status lists each copy's request, told apart by the
+   * copy it names, though two give one id — listed once, a copy giving
+   * another's id hid the real request, which no view could then answer. So
+   * the table draws a row for each, and choosing one shows that one, whose
+   * answers name its copy.
+   */
+  it("draws a row for each copy's request of one id, and chooses and answers each by its copy (W3A-53)", async () => {
+    const copy = "http://127.0.0.1:2";
+    const you = { kind: "person", label: "You (Yam)", channel: "app" };
+    const asking = (program: string) => ({ principal: "p_x", asks: [{ permission: "program.start", scope: [program] }], preview: [`start ${program}`], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" });
+    const state = await load({
+      status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ ...asking("git"), id: "ar_twin" }, { ...asking("sh"), id: "ar_twin", elsewhere: true, broker: copy }] },
+      agents: { agents: [] },
+      os: { rows: [] },
+    });
+    const keys: unknown[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => keys.push(args.map(String).join(" "));
+    const chosen: unknown[] = [];
+    try {
+      const { container } = render(<AccessScreen state={state} {...shared} onParams={(params) => chosen.push(params)} />);
+      const rows = [...container.querySelectorAll("#access-requests tbody tr")];
+      expect(rows.map((one) => one.textContent ?? ""), "a copy's request of the same id was not drawn").toEqual([expect.stringContaining("start git"), expect.stringContaining("start sh")]);
+      // Told apart by where each waits.
+      expect(rows[0]!.textContent).not.toContain("on another copy of Yam");
+      expect(rows[1]!.textContent).toContain("on another copy of Yam");
+      fireEvent.click(rows[1]!);
+    } finally {
+      console.error = error;
+    }
+    expect(keys.filter((one) => /same key/.test(one)), "two rows drawn under one key").toEqual([]);
+    expect(chosen).toEqual([{ selected: "ar_twin", broker: copy }]);
+    cleanup();
+    // Chosen, the inspector shows that one, and its answers name its copy.
+    const answered: Array<[string, unknown]> = [];
+    const real = Date.now;
+    let now = real();
+    Date.now = () => now;
+    try {
+      const { container } = render(<AccessInspector state={{ ...state, selected: "ar_twin" }} {...shared} params={{ selected: "ar_twin", broker: copy }} onAction={(id, args) => answered.push([id, args])} />);
+      expect(container.querySelector("#inspector-request-body")?.textContent).toContain("start sh");
+      expect(container.querySelector("#inspector-request-elsewhere")?.textContent).toBe("another copy of Yam on this computer");
+      now += CLICK_GUARD_MS + 1;
+      fireEvent.click(container.querySelector("#inspector-request-deny")!);
+    } finally {
+      Date.now = real;
+    }
+    expect(answered).toEqual([["access.deny", { request: "ar_twin", broker: copy, for: "once" }]]);
+  });
 });
 
 describe("the chip's one button takes no press as it turns between Stop and Resume (W2-50)", () => {

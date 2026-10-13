@@ -957,7 +957,13 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         stoppedIn(state.stop, state.agents),
         pairedIn(state.agents),
       );
-      // Listed once, by the first copy that gave its id, as the person's status lists it (W2U-10): a second row of it is one no answer could be told for.
+      /*
+       * Listed once, by the first copy that gave its id (W2U-10): a view that
+       * knows a request by its id alone — the cockpit's overlay, so far —
+       * could tell no answer for a second row of it. The app's status lists
+       * each copy's request of one id (W3A-53), and a second copy's arriving
+       * here is in the next read.
+       */
       if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
       return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
     }

@@ -128,10 +128,15 @@ export async function openedWithin(
  * `unreachable` (W2U-09). Every copy is asked at once, and what each said is
  * added in the order the copies were given.
  *
- * A request is listed once (W2U-10): by the first copy that has its id, the
- * view's own first. Ids are random, so one given twice is a copy repeating
- * another's — and the views know a request by its id, so a second row of it
- * is one an answer could not be told for.
+ * A request is known by its copy and its id (W2U-10). With `byCopy` each
+ * copy's request is listed once, its row naming the copy, which an answer
+ * names — so a second copy's request of the same id is a row of its own,
+ * answered where it waits (W3A-53). Without it, as a view that knows a
+ * request by its id alone still needs (the cockpit's overlay, so far), a
+ * request is listed once: by the first copy that has its id, the view's own
+ * first — in the registry's order, which a copy's record says of itself, so
+ * one claiming an earlier start takes the row of a request waiting
+ * elsewhere, and that request can be answered from no view.
  *
  * And `unread`, the copies known only by an entry in the account's list of
  * copies that could not be read (W3A-52), are said as copies that could not
@@ -144,10 +149,13 @@ export async function withFollowed(
   waitsOn: (request: string, other: Followed) => void,
   ms = FOLLOW_WAIT_MS,
   unread: readonly Unreached[] = [],
+  byCopy = false,
 ): Promise<Record<string, unknown>> {
   const read = await Promise.all(others.map(async (other) => ({ other, read: await answered(ask(other), ms) })));
   const requests: unknown[] = Array.isArray(own["requests"]) ? [...(own["requests"] as unknown[])] : [];
-  const listed = new Set(requests.map((one) => (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string"));
+  // By the copy and the id (W3A-53): the view's own requests under no copy, each other's under its own — or by the id alone.
+  const keyOf = (copy: string, id: string): string => (byCopy ? waitingKey(copy, id) : id);
+  const listed = new Set(requests.map((one) => (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string").map((id) => keyOf("", id)));
   const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
   const drivers = new Set(strings(own["yamDrivers"]));
   const unreachable: Unreached[] = [...unread];
@@ -159,8 +167,8 @@ export async function withFollowed(
     const theirs = (one.answer.body ?? {}) as { requests?: unknown; yamDrivers?: unknown };
     for (const request of Array.isArray(theirs.requests) ? (theirs.requests as Array<Record<string, unknown>>) : []) {
       if (request["status"] !== undefined && request["status"] !== "pending") continue;
-      if (typeof request["id"] !== "string" || listed.has(request["id"])) continue;
-      listed.add(request["id"]);
+      if (typeof request["id"] !== "string" || listed.has(keyOf(other.url, request["id"]))) continue;
+      listed.add(keyOf(other.url, request["id"]));
       waitsOn(request["id"], other);
       requests.push({ ...request, elsewhere: true, broker: other.url });
     }
