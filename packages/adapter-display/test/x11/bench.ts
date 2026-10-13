@@ -20,7 +20,7 @@
  * injecting helper never runs on a display a person uses (working rule 6).
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -113,7 +113,13 @@ export function startOf(pid: number): string | undefined {
 
 function identity(pid: number): ProcessIdentity {
   const start = startOf(pid);
-  return { pid, ...(start === undefined ? {} : { start }) };
+  let executable: string | undefined;
+  try {
+    executable = readlinkSync(`/proc/${String(pid)}/exe`);
+  } catch {
+    // Not readable here: a case that needs it says so.
+  }
+  return { pid, ...(start === undefined ? {} : { start }), ...(executable === undefined ? {} : { executable }) };
 }
 
 /**
@@ -224,7 +230,9 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
       });
       owner.set(answer.id, client);
       const [x, y, width, height] = answer.box;
-      return { id: answer.id, box: { x, y, width, height } };
+      // The window manager's frame around it, read by the client itself: the root's child that holds it, when that is not the window.
+      const frame = options.decorated === true ? (await client.ask<{ frame: [number, number, number, number] | null }>({ op: "frame", id: answer.id })).frame : null;
+      return { id: answer.id, box: { x, y, width, height }, ...(frame === null ? {} : { frame: { x: frame[0], y: frame[1], width: frame[2], height: frame[3] } }) };
     },
     async move(window: BenchWindow, box: Box) {
       await ofWindow(window).ask({ op: "move", id: window.id, box: [box.x, box.y, box.width, box.height] });

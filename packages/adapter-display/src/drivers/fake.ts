@@ -356,13 +356,22 @@ export class FakeScreen {
   draw(): RawImage {
     const { width, height } = this.monitor.bounds;
     const data = new Uint8Array(width * height * 4);
-    for (let i = 0; i < data.length; i += 4) data.set([30, 60, 90, 255], i);
+    const pixels = new Uint32Array(data.buffer);
+    const packed = (rgb: readonly [number, number, number]): number => new Uint32Array(new Uint8Array([...rgb, 255]).buffer)[0]!;
+    pixels.fill(packed([30, 60, 90]));
     const fill = (box: Box, colour: readonly [number, number, number], clip: Box | undefined, shapes: ReadonlyArray<readonly Box[]>): void => {
       const area = clip === undefined ? box : meet(box, clip);
       if (area === undefined) return;
+      const value = packed(colour);
+      const x0 = Math.max(0, area.x);
+      const x1 = Math.min(width, area.x + area.width);
       for (let y = Math.max(0, area.y); y < Math.min(height, area.y + area.height); y += 1) {
-        for (let x = Math.max(0, area.x); x < Math.min(width, area.x + area.width); x += 1) {
-          if (shapes.every((shape) => shape.some((part) => contains(part, { x, y })))) data.set([...colour, 255], (y * width + x) * 4);
+        if (shapes.length === 0) {
+          if (x1 > x0) pixels.fill(value, y * width + x0, y * width + x1);
+          continue;
+        }
+        for (let x = x0; x < x1; x += 1) {
+          if (shapes.every((shape) => shape.some((part) => contains(part, { x, y })))) pixels[y * width + x] = value;
         }
       }
     };
@@ -577,15 +586,22 @@ export class FakeDriver implements DisplayDriver {
         outcomes.push(await this.runEvent(index, event, batch, signal));
       } catch (error) {
         if (!(error instanceof Stop)) throw error;
-        stopped = error.outcome;
         outcomes.push(error.outcome);
+        if (!this.stopsAt(error.outcome)) continue;
+        stopped = error.outcome;
         if (error.outcome.code === OUTCOME_CODES.cancelled) await this.releaseOnCancel();
         else if (error.outcome.code === OUTCOME_CODES.stopped) await this.releaseOnStop();
+        else if (this.closed) await this.releaseOnDisconnect();
         else await this.releaseOnRefusal();
       }
     }
     if (stopped === undefined) await this.releaseAtEnd();
     return outcomes;
+  }
+
+  /** A batch stops at an event refused or failed: nothing after it runs (design §12.1). */
+  protected stopsAt(_outcome: DriverOutcome): boolean {
+    return true;
   }
 
   /* ── the guard (design §12.4) ── */
@@ -701,6 +717,8 @@ export class FakeDriver implements DisplayDriver {
   protected async pause(index: number, type: string, ms: number, signal?: AbortSignal): Promise<void> {
     const until = Date.now() + ms;
     while (Date.now() < until) {
+      // The owner gone: the X11 helper reads end-of-file between its checks and lets go.
+      if (this.closed) throw new Stop({ index, type, status: "failed", code: OUTCOME_CODES.failed, reason: "Its owner went away. Everything it held was released." });
       if (this.screen.stopped) throw new Stop(refused(index, type, OUTCOME_CODES.stopped, "Agents were stopped by a person. Nothing more was sent."));
       if (signal?.aborted === true) throw new Stop({ index, type, status: "failed", code: OUTCOME_CODES.cancelled, reason: "Cancelled. Nothing more was sent." });
       await sleep(Math.min(10, Math.max(0, until - Date.now())));
@@ -857,8 +875,11 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
     driver,
     apps,
     async open(app, box, options = {}) {
+      // A window manager's frame: a border of 4 and a title bar of 24 above the window.
+      const frame = options.decorated === true ? { x: box.x - 4, y: box.y - 24, width: box.width + 8, height: box.height + 28 } : undefined;
       const id = screen.open({
         bounds: box,
+        ...(frame === undefined ? {} : { frameBounds: frame }),
         ...(owners[app] === undefined ? {} : { owner: owners[app] }),
         ...(app === "spoof" ? { claims: { pid: apps.in.pid, className: "editor" } } : {}),
         ...(options.colour === undefined ? {} : { colour: rgbOf(options.colour) }),
@@ -866,7 +887,7 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
         ...(options.border === undefined ? {} : { border: { width: options.border.width, colour: rgbOf(options.border.colour) } }),
         ...(options.hole === undefined ? {} : { shape: around(box, options.hole) }),
       });
-      return { id, box };
+      return { id, box, ...(frame === undefined ? {} : { frame }) };
     },
     async movePointer(point) {
       screen.movePointer(point);

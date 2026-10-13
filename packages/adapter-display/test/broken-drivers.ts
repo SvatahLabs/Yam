@@ -1,21 +1,24 @@
 /**
  * One broken fake per conformance case (CA-K03's Done): the fake driver with
- * exactly one rule taken away, so its case — and, read case by case, no rule
- * but the one named — is what fails. The verifier reads each (verification
- * contract step 8): it must break the thing its case names, and nothing else.
+ * exactly one rule taken away. The verifier reads each (verification contract
+ * step 8): it must break the thing its case names, and nothing else — and
+ * `conformance-fake.test.ts` runs every case against every one, so each fails
+ * its own case and no other (W3A-12). A rule several cases stand on, as the
+ * pointer's scope is, is in `CAUGHT`: a broken driver some case must catch.
  */
-import { FakeDriver, type FakeScreen, type FakeWindow } from "../src/drivers/fake.js";
-import type { DriverBatch, DriverEvent, DriverOutcome, Expectation } from "../src/driver.js";
+import { FakeDriver, charOf, type FakeScreen, type FakeWindow } from "../src/drivers/fake.js";
+import { OUTCOME_CODES, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation } from "../src/driver.js";
+import { modifierOf } from "../src/keys.js";
 import type { GuardSet } from "../src/scope.js";
 import type { DisplayPoint, WindowInfo } from "../src/types.js";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-/** Moves a pixel off where it was asked. */
+/** A move lands two pixels off where it was asked; clicks, drags and scrolls land where they were. */
 class OffByTwo extends FakeDriver {
-  override readonly name = "off by two";
-  protected override async pointTo(index: number, type: string, at: DisplayPoint | undefined, guard: GuardSet, expect?: Expectation): Promise<void> {
-    await super.pointTo(index, type, at === undefined ? undefined : { x: at.x + 2, y: at.y }, guard, expect);
+  override readonly name = "a move off by two";
+  protected override async runEvent(index: number, event: DriverEvent, batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome> {
+    return await super.runEvent(index, event.type === "move" ? { ...event, at: { x: event.at.x + 2, y: event.at.y } } : event, batch, signal);
   }
 }
 
@@ -53,15 +56,25 @@ class SlowClicks extends FakeDriver {
   }
 }
 
-/** Jumps from the start of a drag to its end. */
+/** Jumps from the start of a drag to its end, with no way between; the end is still checked, the modifiers still held. */
 class Teleports extends FakeDriver {
   override readonly name = "teleports";
   protected override async runEvent(index: number, event: DriverEvent, batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome> {
     if (event.type !== "drag") return await super.runEvent(index, event, batch, signal);
-    await this.pointTo(index, event.type, event.from, batch.guard, event.expect);
+    const guard = batch.guard;
+    await this.pointTo(index, event.type, event.from, guard, event.expect);
+    if (event.modifiers.length > 0) this.checkKeys(index, event.type, guard);
+    for (const mod of event.modifiers) this.press(mod);
     this.down(1);
     this.screen.movePointer(event.to);
+    try {
+      this.checkPointer(index, event.type, event.to, guard, event.expectEnd);
+    } catch (error) {
+      await this.dragRefused(event.from, 1);
+      throw error;
+    }
     this.up(1);
+    for (const mod of [...event.modifiers].reverse()) this.unpress(mod);
     return { index, type: "drag", status: "succeeded" };
   }
 }
@@ -74,10 +87,11 @@ class OneNotch extends FakeDriver {
   }
 }
 
-/** Types only what is ASCII and drops the rest. */
+/** Drops what it could type beyond ASCII; what it cannot type at all is still refused first. */
 class AsciiOnly extends FakeDriver {
   override readonly name = "ascii only";
   protected override async typeText(index: number, text: string, guard: GuardSet, delayMs: number): Promise<DriverOutcome> {
+    if ([...text].some((one) => !this.producible(one))) return await super.typeText(index, text, guard, delayMs);
     return await super.typeText(index, [...text].filter((one) => one.charCodeAt(0) < 128).join(""), guard, delayMs);
   }
 }
@@ -91,15 +105,16 @@ class NoShift extends FakeDriver {
   }
 }
 
-/** Presses a chord's keys one after another, each released before the next. */
+/** Presses a chord's keys one after another, each released before the next; each chord still checked. */
 class Unchorded extends FakeDriver {
   override readonly name = "unchorded";
   protected override async runEvent(index: number, event: DriverEvent, batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome> {
     if (event.type !== "key") return await super.runEvent(index, event, batch, signal);
     for (let n = 0; n < event.repeat; n += 1) {
       for (const chord of event.chords) {
+        this.checkKeys(index, event.type, batch.guard);
         for (const keysym of chord) {
-          this.press(keysym);
+          this.press(keysym, modifierOf(keysym) === undefined ? charOf(keysym) : undefined);
           this.unpress(keysym);
         }
       }
@@ -108,26 +123,28 @@ class Unchorded extends FakeDriver {
   }
 }
 
-/** Points at anything: no hit-test before a pointer event. */
-class NoPointerGuard extends FakeDriver {
-  override readonly name = "no pointer guard";
-  protected override checkPointer(): void {
-    // Removed.
+/** Goes on after an event is refused: what comes after it runs. A stop still stops it. */
+class GoesOnAfterRefusal extends FakeDriver {
+  override readonly name = "goes on after a refusal";
+  protected override stopsAt(outcome: DriverOutcome): boolean {
+    return outcome.status !== "refused" || outcome.code === OUTCOME_CODES.stopped;
   }
 }
 
-/** Checks the focus once, before the first character, and never again. */
+/** Counts a window the window system cannot attribute as some application's, so a scope of `*` covers it. */
+class TrustsUnattributed extends FakeDriver {
+  override readonly name = "trusts the unattributable";
+  protected override ownerOf(window: WindowInfo | undefined): WindowInfo | undefined {
+    return window !== undefined && window.owner === undefined ? { ...window, owner: { pid: -1 } } : window;
+  }
+}
+
+/** Checks the focus before the first character of a text, and never again; every other check kept. */
 class FocusOnce extends FakeDriver {
   override readonly name = "focus checked once";
-  protected override async typeText(index: number, text: string, guard: GuardSet, delayMs: number): Promise<DriverOutcome> {
-    this.checkKeys(index, "type", guard, 0);
-    for (const char of text) {
-      const keysym = char === " " ? "space" : char;
-      this.press(keysym, char);
-      this.unpress(keysym);
-      if (delayMs > 0) await sleep(delayMs);
-    }
-    return { index, type: "type", status: "succeeded", typed: text.length };
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    if (type === "type" && typed !== undefined && typed > 0) return;
+    super.checkKeys(index, type, guard, typed);
   }
 }
 
@@ -141,11 +158,98 @@ class TrustsClaims extends FakeDriver {
   }
 }
 
-/** Takes no notice of the exclusions. */
-class NoExclusions extends FakeDriver {
-  override readonly name = "no exclusions";
+/** An exclusion by pid is ignored; one by executable still holds. */
+class PidExclusionsIgnored extends FakeDriver {
+  override readonly name = "exclusions by pid ignored";
+  private only(guard: GuardSet): GuardSet {
+    return { ...guard, excluded: { ...(guard.excluded.executables === undefined ? {} : { executables: guard.excluded.executables }) } };
+  }
   protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
-    super.checkPointer(index, type, point, { ...guard, excluded: {} }, expect);
+    super.checkPointer(index, type, point, this.only(guard), expect);
+  }
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    super.checkKeys(index, type, this.only(guard), typed);
+  }
+}
+
+/** An exclusion by executable is ignored; one by pid still holds — a new process of an excluded program is reached. */
+class ExecutableExclusionsIgnored extends FakeDriver {
+  override readonly name = "exclusions by executable ignored";
+  private only(guard: GuardSet): GuardSet {
+    return { ...guard, excluded: { ...(guard.excluded.pids === undefined ? {} : { pids: guard.excluded.pids }) } };
+  }
+  protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
+    super.checkPointer(index, type, point, this.only(guard), expect);
+  }
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    super.checkKeys(index, type, this.only(guard), typed);
+  }
+}
+
+/** Judges keys by input.pointer's scope: an agent allowed to point at an application may type into it. */
+class KeysByPointerScope extends FakeDriver {
+  override readonly name = "keys by the pointer's scope";
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    super.checkKeys(index, type, { ...guard, keyboard: guard.pointer }, typed);
+  }
+}
+
+/** Presses a drag down where it starts without checking that point; its end is still checked. */
+class DragStartUnchecked extends FakeDriver {
+  override readonly name = "a drag's start unchecked";
+  protected override async pointTo(index: number, type: string, at: DisplayPoint | undefined, guard: GuardSet, expect?: Expectation): Promise<void> {
+    if (type !== "drag") return await super.pointTo(index, type, at, guard, expect);
+    if (at !== undefined) this.screen.movePointer(at);
+  }
+}
+
+/** Scrolls whatever is under the point, unchecked. */
+class ScrollUnchecked extends FakeDriver {
+  override readonly name = "a scroll unchecked";
+  protected override async pointTo(index: number, type: string, at: DisplayPoint | undefined, guard: GuardSet, expect?: Expectation): Promise<void> {
+    if (type !== "scroll") return await super.pointTo(index, type, at, guard, expect);
+    if (at !== undefined) this.screen.movePointer(at);
+  }
+}
+
+/** Counts a window manager's frame and decorations as the application's. */
+class DecorationsAsApplication extends FakeDriver {
+  override readonly name = "decorations as the application";
+  protected override ownerOf(window: WindowInfo | undefined): WindowInfo | undefined {
+    return window === undefined ? undefined : { ...window, bounds: window.frameBounds ?? window.bounds };
+  }
+}
+
+/** Presses a key chord without checking where its keys go; still chorded. */
+class ChordsUnchecked extends FakeDriver {
+  override readonly name = "key chords unchecked";
+  protected override async runEvent(index: number, event: DriverEvent, batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome> {
+    if (event.type !== "key") return await super.runEvent(index, event, batch, signal);
+    for (let n = 0; n < event.repeat; n += 1) {
+      for (const chord of event.chords) {
+        for (const keysym of chord) this.press(keysym, modifierOf(keysym) === undefined ? charOf(keysym) : undefined);
+        for (const keysym of [...chord].reverse()) this.unpress(keysym);
+      }
+    }
+    return { index, type: "key", status: "succeeded" };
+  }
+}
+
+/** Presses a key left down, or held for a time, without checking where it goes. */
+class HeldKeysUnchecked extends FakeDriver {
+  override readonly name = "held keys unchecked";
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    if (type === "hold" || type === "keyDown") return;
+    super.checkKeys(index, type, guard, typed);
+  }
+}
+
+/** Holds a click's modifiers without checking where they go: the keyboard's focus. */
+class ClickModifiersUnchecked extends FakeDriver {
+  override readonly name = "a click's modifiers unchecked";
+  protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+    if (type === "click") return;
+    super.checkKeys(index, type, guard, typed);
   }
 }
 
@@ -293,32 +397,85 @@ class KeepsOnCancel extends FakeDriver {
   override readonly name = "keeps keys on a cancellation";
   protected override async releaseOnCancel(): Promise<void> {}
 }
+/** release() from outside does nothing; every path inside a batch still lets go. */
 class ReleaseDoesNothing extends FakeDriver {
   override readonly name = "release() does nothing";
   override async release(): Promise<{ keys: string[]; buttons: string[] }> {
     return { keys: [], buttons: [] };
   }
+  private async letGo(): Promise<void> {
+    await FakeDriver.prototype.release.call(this);
+  }
   protected override async releaseAtEnd(): Promise<void> {
-    await super.release();
+    await this.letGo();
+  }
+  protected override async releaseOnRefusal(): Promise<void> {
+    await this.letGo();
+  }
+  protected override async releaseOnCancel(): Promise<void> {
+    await this.letGo();
+  }
+  protected override async releaseOnStop(): Promise<void> {
+    await this.letGo();
+  }
+  protected override async releaseOnDisconnect(): Promise<void> {
+    await this.letGo();
   }
 }
-class HoldsThroughStop extends FakeDriver {
-  override readonly name = "holds through a stop";
-  protected override async pause(_index: number, _type: string, ms: number): Promise<void> {
-    await sleep(ms);
-  }
+class KeepsOnStop extends FakeDriver {
+  override readonly name = "keeps keys on a stop";
   protected override async releaseOnStop(): Promise<void> {}
 }
 class KeepsOnDisconnect extends FakeDriver {
   override readonly name = "keeps keys when its owner goes";
   protected override async releaseOnDisconnect(): Promise<void> {}
 }
+/** Lets go of a hold early, at three quarters of its time. */
 class ShortHold extends FakeDriver {
   override readonly name = "short hold";
   protected override async pause(index: number, type: string, ms: number, signal?: AbortSignal): Promise<void> {
-    await super.pause(index, type, type === "hold" ? Math.min(ms, 50) : ms, signal);
+    await super.pause(index, type, type === "hold" ? Math.floor(ms * 0.75) : ms, signal);
   }
 }
+
+/* Rules several cases stand on: each must be caught by some case. */
+
+/** Ignores input.pointer's scope; an unattributable or excluded window is still refused. */
+class PointerScopeIgnored extends FakeDriver {
+  override readonly name = "the pointer's scope ignored";
+  protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
+    super.checkPointer(index, type, point, { ...guard, pointer: { all: true } }, expect);
+  }
+}
+
+/** A wait or a hold does not hear a stop, and runs its full time; a cancellation still cuts it short. */
+class DeafToStops extends FakeDriver {
+  override readonly name = "a hold deaf to a stop";
+  protected override async pause(index: number, type: string, ms: number, signal?: AbortSignal): Promise<void> {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      const stopped = this.screen.stopped;
+      this.screen.stopped = false;
+      try {
+        await super.pause(index, type, Math.min(10, Math.max(0, until - Date.now())), signal);
+      } finally {
+        this.screen.stopped = this.screen.stopped || stopped;
+      }
+    }
+  }
+}
+
+/** Moves the pointer to a point before checking it: a refused point has already been reached. */
+class MovesBeforeChecking extends FakeDriver {
+  override readonly name = "moves before checking";
+  protected override async pointTo(index: number, type: string, at: DisplayPoint | undefined, guard: GuardSet, expect?: Expectation): Promise<void> {
+    if (at !== undefined) this.screen.movePointer(at);
+    this.checkPointer(index, type, at ?? this.screen.pointer, guard, expect);
+  }
+}
+
+/** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
+export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [PointerScopeIgnored, DeafToStops, MovesBeforeChecking];
 
 /** The broken fake for each case: the case must fail against it. */
 export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDriver>> = {
@@ -331,11 +488,11 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "type-ascii": NoShift,
   "type-unicode": AsciiOnly,
   chords: Unchorded,
-  "out-of-scope-click": NoPointerGuard,
-  unattributed: NoPointerGuard,
+  "out-of-scope-click": GoesOnAfterRefusal,
+  unattributed: TrustsUnattributed,
   "focus-moves": FocusOnce,
   claims: TrustsClaims,
-  exclusion: NoExclusions,
+  exclusion: PidExclusionsIgnored,
   "drag-refused": DropsOnRefusal,
   serial: Interleaves,
   stale: NoStaleness,
@@ -349,11 +506,19 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "embedded-mask": NoEmbedded,
   "shape-click": IgnoresShapes,
   "shape-mask": NoShapes,
+  "keyboard-scope": KeysByPointerScope,
+  "drag-start": DragStartUnchecked,
+  "scroll-refused": ScrollUnchecked,
+  "exclusion-by-executable": ExecutableExclusionsIgnored,
+  decorations: DecorationsAsApplication,
+  "chord-refused": ChordsUnchecked,
+  "held-key-refused": HeldKeysUnchecked,
+  "click-modifiers-scope": ClickModifiersUnchecked,
   "release-at-end": KeepsAtEnd,
   "release-on-refusal": KeepsOnRefusal,
   "release-on-cancel": KeepsOnCancel,
   "release-explicit": ReleaseDoesNothing,
-  "release-on-stop": HoldsThroughStop,
+  "release-on-stop": KeepsOnStop,
   "release-on-disconnect": KeepsOnDisconnect,
   hold: ShortHold,
 };

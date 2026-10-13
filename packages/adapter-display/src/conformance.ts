@@ -27,6 +27,8 @@ export interface BenchWindow {
   readonly id: string;
   /** The client area, in display units: inside its border, where it was placed. */
   readonly box: Box;
+  /** The window manager's frame around it, decorations included, when it has one. */
+  readonly frame?: Box;
 }
 
 /**
@@ -43,6 +45,8 @@ export interface BenchWindowOptions {
   readonly border?: { readonly width: number; readonly colour: number };
   /** A hole in the window's shape, in display units: what is below shows through it, and is what a point there reaches. */
   readonly hole?: Box;
+  /** Managed by a window manager, which draws a frame around it; the window it answers says where (`frame`). */
+  readonly decorated?: boolean;
 }
 
 /**
@@ -314,7 +318,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
   },
   {
     id: "out-of-scope-click",
-    title: "refuses a click on another application's window, which receives nothing",
+    title: "refuses a click on another application's window, which receives nothing, and runs nothing after it",
     async run(bench) {
       const mine = await bench.open("in", LEFT);
       const theirs = await bench.open("out", RIGHT);
@@ -486,6 +490,122 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       }
     },
   },
+  /* ── every kind of event is checked, by the scope it needs (W3A-12; design §12.1, §12.4) ── */
+  {
+    id: "keyboard-scope",
+    title: "judges keys by input.keyboard's scope, not input.pointer's",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      await bench.focus(mine);
+      const app = { pids: [bench.apps.in.pid] };
+      await bench.clear();
+      const pointOnly = await run(bench, [{ type: "type", text: "abc" }], { view: app, pointer: app, keyboard: {}, excluded: {} });
+      check(pointOnly[0]!.status === "refused" && typedText(await bench.received(mine)) === "", `allowed to point at it, not to type into it: ${json(pointOnly)}`);
+      await bench.clear();
+      const typeOnly = await run(bench, [{ type: "type", text: "abc" }], { view: app, pointer: {}, keyboard: app, excluded: {} });
+      check(succeeded(typeOnly) && typedText(await bench.received(mine)) === "abc", `allowed to type into it, not to point at it: ${json(typeOnly)}`);
+    },
+  },
+  {
+    id: "drag-start",
+    title: "refuses a drag that starts on another application's window, which receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "drag", from: centre(theirs.box), to: centre(mine.box), button: "left", modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
+      check(presses(await bench.received(mine)).length === 0, "the in-scope window received a press");
+      await nothingDown(bench, "after the refused drag");
+    },
+  },
+  {
+    id: "scroll-refused",
+    title: "refuses a scroll over another application's window, which receives nothing",
+    async run(bench) {
+      await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "scroll", at: centre(theirs.box), direction: "down", amount: 3, modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
+    },
+  },
+  {
+    id: "exclusion-by-executable",
+    title: "never reaches a program excluded by its executable, whatever its pid",
+    async run(bench) {
+      const executable = bench.apps.out.executable;
+      if (executable === undefined) throw new BenchCannot(`${bench.name} cannot say which executable the other application runs`);
+      const excluded = await bench.open("out", RIGHT);
+      await bench.clear();
+      const guard: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { executables: [executable] } };
+      const outcomes = await run(bench, [{ type: "click", at: centre(excluded.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(excluded)).length === 0, "the excluded program received the click");
+    },
+  },
+  {
+    id: "decorations",
+    title: "refuses a point on a window manager's frame, which no application draws",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT, { decorated: true });
+      const frame = mine.frame;
+      if (frame === undefined || frame.y >= mine.box.y) throw new BenchCannot(`${bench.name} has no window manager drawing a frame with a title bar here`);
+      await bench.clear();
+      const titleBar = { x: mine.box.x + 20, y: Math.floor((frame.y + mine.box.y) / 2) };
+      const everything: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} };
+      const outcomes = await run(bench, [{ type: "click", at: titleBar, button: "left", count: 1, modifiers: [] }], everything);
+      check(outcomes[0]!.status === "refused", `a click on the title bar at ${json(titleBar)}: ${json(outcomes)}`);
+      check(presses(await bench.received(mine)).length === 0, "the window received the click");
+    },
+  },
+  {
+    id: "chord-refused",
+    title: "refuses a key chord that would reach another application, which receives nothing",
+    async run(bench) {
+      await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(theirs);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "key", chords: [["Control_L", "a"]], repeat: 1 }]);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(theirs)).filter((one) => one.kind === "key-press" || one.kind === "key-release").length === 0, `the other application received ${json(await bench.received(theirs))}`);
+      await nothingDown(bench, "after the refused chord");
+    },
+  },
+  {
+    id: "held-key-refused",
+    title: "refuses a key pressed and left down, or held for a time, that would reach another application",
+    async run(bench) {
+      await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(theirs);
+      for (const event of [{ type: "keyDown", keysym: "Shift_L" }, { type: "hold", keysyms: ["Shift_L"], durationMs: 100 }] as const) {
+        await bench.clear();
+        const outcomes = await run(bench, [event]);
+        check(outcomes[0]!.status === "refused", `${event.type}: ${json(outcomes)}`);
+        const got = (await bench.received(theirs)).filter((one) => one.kind === "key-press" || one.kind === "key-release");
+        check(got.length === 0, `${event.type}: the other application received ${json(got)}`);
+        await nothingDown(bench, `after the refused ${event.type}`);
+      }
+    },
+  },
+  {
+    id: "click-modifiers-scope",
+    title: "sends a click's modifiers to no application outside input.keyboard: they go to the window with the focus",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(theirs);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(mine.box), button: "left", count: 1, modifiers: ["Shift_L"] }]);
+      const got = (await bench.received(theirs)).filter((one) => one.kind === "key-press" || one.kind === "key-release");
+      check(got.length === 0, `a click on the in-scope window with Shift held, the focus on the other application: ${json(outcomes)}; it received ${json(got)}`);
+      await nothingDown(bench, "after the click");
+    },
+  },
   /* ── nothing is left down (CC-05; design §8, "Never stuck") ── */
   {
     id: "release-at-end",
@@ -505,8 +625,8 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       const mine = await bench.open("in", LEFT);
       const theirs = await bench.open("out", RIGHT);
       await bench.focus(mine);
-      const outcomes = await run(bench, [{ type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(mine.box) }, { type: "move", at: centre(theirs.box) }, { type: "keyUp", keysym: "Shift_L" }]);
-      check(outcomes[2]!.status === "refused" && outcomes[3]!.status === "not-run", json(outcomes));
+      const outcomes = await run(bench, [{ type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(mine.box) }, { type: "move", at: centre(theirs.box) }]);
+      check(outcomes[2]!.status === "refused", json(outcomes));
       await nothingDown(bench, "after a refusal holding shift and the left button");
     },
   },

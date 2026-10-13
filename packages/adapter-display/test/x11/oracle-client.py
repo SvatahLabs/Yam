@@ -51,6 +51,16 @@ proto(x11.XUnmapWindow, c_int, c_void_p, c_ulong)
 proto(x11.XGrabKey, c_int, c_void_p, c_int, c_uint, c_ulong, c_int, c_int, c_int)
 proto(x11.XUngrabKey, c_int, c_void_p, c_int, c_uint, c_ulong)
 proto(x11.XSetWindowBorder, c_int, c_void_p, c_ulong, c_ulong)
+proto(x11.XQueryTree, c_int, c_void_p, c_ulong, POINTER(c_ulong), POINTER(c_ulong), POINTER(POINTER(c_ulong)), POINTER(c_uint))
+proto(x11.XFree, c_int, c_void_p)
+
+class XWindowAttributes(ctypes.Structure):
+    _fields_ = [("x", c_int), ("y", c_int), ("width", c_int), ("height", c_int), ("border_width", c_int), ("depth", c_int),
+                ("visual", c_void_p), ("root", c_ulong), ("class_", c_int), ("bit_gravity", c_int), ("win_gravity", c_int),
+                ("backing_store", c_int), ("backing_planes", c_ulong), ("backing_pixel", c_ulong), ("save_under", c_int),
+                ("colormap", c_ulong), ("map_installed", c_int), ("map_state", c_int), ("all_event_masks", c_long),
+                ("your_event_mask", c_long), ("do_not_propagate_mask", c_long), ("override_redirect", c_int), ("screen", c_void_p)]
+proto(x11.XGetWindowAttributes, c_int, c_void_p, c_ulong, POINTER(XWindowAttributes))
 proto(x11.XGetInputFocus, c_int, c_void_p, POINTER(c_ulong), POINTER(c_int))
 proto(xtst.XTestFakeMotionEvent, c_int, c_void_p, c_int, c_int, c_int, c_ulong)
 
@@ -362,6 +372,27 @@ def handle(cmd):
         xtst.XTestFakeMotionEvent(dpy, -1, int(cmd["x"]), int(cmd["y"]), 0)
         x11.XSync(dpy, 0)
         return {}
+    if op == "frame":
+        # The root's child that holds the window — a window manager's frame — and its box, border included; null when it is the window.
+        window = int(cmd["id"], 16)
+        top = window
+        while True:
+            r, parent, kids, n = c_ulong(), c_ulong(), POINTER(c_ulong)(), c_uint()
+            if not x11.XQueryTree(dpy, top, byref(r), byref(parent), byref(kids), byref(n)):
+                return {"frame": None}
+            if kids:
+                x11.XFree(kids)
+            if parent.value in (0, root):
+                break
+            top = parent.value
+        if top == window:
+            return {"frame": None}
+        x, y, child = c_int(), c_int(), c_ulong()
+        x11.XTranslateCoordinates(dpy, top, root, 0, 0, byref(x), byref(y), byref(child))
+        geometry = XWindowAttributes()
+        x11.XGetWindowAttributes(dpy, top, byref(geometry))
+        bw = geometry.border_width
+        return {"frame": [x.value - bw, y.value - bw, geometry.width + 2 * bw, geometry.height + 2 * bw]}
     if op == "getFocus":
         focus, revert = c_ulong(), c_int()
         x11.XGetInputFocus(dpy, byref(focus), byref(revert))
