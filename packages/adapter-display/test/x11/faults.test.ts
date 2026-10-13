@@ -3,17 +3,19 @@
  * requirements scenario 10; CA-K03's harness, CA-K04's Done: "fault injection
  * leaves nothing pressed").
  *
- * On X11 the server lets go of a client's XTEST presses when the client
- * disconnects, so killing a helper proves nothing: a helper with no release
- * logic at all passes. So the harness hangs it (SIGSTOP, its X connection
- * open) while it holds Shift and button 1, kills its owner, closes its
- * standard input, and stops it — and says, for each, which mechanism let go:
+ * An X server lets go of a dead client's XTEST presses only when it resets, as
+ * its last client disconnects; while any other client is connected — a window
+ * manager, an application, this bench's own clients — it keeps them down
+ * (W3A-01, W3A-29). On a server that has just reset, killing a helper proves
+ * nothing: a helper with no release logic at all passes. So the harness hangs
+ * it (SIGSTOP, its X connection open) while it holds Shift and button 1, kills
+ * its owner, closes its standard input, and stops it — and says, for each,
+ * which mechanism let go:
  *
  * - hung: the owner's watchdog kills it after two seconds of silence, and a
- *   replacement helper releases the owner's mirror of what it pressed — the X
- *   server does not let go of a dead client's XTEST presses on Xvfb 21.1.7
- *   (W3A-01: `xdotool keydown shift` and exit leaves Shift down), so a kill
- *   alone leaves them down, which the second case shows;
+ *   replacement helper releases the owner's mirror of what it pressed — a kill
+ *   alone leaves them down while another client is connected, which the
+ *   W3A-01 cases show;
  * - owner killed: the helper reads end-of-file and lets go itself, while it
  *   is still connected — shown by the presses coming up while its process is
  *   alive (it stays connected a while longer, `lingerMs`, for this);
@@ -31,7 +33,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { DRIVER_CASES, Mismatch, runCase } from "../../src/conformance.js";
-import { X11Driver } from "../../src/drivers/x11.js";
+import { X11Driver, findPython } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
 import { serverPressed, startOf, x11Bench, x11Here, xEnv } from "./bench.js";
 
@@ -72,10 +74,94 @@ const down = (): boolean => {
   const now = serverPressed(display);
   return now.keys.length > 0 && now.buttons.length > 0;
 };
-const nothingDown = (): boolean => {
-  const now = serverPressed(display);
+const nothingDownOn = (on: string): boolean => {
+  const now = serverPressed(on);
   return now.keys.length === 0 && now.buttons.length === 0;
 };
+const nothingDown = (): boolean => nothingDownOn(display);
+
+/** Whether a window manager says it runs on `on` (`_NET_SUPPORTING_WM_CHECK` on the root). */
+const windowManagerOn = (on: string): boolean => /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(on) }).stdout ?? "");
+
+/** Let go of what the press-and-exit client pressed, as a person would. */
+const letGoOf = (on: string): void => void spawnSync("xdotool", ["keyup", "Control_L", "mouseup", "3"], { env: { ...process.env, DISPLAY: on } });
+
+/** An XTEST client of no part of Yam's: it presses Control and button 3, and exits with nothing let go of. */
+const PRESS_AND_EXIT = [
+  "import ctypes, os",
+  "x = ctypes.CDLL('libX11.so.6'); t = ctypes.CDLL('libXtst.so.6')",
+  "x.XOpenDisplay.restype = ctypes.c_void_p; x.XOpenDisplay.argtypes = [ctypes.c_char_p]",
+  "x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XKeysymToKeycode.restype = ctypes.c_ubyte",
+  "x.XStringToKeysym.argtypes = [ctypes.c_char_p]; x.XStringToKeysym.restype = ctypes.c_ulong",
+  "t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]",
+  "t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]",
+  "x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]",
+  "d = x.XOpenDisplay(None)",
+  "assert d, 'no display'",
+  "t.XTestFakeKeyEvent(d, x.XKeysymToKeycode(d, x.XStringToKeysym(b'Control_L')), 1, 0); t.XTestFakeButtonEvent(d, 3, 1, 0); x.XSync(d, 0)",
+  "os._exit(0)",
+].join("\n");
+
+/** What is down on `on` a second after the press-and-exit client ran there. */
+async function pressedAfterAClientExits(on: string): Promise<{ keys: string[]; buttons: number[] }> {
+  expect(nothingDownOn(on), "something was down before the client pressed").toBe(true);
+  const ran = spawnSync(findPython()!, ["-I", "-c", PRESS_AND_EXIT], { encoding: "utf8", env: xEnv(on) });
+  expect(ran.status, ran.stderr).toBe(0);
+  await new Promise((done) => setTimeout(done, 1_000));
+  return serverPressed(on);
+}
+
+/** A plain X client — nothing of Yam's, pressing nothing, mapping nothing — connected to `on` until `end`. */
+async function plainClient(on: string): Promise<{ end: () => Promise<void> }> {
+  const program = [
+    "import ctypes, sys",
+    "x = ctypes.CDLL('libX11.so.6')",
+    "x.XOpenDisplay.restype = ctypes.c_void_p; x.XOpenDisplay.argtypes = [ctypes.c_char_p]",
+    "x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]",
+    "d = x.XOpenDisplay(None)",
+    "assert d, 'no display'",
+    "x.XSync(d, 0)",
+    "print('connected', flush=True)",
+    "sys.stdin.read()",
+  ].join("\n");
+  const child = spawn(findPython()!, ["-I", "-c", program], { env: xEnv(on), stdio: ["pipe", "pipe", "inherit"] });
+  const ended = new Promise<void>((done) => child.once("exit", () => done()));
+  await Promise.race([
+    new Promise<void>((done) => createInterface({ input: child.stdout }).once("line", () => done())),
+    ended.then(() => Promise.reject(new Error(`the plain client could not connect to ${on}`))),
+  ]);
+  return {
+    end: async () => {
+      child.stdin.end();
+      await ended;
+    },
+  };
+}
+
+const haveXvfb = here.ready && spawnSync("sh", ["-c", "command -v Xvfb"], { encoding: "utf8" }).stdout.trim() !== "";
+
+/** An X server of this test's own, on a display number no server holds, that resets when its last client leaves (no -noreset). */
+async function ownXvfb(): Promise<{ display: string; end: () => Promise<void> }> {
+  const number = [90, 91, 92, 93, 94].find((n) => !existsSync(`/tmp/.X${String(n)}-lock`) && !existsSync(`/tmp/.X11-unix/X${String(n)}`));
+  if (number === undefined) throw new Error("no free display number from :90 to :94 for a server of this test's own");
+  const name = `:${String(number)}`;
+  const server = spawn("Xvfb", [name, "-screen", "0", "640x480x24", "-nolisten", "tcp"], { stdio: "ignore" });
+  const ended = new Promise<void>((done) => server.once("exit", () => done()));
+  const end = async (): Promise<void> => {
+    server.kill("SIGTERM");
+    await ended;
+  };
+  try {
+    await waitFor(`Xvfb ${name} answering`, () => spawnSync("xdpyinfo", ["-display", name], { stdio: "ignore" }).status === 0, 10_000);
+  } catch (error) {
+    await end();
+    throw error;
+  }
+  return { display: name, end };
+}
+
+/** The root property that marks a server generation, as `xprop` prints it; a reset takes it, and its atom, away. */
+const generationMark = (on: string): string => (spawnSync("xprop", ["-root", "YAM_W3A29"], { encoding: "utf8", env: xEnv(on) }).stdout ?? "").trim();
 
 /** The helper with one of its lines replaced: the replacement must take, or the mutation proves nothing. */
 function mutated(find: string, replace: string): string {
@@ -117,35 +203,52 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
     }
   }, 30_000);
 
-  it("with a window manager running, the X server keeps a dead client's XTEST presses (W3A-01); with none, it lets go", async () => {
-    // An XTEST client of no part of Yam's: it presses Control and button 3, and exits.
-    const pressAndExit = [
-      "import ctypes, os",
-      "x = ctypes.CDLL('libX11.so.6'); t = ctypes.CDLL('libXtst.so.6')",
-      "x.XOpenDisplay.restype = ctypes.c_void_p; x.XOpenDisplay.argtypes = [ctypes.c_char_p]",
-      "x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XKeysymToKeycode.restype = ctypes.c_ubyte",
-      "x.XStringToKeysym.argtypes = [ctypes.c_char_p]; x.XStringToKeysym.restype = ctypes.c_ulong",
-      "t.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]",
-      "t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]",
-      "x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]",
-      "d = x.XOpenDisplay(None)",
-      "assert d, 'no display'",
-      "t.XTestFakeKeyEvent(d, x.XKeysymToKeycode(d, x.XStringToKeysym(b'Control_L')), 1, 0); t.XTestFakeButtonEvent(d, 3, 1, 0); x.XSync(d, 0)",
-      "os._exit(0)",
-    ].join("\n");
-    expect(nothingDown()).toBe(true);
-    spawnSync("/usr/bin/python3", ["-I", "-c", pressAndExit], { env: xEnv(display) });
-    await new Promise((done) => setTimeout(done, 1_000));
-    const still = serverPressed(display);
-    const manager = /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: { ...process.env, DISPLAY: display } }).stdout);
-    note(`W3A-01\t${manager ? "with a window manager" : "with no window manager"}: a client that pressed Control and button 3 and exited; 1000 ms later: ${JSON.stringify(still)}`);
+  /*
+   * W3A-01's cause (W3A-29). An X server keeps a dead client's XTEST presses
+   * down while any other client is connected — a window manager is only one
+   * such client — and lets go of them only when it resets, as its last client
+   * disconnects (Xvfb does, unless started with -noreset). A case that found
+   * "with no window manager, it lets go" had nothing else connected: the
+   * server had reset. On a desktop another client is always connected, so a
+   * dead helper's presses always stay down, and the owner's mirror and its
+   * release-only replacement are always what lets them go.
+   */
+  it("the X server keeps a dead client's XTEST presses while any other client is connected: the window manager, or with none a plain client (W3A-01, W3A-29)", async () => {
+    const manager = windowManagerOn(display);
+    // With no window manager the other client is one of this test's own, which presses nothing.
+    const other = manager ? undefined : await plainClient(display);
     try {
-      // Measured on Xvfb 21.1.7: kept with openbox running, let go with none (the review's measurement had no window manager).
-      if (manager) expect(still.keys.length + still.buttons.length, "the server let go of the dead client's presses").toBeGreaterThan(0);
-      else expect(still).toEqual({ keys: [], buttons: [] });
+      const still = await pressedAfterAClientExits(display);
+      note(`W3A-01\t${manager ? "a window manager connected" : "no window manager, a plain client connected"}: a client that pressed Control and button 3 and exited; 1000 ms later: ${JSON.stringify(still)}`);
+      expect(still.keys, "the server let go of the dead client's Control").toHaveLength(1);
+      expect(still.buttons, "the server let go of the dead client's button 3").toEqual([3]);
     } finally {
-      spawnSync("xdotool", ["keyup", "Control_L", "mouseup", "3"], { env: { ...process.env, DISPLAY: display } });
+      // Let go by hand while the other client is still connected, so this shared server does not reset.
+      letGoOf(display);
       await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
+      await other?.end();
+    }
+  }, 30_000);
+
+  it.skipIf(!haveXvfb)(`and lets go of them only when it resets, as its last client leaves: on an X server of this test's own (W3A-29)${haveXvfb ? "" : " — skipped: no Xvfb here"}`, async () => {
+    const own = await ownXvfb();
+    try {
+      const other = await plainClient(own.display);
+      // A root property marks this server generation: a reset clears it.
+      spawnSync("xprop", ["-root", "-f", "YAM_W3A29", "8s", "-set", "YAM_W3A29", "kept"], { env: xEnv(own.display) });
+      const still = await pressedAfterAClientExits(own.display);
+      const generation = generationMark(own.display);
+      note(`W3A-29\tan X server of the test's own, a plain client connected: 1000 ms after the presser exited ${JSON.stringify(still)}, mark ${generation}`);
+      expect(still.keys, "kept while the plain client is connected").toHaveLength(1);
+      expect(still.buttons).toEqual([3]);
+      expect(generation, "the server has not reset yet").toMatch(/kept/);
+      await other.end();
+      const took = await waitFor("nothing down once the last client left", () => nothingDownOn(own.display), 4_000);
+      const after = generationMark(own.display);
+      note(`W3A-29\tthe plain client gone, the server's last: nothing down ${String(took)} ms later; mark ${after}`);
+      expect(after, "the server reset: that is what let go").not.toMatch(/kept/);
+    } finally {
+      await own.end();
     }
   }, 30_000);
 

@@ -35,8 +35,8 @@
  *   between events and at least every 10 ms during a wait or a hold, and
  *   beats every 250 ms so its owner can tell slow from hung. It tells its
  *   owner each press before injecting it, so an owner that has to kill it
- *   knows what to have a replacement let go of: on Xvfb 21.1.7 the server
- *   keeps a dead client's XTEST presses (W3A-01).
+ *   knows what to have a replacement let go of: an X server keeps a dead
+ *   client's XTEST presses while any other client is connected (W3A-29).
  * - Capture: `XGetImage` of the root under the grab, beside the table read
  *   under the same grab; 24- and 32-bit TrueColor only, anything else
  *   refused, never garbled.
@@ -530,8 +530,8 @@ REMAPPED = {}          # keycode -> original keysyms row
 
 # The owner's mirror of the pressed set (design §8): every press is told to the
 # owner before it is injected, and every release after, so a helper that hangs
-# or dies leaves its owner knowing what to let go of. Not every X server lets go
-# of a dead client's XTEST presses: Xvfb 21.1.7 keeps them down (W3A-01).
+# or dies leaves its owner knowing what to let go of. An X server keeps a dead
+# client's XTEST presses down while any other client is connected (W3A-29).
 def fake_key(kc, down):
     if down:
         say({"p": "k%d" % kc})

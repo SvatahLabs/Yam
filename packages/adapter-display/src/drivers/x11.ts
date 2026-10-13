@@ -15,9 +15,10 @@
  *   and tells its owner every press before it injects it and every release
  *   after, so the owner holds a mirror of what is down. One that says nothing
  *   for two seconds while a call waits is killed, and a replacement started
- *   only to let go releases the mirror — as §8 has it for macOS and Windows —
- *   because on Xvfb 21.1.7 the server does not let go of a dead client's
- *   XTEST presses (W3A-01; the review measured 21.1.12 doing so). A helper
+ *   only to let go releases the mirror — as §8 has it for every platform —
+ *   because an X server keeps a dead client's XTEST presses down while any
+ *   other client is connected, and on a desktop one always is: it lets go
+ *   only when it resets, as its last client leaves (W3A-01, W3A-29). A helper
  *   whose owner goes away lets go itself, before it disconnects.
  *
  * In this version nothing reaches it through the broker (CA-K01); tests
@@ -242,9 +243,9 @@ export class X11Driver implements DisplayDriver {
   constructor(private readonly options: X11DriverOptions = {}) {}
 
   /**
-   * Start a helper only to release what another held (design §8): on this X
-   * server version a dead client's XTEST presses are not let go of when it
-   * disconnects (W3A-01), so killing a hung helper is not enough.
+   * Start a helper only to release what another held (design §8): an X
+   * server keeps a dead client's XTEST presses while any other client is
+   * connected (W3A-01, W3A-29), so killing a hung helper is not enough.
    */
   private releaseFor(python: string, mirror: ReadonlySet<string>): Promise<void> {
     const keys = [...mirror].filter((one) => one.startsWith("k")).map((one) => Number(one.slice(1)));
