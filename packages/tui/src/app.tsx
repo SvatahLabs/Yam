@@ -211,6 +211,22 @@ export function App(props: AppProps): React.JSX.Element {
     },
     [props.service],
   );
+  /** The cockpit as it was last drawn: whether Access is the screen showing, and with what. */
+  const showing = useRef<UiState | undefined>(undefined);
+  /**
+   * Access read again — the chip's, and the screen's when Access is showing —
+   * for what no event said (W3A-48): a request raised while the stream was
+   * not open. A screen read for another visit of Access, or another screen,
+   * is not put back over it.
+   */
+  const readAccessAgain = useCallback(async (): Promise<void> => {
+    void loadAccess();
+    const shown = showing.current;
+    if (shown?.screen !== "access") return;
+    const state = await loadScreen("access", shown.params).catch(() => undefined);
+    if (state === undefined) return;
+    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : { ...before, state }));
+  }, [loadAccess, loadScreen]);
   /**
    * The waiting request on show, when it appeared — a key inside the guard is
    * no answer — and the first of its rows on screen, when it has more than fit.
@@ -349,6 +365,9 @@ export function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (ui !== undefined) props.onState?.(ui);
   }, [ui, props]);
+  useEffect(() => {
+    showing.current = ui;
+  }, [ui]);
 
   /*
    * The request that waited behind a line being typed or the palette opens
@@ -373,7 +392,9 @@ export function App(props: AppProps): React.JSX.Element {
    *
    * A stream that drops says so and offers the key that retries it. It does not
    * reload behind a person's back: a screen that reloaded itself while a cursor
-   * was on a row is a screen that moved the row.
+   * was on a row is a screen that moved the row. Access is the exception, read
+   * again when the stream opens (W3A-48): what was raised while it was not open
+   * no event will say.
    */
   useEffect(() => {
     let stopped = false;
@@ -382,6 +403,18 @@ export function App(props: AppProps): React.JSX.Element {
       unsubscribe = props.service.subscribe((event) => {
         if (stopped) return;
         setStream("live");
+        /*
+         * A stream's opening snapshot is one copy's waiting requests, and the
+         * model folds one by putting them in place of every copy's (W3A-48):
+         * a request waiting on another copy went out of sight, and `^o` said
+         * nothing waits. Taken as what it is — a stream opening — Access is
+         * read again instead.
+         */
+        if (event.kind === "access.snapshot") {
+          accessEvents.current += 1;
+          void readAccessAgain();
+          return;
+        }
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
         if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
           accessEvents.current += 1;
@@ -402,7 +435,9 @@ export function App(props: AppProps): React.JSX.Element {
           if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
         }
       }, STREAM_STATE((state) => {
-        if (!stopped) setStream(state);
+        if (stopped) return;
+        setStream(state);
+        if (state === "live") void readAccessAgain();
       }));
     } catch {
       setStream("offline");
@@ -411,7 +446,7 @@ export function App(props: AppProps): React.JSX.Element {
       stopped = true;
       unsubscribe?.();
     };
-  }, [props.service, retries, loadAccess, applyAccess]);
+  }, [props.service, retries, loadAccess, applyAccess, readAccessAgain]);
 
   /*
    * The mouse (TV-10, TV-T15).

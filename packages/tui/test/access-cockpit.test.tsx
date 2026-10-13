@@ -596,6 +596,52 @@ describe("a load of Access from before a request does not put it out of sight (W
 });
 
 /*
+ * W3A-48: a broker opens its stream with a snapshot — the requests waiting on
+ * that copy, its own alone — and the model folds one by putting them in place
+ * of the whole list. The cockpit's own broker's reached it on every subscribe
+ * and every ^r, and a request waiting on another copy went out of sight: ^o
+ * said "Nothing is waiting for you." The command line's wrapper drops it now,
+ * as the service does; the cockpit reads Access again when its stream opens,
+ * and a snapshot that reaches it all the same is taken as that, never folded.
+ */
+describe("a stream's opening does not take a request on another copy out of sight (W3A-48)", () => {
+  const COPY = "http://127.0.0.1:2";
+  const THERE = { ...REQUEST, elsewhere: true, broker: COPY };
+
+  it("keeps it on the status line and on ^o when one copy's snapshot arrives", async () => {
+    const one = await cockpit("session", { ...QUIET, requests: [THERE] }, { columns: 80, rows: 24 });
+    expect(plain(one.frame()).split("\n")[0]).toContain("1 request waiting");
+    one.service.emit({ kind: "access.snapshot", requests: [] });
+    await settle(300);
+    expect(plain(one.frame()).split("\n")[0], "one copy's snapshot took the other copy's request away").toContain("1 request waiting");
+    await one.press("\u000f");
+    expect(plain(one.frame()), "^o said nothing waits while a request waited on another copy").not.toContain("Nothing is waiting for you");
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from cursor");
+  });
+
+  it("keeps it listed on Access", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [THERE] }, { columns: 120, rows: 40 });
+    await settle(200);
+    expect(plain(one.frame())).toContain("Waiting for you · 1");
+    one.service.emit({ kind: "access.snapshot", requests: [] });
+    await settle(300);
+    expect(plain(one.frame()), "one copy's snapshot emptied Access's list").toContain("Waiting for you · 1");
+  });
+
+  it("reads Access again when the stream opens again: ^r lists a request raised while it was down", async () => {
+    const one = broker();
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
+    await settle(200);
+    expect(plain(shown.frame()).split("\n")[0]).not.toContain("request waiting");
+    // Raised on another copy while the stream was down: no event came.
+    one.now.requests = [THERE];
+    await shown.press("\u0012");
+    await settle(300);
+    expect(plain(shown.frame()).split("\n")[0], "the stream opened again and Access was not read again").toContain("1 request waiting");
+  });
+});
+
+/*
  * W2U-49: the Access screen took no event — the cockpit folded events into
  * Run, Heal and Session only — so with Access on screen a request arrived and
  * was not listed, the status line reading "● 1 request waiting · ^o" beside

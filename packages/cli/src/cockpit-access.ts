@@ -46,16 +46,82 @@ class AccessRefused extends Error {
 }
 
 /**
- * `base`, with its access methods and its event stream going to the broker as
- * the person — when the broker judges this terminal to be the person.
+ * A broker's access events, one by one, as the service's `forward` reads
+ * them: the opening snapshot is the stream's own and is not passed on
+ * (W3A-48).
+ *
+ * A snapshot is one copy's waiting requests, and the model folds one by
+ * putting them in place of the whole list. The cockpit dropped the other
+ * copies' and passed on its own broker's, which the broker writes first on
+ * every stream: on every subscribe and every `^r` a request waiting on
+ * another copy went out of sight, and `^o` said "Nothing is waiting for you."
+ * The cockpit reads Access again when its stream opens instead, from every
+ * copy. One reader for every stream, too: the other copies' loop skipped a
+ * snapshot without finding the next event's end, so an event that came in
+ * the same read as a snapshot was cut in two and lost.
  */
-export async function withPersonAccess<S extends Subscribable>(base: S, io: CommandIo): Promise<{ service: S; person: boolean; close: () => void }> {
-  let address: BrokerAddress | undefined;
-  try {
+async function eachEvent(response: Response, onEvent: Listener): Promise<void> {
+  if (!response.ok || response.body === null) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const data = buffer
+        .slice(0, end)
+        .split("\n")
+        .find((line) => line.startsWith("data: "))
+        ?.slice(6);
+      buffer = buffer.slice(end + 2);
+      if (data === undefined) continue;
+      try {
+        const event = JSON.parse(data) as { kind?: unknown };
+        if (typeof event.kind === "string" && event.kind !== "access.snapshot") onEvent(event as { kind: string });
+      } catch {
+        // Not an event.
+      }
+    }
+  }
+}
+
+/**
+ * How the cockpit reaches the brokers: this terminal's, as the person, every
+ * other copy of Yam's on the account, and their event streams. The real ones
+ * unless a test passes its own, as `accessRoutes` and `followedBrokers` take
+ * theirs.
+ */
+export interface BrokerReach {
+  /** This terminal's broker, when it judges this terminal to be the person; `undefined` when it does not. */
+  readonly person: (io: CommandIo) => Promise<BrokerAddress | undefined>;
+  /** Every other copy of Yam on the account (W2-15). */
+  readonly others: (own: BrokerAddress) => Followed[];
+  /** A broker's access events, as a person view of kind `cockpit`. */
+  readonly events: (address: BrokerAddress, signal: AbortSignal) => Promise<Response>;
+}
+
+const BROKERS: BrokerReach = {
+  person: async (io) => {
     const broker = await connectToBroker(io);
     const candidate: BrokerAddress = { ...broker, instance: "cockpit", hello: { kind: "person", channel: "terminal", transport: "cli" } };
     const hello = await helloBroker(candidate);
-    if ((hello.principal as { kind?: string }).kind === "person") address = candidate;
+    return (hello.principal as { kind?: string }).kind === "person" ? candidate : undefined;
+  },
+  others: (own) => followedBrokers(own.url).map((one): Followed => ({ ...one.address, instance: "cockpit-elsewhere", hello: own.hello, stateDir: one.stateDir, canonical: one.canonical })),
+  events: (address, signal) => openAccessEvents(address, signal, "cockpit"),
+};
+
+/**
+ * `base`, with its access methods and its event stream going to the broker as
+ * the person — when the broker judges this terminal to be the person.
+ */
+export async function withPersonAccess<S extends Subscribable>(base: S, io: CommandIo, reach: BrokerReach = BROKERS): Promise<{ service: S; person: boolean; close: () => void }> {
+  let address: BrokerAddress | undefined;
+  try {
+    address = await reach.person(io);
   } catch {
     // No broker to reach: the service answers, as it would anyone.
   }
@@ -77,7 +143,7 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
    */
   const others = (): Followed[] => {
     try {
-      return followedBrokers(at.url).map((one): Followed => ({ ...one.address, instance: "cockpit-elsewhere", hello: at.hello, stateDir: one.stateDir, canonical: one.canonical }));
+      return reach.others(at);
     } catch {
       return [];
     }
@@ -148,71 +214,25 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
       const off = base.subscribe(listener, options);
       const stop = new AbortController();
       streams.add(stop);
-      void (async () => {
-        try {
-          const response = await openAccessEvents(at, stop.signal, "cockpit");
-          if (response.body === null) return;
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) return;
-            buffer += decoder.decode(value, { stream: true });
-            let end = buffer.indexOf("\n\n");
-            while (end >= 0) {
-              const block = buffer.slice(0, end);
-              buffer = buffer.slice(end + 2);
-              const data = block.split("\n").find((line) => line.startsWith("data: "));
-              if (data !== undefined) {
-                try {
-                  listener(JSON.parse(data.slice(6)) as { kind: string });
-                } catch {
-                  // Not an event.
-                }
-              }
-              end = buffer.indexOf("\n\n");
-            }
-          }
-        } catch {
-          // The stream ended, or the cockpit did.
-        }
-      })();
+      void reach
+        .events(at, stop.signal)
+        .then((response) => eachEvent(response, listener))
+        // The stream ended, or the cockpit did.
+        .catch(() => undefined);
       /* Every other broker's events too (W2-15), each request remembered with the broker it waits on. */
       for (const other of others()) {
-        void (async () => {
-          try {
-            const response = await openAccessEvents(other, stop.signal, "cockpit");
-            if (!response.ok || response.body === null) return;
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            for (;;) {
-              const { done, value } = await reader.read();
-              if (done) return;
-              buffer += decoder.decode(value, { stream: true });
-              let end = buffer.indexOf("\n\n");
-              while (end >= 0) {
-                const data = buffer.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
-                buffer = buffer.slice(end + 2);
-                if (data !== undefined) {
-                  try {
-                    const event = JSON.parse(data.slice(6)) as { kind: string; request?: { id?: unknown } };
-                    if (event.kind === "access.snapshot") continue;
-                    if (event.kind === "access.requested" && typeof event.request?.id === "string") elsewhere.set(waitingKey(other.url, event.request.id), other);
-                    // Naming the broker it came from, on the request too, which the cockpit's row is made of and answered by (W2U-10).
-                    listener(fromCopy(event, other.url));
-                  } catch {
-                    // Not an event.
-                  }
-                }
-                end = buffer.indexOf("\n\n");
-              }
-            }
-          } catch {
-            // That broker's stream ended, or the cockpit did.
-          }
-        })();
+        void reach
+          .events(other, stop.signal)
+          .then((response) =>
+            eachEvent(response, (event) => {
+              const request = (event as { request?: { id?: unknown } }).request;
+              if (event.kind === "access.requested" && typeof request?.id === "string") elsewhere.set(waitingKey(other.url, request.id), other);
+              // Naming the broker it came from, on the request too, which the cockpit's row is made of and answered by (W2U-10).
+              listener(fromCopy(event, other.url));
+            }),
+          )
+          // That broker's stream ended, or the cockpit did.
+          .catch(() => undefined);
       }
       return () => {
         off();
