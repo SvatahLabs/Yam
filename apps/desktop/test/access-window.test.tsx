@@ -81,6 +81,20 @@ describe("a request takes no focus (design §16.2)", () => {
     await settle(50);
     expect(document.activeElement?.closest("#request-panel"), "a request took focus in a window where nothing had it").toBeNull();
   });
+
+  /*
+   * The small window too (design §8, W2U-73): where the desktop has no tray, it
+   * is where a person answers while an agent uses the screen, and its panel is
+   * its own (`small`). Nothing held it to these rules: a small window that put
+   * focus on its first Allow as a request arrived passed every test (the wave
+   * 3a verification of W2U-46).
+   */
+  it("takes none in the small window either", async () => {
+    const small = await mountSmall(access());
+    await arrive(small, "ar_small_idle", "hostname");
+    await settle(50);
+    expect(document.activeElement?.closest("#request-panel"), "a request took focus in the small window").toBeNull();
+  });
 });
 
 describe("a request never defaults to Allow (design §7.2, §16.2)", () => {
@@ -97,6 +111,13 @@ describe("a request never defaults to Allow (design §7.2, §16.2)", () => {
       return found!;
     });
     expect(inspector.querySelectorAll(".sv-btn-primary, [autofocus]").length, "an answer is drawn as the one to press on Access").toBe(0);
+  });
+
+  it("draws no answer as the primary one or one to focus in the small window (W2U-73)", async () => {
+    const small = await mountSmall(access());
+    const panel = await arrive(small, "ar_small_look");
+    expect(panel.querySelectorAll(".sv-btn-primary, [autofocus]").length, "an answer is drawn as the one to press in the small window").toBe(0);
+    expect(panel.querySelector("form"), "the small window's panel is a form, which Enter submits").toBeNull();
   });
 
   it("answers nothing to Enter, wherever it is pressed, as the request arrives and after the guard", async () => {
