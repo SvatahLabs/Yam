@@ -21,10 +21,16 @@
  * of one that may not is ever counted as one that may.
  *
  * Done on raw pixels, before anything is scaled or kept, so nothing of a
- * masked window survives even blended at an edge. The frame lists each masked
- * region with its reason and nothing else: no application, no title.
+ * masked window survives even blended at an edge. The frame lists the masked
+ * area with its reason and nothing else — no application, no title, and not
+ * window by window: it is the masked pixels cut into disjoint rectangles, row
+ * runs carried down while they repeat, so it says neither how many windows are
+ * behind it nor where each is (design §10.1 keeps their boxes out of the
+ * snapshot for the same reason; W3A-13). It tells nothing the frame's flat
+ * mask colour does not.
  */
 import type { MaskReason } from "@svatah/yam-schema";
+import type { FramePlan } from "./frames.js";
 import { revealable, type GuardSet } from "./scope.js";
 import type { Box, RawImage, WindowInfo } from "./types.js";
 
@@ -39,7 +45,10 @@ export interface MaskedRegion {
 
 export interface Masked {
   readonly image: RawImage;
+  /** The masked area, as disjoint rectangles in display units: not one per window (W3A-13). */
   readonly masked: readonly MaskedRegion[];
+  /** Which pixels are masked: 1 for each, row by row. */
+  readonly withheld: Uint8Array;
   /** Pixels revealed, for a test to read. */
   readonly revealed: number;
 }
@@ -92,8 +101,7 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
     }
   });
   const out = new Uint8Array(image.data.length);
-  // The extent of each masked window's pixels, and of the root's, for the frame's list.
-  const extents = new Map<number, { x0: number; y0: number; x1: number; y1: number }>();
+  const withheld = new Uint8Array(width * height);
   let revealed = 0;
   for (let p = 0; p < width * height; p += 1) {
     const owner = top[p]!;
@@ -110,20 +118,95 @@ export function maskImage(image: RawImage, origin: { readonly x: number; readonl
     out[o + 1] = MASK_COLOUR[1];
     out[o + 2] = MASK_COLOUR[2];
     out[o + 3] = MASK_COLOUR[3];
-    const x = p % width;
-    const y = (p - x) / width;
-    const extent = extents.get(owner);
-    if (extent === undefined) extents.set(owner, { x0: x, y0: y, x1: x + 1, y1: y + 1 });
-    else {
-      if (x < extent.x0) extent.x0 = x;
-      if (x + 1 > extent.x1) extent.x1 = x + 1;
-      if (y + 1 > extent.y1) extent.y1 = y + 1;
+    withheld[p] = 1;
+  }
+  const masked: MaskedRegion[] = rectangles(withheld, width, height).map((box) => ({ box: { ...box, x: box.x + origin.x, y: box.y + origin.y }, reason: "not shared" as const }));
+  return { image: { width, height, data: out }, masked, withheld, revealed };
+}
+
+/**
+ * The set pixels of a bitmap as disjoint rectangles: each row's runs, a run
+ * carried down while the rows below repeat it exactly. They follow the set
+ * area's outline, whatever made it.
+ */
+export function rectangles(bitmap: Uint8Array, width: number, height: number): Box[] {
+  const done: Box[] = [];
+  let open = new Map<number, { x: number; y: number; width: number; height: number }>();
+  for (let y = 0; y < height; y += 1) {
+    const carried = new Map<number, { x: number; y: number; width: number; height: number }>();
+    for (let x = 0; x < width; ) {
+      if (bitmap[y * width + x] !== 1) {
+        x += 1;
+        continue;
+      }
+      const from = x;
+      while (x < width && bitmap[y * width + x] === 1) x += 1;
+      const key = from * (width + 1) + x;
+      const run = open.get(key);
+      if (run !== undefined) {
+        run.height += 1;
+        open.delete(key);
+        carried.set(key, run);
+      } else carried.set(key, { x: from, y, width: x - from, height: 1 });
+    }
+    done.push(...open.values());
+    open = carried;
+  }
+  done.push(...open.values());
+  return done.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. */
+export const MASKED_REGIONS_MAX = 64;
+
+/**
+ * The masked area of a frame of `region` (display units) at `plan`, as
+ * disjoint rectangles in frame pixels (W3A-13): a frame pixel is masked when
+ * any display pixel it is made from is, so a pixel the scaler blended with a
+ * masked one counts as masked. Past `MASKED_REGIONS_MAX` rectangles — a shaped
+ * window's curve is a rectangle a row — the area is cut on a grid of two,
+ * four, … frame pixels instead, each cell masked when any pixel in it is: a
+ * coarser outline, never a smaller one.
+ */
+export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" | "height"> }, origin: { readonly x: number; readonly y: number }, region: Box, plan: FramePlan): Array<{ box: [number, number, number, number]; reason: MaskReason }> {
+  const { width } = masked.image;
+  const fw = plan.width;
+  const fh = plan.height;
+  const frame = new Uint8Array(fw * fh);
+  const left = region.x - origin.x;
+  const above = region.y - origin.y;
+  for (let fy = 0; fy < fh; fy += 1) {
+    const y0 = Math.floor(fy * plan.scale);
+    const y1 = Math.min(region.height, Math.ceil((fy + 1) * plan.scale));
+    for (let fx = 0; fx < fw; fx += 1) {
+      const x0 = Math.floor(fx * plan.scale);
+      const x1 = Math.min(region.width, Math.ceil((fx + 1) * plan.scale));
+      search: for (let y = y0; y < y1; y += 1) {
+        const row = (above + y) * width + left;
+        for (let x = x0; x < x1; x += 1) {
+          if (masked.withheld[row + x] === 1) {
+            frame[fy * fw + fx] = 1;
+            break search;
+          }
+        }
+      }
     }
   }
-  const masked: MaskedRegion[] = [...extents.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([, e]) => ({ box: { x: e.x0 + origin.x, y: e.y0 + origin.y, width: e.x1 - e.x0, height: e.y1 - e.y0 }, reason: "not shared" as const }));
-  return { image: { width, height, data: out }, masked, revealed };
+  let cell = 1;
+  let boxes = rectangles(frame, fw, fh);
+  while (boxes.length > MASKED_REGIONS_MAX && cell < Math.max(fw, fh)) {
+    cell *= 2;
+    const cw = Math.ceil(fw / cell);
+    const ch = Math.ceil(fh / cell);
+    const coarse = new Uint8Array(cw * ch);
+    for (let p = 0; p < fw * fh; p += 1) if (frame[p] === 1) coarse[Math.floor(Math.floor(p / fw) / cell) * cw + Math.floor((p % fw) / cell)] = 1;
+    boxes = rectangles(coarse, cw, ch).map((one) => {
+      const x = one.x * cell;
+      const y = one.y * cell;
+      return { x, y, width: Math.min(fw, (one.x + one.width) * cell) - x, height: Math.min(fh, (one.y + one.height) * cell) - y };
+    });
+  }
+  return boxes.map((one) => ({ box: [one.x, one.y, one.width, one.height], reason: "not shared" }));
 }
 
 /** How many pixels of an image are exactly this colour (a canary's, in a test). */

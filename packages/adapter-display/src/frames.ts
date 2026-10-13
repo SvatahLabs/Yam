@@ -237,12 +237,12 @@ export function frameId(): string {
   return `f_${randomBytes(8).toString("hex")}`;
 }
 
-/** A frame, as the schema has it, from a capture's region, plan and masked regions. */
+/** A frame, as the schema has it, from a capture's region, plan and masked regions — those already in frame pixels (`frameMasked`). */
 export function makeFrame(input: {
   readonly display: string;
   readonly region: Box;
   readonly plan: FramePlan;
-  readonly masked: ReadonlyArray<{ readonly box: Box; readonly reason: MaskReason }>;
+  readonly masked: ReadonlyArray<{ readonly box: readonly [number, number, number, number]; readonly reason: MaskReason }>;
   readonly takenAt?: Date;
 }): Frame {
   const { plan, region } = input;
@@ -254,15 +254,7 @@ export function makeFrame(input: {
     width: plan.width,
     height: plan.height,
     takenAt: (input.takenAt ?? new Date()).toISOString(),
-    masked: input.masked.map((one) => ({ box: frameBox(one.box, region, plan.scale, plan), reason: one.reason })),
+    masked: input.masked.map((one) => ({ box: [one.box[0], one.box[1], one.box[2], one.box[3]], reason: one.reason })),
   };
 }
 
-/** A display box as a frame box, clipped to the frame. */
-function frameBox(box: Box, region: Box, scale: number, plan: FramePlan): [number, number, number, number] {
-  const x0 = Math.max(0, Math.floor((box.x - region.x) / scale));
-  const y0 = Math.max(0, Math.floor((box.y - region.y) / scale));
-  const x1 = Math.min(plan.width, Math.ceil((box.x + box.width - region.x) / scale));
-  const y1 = Math.min(plan.height, Math.ceil((box.y + box.height - region.y) / scale));
-  return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
-}

@@ -14,7 +14,7 @@
  */
 import type { FrameRequest } from "@svatah/yam-schema";
 import { displayConfiguration, makeFrame, planFrame, type FrameRecord } from "./frames.js";
-import { maskImage } from "./mask.js";
+import { frameMasked, maskImage } from "./mask.js";
 import { encodePng } from "./png.js";
 import { cropImage, scaleImage } from "./scale.js";
 import type { GuardSet } from "./scope.js";
@@ -105,9 +105,8 @@ export async function takeFrame(
     const cropped = region === monitor.bounds ? masked.image : cropImage(masked.image, region.x - m.x, region.y - m.y, region.width, region.height);
     const plan = planFrame(region, { ...(request.maxLongEdge === undefined ? {} : { maxLongEdge: request.maxLongEdge }), ...(request.maxPixels === undefined ? {} : { maxPixels: request.maxPixels }) });
     const scaled = scaleImage(cropped, plan.scale, plan.width, plan.height);
-    const inRegion = masked.masked.filter((one) => one.box.x < region.x + region.width && one.box.y < region.y + region.height && one.box.x + one.box.width > region.x && one.box.y + one.box.height > region.y);
     const now = options.now?.() ?? Date.now();
-    const frame = makeFrame({ display: monitor.id, region, plan, masked: inRegion, takenAt: new Date(now) });
+    const frame = makeFrame({ display: monitor.id, region, plan, masked: frameMasked(masked, { x: m.x, y: m.y }, region, plan), takenAt: new Date(now) });
     return { record: { frame, configuration, windows, takenAtMs: now }, png: encodePng(scaled), attempts: attempt };
   }
   throw new FrameRefused(

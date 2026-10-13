@@ -59,6 +59,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `findPython` | function | `export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string \| undefined` |  |
 | `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
 | `frameId` | function | `export function frameId(): string` | A frame's id: unguessable, so a frame from one session cannot be named by another. |
+| `frameMasked` | function | `export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" \| "height"> }, origin: { readonly x: number; readonly y:` | The masked area of a frame of `region` (display units) at `plan`, as |
 | `FramePlan` | interface | `export interface FramePlan` |  |
 | `FrameRecord` | interface | `export interface FrameRecord` | What a frame was taken of, kept beside it for staleness (design §11.3). |
 | `FrameRefused` | class | `export class FrameRefused extends Error` |  |
@@ -72,9 +73,10 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `KEY_ALIASES` | variable | `KEY_ALIASES: Readonly<Record<string, string>> ` | The aliases agents send, and the key each is (CC-04's "published table"). |
 | `KEYSYM_NAMES` | variable | `KEYSYM_NAMES: readonly string[] = [` | Keysym names the table knows, beyond single characters. |
 | `keysymOf` | function | `export function keysymOf(name: string): string` | One key name to its keysym, or `UnknownKey` with suggestions. |
-| `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions. |
+| `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions — those already in frame pixels (`frameMasked`). |
 | `MASK_COLOUR` | variable | `MASK_COLOUR = [40, 40, 40, 255] as const` | What a masked pixel is: one flat colour, so nothing of what was there is left. |
 | `Masked` | interface | `export interface Masked` |  |
+| `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 64` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. |
 | `MaskedRegion` | interface | `export interface MaskedRegion` |  |
 | `maskImage` | function | `export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" \| "e` | Mask `image`, a capture whose top-left is `origin` in display units, by the |
 | `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher): boolean` |  |
@@ -97,6 +99,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
 | `PYTHON_CANDIDATES` | variable | `PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const` | Where a system's python3 lives. Nothing else is tried: not `PATH`, not the user's. |
 | `RawImage` | interface | `export interface RawImage` | Raw pixels, as a driver hands them over: 8 bits per channel, RGBA, rows top |
+| `rectangles` | function | `export function rectangles(bitmap: Uint8Array, width: number, height: number): Box[]` | The set pixels of a bitmap as disjoint rectangles: each row's runs, a run |
 | `Refusal` | typealias | `export type Refusal = "unattributable" \| "excluded" \| "out-of-scope" \| "translucent";` | Why a window may not be revealed or reached, or nothing when it may. |
 | `refusedOutcomes` | function | `export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[]` | The outcomes of a batch refused before anything was sent. |
 | `registerDisplayAdapter` | function | `export function registerDisplayAdapter(): void` |  |

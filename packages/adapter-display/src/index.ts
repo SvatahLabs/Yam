@@ -25,7 +25,7 @@ export {
 } from "./frames.js";
 export { scaleImage, cropImage } from "./scale.js";
 export { encodePng, decodePng, UnsupportedPng } from "./png.js";
-export { MASK_COLOUR, maskImage, countColour, type Masked, type MaskedRegion } from "./mask.js";
+export { MASK_COLOUR, MASKED_REGIONS_MAX, countColour, frameMasked, maskImage, rectangles, type Masked, type MaskedRegion } from "./mask.js";
 export { NOTHING, covers, isExcluded, matches, revealable, type AppMatcher, type Exclusions, type GuardSet, type Refusal } from "./scope.js";
 export { CAPTURE_RETRIES, FrameRefused, sameTable, takeFrame, type FrameSource, type TakenFrame } from "./capture.js";
 export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey, chordKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys, suggestionsFor, type Chord, type ModifierName } from "./keys.js";

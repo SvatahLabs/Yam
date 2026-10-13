@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { FrameRefused, sameTable, takeFrame, type FrameSource } from "../src/capture.js";
-import { MASK_COLOUR, countColour, maskImage } from "../src/mask.js";
+import { MASK_COLOUR, MASKED_REGIONS_MAX, countColour, maskImage } from "../src/mask.js";
 import { decodePng } from "../src/png.js";
 import type { GuardSet } from "../src/scope.js";
 import type { Box, Monitor, RawImage, WindowInfo } from "../src/types.js";
@@ -261,6 +261,55 @@ describe("masking's other cases (design §11.4)", () => {
     expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })])).toBe(true);
     expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, { x: 1, y: 1, width: 5, height: 5 })] })])).toBe(false);
     expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { shape: [{ x: 0, y: 0, width: 400, height: 100 }] })])).toBe(false);
+  });
+
+  /* The masked list (W3A-13): the masked area, not its windows. */
+  const masks = (image: RawImage): boolean[] => {
+    const at: boolean[] = [];
+    for (let o = 0; o < image.data.length; o += 4) at.push(image.data[o] === MASK_COLOUR[0] && image.data[o + 1] === MASK_COLOUR[1] && image.data[o + 2] === MASK_COLOUR[2]);
+    return at;
+  };
+  const frameOf = async (painted: Painted[], width_: number, height_: number, limits: { maxLongEdge?: number; maxPixels?: number } = {}) => {
+    const taken = await takeFrame(source(width_, height_, () => ({ listed: painted, grabbed: painted })), limits, GUARD);
+    return { frame: taken.record.frame, image: decodePng(taken.png) };
+  };
+
+  it("lists the masked area, not its windows: one window or two side by side over it give the same list (W3A-13)", async () => {
+    const editorWide: Painted = { window: window("0xe", IN_SCOPE, { x: 0, y: 0, width: 1280, height: 800 }), colour: GREEN };
+    const one = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 300, height: 200 }), colour: RED }], 1280, 800);
+    const two = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 150, height: 200 }), colour: RED }, { window: window("0xb", undefined, { x: 250, y: 100, width: 150, height: 200 }), colour: BLUE }], 1280, 800);
+    expect(two.frame.masked).toEqual(one.frame.masked);
+    expect(one.frame.masked).toEqual([{ box: [100, 100, 300, 200], reason: "not shared" }]);
+    // And a masked window under another: no box says where the one beneath is.
+    const under = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 300, height: 200 }), colour: RED }, { window: window("0xb", OTHER, { x: 120, y: 120, width: 60, height: 60 }), colour: BLUE }], 1280, 800);
+    expect(under.frame.masked).toEqual(one.frame.masked);
+  });
+
+  it("lists disjoint rectangles: exactly the masked pixels at 1.0, and at the budget every frame pixel a masked one is in (W3A-13)", async () => {
+    const shapedOther: Painted = {
+      window: window("0xs", OTHER, { x: 1500, y: 300, width: 400, height: 400 }, { shape: Array.from({ length: 100 }, (_, i) => ({ x: 1700 - i * 2, y: 300 + i * 4, width: i * 4 + 1, height: 4 })) }),
+      colour: RED,
+    };
+    const cases = [
+      ["the canaries at 1.0", scene(RED, BLUE, 2560, 1600), {}, true],
+      ["the canaries at the budget", scene(RED, BLUE, 2560, 1600), { maxLongEdge: 1568, maxPixels: 1_150_000 }, false],
+      // A shaped window's curve is a rectangle a row: past MASKED_REGIONS_MAX the area is cut on a coarser grid, never smaller.
+      ["a shaped window too, at 1.0", [...scene(RED, BLUE, 2560, 1600), shapedOther], {}, false],
+      ["a shaped window too, at the budget", [...scene(RED, BLUE, 2560, 1600), shapedOther], { maxLongEdge: 1568, maxPixels: 1_150_000 }, false],
+    ] as const;
+    for (const [what, painted, limits, exact] of cases) {
+      const { frame, image } = await frameOf([...painted], 2560, 1600, limits);
+      const boxes = frame.masked.map((one) => one.box);
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) expect(a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3], `${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)} overlap`).toBe(false);
+      }
+      expect(boxes.length, what).toBeLessThanOrEqual(MASKED_REGIONS_MAX);
+      const listed = new Array<boolean>(frame.width * frame.height).fill(false);
+      for (const [x, y, bw, bh] of boxes) for (let yy = y; yy < y + bh; yy += 1) for (let xx = x; xx < x + bw; xx += 1) listed[yy * frame.width + xx] = true;
+      const shown = masks(image);
+      expect(shown.every((masked, p) => !masked || listed[p]), `${what}: a masked pixel is not listed`).toBe(true);
+      if (exact) expect(listed.every((one, p) => one === shown[p]), `${what}: the list is not exactly the masked pixels`).toBe(true);
+    }
   });
 
   it("refuses after the table changed four times running: listing and grab never agreed", async () => {
