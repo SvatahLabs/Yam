@@ -113,6 +113,39 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
 export type Held = "request" | "palette" | "typing" | "help";
 
 /**
+ * One key the footer prints while something holds the keyboard. `short` is
+ * its word where the whole one does not fit, and `optional` a key the footer
+ * leaves out before it cuts anything (W3A-18): at 60 columns the footer under
+ * a request was cut to "^x stop every a…".
+ */
+export interface HeldKey {
+  readonly key: string;
+  readonly label: string;
+  readonly short?: string;
+  readonly optional?: boolean;
+}
+
+/**
+ * Said in the footer while a request waits behind a line being typed or the
+ * palette (W3A-18): it does not take their keys, and `^o` opens it.
+ */
+export const REQUEST_WAITING: HeldKey = { key: "^o", label: "a request is waiting", short: "request" };
+
+/**
+ * A held footer that fits `columns` (W3A-18): every key with its whole word
+ * when they fit, then the short words, then without the optional keys — and
+ * the stop key, `^x`, always whole.
+ */
+export function fitHeld(keys: ReadonlyArray<HeldKey>, columns: number): Array<{ readonly key: string; readonly label: string }> {
+  const width = (all: ReadonlyArray<{ key: string; label: string }>): number => all.reduce((sum, one, at) => sum + (at === 0 ? 0 : 2) + one.key.length + 1 + one.label.length, 0);
+  const whole = keys.map((one) => ({ key: one.key, label: one.label }));
+  if (width(whole) <= columns) return whole;
+  const short = keys.map((one) => ({ key: one.key, label: one.short ?? one.label }));
+  if (width(short) <= columns) return short;
+  return keys.filter((one) => one.optional !== true).map((one) => ({ key: one.key, label: one.short ?? one.label }));
+}
+
+/**
  * What the footer prints while something holds the keyboard (W2U-31).
  *
  * The footer printed the screen's keys under the request overlay — "c connect
@@ -126,14 +159,14 @@ export type Held = "request" | "palette" | "typing" | "help";
  * the keys that read it, leave it, and stop every agent, which `^x` does from
  * anywhere. `j k` is printed only while the request has more rows than show.
  */
-export const HELD_KEYS: Readonly<Record<Held, ReadonlyArray<{ readonly key: string; readonly label: string }>>> = {
+export const HELD_KEYS: Readonly<Record<Held, ReadonlyArray<HeldKey>>> = {
   request: [
-    { key: "j k", label: "read on / back" },
-    { key: "esc", label: "back to the screen" },
+    { key: "j k", label: "read on / back", short: "read" },
+    { key: "esc", label: "back to the screen", short: "back" },
     { key: "^x", label: "stop every agent" },
   ],
   palette: [
-    { key: "↑ ↓", label: "move" },
+    { key: "↑ ↓", label: "move", optional: true },
     { key: "Enter", label: "run" },
     { key: "esc", label: "close" },
     { key: "^x", label: "stop every agent" },

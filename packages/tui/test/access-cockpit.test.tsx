@@ -1312,3 +1312,89 @@ describe("the status line while access could not be checked (W2U-24)", () => {
     expect(plain(one.frame()).split("\n")[0]).toContain("Access not checked · ^x stop");
   });
 });
+
+/* ── a request does not take the keys of a line being typed (W3A-18) ─────── */
+
+/*
+ * W3A-18 (W2U-31 incomplete): a request that arrived while a sentence was
+ * being typed in the say line, or a search in the palette, opened its overlay
+ * over them and took the keyboard, while the line and the palette stayed
+ * drawn, cursor and query and all. The person typed on, and once the 750 ms
+ * guard had lapsed the first t of "then" allowed the request until its agent
+ * disconnected; "t to" in the palette did the same. The app's panel never
+ * takes focus (design §16.2). Now the request waits behind the chip and the
+ * footer, and its overlay opens, guarded afresh, when the line or the palette
+ * closes.
+ */
+describe("a request does not take the keys of a line being typed (W3A-18)", () => {
+  const footerOf = (frame: string): string =>
+    plain(frame)
+      .replace(/\n$/, "")
+      .split("\n")
+      .filter((line) => line.trim() !== "" && !/^[┌│└┏┃┗]/.test(line))
+      .at(-1) ?? "";
+  const type = async (one: { press: (bytes: string) => Promise<void> }, text: string): Promise<void> => {
+    for (const letter of text) await one.press(letter);
+  };
+
+  it("waits while the say line is open, and opens guarded when the line closes", async () => {
+    const one = await cockpit("session", QUIET);
+    await one.press("m");
+    await one.press("m");
+    await one.press("i");
+    await type(one, "open the");
+    expect(plain(one.frame())).toContain("Say what to do");
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(100);
+    await type(one, " settings pa");
+    await settle(800);
+    await type(one, "ge then");
+    expect(decisions(one.service), "a letter typed into the say line answered the request").toEqual([]);
+    expect(overlayOf(one.frame()), "the overlay took the keys of the line being typed").toEqual([]);
+    expect(plain(one.frame())).toContain("open the settings page then");
+    expect(plain(one.frame()).split("\n")[0]).toContain("1 request waiting · ^o");
+    expect(footerOf(one.frame())).toContain("^o");
+    expect(footerOf(one.frame())).toContain("^x stop every agent");
+    // The line closes: the request opens, and a key as it opens is no answer.
+    await one.press(String.fromCharCode(27));
+    await settle(100);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from cursor");
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([]);
+    await settle(800);
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
+  });
+
+  it("waits while the palette is open, and opens guarded when the palette closes", async () => {
+    const one = await cockpit("session", QUIET, { columns: 80, rows: 24 });
+    await one.press(String.fromCharCode(11));
+    await type(one, "con");
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(100);
+    await type(one, "nec");
+    await settle(800);
+    await type(one, "t to");
+    expect(decisions(one.service), "a letter typed into the palette's query answered the request").toEqual([]);
+    expect(overlayOf(one.frame())).toEqual([]);
+    expect(footerOf(one.frame())).toContain("^o");
+    expect(footerOf(one.frame())).toContain("^x stop every agent");
+    await one.press(String.fromCharCode(27));
+    await settle(100);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from cursor");
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([]);
+  });
+
+  it("keeps the stop key and its word whole in the footer under a request at 60×16", async () => {
+    const LONG = { ...REQUEST, id: "ar_long", asks: TWELVE_ASKS.asks, preview: TWELVE_ASKS.preview };
+    const one = await cockpit("session", QUIET, { columns: 60, rows: 16 });
+    one.service.emit({ kind: "access.requested", request: LONG });
+    await settle(150);
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from cursor");
+    const footer = footerOf(one.frame());
+    expect(footer).toContain("^x stop every agent");
+    expect(footer).toContain("j k");
+    expect(footer).toContain("esc");
+  });
+});

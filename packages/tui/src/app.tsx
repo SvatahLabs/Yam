@@ -62,7 +62,7 @@ import { useAccess } from "./access-state.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
-import { COMMAND_KEYS, DEFAULT_SCREEN, HELD_KEYS, actionForKey, keysFor } from "./keys.js";
+import { COMMAND_KEYS, DEFAULT_SCREEN, HELD_KEYS, REQUEST_WAITING, actionForKey, fitHeld, keysFor } from "./keys.js";
 import { moveSelection, rowsFor, type PaletteRow } from "./palette.js";
 import { decodeMouse, hitTest, isMouse } from "./mouse.js";
 import type { Box as RegionBox } from "./regions.js";
@@ -212,6 +212,16 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const [overlay, setOverlay] = useState<{ id: string; shownAt: number; top: number } | undefined>(undefined);
   /*
+   * A request that arrived while a line was being typed or the palette was
+   * open (W3A-18): its overlay took the keyboard from them while they stayed
+   * drawn, and a t typed on into a sentence allowed it. It waits here, said by
+   * the chip and the footer, and opens when they close.
+   */
+  const [waitingBehind, setWaitingBehind] = useState<string | undefined>(undefined);
+  /** Whether a line being typed or the palette holds the keyboard now, for the stream's callback, which outlives a render. */
+  const typingNow = useRef(false);
+  typingNow.current = ui !== undefined && (ui.paletteOpen || ui.typing !== undefined);
+  /*
    * What the overlay last drew of a request, and the requests whose every row
    * has been on screen (W2-14). An allow key answers only a request read to
    * its end. Reported by the frame that drew them rather than recomputed, as
@@ -336,6 +346,19 @@ export function App(props: AppProps): React.JSX.Element {
   }, [ui, props]);
 
   /*
+   * The request that waited behind a line being typed or the palette opens
+   * when they close (W3A-18), guarded from then: a key that closed them, or
+   * came just after, is no answer.
+   */
+  useEffect(() => {
+    if (waitingBehind === undefined || ui === undefined || ui.paletteOpen || ui.typing !== undefined) return;
+    const id = waitingBehind;
+    setWaitingBehind(undefined);
+    if (access?.requests.some((one) => one.id === id) !== true) return;
+    setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
+  }, [waitingBehind, ui, access]);
+
+  /*
    * The event stream (TV-09, TV-T14).
    *
    * The cockpit re-read only when a key was pressed, in a product whose subject
@@ -366,7 +389,9 @@ export function App(props: AppProps): React.JSX.Element {
           const request = (event as { request?: { id?: unknown; status?: unknown } }).request;
           if (event.kind === "access.requested" && typeof request?.id === "string" && (request.status === undefined || request.status === "pending")) {
             const id = request.id;
-            setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
+            // Not over a line being typed or the palette: their keys are theirs (W3A-18).
+            if (typingNow.current) setWaitingBehind((was) => was ?? id);
+            else setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
           }
           if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
         }
@@ -1133,15 +1158,22 @@ export function App(props: AppProps): React.JSX.Element {
    * Under a request it printed "t take control", and t there allows the
    * request until its agent disconnects.
    */
+  /*
+   * And it fits the terminal with the stop key whole (W3A-18): at 60 columns
+   * the footer under a request was cut to "^x stop every a…". A request that
+   * waits behind a line being typed or the palette is said there too, with the
+   * key that opens it.
+   */
+  const behind = waitingBehind !== undefined && access?.requests.some((one) => one.id === waitingBehind) === true ? [REQUEST_WAITING] : [];
   const footer =
     request !== undefined
-      ? HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits)
+      ? fitHeld(HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits), ui.layout.columns)
       : ui.paletteOpen
-        ? HELD_KEYS.palette
+        ? fitHeld([...HELD_KEYS.palette, ...behind], ui.layout.columns)
         : ui.typing !== undefined
-          ? HELD_KEYS.typing
+          ? fitHeld([...HELD_KEYS.typing, ...behind], ui.layout.columns)
           : helpOpen
-            ? HELD_KEYS.help
+            ? fitHeld(HELD_KEYS.help, ui.layout.columns)
             : footerFor(ui.layout.columns, keys);
 
   return (
