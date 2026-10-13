@@ -50,6 +50,7 @@ import {
   focusPane,
   loadUi,
   moveCursor,
+  readInLine,
   nextPane,
   resize,
   type Pane,
@@ -270,7 +271,10 @@ export function App(props: AppProps): React.JSX.Element {
    * reading down it with `j` puts the rest on screen.
    */
   const inspected = useRef(new Set<string>());
-  const noteDrawn = useCallback((_region: string, drawn: FrameDrawn): void => {
+  /** What each region's frame last drew: where the cursor's line is, for `j` and `k` to read through it (found fixing W3A-88). */
+  const drawnIn = useRef(new Map<string, FrameDrawn>());
+  const noteDrawn = useCallback((region: string, drawn: FrameDrawn): void => {
+    drawnIn.current.set(region, drawn);
     const asks = new Map<string, string[]>();
     drawn.rows.forEach((row, at) => {
       if (row.ask === undefined) return;
@@ -1090,12 +1094,11 @@ export function App(props: AppProps): React.JSX.Element {
     }
 
     /* ── the cursor: `j`/`k` and the arrows ──────────────────────────────── */
-    if (input === "j" || key.downArrow) {
-      setUi(moveCursor(ui, 1, rowsIn(ui, ui.focus)));
-      return;
-    }
-    if (input === "k" || key.upArrow) {
-      setUi(moveCursor(ui, -1, rowsIn(ui, ui.focus)));
+    if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
+      const by = input === "j" || key.downArrow ? 1 : -1;
+      // A line taller than its pane is read a row at a time before the cursor leaves it (found fixing W3A-88).
+      const line = viewFor(ui.state).panes[ui.focus]?.lines[ui.cursor[ui.focus]]?.key;
+      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus)));
       return;
     }
 
@@ -1361,6 +1364,7 @@ export function App(props: AppProps): React.JSX.Element {
           rows={bodyRows}
           focus={ui.focus}
           cursor={ui.cursor}
+          {...(ui.lineScroll === undefined ? {} : { lineScroll: ui.lineScroll })}
           onBoxes={(drawn) => {
             boxes.current = drawn;
           }}

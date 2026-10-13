@@ -12,7 +12,7 @@
 import { Box as InkBox, Text } from "ink";
 import { isSplit, place, solve, type Box, type Placed, type Region } from "./regions.js";
 import { paneModel, type PaneContent, type PaneModel } from "./rows.js";
-import { Frame, type FrameDrawn } from "./widgets.js";
+import { Frame, rowsOf, type FrameDrawn } from "./widgets.js";
 import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
@@ -166,6 +166,8 @@ export interface RegionsProps {
   readonly rows: number;
   readonly focus: string;
   readonly cursor: Readonly<Record<string, number>>;
+  /** How far `j` has read into a line taller than its pane, by region (found fixing W3A-88). */
+  readonly lineScroll?: Readonly<Partial<Record<string, { readonly line: number; readonly rows: number }>>>;
   /** Which screen this is, so a zero state can name the key that changes it. */
   readonly screen: ScreenId;
   /**
@@ -259,49 +261,69 @@ export function regionsLayout(view: View, columns: number, rows: number, focus: 
    * A collapsed region is drawn where there is room, and the rows it takes come
    * out of the row it left — so the frame is still exactly the terminal (TV-04).
    */
-  const openHeight = showsCollapsed ? Math.max(4, Math.floor(rows / 3)) : 0;
-  /*
-   * On a short screen the regions come before the notice of which left the
-   * row (W2U-53): at 60 columns the notice was cut itself, "…press its number
-   * to open …", and its row was the one a zero state above it needed. The
-   * footer still says that 1-4 focuses a pane.
-   */
-  const short = rows - openHeight < SHORT_ROWS;
-  const noticeRows = collapsed.length > 0 && !showsCollapsed && !short ? 1 : 0;
-  const bodyRows = Math.max(3, rows - openHeight - noticeRows);
-  const laidOut = (lean: boolean): { tree: Region; boxes: ReadonlyMap<string, Box> } => {
-    const tree = fitted(view.tree, view, columns, lean);
-    return { tree, boxes: solve(tree, columns, bodyRows).boxes };
-  };
-  /*
-   * A region above that cannot show what it holds takes the rows the tail's
-   * zero state does not need, as on a short screen (W3A-54). At 60×17 and
-   * 63×17 the body is not a short one, so the notice took its row and Recent
-   * kept six for a sentence of five: Access cut "…or run yam access agents."
-   * to "…or run yam ac…".
-   */
-  let laid = short || everyShows(view, laidOut(false).boxes) ? laidOut(short) : laidOut(true);
-  /*
-   * And a tail with rows of its own gives the regions above the rows they need,
-   * down to what it needs itself (W3A-62). Run's audit takes a share of the
-   * rows left over, as its steps do, and at 16 and 17 rows the steps were a box
-   * of three: its footer the one row inside, under no title, over an audit of
-   * ten.
-   */
-  const given = yielded(laid.tree, view, laid.boxes);
-  if (given !== undefined) laid = { tree: given, boxes: solve(given, columns, bodyRows).boxes };
-  else if (tailMayLeave && !everyShows(view, laid.boxes)) {
+  const at = (openHeight: number): RegionsLayout => {
     /*
-     * And a tail that cannot give them those rows and keep its own leaves, as
-     * a region too narrow leaves its row (W3A-59); its number brings it back.
-     * Never the region a person is in. With Access's inspector opened below at
-     * 16 rows, Agents and What agents may do were drawn as their top borders
-     * alone, over a Recent of six rows.
+     * On a short screen the regions come before the notice of which left the
+     * row (W2U-53): at 60 columns the notice was cut itself, "…press its number
+     * to open …", and its row was the one a zero state above it needed. The
+     * footer still says that 1-4 focuses a pane.
      */
-    const kept = withoutTail(laid.tree, focus);
-    if (kept !== undefined) laid = { tree: kept, boxes: solve(kept, columns, bodyRows).boxes };
+    const short = rows - openHeight < SHORT_ROWS;
+    const noticeRows = collapsed.length > 0 && !showsCollapsed && !short ? 1 : 0;
+    const bodyRows = Math.max(3, rows - openHeight - noticeRows);
+    const laidOut = (lean: boolean): { tree: Region; boxes: ReadonlyMap<string, Box> } => {
+      const tree = fitted(view.tree, view, columns, lean);
+      return { tree, boxes: solve(tree, columns, bodyRows).boxes };
+    };
+    /*
+     * A region above that cannot show what it holds takes the rows the tail's
+     * zero state does not need, as on a short screen (W3A-54). At 60×17 and
+     * 63×17 the body is not a short one, so the notice took its row and Recent
+     * kept six for a sentence of five: Access cut "…or run yam access agents."
+     * to "…or run yam ac…".
+     */
+    let laid = short || everyShows(view, laidOut(false).boxes) ? laidOut(short) : laidOut(true);
+    /*
+     * And a tail with rows of its own gives the regions above the rows they need,
+     * down to what it needs itself (W3A-62). Run's audit takes a share of the
+     * rows left over, as its steps do, and at 16 and 17 rows the steps were a box
+     * of three: its footer the one row inside, under no title, over an audit of
+     * ten.
+     */
+    const given = yielded(laid.tree, view, laid.boxes);
+    if (given !== undefined) laid = { tree: given, boxes: solve(given, columns, bodyRows).boxes };
+    else if (tailMayLeave && !everyShows(view, laid.boxes)) {
+      /*
+       * And a tail that cannot give them those rows and keep its own leaves, as
+       * a region too narrow leaves its row (W3A-59); its number brings it back.
+       * Never the region a person is in. With Access's inspector opened below at
+       * 16 rows, Agents and What agents may do were drawn as their top borders
+       * alone, over a Recent of six rows.
+       */
+      const kept = withoutTail(laid.tree, focus);
+      if (kept !== undefined) laid = { tree: kept, boxes: solve(kept, columns, bodyRows).boxes };
+    }
+    return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, ...laid };
+  };
+  if (!showsCollapsed) return at(0);
+  /*
+   * A third of the rows; and as many as its tallest line takes, where the
+   * regions above still show what is in them (found fixing W3A-88). At 60×16
+   * it was four rows, its title and one more, so of a sentence wrapped onto
+   * five only a row at a time could be read.
+   */
+  const third = Math.max(4, Math.floor(rows / 3));
+  for (let height = Math.min(tallestLine(view.panes[focus], columns) + 3, rows - 4); height > third; height -= 1) {
+    const laid = at(height);
+    if (everyShows(view, laid.boxes)) return laid;
   }
-  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, ...laid };
+  return at(third);
+}
+
+/** The rows the tallest of a pane's lines takes, drawn the full width of the terminal with the cursor's column and a bar. */
+function tallestLine(content: PaneContent | undefined, columns: number): number {
+  const width = Math.max(1, columns - 4 - 2);
+  return Math.max(0, ...(content?.lines ?? []).map((line) => rowsOf(line, width).length));
 }
 
 /** The tree without its tail, the region under the others — unless that is the one in focus, or there is nothing above it. */
@@ -411,6 +433,11 @@ export function Regions(props: RegionsProps): React.JSX.Element {
   const { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: drawnBoxes } = regionsLayout(props.view, props.columns, props.rows, props.focus);
   const placed = place(tree, props.columns, bodyRows);
   props.onBoxes?.(drawnBoxes);
+  /** The rows read into the cursor's line, while the cursor is still on the line they were read in. */
+  const readInto = (region: string): number => {
+    const read = props.lineScroll?.[region];
+    return read !== undefined && read.line === (props.cursor[region] ?? 0) ? read.rows : 0;
+  };
 
   const drawRegion = (node: Placed, key: string): React.JSX.Element | null => {
     const { region, box } = node;
@@ -448,6 +475,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
         focused={props.focus === region.id}
         content={content}
         cursor={props.cursor[region.id] ?? 0}
+        scroll={readInto(region.id)}
         onDrawn={(drawn) => props.onDrawn?.(region.id, drawn)}
       />
     );
@@ -477,6 +505,7 @@ export function Regions(props: RegionsProps): React.JSX.Element {
           focused
           content={props.view.panes[props.focus] ?? { title: "", lines: [], empty: "" }}
           cursor={props.cursor[props.focus] ?? 0}
+          scroll={readInto(props.focus)}
           onDrawn={(drawn) => props.onDrawn?.(props.focus, drawn)}
         />
       ) : null}

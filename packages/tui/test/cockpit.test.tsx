@@ -666,6 +666,49 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     expect(lastFrame()).toContain("0 definitions");
   });
 
+  /*
+   * Found fixing W3A-88: a pane opened below at the cockpit's least height,
+   * 60×16, was four rows — its title and one row of what is in it — and `j`
+   * moved a line at a time, so of a sentence wrapped onto more rows than the
+   * pane has only the first were ever drawn. The view that is not a person's
+   * said "This view is not a person's, so it shows only what is" and never
+   * what to do instead. `j` reads on through a line taller than the pane, a
+   * row at a time, and `k` back.
+   */
+  it("reads a line taller than its pane to its end with j, and back with k, at 60×16", async () => {
+    const { lastFrame, stdin } = track(await cockpit("access", {}, { columns: 60, rows: 16 }));
+    /** The rows of the pane opened below: the last box, its borders, bar and cursor taken off. */
+    const opened = (): string[] => {
+      const lines = (lastFrame() ?? "").split("\n");
+      const top = lines.findLastIndex((line) => line.startsWith("┏"));
+      const bottom = lines.findIndex((line, at) => at > top && line.startsWith("┗"));
+      return lines.slice(top + 2, bottom).map((line) => line.slice(1, -1).replace(/▌/g, "").replace(/[▓░]/g, " ").trim());
+    };
+    const sentence = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
+    stdin.write("3");
+    await settle();
+    // Each window joined to the rows before it where they overlap: what a person has read.
+    let read = opened();
+    const windows: string[][] = [read];
+    for (let press = 0; press < 8; press += 1) {
+      stdin.write("j");
+      await settle();
+      const window = opened();
+      windows.push(window);
+      let overlap = Math.min(read.length, window.length);
+      while (overlap > 0 && read.slice(read.length - overlap).join("\n") !== window.slice(0, overlap).join("\n")) overlap -= 1;
+      read = [...read, ...window.slice(overlap)];
+    }
+    expect(read.join(" ").replace(/\s+/g, " "), "read with j").toContain(sentence);
+    // And k goes back the way it came, to the pane's first row.
+    for (let press = 0; press < 8; press += 1) {
+      stdin.write("k");
+      await settle();
+    }
+    expect(opened()[0]).toBe(windows[0]?.[0]);
+    expect(windows.some((window) => window.length > 1), "the pane opened below has room for more than one row").toBe(true);
+  });
+
   it("the widths follow the terminal rather than being constants", () => {
     const narrow = layoutFor(100, 30);
     const wide = layoutFor(200, 60);

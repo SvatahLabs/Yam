@@ -140,6 +140,8 @@ export interface FrameProps {
   readonly cursor: number;
   /** Draw the cursor row highlighted; false while another region has focus. */
   readonly showCursor?: boolean;
+  /** Rows read into the cursor's line, where it is taller than the list (found fixing W3A-88). */
+  readonly scroll?: number;
   /** Told what this frame drew, each time it draws (W2U-47). */
   readonly onDrawn?: (drawn: FrameDrawn) => void;
 }
@@ -178,7 +180,25 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const visual = narrow.length > listRows ? laidOut(inner - 2) : narrow;
   const total = visual.length;
   const cursorRow = visual.findIndex((one) => one.line === props.cursor);
-  const start = window(cursorRow < 0 ? props.cursor : cursorRow, total, listRows);
+  /*
+   * The cursor's line whole, where it fits (found fixing W3A-88): centred on
+   * its first row, a sentence wrapped onto more rows than half the window was
+   * drawn with its end below the frame, and `j` went on to the next line.
+   */
+  const cursorEnd = visual.findLastIndex((one) => one.line === props.cursor);
+  const centred = window(cursorRow < 0 ? props.cursor : cursorRow, total, listRows);
+  /*
+   * And a line taller than the list read a row at a time, from its top: `j`
+   * reads on through it before the cursor leaves it, `k` back.
+   */
+  const start =
+    cursorRow < 0
+      ? centred
+      : cursorEnd - cursorRow >= listRows
+        ? Math.min(cursorRow + Math.max(0, props.scroll ?? 0), cursorEnd - listRows + 1)
+        : cursorEnd >= centred + listRows
+          ? cursorEnd - listRows + 1
+          : centred;
   const shown = visual.slice(start, start + listRows);
   const bar = scrollbar(start, listRows, total, listRows);
   const gutter = total > listRows;

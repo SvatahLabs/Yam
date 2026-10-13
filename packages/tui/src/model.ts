@@ -41,6 +41,13 @@ export interface UiState {
   readonly focus: Pane;
   /** The row the cursor is on, per pane. `j`/`k` move it. */
   readonly cursor: Readonly<Record<Pane, number>>;
+  /**
+   * How far `j` has read into the cursor's line, in rows, where the line is
+   * taller than its pane (found fixing W3A-88): a sentence wrapped onto more
+   * rows than a pane has, read a row at a time. For the line it was read in;
+   * moving the cursor starts the next line at its top.
+   */
+  readonly lineScroll?: Readonly<Partial<Record<Pane, { readonly line: number; readonly rows: number }>>>;
   readonly paletteOpen: boolean;
   readonly paletteQuery: string;
   /**
@@ -173,7 +180,27 @@ export function nextPane(ui: UiState): UiState {
 export function moveCursor(ui: UiState, by: number, rows: number): UiState {
   const at = ui.cursor[ui.focus];
   const next = Math.max(0, Math.min(rows - 1, at + by));
-  return { ...ui, cursor: { ...ui.cursor, [ui.focus]: next } };
+  const { [ui.focus]: _read, ...rest } = ui.lineScroll ?? {};
+  return { ...ui, cursor: { ...ui.cursor, [ui.focus]: next }, lineScroll: rest };
+}
+
+/**
+ * `j` or `k` in a line taller than its pane (found fixing W3A-88): a row
+ * further into it or back, while there is one, rather than the next line —
+ * `drawn` is what the pane's frame last put on screen, and `line` the keys of
+ * the cursor's line's rows.
+ */
+export function readInLine(ui: UiState, by: 1 | -1, drawn: { readonly rows: ReadonlyArray<{ readonly key: string }>; readonly from: number; readonly to: number } | undefined, line: string | undefined): UiState | undefined {
+  if (drawn === undefined || line === undefined) return undefined;
+  const mine = drawn.rows.flatMap((row, at) => (row.key === line || row.key.startsWith(`${line}~`) ? [at] : []));
+  const first = mine[0];
+  const last = mine.at(-1);
+  if (first === undefined || last === undefined || last - first + 1 <= drawn.to - drawn.from) return undefined;
+  const now = ui.lineScroll?.[ui.focus];
+  const read = now !== undefined && now.line === ui.cursor[ui.focus] ? now.rows : 0;
+  const next = read + by;
+  if (next < 0 || next > last - first + 1 - (drawn.to - drawn.from)) return undefined;
+  return { ...ui, lineScroll: { ...ui.lineScroll, [ui.focus]: { line: ui.cursor[ui.focus], rows: next } } };
 }
 
 /**
