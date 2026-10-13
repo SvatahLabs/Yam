@@ -78,6 +78,7 @@ const env = {
   ...process.env,
   DISPLAY: display,
   YAM_X11_DISPLAY: display,
+  YAM_X11_SUITE: "1",
   ...(wm === undefined ? {} : { YAM_X11_WM: wm }),
   ...(large === undefined ? {} : { YAM_X11_DISPLAY_LARGE: large }),
   ...(report === undefined ? {} : { YAM_X11_REPORT: resolve(report) }),

@@ -21,6 +21,7 @@ import { X11_HELPER } from "../../src/drivers/x11-helper.js";
 import { countColour } from "../../src/mask.js";
 import { decodePng } from "../../src/png.js";
 import { EventRate, runInput } from "../../src/resolve.js";
+import { xEnv } from "./bench.js";
 
 const display = process.env["YAM_X11_DISPLAY"] ?? process.env["DISPLAY"];
 const linux = process.platform === "linux" && display !== undefined && display !== "" && findPython() !== undefined;
@@ -68,7 +69,7 @@ async function plainWindow(on: string, box: readonly [number, number, number, nu
     "print('0x%x' % w, flush=True)",
     "sys.stdin.read()",
   ].join("\n");
-  const child = spawn(findPython()!, ["-I", "-c", program], { env: { DISPLAY: on }, stdio: ["pipe", "pipe", "ignore"] });
+  const child = spawn(findPython()!, ["-I", "-c", program], { env: xEnv(on), stdio: ["pipe", "pipe", "ignore"] });
   const id = await new Promise<string>((done) => createInterface({ input: child.stdout }).once("line", done));
   return { id, end: () => child.stdin.end() };
 }
@@ -91,9 +92,11 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
     }
   }, 60_000);
 
-  it.skipIf(haveXRes)("without libXRes, every window is unattributable: refused, and masked", async () => {
-    const window = await plainWindow(display!, [100, 100, 300, 200], 0xff0000);
-    const driver = new X11Driver({ display: display! });
+  it.skipIf(haveXRes || !haveXvfb)("without libXRes, every window is unattributable: refused, and masked", async () => {
+    // On a server of its own: under `pnpm -r test` the shared one has other packages' windows on it.
+    const own = await xvfb(95, ["-screen", "0", "800x600x24"]);
+    const window = await plainWindow(own, [100, 100, 300, 200], 0xff0000);
+    const driver = new X11Driver({ display: own });
     try {
       const table = await driver.windows();
       const row = table.find((one) => one.id === window.id);
@@ -177,7 +180,7 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
   }, 60_000);
 
   it("refuses malformed lines, unknown operations and a batch of fifty-one, and answers every line", async () => {
-    const child = spawn(findPython()!, ["-I", "-c", X11_HELPER, JSON.stringify({ display })], { env: { DISPLAY: display!, PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(findPython()!, ["-I", "-c", X11_HELPER, JSON.stringify({ display })], { env: xEnv(display!), stdio: ["pipe", "pipe", "ignore"] });
     const answers: Array<Record<string, unknown>> = [];
     createInterface({ input: child.stdout }).on("line", (line) => {
       const one = JSON.parse(line) as Record<string, unknown>;

@@ -33,7 +33,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { DRIVER_CASES, Mismatch, runCase } from "../../src/conformance.js";
 import { X11Driver } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
-import { serverPressed, startOf, x11Bench, x11Here } from "./bench.js";
+import { serverPressed, startOf, x11Bench, x11Here, xEnv } from "./bench.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "..", "..", "cli", "dist", "bin.js");
@@ -129,11 +129,12 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
       "t.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]",
       "x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]",
       "d = x.XOpenDisplay(None)",
+      "assert d, 'no display'",
       "t.XTestFakeKeyEvent(d, x.XKeysymToKeycode(d, x.XStringToKeysym(b'Control_L')), 1, 0); t.XTestFakeButtonEvent(d, 3, 1, 0); x.XSync(d, 0)",
       "os._exit(0)",
     ].join("\n");
     expect(nothingDown()).toBe(true);
-    spawnSync("/usr/bin/python3", ["-I", "-c", pressAndExit], { env: { DISPLAY: display } });
+    spawnSync("/usr/bin/python3", ["-I", "-c", pressAndExit], { env: xEnv(display) });
     await new Promise((done) => setTimeout(done, 1_000));
     const still = serverPressed(display);
     const manager = /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: { ...process.env, DISPLAY: display } }).stdout);

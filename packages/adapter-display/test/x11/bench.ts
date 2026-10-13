@@ -28,6 +28,11 @@ import type { Box, ProcessIdentity } from "../../src/types.js";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ORACLE_CLIENT = join(HERE, "oracle-client.py");
 
+/** What an X client of a test's needs to reach `display`: it, and the server's authority file when it has one (`xvfb-run` does). */
+export function xEnv(display: string): NodeJS.ProcessEnv {
+  return { DISPLAY: display, PATH: "/usr/bin:/bin", ...(process.env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: process.env["XAUTHORITY"] }) };
+}
+
 /** A client: one process, one application. */
 export class OracleClient {
   private readonly lines: string[] = [];
@@ -46,7 +51,7 @@ export class OracleClient {
 
   static async start(display: string): Promise<OracleClient> {
     const python = findPython() ?? "python3";
-    const child = spawn(python, ["-I", ORACLE_CLIENT], { env: { DISPLAY: display, PATH: "/usr/bin:/bin" }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(python, ["-I", ORACLE_CLIENT], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
     const client = new OracleClient(child);
     const ready = JSON.parse(await client.next()) as { ready: boolean; pid: number; error?: string };
     if (!ready.ready) throw new Error(`the oracle client could not reach ${display}: ${ready.error ?? ""}`);
@@ -133,6 +138,13 @@ export function serverPressed(display: string): { keys: string[]; buttons: numbe
 /** Whether this machine can run the X11 suite, and if not, why. */
 export function x11Here(): { ready: boolean; why?: string; display?: string } {
   if (process.platform !== "linux") return { ready: false, why: `the X11 driver is Linux's; this host is ${process.platform}` };
+  /*
+   * These cases place windows, move the pointer and press keys on the whole
+   * server: on one shared with every other package's tests, as `pnpm -r test`
+   * under one `xvfb-run` shares it, another package's browser window lands on
+   * theirs. They run on a server of their own, which the runner says it is.
+   */
+  if (process.env["YAM_X11_SUITE"] !== "1") return { ready: false, why: "the X11 suite runs on an X server of its own: node scripts/display-conformance.mjs" };
   const display = process.env["YAM_X11_DISPLAY"] ?? process.env["DISPLAY"];
   if (display === undefined || display === "") return { ready: false, why: "DISPLAY is not set: there is no X server to drive" };
   if (findPython() === undefined) return { ready: false, why: "there is no python3 in a system location" };

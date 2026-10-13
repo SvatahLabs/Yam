@@ -244,12 +244,14 @@ reports and is for a person, not for CI.
 ### The X11 display suite — by hand, until it is a leg
 
 The display driver's suite (computer control, wave 3a) is not a CI leg yet:
-CA-K08 makes it one, in wave 3b. Its cases also run in the workspace job's
-`pnpm -r test` under `xvfb-run` when the runner has `libxres1`, `xinput`,
-`xdotool` and `xmodmap`; without them each X11 file is skipped and says which
-is missing. `scripts/display-conformance.mjs` runs it on an X server it is
-given — never a display a person is using — with a window manager or without
-one, and exits 2 naming what is missing:
+CA-K08 makes it one, in wave 3b. It places windows, moves the pointer and
+presses keys across a whole X server, so it does not run in the workspace
+job's `pnpm -r test`, where one `xvfb-run` server is shared with every other
+package's windows: there its files are skipped, saying so, and only the
+readiness checks run (on servers of their own where they need one).
+`scripts/display-conformance.mjs` runs it on an X server it is given — never a
+display a person is using — with a window manager or without one, and exits 2
+naming what is missing:
 
 ```bash
 sudo apt-get install xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils
