@@ -21,6 +21,8 @@
  *   §7.1, W2-14), found by its own keys (W2U-50);
  * - **pane-id**: a row under the panes naming a pane by the cockpit's own id
  *   for it — "inspector", "tree" — rather than its number and title (W3A-87);
+ * - **scrollbar**: a scrolling pane's bar anywhere but at the pane's edge,
+ *   drawn after a row's text as if part of it (W3A-87);
  * - **request**: a request whose own keys are not on screen whole;
  * - **cut-empty**: a pane's zero state not whole from the row under its title
  *   — the model's own sentence, so its end, the next action, is read too
@@ -226,6 +228,17 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
   }
 
   /*
+   * A scrolling pane's bar is one column, at the pane's edge (W3A-87): a row
+   * as wide as its text drew the bar right after it — "PROJECT▓" and "RUN▓"
+   * on Settings, "WHAT AGENTS MAY DO · 3▓" on Access — a mark in the middle
+   * of the pane that reads as part of the word.
+   */
+  for (const box of boxesOf(lines)) {
+    const off = box.rows.findIndex((inside) => [...inside].some((char, col, all) => (char === "▓" || char === "░") && col !== all.length - 2));
+    if (off >= 0) out.push({ key: `${name} · scrollbar · row ${box.row + 1} col ${box.col + 1}`, detail: `the bar is not at the pane's edge: "${(box.rows[off] ?? "").trim()}"` });
+  }
+
+  /*
    * A pane's zero state — what it says when it has nothing, and what would
    * change that — whole, from the row under the pane's title where it starts
    * (design §16.1; W2-25, W2U-53). Cut, the part that goes is the end, which
@@ -370,6 +383,10 @@ describe("each cockpit rule bites", () => {
   it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
     expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);
     expect(rules([" yam Session    20×8", "run yam surface targets"], 40, 8).filter((one) => one.startsWith("words"))).toEqual([]);
+  });
+  it("scrollbar: a pane's bar drawn after a row's text, not at its edge (W3A-87)", () => {
+    expect(rules([" yam Settings  20×8", ...box([" 1 Settings", " ▌PROJECT▓", " name  x".padEnd(16) + "▓ "])])).toEqual(["scrollbar"]);
+    expect(rules([" yam Settings  20×8", ...box([" 1 Settings", " ▌PROJECT".padEnd(16) + "▓ ", " name  x".padEnd(16) + "░ "])])).toEqual([]);
   });
   it("cut-text and pane-id: the line under the panes cut, or naming a pane by the cockpit's id for it (W3A-87)", () => {
     const under = (line: string): string[] => rules([" yam Settings    60×8", ...box([" 1 Settings", " Project"], 60), line, "^K commands  s refresh the tree  q quit"], 60, 8);
@@ -602,7 +619,7 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
         ] as const) {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
-            if (/ · (cut-empty|cut-pane|cut-title|overflow|size|pane-id) · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            if (/ · (cut-empty|cut-pane|cut-title|overflow|size|pane-id|scrollbar) · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -727,7 +744,8 @@ describe("every screen's title on the status line, at the least widths and with 
         for (const screen of SCREEN_IDS) {
           const frame = await sight(screen, columns, 16, { responses });
           for (const one of frameFindings(`${screen} ${chip} ${columns}x16`, frame, columns, 16)) {
-            if (/ · (cut-text · status line$|size · |overflow · )/.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            // And a scrolling pane's bar at its edge, with a request waiting on Access at 60×16 (W3A-87).
+            if (/ · (cut-text · status line$|size · |overflow · |scrollbar · )/.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -773,7 +791,7 @@ describe("Access with its inspector opened below, down to the cockpit's least si
       ] as const) {
         const frame = await sight("access", columns, rows, { keys: ["3"], responses });
         for (const one of frameFindings(`access ${view} inspector-below ${columns}x${rows}`, frame, columns, rows, empties)) {
-          if (/ · (cut-pane|cut-title|cut-empty|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          if (/ · (cut-pane|cut-title|cut-empty|overflow|size|scrollbar) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
         }
       }
     }

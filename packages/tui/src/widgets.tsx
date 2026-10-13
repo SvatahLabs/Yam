@@ -32,6 +32,12 @@ export const fit = (text: string, width: number): string => {
   return `${kept}…${" ".repeat(Math.max(0, width - 1 - columnsOf(kept)))}`;
 };
 
+/** The columns one line's cells take inside `width`: each drawn cell, and a space between two. */
+function cellsWidth(line: readonly Cell[], width: number): number {
+  const drawn = budget(line, width).filter((size) => size > 0);
+  return drawn.reduce((sum, size) => sum + size, Math.max(0, drawn.length - 1));
+}
+
 /** One line's cells, laid out inside `width`. Nothing may draw past it. */
 function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
   const sizes = budget(line, width);
@@ -211,10 +217,21 @@ export function Frame(props: FrameProps): React.JSX.Element {
   } else {
     shown.forEach(({ row, line }, at) => {
       const current = props.showCursor !== false && props.focused && line === props.cursor;
+      const width = body - (current ? 1 : 0);
+      /*
+       * The bar at the pane's edge, whatever is in the row (W3A-87): a row as
+       * wide as its text — a heading, a list whose columns do not fill the
+       * pane — drew it right after the text, "PROJECT▓", as if it were part
+       * of the word.
+       */
+      const pad = gutter ? Math.max(0, width - cellsWidth(row.cells, width)) : 0;
       drawn.push(
-        <Text key={row.key} {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
-          {current ? "▌" : gutter ? "" : ""}
-          {cells(row.cells, body - (current ? 1 : 0))}
+        <Text key={row.key}>
+          <Text {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
+            {current ? "▌" : ""}
+            {cells(row.cells, width)}
+          </Text>
+          {pad > 0 ? " ".repeat(pad) : ""}
           {gutter ? <Text {...ink(CHROME.dim)}>{bar[at] ?? " "}</Text> : null}
         </Text>,
       );
