@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState, type FakeResponses } from "@svatah/yam-screens";
 import { AccessChip, AccessInspector, AccessScreen, CLICK_GUARD_MS, RequestPanel } from "../src/renderer/shell/Access.js";
+import { access, mountSmall, pending } from "./shell-harness.js";
 
 afterEach(cleanup);
 
@@ -179,6 +180,28 @@ describe("a copy of Yam that could not be read (W2U-09)", () => {
     const inspector = render(<AccessInspector state={state} {...shared} />).container.textContent ?? "";
     expect(inspector).toContain(sentence);
     expect(inspector).not.toContain("Nothing is waiting for you");
+  });
+
+  /*
+   * W3A-52: the small window — where a person on a desktop with no tray
+   * answers — never said it. With nothing waiting it showed the chip and "Yam
+   * stays here while an agent may use your screen", while a request might be
+   * waiting on the copy it could not reach.
+   */
+  it("says so in the small window too, with where and why a hover away", async () => {
+    const small = await mountSmall(access({ unreachable: [{ stateDir: "/Users/someone/yam-elsewhere", canonical: false, why: "it could not be reached" }] }));
+    const note = small.container.querySelector("#small-window-unreached");
+    expect(note?.textContent, "the small window does not say a copy could not be reached").toBe(
+      "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.",
+    );
+    expect(note?.getAttribute("title")).toBe("a folder of its own (yam-elsewhere): it could not be reached");
+    cleanup();
+    // With a request waiting, its answers have every line the window has (W2U-73): the same in one short line, where the window's note is.
+    const asking = await mountSmall(access({ requests: [pending("ar_here")], unreachable: [{ stateDir: "", canonical: false, record: true, why: "Yam could not read it" }] }));
+    const line = asking.container.querySelector("#small-window-unreached");
+    expect(line?.textContent).toBe("A request on 1 other copy of Yam does not show here.");
+    expect(line?.getAttribute("title")).toContain("one entry in Yam's list of its copies: Yam could not read it");
+    expect(asking.container.querySelector("#request-panel")).not.toBeNull();
   });
 });
 

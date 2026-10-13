@@ -17,7 +17,7 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
-import { followedBrokers, triggerStop } from "./commands/access.js";
+import { followedBrokers, followedUnreadable, triggerStop } from "./commands/access.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
 
@@ -150,6 +150,9 @@ export function accessRoutes(
           await others(broker),
           (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access", undefined, { within: FOLLOW_WAIT_MS }),
           (request, other) => elsewhere.set(waitingKey(other.url, request), other),
+          FOLLOW_WAIT_MS,
+          // And each entry in the list of copies that could not be read, as one not reached (W3A-52).
+          followedUnreadable(),
         );
         return { status: 200, body };
       };

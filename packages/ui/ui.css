@@ -1192,6 +1192,9 @@
 .sv-small .sv-request-body > .sv-request-top > .sv-muted { display: block; }
 .sv-small .sv-request-acts { margin-top: 0; padding: 8px 0 0; }
 .sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
+/* A copy of Yam the small window could not read (W3A-52): said as Access says it, a warning. */
+.sv-small-warn { color: var(--fg); padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); }
+.sv-small-warn-line { color: var(--fg); }
 
 /* ── shapes that cannot overlap (CA-X02) ──────────────────────────────────── */
 

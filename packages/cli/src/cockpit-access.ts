@@ -18,8 +18,8 @@
 import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
-import { followedBrokers, resumeEverywhere, triggerStop } from "./commands/access.js";
-import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
+import { followedBrokers, followedUnreadable, resumeEverywhere, triggerStop } from "./commands/access.js";
+import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 /** What a subscriber is told about the stream itself, as `@svatah/yam-sdk` tells it (W2U-59). */
@@ -173,6 +173,9 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
         others(),
         (other) => accessBroker(other, "GET", "/access"),
         (request, other) => elsewhere.set(waitingKey(other.url, request), other),
+        FOLLOW_WAIT_MS,
+        // The entries in the list of copies that could not be read, as the app's status says them (W3A-52).
+        followedUnreadable(),
       ),
     getAccessAgents: () => call("GET", "/access/agents"),
     getAccessOs: () => call("GET", "/access/os"),

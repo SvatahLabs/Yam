@@ -203,6 +203,53 @@ describe("a copy of Yam the person follows and cannot read (W2U-09)", () => {
   });
 });
 
+/*
+ * W3A-52, from the wave 3a re-check of W2U-09: a copy is followed through its
+ * record in the account's registry, and a record the views cannot read — cut
+ * short by a full disk or read mid-write, a newer Yam's shape, a directory
+ * where the file should be — names a live broker (its file is named for a
+ * live process, so it is not removed as a gone one's). `yam stop` says such a
+ * record could not be read (W2-34); the person's status passed it over
+ * without a word, and a request waiting on that copy was invisible.
+ */
+describe("a followed copy whose record in the registry cannot be read (W3A-52)", () => {
+  it("is in the person's status as a copy that could not be reached, as yam stop's reader says it", async () => {
+    const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { spawn } = await import("node:child_process");
+    const { registeredBrokers } = await import("@svatah/yam-surface-control");
+    const registry = mkdtempSync(join(tmpdir(), "yam-unreadable-registry-"));
+    const saved = process.env["YAM_STOP_REGISTRY"];
+    // A live process of this test's own, for the third record's name; killed below.
+    const holder = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+    try {
+      // Cut short, as a full disk or a read during the write leaves it; named for a live pid (this process).
+      writeFileSync(join(registry, `${String(process.pid)}.json`), `{"pid":${String(process.pid)},"url":"http://127.0.0.1:9","token":"t","stat`);
+      // A shape this build does not read (a newer Yam's: startedAt a number), named for another live pid.
+      writeFileSync(join(registry, `${String(process.ppid)}.json`), JSON.stringify({ pid: process.ppid, url: "http://127.0.0.1:9", token: "t", stateDir: "/x/newer", startedAt: 1 }));
+      // A directory where a record should be (W2-34's), named for a live pid of this test's own.
+      mkdirSync(join(registry, `${String(holder.pid)}.json`));
+      process.env["YAM_STOP_REGISTRY"] = registry;
+      const routes = accessRoutes(async () => OWN, {
+        call: (async (address: { url: string }) => (address.url === OWN.url ? { status: 200, body: { requests: [], yamDrivers: [] } } : { status: 200, body: { requests: [] } })) as never,
+      });
+      const status = (await routes.find((one) => one.name === "status")!.run({}, { person: true })).body as { unreachable?: Array<Record<string, unknown>> };
+      // The registry's own reader — what yam stop reports from (W2-34) — names all three.
+      const unreadable: string[] = [];
+      registeredBrokers(registry, (record) => unreadable.push(record));
+      expect(unreadable).toHaveLength(3);
+      expect(status.unreachable, "a copy whose record could not be read was passed over without a word").toHaveLength(3);
+      for (const one of status.unreachable ?? []) expect(one).toEqual({ stateDir: "", canonical: false, record: true, why: "Yam could not read it" });
+    } finally {
+      holder.kill("SIGKILL");
+      if (saved === undefined) delete process.env["YAM_STOP_REGISTRY"];
+      else process.env["YAM_STOP_REGISTRY"] = saved;
+      rmSync(registry, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("whose brokers a view follows (W2-15; the wave 2U gate)", () => {
   it("a view whose broker keeps a state of its own follows nobody else's, unless it is given a registry", async () => {
     const { mkdtempSync, rmSync } = await import("node:fs");

@@ -56,14 +56,35 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
       void reload();
     });
   };
+  const unreached = state?.unreached;
+  const where = unreached?.copies.map((one) => `${one.place}: ${one.why}`).join("\n") ?? "";
+  const waiting = (state?.requests.length ?? 0) > 0;
   return (
     <main className="sv-small" id="small-window" aria-label="Yam access">
       <AccessChip state={state} onOpen={() => undefined} onAction={onAction} />
+      {/*
+        A copy of Yam this window follows and could not read, said here too
+        (W3A-52), as Access says it: a request waiting there does not show in
+        this window either. Where and why are a hover away. With a request
+        waiting here its answers take every line this window has (W2U-73), and
+        it is said in one short line where the window's own note is.
+      */}
+      {unreached === undefined || waiting ? null : (
+        <p className="sv-small-note sv-small-warn" id="small-window-unreached" role="note" title={where}>
+          {unreached.sentence}
+        </p>
+      )}
       {/* Its answers always in sight in this small window, however long the request (W2U-73). */}
       {state === undefined ? null : <RequestPanel state={state} onAction={onAction} panelRef={panelRef} small />}
-      <p className="sv-small-note" id="small-window-status" role="status">
-        {message ?? "Yam stays here while an agent may use your screen."}
-      </p>
+      {message === undefined && unreached !== undefined && waiting ? (
+        <p className="sv-small-note sv-small-warn-line" id="small-window-unreached" role="status" title={`${unreached.sentence}\n${where}`}>
+          {unreached.short}
+        </p>
+      ) : (
+        <p className="sv-small-note" id="small-window-status" role="status">
+          {message ?? "Yam stays here while an agent may use your screen."}
+        </p>
+      )}
     </main>
   );
 }

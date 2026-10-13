@@ -32,6 +32,11 @@ export interface Unreached {
   readonly stateDir: string;
   readonly canonical: boolean;
   readonly why: string;
+  /**
+   * Known only by its entry in the account's list of copies, which could not
+   * be read (W3A-52): no folder to say it keeps its state in.
+   */
+  readonly record?: true;
 }
 
 /** How long a followed copy is waited for. */
@@ -63,6 +68,8 @@ export function fromCopy<E extends { readonly kind: string }>(event: E, copy: st
 /** Why a copy could not be read, in a person's words: the views, the cockpit and `yam access watch` say the same (W2U-09, W2U-72). */
 export const WHY_GONE = "it could not be reached";
 export const WHY_REFUSED = "it would not show this view what waits there";
+/** A copy whose entry in the account's list of copies could not be read (W3A-52): the entry is the place, and this the why. */
+export const WHY_UNREADABLE = "Yam could not read it";
 export const whyLate = (ms: number): string => {
   const seconds = Math.max(1, Math.round(ms / 1000));
   return `it did not answer within ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
@@ -125,6 +132,10 @@ export async function openedWithin(
  * view's own first. Ids are random, so one given twice is a copy repeating
  * another's — and the views know a request by its id, so a second row of it
  * is one an answer could not be told for.
+ *
+ * And `unread`, the copies known only by an entry in the account's list of
+ * copies that could not be read (W3A-52), are said as copies that could not
+ * be reached: there was no address to ask, and `yam stop` says each.
  */
 export async function withFollowed(
   own: Record<string, unknown>,
@@ -132,13 +143,14 @@ export async function withFollowed(
   ask: (other: Followed) => Promise<{ readonly status: number; readonly body: unknown }>,
   waitsOn: (request: string, other: Followed) => void,
   ms = FOLLOW_WAIT_MS,
+  unread: readonly Unreached[] = [],
 ): Promise<Record<string, unknown>> {
   const read = await Promise.all(others.map(async (other) => ({ other, read: await answered(ask(other), ms) })));
   const requests: unknown[] = Array.isArray(own["requests"]) ? [...(own["requests"] as unknown[])] : [];
   const listed = new Set(requests.map((one) => (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string"));
   const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
   const drivers = new Set(strings(own["yamDrivers"]));
-  const unreachable: Unreached[] = [];
+  const unreachable: Unreached[] = [...unread];
   for (const { other, read: one } of read) {
     if ("why" in one || one.answer.status !== 200) {
       unreachable.push({ stateDir: other.stateDir ?? "", canonical: other.canonical === true, why: "why" in one ? one.why : WHY_REFUSED });

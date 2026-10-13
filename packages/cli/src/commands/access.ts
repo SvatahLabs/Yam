@@ -35,7 +35,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
-import { WHY_GONE, openedWithin, unreachedSentence, waitingKey } from "../follow-brokers.js";
+import { WHY_GONE, WHY_UNREADABLE, openedWithin, unreachedSentence, waitingKey, type Unreached } from "../follow-brokers.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
 export const ACCESS_SUBCOMMANDS = new Map(
@@ -416,6 +416,25 @@ export function followedBrokers(
   const registry = process.env["YAM_STOP_REGISTRY"];
   if (registry === undefined && resolve(brokerStateDir()) !== resolve(canonicalStateDir())) return [];
   return read(registry).filter((one) => one.address.url !== ownUrl);
+}
+
+/**
+ * The entries in the account's list of copies that a person's view follows
+ * and could not read (W3A-52), as copies it could not reach: under the rule
+ * `followedBrokers` follows by. Such an entry names a live copy — one whose
+ * process is gone is removed as its record is — and was passed over without
+ * a word, while `yam stop` said it.
+ */
+export function followedUnreadable(): Unreached[] {
+  const registry = process.env["YAM_STOP_REGISTRY"];
+  if (registry === undefined && resolve(brokerStateDir()) !== resolve(canonicalStateDir())) return [];
+  const unread: Unreached[] = [];
+  try {
+    registeredBrokers(registry ?? registryFlag, () => unread.push({ stateDir: "", canonical: false, record: true, why: WHY_UNREADABLE }));
+  } catch {
+    // A list that cannot be read at all follows no copy: `yam stop` says so (W1B-23).
+  }
+  return unread;
 }
 
 /** Ask a broker something, briefly: one that is busy or gone is not waited for. */

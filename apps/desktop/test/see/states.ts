@@ -758,6 +758,38 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-lookalike-elsewhere", kind: "many", screen: "small", responses: project({ access: SMALL_LOOKALIKE_ELSEWHERE }), small: true },
   /* Before the broker's first answer (W3A-45): the small window had no Stop at all. */
   { name: "small-checking", kind: "empty", screen: "small", responses: project({ access: UNANSWERED }), small: true, unanswered: "/access", shows: ["#access-chip-stop"] },
+  /*
+   * A copy of Yam the small window follows and could not read (W3A-52): one
+   * that did not answer, and one known only by an entry in the list of copies
+   * that could not be read — with a request waiting here, and with none. The
+   * small window never said so.
+   */
+  {
+    name: "small-unreached",
+    kind: "error",
+    screen: "small",
+    responses: project({
+      access: {
+        ...PERSON_ACCESS,
+        status: personStatus({
+          unreachable: [
+            { stateDir: "/Users/person/Library/Application Support/yam-elsewhere", canonical: false, why: "it could not be reached" },
+            { stateDir: "", canonical: false, record: true, why: "Yam could not read it" },
+          ],
+        }),
+      },
+    }),
+    small: true,
+    shows: ["#small-window-unreached"],
+  },
+  {
+    name: "small-unreached-quiet",
+    kind: "error",
+    screen: "small",
+    responses: project({ access: { ...QUIET, status: { ...(QUIET.status as Raw), unreachable: [{ stateDir: "", canonical: false, record: true, why: "Yam could not read it" }] } } }),
+    small: true,
+    shows: ["#small-window-unreached"],
+  },
   /* A page with a long address on the chip, with a request waiting (W3A-47), and an agent with a long name using it. */
   { name: "small-long-hold", kind: "long", screen: "small", responses: project({ access: LONG_HOLD }), small: true },
   { name: "small-long-named-hold", kind: "long", screen: "small", responses: project({ access: LONG_NAMED_HOLD }), small: true },

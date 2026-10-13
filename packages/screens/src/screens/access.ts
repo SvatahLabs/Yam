@@ -240,7 +240,15 @@ export interface AccessState extends ScreenStateBase {
    * without a word hid whatever was waiting on it behind "Nothing is waiting
    * for you".
    */
-  readonly unreached?: { readonly sentence: string; readonly copies: ReadonlyArray<{ readonly place: string; readonly why: string }> };
+  readonly unreached?: {
+    readonly sentence: string;
+    /**
+     * The same in one short line (W3A-52), for where a request's answers take
+     * every other line: the small window, with a request waiting in it.
+     */
+    readonly short: string;
+    readonly copies: ReadonlyArray<{ readonly place: string; readonly why: string }>;
+  };
   /** The request in focus, the first one by default. */
   readonly selected?: string;
 }
@@ -793,8 +801,16 @@ const accessScreen: Screen<AccessState> = {
         by: startedBy === undefined ? "started by something Yam cannot name" : /Yam(\s|\.app|$)/.test(startedBy) ? "started by the Yam app" : "started from a terminal or a script",
       };
     });
-    /* The copies this view follows and could not read (W2U-09), said so rather than passed over. */
-    const unreachable = list(status["unreachable"]).map((one) => ({ place: placeOf(one), why: text(one["why"]) || "it did not answer" }));
+    /*
+     * The copies this view follows and could not read (W2U-09), said so rather
+     * than passed over — and one known only by its entry in the list of
+     * copies, which could not be read, as that entry (W3A-52): it has no
+     * folder to name.
+     */
+    const unreachable = list(status["unreachable"]).map((one) => ({
+      place: one["record"] === true ? "one entry in Yam's list of its copies" : placeOf(one),
+      why: text(one["why"]) || "it did not answer",
+    }));
     const unreached =
       unreachable.length === 0
         ? undefined
@@ -803,6 +819,7 @@ const accessScreen: Screen<AccessState> = {
               unreachable.length === 1
                 ? "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here."
                 : `Yam could not reach ${unreachable.length} other copies of Yam on this computer, so a request waiting on them does not show here.`,
+            short: unreachable.length === 1 ? "A request on 1 other copy of Yam does not show here." : `Requests on ${unreachable.length} other copies of Yam do not show here.`,
             copies: unreachable,
           };
     const os = list(osAnswer["rows"]).map((one) => {

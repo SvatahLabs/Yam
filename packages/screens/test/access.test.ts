@@ -415,6 +415,7 @@ describe("a copy of Yam Access could not read (W2U-09)", () => {
     });
     expect(one.unreached).toEqual({
       sentence: "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.",
+      short: "A request on 1 other copy of Yam does not show here.",
       copies: [{ place: "a folder of its own (yam-elsewhere)", why: "it could not be reached" }],
     });
     const two = await load({
@@ -429,9 +430,25 @@ describe("a copy of Yam Access could not read (W2U-09)", () => {
       os: FIXTURE.os,
     });
     expect(two.unreached?.sentence).toBe("Yam could not reach 2 other copies of Yam on this computer, so a request waiting on them does not show here.");
+    expect(two.unreached?.short).toBe("Requests on 2 other copies of Yam do not show here.");
     expect(two.unreached?.copies.map((copy) => copy.place)).toEqual(["a folder of its own (one)", "Yam's usual place on this account"]);
     // Every copy read: nothing to say.
     expect((await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os })).unreached).toBeUndefined();
+  });
+
+  /*
+   * W3A-52: a copy known only by its entry in the account's list of copies,
+   * which could not be read, has no folder to name; it is said as that entry,
+   * never as "a folder of its own (elsewhere)" or by the entry's file.
+   */
+  it("says a copy whose entry in the list of copies could not be read as that entry (W3A-52)", async () => {
+    const state = await load({ status: { ...FIXTURE.status, unreachable: [{ stateDir: "", canonical: false, record: true, why: "Yam could not read it" }] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(state.unreached).toEqual({
+      sentence: "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here.",
+      short: "A request on 1 other copy of Yam does not show here.",
+      copies: [{ place: "one entry in Yam's list of its copies", why: "Yam could not read it" }],
+    });
+    for (const one of [...state.unreached!.copies.map((copy) => `${copy.place}: ${copy.why}`), state.unreached!.short]) expect(wordsFindings(one)).toEqual([]);
   });
 });
 
