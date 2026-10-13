@@ -63,12 +63,17 @@ export const PERSON_REQUEST = PERSON_ACCESS;
  * lookalike's on another copy with one more waiting, the longest first row.
  * At 380×254 the first put Deny and More answers below the window's fold.
  */
+/*
+ * Not docs.example.com: cursor may open that for an hour already (g_docs), so
+ * the broker would have opened it rather than asked (W3A-79, the rule
+ * see-data.test.ts holds every state to).
+ */
 const CURSOR_ASKS: Raw = {
   id: "ar_cur1",
   principal: "p_cursor",
-  asks: [{ permission: "web.open", scope: ["https://docs.example.com"] }],
+  asks: [{ permission: "web.open", scope: ["https://mail.example.com"] }],
   batch: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-  preview: ["open https://docs.example.com"],
+  preview: ["open https://mail.example.com"],
   risk: "low",
   status: "pending",
   createdAt: "2026-09-09T18:41:30.000Z",
