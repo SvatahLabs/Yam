@@ -134,6 +134,7 @@ Pure TypeScript in `packages/adapter-display/src`: `frames.ts`, `scale.ts`, `png
 | Standard input closed during a hold | the helper's own release | 271–293 ms (it ends after) |
 | `yam stop` (the stop file, then SIGUSR2 to the registered helper) | the helper's own release; the batch's event `ACCESS_STOPPED`, later `not-run` | 510–547 ms from starting `yam stop` to nothing down |
 | A refusal mid-batch, a cancellation, `release()`, a stop during a hold | the helper's own release | the conformance cases |
+| A batch whose signal was aborted before `run()`, or in the same tick (W3A-32) | nothing to let go: the owner refuses it before anything is sent, the first event `CANCELLED` and the rest `not-run` | 0 key events at the window; before the fix the batch ran whole, typed 11 |
 | A helper killed outright | its record stays; the next `yam stop` removes it and signals nothing | — |
 
 *Shown failing*: with no watchdog, the hung helper's presses were still down after 3.5 s; a helper that ignores end-of-file kept them down while it lived; each release path taken out of the helper in turn — at a batch's end, on a refusal, on `release`, on a stop — fails its conformance case with a `Mismatch` ("still down on the server {keys 37, 50, button 1}", "the hold went on 5132 ms after a stop at 300 ms").

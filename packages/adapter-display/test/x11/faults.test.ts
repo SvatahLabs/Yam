@@ -325,6 +325,32 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
     }
   }, 60_000);
 
+  /* W3A-32: a batch cancelled before it is sent is refused whole, and nothing reaches the server. */
+  it("a batch whose signal was aborted before run(), or in the same tick, types nothing (W3A-32)", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      await bench.clear();
+      const batch = { events: [{ type: "type" as const, text: "sent anyway" }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } };
+      const cancelled = [{ index: 0, type: "type", status: "failed", code: "CANCELLED", reason: "Cancelled. Nothing more was sent." }];
+      const before = new AbortController();
+      before.abort();
+      expect(await bench.x11.run(batch, before.signal)).toEqual(cancelled);
+      const sameTick = new AbortController();
+      const running = bench.x11.run(batch, sameTick.signal);
+      sameTick.abort();
+      expect(await running).toEqual(cancelled);
+      await bench.settle();
+      const keys = (await bench.received(window)).filter((one) => one.kind.startsWith("key"));
+      note(`fault cancelled before it was sent\tkey events the window received: ${String(keys.length)}`);
+      expect(keys, "keys reached the window").toEqual([]);
+      expect(nothingDown()).toBe(true);
+    } finally {
+      await bench.dispose();
+    }
+  }, 30_000);
+
   async function ownerKilled(script?: string): Promise<{ released: boolean; helperAliveWhenReleased: boolean; ms: number }> {
     const state = mkdtempSync(join(tmpdir(), "yam-x11-owner-"));
     cleanups.push(() => rmSync(state, { recursive: true, force: true }));

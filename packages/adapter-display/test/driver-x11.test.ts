@@ -157,6 +157,48 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
   }, 30_000);
 
   /*
+   * W3A-32. A batch whose AbortSignal was aborted before run(), or in the
+   * same tick, ran whole: the cancellation went to the helper ahead of the
+   * batch, and a helper clears its cancellation when a batch starts. The
+   * verification's checker typed "sent anyway", 27 presses. Such a batch is
+   * refused before anything is sent, with what a cancellation answers.
+   */
+  const SENT_ANYWAY: DriverBatch = { events: [{ type: "type", text: "sent anyway" }, { type: "key", chords: [["Return"]], repeat: 1 }], guard: GUARD };
+  const CANCELLED: DriverOutcome[] = [
+    { index: 0, type: "type", status: "failed", code: "CANCELLED", reason: "Cancelled. Nothing more was sent." },
+    { index: 1, type: "key", status: "not-run" },
+  ];
+
+  it("refuses a batch whose signal was aborted before run(), and starts and sends nothing (W3A-32)", async () => {
+    const helper = fake();
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script: "answer", stateDir: helper.state });
+    try {
+      const cancel = new AbortController();
+      cancel.abort();
+      expect(await driver.run(SENT_ANYWAY, cancel.signal)).toEqual(CANCELLED);
+      expect(helper.log(), "what a helper was started for and sent").toEqual([]);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+
+  it("refuses a batch whose signal is aborted in the same tick as run(), and sends its helper nothing; the next batch runs (W3A-32)", async () => {
+    const helper = fake();
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script: "answer", stateDir: helper.state });
+    try {
+      await driver.start();
+      const cancel = new AbortController();
+      const running = driver.run(SENT_ANYWAY, cancel.signal);
+      cancel.abort();
+      expect(await running).toEqual(CANCELLED);
+      expect(helper.log().filter((one) => one["op"] !== undefined), "what reached the helper").toEqual([]);
+      expect(await driver.run({ events: [{ type: "key", chords: [["Return"]], repeat: 1 }], guard: GUARD })).toEqual([{ index: 0, type: "key", status: "succeeded" }]);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+
+  /*
    * The case the forgiving was for: an owner blocked in a synchronous call for
    * three seconds, its helper beating all the while into the pipe. On the
    * loop's next turn its timers run before the pipe is read; judged then, a

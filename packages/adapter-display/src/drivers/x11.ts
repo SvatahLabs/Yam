@@ -29,7 +29,7 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
 import { NOT_IN_THIS_VERSION } from "../words.js";
-import type { DisplayDriver, DriverBatch, DriverOutcome, HitTest, Released, StopChord } from "../driver.js";
+import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type HitTest, type Released, type StopChord } from "../driver.js";
 import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
 import { X11_HELPER } from "./x11-helper.js";
 
@@ -413,14 +413,25 @@ export class X11Driver implements DisplayDriver {
             ? { index, type: event.type, status: "failed", code: "DRIVER_FAILED", reason }
             : { index, type: event.type, status: "not-run" },
       );
+    /*
+     * A batch cancelled before it is sent — its signal aborted before run(),
+     * or in the same tick — is refused whole, as a cancellation answers, and
+     * nothing is sent. Sent with a cancellation ahead of it, it ran whole: a
+     * helper clears its cancellation when a batch starts (W3A-32).
+     */
+    const aborted = (): boolean => signal?.aborted === true;
+    const cancelled = (): DriverOutcome[] =>
+      batch.events.map((event, index) => (index === 0 ? { index, type: event.type, status: "failed", code: OUTCOME_CODES.cancelled, reason: "Cancelled. Nothing more was sent." } : { index, type: event.type, status: "not-run" }));
+    if (aborted()) return cancelled();
     let helper: Helper;
     try {
       helper = await this.ensure();
     } catch (error) {
       return gone(error instanceof Error ? error.message : String(error));
     }
+    // Aborted while its helper started.
+    if (aborted()) return cancelled();
     const cancel = (): void => void helper.control("cancel").catch(() => undefined);
-    if (signal?.aborted === true) cancel();
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
