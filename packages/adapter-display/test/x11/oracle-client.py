@@ -64,6 +64,7 @@ class XSetWindowAttributes(ctypes.Structure):
                 ("backing_pixel", c_ulong), ("save_under", c_int), ("event_mask", c_long), ("do_not_propagate_mask", c_long),
                 ("override_redirect", c_int), ("colormap", c_ulong), ("cursor", c_ulong)]
 proto(x11.XChangeWindowAttributes, c_int, c_void_p, c_ulong, c_ulong, POINTER(XSetWindowAttributes))
+proto(x11.XCreateWindow, c_ulong, c_void_p, c_ulong, c_int, c_int, c_uint, c_uint, c_uint, c_int, c_uint, c_void_p, c_ulong, POINTER(XSetWindowAttributes))
 FLICKER = {"id": None, "next": 0.0, "mapped": True, "every": 0.005}
 
 class XAnyEvent(ctypes.Structure):
@@ -192,7 +193,11 @@ def handle(cmd):
         # A child of another window, any client's, when "parent" names one: X lets any client do that.
         parent = int(cmd["parent"], 16) if cmd.get("parent") else root
         border = cmd.get("border") or {}
-        window = x11.XCreateSimpleWindow(dpy, parent, x, y, w, h, int(border.get("width", 0)), int(border.get("colour", 0)), colour)
+        if cmd.get("inputOnly"):
+            # An InputOnly window: no pixels at all, yet it takes the input over its box.
+            window = x11.XCreateWindow(dpy, parent, x, y, w, h, 0, 0, 2, None, 0, byref(XSetWindowAttributes()))  # InputOnly, CopyFromParent
+        else:
+            window = x11.XCreateSimpleWindow(dpy, parent, x, y, w, h, int(border.get("width", 0)), int(border.get("colour", 0)), colour)
         # "events": false selects no input, so what it is sent goes on to its parent (only its mapping is watched).
         x11.XSelectInput(dpy, window, MASK if cmd.get("events", True) else (1 << 17))
         if cmd.get("wmState"):

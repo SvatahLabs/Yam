@@ -13,8 +13,9 @@
  * - The window table: `XQueryTree` on the root in stacking order, so
  *   override-redirect windows are in it; the application inside a reparenting
  *   window manager's frame found by ICCCM's `WM_STATE` — a frame being a
- *   top-level the window manager's own client made (the one EWMH's
- *   `_NET_SUPPORTING_WM_CHECK` names); owners from `XResQueryClientIds` — the
+ *   top-level the window manager made (the client, or the process, of the
+ *   window EWMH's `_NET_SUPPORTING_WM_CHECK` names); owners from
+ *   `XResQueryClientIds` — the
  *   pid the X server knows, never `_NET_WM_PID` or `WM_CLASS`, which a client
  *   writes itself — then the process's executable and start from /proc. What
  *   the server cannot attribute has no owner. A window's box includes its
@@ -383,26 +384,35 @@ class Owners:
             self.known[key] = identity(pid_of(window))
         return self.known[key]
 
-def wm_client():
-    """The window manager's client: the resource base of the window EWMH's _NET_SUPPORTING_WM_CHECK names on the root, which must name itself. None without one."""
+def wm_client(owners):
+    """The window manager, as the window EWMH's _NET_SUPPORTING_WM_CHECK names on the root, which must name itself: its
+    client's resource base and its process. None without one."""
     named = prop(root, A_SUPPORTING)
     if not named:
         return None
     again = prop(named[0], A_SUPPORTING)
     if not again or again[0] != named[0]:
         return None
-    return base_of(named[0])
+    return {"base": base_of(named[0]), "owner": owners.of(named[0])}
 
-def walk(top, wm, visible):
+def by_wm(window, wm, owners):
+    # Made by the window manager: its client, or another connection of its process (by pid and start, as the server says).
+    if wm is None:
+        return False
+    if base_of(window) == wm["base"]:
+        return True
+    mine, theirs = owners.of(window), wm["owner"]
+    return mine is not None and theirs is not None and mine["pid"] == theirs["pid"] and mine.get("start") == theirs.get("start")
+
+def walk(top, wm, visible, owners):
     """One walk of a top-level's windows (W3A-11): the application's window, and the viewable windows inside the top-level
     that a client made other than the one whose part they are in, outermost first, with their attributes. In a window
-    manager's frame — a top-level the manager's own client made — the application's window is the one of another client
+    manager's frame — a top-level the manager made — the application's window is the one of another client
     carrying WM_STATE (ICCCM); the rest of the frame is the manager's, and everything inside the application's window the
     application's. Any client may make a child of any window: one another client made is walked in turn, against its own
     client, so a third's inside it is found too. WM_STATE is read only on a window another client made, so a frame's own
     windows cost one request each. For a window not on the screen, only the application's window is looked for."""
-    framed = wm is not None and base_of(top) == wm
-    client = None if framed else top
+    client = None if by_wm(top, wm, owners) else top
     if client is not None and not visible:
         return client, []
     foreign = []
@@ -483,7 +493,7 @@ def embedded_of(foreign, box, owners):
 def row_of(top, attrs, wm, owners, with_titles=False):
     """One top-level window as the design's WindowInfo; None when its application's window is gone."""
     visible = attrs.map_state == 2
-    client, foreign = walk(top, wm, visible)
+    client, foreign = walk(top, wm, visible, owners)
     cattrs = attrs if client == top else attributes(client)
     if cattrs is None:
         return None
@@ -522,8 +532,8 @@ def row_of(top, attrs, wm, owners, with_titles=False):
 
 def table(with_titles=False):
     """The top-level windows, bottom first, as the design's WindowInfo."""
-    wm = wm_client()
     owners = Owners()
+    wm = wm_client(owners)
     rows = []
     for top in children(root)[0]:
         beat()
@@ -564,22 +574,22 @@ def ancestry(window):
     up.reverse()
     return up
 
-def reached(chain, wm):
+def reached(chain, wm, owners):
     """What a guard judges on a chain of windows, the root's child first (design §12.4; W3A-11): the application's window
     and every window below it — an event goes to the deepest and is carried up to the others — and any window in a window
     manager's frame that the manager did not make. Answers those windows, the application's window, and whether the chain
     ends on the manager's frame or decorations rather than in the application."""
     top = chain[0]
-    if wm is None or base_of(top) != wm:
+    if not by_wm(top, wm, owners):
         return list(chain), top, False
     # In the manager's frame, the application's window is the first on the chain another client made that carries WM_STATE.
     for k in range(1, len(chain)):
-        if base_of(chain[k]) != wm and prop(chain[k], A_WM_STATE) is not None:
-            return chain[k:] + [w for w in chain[1:k] if base_of(w) != wm], chain[k], False
+        if not by_wm(chain[k], wm, owners) and prop(chain[k], A_WM_STATE) is not None:
+            return chain[k:] + [w for w in chain[1:k] if not by_wm(w, wm, owners)], chain[k], False
     client = client_of(top)
     if client is None or client == top:
         return list(chain), top, False  # the manager's own window, not a frame: judged by its client like any other
-    return [w for w in chain[1:] if base_of(w) != wm], client, True
+    return [w for w in chain[1:] if not by_wm(w, wm, owners)], client, True
 
 def brief(window, owners):
     """Any window as a WindowInfo: its box with its border, and its owner."""
@@ -669,7 +679,7 @@ def check_pointer(x, y, guard, expect):
     if not chain:
         raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
     owners = Owners()
-    windows, app, on_frame = reached(chain, wm_client())
+    windows, app, on_frame = reached(chain, wm_client(owners), owners)
     judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {})
     if on_frame:
         raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
@@ -696,17 +706,18 @@ def key_target():
     below = under(px, py)
     if below is None:
         return False
-    wm = wm_client()
+    owners = Owners()
+    wm = wm_client(owners)
     if focus.value in (0, 1, root):
         if not below:
             return None
-        windows, _, on_frame = reached(below, wm)
+        windows, _, on_frame = reached(below, wm, owners)
         # A key over a window manager's frame goes to the manager's window: judged by its client like any other.
         return (windows + [below[-1]] if on_frame else windows), below[-1]
     up = ancestry(focus.value)
     if not up:
         return False
-    windows, _, on_frame = reached(up, wm)
+    windows, _, on_frame = reached(up, wm, owners)
     if on_frame:
         windows = windows + [focus.value]
     if focus.value in below:
@@ -1369,8 +1380,9 @@ def application_name_at(x, y):
     chain = under(x, y)
     if not chain:
         return ""
-    _, app, _ = reached(chain, wm_client())
-    return (Owners().of(app) or {}).get("name") or ""
+    owners = Owners()
+    _, app, _ = reached(chain, wm_client(owners), owners)
+    return (owners.of(app) or {}).get("name") or ""
 
 def run_batch(request):
     events = request.get("events")
@@ -1503,8 +1515,9 @@ def answer(request):
             if not chain:
                 result = {"ok": True, "window": None, "decoration": False}
             else:
-                wm, owners = wm_client(), Owners()
-                windows, app, on_frame = reached(chain, wm)
+                owners = Owners()
+                wm = wm_client(owners)
+                windows, app, on_frame = reached(chain, wm, owners)
                 # What answers for the point: the deepest window another client made, if one is there; else the application's row.
                 other = next((w for w in reversed(windows) if base_of(w) != base_of(app)), None)
                 attrs = attributes(chain[0])

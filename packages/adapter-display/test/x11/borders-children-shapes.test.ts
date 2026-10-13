@@ -11,11 +11,12 @@
  * - a shape: an in-scope window with a hole in its bounding shape shows, and
  *   hands input to, what is below it there.
  *
- * And a fourth, the other way round: another application's window around an
- * in-scope one that carries `WM_STATE`, which a table that took any such
- * top-level for a window manager's frame revealed as the in-scope window's
- * decorations; a click on the in-scope window, which selects no input, is
- * carried up to it.
+ * And two more: another application's window around an in-scope one that
+ * carries `WM_STATE`, which a table that took any such top-level for a window
+ * manager's frame revealed as the in-scope window's decorations — a click on
+ * the in-scope window, which selects no input, is carried up to it; and
+ * another application's InputOnly window over the in-scope one, which has no
+ * pixels and which the table skipped, though it takes the clicks there.
  *
  * Each with a canary of the out-of-scope application's in a known colour: none
  * of its pixels in a frame, counted and by a differential — the canaries in
@@ -87,7 +88,10 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
       const wrapper = await outApp!.ask<{ id: string; box: [number, number, number, number] }>({ op: "open", box: [around.x, around.y, around.width, around.height], colour: WRAP[0], overrideRedirect: true });
       const wrappedBox = box(960, 480, 220, 180);
       const wrapped = await inApp!.ask<{ id: string; box: [number, number, number, number] }>({ op: "open", parent: wrapper.id, box: [wrappedBox.x - around.x, wrappedBox.y - around.y, wrappedBox.width, wrappedBox.height], colour: IN, wmState: true, events: false });
-      note(`beyond the box ${where}\tplaced: main ${json(main.box)}, bordered ${json(bordered.box)} (border ${String(edge)}), child ${json(child.box)}, under ${json(under.box)}, shaped ${json(shaped.box)} with its hole at ${json(hole)}, wrapper ${json(wrapper.box)} around ${json(wrapped.box)}`);
+      // Another application's InputOnly window over part of the in-scope one: nothing to see, and it takes the clicks there.
+      const veilBox = box(80, 520, 200, 100);
+      const veil = await outApp!.ask<{ id: string; box: [number, number, number, number] }>({ op: "open", box: [veilBox.x, veilBox.y, veilBox.width, veilBox.height], inputOnly: true, overrideRedirect: true });
+      note(`beyond the box ${where}\tplaced: main ${json(main.box)}, bordered ${json(bordered.box)} (border ${String(edge)}), child ${json(child.box)}, under ${json(under.box)}, shaped ${json(shaped.box)} with its hole at ${json(hole)}, wrapper ${json(wrapper.box)} around ${json(wrapped.box)}, InputOnly ${json(veil.box)}`);
 
       // ── Masking: none of the canaries' pixels, counted, and the frame unchanged when they change colour ──
       await bench.settle();
@@ -145,6 +149,14 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
       await bench.settle();
       const carriedGot = (await outApp!.ask<{ events: Array<{ kind: string; x: number; y: number }> }>({ op: "log", id: wrapper.id })).events;
       want(carried[0]!.status === "refused" && carriedGot.length === 0, `a click on the in-scope window inside the other application's, which selects no input, at ${json(inWrapped)}: ${json(carried[0])}; the other application received ${json(carriedGot.map((one) => `${one.kind}@${String(one.x)},${String(one.y)}`))}`);
+
+      // A click under the other application's InputOnly window: the server gives it to that window.
+      await bench.clear();
+      const underVeil = centre(veilBox);
+      const veiled = await run([click(underVeil)]);
+      await bench.settle();
+      const veilGot = (await outApp!.ask<{ events: Array<{ kind: string; x: number; y: number }> }>({ op: "log", id: veil.id })).events;
+      want(veiled[0]!.status === "refused" && veilGot.length === 0, `a click on the in-scope window under the other application's InputOnly window at ${json(underVeil)}: ${json(veiled[0])}; the other application received ${json(veilGot.map((one) => `${one.kind}@${String(one.x)},${String(one.y)}`))}`);
 
       // Keys: with the focus on the in-scope window and a person's pointer over the window inside it, the server gives them to that window.
       await inApp!.ask({ op: "focus", id: main.id });
