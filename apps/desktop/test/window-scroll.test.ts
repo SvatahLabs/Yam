@@ -17,17 +17,23 @@
  *
  * So every state is opened as the pass opens it, End is pressed where it
  * leaves the keyboard, and the window must have nothing to scroll.
+ *
+ * And the window a project did not open in, which is a page, scrolls no
+ * further than what it draws (the wave 3a verification, W3A-69): it was the
+ * window's height and its padding as well, so at every size it scrolled
+ * 96 px of nothing below what it says.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser } from "@playwright/test";
 import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
 import { open } from "./see/run.js";
-import { SEE_NOW, SEE_SIZES, SEE_STATES } from "./see/states.js";
+import { SEE_NOW, SEE_SIZES, SEE_STATES, sizesOf } from "./see/states.js";
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
 let browser: Browser;
 const scrolled: string[] = [];
+const empty: string[] = [];
 
 beforeAll(async () => {
   renderer = buildRenderer();
@@ -57,6 +63,27 @@ beforeAll(async () => {
       await context.close();
     }),
   );
+  // The window a project did not open in, at every size the pass draws it at.
+  for (const state of SEE_STATES.filter((one) => one.failedToOpen !== undefined)) {
+    for (const size of sizesOf(state)) {
+      const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: "light", deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce" });
+      await context.addInitScript(bridgeScript());
+      const page = await context.newPage();
+      await page.clock.setFixedTime(new Date(SEE_NOW));
+      await open(page, host, state, "light");
+      const seen = await page.evaluate(() => {
+        const root = document.scrollingElement!;
+        const welcome = document.querySelector(".sv-welcome");
+        if (welcome === null) return undefined;
+        // How far down the page what it draws goes, with the padding below it.
+        const bottom = Math.max(...Array.from(welcome.children).map((one) => one.getBoundingClientRect().bottom)) + root.scrollTop + parseFloat(getComputedStyle(welcome).paddingBottom);
+        return { over: root.scrollHeight - root.clientHeight, needed: Math.max(0, Math.ceil(bottom - root.clientHeight)) };
+      });
+      if (seen === undefined) empty.push(`${state.name} at ${size.name}: no welcome window`);
+      else if (seen.over > seen.needed + 1) empty.push(`${state.name} at ${size.name}: the page scrolls ${String(seen.over)} px, and what it draws needs ${String(seen.needed)}`);
+      await context.close();
+    }
+  }
 }, 900_000);
 
 afterAll(async () => {
@@ -68,5 +95,9 @@ afterAll(async () => {
 describe("the window (W2U-13)", () => {
   it("has nothing to scroll where the app is a window: the top bar and the chip's Stop stay at its top", () => {
     expect(scrolled).toEqual([]);
+  });
+
+  it("scrolls no further than what it draws where a project did not open (W3A-69)", () => {
+    expect(empty).toEqual([]);
   });
 });

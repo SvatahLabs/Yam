@@ -1006,14 +1006,20 @@ body {
  * rail rows that all say "open a project first" — so it is its own small
  * layout, centred, with the two things there are to do on it.
  */
+/*
+ * The window's height with its padding inside it, and taller only when what it
+ * says is (W3A-69): it was the window's height and 96 px of padding besides, so
+ * at every size the page scrolled 96 px of nothing.
+ */
 .sv-welcome {
   display: flex;
   flex-direction: column;
   gap: 16px;
   align-items: flex-start;
   justify-content: center;
+  box-sizing: border-box;
   padding: 48px 64px;
-  height: 100vh;
+  min-height: 100vh;
   background: var(--bg0);
   color: var(--fg);
 }
