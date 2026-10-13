@@ -153,4 +153,22 @@ describe.skipIf(!here.ready)(`drags on X11, judged by where the drop goes${here.
       expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
     }
   }, 60_000);
+
+  it("lets go of a refused drag at its origin, and its Escape never reaches the window it was refused for (W3A-36)", async () => {
+    // A drag of no toolkit's (the target's window starts none), refused at its end over the other application, with the
+    // keyboard following the pointer (no window manager's focus), and then with the focus on that application.
+    for (const focus of ["pointer-root", "theirs"] as const) {
+      await clear();
+      await mine.ask({ op: "focus", id: focus === "pointer-root" ? "pointer-root" : ids.theirs });
+      const monitors = await driver.monitors();
+      const fromMine = { x: toMine.x - 100, y: toMine.y };
+      const result = await runInput(driver, [{ type: "drag", from: { ...fromMine, space: "display", display: "primary" }, to: { ...toTheirs, space: "display", display: "primary" } }], { monitors, guard });
+      await new Promise((done) => setTimeout(done, 200));
+      expect(result.outcomes[0], focus).toMatchObject({ status: "refused", code: "OUT_OF_SCOPE" });
+      expect((await theirs.log()).filter((one) => one.kind === "key-press"), focus).toEqual([]);
+      expect(await driver.pointer(), focus).toEqual(fromMine);
+      expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+    }
+    await mine.ask({ op: "focus", id: "pointer-root" });
+  }, 60_000);
 });

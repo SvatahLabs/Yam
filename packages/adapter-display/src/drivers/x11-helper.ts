@@ -1312,13 +1312,19 @@ def drag(event, guard):
             check_pointer(tx, ty, guard, event.get("expectEnd"), image)
             fake_button(1, False)
     except (Refused, Abandon):
-        # A refusal never becomes a drop: Escape, and let go where it started (design §12.1).
-        esc = ESCAPE_KC
-        fake_key(esc, True)
-        fake_key(esc, False)
+        # A refusal never becomes a drop (design §12.1): back to where it started first, then Escape — only where the
+        # keys would reach an application in scope; with the keyboard following the pointer it went to the window the
+        # drag was refused for (W3A-36) — and let go there.
         move_to(fx, fy)
-        fake_button(1, False)
         x11.XSync(dpy, 0)
+        with Grabbed():
+            try:
+                check_keys(guard)
+                fake_key(ESCAPE_KC, True)
+                fake_key(ESCAPE_KC, False)
+            except Refused:
+                pass  # the keyboard is out of scope, or held by a program: no Escape, only the release at the origin
+            fake_button(1, False)
         raise
     for kc in reversed(mods):
         fake_key(kc, False)
