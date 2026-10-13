@@ -279,8 +279,13 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
           ? "prompt-pending"
           : check.state === "unsupported"
             ? "not-applicable"
-            : check.name === "reachable"
-              // AT-SPI's bus not answering is not a refusal; the fix says what to start.
+            : check.name === "reachable" || check.adapter === "display"
+              /*
+               * AT-SPI's bus not answering is not a refusal; the fix says what to
+               * start. Nor is anything the whole screen's rows can lack — an X
+               * display, XTEST, the X Resource extension, python3: what this
+               * computer has, which nothing refused (the wave 3a verification).
+               */
               ? "unknown"
             : check.state === "unknown" || /could not be asked/.test(check.detail)
               ? "unknown"
