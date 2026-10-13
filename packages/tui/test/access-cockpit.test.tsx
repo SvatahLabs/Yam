@@ -1496,3 +1496,39 @@ describe("what was read is kept by the copy of Yam and the id (W3A-28)", () => {
     expect(plain(one.frame())).toContain("Read the whole request before allowing it");
   });
 });
+
+/* ── the overlay's own keys and hint, whole at 60 columns (W3A-58) ───────── */
+
+/*
+ * W3A-58: at 60 columns a paired agent's request with a waiting call cut the
+ * overlay's own keys — "o once  t until it disconnects  A always  n deny  v
+ * vie…" — and a request longer than the overlay cut its hint, "↓ 3 more asks
+ * · j reads on · allowing waits until you h…", on every screen. What answers
+ * a request, and why an allow waits, are read whole.
+ */
+describe("the overlay's keys and hint are whole at 60 columns (W3A-58)", () => {
+  it("draws every key of a paired agent's request a waiting call made", async () => {
+    const one = await cockpit("session", QUIET, { columns: 60, rows: 16 });
+    one.service.emit({ kind: "access.requested", request: { ...REQUEST, id: "ar_paired", principal: "p_claude", agent: "a_claude" } });
+    await settle(150);
+    const overlay = overlayOf(one.frame()).join("\n");
+    for (const key of ["o once", "t until it disconnects", "A always", "n deny", "v view", "esc"]) expect(overlay, key).toContain(key);
+    const lines = plain(one.frame()).replace(/\n$/, "").split("\n");
+    expect(lines.filter((line) => line.includes("…") && /once|deny|view/.test(line)), "a key cut at the edge").toEqual([]);
+    expect(lines.length).toBe(16);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(60);
+  });
+
+  for (const screen of ["session", "flows", "access"] as const) {
+    it(`says why an allow waits, whole, on ${screen}`, async () => {
+      const one = await cockpit(screen, QUIET, { columns: 60, rows: 16 });
+      one.service.emit({ kind: "access.requested", request: TWELVE_ASKS });
+      await settle(150);
+      const overlay = overlayOf(one.frame());
+      expect(squash(overlay.join(" ")), overlay.join("\n")).toContain(squash("allowing waits until you have read them"));
+      expect(overlay.filter((line) => line.includes("…")), "a row cut at the edge").toEqual([]);
+      const lines = plain(one.frame()).replace(/\n$/, "").split("\n");
+      expect(lines.length).toBe(16);
+    });
+  }
+});

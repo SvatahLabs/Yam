@@ -1144,11 +1144,33 @@ export function App(props: AppProps): React.JSX.Element {
   const asked = request === undefined ? [] : requestRows(request, ui.layout.columns - 4, why);
   const overlayRoom = drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - 3;
   const overlayCap = Math.max(7, Math.min(overlayRoom, Math.floor(drawnRows * 0.6)));
-  // Two borders and the keys' row, and when the request is longer than that leaves, a row that says so.
-  const fits = asked.length + 3 <= overlayCap;
-  const shownRows = fits ? asked.length : Math.max(1, overlayCap - 4);
+  /*
+   * The overlay's own keys, whole (W3A-58): on as many rows as they need, each
+   * key beside its word, broken only between keys, and the two that leave
+   * the request kept together. At 60 columns a paired agent's request with a
+   * waiting call cut them to "… n deny  v vie…".
+   */
+  const overlayWidth = ui.layout.columns - 4;
+  const keyGroups =
+    request === undefined
+      ? []
+      : access?.you.channel === "none"
+        ? ["v view  esc"]
+        : access?.you.decides === false
+          ? ["n deny", "v view  esc"]
+          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), "n deny", "v view  esc"];
+  const keyRows: string[] = [];
+  for (const group of keyGroups) {
+    const last = keyRows.at(-1);
+    if (last !== undefined && last.length + 2 + group.length <= overlayWidth) keyRows[keyRows.length - 1] = `${last}  ${group}`;
+    else keyRows.push(group);
+  }
+  // Two borders and the keys' rows, and when the request is longer than that leaves, the rows that say so — whole, wrapped (W3A-58).
+  const fits = asked.length + 2 + Math.max(1, keyRows.length) <= overlayCap;
+  const hintRows = fits ? 0 : wrap(`↓ ${String(asked.length)} more asks · j reads on · allowing waits until you have read them`, overlayWidth).length;
+  const shownRows = fits ? asked.length : Math.max(1, overlayCap - 2 - Math.max(1, keyRows.length) - hintRows);
   const top = fits || overlay === undefined ? 0 : Math.max(0, Math.min(overlay.top, asked.length - shownRows));
-  const overlayRows = request === undefined ? 0 : fits ? asked.length + 3 : overlayCap;
+  const overlayRows = request === undefined ? 0 : fits ? asked.length + 2 + Math.max(1, keyRows.length) : overlayCap;
   const asksBelow = new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask]))).size;
   if (request !== undefined) {
     overlayDrawn.current = { key: requestKey(request), rows: asked.length, shown: shownRows, asksBelow };
@@ -1312,18 +1334,18 @@ export function App(props: AppProps): React.JSX.Element {
               </Text>
             );
           })}
-          {readOn === undefined ? null : (
-            <Text wrap="truncate-end" color="yellow">
-              {readOn}
+          {readOn === undefined
+            ? null
+            : wrap(readOn, overlayWidth).map((line, at) => (
+                <Text key={`read-on-${String(at)}`} wrap="truncate-end" color="yellow">
+                  {line}
+                </Text>
+              ))}
+          {keyRows.map((line, at) => (
+            <Text key={`keys-${String(at)}`} wrap="truncate-end" {...ink(CHROME.dim)}>
+              {line}
             </Text>
-          )}
-          <Text wrap="truncate-end" {...ink(CHROME.dim)}>
-            {access?.you.channel === "none"
-              ? "v view  esc"
-              : access?.you.decides === false
-                ? "n deny  v view  esc"
-                : `${request.allowOnce ? "o once  " : ""}t until it disconnects  ${request.paired ? "A always  " : ""}n deny  v view  esc`}
-          </Text>
+          ))}
         </Box>
       )}
 
