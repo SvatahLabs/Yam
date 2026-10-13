@@ -91,6 +91,32 @@ describe("refused before anything is sent (design §12.1)", () => {
     expect(allowed.result.outcomes[0]!.status).toBe("succeeded");
   });
 
+  it("refuses a reserved or clipboard chord built from keyDown, whichever event presses its last key", async () => {
+    // Each chord below is refused when it is one `key` or `hold` event; spelt as keys held down, it reached the
+    // application without the permission (found by the wave 3a verification's X client and the oracle page).
+    for (const [events, needs] of [
+      [[{ type: "keyDown", key: "ctrl" }, { type: "keyDown", key: "alt" }, { type: "key", keys: "t" }, { type: "keyUp", key: "alt" }, { type: "keyUp", key: "ctrl" }], "uses for itself"],
+      [[{ type: "keyDown", key: "super" }, { type: "keyUp", key: "super" }], "uses for itself"],
+      [[{ type: "keyDown", key: "alt" }, { type: "hold", keys: "F2", durationMs: 10 }, { type: "keyUp", key: "alt" }], "uses for itself"],
+      [[{ type: "keyDown", key: "ctrl" }, { type: "key", keys: "v" }, { type: "keyUp", key: "ctrl" }], "read the clipboard"],
+      [[{ type: "keyDown", key: "ctrl" }, { type: "type", text: "v" }, { type: "keyUp", key: "ctrl" }], "read the clipboard"],
+      [[{ type: "keyDown", key: "shift" }, { type: "key", keys: "Insert" }], "read the clipboard"],
+      [[{ type: "keyDown", key: "ctrl" }, { type: "keyDown", key: "c" }], "change the clipboard"],
+    ] as Array<[InputEvent[], string]>) {
+      const { result, log } = await refuse(events);
+      const refused = result.outcomes.find((one) => one.status === "refused");
+      expect(refused, JSON.stringify(events)).toMatchObject({ code: "PERMISSION_REQUIRED" });
+      expect(refused!.reason).toContain(needs);
+      expect(result.outcomes.every((one) => one.status === "refused" || one.status === "not-run")).toBe(true);
+      expect(log).toEqual([]);
+    }
+    // A modifier let go of before the key no longer counts; with the permission, the chord goes.
+    const released = await refuse([{ type: "keyDown", key: "ctrl" }, { type: "keyUp", key: "ctrl" }, { type: "key", keys: "v" }]);
+    expect(released.result.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
+    const allowed = await refuse([{ type: "keyDown", key: "ctrl" }, { type: "key", keys: "v" }, { type: "keyUp", key: "ctrl" }], { clipboardRead: true });
+    expect(allowed.result.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
+  });
+
   it("refuses a point given before any screenshot, with next: screenshot", async () => {
     const { result, log } = await refuse([{ type: "click", at: { x: 10, y: 10 } }], {}, true);
     expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE" });

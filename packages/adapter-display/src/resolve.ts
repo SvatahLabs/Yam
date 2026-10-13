@@ -13,7 +13,7 @@
  */
 import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome, InputResult } from "@svatah/yam-schema";
 import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
-import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, parseChord, parseKeys } from "./keys.js";
+import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
 import type { GuardSet } from "./scope.js";
 import type { DisplayDriver, DriverBatch, DriverEvent, Expectation } from "./driver.js";
 import type { DisplayPoint, Monitor } from "./types.js";
@@ -80,6 +80,17 @@ function oneKey(text: string): string {
   }
 }
 
+/**
+ * The modifiers a batch holds down with `keyDown`, in the order pressed, joined to a chord: a chord's
+ * other keys can come from an earlier event. `ctrl+alt+t` is the same chord whether one `key` event
+ * presses it or `keyDown ctrl`, `keyDown alt` and `key t` do, and it needs the same permission.
+ */
+function withHeld(held: readonly string[], chord: readonly string[]): string[] {
+  return [...held.filter((one) => !chord.includes(one)), ...chord];
+}
+const heldWords = (held: readonly string[]): string => held.map((one) => modifierOf(one) ?? one).join("+");
+const asked = (text: string, held: readonly string[]): string => (held.length === 0 ? `"${text}"` : `"${text}" with ${heldWords(held)} held down`);
+
 /** The display point a wire point means, and what the frame recorded there. */
 function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expect?: Expectation } {
   if ("space" in point) {
@@ -109,7 +120,7 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
   return { at, expect };
 }
 
-function resolveOne(event: InputEvent, ctx: ResolveContext): DriverEvent {
+function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): DriverEvent {
   switch (event.type) {
     case "move": {
       const { at, expect } = place(event.at, ctx);
@@ -138,19 +149,30 @@ function resolveOne(event: InputEvent, ctx: ResolveContext): DriverEvent {
       return { type: "scroll", direction: event.direction, amount: event.amount, modifiers: modifiers(event.modifiers), ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
     }
     case "type":
+      // Typed with modifiers held down, each character is a chord: ctrl held and "v" typed is a paste.
+      if (held.length > 0) for (const ch of new Set(event.text)) needs(ctx.guard, chordNeeds(withHeld(held, [ch === " " ? "space" : ch])), asked(event.text, held));
       return { type: "type", text: event.text };
     case "key": {
       const chords = keysOf(event.keys);
-      for (const chord of chords) needs(ctx.guard, chordNeeds(chord), `"${event.keys}"`);
+      for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord)), asked(event.keys, held));
       return { type: "key", chords, repeat: event.repeat ?? 1 };
     }
-    case "keyDown":
-    case "keyUp":
-      return { type: event.type, keysym: oneKey(event.key) };
+    case "keyDown": {
+      const keysym = oneKey(event.key);
+      needs(ctx.guard, chordNeeds(withHeld(held, [keysym])), asked(event.key, held));
+      if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
+      return { type: "keyDown", keysym };
+    }
+    case "keyUp": {
+      const keysym = oneKey(event.key);
+      const at = held.indexOf(keysym);
+      if (at !== -1) held.splice(at, 1);
+      return { type: "keyUp", keysym };
+    }
     case "hold": {
       const chord = keysOf(event.keys);
       if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `Hold one chord at a time; "${event.keys}" is a sequence. Nothing was sent.` });
-      needs(ctx.guard, chordNeeds(chord[0]!), `"${event.keys}"`);
+      needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!)), asked(event.keys, held));
       return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs };
     }
     case "wait":
@@ -161,9 +183,11 @@ function resolveOne(event: InputEvent, ctx: ResolveContext): DriverEvent {
 /** Resolve a batch, or refuse it before anything is sent. */
 export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext): Resolved {
   const resolved: DriverEvent[] = [];
+  // What keyDown holds through the batch, so a chord spelt across events is judged as the chord it is.
+  const held: string[] = [];
   for (const [index, event] of events.entries()) {
     try {
-      resolved.push(resolveOne(event, ctx));
+      resolved.push(resolveOne(event, ctx, held));
     } catch (error) {
       if (error instanceof Refused) return { refused: { index, ...error.refusal } };
       throw error;
