@@ -25,7 +25,7 @@
  * behind *Copy id*; and the copies of Yam on this account are shown only when
  * there is more than one, with why that matters.
  */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
 import {
   chipOf,
@@ -172,6 +172,66 @@ function useArrivalGuard(id: string): () => boolean {
   return () => shown.current.id !== id || Date.now() - shown.current.at < CLICK_GUARD_MS;
 }
 
+/**
+ * How many of a request's asks have not been on screen where they are drawn
+ * (design §7.1; W2-14; W3A-20). What a person allows is what they read: the
+ * cockpit holds every allow until each row of a request has been on screen,
+ * and the app did not — its panel keeps the answers in view and lets what is
+ * asked scroll above them (W2U-13), and forty asks were allowed with nine of
+ * them ever drawn. An ask counts once its end has come into view inside every
+ * box that scrolls around it and the window, or been scrolled past: what is
+ * asked has been scrolled to that point. Measured as it is drawn, scrolled
+ * and resized; scroll events a busy machine runs together count as the
+ * scrolling they are. Keyed by the request, its copy of Yam and its id: one
+ * that takes another's place is read afresh, from its start.
+ */
+function useAsksRead(key: string, total: number): { readonly listRef: (list: HTMLUListElement | null) => void; readonly unread: number } {
+  const [list, setList] = useState<HTMLUListElement | null>(null);
+  const [read, setRead] = useState<{ readonly key: string; readonly asks: ReadonlySet<number> }>({ key, asks: new Set() });
+  const shown = useRef("");
+  useLayoutEffect(() => {
+    if (list === null) return undefined;
+    const clips: HTMLElement[] = [];
+    for (let at = list.parentElement; at !== null; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) clips.push(at);
+    }
+    // A request that takes another's place in the same box is read from its start, not from where the last was left.
+    if (shown.current !== key) {
+      shown.current = key;
+      const box = clips.find((one) => one.scrollHeight > one.clientHeight);
+      if (box !== undefined) box.scrollTop = 0;
+    }
+    const measure = (): void => {
+      let bottom = window.innerHeight;
+      for (const one of clips) bottom = Math.min(bottom, one.getBoundingClientRect().bottom);
+      const seen: number[] = [];
+      list.querySelectorAll<HTMLElement>("li[data-ask]").forEach((one) => {
+        const box = one.getBoundingClientRect();
+        // Its end in view, or scrolled past: above the bottom of what shows.
+        if (box.bottom <= bottom + 1) seen.push(Number(one.dataset["ask"]));
+      });
+      setRead((was) => {
+        const before = was.key === key ? was.asks : new Set<number>();
+        if (was.key === key && seen.every((one) => before.has(one))) return was;
+        return { key, asks: new Set([...before, ...seen]) };
+      });
+    };
+    measure();
+    for (const one of clips) one.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      for (const one of clips) one.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [list, key, total]);
+  const asks = read.key === key ? read.asks : new Set<number>();
+  return { listRef: setList, unread: Math.max(0, total - asks.size) };
+}
+
+/** A request's identity where it is shown: its copy of Yam and its id there (W2U-10). */
+const requestKey = (request: AccessRequestRow | undefined): string => (request === undefined ? "" : `${request.broker ?? ""}\u0000${request.id}`);
+
 function Decisions(props: {
   readonly prefix: string;
   readonly state: AccessState;
@@ -179,6 +239,8 @@ function Decisions(props: {
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
   /** The answers must stay in sight: the panel's, not the inspector's, which a person scrolls to read. */
   readonly inView?: boolean;
+  /** How many of its asks have not been on screen: every Allow waits for them, and says so (W3A-20). No is never held back. */
+  readonly unread?: number;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -191,12 +253,18 @@ function Decisions(props: {
    */
   const paired = request.paired !== undefined;
   // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
+  const unread = props.unread ?? 0;
   const decide = (id: string, args: Record<string, unknown>) => (): void => {
     if (guarded()) return;
+    // An allow waits until every ask has been on screen, whatever pressed it (W3A-20).
+    if (id === "access.approve" && unread > 0) return;
     // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
     props.onAction(id, { request: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }), ...args });
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
+  // What a person allows is what they read (W3A-20): said beside the answers it holds, as the cockpit says it.
+  const unreadWhy = unread === 0 ? undefined : `Read the whole request before allowing it: ${unread === 1 ? "1 more ask" : `${String(unread)} more asks`} below. Scroll what it asks to its end.`;
+  const holdWhy = why ?? unreadWhy;
   /*
    * Where a request arrives over a screen, its answers are always in sight,
    * whatever the window's size (W2U-13): at 200 % zoom they were under the
@@ -209,8 +277,8 @@ function Decisions(props: {
         <Button
           id={`${props.prefix}-allow-disconnect`}
           label="Allow until it disconnects"
-          disabled={inert}
-          {...(why === undefined ? {} : { title: why })}
+          disabled={inert || unread > 0}
+          {...(holdWhy === undefined ? {} : { title: holdWhy })}
           {...inView}
           onPress={decide("access.approve", { until: "disconnect" })}
         />
@@ -220,18 +288,23 @@ function Decisions(props: {
           an agent asked ahead, which then stayed waiting under "That did not work".
         */}
         {request.allowOnce ? (
-          <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert} {...(why === undefined ? {} : { title: why })} {...inView} onPress={decide("access.approve", { until: "once" })} />
+          <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "once" })} />
         ) : null}
         <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" {...inView} onPress={decide("access.deny", { for: "once" })} />
         <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />
       </div>
       {more ? (
         <div className="sv-request-acts sv-access-decide">
-          <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert} {...inView} onPress={decide("access.approve", { until: "1h" })} />
-          {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
+          <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "1h" })} />
+          {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
           <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />
         </div>
       ) : null}
+      {unreadWhy === undefined || why !== undefined ? null : (
+        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note">
+          {unreadWhy}
+        </p>
+      )}
       {why === undefined ? null : (
         <p className="sv-request-inert" id={`${props.prefix}-inert`}>
           {why} In a terminal of your own, <code className="sv-mono">yam access watch</code> shows this request and takes your answer.
@@ -242,16 +315,16 @@ function Decisions(props: {
 }
 
 /** What a request wants, every ask whole; why it matters; the agent's own words, quoted and labelled; and the everything sentence. */
-function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string }): React.JSX.Element {
+function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLUListElement | null) => void }): React.JSX.Element {
   const { request } = props;
   const everything = everythingSentence(request);
   return (
     <>
       <div id={`${props.idPrefix}-wants`} className="sv-request-wants">
         <span className="sv-request-src">Wants to</span>
-        <ul className="sv-asks">
+        <ul className="sv-asks" ref={props.listRef}>
           {request.said.map((ask, at) => (
-            <li key={at}>
+            <li key={at} data-ask={at}>
               <Ask ask={ask} />
             </li>
           ))}
@@ -310,6 +383,8 @@ export function RequestPanel(props: {
   readonly small?: boolean;
 }): React.JSX.Element | null {
   const request = props.state.requests[0];
+  // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
+  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   const guard = (
@@ -366,10 +441,10 @@ export function RequestPanel(props: {
             {request.stopped}
           </p>
         )}
-        <RequestBody request={request} idPrefix="request-panel" />
+        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} />
         {props.small === true ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView />
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} />
       {props.small === true ? null : guard}
     </div>
   );
@@ -831,6 +906,8 @@ export function AccessInspector(
 ): React.JSX.Element {
   const { state } = props;
   const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
+  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
   /*
    * Access that did not load is not Access with nothing in it (W2-26): no
    * "nothing is waiting", no "nothing decided" — the model's sentence, which
@@ -875,7 +952,7 @@ export function AccessInspector(
             ]}
           />
           <div className="sv-access-quote sv-request-focus" id="inspector-request-body" role="group" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.requestRef}>
-            <RequestBody request={request} idPrefix="inspector-request" />
+            <RequestBody request={request} idPrefix="inspector-request" listRef={listRef} />
           </div>
           {/* While its agent is stopped, what an answer does then, above the answers (design §8; W2U-12). */}
           {request.stopped === undefined ? null : (
@@ -884,7 +961,7 @@ export function AccessInspector(
             </p>
           )}
           {/* Guarded as the panel's are, from when this request is shown here: one arrives here too, and takes another's place (W2U-43). */}
-          <Decisions prefix="inspector-request" state={state} request={request} onAction={props.onAction} />
+          <Decisions prefix="inspector-request" state={state} request={request} onAction={props.onAction} unread={unread} />
         </InspectorSection>
       )}
       <InspectorSection id="inspector-you" title="You">
