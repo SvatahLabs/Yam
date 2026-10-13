@@ -662,7 +662,8 @@ export function SettingsScreen(props: ScreenProps<SettingsState> & { readonly ap
   return (
     <>
       <Toolbar state={state} actions={props.actions} onAction={props.onAction} />
-      <div className="sv-main sv-scroll" style={{ flexDirection: "column" }}>
+      {/* One page that scrolls, with every table whole in it (W3A-07). */}
+      <div className="sv-main sv-scroll sv-stack" style={{ flexDirection: "column" }}>
         {props.appearance === undefined ? null : (
           <Section id="settings-appearance" title="Appearance">
             <div className="sv-section-pad">{props.appearance}</div>

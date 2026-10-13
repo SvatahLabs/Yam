@@ -1415,6 +1415,17 @@ body {
   overflow-y: auto;
   padding-bottom: 20px;
 }
+
+/*
+ * A column of tables is one page that scrolls, and each table in it is whole
+ * (W3A-07). A table's box scrolls sideways when its columns do not fit
+ * (CA-X02), and a box that scrolls one way scrolls the other: a flex column
+ * shrank each one to fit the window, so Settings showed three of five rows,
+ * and with a request docked above it no setting at all.
+ */
+.sv-stack > * {
+  flex-shrink: 0;
+}
 .sv-section-pad {
   padding: 14px 16px;
 }
