@@ -1438,7 +1438,8 @@ function settings(state: SettingsState): PaneModel {
         cells: [
           pill(one.severity, 8),
           dim(one.code, { width: 22 }),
-          text(one.message, { grow: true }),
+          // The check marks a key as a document would; a terminal draws it plain, as Flows' Lint pane does (W2U-81).
+          text(unmarked(one.message), { grow: true }),
         ],
       })),
     },
