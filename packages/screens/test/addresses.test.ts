@@ -77,6 +77,26 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
     expect(many).toContain("author=ada&keyword=x&apiKey=•••&X-Amz-Signature=•••&client_secret=•••");
   });
 
+  /*
+   * A key that writes its words together, in lower case, names a secret as
+   * much as one that splits them: ngrok's authtoken, an apitoken, an
+   * accesstoken. secretKey split at _ - . and at a change of case only, so
+   * these were kept, on the status line after a request and in Details and
+   * Copy (the wave 3a verification's re-check of W2U-54). Words that only
+   * contain a secret's word — keyword, author, postcode, monkey, passport —
+   * still do not name one.
+   */
+  it("a key with its words run together still names a secret, and a word that only contains one does not", async () => {
+    const service = fakeService({ surface: { request: ok({ response: { status: 200 } }) } });
+    const sent = await actionById("surface.request")!.run(service, { selected: "s_1", url: "/api/items?apitoken=RUN_TOGETHER_1&page=2" });
+    expect(sent.message).toBe("GET /api/items?apitoken=•••&page=2 → 200");
+    const details = failureWords(
+      "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:59999/callback?authtoken=RUN_TOGETHER_2&accesstoken=RUN_TOGETHER_3&privatekey=RUN_TOGETHER_4&secretkey=RUN_TOGETHER_5&refreshtoken=RUN_TOGETHER_6&keyword=x&author=ada&postcode=n1&monkey=1&passport=p",
+    ).details;
+    expect(details).not.toMatch(/RUN_TOGETHER/);
+    expect(details).toContain("keyword=x&author=ada&postcode=n1&monkey=1&passport=p");
+  });
+
   it("a session's problem and its last action show the broker's words without them", () => {
     const problem = problemFor("CONNECT_FAILED", REFUSED) ?? problemFor("TIMEOUT", REFUSED);
     expect(problem?.message).not.toMatch(SECRET);

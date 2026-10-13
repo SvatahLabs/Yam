@@ -175,7 +175,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   but for an address's user name and password and the value of any query or
   fragment key that names a secret (a token, a key, a password, a signature,
   an authorisation code), each drawn as `•••`; *Copy* copies the same. An
-  agent's request is still shown exactly as asked.
+  agent's request is still shown exactly as asked. A key that writes its
+  words together — `authtoken`, `apitoken`, `accesstoken`, `privatekey` — is
+  read as naming a secret too; it was kept.
 - **A declared secret is withheld from what failed, too.** The broker
   withheld a secret a call declared from its answer when the call worked,
   and from nothing when it failed: a request whose address carried it came

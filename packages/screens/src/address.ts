@@ -68,6 +68,15 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
   "cookie",
 ]);
 
+/**
+ * The endings that name a secret in a key that writes its words together in
+ * lower case — `authtoken`, `apitoken`, `accesstoken`, `privatekey` — which
+ * the split below reads as one word, so they were kept (the wave 3a
+ * verification). Only endings that are a secret on their own or as a pair: not
+ * a bare "key", "code" or "pass", which end keyword, postcode and bypass.
+ */
+const SECRET_ENDINGS = /(?:token|secret|password|passwd|passphrase|signature|credentials?|apikey|privatekey|secretkey|accesskey|sessionid)$/;
+
 /** Whether a query or fragment key names a secret, by its words. */
 export function secretKey(name: string): boolean {
   let key = name;
@@ -81,7 +90,7 @@ export function secretKey(name: string): boolean {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((one) => one !== "");
-  return words.some((one) => SECRET_WORDS.has(one)) || SECRET_WORDS.has(words.join(""));
+  return words.some((one) => SECRET_WORDS.has(one) || SECRET_ENDINGS.test(one)) || SECRET_WORDS.has(words.join(""));
 }
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
