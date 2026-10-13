@@ -4,12 +4,12 @@
 │ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
 │ Claude Code    connected    │┃ ▌Claude Code    use th… until it disconne… ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ Claude Code    start g… its configuration  ┃│ also shows in Yam's window, a terminal  │
-│                             │┃ cursor         open ht… until in 1 hour    ┃│ Accessibility allowed                   │
-│                             │┃               not paired — this is the     ┃│ The screen    allowed                   │
-│                             │┃               name it gives itself         ┃│ Mouse, keys   allowed                   │
-│                             │┃ SESSIONS YOU SHARED                        ┃│ App windows   allowed                   │
-│                             │┃ a session     shared with cursor           ┃│ Screen helper allowed                   │
-│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃ cursor         open ht… until in 1 hour    ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃               not paired — this is the     ┃│ Accessibility allowed                   │
+│                             │┃               name it gives itself         ┃│ The screen    allowed                   │
+│                             │┃ SESSIONS YOU SHARED                        ┃│ Mouse, keys   allowed                   │
+│                             │┃ a session     shared with cursor           ┃│ App windows   allowed                   │
+│                             │┃               not paired — this is the     ┃│ Screen helper allowed                   │
 │                             │┃               name it gives itself         ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

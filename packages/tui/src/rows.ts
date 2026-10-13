@@ -1086,13 +1086,16 @@ function surfaces(state: SurfaceView): PaneModel {
               const ready = state.groups.some((group) => group.adapters.some((each) => each.available && one.adapters.includes(each.adapter)));
               /* Unknown is not "not here": with no answer from the broker, nothing is claimed either way. */
               const known = state.discovery === "ready";
+              /*
+               * The kind's name whole, wrapped beside its state (W3A-87): it was
+               * 24 columns and the state 10 in a pane of 34 at the most, so
+               * "An app on this computer" was "An app on this…" at every size,
+               * and the sentence after them was never drawn at all.
+               */
               return {
                 key: `kind-${one.id}`,
-                cells: [
-                  text(one.label, { width: 24 }),
-                  pill({ tone: ready ? "pass" : "neutral", label: ready ? "ready" : known ? "not here" : "unknown" }, 10),
-                  dim(one.explain, { grow: true }),
-                ],
+                cells: [text(one.label, { grow: true }), pill({ tone: ready ? "pass" : "neutral", label: ready ? "ready" : known ? "not here" : "unknown" }, 10)],
+                wrap: true,
               };
             })
           : state.tree.map((line) => ({
@@ -1363,14 +1366,25 @@ function access(state: AccessState): PaneModel {
               // Wrapped, not cut: its last words are where a person can decide instead (design §16.1; W2-25).
               ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
               kv("also shows in", views.length === 0 ? "nowhere else" : views.join(", ")),
-              // This computer's permissions, measured where Yam runs (PA-12, CA-U06), in words.
-              ...state.os.map((row) =>
-                kv(
-                  row.permission,
-                  `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
-                  row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort",
-                ),
-              ),
+              /*
+               * This computer's permissions, measured where Yam runs (PA-12,
+               * CA-U06), in words, under the app's heading for them, each name
+               * whole (W3A-87): in the key column of 13 the others have,
+               * "Screen Recording" was "Screen Recor…".
+               */
+              ...(state.os.length === 0 ? [] : [{ ...heading("this computer's permissions"), wrap: true }]),
+              ...state.os.map((row) => ({
+                key: `os:${row.permission}`,
+                cells: [
+                  dim(row.permission, { width: Math.max(13, ...state.os.map((one) => columnsOf(one.permission))) }),
+                  {
+                    text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
+                    grow: true,
+                    tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
+                  },
+                ],
+                wrap: true,
+              })),
               // None to show: why, and what to do — the model's sentence, the app's zero state too (W2-27).
               ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
             ]

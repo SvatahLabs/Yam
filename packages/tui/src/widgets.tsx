@@ -82,7 +82,13 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
   if (parts.length <= 1) return [line];
   return parts.map((part, row) => ({
     key: row === 0 ? line.key : `${line.key}~${String(row)}`,
-    cells: line.cells.map((cell, index) => ({ ...cell, text: index === at ? part : row === 0 ? cell.text : "", width: sizes[index] ?? 0, grow: false })),
+    /*
+     * The first row's growing cell still grows (W3A-87): laid out a column
+     * narrower than the row it is drawn on, a line whose growing cell came
+     * before a fixed one drew that one a column left of the unwrapped rows
+     * above and below it — "An app on this  unknown" under "A page   unknown".
+     */
+    cells: line.cells.map((cell, index) => ({ ...cell, text: index === at ? part : row === 0 ? cell.text : "", width: sizes[index] ?? 0, grow: row === 0 && index === at && cell.grow === true })),
     ...(row === 0 && line.select !== undefined ? { select: line.select } : {}),
     // Every row of an ask is part of it: read whole is every one of them on screen (W2U-47).
     ...(line.ask === undefined ? {} : { ask: line.ask }),

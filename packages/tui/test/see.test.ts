@@ -21,6 +21,8 @@
  *   §7.1, W2-14), found by its own keys (W2U-50);
  * - **pane-id**: a row under the panes naming a pane by the cockpit's own id
  *   for it — "inspector", "tree" — rather than its number and title (W3A-87);
+ * - **cut-label**: a label Yam gives whole — what a person connects to, a
+ *   permission's name — drawn cut with "…" (W3A-87);
  * - **scrollbar**: a scrolling pane's bar anywhere but at the pane's edge,
  *   drawn after a row's text as if part of it (W3A-87);
  * - **request**: a request whose own keys are not on screen whole;
@@ -44,7 +46,7 @@ import { createElement } from "react";
 import { render } from "ink";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import stringWidth from "string-width";
-import { SCREEN_IDS, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
+import { CONNECT_KINDS, SCREEN_IDS, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
 import { paneModel } from "../src/rows.js";
 
@@ -100,6 +102,19 @@ const VERTICAL = new Set(["│", "┃"]);
 const BORDERED = /^[─━│┃┌┐└┘┏┓┗┛╭╮╰╯]/;
 /** Words whose ellipsis is their own: something is still happening. */
 const PROGRESS = /\b(working|loading|reconnecting|Checking access|Starting)…/g;
+/**
+ * Labels Yam gives whole, which a person reads to know what a row is (W3A-87):
+ * the four things a person connects to, and this computer's permissions as
+ * the broker names them in the frames' fixtures. Cut, "An app on this…" and
+ * "Screen Recor…" name nothing; there is no key that shows them whole.
+ */
+const WHOLE_LABELS: readonly string[] = [
+  ...CONNECT_KINDS.map((one) => one.label),
+  ...["access-person.json", "access-os-linux.json", "access-os-linux-not-ready.json"].flatMap((file) => {
+    const raw = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", file), "utf8")) as { os?: { rows?: Array<{ permission: string }> }; rows?: Array<{ permission: string }> };
+    return (raw.os?.rows ?? raw.rows ?? []).map((one) => one.permission);
+  }),
+];
 /** The cockpit's ids for its regions (views.tsx), as words: a pane is drawn with its number and title, never with these. */
 const PANE_ID = /(?<![\w./-])(tree|main|inspector|audit)(?![\w./-])/;
 
@@ -226,6 +241,16 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
     if (/^ (Keys · |› )/.test(first)) continue;
     if (!/^ \d /.test(first)) out.push({ key: `${name} · cut-title · row ${box.row + 1} col ${box.col + 1}`, detail: `a pane whose first row is not its title: "${first.trim()}"` });
   }
+
+  /*
+   * A label Yam gives whole, drawn cut (W3A-87): Session's "Can connect to"
+   * listed "An app on this…" at every size, and Access's "Screen Recor…" at
+   * 120×40, where its inspector is beside the others.
+   */
+  lines.forEach((line, row) => {
+    const cut = WHOLE_LABELS.find((label) => [...label].some((_, at) => at >= 4 && line.includes(`${label.slice(0, at)}…`)));
+    if (cut !== undefined) out.push({ key: `${name} · cut-label · "${cut}"`, detail: `row ${row + 1}: "${line.replace(BOX, " ").trim()}"` });
+  });
 
   /*
    * A scrolling pane's bar is one column, at the pane's edge (W3A-87): a row
@@ -383,6 +408,11 @@ describe("each cockpit rule bites", () => {
   it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
     expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);
     expect(rules([" yam Session    20×8", "run yam surface targets"], 40, 8).filter((one) => one.startsWith("words"))).toEqual([]);
+  });
+  it("cut-label: a label Yam gives whole, cut (W3A-87)", () => {
+    expect(rules([" yam Session  40×8", ...box([" 1 Can connect to", " An app on this… unknown"], 40)], 40)).toEqual(["cut-label"]);
+    expect(rules([" yam Access  40×8", ...box([" 3 You", " Screen Recor… not allowed"], 40)], 40)).toEqual(["cut-label"]);
+    expect(rules([" yam Session  40×8", ...box([" 1 Can connect to", " An app on this    unknown", " computer"], 40)], 40)).toEqual([]);
   });
   it("scrollbar: a pane's bar drawn after a row's text, not at its edge (W3A-87)", () => {
     expect(rules([" yam Settings  20×8", ...box([" 1 Settings", " ▌PROJECT▓", " name  x".padEnd(16) + "▓ "])])).toEqual(["scrollbar"]);
@@ -619,7 +649,7 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
         ] as const) {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
-            if (/ · (cut-empty|cut-pane|cut-title|overflow|size|pane-id|scrollbar) · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            if (/ · (cut-empty|cut-pane|cut-title|cut-label|overflow|size|pane-id|scrollbar) · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -668,7 +698,7 @@ describe("a name a terminal draws two columns a character (W3A-50)", () => {
         for (const screen of ["access", "session"] as const) {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${label} ${columns}x${rows}`, frame, columns, rows, empties)) {
-            if (/ · (overflow|size|cut-pane|cut-title|cut-empty) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            if (/ · (overflow|size|cut-pane|cut-title|cut-empty|cut-label) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -791,7 +821,7 @@ describe("Access with its inspector opened below, down to the cockpit's least si
       ] as const) {
         const frame = await sight("access", columns, rows, { keys: ["3"], responses });
         for (const one of frameFindings(`access ${view} inspector-below ${columns}x${rows}`, frame, columns, rows, empties)) {
-          if (/ · (cut-pane|cut-title|cut-empty|overflow|size|scrollbar) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          if (/ · (cut-pane|cut-title|cut-empty|cut-label|overflow|size|scrollbar) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
         }
       }
     }
