@@ -200,6 +200,16 @@ test.describe("capabilities (LLD §2.4)", () => {
         const gone = await surface.locate({ by: "webmcp", tool: "book-the-slot", score: 1 });
         return declared.length === 1 && gone.length === 0;
       },
+      /*
+       * Computer control (CA-K01): the whole screen's, and only the display
+       * adapter's. A page's adapter has no input batch to run, so the honest
+       * proof is that it offers none: if it ever claimed one of these flags,
+       * this is the call that would have to find one.
+       */
+      pointer: async () => typeof (surface as { input?: unknown }).input === "function",
+      keyboard: async () => typeof (surface as { input?: unknown }).input === "function",
+      clipboard: async () => typeof (surface as { input?: unknown }).input === "function",
+      hitTest: async () => typeof (surface as { input?: unknown }).input === "function",
     };
 
     for (const flag of CAPABILITY_FLAGS) {

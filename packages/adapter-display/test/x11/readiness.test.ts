@@ -7,7 +7,8 @@
  * it shows the row saying so and every window refused and masked.
  *
  * Starts X servers of its own for the cases that need one (no XTEST, 16 bits)
- * when `Xvfb` is here, and ends them.
+ * when `Xvfb` is here (the no-XTEST case reads the server with `xdpyinfo` as
+ * well), and ends them.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
@@ -27,6 +28,7 @@ const display = process.env["YAM_X11_DISPLAY"] ?? process.env["DISPLAY"];
 const linux = process.platform === "linux" && display !== undefined && display !== "" && findPython() !== undefined;
 const haveXvfb = linux && spawnSync("sh", ["-c", "command -v Xvfb"], { encoding: "utf8" }).stdout.trim() !== "";
 const haveXRes = linux && spawnSync("sh", ["-c", "ls /usr/lib/*/libXRes.so.1 /usr/lib/libXRes.so.1 2>/dev/null"], { encoding: "utf8" }).stdout.trim() !== "";
+const haveXdpyinfo = linux && spawnSync("sh", ["-c", "command -v xdpyinfo"], { encoding: "utf8" }).stdout.trim() !== "";
 const REPORT = process.env["YAM_X11_REPORT"];
 const note = (line: string): void => {
   if (REPORT !== undefined) writeFileSync(REPORT, `${line}\n`, { flag: "a" });
@@ -112,7 +114,7 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
     }
   }, 60_000);
 
-  it.skipIf(!haveXvfb)("on a server without XTEST, the row says so and input is refused before anything is sent", async () => {
+  it.skipIf(!haveXvfb || !haveXdpyinfo)("on a server without XTEST, the row says so and input is refused before anything is sent", async () => {
     const plain = await xvfb(97, ["-screen", "0", "800x600x24", "-extension", "XTEST"]);
     expect(spawnSync("xdpyinfo", ["-display", plain, "-queryExtensions"], { encoding: "utf8" }).stdout).not.toMatch(/\bXTEST\b/);
     const answer = await x11Readiness({ display: plain });
@@ -229,7 +231,7 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
       expect(await driver.pointer()).toEqual(before);
       // What the server does with an XTEST motion past the edge, sent by a client of no part of Yam's.
       const moved = spawnSync("xdotool", ["mousemove", "5000", "10", "getmouselocation"], { encoding: "utf8", env: { ...process.env, DISPLAY: display! } });
-      note(`a point past the edge\tthe helper refused (5000, 10) and the pointer stayed at ${JSON.stringify(before)}; xdotool's own motion to (5000, 10) ended at: ${moved.stdout.trim() || moved.stderr.trim() || "(xdotool is not here)"}`);
+      note(`a point past the edge\tthe helper refused (5000, 10) and the pointer stayed at ${JSON.stringify(before)}; xdotool's own motion to (5000, 10) ended at: ${moved.stdout?.trim() || moved.stderr?.trim() || "(xdotool is not here)"}`);
     } finally {
       await driver.close();
     }
