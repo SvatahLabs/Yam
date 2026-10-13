@@ -49,6 +49,32 @@ describe("key names (design §12.2; CC-04)", () => {
     expect(suggestionsFor("Escpe")).toContain("Escape");
   });
 
+  /*
+   * W3A-41. CC-04: "An unknown name is refused before anything is sent, with
+   * suggestions." A name far from every known one ("notakey") had none, and
+   * no help at all. Now it is told names Yam knows — each of which it does.
+   */
+  it("helps with every unknown name: the nearest names, or, where none is near, names Yam knows (W3A-41)", () => {
+    expect(() => keysymOf("Retrun")).toThrow(/Did you mean "Return"/);
+    const named = ["Return", "Tab", "Escape", "BackSpace", "Delete", "Page_Up", "Left", "F1", "Enter", "Esc", "ArrowUp", "PageDown", "ctrl", "alt", "shift", "cmd"];
+    for (const one of named) expect(() => keysymOf(one), one).not.toThrow();
+    for (const far of ["notakey", "frobnicate", "zzzzzzzzzz", "ctrl+"]) {
+      if (far !== "ctrl+") expect(suggestionsFor(far), far).toEqual([]);
+      const thrown = (() => {
+        try {
+          parseKeys(far);
+          return undefined;
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(thrown, far).toBeInstanceOf(UnknownKey);
+      const message = (thrown as Error).message;
+      for (const one of named) expect(message, `${far}: ${message}`).toContain(one);
+      expect(message).toMatch(/Nothing was sent\.$/);
+    }
+  });
+
   it("says which chords need a permission beyond the keyboard", () => {
     for (const chord of OS_RESERVED_CHORDS) expect(chordNeeds(parseChord(chord)), chord).toContain("input.system");
     for (const chord of CLIPBOARD_CHORDS.read) expect(chordNeeds(parseChord(chord)), chord).toContain("clipboard.read");
@@ -70,7 +96,13 @@ describe("refused before anything is sent (design §12.1)", () => {
     const { result, log } = await refuse([{ type: "type", text: "ok" }, { type: "key", keys: "ctrl+Retrun" }]);
     expect(result.outcomes.map((one) => one.status)).toEqual(["not-run", "refused"]);
     expect(result.outcomes[1]!.reason).toMatch(/Did you mean "Return"/);
+    expect(result.outcomes[1]!.details).toMatchObject({ key: "Retrun", suggestions: expect.arrayContaining(["Return"]) as unknown });
     expect(log).toEqual([]);
+    // A name near nothing: no suggestion, and the names Yam knows instead (W3A-41).
+    const far = await refuse([{ type: "key", keys: "notakey" }]);
+    expect(far.result.outcomes[0]).toMatchObject({ status: "refused", code: "INVALID_ARGUMENT", details: { key: "notakey", suggestions: [] } });
+    expect(far.result.outcomes[0]!.reason).toMatch(/names such as Return/);
+    expect(far.log).toEqual([]);
   });
 
   it("refuses a middle click without clipboard.read, and a paste chord, and a reserved chord without input.system", async () => {

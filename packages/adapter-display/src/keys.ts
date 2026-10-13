@@ -103,6 +103,13 @@ const BY_LOWER = new Map<string, string>([
   ...Object.entries(KEY_ALIASES),
 ]);
 
+/**
+ * For a name near no known one, where there is nothing to suggest: names Yam
+ * knows, from the table and its aliases, so every unknown name gets help
+ * (CC-04; W3A-41).
+ */
+const KNOWN_NAMES = "Yam knows keys by names such as Return, Tab, Escape, BackSpace, Delete, Page_Up, Left and F1; by a single character; and by common names such as Enter, Esc, ArrowUp, PageDown, ctrl, alt, shift and cmd.";
+
 export class UnknownKey extends Error {
   constructor(
     readonly key: string,
@@ -110,7 +117,7 @@ export class UnknownKey extends Error {
   ) {
     super(
       suggestions.length === 0
-        ? `"${key}" is not a key Yam knows. Nothing was sent.`
+        ? `"${key}" is not a key Yam knows. ${KNOWN_NAMES} Nothing was sent.`
         : `"${key}" is not a key Yam knows. Did you mean ${suggestions.map((one) => `"${one}"`).join(", ")}? Nothing was sent.`,
     );
     this.name = "UnknownKey";
