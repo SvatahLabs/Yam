@@ -23,7 +23,40 @@
  * No Ink here and no `process`: this is arithmetic, so
  * `packages/tui/test/layout.test.ts` can check every width without a terminal.
  */
+import stringWidth from "string-width";
 import { FOOTER_KEYS } from "./keys.js";
+
+/**
+ * How many columns a terminal gives `text` (W3A-50): two for an East Asian
+ * wide character and an emoji, none for a mark that joins the character
+ * before it. Ink's own measure, so what the cockpit fits is what Ink lays out.
+ *
+ * Every width here was `.length`, which counts UTF-16 units. An agent named
+ * "通义灵码 (MCP)" is fourteen columns and ten units, so the status line was
+ * four columns over and Ink cut its end — the size at 60 columns, and with a
+ * long Japanese name "^x stop" itself at 80 — and a row drawn with the name
+ * was wider than its pane, so Ink wrapped it and the pane's title went off
+ * its top.
+ */
+export const columnsOf = (text: string): number => stringWidth(text);
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The first character of `text` as a person reads one: a letter with its marks, an emoji with its joiners. */
+const firstOf = (text: string): string => GRAPHEMES.segment(text)[Symbol.iterator]().next().value?.segment ?? "";
+
+/** The start of `text` that fits in `width` columns, in whole characters: a wide one that would straddle the edge is left out. */
+export function sliceColumns(text: string, width: number): string {
+  let kept = "";
+  let used = 0;
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    const wide = stringWidth(segment);
+    if (used + wide > width) break;
+    kept += segment;
+    used += wide;
+  }
+  return kept;
+}
 
 /**
  * The width at which the inspector still has room to be read (Draft 2.12 §13.7).
@@ -146,7 +179,8 @@ const MIN_CELL = 3;
  *
  * The arithmetic, in three steps:
  *
- * 1. Fixed cells ask for `width ?? text.length`; growers ask for nothing yet.
+ * 1. Fixed cells ask for `width`, or the columns their text takes; growers ask
+ *    for nothing yet.
  * 2. Whatever is left over is shared equally between the growers.
  * 3. If the total still exceeds the budget — which is the whole of the defect —
  *    the widest cells are capped until it fits (a water-fill, so the columns
@@ -161,7 +195,7 @@ export function budget(cells: readonly Sized[], width: number): number[] {
   if (available <= 0) return cells.map(() => 0);
 
   const sizes = cells.map((one) =>
-    one.grow === true ? 0 : Math.max(0, Math.floor(one.width ?? one.text.length)),
+    one.grow === true ? 0 : Math.max(0, Math.floor(one.width ?? columnsOf(one.text))),
   );
 
   const growers = cells.reduce((n, one) => n + (one.grow === true ? 1 : 0), 0);
@@ -279,15 +313,18 @@ export function wrap(text: string, width: number): string[] {
     let line = "";
     for (const word of paragraph.split(" ")) {
       const joined = line === "" ? word : `${line} ${word}`;
-      if (joined.length <= room) {
+      if (columnsOf(joined) <= room) {
         line = joined;
         continue;
       }
       if (line !== "") lines.push(line);
       let rest = word;
-      while (rest.length > room) {
-        lines.push(rest.slice(0, room));
-        rest = rest.slice(room);
+      while (columnsOf(rest) > room) {
+        // At least one character a row: a wide one in a row narrower than it is a row of its own.
+        const head = sliceColumns(rest, Math.max(room, columnsOf(firstOf(rest))));
+        if (head.length === rest.length) break;
+        lines.push(head);
+        rest = rest.slice(head.length);
       }
       line = rest;
     }
@@ -316,13 +353,12 @@ export function wrapArguments(text: string, width: number): string[] {
   let line = "";
   for (const word of text.split(" ").filter((one) => one !== "")) {
     const joined = line === "" ? word : `${line} ${word}`;
-    if ([...joined].length <= room) {
+    if (columnsOf(joined) <= room) {
       line = joined;
       continue;
     }
     if (line !== "") lines.push(line);
-    const letters = [...word];
-    if (letters.length <= room) {
+    if (columnsOf(word) <= room) {
       line = word;
       continue;
     }
@@ -335,7 +371,7 @@ export function wrapArguments(text: string, width: number): string[] {
     let row = "";
     let size = 0;
     for (const atom of atoms) {
-      const wide = [...atom].length;
+      const wide = columnsOf(atom);
       if (size + wide > room && size > 0) {
         lines.push(row);
         row = CARRIES_ON;

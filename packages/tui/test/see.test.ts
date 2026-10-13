@@ -7,11 +7,14 @@
  * reading the screen. A terminal has no boxes to overlap, so its geometry is
  * the terminal's own:
  *
- * - **overflow**: a line wider than the terminal, or more lines than it has;
+ * - **overflow**: a line wider than the terminal, in the columns a terminal
+ *   gives it — two for a wide character (W3A-50) — or more lines than it has;
  * - **size**: the status line ends with the terminal's size (T10.4: it is
  *   never wider than the terminal, so nothing pushes the size off — W2-43);
  * - **cut-pane**: a pane drawn as its top border alone, its body taken by
  *   something drawn over it (W2-41);
+ * - **cut-title**: a pane whose first row is not its number and title — a row
+ *   wider than the pane, which Ink wraps, pushed it off the top (W3A-50);
  * - **cut-text**: a sentence cut with "…" where the whole is nowhere else to
  *   be read — the status line, and a request, whose every ask a person must
  *   read before answering (design §7.1, W2-14), found by its own keys (W2U-50);
@@ -35,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { render } from "ink";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import stringWidth from "string-width";
 import { SCREEN_IDS, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
 import { paneModel } from "../src/rows.js";
@@ -148,7 +152,8 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
   const lines = frame.split("\n");
   if (lines.length > rows) out.push({ key: `${name} · overflow · rows`, detail: `${lines.length} lines in a terminal of ${rows}` });
   lines.forEach((line, index) => {
-    const width = [...line].length;
+    // The columns a terminal gives the line: "通义灵码" is four characters and eight columns (W3A-50).
+    const width = stringWidth(line);
     if (width > cols) out.push({ key: `${name} · overflow · line ${index + 1}`, detail: `${width} columns in a terminal of ${cols}` });
   });
 
@@ -179,6 +184,20 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
       if ((lines[row] ?? "").includes("…")) out.push({ key: `${name} · cut-text · request row ${row - start + 1}`, detail: `"${(lines[row] ?? "").replace(BOX, "").trim()}"` });
     }
     if (!request.keys) out.push({ key: `${name} · request · keys`, detail: "the overlay's own keys are not on screen whole" });
+  }
+
+  /*
+   * A pane's first row is its number and its title (W3A-50). An agent's name
+   * in wide characters, counted a column a character, made its row wider than
+   * the pane; Ink wrapped it, and the Agents pane's title went off its top.
+   * The request, the help and the palette are boxes with first rows of their own.
+   */
+  for (const box of boxesOf(lines)) {
+    const first = box.rows[0];
+    if (first === undefined) continue;
+    if (request !== undefined && box.row === request.top - 1) continue;
+    if (/^ (Keys · |› )/.test(first)) continue;
+    if (!/^ \d /.test(first)) out.push({ key: `${name} · cut-title · row ${box.row + 1} col ${box.col + 1}`, detail: `a pane whose first row is not its title: "${first.trim()}"` });
   }
 
   /*
@@ -286,10 +305,14 @@ describe("each cockpit rule bites", () => {
   const rules = (frame: string[], cols = 20, rows = 8): string[] => frameFindings("t", frame.join("\n"), cols, rows).map((one) => one.key.split(" · ")[1] ?? "");
 
   it("a clean frame has nothing", () => {
-    expect(rules([" yam Session    20×8", ...box(["one", "two"])])).toEqual([]);
+    expect(rules([" yam Session    20×8", ...box([" 1 one", "two"])])).toEqual([]);
   });
   it("overflow: a line wider than the terminal", () => {
     expect(rules([" yam Session    20×8", "x".repeat(21)])).toContain("overflow");
+  });
+  it("overflow: a line of wide characters, each two columns (W3A-50)", () => {
+    expect(rules([" yam Session    20×8", "通义灵码通义灵码通义"])).toEqual([]);
+    expect(rules([" yam Session    20×8", "通义灵码通义灵码通义x"])).toContain("overflow");
   });
   it("size: a status line cut before the size", () => {
     expect(rules([" yam Session · 2 agents · 1"])).toContain("size");
@@ -298,7 +321,11 @@ describe("each cockpit rule bites", () => {
     expect(rules([" yam Session    20×8", "┌──────┐", ...box(["x"])])).toContain("cut-pane");
   });
   it("cut-pane: a pane with its title and nothing under it (W2U-51)", () => {
-    expect(rules([" yam Session    20×8", ...box([" 1 Sessions"]), ...box(["x", "y"])])).toEqual(["cut-pane"]);
+    expect(rules([" yam Session    20×8", ...box([" 1 Sessions"]), ...box([" 2 x", "y"])])).toEqual(["cut-pane"]);
+  });
+  it("cut-title: a pane whose title a wrapped row pushed off its top (W3A-50)", () => {
+    expect(rules([" yam Access    20×8", ...box([" cursor  connected", " controlling"])])).toEqual(["cut-title"]);
+    expect(rules([" yam Access    20×8", ...box([" 1 Agents", " cursor"])])).toEqual([]);
   });
   it("cut-text: an ask cut short in a request", () => {
     const keys = " o once  t until it disconnects  n deny  v view  esc";
@@ -533,6 +560,55 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
             if (/ · (cut-empty|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          }
+        }
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+});
+
+/*
+ * W3A-50: an agent names itself, in any script, and a terminal gives a wide
+ * character two columns. The cockpit counted one: with "通义灵码 (MCP)" using
+ * Microsoft Excel the status line lost its size at 60 and 80 columns, and a
+ * long Japanese name lost "^x stop" itself at 80; the name's row in Agents,
+ * wider than the pane, was wrapped by Ink and pushed the pane's title off its
+ * top. No frame had a wide character in it, and the overflow rule counted
+ * characters. The chip may shorten the name, with "…" (W2U-52); the size, the
+ * panes and their titles are whole.
+ */
+describe("a name a terminal draws two columns a character (W3A-50)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("on Access and Session, at the cockpit's least size and the goldens'", async () => {
+    const empties = await zeroStates();
+    const found: string[] = [];
+    for (const label of ["通义灵码 (MCP)", "クロード・コード・エージェント・アシスタント (MCP)"]) {
+      const agent = { id: "p_wide", label, connected: true, transport: "stdio", verified: false, paired: false, holder: label, configuration: "cfg_wide" };
+      const responses: FakeResponses = {
+        ...RECORDED,
+        access: {
+          status: { ...PERSON.status, requests: [], holds: [{ target: "app:Microsoft Excel", holder: label }] },
+          agents: { agents: [...(PERSON.agents as { agents: unknown[] }).agents, agent] },
+          os: PERSON.os,
+        },
+      };
+      for (const [columns, rows] of [
+        [60, 16],
+        [80, 24],
+        [120, 40],
+      ] as const) {
+        for (const screen of ["access", "session"] as const) {
+          const frame = await sight(screen, columns, rows, { responses });
+          for (const one of frameFindings(`${screen} ${label} ${columns}x${rows}`, frame, columns, rows, empties)) {
+            if (/ · (overflow|size|cut-pane|cut-title|cut-empty) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }

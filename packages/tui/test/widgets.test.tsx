@@ -9,7 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { render } from "ink";
 import { EventEmitter } from "node:events";
-import { Empty, Frame, StatusBar, scrollbar, window as slice } from "../src/widgets.js";
+import { Empty, Frame, StatusBar, fit, scrollbar, shortened, window as slice } from "../src/widgets.js";
+import { columnsOf } from "../src/layout.js";
 import type { PaneContent } from "../src/rows.js";
 
 class FakeStdout extends EventEmitter {
@@ -313,5 +314,36 @@ describe("the status bar is one line, whatever is in it", () => {
     expect(line(130)).toContain(`● ${agent} is using Microsoft Excel · ^x stop`);
     // The title is cut last of all, with both names as short as they go.
     expect(draw(<StatusBar width={60} left={["yam", "Agents and tools"]} right={[chip, "60×24"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, 60, 3)[0]).toBe(" yam Agents and to… ● Visu… is using Micr… · ^x stop  60×24");
+  });
+
+  /*
+   * W3A-50: the bar counted UTF-16 units, and a terminal gives a wide
+   * character two columns: "通义灵码 (MCP)" using Microsoft Excel made the line
+   * four columns wider than the terminal, and Ink cut the size off its end.
+   */
+  it("measures a name in wide characters as a terminal does, and keeps the size (W3A-50)", () => {
+    const agent = "通义灵码";
+    const chip = `● ${agent} is using Microsoft Excel · ^x stop`;
+    for (const width of [60, 80]) {
+      const [line = ""] = draw(<StatusBar width={width} left={["yam", "Access", "yam-fixtures"]} right={[chip, "live", `${width}×24`]} drop={["live"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, width, 3);
+      expect(line.trimEnd(), `${width}: "${line}"`).toMatch(new RegExp(`${width}×24$`));
+      expect(line, `${width}: "${line}"`).toContain("· ^x stop");
+      expect(columnsOf(line), `${width}: "${line}"`).toBeLessThanOrEqual(width);
+    }
+  });
+});
+
+describe("a cell and a name are cut in the columns a terminal gives them (W3A-50)", () => {
+  it("fits a wide name to its cell exactly, padding or cutting a whole character at a time", () => {
+    expect(fit("通义灵码", 10)).toBe("通义灵码  ");
+    expect(fit("通义灵码", 5)).toBe("通义…");
+    expect(fit("通义灵码", 4)).toBe("通… ");
+    for (const width of [1, 2, 3, 6, 7, 9]) expect(columnsOf(fit("通义灵码 (MCP)", width)), String(width)).toBe(width);
+  });
+
+  it("shortens a name in whole characters, never an emoji in half", () => {
+    expect(shortened("クロード・コード・エージェント", 9)).toBe("クロード…");
+    expect(shortened("🤖🤖🤖 Robot Helper", 6)).toBe("🤖🤖…");
+    expect(shortened("通义灵码", 8)).toBe("通义灵码");
   });
 });

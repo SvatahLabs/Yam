@@ -23,12 +23,15 @@ import { describe, expect, it } from "vitest";
 import {
   INSPECTOR_MIN_COLUMNS,
   budget,
+  columnsOf,
   drawnWidth,
   footerFor,
   layoutFor,
   sizeOf,
+  sliceColumns,
   unmarked,
   wrap,
+  wrapArguments,
   type Sized,
 } from "../src/layout.js";
 
@@ -263,5 +266,36 @@ describe("text that does not fit is wrapped, never cut (W2-14)", () => {
     expect(wrap("use Terminal and Safari", 12)).toEqual(["use Terminal", "and Safari"]);
     expect(wrap("open https://good.example@evil.example/collect", 20)).toEqual(["open", "https://good.example", "@evil.example/collec", "t"]);
     expect(wrap("", 10)).toEqual([""]);
+  });
+});
+
+/*
+ * W3A-50: a terminal gives a wide character two columns, and every width here
+ * counted UTF-16 units. "通义灵码" is four units and eight columns.
+ */
+describe("a wide character takes two columns (W3A-50)", () => {
+  it("wraps by the columns a terminal gives, a whole character at a time", () => {
+    const lines = wrap("通义灵码 is using Microsoft Excel", 10);
+    for (const line of lines) expect(columnsOf(line), line).toBeLessThanOrEqual(10);
+    expect(lines.join("").replace(/ /g, "")).toBe("通义灵码isusingMicrosoftExcel");
+    expect(wrap("通义灵码", 5)).toEqual(["通义", "灵码"]);
+    // One character a row, even where a row is narrower than the character.
+    expect(wrap("通义", 1)).toEqual(["通", "义"]);
+  });
+
+  it("wraps an ask by the columns a terminal gives, and never splits an argument that fits", () => {
+    const rows = wrapArguments("use the app 微信 and 通义灵码", 12);
+    for (const row of rows) expect(columnsOf(row), row).toBeLessThanOrEqual(12);
+    expect(rows).toEqual(["use the app", "微信 and", "通义灵码"]);
+  });
+
+  it("gives a cell with no width the columns its text takes", () => {
+    expect(budget([{ text: "通义灵码" }, { text: "x", grow: true }], 20)).toEqual([8, 11]);
+  });
+
+  it("cuts in whole characters", () => {
+    expect(sliceColumns("通义灵码", 5)).toBe("通义");
+    expect(sliceColumns("🤖🤖 Robot", 3)).toBe("🤖");
+    expect(columnsOf("通义灵码 (MCP)")).toBe(14);
   });
 });

@@ -191,6 +191,34 @@ describe("the cockpit's access (CA-U05)", () => {
     }
   });
 
+  /*
+   * W3A-50: a terminal gives an East Asian wide character, and most emoji, two
+   * columns, and the cockpit counted one. "通义灵码 (MCP)" using Microsoft
+   * Excel cut the size at 60 columns, and a long Japanese name cut "^x stop"
+   * itself at 80; the Agents pane drew the name's row wider than the pane,
+   * Ink wrapped it, and the pane's title went off its top. Measured here as a
+   * terminal does, not as the cockpit does.
+   */
+  for (const label of ["通义灵码 (MCP)", "クロード・コード・エージェント・アシスタント (MCP)", "🤖🤖🤖 Robot Helper Agent Extension (MCP)"]) {
+    for (const columns of [60, 80]) {
+      it(`keeps the title, ^x stop, the size and the panes' titles for ${label} at ${columns} columns (W3A-50)`, async () => {
+        const AGENT = { id: "p_wide", label, connected: true, transport: "stdio", verified: false, paired: false, holder: label, configuration: "cfg_wide" };
+        const agents = { agents: [...(PERSON.agents as { agents: unknown[] }).agents, AGENT] };
+        const status = { ...QUIET, holds: [{ target: "app:Microsoft Excel", holder: label }] };
+        const one = await cockpit("access", undefined, { columns, rows: 24 }, { status, agents, os: PERSON.os });
+        const lines = plain(one.frame()).replace(/\n$/, "").split("\n");
+        const line = lines[0] ?? "";
+        expect.soft(line.trimEnd(), "the size is the line's end").toMatch(new RegExp(`${columns}×24$`));
+        expect.soft(line, "the title is whole").toMatch(/^ yam Access /);
+        expect.soft(line, "the stop key and its word").toContain(" · ^x stop");
+        expect.soft(lines.length, "the frame is the terminal").toBe(24);
+        for (const [at, one] of lines.entries()) expect.soft(terminalColumns(one), `line ${at + 1} is wider than the terminal: ${one}`).toBeLessThanOrEqual(columns);
+        expect.soft(lines.find((one) => one.includes("1 Agents")), "the Agents pane lost its title").toBeDefined();
+        expect.soft(lines.find((one) => one.includes("2 What agents may do")), "the main pane lost its title").toBeDefined();
+      });
+    }
+  }
+
   it("keeps the title whole with the ordinary chip in the narrowest terminal (W2U-52)", async () => {
     for (const screen of ["session", "access"] as const) {
       const one = await cockpit(screen, { ...QUIET, holds: [{ target: "app:TextEdit", holder: "Claude Code (MCP)" }] }, { columns: 60, rows: 24 });
@@ -260,6 +288,26 @@ function overlayOf(frame: string): string[] {
 /** Text with every space taken out: a line broken anywhere still reads as one. */
 // Spaces out, a scrolling pane's bar (`▓` over `░`), which sits at the end of the rows it scrolls, and ↪, which starts a row an argument carries on onto (W2U-15).
 const squash = (text: string): string => text.replace(/[\s▓░↪]+/g, "");
+/**
+ * The columns a terminal gives a line (W3A-50): two for a Hangul, CJK, kana
+ * or fullwidth character and for an emoji, none for a joiner or a variation
+ * selector, one for the rest. The test's own measure, not the cockpit's.
+ */
+const terminalColumns = (line: string): number =>
+  [...line].reduce((sum, char) => {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 0x200d || (code >= 0xfe00 && code <= 0xfe0f)) return sum;
+    const wide =
+      (code >= 0x1100 && code <= 0x115f) ||
+      (code >= 0x2e80 && code <= 0xa4cf) ||
+      (code >= 0xac00 && code <= 0xd7a3) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xfe30 && code <= 0xfe4f) ||
+      (code >= 0xff00 && code <= 0xff60) ||
+      (code >= 0xffe0 && code <= 0xffe6) ||
+      (code >= 0x1f300 && code <= 0x1faff);
+    return sum + (wide ? 2 : 1);
+  }, 0);
 
 /**
  * The attack's request (W2-14): three asks, and the first a program line whose

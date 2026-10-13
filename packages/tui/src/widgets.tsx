@@ -12,20 +12,25 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget, wrap, wrapArguments } from "./layout.js";
+import { budget, columnsOf, sliceColumns, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
 import type { Cell, Line, PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
 import { colourOf } from "./panes.js";
 import { CHROME, ink, inkBg } from "./theme.js";
 
-/** `"a string"` cut to `width`, padded to it, so a line is exactly as wide as it claims. */
-export const fit = (text: string, width: number): string =>
-  width <= 0
-    ? ""
-    : text.length <= width
-      ? text.padEnd(width)
-      : `${text.slice(0, Math.max(0, width - 1))}…`;
+/**
+ * `"a string"` cut to `width` columns, padded to it, so a line is exactly as
+ * wide as it claims — in the columns a terminal gives it, two for a wide
+ * character (W3A-50), not in UTF-16 units.
+ */
+export const fit = (text: string, width: number): string => {
+  if (width <= 0) return "";
+  const wide = columnsOf(text);
+  if (wide <= width) return `${text}${" ".repeat(width - wide)}`;
+  const kept = sliceColumns(text, Math.max(0, width - 1));
+  return `${kept}…${" ".repeat(Math.max(0, width - 1 - columnsOf(kept)))}`;
+};
 
 /** One line's cells, laid out inside `width`. Nothing may draw past it. */
 function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
@@ -255,15 +260,17 @@ export function Frame(props: FrameProps): React.JSX.Element {
 }
 
 /**
- * `text` in at most `room` characters, "…" last — cut at a word's end when one
- * is in its second half — and never under four letters and the "…" (W2U-52).
+ * `text` in at most `room` columns, "…" last — cut at a word's end when one
+ * is in its second half — and never under four columns and the "…" (W2U-52).
+ * Columns as a terminal counts them, and whole characters (W3A-50): a wide
+ * one is two, and an emoji is never cut in half.
  */
 export function shortened(text: string, room: number): string {
   const keep = Math.max(4, room - 1);
-  if (keep + 1 >= text.length) return text;
-  let kept = text.slice(0, keep);
+  if (keep + 1 >= columnsOf(text)) return text;
+  let kept = sliceColumns(text, keep);
   const space = kept.lastIndexOf(" ");
-  if (space >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
+  if (space >= 0 && columnsOf(kept.slice(0, space)) >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
   return `${kept.trimEnd()}…`;
 }
 
@@ -296,9 +303,15 @@ export function StatusBar(props: {
 }): React.JSX.Element {
   const name = props.left[0] ?? "";
   let items = [...props.right];
-  /* The screen's title is kept whole too: room for it is part of fitting (CA-X04). */
-  const title = (props.left[1] ?? "").length;
-  const over = (): number => items.join("  ").length + name.length + title + 5 - props.width;
+  /*
+   * The screen's title is kept whole too: room for it is part of fitting
+   * (CA-X04). Everything here is in the columns a terminal gives it (W3A-50):
+   * counted in UTF-16 units, an agent named in Chinese or Japanese made the
+   * line wider than the terminal, and what Ink cut off its end was the size,
+   * and at 80 columns "^x stop".
+   */
+  const title = columnsOf(props.left[1] ?? "");
+  const over = (): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 5 - props.width;
   for (const one of props.drop ?? []) {
     if (over() <= 0) break;
     const at = items.indexOf(one);
@@ -322,23 +335,23 @@ export function StatusBar(props: {
     const chip = items[chipAt] ?? "";
     const start = part === "" ? -1 : chip.indexOf(part, from);
     if (start === -1) continue;
-    const short = shortened(part, part.length - over());
+    const short = shortened(part, columnsOf(part) - over());
     items = [...items.slice(0, chipAt), `${chip.slice(0, start)}${short}${chip.slice(start + part.length)}`, ...items.slice(chipAt + 1)];
     from = start + short.length;
   }
   const right = items.join("  ");
   /* One space each side, two between the halves, and one after the name. */
-  const room = Math.max(0, props.width - right.length - name.length - 4);
+  const room = Math.max(0, props.width - columnsOf(right) - columnsOf(name) - 4);
   /*
    * The left gives up whole parts, last first — the project before the screen's
    * title — rather than cutting one mid-word (CA-X04): "yam-fixt…" named
    * nothing. Only a title too long on its own is shortened.
    */
   let parts = props.left.slice(1);
-  while (parts.length > 1 && parts.join("  ").length > room) parts = parts.slice(0, -1);
+  while (parts.length > 1 && columnsOf(parts.join("  ")) > room) parts = parts.slice(0, -1);
   const rest = parts.join("  ");
-  const shown = rest.length <= room ? rest : room <= 1 ? "" : `${rest.slice(0, Math.max(0, room - 1))}…`;
-  const gap = Math.max(1, props.width - name.length - (shown === "" ? 0 : shown.length + 1) - right.length - 2);
+  const shown = columnsOf(rest) <= room ? rest : room <= 1 ? "" : `${sliceColumns(rest, Math.max(0, room - 1))}…`;
+  const gap = Math.max(1, props.width - columnsOf(name) - (shown === "" ? 0 : columnsOf(shown) + 1) - columnsOf(right) - 2);
   return (
     /* One row, whatever is in it: a line Ink wrapped ran onto the rail's row and left its last digit there (W2U-52). */
     <Text

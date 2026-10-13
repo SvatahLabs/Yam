@@ -15,7 +15,7 @@
  * in the cockpit and clicking it in the app reach the same state.
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
-import { unmarked } from "./layout.js";
+import { columnsOf, unmarked } from "./layout.js";
 import {
   CONNECT_KINDS,
   relative,
@@ -1235,14 +1235,14 @@ function importing(state: ImportState): PaneModel {
  */
 
 /**
- * A sentence as lines no wider than `width`, broken between words: a pane cuts
- * a line at its edge, and a sentence cut there is half a sentence.
+ * A sentence as lines no wider than `width` columns, broken between words: a
+ * pane cuts a line at its edge, and a sentence cut there is half a sentence.
  */
 const wrapped = (sentence: string, width: number): string[] => {
   const lines: string[] = [];
   let line = "";
   for (const word of sentence.split(/\s+/)) {
-    if (line !== "" && line.length + 1 + word.length > width) {
+    if (line !== "" && columnsOf(line) + 1 + columnsOf(word) > width) {
       lines.push(line);
       line = word;
     } else line = line === "" ? word : `${line} ${word}`;

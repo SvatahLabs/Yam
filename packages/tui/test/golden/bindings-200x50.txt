@@ -1,22 +1,22 @@
  yam Bindings  yam-fixtures                                                                                                                                    30 elements · 0 unverified  live  200×50
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
-│ 1 Elements · 0 unverified      │┃ 2 Bindings                                                                                                           ┃│ phrases       the Bookings link            │
-│ app.bookings-link  verified    │┃ ▌app.bookings-link                the Bookings link                          /dashboard     testid #0    verified    ┃│ context       /dashboard · 691ed483        │
-│ app.checkout-link  verified    │┃ app.checkout-link                the Checkout link                           /dashboard     testid #0    verified    ┃│ platform      web                          │
-│ app.logout-link    verified    │┃ app.logout-link                  the logout link                             /schedule-bui… testid #0    verified    ┃│ state         verified                     │
-│ app.schedule-buil… verified    │┃ app.schedule-build-link          the Schedule Build link                     /dashboard     testid #0    verified    ┃│ CANDIDATES · RESOLVER ORDER                │
-│ app.sidebar-toggle verified    │┃ app.sidebar-toggle               the sidebar toggle                          /dashboard     testid #0    verified    ┃│ 0  testid   "nav-bookings"           0.98  │
-│ booking.09-00-slo… verified    │┃ booking.09-00-slot-time          the 09:00 slot time                         /booking       role #0      verified    ┃│ 1  role     link · "Bookings"        0.92  │
-│ booking.18-00-slo… verified    │┃ booking.18-00-slot-time          the 18:00 slot time                         /booking       role #0      verified    ┃│ 2  text     "Bookings"               0.75  │
-│ booking.book-now-… verified    │┃ booking.book-now-button          the Book now button                         /booking       testid #0    verified    ┃│ 3  css      "[data-testid="nav-book… 0.68  │
-│ booking.booking-r… verified    │┃ booking.booking-reference        the booking reference                       /booking       testid #0    verified    ┃│ 4  xpath    "//*[@data-testid='nav-… 0.6   │
-│ booking.booking-r… verified    │┃ booking.booking-result           the booking result                          /booking       testid #0    verified    ┃│ FINGERPRINT                                │
-│ booking.booking-s… verified    │┃ booking.booking-status           the booking status                          /booking       testid #0    verified    ┃│ tag           a                            │
-│ booking.cancel-bo… verified    │┃ booking.cancel-booking-button    the cancel booking button                   /booking       testid #0    verified    ┃│ attrs         data-testid=nav-bookings · … │
-│ booking.indiranag… verified    │┃ booking.indiranagar-suggestion   the Indiranagar suggestion                  /booking       css #0       verified    ┃│ text          Bookings                     │
-│ booking.location-… verified    │┃ booking.location-field           the location field                          /booking       testid #0    verified    ┃│ neighbours    ☰ · Overview · Schedule     │
-│ booking.next-butt… verified    │┃ booking.next-button              the next button                             /booking       testid #0    verified    ┃│ Bui…                                       │
+│ 1 Elements · 0 unverified      │┃ 2 Bindings                                                                                                           ┃│ 3 app.bookings-link                        │
+│ app.bookings-link  verified    │┃ ▌app.bookings-link                the Bookings link                          /dashboard     testid #0    verified    ┃│ phrases       the Bookings link            │
+│ app.checkout-link  verified    │┃ app.checkout-link                the Checkout link                           /dashboard     testid #0    verified    ┃│ context       /dashboard · 691ed483        │
+│ app.logout-link    verified    │┃ app.logout-link                  the logout link                             /schedule-bui… testid #0    verified    ┃│ platform      web                          │
+│ app.schedule-buil… verified    │┃ app.schedule-build-link          the Schedule Build link                     /dashboard     testid #0    verified    ┃│ state         verified                     │
+│ app.sidebar-toggle verified    │┃ app.sidebar-toggle               the sidebar toggle                          /dashboard     testid #0    verified    ┃│ CANDIDATES · RESOLVER ORDER                │
+│ booking.09-00-slo… verified    │┃ booking.09-00-slot-time          the 09:00 slot time                         /booking       role #0      verified    ┃│ 0  testid   "nav-bookings"           0.98  │
+│ booking.18-00-slo… verified    │┃ booking.18-00-slot-time          the 18:00 slot time                         /booking       role #0      verified    ┃│ 1  role     link · "Bookings"        0.92  │
+│ booking.book-now-… verified    │┃ booking.book-now-button          the Book now button                         /booking       testid #0    verified    ┃│ 2  text     "Bookings"               0.75  │
+│ booking.booking-r… verified    │┃ booking.booking-reference        the booking reference                       /booking       testid #0    verified    ┃│ 3  css      "[data-testid="nav-book… 0.68  │
+│ booking.booking-r… verified    │┃ booking.booking-result           the booking result                          /booking       testid #0    verified    ┃│ 4  xpath    "//*[@data-testid='nav-… 0.6   │
+│ booking.booking-s… verified    │┃ booking.booking-status           the booking status                          /booking       testid #0    verified    ┃│ FINGERPRINT                                │
+│ booking.cancel-bo… verified    │┃ booking.cancel-booking-button    the cancel booking button                   /booking       testid #0    verified    ┃│ tag           a                            │
+│ booking.indiranag… verified    │┃ booking.indiranagar-suggestion   the Indiranagar suggestion                  /booking       css #0       verified    ┃│ attrs         data-testid=nav-bookings · … │
+│ booking.location-… verified    │┃ booking.location-field           the location field                          /booking       testid #0    verified    ┃│ text          Bookings                     │
+│ booking.next-butt… verified    │┃ booking.next-button              the next button                             /booking       testid #0    verified    ┃│ neighbours    ☰ · Overview · Schedule Bu… │
 │ booking.slot-date… verified    │┃ booking.slot-date-field          the slot date field                         /booking       testid #0    verified    ┃│ role path     complementary › list › list… │
 │ checkout.card-num… verified    │┃ checkout.card-number-field       the card number field                       /checkout      testid #0    verified    ┃│ sibling index 0                            │
 │ checkout.cvv-field verified    │┃ checkout.cvv-field               the CVV field                               /checkout      testid #0    verified    ┃│ PROVENANCE                                 │
