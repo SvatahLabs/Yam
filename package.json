@@ -49,6 +49,7 @@
     "privacy:check": "node scripts/privacy-check.mjs",
     "examples": "node scripts/examples-check.mjs",
     "conform:desktop": "node scripts/desktop-conformance.mjs",
+    "conform:display": "node scripts/display-conformance.mjs",
     "record:desktop-trees": "node scripts/record-desktop-tree.mjs",
     "fixture:run": "node scripts/seed-fixture-run.mjs",
     "conform:runtime": "node scripts/runtime-conformance.mjs",

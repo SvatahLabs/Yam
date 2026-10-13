@@ -20,7 +20,15 @@ that construct it:
 - the `DisplayDriver` interface, a fake driver, the conformance suite every
   driver must pass, and the fault-injection harness;
 - the Linux X11 driver: a long-lived `python3 -I` helper over `libX11`,
-  `libXtst` and `libXRes`, started by absolute path.
+  `libXtst` and `libXRes`, started by absolute path, that checks every event
+  under a server grab, types by keysym, holds the stop chord, and lets go of
+  everything it pressed on every way a batch can end — and tells its owner
+  each press first, so an owner that has to kill a hung helper can have a
+  replacement let go: with a window manager running, Xvfb keeps a dead
+  client's presses down.
+
+Its suite runs against an X server a run was given:
+`node scripts/display-conformance.mjs --wm openbox|none` (docs/ci.md §5).
 
 On X11 any program with access to the display can use XTEST without Yam. The
 driver's guard keeps Yam from being the way in; it does not contain the

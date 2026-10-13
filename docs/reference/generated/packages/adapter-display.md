@@ -14,6 +14,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 |---|---|---|---|
 | `applicationOf` | function | `export function applicationOf(window: WindowInfo \| undefined): string \| undefined` | The application a window counts as: its owner, by pid and start; nothing when it has none. |
 | `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these by identity. |
+| `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
 | `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
@@ -52,6 +53,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FakeDriverOptions` | interface | `export interface FakeDriverOptions` |  |
 | `FakeScreen` | class | `export class FakeScreen` |  |
 | `FakeWindowSpec` | interface | `export interface FakeWindowSpec` |  |
+| `findPython` | function | `export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string \| undefined` |  |
 | `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
 | `frameId` | function | `export function frameId(): string` | A frame's id: unguessable, so a frame from one session cannot be named by another. |
 | `FramePlan` | interface | `export interface FramePlan` |  |
@@ -60,6 +62,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FrameSource` | interface | `export interface FrameSource` | What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. |
 | `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out (design §11.1): kept ten |
 | `GuardSet` | interface | `export interface GuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
 | `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
 | `isExcluded` | function | `export function isExcluded(owner: ProcessIdentity \| undefined, excluded: Exclusions): boolean` |  |
@@ -89,6 +92,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
 | `PointerButtonName` | typealias | `export type PointerButtonName = "left" \| "right" \| "middle";` |  |
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
+| `PYTHON_CANDIDATES` | variable | `PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const` | Where a system's python3 lives. Nothing else is tried: not `PATH`, not the user's. |
 | `RawImage` | interface | `export interface RawImage` | Raw pixels, as a driver hands them over: 8 bits per channel, RGBA, rows top |
 | `Refusal` | typealias | `export type Refusal = "unattributable" \| "excluded" \| "out-of-scope" \| "translucent";` | Why a window may not be revealed or reached, or nothing when it may. |
 | `refusedOutcomes` | function | `export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[]` | The outcomes of a batch refused before anything was sent. |
@@ -115,5 +119,11 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `TYPING_DELAY_MS` | variable | `TYPING_DELAY_MS = 8` | Typing is paced (design §12.1). |
 | `UnknownKey` | class | `export class UnknownKey extends Error` |  |
 | `UnsupportedPng` | class | `export class UnsupportedPng extends Error` |  |
+| `WATCHDOG_MS` | variable | `WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
 | `windowAt` | function | `export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): WindowInfo \| undefined` | The window under a display point, from a table in stacking order (bottom |
 | `WindowInfo` | interface | `export interface WindowInfo` | One top-level window, in stacking order (design §13.1). `owner` is the |
+| `X11_HELPER` | variable | `X11_HELPER = String.raw`` | The X11 helper (computer-control design §13.2; CA-K04), as the program it is. |
+| `X11Driver` | class | `export class X11Driver implements DisplayDriver` |  |
+| `X11DriverOptions` | interface | `export interface X11DriverOptions` |  |
+| `X11Hello` | interface | `export interface X11Hello` |  |
+| `x11Readiness` | function | `export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[] } = {}): Promise<AdapterProbeAnswer>` | Readiness on Linux X11 (design §13.6): the display reachable, XTEST, the X |

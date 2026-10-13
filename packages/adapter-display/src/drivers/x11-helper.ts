@@ -1,0 +1,1263 @@
+/**
+ * The X11 helper (computer-control design §13.2; CA-K04), as the program it is.
+ *
+ * Python 3 with ctypes over libX11, libXtst and libXRes: no native module,
+ * nothing compiled on install (the bridge rule, packages/adapter-uia/src/
+ * bridge.ts). It imports only Python's standard library. It is run as
+ * `<absolute python3> -I -c <this> <config>` and speaks JSON lines: one
+ * request per line in, one answer per line out, heartbeats while it works.
+ *
+ * What it does, and where each rule of the design lives below:
+ *
+ * - The window table: `XQueryTree` on the root in stacking order, so
+ *   override-redirect windows are in it; the application inside a reparenting
+ *   window manager's frame found by ICCCM's `WM_STATE`; owners from
+ *   `XResQueryClientIds` — the pid the X server knows, never `_NET_WM_PID` or
+ *   `WM_CLASS`, which a client writes itself — then the process's executable
+ *   and start from /proc. What the server cannot attribute has no owner.
+ * - The guard (§12.4): every event is checked and injected inside one
+ *   `XGrabServer`, so no other client changes the window tree between them.
+ *   A pointer event is judged by the window under the point; a key event by
+ *   the focus, or the window under the pointer when the focus is
+ *   PointerRoot. Another client's active pointer or keyboard grab — tested by
+ *   trying our own, which answers AlreadyGrabbed — is refused, because the
+ *   event would go to whoever holds it and the server will not say who.
+ * - Typing, keysym by keysym, with a spare keycode remapped for a character
+ *   the layout lacks and restored after; a character no keycode can carry is
+ *   refused before the first one is typed.
+ * - The stop chord: `XGrabKey` of Ctrl+Alt+Shift+Escape with every
+ *   combination of Caps Lock and Num Lock, registration reported. On it:
+ *   abandon the batch, release, write the stop file, signal the other
+ *   helpers — before anything else (§8).
+ * - Never stuck: the pressed set is released when a batch ends, fails, is
+ *   refused or cancelled, on `release`, on SIGUSR2, on a stop file, and when
+ *   standard input closes (the owner is gone). It checks for all of them
+ *   between events and at least every 10 ms during a wait or a hold, and
+ *   beats every 250 ms so its owner can tell slow from hung. It tells its
+ *   owner each press before injecting it, so an owner that has to kill it
+ *   knows what to have a replacement let go of: on Xvfb 21.1.7 the server
+ *   keeps a dead client's XTEST presses (W3A-01).
+ * - Capture: `XGetImage` of the root under the grab, beside the table read
+ *   under the same grab; 24- and 32-bit TrueColor only, anything else
+ *   refused, never garbled.
+ *
+ * On X11 any program with access to the display can use XTEST itself,
+ * without Yam. This keeps Yam from being the way in; it does not contain the
+ * display.
+ */
+export const X11_HELPER = String.raw`
+import ctypes, json, os, select, signal, stat, sys, time, base64
+
+CONFIG = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
+STATE = CONFIG.get("state")
+PRINCIPAL = CONFIG.get("principal")
+LINGER = float(CONFIG.get("lingerMs", 0)) / 1000.0
+MAX_EVENTS = 50
+MAX_HOLD_MS = 10000
+
+out = sys.stdout
+def say(obj):
+    try:
+        out.write(json.dumps(obj, separators=(",", ":")) + "\n")
+        out.flush()
+    except (BrokenPipeError, OSError):
+        pass  # the owner is gone; what matters now is letting go
+
+def lib(name):
+    try:
+        return ctypes.CDLL(name)
+    except OSError:
+        return None
+
+x11 = lib("libX11.so.6")
+xtst = lib("libXtst.so.6")
+xres = lib("libXRes.so.1")
+if x11 is None:
+    say({"hello": True, "ok": False, "error": "no-libx11", "message": "The X11 client library (libX11.so.6) is not on this computer."})
+    sys.exit(2)
+
+c_ulong, c_int, c_uint, c_char_p, c_void_p, POINTER, byref = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER, ctypes.byref
+Window = c_ulong
+Atom = c_ulong
+KeySym = c_ulong
+
+def proto(f, res, *args):
+    f.restype = res
+    f.argtypes = list(args)
+    return f
+
+proto(x11.XOpenDisplay, c_void_p, c_char_p)
+proto(x11.XCloseDisplay, c_int, c_void_p)
+proto(x11.XDefaultRootWindow, Window, c_void_p)
+proto(x11.XDisplayWidth, c_int, c_void_p, c_int)
+proto(x11.XDisplayHeight, c_int, c_void_p, c_int)
+proto(x11.XDefaultDepth, c_int, c_void_p, c_int)
+proto(x11.XConnectionNumber, c_int, c_void_p)
+proto(x11.XFlush, c_int, c_void_p)
+proto(x11.XSync, c_int, c_void_p, c_int)
+proto(x11.XPending, c_int, c_void_p)
+proto(x11.XGrabServer, c_int, c_void_p)
+proto(x11.XUngrabServer, c_int, c_void_p)
+proto(x11.XQueryTree, c_int, c_void_p, Window, POINTER(Window), POINTER(Window), POINTER(POINTER(Window)), POINTER(c_uint))
+proto(x11.XFree, c_int, c_void_p)
+proto(x11.XInternAtom, Atom, c_void_p, c_char_p, c_int)
+proto(x11.XGetWindowProperty, c_int, c_void_p, Window, Atom, ctypes.c_long, ctypes.c_long, c_int, Atom, POINTER(Atom), POINTER(c_int), POINTER(c_ulong), POINTER(c_ulong), POINTER(POINTER(ctypes.c_ubyte)))
+proto(x11.XTranslateCoordinates, c_int, c_void_p, Window, Window, c_int, c_int, POINTER(c_int), POINTER(c_int), POINTER(Window))
+proto(x11.XQueryPointer, c_int, c_void_p, Window, POINTER(Window), POINTER(Window), POINTER(c_int), POINTER(c_int), POINTER(c_int), POINTER(c_int), POINTER(c_uint))
+proto(x11.XGetInputFocus, c_int, c_void_p, POINTER(Window), POINTER(c_int))
+proto(x11.XGrabPointer, c_int, c_void_p, Window, c_int, c_uint, c_int, c_int, Window, c_ulong, c_ulong)
+proto(x11.XUngrabPointer, c_int, c_void_p, c_ulong)
+proto(x11.XGrabKeyboard, c_int, c_void_p, Window, c_int, c_int, c_int, c_ulong)
+proto(x11.XUngrabKeyboard, c_int, c_void_p, c_ulong)
+proto(x11.XGrabKey, c_int, c_void_p, c_int, c_uint, Window, c_int, c_int, c_int)
+proto(x11.XUngrabKey, c_int, c_void_p, c_int, c_uint, Window)
+proto(x11.XStringToKeysym, KeySym, c_char_p)
+proto(x11.XKeysymToKeycode, ctypes.c_ubyte, c_void_p, KeySym)
+proto(x11.XDisplayKeycodes, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+proto(x11.XGetKeyboardMapping, POINTER(KeySym), c_void_p, ctypes.c_ubyte, c_int, POINTER(c_int))
+proto(x11.XChangeKeyboardMapping, c_int, c_void_p, c_int, c_int, POINTER(KeySym), c_int)
+proto(x11.XConvertCase, None, KeySym, POINTER(KeySym), POINTER(KeySym))
+proto(x11.XSelectInput, c_int, c_void_p, Window, ctypes.c_long)
+
+class XWindowAttributes(ctypes.Structure):
+    _fields_ = [("x", c_int), ("y", c_int), ("width", c_int), ("height", c_int), ("border_width", c_int), ("depth", c_int),
+                ("visual", c_void_p), ("root", Window), ("class_", c_int), ("bit_gravity", c_int), ("win_gravity", c_int),
+                ("backing_store", c_int), ("backing_planes", c_ulong), ("backing_pixel", c_ulong), ("save_under", c_int),
+                ("colormap", c_ulong), ("map_installed", c_int), ("map_state", c_int), ("all_event_masks", ctypes.c_long),
+                ("your_event_mask", ctypes.c_long), ("do_not_propagate_mask", ctypes.c_long), ("override_redirect", c_int), ("screen", c_void_p)]
+proto(x11.XGetWindowAttributes, c_int, c_void_p, Window, POINTER(XWindowAttributes))
+
+class XImage(ctypes.Structure):
+    _fields_ = [("width", c_int), ("height", c_int), ("xoffset", c_int), ("format", c_int), ("data", c_void_p),
+                ("byte_order", c_int), ("bitmap_unit", c_int), ("bitmap_bit_order", c_int), ("bitmap_pad", c_int),
+                ("depth", c_int), ("bytes_per_line", c_int), ("bits_per_pixel", c_int),
+                ("red_mask", c_ulong), ("green_mask", c_ulong), ("blue_mask", c_ulong)]
+proto(x11.XGetImage, POINTER(XImage), c_void_p, Window, c_int, c_int, c_uint, c_uint, c_ulong, c_int)
+
+class XKeyEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", Window),
+                ("root", Window), ("subwindow", Window), ("time", c_ulong), ("x", c_int), ("y", c_int), ("x_root", c_int),
+                ("y_root", c_int), ("state", c_uint), ("keycode", c_uint), ("same_screen", c_int)]
+class XEvent(ctypes.Union):
+    _fields_ = [("type", c_int), ("xkey", XKeyEvent), ("pad", ctypes.c_long * 24)]
+proto(x11.XNextEvent, c_int, c_void_p, POINTER(XEvent))
+
+class XErrorEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("display", c_void_p), ("resourceid", c_ulong), ("serial", c_ulong),
+                ("error_code", ctypes.c_ubyte), ("request_code", ctypes.c_ubyte), ("minor_code", ctypes.c_ubyte)]
+ERRORS = []
+ERROR_HANDLER = ctypes.CFUNCTYPE(c_int, c_void_p, POINTER(XErrorEvent))(lambda d, e: ERRORS.append(e.contents.error_code) or 0)
+proto(x11.XSetErrorHandler, c_void_p, c_void_p)
+x11.XSetErrorHandler(ctypes.cast(ERROR_HANDLER, c_void_p))
+IO_HANDLER = ctypes.CFUNCTYPE(c_int, c_void_p)(lambda d: os._exit(3))
+proto(x11.XSetIOErrorHandler, c_void_p, c_void_p)
+x11.XSetIOErrorHandler(ctypes.cast(IO_HANDLER, c_void_p))
+
+display_name = CONFIG.get("display") or os.environ.get("DISPLAY")
+dpy = x11.XOpenDisplay(display_name.encode() if display_name else None)
+if not dpy:
+    say({"hello": True, "ok": False, "error": "no-display", "message": "There is no X display to reach (DISPLAY is " + (repr(display_name) if display_name else "not set") + ")."})
+    sys.exit(2)
+root = x11.XDefaultRootWindow(dpy)
+
+if CONFIG.get("releaseOnly") is not None and xtst is not None:
+    # A replacement, started only to let go of what a hung or dead helper held (design §8).
+    proto(xtst.XTestFakeButtonEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+    proto(xtst.XTestFakeKeyEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+    held = CONFIG["releaseOnly"]
+    for b in reversed(held.get("buttons") or []):
+        xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
+    for kc in reversed(held.get("keys") or []):
+        xtst.XTestFakeKeyEvent(dpy, int(kc), 0, 0)
+    x11.XSync(dpy, 0)
+    say({"hello": True, "ok": True, "releasedOnly": held})
+    sys.exit(0)
+
+have_xtest = False
+xtest_version = None
+if xtst is not None:
+    proto(xtst.XTestQueryExtension, c_int, c_void_p, POINTER(c_int), POINTER(c_int), POINTER(c_int), POINTER(c_int))
+    a, b, maj, mnr = c_int(), c_int(), c_int(), c_int()
+    if xtst.XTestQueryExtension(dpy, byref(a), byref(b), byref(maj), byref(mnr)):
+        have_xtest = True
+        xtest_version = "%d.%d" % (maj.value, mnr.value)
+        proto(xtst.XTestFakeMotionEvent, c_int, c_void_p, c_int, c_int, c_int, c_ulong)
+        proto(xtst.XTestFakeButtonEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+        proto(xtst.XTestFakeKeyEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+
+class XResClientIdSpec(ctypes.Structure):
+    _fields_ = [("client", c_ulong), ("mask", c_uint)]
+class XResClientIdValue(ctypes.Structure):
+    _fields_ = [("spec", XResClientIdSpec), ("length", ctypes.c_long), ("value", c_void_p)]
+proto(x11.XQueryExtension, c_int, c_void_p, c_char_p, POINTER(c_int), POINTER(c_int), POINTER(c_int))
+_o, _e, _r = c_int(), c_int(), c_int()
+server_xres = bool(x11.XQueryExtension(dpy, b"X-Resource", byref(_o), byref(_e), byref(_r)))
+have_xres = False
+if xres is not None and server_xres:
+    proto(xres.XResQueryVersion, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xres.XResQueryClientIds, c_int, c_void_p, ctypes.c_long, POINTER(XResClientIdSpec), POINTER(ctypes.c_long), POINTER(POINTER(XResClientIdValue)))
+    proto(xres.XResClientIdsDestroy, None, ctypes.c_long, POINTER(XResClientIdValue))
+    proto(xres.XResGetClientPid, c_int, POINTER(XResClientIdValue))
+    vmaj, vmin = c_int(), c_int()
+    if xres.XResQueryVersion(dpy, byref(vmaj), byref(vmin)) and (vmaj.value, vmin.value) >= (1, 2):
+        have_xres = True
+
+def atom(name):
+    return x11.XInternAtom(dpy, name.encode(), 0)
+A_WM_STATE = atom("WM_STATE")
+A_TRANSIENT = atom("WM_TRANSIENT_FOR")
+A_OPACITY = atom("_NET_WM_WINDOW_OPACITY")
+A_NET_NAME = atom("_NET_WM_NAME")
+A_UTF8 = atom("UTF8_STRING")
+A_WM_NAME = atom("WM_NAME")
+AnyPropertyType = 0
+
+def prop(window, name_atom, kind=AnyPropertyType, length=1024):
+    actual, fmt, nitems, after, data = Atom(), c_int(), c_ulong(), c_ulong(), POINTER(ctypes.c_ubyte)()
+    ERRORS.clear()
+    status = x11.XGetWindowProperty(dpy, window, name_atom, 0, length, 0, kind, byref(actual), byref(fmt), byref(nitems), byref(after), byref(data))
+    if status != 0 or actual.value == 0 or not data:
+        if data:
+            x11.XFree(data)
+        return None
+    try:
+        if fmt.value == 32:
+            # Xlib hands 32-bit items back as C longs, sign-extended on a 64-bit machine: 0x80000000 came back
+            # as 0xFFFFFFFF80000000, and a half-transparent window read as opaque. Each item is 32 bits.
+            values = ctypes.cast(data, POINTER(c_ulong))
+            return [values[i] & 0xFFFFFFFF for i in range(nitems.value)]
+        if fmt.value == 8:
+            return bytes(ctypes.cast(data, POINTER(ctypes.c_ubyte * nitems.value)).contents)
+        return None
+    finally:
+        x11.XFree(data)
+
+def children(window):
+    r, p, kids, n = Window(), Window(), POINTER(Window)(), c_uint()
+    ERRORS.clear()
+    if not x11.XQueryTree(dpy, window, byref(r), byref(p), byref(kids), byref(n)):
+        return [], 0
+    try:
+        return [kids[i] for i in range(n.value)], p.value
+    finally:
+        if kids:
+            x11.XFree(kids)
+
+def attributes(window):
+    attrs = XWindowAttributes()
+    ERRORS.clear()
+    if not x11.XGetWindowAttributes(dpy, window, byref(attrs)):
+        return None
+    return attrs
+
+def absolute(window):
+    x, y, child = c_int(), c_int(), Window()
+    x11.XTranslateCoordinates(dpy, window, root, 0, 0, byref(x), byref(y), byref(child))
+    return x.value, y.value
+
+def client_of(window, depth=0):
+    # ICCCM: the application's window is the one carrying WM_STATE, set by a window manager.
+    if prop(window, A_WM_STATE) is not None:
+        return window
+    if depth > 3:
+        return None
+    for kid in children(window)[0]:
+        found = client_of(kid, depth + 1)
+        if found is not None:
+            return found
+    return None
+
+def pid_of(window):
+    if not have_xres:
+        return None
+    spec = XResClientIdSpec(window, 2)  # XRES_CLIENT_ID_PID_MASK
+    count, values = ctypes.c_long(), POINTER(XResClientIdValue)()
+    ERRORS.clear()
+    if xres.XResQueryClientIds(dpy, 1, byref(spec), byref(count), byref(values)) != 0:
+        return None
+    try:
+        for i in range(count.value):
+            pid = xres.XResGetClientPid(byref(values[i]))
+            if pid > 0:
+                return pid
+        return None
+    finally:
+        xres.XResClientIdsDestroy(count, values)
+
+def process_start(pid):
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as f:
+            text = f.read().decode("utf-8", "replace")
+        return text[text.rindex(")") + 2:].split()[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+def identity(pid):
+    if pid is None:
+        return None
+    one = {"pid": pid}
+    try:
+        one["executable"] = os.readlink("/proc/%d/exe" % pid)
+    except OSError:
+        pass
+    start = process_start(pid)
+    if start is not None:
+        one["start"] = start
+    try:
+        with open("/proc/%d/comm" % pid) as f:
+            one["name"] = f.read().strip()
+    except OSError:
+        pass
+    return one
+
+def opaque(window, attrs):
+    if attrs.depth == 32:
+        return False
+    value = prop(window, A_OPACITY)
+    return not (value and value[0] < 0xFFFFFFFF)
+
+def title(window):
+    raw = prop(window, A_NET_NAME, A_UTF8) or prop(window, A_WM_NAME)
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", "replace")
+    return None
+
+def hexid(window):
+    return "0x%x" % window
+
+def table(with_titles=False):
+    """The top-level windows, bottom first, as the design's WindowInfo."""
+    rows = []
+    for top in children(root)[0]:
+        attrs = attributes(top)
+        if attrs is None or attrs.class_ == 2 or attrs.width <= 0 or attrs.height <= 0:
+            continue
+        visible = attrs.map_state == 2
+        client = client_of(top) or top
+        cattrs = attrs if client == top else attributes(client)
+        if cattrs is None:
+            continue
+        cx, cy = absolute(client) if client != top else (attrs.x + attrs.border_width, attrs.y + attrs.border_width)
+        row = {
+            "id": hexid(client),
+            "bounds": {"x": cx, "y": cy, "width": cattrs.width, "height": cattrs.height},
+            "overrideRedirect": bool(attrs.override_redirect),
+            "opaque": opaque(top, attrs) and (client == top or opaque(client, cattrs)),
+            "visible": visible,
+        }
+        if client != top:
+            row["frameId"] = hexid(top)
+            row["frameBounds"] = {"x": attrs.x, "y": attrs.y, "width": attrs.width + 2 * attrs.border_width, "height": attrs.height + 2 * attrs.border_width}
+        owner = identity(pid_of(client))
+        if owner is not None:
+            row["owner"] = owner
+        transient = prop(client, A_TRANSIENT)
+        if transient:
+            row["transientFor"] = hexid(transient[0])
+        if with_titles:
+            t = title(client)
+            if t is not None:
+                row["title"] = t
+        rows.append(row)
+    return rows
+
+def inside(box, x, y):
+    return box["x"] <= x < box["x"] + box["width"] and box["y"] <= y < box["y"] + box["height"]
+
+def window_at(rows, x, y):
+    for row in reversed(rows):
+        if row["visible"] and inside(row.get("frameBounds") or row["bounds"], x, y):
+            return row
+    return None
+
+def pointer_now():
+    r, c, rx, ry, wx, wy, m = Window(), Window(), c_int(), c_int(), c_int(), c_int(), c_uint()
+    x11.XQueryPointer(dpy, root, byref(r), byref(c), byref(rx), byref(ry), byref(wx), byref(wy), byref(m))
+    return rx.value, ry.value, m.value
+
+# ── the guard ──────────────────────────────────────────────────────────────
+
+class Refused(Exception):
+    def __init__(self, code, reason, **extra):
+        Exception.__init__(self, reason)
+        self.code, self.reason, self.extra = code, reason, extra
+
+WHY = {
+    "unattributable": ("UNATTRIBUTABLE", "Yam cannot tell which application that window belongs to, so it sent nothing to it."),
+    "excluded": ("EXCLUDED", "That window belongs to an application no agent may use."),
+    "out-of-scope": ("OUT_OF_SCOPE", "That window belongs to an application you were not allowed to use."),
+}
+
+def matches(owner, matcher):
+    if owner is None:
+        return False
+    if matcher.get("all"):
+        return True
+    if owner["pid"] in (matcher.get("pids") or []):
+        return True
+    return owner.get("executable") is not None and owner.get("executable") in (matcher.get("executables") or [])
+
+def excluded(owner, rule):
+    if owner is None:
+        return False
+    if owner["pid"] in (rule.get("pids") or []):
+        return True
+    return owner.get("executable") is not None and owner.get("executable") in (rule.get("executables") or [])
+
+def covers(row, matcher, rule):
+    if row is None or row.get("owner") is None:
+        return "unattributable"
+    if excluded(row["owner"], rule):
+        return "excluded"
+    if not matches(row["owner"], matcher):
+        return "out-of-scope"
+    return None
+
+AlreadyGrabbed, GrabSuccess = 1, 0
+
+def grab_held(kind):
+    # Another client's active grab answers ours AlreadyGrabbed (or frozen); ours, if it takes, is let go at once.
+    if kind == "pointer":
+        got = x11.XGrabPointer(dpy, root, 0, 0, 1, 1, 0, 0, 0)
+        if got == GrabSuccess:
+            x11.XUngrabPointer(dpy, 0)
+            return False
+        return True
+    got = x11.XGrabKeyboard(dpy, root, 0, 1, 1, 0)
+    if got == GrabSuccess:
+        x11.XUngrabKeyboard(dpy, 0)
+        return False
+    return True
+
+def check_pointer(x, y, guard, expect):
+    if not PRESSED_BUTTONS and grab_held("pointer"):
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent.")
+    rows = table()
+    row = window_at(rows, x, y)
+    if row is not None and not inside(row["bounds"], x, y):
+        raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
+    why = covers(row, guard.get("pointer") or {}, guard.get("excluded") or {})
+    if why is not None:
+        if row is None:
+            raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
+        raise Refused(WHY[why][0], WHY[why][1])
+    if expect is not None:
+        if expect.get("window") is not None:
+            differs = (row["id"] if row else "root") != expect["window"]
+        else:
+            was = expect.get("owner")
+            now = row.get("owner") if row else None
+            differs = (was is None) != (now is None) or (was is not None and (was["pid"] != now["pid"] or was.get("start", now.get("start")) != now.get("start")))
+        if differs:
+            raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.")
+    return row
+
+def key_target():
+    """Where a key would go: the focus window, judged by the process that owns it; under PointerRoot, the window under the pointer."""
+    focus, revert = Window(), c_int()
+    x11.XGetInputFocus(dpy, byref(focus), byref(revert))
+    if focus.value in (0, 1):  # None, PointerRoot
+        px, py, _ = pointer_now()
+        return window_at(table(), px, py)
+    owner = identity(pid_of(focus.value))
+    return {"id": hexid(focus.value), "bounds": {"x": 0, "y": 0, "width": 0, "height": 0}, "visible": True, "owner": owner}
+
+def check_keys(guard, typed=None):
+    extra = {} if typed is None else {"typed": typed}
+    if grab_held("keyboard"):
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where a key would go.", **extra)
+    row = key_target()
+    why = covers(row, guard.get("keyboard") or {}, guard.get("excluded") or {})
+    if why is not None:
+        reason = "No application window has the keyboard." if row is None else WHY[why][1]
+        if typed is not None:
+            reason += " Typed %d characters first." % typed
+        raise Refused(WHY[why][0] if row is not None else "OUT_OF_SCOPE", reason, **extra)
+    return row
+
+# ── keys ───────────────────────────────────────────────────────────────────
+
+MIN_KC, MAX_KC = c_int(), c_int()
+x11.XDisplayKeycodes(dpy, byref(MIN_KC), byref(MAX_KC))
+
+def keymap():
+    per = c_int()
+    count = MAX_KC.value - MIN_KC.value + 1
+    syms = x11.XGetKeyboardMapping(dpy, MIN_KC.value, count, byref(per))
+    table_ = {}
+    spare = []
+    try:
+        for i in range(count):
+            row = [syms[i * per.value + j] for j in range(per.value)]
+            kc = MIN_KC.value + i
+            if all(s == 0 for s in row):
+                spare.append(kc)
+            for j, s in enumerate(row[:2]):
+                if s and (s not in table_ or table_[s][1] > j):
+                    table_[s] = (kc, j)
+    finally:
+        x11.XFree(syms)
+    return table_, spare, per.value
+
+def keysym_named(name):
+    if len(name) == 1:
+        return char_keysym(name)
+    sym = x11.XStringToKeysym(name.encode())
+    return sym or None
+
+def char_keysym(ch):
+    o = ord(ch)
+    if ch == "\n":
+        return 0xff0d
+    if ch == "\t":
+        return 0xff09
+    if 0x20 <= o <= 0x7e or 0xa0 <= o <= 0xff:
+        return o
+    return 0x01000000 + o
+
+SHIFT_L = x11.XStringToKeysym(b"Shift_L")
+MODS = {"Shift_L": 1, "Shift_R": 1, "Control_L": 4, "Control_R": 4, "Alt_L": 8, "Alt_R": 8, "Meta_L": 8, "Meta_R": 8, "Super_L": 64, "Super_R": 64}
+HELD_MASK = 1 | 4 | 8 | 64 | 128  # Shift, Control, Mod1, Mod4, Mod5 — not Lock or NumLock
+
+PRESSED_KEYS = []      # keycodes, in order
+PRESSED_BUTTONS = []   # button numbers
+REMAPPED = {}          # keycode -> original keysyms row
+
+# The owner's mirror of the pressed set (design §8): every press is told to the
+# owner before it is injected, and every release after, so a helper that hangs
+# or dies leaves its owner knowing what to let go of. Not every X server lets go
+# of a dead client's XTEST presses: Xvfb 21.1.7 keeps them down (W3A-01).
+def fake_key(kc, down):
+    if down:
+        say({"p": "k%d" % kc})
+    xtst.XTestFakeKeyEvent(dpy, kc, 1 if down else 0, 0)
+    if down:
+        PRESSED_KEYS.append(kc)
+    elif kc in PRESSED_KEYS:
+        PRESSED_KEYS.remove(kc)
+        if kc not in PRESSED_KEYS:
+            say({"r": "k%d" % kc})
+
+def fake_button(button, down):
+    if down:
+        say({"p": "b%d" % button})
+    xtst.XTestFakeButtonEvent(dpy, button, 1 if down else 0, 0)
+    if down:
+        PRESSED_BUTTONS.append(button)
+    elif button in PRESSED_BUTTONS:
+        PRESSED_BUTTONS.remove(button)
+        if button not in PRESSED_BUTTONS:
+            say({"r": "b%d" % button})
+
+def release_all():
+    keys = list(PRESSED_KEYS)
+    buttons = list(PRESSED_BUTTONS)
+    for b in reversed(buttons):
+        xtst.XTestFakeButtonEvent(dpy, b, 0, 0)
+    for kc in reversed(keys):
+        xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
+    del PRESSED_KEYS[:]
+    del PRESSED_BUTTONS[:]
+    x11.XSync(dpy, 0)
+    if keys or buttons:
+        say({"r": "*"})
+    restore_keymap()
+    return {"keys": [str(k) for k in keys], "buttons": [str(b) for b in buttons]}
+
+def remap_note():
+    return os.path.join(STATE, "x11-keymap.json") if STATE else None
+
+def remap(kc, sym, per):
+    # Noted before it is made, so a helper killed before it puts the key back leaves the next one able to (design §12.3).
+    note = remap_note()
+    if note is not None:
+        os.makedirs(os.path.dirname(note), mode=0o700, exist_ok=True)
+        fd = os.open(note, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps({"display": display_name, "keycode": kc, "keysym": sym, "per": per}))
+    arr = (KeySym * per)(*([sym, sym] + [0] * (per - 2)))
+    x11.XChangeKeyboardMapping(dpy, kc, per, arr, 1)
+    x11.XSync(dpy, 0)
+
+def restore_keymap():
+    if not REMAPPED:
+        return
+    for kc, row in list(REMAPPED.items()):
+        arr = (KeySym * len(row))(*row)
+        x11.XChangeKeyboardMapping(dpy, kc, len(row), arr, 1)
+    REMAPPED.clear()
+    x11.XSync(dpy, 0)
+    note = remap_note()
+    if note is not None:
+        try:
+            os.unlink(note)
+        except OSError:
+            pass
+
+def restore_left_behind():
+    """A remap a killed helper left: put it back if the key still carries what it was given, and say so."""
+    note = remap_note()
+    if note is None:
+        return None
+    try:
+        with open(note) as f:
+            left = json.load(f)
+    except (OSError, ValueError):
+        return None
+    restored = False
+    if left.get("display") == display_name:
+        per = c_int()
+        syms = x11.XGetKeyboardMapping(dpy, int(left["keycode"]), 1, byref(per))
+        try:
+            row = [syms[i] for i in range(per.value)]
+        finally:
+            x11.XFree(syms)
+        if any(s == left["keysym"] for s in row) and all(s in (0, left["keysym"]) for s in row):
+            arr = (KeySym * per.value)(*([0] * per.value))
+            x11.XChangeKeyboardMapping(dpy, int(left["keycode"]), per.value, arr, 1)
+            x11.XSync(dpy, 0)
+            restored = True
+    try:
+        os.unlink(note)
+    except OSError:
+        pass
+    return {"keycode": left.get("keycode"), "keysym": left.get("keysym"), "restored": restored}
+
+def keycode_for(sym, state=None):
+    """(keycode, needs shift, remapped) for a keysym, or None."""
+    km, spare, per = state or keymap()
+    if sym in km:
+        kc, index = km[sym]
+        return kc, index == 1, False, per
+    return None
+
+# ── stop: the file, the signal, the chord ───────────────────────────────────
+
+STOP = {"why": None}
+def on_usr2(signum, frame):
+    STOP["why"] = "signal"
+signal.signal(signal.SIGUSR2, on_usr2)
+wake_r, wake_w = os.pipe()
+os.set_blocking(wake_w, False)
+signal.set_wakeup_fd(wake_w)
+
+def stop_path():
+    return os.path.join(STATE, "access", "stop.json") if STATE else None
+
+def stopped_by_file():
+    path = stop_path()
+    if path is None:
+        return False
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    if not stat.S_ISREG(st.st_mode):
+        return True
+    try:
+        with open(path) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return True  # a stop this build cannot read is a stop, for everyone
+    if state.get("schemaVersion") != 1:
+        return True
+    if state.get("global"):
+        return True
+    return PRINCIPAL is not None and PRINCIPAL in (state.get("agents") or [])
+
+def write_stop(by):
+    """Widen the stop on disk as writeStop does: never narrow it."""
+    path = stop_path()
+    if path is None:
+        return False
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.chmod(folder, 0o700)
+    was = {}
+    try:
+        st = os.lstat(path)
+        if stat.S_ISREG(st.st_mode):
+            with open(path) as f:
+                was = json.load(f)
+            if was.get("schemaVersion") != 1:
+                was = {}
+    except (OSError, ValueError):
+        was = {}
+    state = {"schemaVersion": 1, "global": True, "agents": [a for a in (was.get("agents") or []) if isinstance(a, str)], "by": by,
+             "at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".%03dZ" % int((time.time() % 1) * 1000)}
+    if isinstance(was.get("configurations"), dict):
+        state["configurations"] = was["configurations"]
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), int(time.time() * 1000))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(state) + "\n")
+    os.rename(tmp, path)
+    return True
+
+def signal_helpers():
+    if STATE is None:
+        return []
+    folder = os.path.join(STATE, "helpers")
+    signalled = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            st = os.lstat(path)
+            if not stat.S_ISREG(st.st_mode):
+                os.unlink(path)
+                continue
+            with open(path) as f:
+                record = json.load(f)
+        except (OSError, ValueError):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            continue
+        pid, start = record.get("pid"), record.get("start")
+        if pid == os.getpid():
+            continue
+        if not isinstance(pid, int) or pid <= 0 or not isinstance(start, str) or process_start(pid) != start:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            continue
+        try:
+            os.kill(pid, signal.SIGUSR2)
+            signalled.append(pid)
+        except OSError:
+            pass
+    return signalled
+
+ESCAPE_KC = x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(b"Escape"))
+CHORD_MASK = 4 | 8 | 1  # Control, Mod1 (Alt), Shift
+LOCKS = [0, 2, 16, 2 | 16]  # none, Caps Lock, Num Lock (Mod2), both
+CHORD = {"registered": False, "reason": None}
+
+def grab_stop():
+    ERRORS.clear()
+    for extra in LOCKS:
+        x11.XGrabKey(dpy, ESCAPE_KC, CHORD_MASK | extra, root, 0, 1, 1)
+    x11.XSync(dpy, 0)
+    if ERRORS:
+        for extra in LOCKS:
+            x11.XUngrabKey(dpy, ESCAPE_KC, CHORD_MASK | extra, root)
+        x11.XSync(dpy, 0)
+        CHORD["registered"], CHORD["reason"] = False, "Another program already uses Ctrl+Alt+Shift+Escape, so it does not stop agents here. Stop them from Yam or with yam stop."
+    else:
+        CHORD["registered"], CHORD["reason"] = True, None
+    return dict(CHORD)
+
+def chord_pressed():
+    pressed = False
+    while x11.XPending(dpy) > 0:
+        event = XEvent()
+        x11.XNextEvent(dpy, byref(event))
+        if event.type == 2 and event.xkey.keycode == ESCAPE_KC and (event.xkey.state & CHORD_MASK) == CHORD_MASK:
+            pressed = True
+    return pressed
+
+def on_chord():
+    # Without waiting for anything else (design §8): let go, write the stop, tell the others.
+    released = release_all()
+    wrote = write_stop("The stop keys (Ctrl+Alt+Shift+Escape)")
+    others = signal_helpers()
+    say({"event": "stop-chord", "wrote": wrote, "signalled": others, "released": released, "at": time.time()})
+
+# ── standard input, read between events ─────────────────────────────────────
+
+STDIN = sys.stdin.fileno()
+os.set_blocking(STDIN, False)
+BUFFER = [b""]
+QUEUE = []
+CLOSED = [False]
+CONTROL = {"cancel": False}
+
+def pump(timeout=0.0):
+    """Read what is waiting on standard input and the X connection; act on control lines at once."""
+    fds = [STDIN, wake_r, x11.XConnectionNumber(dpy)] if not CLOSED[0] else [wake_r, x11.XConnectionNumber(dpy)]
+    try:
+        ready, _, _ = select.select(fds, [], [], timeout)
+    except InterruptedError:
+        ready = []
+    if wake_r in ready:
+        try:
+            os.read(wake_r, 64)
+        except OSError:
+            pass
+    if STDIN in ready and not CLOSED[0]:
+        try:
+            chunk = os.read(STDIN, 65536)
+        except BlockingIOError:
+            chunk = None
+        if chunk == b"":
+            CLOSED[0] = True
+        elif chunk:
+            BUFFER[0] += chunk
+            while b"\n" in BUFFER[0]:
+                line, BUFFER[0] = BUFFER[0].split(b"\n", 1)
+                if not line.strip():
+                    continue
+                try:
+                    request = json.loads(line)
+                except ValueError:
+                    say({"ok": False, "error": "not-json", "message": "That line is not JSON."})
+                    continue
+                if not isinstance(request, dict):
+                    say({"ok": False, "error": "not-a-request", "message": "A request is a JSON object."})
+                    continue
+                if request.get("op") == "cancel":
+                    CONTROL["cancel"] = True
+                    say({"id": request.get("id"), "ok": True})
+                elif request.get("op") == "release":
+                    say({"id": request.get("id"), "ok": True, "released": release_all()})
+                else:
+                    QUEUE.append(request)
+    if x11.XPending(dpy) > 0 and chord_pressed():
+        STOP["why"] = "chord"
+        on_chord()
+
+LAST_BEAT = [0.0]
+def beat():
+    now = time.time()
+    if now - LAST_BEAT[0] >= 0.25:
+        LAST_BEAT[0] = now
+        say({"beat": now})
+
+class Abandon(Exception):
+    def __init__(self, code, reason):
+        Exception.__init__(self, reason)
+        self.code, self.reason = code, reason
+
+def checkpoint():
+    """Between events and every 10 ms of a wait: a stop, a cancellation, the owner gone."""
+    pump(0)
+    beat()
+    if CLOSED[0]:
+        raise Abandon("DRIVER_FAILED", "Its owner went away. Everything it held was released.")
+    if STOP["why"] is not None or stopped_by_file():
+        STOP["why"] = STOP["why"] or "file"
+        raise Abandon("ACCESS_STOPPED", "Agents were stopped by a person. Nothing more was sent.")
+    if CONTROL["cancel"]:
+        raise Abandon("CANCELLED", "Cancelled. Nothing more was sent.")
+
+def pause(ms):
+    until = time.time() + ms / 1000.0
+    while True:
+        checkpoint()
+        left = until - time.time()
+        if left <= 0:
+            return
+        pump(min(0.01, left))
+
+# ── running a batch ────────────────────────────────────────────────────────
+
+BUTTONS = {"left": 1, "middle": 2, "right": 3}
+SCROLL = {"up": 4, "down": 5, "left": 6, "right": 7}
+
+class Grabbed:
+    def __enter__(self):
+        x11.XGrabServer(dpy)
+        return self
+    def __exit__(self, *rest):
+        x11.XSync(dpy, 0)
+        x11.XUngrabServer(dpy)
+        x11.XFlush(dpy)
+        return False
+
+def screen_size():
+    return x11.XDisplayWidth(dpy, 0), x11.XDisplayHeight(dpy, 0)
+
+def on_screen(p):
+    w, h = screen_size()
+    return isinstance(p.get("x"), int) and isinstance(p.get("y"), int) and 0 <= p["x"] < w and 0 <= p["y"] < h
+
+def point_or_current(p):
+    if p is None:
+        x, y, _ = pointer_now()
+        return x, y, False
+    if not on_screen(p):
+        raise Refused("OFF_DISPLAY", "(%s, %s) is not on the display. Nothing was sent." % (p.get("x"), p.get("y")))
+    return p["x"], p["y"], True
+
+def move_to(x, y):
+    xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
+
+def press_named(names, guard):
+    state = keymap()
+    codes = []
+    for name in names:
+        sym = keysym_named(name)
+        found = None if sym is None else keycode_for(sym, state)
+        if found is None:
+            raise Refused("CANNOT_TYPE", "This keyboard has no key for %s. Nothing was sent." % name)
+        kc, shift, _, _ = found
+        if shift and name not in MODS:
+            codes.append(x11.XKeysymToKeycode(dpy, SHIFT_L))
+        codes.append(kc)
+    return codes
+
+def click(button, count, mods, guard, x, y, expect, moved):
+    for n in range(count):
+        if n > 0:
+            pause(30)
+        with Grabbed():
+            check_pointer(x, y, guard, expect)
+            fake_button(button, True)
+        with Grabbed():
+            check_pointer(x, y, guard, None)
+            fake_button(button, False)
+
+def type_text(index, text, guard, delay_ms):
+    chars = list(text)
+    state = keymap()
+    km, spare, per = state
+    missing = [c for c in chars if char_keysym(c) not in km]
+    if missing and not spare:
+        raise Refused("CANNOT_TYPE", "This keyboard cannot type %r, and has no spare key to type it with, so none of the text was typed." % missing[0], typed=0)
+    _, _, mask = pointer_now()
+    mine = 0
+    for kc in PRESSED_KEYS:
+        for name, bit in MODS.items():
+            if x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(name.encode())) == kc:
+                mine |= bit
+    held = (mask & HELD_MASK) & ~mine
+    if held:
+        raise Refused("KEY_HELD", "Someone is holding a modifier key, which would change what is typed. Nothing was typed.", typed=0)
+    caps = bool(mask & 2)
+    shift_kc = x11.XKeysymToKeycode(dpy, SHIFT_L)
+    for n, ch in enumerate(chars):
+        checkpoint()
+        sym = char_keysym(ch)
+        with Grabbed():
+            check_keys(guard, n)
+            if sym in km:
+                kc, index_ = km[sym]
+                shift = index_ == 1
+                if caps:
+                    lower, upper = KeySym(), KeySym()
+                    x11.XConvertCase(sym, byref(lower), byref(upper))
+                    if lower.value != upper.value:
+                        shift = not shift
+            else:
+                kc = spare[0]
+                if kc not in REMAPPED:
+                    REMAPPED[kc] = [0] * per
+                remap(kc, sym, per)
+                shift = False
+        if kc in REMAPPED:
+            # The receiving client reads the new keymap from MappingNotify, queued before the key.
+            pause(20)
+        with Grabbed():
+            check_keys(guard, n)
+            if shift:
+                fake_key(shift_kc, True)
+            fake_key(kc, True)
+            fake_key(kc, False)
+            if shift:
+                fake_key(shift_kc, False)
+        if kc in REMAPPED:
+            pause(20)
+            restore_keymap()
+            km, spare, per = keymap()
+        if delay_ms:
+            pause(delay_ms)
+    return len(chars)
+
+def drag(event, guard):
+    fx, fy, _ = point_or_current(event["from"])
+    tx, ty, _ = point_or_current(event["to"])
+    with Grabbed():
+        check_pointer(fx, fy, guard, event.get("expect"))
+        move_to(fx, fy)
+    mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
+    if mods:
+        with Grabbed():
+            check_keys(guard)
+            for kc in mods:
+                fake_key(kc, True)
+    with Grabbed():
+        check_pointer(fx, fy, guard, None)
+        fake_button(1, True)
+    steps = 8
+    try:
+        for step in range(1, steps + 1):
+            pause(15)
+            move_to(round(fx + (tx - fx) * step / steps), round(fy + (ty - fy) * step / steps))
+            x11.XFlush(dpy)
+        pause(15)
+        with Grabbed():
+            check_pointer(tx, ty, guard, event.get("expectEnd"))
+            fake_button(1, False)
+    except (Refused, Abandon):
+        # A refusal never becomes a drop: Escape, and let go where it started (design §12.1).
+        esc = ESCAPE_KC
+        fake_key(esc, True)
+        fake_key(esc, False)
+        move_to(fx, fy)
+        fake_button(1, False)
+        x11.XSync(dpy, 0)
+        raise
+    for kc in reversed(mods):
+        fake_key(kc, False)
+
+def run_event(index, event, guard, delay_ms):
+    kind = event.get("type")
+    ok = {"index": index, "type": kind, "status": "succeeded"}
+    if kind == "move":
+        x, y, _ = point_or_current(event.get("at"))
+        with Grabbed():
+            check_pointer(x, y, guard, event.get("expect"))
+            move_to(x, y)
+        return ok
+    if kind in ("click", "down", "up", "scroll"):
+        x, y, moved = point_or_current(event.get("at"))
+        if moved:
+            with Grabbed():
+                check_pointer(x, y, guard, event.get("expect"))
+                move_to(x, y)
+        mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
+        if mods:
+            with Grabbed():
+                check_keys(guard)
+                for kc in mods:
+                    fake_key(kc, True)
+        if kind == "click":
+            click(BUTTONS[event["button"]], int(event.get("count", 1)), mods, guard, x, y, event.get("expect") if not moved else None, moved)
+        elif kind == "down":
+            with Grabbed():
+                check_pointer(x, y, guard, None)
+                fake_button(BUTTONS[event["button"]], True)
+        elif kind == "up":
+            with Grabbed():
+                check_pointer(x, y, guard, None)
+                fake_button(BUTTONS[event["button"]], False)
+        else:
+            for n in range(int(event["amount"])):
+                if n:
+                    pause(15)
+                with Grabbed():
+                    check_pointer(x, y, guard, None)
+                    fake_button(SCROLL[event["direction"]], True)
+                    fake_button(SCROLL[event["direction"]], False)
+        for kc in reversed(mods):
+            with Grabbed():
+                fake_key(kc, False)
+        ok["application"] = (check_pointer_owner_name(x, y))
+        return ok
+    if kind == "drag":
+        drag(event, guard)
+        return ok
+    if kind == "type":
+        typed = type_text(index, event["text"], guard, delay_ms)
+        ok["typed"] = typed
+        return ok
+    if kind == "key":
+        for _ in range(int(event.get("repeat", 1))):
+            for chord in event["chords"]:
+                codes = press_named(chord, guard)
+                checkpoint()
+                with Grabbed():
+                    check_keys(guard)
+                    for kc in codes:
+                        fake_key(kc, True)
+                    for kc in reversed(codes):
+                        fake_key(kc, False)
+        return ok
+    if kind == "keyDown":
+        codes = press_named([event["keysym"]], guard)
+        with Grabbed():
+            check_keys(guard)
+            for kc in codes:
+                fake_key(kc, True)
+        return ok
+    if kind == "keyUp":
+        codes = press_named([event["keysym"]], guard)
+        with Grabbed():
+            for kc in reversed(codes):
+                if kc in PRESSED_KEYS:
+                    fake_key(kc, False)
+        return ok
+    if kind == "hold":
+        codes = press_named(event["keysyms"], guard)
+        with Grabbed():
+            check_keys(guard)
+            for kc in codes:
+                fake_key(kc, True)
+        pause(min(int(event["durationMs"]), MAX_HOLD_MS))
+        with Grabbed():
+            for kc in reversed(codes):
+                fake_key(kc, False)
+        return ok
+    if kind == "wait":
+        pause(min(int(event["durationMs"]), MAX_HOLD_MS))
+        return ok
+    raise Refused("INVALID_ARGUMENT", "No event called %r." % kind)
+
+def check_pointer_owner_name(x, y):
+    row = window_at(table(), x, y)
+    owner = row.get("owner") if row else None
+    return (owner or {}).get("name") or ""
+
+def run_batch(request):
+    events = request.get("events")
+    guard = request.get("guard") or {}
+    delay = int(request.get("typingDelayMs") or 8)
+    if not isinstance(events, list) or not events or len(events) > MAX_EVENTS:
+        return {"ok": False, "error": "invalid", "message": "A batch is one to %d events." % MAX_EVENTS}
+    CONTROL["cancel"] = False
+    if STOP["why"] is not None and not stopped_by_file():
+        STOP["why"] = None  # a signal stops the batch it lands in; the file says whether agents are still stopped
+    outcomes = []
+    failed = None
+    for index, event in enumerate(events):
+        kind = event.get("type") if isinstance(event, dict) else None
+        if failed is not None:
+            outcomes.append({"index": index, "type": kind or "?", "status": "not-run"})
+            continue
+        try:
+            say({"e": index})  # which event is running, so an owner that has to end it can say how far it got
+            checkpoint()
+            if not have_xtest:
+                raise Refused("DRIVER_FAILED", "This X server has no XTEST extension, so Yam cannot point or type here. Nothing was sent.")
+            outcomes.append(run_event(index, event, guard, delay))
+        except Refused as refusal:
+            failed = dict({"index": index, "type": kind, "status": "refused", "code": refusal.code, "reason": refusal.reason}, **refusal.extra)
+            outcomes.append(failed)
+        except Abandon as gone:
+            failed = {"index": index, "type": kind, "status": "refused" if gone.code == "ACCESS_STOPPED" else "failed", "code": gone.code, "reason": gone.reason}
+            outcomes.append(failed)
+        except Exception as error:  # an answer for every event, never a dead pipe
+            failed = {"index": index, "type": kind, "status": "failed", "code": "DRIVER_FAILED", "reason": "The display helper could not do that (%s)." % type(error).__name__}
+            outcomes.append(failed)
+    released = release_all()
+    return {"ok": True, "outcomes": outcomes, "released": released}
+
+def capture(request):
+    w, h = screen_size()
+    with Grabbed():
+        rows = table()
+        image = x11.XGetImage(dpy, root, 0, 0, w, h, 0xFFFFFFFF, 2)
+    if not image:
+        return {"ok": False, "error": "capture", "message": "The X server did not give an image of the screen."}
+    try:
+        im = image.contents
+        rgb = (im.red_mask, im.green_mask, im.blue_mask)
+        if im.bits_per_pixel != 32 or im.depth not in (24, 32) or rgb != (0xFF0000, 0xFF00, 0xFF):
+            return {"ok": False, "error": "depth", "message": "This display's colour depth (%d-bit) is not one Yam can read, so it took no screenshot." % im.depth}
+        raw = ctypes.string_at(im.data, im.bytes_per_line * im.height)
+        rgba = bytearray(w * h * 4)
+        stride = im.bytes_per_line
+        for row_ in range(h):
+            line = raw[row_ * stride: row_ * stride + w * 4]
+            o = row_ * w * 4
+            if im.byte_order == 0:  # LSBFirst: B, G, R, X
+                rgba[o:o + w * 4:4] = line[2::4]
+                rgba[o + 1:o + w * 4:4] = line[1::4]
+                rgba[o + 2:o + w * 4:4] = line[0::4]
+            else:  # MSBFirst: X, R, G, B
+                rgba[o:o + w * 4:4] = line[1::4]
+                rgba[o + 1:o + w * 4:4] = line[2::4]
+                rgba[o + 2:o + w * 4:4] = line[3::4]
+        rgba[3::4] = b"\xff" * (w * h)
+        return {"ok": True, "width": w, "height": h, "depth": im.depth, "windows": rows, "rgba": base64.b64encode(bytes(rgba)).decode()}
+    finally:
+        x11.XFree(ctypes.c_void_p(im.data))
+        x11.XFree(image)
+
+def hello():
+    return {
+        "hello": True, "ok": True, "pid": os.getpid(), "start": process_start(os.getpid()),
+        "display": display_name, "xtest": have_xtest, "xtestVersion": xtest_version,
+        "xresServer": server_xres, "xresLibrary": xres is not None, "xres": have_xres,
+        "python": sys.version.split()[0], "isolated": bool(sys.flags.isolated), "executable": sys.executable,
+        "screen": {"width": screen_size()[0], "height": screen_size()[1], "depth": x11.XDefaultDepth(dpy, 0)},
+        "keymapLeftBehind": LEFT_BEHIND,
+    }
+
+def register():
+    if STATE is None:
+        return None
+    folder = os.path.join(STATE, "helpers")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.chmod(folder, 0o700)
+    path = os.path.join(folder, "%d.json" % os.getpid())
+    record = {"pid": os.getpid(), "kind": "x11", "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "start": process_start(os.getpid())}
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(record) + "\n")
+    return path
+
+RECORD = register()
+LEFT_BEHIND = restore_left_behind()
+
+def finish(code=0):
+    release_all()
+    if LINGER > 0:
+        say({"event": "released-on-close", "at": time.time()})
+        time.sleep(LINGER)
+    if RECORD is not None:
+        try:
+            os.unlink(RECORD)
+        except OSError:
+            pass
+    os._exit(code)
+
+def answer(request):
+    op = request.get("op")
+    rid = request.get("id")
+    try:
+        if op == "hello":
+            result = hello()
+        elif op == "run":
+            result = run_batch(request)
+        elif op == "windows":
+            result = {"ok": True, "windows": table(bool(request.get("titles")))}
+        elif op == "monitors":
+            w, h = screen_size()
+            result = {"ok": True, "monitors": [{"id": "primary", "name": "Screen 0", "bounds": {"x": 0, "y": 0, "width": w, "height": h}, "scaleFactor": 1, "depth": x11.XDefaultDepth(dpy, 0)}]}
+        elif op == "capture":
+            result = capture(request)
+        elif op == "pointer":
+            x, y, mask = pointer_now()
+            result = {"ok": True, "x": x, "y": y, "mask": mask}
+        elif op == "focused":
+            row = key_target()
+            result = {"ok": True, "window": row}
+        elif op == "hitTest":
+            rows = table()
+            row = window_at(rows, int(request["x"]), int(request["y"]))
+            result = {"ok": True, "window": row, "decoration": bool(row is not None and not inside(row["bounds"], int(request["x"]), int(request["y"])))}
+        elif op == "grabStop":
+            result = dict(grab_stop(), ok=True)
+        else:
+            result = {"ok": False, "error": "unknown-op", "message": "No operation called %r." % op}
+    except Exception as error:
+        result = {"ok": False, "error": "failed", "message": "%s: %s" % (type(error).__name__, error)}
+    result["id"] = rid
+    say(result)
+
+say(hello())
+while True:
+    pump(0.25 if not QUEUE else 0)
+    if STOP["why"] == "signal":
+        # Idle: nothing should be down, and whatever is goes now (design §8).
+        say({"event": "stopped", "by": "signal", "released": release_all(), "at": time.time()})
+        STOP["why"] = None
+    elif STOP["why"] == "chord":
+        STOP["why"] = None
+    if QUEUE:
+        answer(QUEUE.pop(0))
+        continue
+    if CLOSED[0]:
+        finish(0)
+`;

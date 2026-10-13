@@ -23,6 +23,8 @@ export const ORACLE_HTML = `<!doctype html>
 <title>Input oracle · Yam Sample</title>
 <style>
   html, body { margin: 0; padding: 0; background: #f4f4f4; font: 14px sans-serif; overflow: hidden; }
+  /* A double click selects a word, and pressing on a selection starts the browser's own drag of it, which takes the moves and the release: nothing here selects. */
+  #target, #scroller, #drop { user-select: none; -webkit-user-select: none; }
   #target { position: absolute; left: 40px; top: 40px; width: 400px; height: 260px; background: #3a6; color: #fff; }
   #field { position: absolute; left: 480px; top: 40px; width: 360px; height: 32px; font-size: 18px; }
   #area { position: absolute; left: 480px; top: 100px; width: 360px; height: 200px; font-size: 18px; }
@@ -55,7 +57,7 @@ export const ORACLE_HTML = `<!doctype html>
       t: performance.now(),
     });
   };
-  for (const type of ["mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "mousemove", "wheel", "keydown", "keyup", "input"]) {
+  for (const type of ["mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "mousemove", "wheel", "keydown", "keyup", "input", "dragstart", "drop"]) {
     addEventListener(type, record, { capture: true, passive: type !== "contextmenu" });
   }
   addEventListener("contextmenu", (event) => event.preventDefault());

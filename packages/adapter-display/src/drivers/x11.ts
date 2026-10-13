@@ -1,0 +1,522 @@
+/**
+ * The Linux X11 driver (computer-control design §13.2; CA-K04): the owner of
+ * one helper process (`x11-helper.ts`) and the only thing that talks to it.
+ *
+ * - **How the helper starts.** By absolute path, from a fixed list of system
+ *   locations, in Python's isolated mode (`-I`: no `PYTHONPATH`, no user site
+ *   directory, no current directory on the path), with an environment of its
+ *   own — the display and nothing else a caller set. A `python3` earlier on
+ *   `PATH`, or a `sitecustomize.py` on `PYTHONPATH`, changes nothing (CC-15).
+ *   No interpreter at any of those paths is a readiness row, not a search.
+ * - **One batch at a time.** Calls queue in arrival order and never
+ *   interleave (design §12.1). `release()` and a cancellation go to the helper
+ *   at once, past the queue: it reads them between events.
+ * - **Never stuck** (design §8). The helper beats every 250 ms while it works,
+ *   and tells its owner every press before it injects it and every release
+ *   after, so the owner holds a mirror of what is down. One that says nothing
+ *   for two seconds while a call waits is killed, and a replacement started
+ *   only to let go releases the mirror — as §8 has it for macOS and Windows —
+ *   because on Xvfb 21.1.7 the server does not let go of a dead client's
+ *   XTEST presses (W3A-01; the review measured 21.1.12 doing so). A helper
+ *   whose owner goes away lets go itself, before it disconnects.
+ *
+ * In this version nothing reaches it through the broker (CA-K01); tests
+ * construct it.
+ */
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { accessSync, constants, existsSync } from "node:fs";
+import { createInterface } from "node:readline";
+import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
+import { NOT_IN_THIS_VERSION } from "../words.js";
+import type { DisplayDriver, DriverBatch, DriverOutcome, HitTest, Released, StopChord } from "../driver.js";
+import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
+import { X11_HELPER } from "./x11-helper.js";
+
+/** Where a system's python3 lives. Nothing else is tried: not `PATH`, not the user's. */
+export const PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const;
+
+/** How long a helper may say nothing while a call waits before it is killed (design §8). */
+export const WATCHDOG_MS = 2_000;
+
+export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string | undefined {
+  for (const path of candidates) {
+    if (!path.startsWith("/") || !existsSync(path)) continue;
+    try {
+      accessSync(path, constants.X_OK);
+      return path;
+    } catch {
+      // Not executable here; the next.
+    }
+  }
+  return undefined;
+}
+
+export interface X11DriverOptions {
+  /** The X display, `:99`; the process's `DISPLAY` when absent. */
+  readonly display?: string;
+  /** The broker state the helper registers in and reads the stop from (design §8). */
+  readonly stateDir?: string;
+  /** The agent the helper acts for, so a stop of that agent alone stops it. */
+  readonly principal?: string;
+  readonly python?: readonly string[];
+  readonly watchdogMs?: number;
+  /** Tests: how long the helper stays connected after letting go on its standard input closing. */
+  readonly lingerMs?: number;
+  /** Tests: the helper's program, changed to show a rule failing without it. */
+  readonly script?: string;
+}
+
+export interface X11Hello {
+  readonly ok: boolean;
+  readonly pid?: number;
+  readonly start?: string;
+  readonly xtest?: boolean;
+  readonly xtestVersion?: string;
+  readonly xresServer?: boolean;
+  readonly xresLibrary?: boolean;
+  readonly xres?: boolean;
+  readonly python?: string;
+  readonly isolated?: boolean;
+  readonly executable?: string;
+  readonly screen?: { readonly width: number; readonly height: number; readonly depth: number };
+  readonly error?: string;
+  readonly message?: string;
+}
+
+/** The helper stopped answering, or ended, with a call waiting. */
+export class HelperGone extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HelperGone";
+  }
+}
+
+interface Pending {
+  readonly resolve: (answer: Record<string, unknown>) => void;
+  readonly reject: (error: Error) => void;
+}
+
+class Helper {
+  readonly pending = new Map<number, Pending>();
+  /** What the helper has said it pressed and not yet released: "k<keycode>", "b<button>" (design §8). */
+  readonly mirror = new Set<string>();
+  /** The event of the running batch the helper last said it started. */
+  current = 0;
+  private next = 1;
+  lastHeard = Date.now();
+  hello: X11Hello | undefined;
+  exited = false;
+  readonly events: Array<Record<string, unknown>> = [];
+  onEvent: ((event: Record<string, unknown>) => void) | undefined;
+  private readonly watch: NodeJS.Timeout;
+
+  constructor(
+    readonly child: ChildProcessWithoutNullStreams,
+    private readonly watchdogMs: number,
+    private readonly onGone: (helper: Helper) => void,
+  ) {
+    const lines = createInterface({ input: child.stdout });
+    lines.on("line", (line) => this.heard(line));
+    child.stderr.on("data", () => {
+      this.lastHeard = Date.now();
+    });
+    child.on("exit", () => this.gone("The display helper ended."));
+    child.stdin.on("error", () => undefined);
+    let lastTick = Date.now();
+    this.watch = setInterval(() => {
+      const now = Date.now();
+      /*
+       * The owner itself was not running — a broker blocked in a synchronous
+       * call — so the helper's beats are waiting unread in the pipe, behind
+       * this timer. Time the owner was away is not the helper's silence: it
+       * had killed a healthy helper the moment its owner came back (found by
+       * the stop chord's blocked-owner case).
+       */
+      if (now - lastTick > 500) this.lastHeard = now;
+      lastTick = now;
+      if (this.pending.size > 0 && now - this.lastHeard > this.watchdogMs) {
+        // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
+        child.kill("SIGKILL");
+        this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended; what it held was let go of.`);
+      }
+    }, 100);
+    this.watch.unref?.();
+  }
+
+  get pid(): number | undefined {
+    return this.child.pid;
+  }
+
+  private heard(line: string): void {
+    this.lastHeard = Date.now();
+    let message: Record<string, unknown>;
+    try {
+      message = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (message["hello"] === true) {
+      this.hello = message as unknown as X11Hello;
+      this.pending.get(0)?.resolve(message);
+      this.pending.delete(0);
+      return;
+    }
+    if (message["beat"] !== undefined) return;
+    if (typeof message["e"] === "number") {
+      this.current = message["e"];
+      return;
+    }
+    if (typeof message["p"] === "string") {
+      this.mirror.add(message["p"]);
+      return;
+    }
+    if (typeof message["r"] === "string") {
+      if (message["r"] === "*") this.mirror.clear();
+      else this.mirror.delete(message["r"]);
+      return;
+    }
+    if (message["event"] !== undefined) {
+      this.events.push(message);
+      this.onEvent?.(message);
+      return;
+    }
+    const id = typeof message["id"] === "number" ? message["id"] : undefined;
+    const waiting = id === undefined ? undefined : this.pending.get(id);
+    if (waiting !== undefined && id !== undefined) {
+      this.pending.delete(id);
+      waiting.resolve(message);
+    }
+  }
+
+  private gone(reason: string): void {
+    if (this.exited) return;
+    this.exited = true;
+    clearInterval(this.watch);
+    for (const [, waiting] of this.pending) waiting.reject(new HelperGone(reason));
+    this.pending.clear();
+    this.onGone(this);
+  }
+
+  waitHello(): Promise<Record<string, unknown>> {
+    if (this.hello !== undefined) return Promise.resolve(this.hello as unknown as Record<string, unknown>);
+    return new Promise((resolve, reject) => this.pending.set(0, { resolve, reject }));
+  }
+
+  send(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (this.exited) return Promise.reject(new HelperGone("The display helper has ended."));
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.lastHeard = Date.now();
+      this.child.stdin.write(`${JSON.stringify({ ...request, id })}\n`);
+    });
+  }
+
+  /** A line that is answered at once, between events of a running batch. */
+  control(op: "cancel" | "release"): Promise<Record<string, unknown>> {
+    return this.send({ op });
+  }
+}
+
+/** The environment the helper gets: the display, an X authority if there is one, and a plain locale and path. */
+function helperEnvironment(display: string | undefined): NodeJS.ProcessEnv {
+  return {
+    ...(display === undefined ? {} : { DISPLAY: display }),
+    ...(process.env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: process.env["XAUTHORITY"] }),
+    LANG: "C.UTF-8",
+    PATH: "/usr/bin:/bin",
+  };
+}
+
+export class X11Driver implements DisplayDriver {
+  readonly name = "x11";
+  private helper: Helper | undefined;
+  private starting: Promise<Helper> | undefined;
+  private queue: Promise<unknown> = Promise.resolve();
+  private stopListener: (() => void) | undefined;
+  /** A replacement helper letting go of what a hung or dead one held, while it runs. */
+  private lettingGo: Promise<void> | undefined;
+  /** What each replacement let go of, for a test to read. */
+  readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
+
+  constructor(private readonly options: X11DriverOptions = {}) {}
+
+  /**
+   * Start a helper only to release what another held (design §8): on this X
+   * server version a dead client's XTEST presses are not let go of when it
+   * disconnects (W3A-01), so killing a hung helper is not enough.
+   */
+  private releaseFor(python: string, mirror: ReadonlySet<string>): Promise<void> {
+    const keys = [...mirror].filter((one) => one.startsWith("k")).map((one) => Number(one.slice(1)));
+    const buttons = [...mirror].filter((one) => one.startsWith("b")).map((one) => Number(one.slice(1)));
+    const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons } };
+    return new Promise<void>((done) => {
+      const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
+      const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+        done();
+      });
+      child.once("error", () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
+
+  /** The display this driver drives. */
+  get display(): string | undefined {
+    return this.options.display ?? process.env["DISPLAY"];
+  }
+
+  /** The helper's pid, when one is running. */
+  get pid(): number | undefined {
+    return this.helper?.pid;
+  }
+
+  /** What the helper said about the display when it started. */
+  get hello(): X11Hello | undefined {
+    return this.helper?.hello;
+  }
+
+  /** Lines the helper sent of its own accord: the stop chord, a stop by signal, a release on closing. */
+  get events(): ReadonlyArray<Record<string, unknown>> {
+    return this.helper?.events ?? [];
+  }
+
+  async start(): Promise<X11Hello> {
+    const helper = await this.ensure();
+    return helper.hello!;
+  }
+
+  private async ensure(): Promise<Helper> {
+    if (this.helper !== undefined && !this.helper.exited) return this.helper;
+    // Never start a new batch while what a dead helper held is still being let go of.
+    if (this.lettingGo !== undefined) await this.lettingGo;
+    return await this.startHelper();
+  }
+
+  private startHelper(): Promise<Helper> {
+    if (this.helper !== undefined && !this.helper.exited) return Promise.resolve(this.helper);
+    if (this.starting !== undefined) return this.starting;
+    this.starting = (async () => {
+      const python = findPython(this.options.python);
+      if (python === undefined) throw new HelperGone("There is no python3 in a system location (/usr/bin, /usr/local/bin, /bin) to run the display helper with.");
+      const config = {
+        ...(this.display === undefined ? {} : { display: this.display }),
+        ...(this.options.stateDir === undefined ? {} : { state: this.options.stateDir }),
+        ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
+        ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
+      };
+      const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], {
+        env: helperEnvironment(this.display),
+        cwd: "/",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      const helper = new Helper(child, this.options.watchdogMs ?? WATCHDOG_MS, (gone) => {
+        if (this.helper === gone) this.helper = undefined;
+        // A helper that hung or died holding something: a replacement lets go of it (design §8; W3A-01).
+        if (gone.mirror.size > 0) this.lettingGo = this.releaseFor(python, gone.mirror);
+      });
+      helper.onEvent = (event) => {
+        if (event["event"] === "stop-chord") this.stopListener?.();
+      };
+      const hello = (await helper.waitHello()) as unknown as X11Hello;
+      if (hello.ok !== true) {
+        child.kill("SIGKILL");
+        throw new HelperGone(hello.message ?? "The display helper could not start.");
+      }
+      this.helper = helper;
+      return helper;
+    })();
+    const started = this.starting;
+    started.then(
+      () => (this.starting = undefined),
+      () => (this.starting = undefined),
+    );
+    return started;
+  }
+
+  private async ask(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const helper = await this.ensure();
+    const answer = await helper.send(request);
+    if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The display helper refused."));
+    return answer;
+  }
+
+  async readiness(): Promise<AdapterProbeAnswer> {
+    return await x11Readiness({ ...(this.display === undefined ? {} : { display: this.display }), ...(this.options.python === undefined ? {} : { python: this.options.python }) });
+  }
+
+  async monitors(): Promise<Monitor[]> {
+    return (await this.ask({ op: "monitors" }))["monitors"] as Monitor[];
+  }
+
+  async windows(): Promise<WindowInfo[]> {
+    return (await this.ask({ op: "windows" }))["windows"] as WindowInfo[];
+  }
+
+  /** Window titles too: for a snapshot a person reads, never for a decision. */
+  async windowsWithTitles(): Promise<WindowInfo[]> {
+    return (await this.ask({ op: "windows", titles: true }))["windows"] as WindowInfo[];
+  }
+
+  async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const answer = await this.ask({ op: "capture" });
+    const data = new Uint8Array(Buffer.from(String(answer["rgba"]), "base64"));
+    return { image: { width: Number(answer["width"]), height: Number(answer["height"]), data }, windows: answer["windows"] as WindowInfo[] };
+  }
+
+  async pointer(): Promise<DisplayPoint> {
+    const answer = await this.ask({ op: "pointer" });
+    return { x: Number(answer["x"]), y: Number(answer["y"]) };
+  }
+
+  async focused(): Promise<WindowInfo | undefined> {
+    return ((await this.ask({ op: "focused" }))["window"] ?? undefined) as WindowInfo | undefined;
+  }
+
+  async hitTest(point: DisplayPoint): Promise<HitTest> {
+    const answer = await this.ask({ op: "hitTest", x: point.x, y: point.y });
+    return { ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}), decoration: answer["decoration"] === true };
+  }
+
+  async grabStop(onStop: () => void): Promise<StopChord> {
+    this.stopListener = onStop;
+    const answer = await this.ask({ op: "grabStop" });
+    return { registered: answer["registered"] === true, ...(typeof answer["reason"] === "string" ? { reason: answer["reason"] } : {}) };
+  }
+
+  run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    const turn = this.queue.then(() => this.runNow(batch, signal));
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async runNow(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    // How far a batch got when its helper was lost: what it had finished, the event it was in, and nothing after.
+    let reached = 0;
+    const gone = (reason: string): DriverOutcome[] =>
+      batch.events.map((event, index) =>
+        index < reached
+          ? { index, type: event.type, status: "succeeded" }
+          : index === reached
+            ? { index, type: event.type, status: "failed", code: "DRIVER_FAILED", reason }
+            : { index, type: event.type, status: "not-run" },
+      );
+    let helper: Helper;
+    try {
+      helper = await this.ensure();
+    } catch (error) {
+      return gone(error instanceof Error ? error.message : String(error));
+    }
+    const cancel = (): void => void helper.control("cancel").catch(() => undefined);
+    if (signal?.aborted === true) cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
+    helper.current = 0;
+    try {
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8 });
+      if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
+      return answer["outcomes"] as DriverOutcome[];
+    } catch (error) {
+      reached = helper.current;
+      // Answer only once what the helper held has been let go of.
+      if (this.lettingGo !== undefined) await this.lettingGo;
+      return gone(error instanceof Error ? error.message : String(error));
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  async release(): Promise<Released> {
+    if (this.helper === undefined || this.helper.exited) return { keys: [], buttons: [] };
+    const answer = await this.helper.control("release");
+    return (answer["released"] as Released | undefined) ?? { keys: [], buttons: [] };
+  }
+
+  /** Close the helper's standard input: it lets go of everything and ends. */
+  async close(): Promise<void> {
+    const helper = this.helper;
+    if (helper === undefined || helper.exited) return;
+    await new Promise<void>((done) => {
+      const timer = setTimeout(() => {
+        helper.child.kill("SIGKILL");
+        done();
+      }, 2_000 + (this.options.lingerMs ?? 0));
+      helper.child.once("exit", () => {
+        clearTimeout(timer);
+        done();
+      });
+      helper.child.stdin.end();
+    });
+  }
+
+  /** Tests: end the helper at once, as a crash would. */
+  kill(signal: NodeJS.Signals = "SIGKILL"): void {
+    this.helper?.child.kill(signal);
+  }
+}
+
+/** One row of the X11 readiness (design §13.6). */
+const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
+
+/**
+ * Readiness on Linux X11 (design §13.6): the display reachable, XTEST, the X
+ * Resource extension — the server's and the client library both — and
+ * python3 with ctypes at a fixed path. Asked of the helper itself, started
+ * once and closed, so the rows are what the helper would find.
+ */
+export async function x11Readiness(options: { readonly display?: string; readonly python?: readonly string[] } = {}): Promise<AdapterProbeAnswer> {
+  const python = findPython(options.python);
+  const display = options.display ?? process.env["DISPLAY"];
+  // Read in this order: the screen, pointing and typing, telling apps apart, and the helper that does it.
+  const checks: AdapterCheck[] = [];
+  const helperRow =
+    python === undefined
+      ? row("python", false, "No python3 in /usr/bin, /usr/local/bin or /bin.", "Install Python 3 from your system's packages (Debian and Ubuntu: python3). Yam runs its screen helper with the system's own, never one found on PATH.")
+      : row("python", true, `${python}, run in isolated mode`);
+  const done = (): AdapterProbeAnswer => ({ present: false, reason: NOT_IN_THIS_VERSION, checks: [...checks, helperRow] });
+  if (display === undefined || display === "") {
+    checks.push(row("x-server", false, "There is no display to reach here: DISPLAY is not set.", "Run Yam inside an X11 desktop session, or point DISPLAY at an X server."));
+    checks.push(row("xtest", false, "Not checked: there is no display.", undefined, "unknown"));
+    checks.push(row("x-resource", false, "Not checked: there is no display.", undefined, "unknown"));
+    return done();
+  }
+  if (python === undefined) {
+    checks.push(row("x-server", false, `Not checked: there is no python3 to ask ${display} with.`, undefined, "unknown"));
+    checks.push(row("xtest", false, "Not checked: there is no python3.", undefined, "unknown"));
+    checks.push(row("x-resource", false, "Not checked: there is no python3.", undefined, "unknown"));
+    return done();
+  }
+  const driver = new X11Driver({ display, ...(options.python === undefined ? {} : { python: options.python }) });
+  let hello: X11Hello | undefined;
+  let failure: string | undefined;
+  try {
+    hello = await driver.start();
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  } finally {
+    await driver.close().catch(() => undefined);
+  }
+  if (hello === undefined) {
+    checks.push(row("x-server", false, failure ?? `${display} did not answer.`, "Start the X server, or point DISPLAY at one that is running."));
+    checks.push(row("xtest", false, "Not checked: the display did not answer.", undefined, "unknown"));
+    checks.push(row("x-resource", false, "Not checked: the display did not answer.", undefined, "unknown"));
+    return done();
+  }
+  checks.push(row("x-server", true, `${display}, ${String(hello.screen?.width)}×${String(hello.screen?.height)} at ${String(hello.screen?.depth)} bits`));
+  checks.push(
+    hello.xtest === true
+      ? row("xtest", true, `the XTEST extension ${hello.xtestVersion ?? ""}`.trim())
+      : row("xtest", false, "This X server has no XTEST extension, so Yam cannot move the pointer or type here.", "Start the X server with XTEST (Xvfb and Xorg have it unless it is turned off with -extension XTEST)."),
+  );
+  checks.push(
+    hello.xres === true
+      ? row("x-resource", true, "the X Resource extension and libXRes")
+      : hello.xresServer !== true
+        ? row("x-resource", false, "This X server has no X Resource extension, so Yam cannot tell which app owns a window: every window is refused and hidden.", "Use an X server with the X Resource extension (Xorg and Xvfb have it).")
+        : row("x-resource", false, "The X Resource client library (libXRes.so.1) is not installed, so Yam cannot tell which app owns a window: every window is refused and hidden.", "Install libXRes (Debian and Ubuntu: libxres1)."),
+  );
+  return done();
+}

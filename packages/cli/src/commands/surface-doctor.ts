@@ -243,6 +243,20 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
    * name, atspi/reachable, which is what `yam access os` also answers to.
    */
   "atspi/reachable": { permission: "Accessibility", enables: ["reading and pressing controls in other applications"] },
+  /*
+   * The whole screen on Linux X11 (computer-control design §13.6, CA-K04):
+   * each row is one check the doctor makes, read the same way here and on the
+   * Access screen (W2-01 not repeated). Named by what it lets Yam do; the X
+   * extension behind a row is in the doctor's own line for it, not in its
+   * title (EX-04: "XTEST" and "X Resource extension" are not a person's words).
+   * Each name fits the cockpit's thirteen columns, or a person reads "Pointing
+   * and…"; and what it enables reads on from the Access table's "Lets Yam",
+   * as Accessibility's does (both found by looking at the drawn state).
+   */
+  "display/x-server": { permission: "The screen", enables: ["reaching this computer's screen"] },
+  "display/xtest": { permission: "Mouse, keys", enables: ["moving the pointer and typing on this display"] },
+  "display/x-resource": { permission: "App windows", enables: ["telling which app owns a window"] },
+  "display/python": { permission: "Screen helper", enables: ["running the small program that points, types and takes screenshots"] },
 };
 
 /**
@@ -495,7 +509,12 @@ export function brokerOsHooks(platform: NodeJS.Platform = process.platform): {
 } {
   const adapter = platformAdapter(platform);
   return {
-    osPermissions: async () => (adapter === undefined ? [] : accessOsRows(await surfaceChecks(adapter, { quiet: true }))),
+    osPermissions: async () => {
+      if (adapter === undefined) return [];
+      // On Linux the whole screen's rows too (CA-K04): the same checks the doctor's display lines are.
+      const checks = [...(await surfaceChecks(adapter, { quiet: true })), ...(platform === "linux" ? (await surfaceChecks("display", { quiet: true })).filter((one) => one.adapter === "display") : [])];
+      return accessOsRows(checks);
+    },
     async requestOsPermission(check) {
       const { requestAccessibility, requestScreenRecording } = await import("@svatah/yam-adapter-ax");
       if (check === "ax/accessibility") return await requestAccessibility();

@@ -240,3 +240,22 @@ throwaway profile with a broker of its own.
 
 `pnpm self` is the same run with `--update`, which refreshes the committed
 reports and is for a person, not for CI.
+
+### The X11 display suite — by hand, until it is a leg
+
+The display driver's suite (computer control, wave 3a) is not a CI leg yet:
+CA-K08 makes it one, in wave 3b. Its cases also run in the workspace job's
+`pnpm -r test` under `xvfb-run` when the runner has `libxres1`, `xinput`,
+`xdotool` and `xmodmap`; without them each X11 file is skipped and says which
+is missing. `scripts/display-conformance.mjs` runs it on an X server it is
+given — never a display a person is using — with a window manager or without
+one, and exits 2 naming what is missing:
+
+```bash
+sudo apt-get install xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils
+pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build
+Xvfb :99 -screen 0 1280x800x24 -listen tcp -ac &      # TCP: a client it cannot attribute
+Xvfb :98 -screen 0 2560x1600x24 -listen tcp -ac &     # the scaled cases
+node scripts/display-conformance.mjs --wm none --display :99 --large :98
+DISPLAY=:99 openbox & node scripts/display-conformance.mjs --wm openbox --display :99 --large :98
+```

@@ -5,10 +5,10 @@
 │ Claude Code    connected    │┃ ▌Claude Code    use th… until it disconne… ┃│ who answers   you, in Yam               │
 │ cursor         connected    │┃ Claude Code    start g… its configuration  ┃│ also shows in Yam's window, a terminal  │
 │                             │┃ cursor         open ht… until in 1 hour    ┃│ Accessibility allowed                   │
-│                             │┃               not paired — this is the     ┃│                                         │
-│                             │┃               name it gives itself         ┃│                                         │
-│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
-│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│ The screen    allowed                   │
+│                             │┃               name it gives itself         ┃│ Mouse, keys   allowed                   │
+│                             │┃ SESSIONS YOU SHARED                        ┃│ App windows   allowed                   │
+│                             │┃ a session     shared with cursor           ┃│ Screen helper allowed                   │
 │                             │┃               not paired — this is the     ┃│                                         │
 │                             │┃               name it gives itself         ┃│                                         │
 │                             │┃                                            ┃│                                         │

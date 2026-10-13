@@ -4,15 +4,23 @@
  * read — one function, so they agree.
  *
  * On Linux X11 the rows are the X server's own answers, asked by the helper
- * (CA-K04). Every other platform's driver is a later wave (CA-D01–CA-D03), and
- * says so in a person's words.
+ * (CA-K04): the display, XTEST, the X Resource extension and python3. Every
+ * other platform's driver is a later wave (CA-D01–CA-D03), and says so in a
+ * person's words. In this version the adapter is not available anywhere —
+ * no one may open a display session (CA-K01) — and the rows still say what
+ * this computer has.
  */
 import { platform as hostPlatform } from "node:os";
-import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
-import { NOT_IN_THIS_VERSION, NOT_ON_THIS_COMPUTER } from "./words.js";
+import type { AdapterProbeAnswer } from "@svatah/yam-surface";
+import { x11Readiness } from "./drivers/x11.js";
+import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
 export interface DisplayReadinessOptions {
   readonly platform?: NodeJS.Platform;
+  /** The X display to ask; the process's `DISPLAY` when absent. */
+  readonly display?: string;
+  /** Where to look for python3; the fixed system list when absent. */
+  readonly python?: readonly string[];
 }
 
 /** The display adapter's answer for this host. */
@@ -21,6 +29,5 @@ export async function displayReadiness(options: DisplayReadinessOptions = {}): P
   if (platform !== "linux") {
     return { present: false, reason: NOT_ON_THIS_COMPUTER, checks: [] };
   }
-  const checks: AdapterCheck[] = [];
-  return { present: false, reason: NOT_IN_THIS_VERSION, checks };
+  return await x11Readiness({ ...(options.display === undefined ? {} : { display: options.display }), ...(options.python === undefined ? {} : { python: options.python }) });
 }

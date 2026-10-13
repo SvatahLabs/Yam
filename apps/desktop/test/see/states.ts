@@ -355,7 +355,18 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-many-requests", kind: "many", screen: "access", responses: project({ access: MANY_REQUESTS }), reach: async (page) => goTo(page, "access") },
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
   /* Access on Linux: its permission row, which no state drew (W2U-65). */
-  { name: "access-linux", kind: "one", screen: "access", responses: project({ access: { ...QUIET, os: LINUX_OS } }), reach: async (page) => goTo(page, "access") },
+  {
+    name: "access-linux",
+    kind: "one",
+    screen: "access",
+    responses: project({ access: { ...QUIET, os: LINUX_OS } }),
+    reach: async (page) => {
+      await goTo(page, "access");
+      // Its rows — Accessibility, and the whole screen's four (CA-K04) — are below the fold; a person scrolls to them.
+      await page.locator("#access-os-section").scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
   /*
    * The permissions given to the program Yam's broker runs in, not to Yam
    * (W2U-83): a broker the command line started is node's, as the packaged

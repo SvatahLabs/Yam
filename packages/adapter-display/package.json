@@ -40,6 +40,8 @@
     "@svatah/yam-surface": "workspace:*"
   },
   "devDependencies": {
+    "playwright": "catalog:",
+    "sample-web": "workspace:*",
     "tsup": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

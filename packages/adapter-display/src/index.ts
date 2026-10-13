@@ -32,4 +32,6 @@ export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey
 export { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";
 export { EVENTS_PER_SECOND, EventRate, TYPING_DELAY_MS, refusedOutcomes, resolveBatch, runInput, type Refusal as ResolveRefusal, type ResolveContext, type Resolved } from "./resolve.js";
 export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type FakeWindowSpec, type OracleEvent } from "./drivers/fake.js";
-export { DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type DriverBench, type DriverCase } from "./conformance.js";
+export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type DriverBench, type DriverCase } from "./conformance.js";
+export { HelperGone, PYTHON_CANDIDATES, WATCHDOG_MS, X11Driver, findPython, x11Readiness, type X11DriverOptions, type X11Hello } from "./drivers/x11.js";
+export { X11_HELPER } from "./drivers/x11-helper.js";

@@ -64,6 +64,14 @@ export interface DriverBench {
   dispose(): Promise<void>;
 }
 
+/** A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. */
+export class BenchCannot extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BenchCannot";
+  }
+}
+
 export class Mismatch extends Error {
   constructor(message: string) {
     super(message);
@@ -532,7 +540,12 @@ export async function runCase(make: () => Promise<DriverBench>, one: DriverCase)
   try {
     const missing = (one.needs ?? []).filter((need) => (need === "stop" ? bench.stop === undefined : need === "disconnect" ? bench.disconnect === undefined : bench.unproducible === undefined));
     if (missing.length > 0) return { skipped: `${bench.name} cannot ${missing.join(", ")}` };
-    await one.run(bench);
+    try {
+      await one.run(bench);
+    } catch (error) {
+      if (error instanceof BenchCannot) return { skipped: error.message };
+      throw error;
+    }
     return {};
   } finally {
     await bench.dispose();

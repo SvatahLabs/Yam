@@ -34,7 +34,7 @@ const LINUX = JSON.parse(readFileSync(fromRoot("packages/screens/test/fixtures/a
 
 describe("this computer's permissions, in words (W2U-65)", () => {
   it("reads every platform's rows, or it is checking nothing", () => {
-    expect(ROWS.map((one) => one.check.split("/")[0])).toEqual(expect.arrayContaining(["ax", "uia", "atspi"]));
+    expect(ROWS.map((one) => one.check.split("/")[0])).toEqual(expect.arrayContaining(["ax", "uia", "atspi", "display"]));
   });
 
   it("names each one, and what it lets Yam do, in words the words check passes", () => {
@@ -45,7 +45,7 @@ describe("this computer's permissions, in words (W2U-65)", () => {
   it("draws Linux's row in the fixtures as the doctor names it", () => {
     expect(LINUX.platform).toBe("linux");
     expect(LINUX.rows.map((one) => [one.check, one.permission, one.enables])).toEqual(
-      ROWS.filter((one) => one.check.startsWith("atspi/")).map((one) => [one.check, one.permission, one.enables]),
+      ROWS.filter((one) => one.check.startsWith("atspi/") || one.check.startsWith("display/")).map((one) => [one.check, one.permission, one.enables]),
     );
   });
 });
