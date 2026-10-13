@@ -1027,10 +1027,19 @@ describe("screenshots are proved, not assumed (native-feedback D1)", () => {
      */
     const bridge = osascriptBridge({ process: "Yam" });
     const path = join(tmpdir(), "yam-no-such-directory", "shot.png");
-    await expect(bridge.screenshot(path)).rejects.toThrow(AxBridgeError);
-    await expect(bridge.screenshot(path)).rejects.toThrow(/No screenshot was written/);
+    /*
+     * One `screencapture`, its error read three ways (W3A-06). Three calls took
+     * 5009–5057 ms inside the whole macOS suite, past vitest's five seconds, in
+     * three gates of four, while one call takes well under a second alone.
+     */
+    const error = await bridge.screenshot(path).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(AxBridgeError);
+    expect((error as Error).message).toMatch(/No screenshot was written/);
     // And it says which permission, because that is the usual cause.
-    await expect(bridge.screenshot(path)).rejects.toThrow(/Screen Recording/);
+    expect((error as Error).message).toMatch(/Screen Recording/);
     expect(existsSync(path)).toBe(false);
-  });
+  }, 20_000);
 });
