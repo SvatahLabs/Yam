@@ -1124,6 +1124,9 @@ BUFFER = [b""]
 QUEUE = []
 CLOSED = [False]
 CONTROL = {"cancel": False}
+# Runs cancelled by id, kept until each ends: a cancel can arrive before its run begins (W3A-86).
+CANCELLED = set()
+RUNNING = [None]
 
 def pump(timeout=0.0):
     """Read what is waiting on standard input and the X connection; act on control lines at once."""
@@ -1159,7 +1162,10 @@ def pump(timeout=0.0):
                     say({"ok": False, "error": "not-a-request", "message": "A request is a JSON object."})
                     continue
                 if request.get("op") == "cancel":
-                    CONTROL["cancel"] = True
+                    if isinstance(request.get("run"), int):
+                        CANCELLED.add(request["run"])
+                    else:
+                        CONTROL["cancel"] = True  # names no run: the one running now
                     say({"id": request.get("id"), "ok": True})
                 elif request.get("op") == "release":
                     say({"id": request.get("id"), "ok": True, "released": release_all()})
@@ -1190,7 +1196,7 @@ def checkpoint():
     if STOP["why"] is not None or stopped_by_file():
         STOP["why"] = STOP["why"] or "file"
         raise Abandon("ACCESS_STOPPED", "Agents were stopped by a person. Nothing more was sent.")
-    if CONTROL["cancel"]:
+    if CONTROL["cancel"] or (RUNNING[0] is not None and RUNNING[0] in CANCELLED):
         raise Abandon("CANCELLED", "Cancelled. Nothing more was sent.")
 
 def pause(ms):
@@ -1478,7 +1484,8 @@ def run_batch(request):
     delay = int(request.get("typingDelayMs") or 8)
     if not isinstance(events, list) or not events or len(events) > MAX_EVENTS:
         return {"ok": False, "error": "invalid", "message": "A batch is one to %d events." % MAX_EVENTS}
-    CONTROL["cancel"] = False
+    CONTROL["cancel"] = False  # an unnamed cancel is for the batch it lands in; a named one waits for its run
+    RUNNING[0] = request.get("id")
     if STOP["why"] is not None and not stopped_by_file():
         STOP["why"] = None  # a signal stops the batch it lands in; the file says whether agents are still stopped
     outcomes = []
@@ -1503,6 +1510,11 @@ def run_batch(request):
         except Exception as error:  # an answer for every event, never a dead pipe
             failed = {"index": index, "type": kind, "status": "failed", "code": "DRIVER_FAILED", "reason": "The display helper could not do that (%s)." % type(error).__name__}
             outcomes.append(failed)
+    # This run's cancellation, and any for runs before it, are spent; one for a later run waits for it.
+    done = RUNNING[0]
+    if isinstance(done, int):
+        CANCELLED.difference_update([one for one in CANCELLED if one <= done])
+    RUNNING[0] = None
     released = release_all()
     return {"ok": True, "outcomes": outcomes, "released": released}
 

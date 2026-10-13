@@ -216,9 +216,13 @@ class Helper {
     return new Promise((resolve, reject) => this.pending.set(0, { resolve, reject }));
   }
 
-  send(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+  /** The id the next request will carry, kept for one: a batch's cancellation names its run by it (W3A-86). */
+  reserve(): number {
+    return this.next++;
+  }
+
+  send(request: Record<string, unknown>, id: number = this.next++): Promise<Record<string, unknown>> {
     if (this.exited) return Promise.reject(new HelperGone("The display helper has ended."));
-    const id = this.next++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.lastHeard = Date.now();
@@ -227,7 +231,7 @@ class Helper {
   }
 
   /** A line that is answered at once, between events of a running batch. */
-  control(op: "cancel" | "release"): Promise<Record<string, unknown>> {
+  control(op: "release"): Promise<Record<string, unknown>> {
     return this.send({ op });
   }
 }
@@ -445,11 +449,18 @@ export class X11Driver implements DisplayDriver {
     }
     // Aborted while its helper started.
     if (aborted()) return cancelled();
-    const cancel = (): void => void helper.control("cancel").catch(() => undefined);
+    /*
+     * The cancellation names its run, and the helper keeps it until that run
+     * ends: one that arrives while the helper is still busy with the line
+     * before (a capture) had been cleared by the very batch it cancelled,
+     * which then ran whole (W3A-86).
+     */
+    const run = helper.reserve();
+    const cancel = (): void => void helper.send({ op: "cancel", run }).catch(() => undefined);
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
-      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8 });
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8 }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
       return answer["outcomes"] as DriverOutcome[];
     } catch (error) {
