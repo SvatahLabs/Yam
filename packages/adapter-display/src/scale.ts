@@ -4,10 +4,14 @@
  *
  * Each frame pixel is the mean of the display pixels its square covers, each
  * weighted by how much of it the square covers — a box filter with fractional
- * edges — so a non-integer scale neither drops nor doubles a column. It is the
- * same average ImageMagick's `-scale` takes when it minifies (verification
- * contract, step 6). One scale for both axes, the frame's (`planFrame`), so the
- * transform and the pixels agree. Never enlarges.
+ * edges — so a non-integer scale neither drops nor doubles a column, rounded
+ * to the nearest level. Measured against an exact area-average reference it is
+ * within one level (W3A-16). ImageMagick's `-scale` is a different average:
+ * within one level of this one only when both axes shrink by the same factor,
+ * and it rounds down where this rounds to the nearest; with unequal factors it
+ * differs by up to 110 levels (the verification's step 6). One scale for both
+ * axes, the frame's (`planFrame`), so the transform and the pixels agree.
+ * Never enlarges.
  *
  * It runs after masking (design §11.4): a masked pixel is the mask colour
  * before it is averaged, so no part of a window that is not shared reaches
