@@ -308,6 +308,11 @@ describe("the words check", () => {
   it("iso-time", () => expect(rules("Expires 2026-10-10T23:52:34.903Z")).toContain("iso-time"));
   it("exception", () => expect(rules("Could not launch chromium: browserType.launch: Executable doesn't exist at …")).toContain("exception"));
   it("service-address", () => expect(rules("service 127.0.0.1:61561")).toContain("service-address"));
+  // W3A-89: the window a project did not open in said "a file the CLI also reads or writes".
+  it("developer-word", () => {
+    expect(rules("Everything this window shows is a file the CLI also reads or writes.")).toContain("developer-word");
+    expect(rules("run yam ui in a terminal of your own")).toEqual([]);
+  });
   it("retired-term: each word the glossary retired (CA-X06)", () => {
     for (const said of ["Connect surface", "Adapter", "Brokers · a stop reaches every one", "0 grants", "held by yam cli, the holder", "Unattributed command line"]) {
       expect(rules(said), said).toContain("retired-term");

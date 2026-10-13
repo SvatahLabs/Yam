@@ -5,9 +5,10 @@
  * named as a name, no permission identifier, no wave or task id, no process id,
  * no temporary or repository path, no request's or session's id as a label, no
  * timestamp in ISO form, no exception text, no service address, no backtick a
- * document would have turned into a command, and none of the words the glossary
- * retired (CA-X06). `REQ-CLI-9` and `SF-20` held the
- * command line to this; the screens were never checked, and the Access screen
+ * document would have turned into a command, no developer's name for a part of
+ * Yam (W3A-89), and none of the words the glossary retired (CA-X06).
+ * `REQ-CLI-9` and `SF-20` held the command line to this; the screens were never
+ * checked, and the Access screen
  * named a request `AR_45D98AD0EFC6DB0A91ED306C` with an expiry of
  * `2026-10-10T23:52:34.903Z` and a broker in `/var/folders/…`.
  *
@@ -186,6 +187,17 @@ export const WORDS_RULES: readonly WordsRule[] = [
     what: "a word the glossary retired (surface, adapter, broker, grant, holder, unattributed)",
     inCommands: false,
     pattern: /(?<!\byam(?: [\w-]+)* )(?<![-\w/.])(surfaces?|adapters?|brokers?|grants?|granted|holders?|unattributed)(?![\w-])/i,
+  },
+  {
+    /*
+     * A developer's name for a part of Yam (W3A-89): the window a project did
+     * not open in said everything it shows is "a file the CLI also reads or
+     * writes". A person types yam in a terminal; the glossary says so.
+     */
+    id: "developer-word",
+    what: "a developer's name for a part of Yam (the CLI)",
+    inCommands: false,
+    pattern: /\bCLI\b/,
   },
   {
     id: "service-address",

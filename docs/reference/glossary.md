@@ -19,6 +19,7 @@ shown on screen, keeps its own words (`yam surface targets`, `--adapter`).
 | **Record**, **Say**, **Do** | mode (`record`, `say`, `do`) | The three ways of working on Session, each with a line saying what it does |
 | Not shown when there is one. When there are more: **Copies of Yam on this account**, and why it matters | broker (`yam surface broker`, `broker.json`, the account's `brokers/` registry) | The process that keeps your sessions and decides what agents may do |
 | **Yam is running** (its address a hover away) | service (`yam serve`) | The background service the app and the cockpit read |
+| **yam**, in a terminal (*run yam ui in a terminal of your own*) | the CLI (`@svatah/yam`), the command line | Yam's command, typed in a terminal |
 | **permission**; the verb is **Allow** (*Allow an agent to do something*, *Take back*) | grant (`yam access grant`, `--until`, `POST /access/grants`) | Something a person allowed an agent to do |
 | A sentence: *start a program*, *use the app*, *open*, *put files into a page from* | permission ids (`program.start`, `app.drive`, `web.open`, `file.upload` …) | What an agent asks to do |
 | **share**, **Stop sharing** | share (`yam access share`) | Handing a session to an agent |

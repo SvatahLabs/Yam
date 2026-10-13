@@ -64,9 +64,13 @@ export function Welcome({
           <span className="sv-brand-mark" aria-hidden="true" />
           Yam
         </span>
+        {/*
+          In a person's words (W3A-89): it said "A project directory is the only
+          source of truth" and "a file the CLI also reads or writes".
+        */}
         <p className="sv-empty">
-          A project directory is the only source of truth. Everything this window shows is a file
-          the CLI also reads or writes.
+          A project is a folder of files. Everything this window shows is in them, and yam in a
+          terminal reads and writes the same files.
         </p>
       </header>
 
