@@ -1576,8 +1576,14 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return await accessCall(() => service.postAccessStop({}), "Stopped every agent.");
       },
     },
-    // Anyone may stop: a stop only lowers access (design §5.3).
-    () => undefined,
+    /*
+     * Anyone may stop: a stop only lowers access (design §5.3) — and before
+     * Access has answered too, which says nothing of a stop. Not while every
+     * agent is stopped already (W3A-89): Access offered "Stop every agent"
+     * beside agents that said "stopped", and shed "Let agents act again" for
+     * room before it.
+     */
+    (state) => ((state as { stop?: { global?: unknown } }).stop?.global === true ? "Every agent is stopped already." : undefined),
   ),
   accessAction(
     {

@@ -906,8 +906,15 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               {
                 key: "stop",
                 header: "",
+                /*
+                 * Stop only for an agent that may act (W3A-89): with every agent
+                 * stopped, or this one, Access offered "Stop Claude Code" beside
+                 * its "stopped" — by its connections, its configuration or its
+                 * record, as a stop names it (W2U-12).
+                 */
                 cell: (row) =>
-                  row.connected ? (
+                  row.connected &&
+                  whileStopped(state.stop, { principals: [row.id, row.configuration ?? "", ...(row.connections ?? []).flatMap((one) => [one.id, one.configuration ?? ""])], name: row.name }, "after") === undefined ? (
                     <Button
                       id={rowId("access-stop-agent", row.id)}
                       label={stopLabel(row.name)}

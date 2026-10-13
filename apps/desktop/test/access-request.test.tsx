@@ -439,6 +439,41 @@ describe("a paired agent, listed once (W2U-76)", () => {
   });
 });
 
+describe("no Stop for an agent that is already stopped (W3A-89)", () => {
+  /*
+   * Access drew "Stop Claude Code" and "Stop cursor" beside agents whose state
+   * said "stopped": with every agent stopped, and beside an agent stopped by
+   * itself. Pressed, it stopped what was stopped.
+   */
+  const you = { kind: "person", label: "You (Yam)", channel: "app" };
+  const agents = {
+    agents: [
+      { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+      { id: "p_claude", label: "Claude Code (MCP) · ~/Workspace/Yam", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)", configuration: "cfg_claude" },
+      { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: true, paired: false, holder: "cursor (MCP)", configuration: "cfg_cursor" },
+    ],
+  };
+  const stops = async (stop: Record<string, unknown>): Promise<string[]> => {
+    const state = await load({ status: { you, stopped: stop["global"] === true, stop, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [] }, agents, os: { rows: [] } });
+    const screen = render(<AccessScreen state={state} {...shared} />).container;
+    const ids = [...screen.querySelectorAll("[id^='access-stop-agent-']")].map((one) => one.id);
+    // And Stop every agent, as the toolbar offers it: not while every agent is stopped.
+    const all = screen.querySelector<HTMLButtonElement>("#action-access-stop");
+    if (all !== null && !all.disabled) ids.push("stop every agent");
+    cleanup();
+    return ids;
+  };
+
+  it("offers Stop only beside an agent that may act", async () => {
+    expect(await stops({ global: false, agents: [] })).toEqual(["access-stop-agent-a-claude", "access-stop-agent-p-cursor", "stop every agent"]);
+    expect(await stops({ global: true, agents: [], by: "You (Yam)" }), "every agent stopped").toEqual([]);
+    // One agent stopped, by its connection, its configuration, or a paired agent's record.
+    expect(await stops({ global: false, agents: ["p_cursor"] })).toEqual(["access-stop-agent-a-claude", "stop every agent"]);
+    expect(await stops({ global: false, agents: ["cfg_cursor"] })).toEqual(["access-stop-agent-a-claude", "stop every agent"]);
+    expect(await stops({ global: false, agents: ["a_claude"] })).toEqual(["access-stop-agent-p-cursor", "stop every agent"]);
+  });
+});
+
 describe("Allow once, only for a request made for one waiting call (W2U-11)", () => {
   /*
    * The panel offered "Allow once" for every request, and the broker refuses
