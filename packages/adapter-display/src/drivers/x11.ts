@@ -123,23 +123,30 @@ class Helper {
     });
     child.on("exit", () => this.gone("The display helper ended."));
     child.stdin.on("error", () => undefined);
+    const judge = (): void => {
+      if (this.exited || this.pending.size === 0 || Date.now() - this.lastHeard <= this.watchdogMs) return;
+      // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
+      child.kill("SIGKILL");
+      this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended; what it held was let go of.`);
+    };
     let lastTick = Date.now();
     this.watch = setInterval(() => {
       const now = Date.now();
+      const away = now - lastTick > 500;
+      lastTick = now;
       /*
        * The owner itself was not running — a broker blocked in a synchronous
-       * call — so the helper's beats are waiting unread in the pipe, behind
-       * this timer. Time the owner was away is not the helper's silence: it
-       * had killed a healthy helper the moment its owner came back (found by
-       * the stop chord's blocked-owner case).
+       * call — so what the helper said meanwhile waits unread in the pipe,
+       * behind this timer. Judged now, a healthy helper was killed the moment
+       * its owner came back (found by the stop chord's blocked-owner case).
+       * So after such a gap the silence is judged once the pipe has been
+       * read: `setImmediate` runs after the event loop's poll phase. The
+       * owner's absence buys nothing more — forgiven outright, an owner that
+       * stalled 600 ms every second kept a stopped helper's keys down for
+       * good (W3A-31).
        */
-      if (now - lastTick > 500) this.lastHeard = now;
-      lastTick = now;
-      if (this.pending.size > 0 && now - this.lastHeard > this.watchdogMs) {
-        // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
-        child.kill("SIGKILL");
-        this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended; what it held was let go of.`);
-      }
+      if (away) setImmediate(judge);
+      else judge();
     }, 100);
     this.watch.unref?.();
   }

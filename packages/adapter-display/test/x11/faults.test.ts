@@ -79,6 +79,13 @@ const nothingDownOn = (on: string): boolean => {
   return now.keys.length === 0 && now.buttons.length === 0;
 };
 const nothingDown = (): boolean => nothingDownOn(display);
+const loadNow = (): string => {
+  try {
+    return readFileSync("/proc/loadavg", "utf8").split(" ").slice(0, 3).join(" ");
+  } catch {
+    return "?";
+  }
+};
 
 /** Whether a window manager says it runs on `on` (`_NET_SUPPORTING_WM_CHECK` on the root). */
 const windowManagerOn = (on: string): boolean => /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(on) }).stdout ?? "");
@@ -271,6 +278,52 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
       await bench.dispose();
     }
   }, 30_000);
+
+  /*
+   * W3A-31. The watchdog forgave all the time its owner was away; an owner
+   * that stalled 600 ms every second — a broker making synchronous calls —
+   * was away often enough that a hung helper's silence never counted to two
+   * seconds, and its Shift and button 1 stayed down for good. The owner here
+   * is a process of its own, stalling so for as long as it runs.
+   */
+  it("a helper hung while its owner stalls 600 ms every second is still ended, and its presses let go (W3A-31)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-x11-stalling-"));
+    cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+    const bench = await x11Bench({ display });
+    let owner: ReturnType<typeof spawn> | undefined;
+    let helper: number | undefined;
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const box = JSON.stringify([window.box.x, window.box.y, window.box.width, window.box.height]);
+      owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--box", box, "--stall", "600", "--every", "1000"], { env: { ...process.env, DISPLAY: display }, stdio: ["ignore", "pipe", "pipe"] });
+      const lines: string[] = [];
+      createInterface({ input: owner.stdout! }).on("line", (line) => lines.push(line));
+      await waitFor("the owner ready", () => lines.some((line) => line.includes('"ready"')), 15_000);
+      helper = (JSON.parse(lines.find((line) => line.includes('"ready"'))!) as { helper: number }).helper;
+      await waitFor("Shift and button 1 down", down);
+      // A second of its stalling first, so the stop lands wherever in the owner's cycle it does.
+      await new Promise((done) => setTimeout(done, 1_000));
+      process.kill(helper, "SIGSTOP");
+      const took = await waitFor("nothing down", nothingDown, 8_000).catch(() => undefined);
+      note(`fault hung, owner stalling 600 ms every second\t${took === undefined ? "still down 8000 ms after SIGSTOP" : `${String(took)} ms from SIGSTOP to nothing down`}\tload ${loadNow()}`);
+      expect(took, "still down 8 s after the helper was stopped").toBeDefined();
+      // Two seconds of silence, a stall, a tick and a replacement's start, with room for a loaded machine.
+      expect(took!).toBeLessThan(5_000);
+      await waitFor("the owner's outcomes", () => lines.some((line) => line.includes('"outcomes"')), 10_000);
+      const { outcomes } = JSON.parse(lines.find((line) => line.includes('"outcomes"'))!) as { outcomes: Array<{ status: string; code?: string; reason?: string }> };
+      const failed = outcomes.find((one) => one.status === "failed");
+      expect(failed, JSON.stringify(outcomes)).toMatchObject({ code: "DRIVER_FAILED" });
+      expect(failed!.reason).toMatch(/said nothing for 2000 ms/);
+      expect(alive(helper)).toBe(false);
+    } finally {
+      owner?.kill("SIGKILL");
+      if (helper !== undefined && alive(helper)) process.kill(helper, "SIGKILL");
+      spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
+      await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
+      await bench.dispose();
+    }
+  }, 60_000);
 
   async function ownerKilled(script?: string): Promise<{ released: boolean; helperAliveWhenReleased: boolean; ms: number }> {
     const state = mkdtempSync(join(tmpdir(), "yam-x11-owner-"));

@@ -1,8 +1,11 @@
 // The process that owns a helper, for the fault harness: it starts the X11
 // driver, presses Shift and the left button inside a long wait, says so, and
 // then either waits to be killed or blocks its own event loop (`--block <ms>`)
-// as a broker busy in a synchronous call would. Run with the built package.
+// as a broker busy in a synchronous call would — once, or `--stall <ms>` of
+// every `--every <ms>` for as long as it runs, as a broker making synchronous
+// calls all the time would. Run with the built package.
 import { readFileSync } from "node:fs";
+import { setInterval } from "node:timers";
 import { X11Driver } from "../../dist/index.js";
 
 const args = process.argv.slice(2);
@@ -14,6 +17,8 @@ const display = option("display", process.env.DISPLAY);
 const state = option("state", undefined);
 const linger = Number(option("linger", "0"));
 const block = Number(option("block", "0"));
+const stall = Number(option("stall", "0"));
+const every = Number(option("every", "1000"));
 const events = option("events", undefined);
 const box = JSON.parse(option("box", "[100,100,400,300]"));
 const pids = JSON.parse(option("pids", "[]"));
@@ -39,6 +44,14 @@ setTimeout(() => {
       // spin
     }
     process.stdout.write(`${JSON.stringify({ unblocked: true, at: Date.now() })}\n`);
+  }
+  if (stall > 0) {
+    setInterval(() => {
+      const until = Date.now() + stall;
+      while (Date.now() < until) {
+        // spin
+      }
+    }, every).unref();
   }
 }, 400);
 const outcomes = await running;
