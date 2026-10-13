@@ -1436,3 +1436,31 @@ describe("the chip marks a holder nobody paired (W3A-21)", () => {
     }
   });
 });
+
+/* ── the approve action's prompt offers once only where it applies (W3A-23) ── */
+
+describe("a on Access asks for how long with once only where it applies (W3A-23)", () => {
+  const { batch: _hash, ...AHEAD } = REQUEST;
+  it("leaves once out for a request asked ahead, and sends nothing when once is typed", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [{ ...AHEAD, id: "ar_ahead" }] });
+    await one.press("2");
+    await one.press("\r");
+    await one.press("a");
+    const prompt = plain(one.frame());
+    expect(prompt).toContain("For how long:");
+    expect(prompt, "the prompt offers once for a request asked ahead").not.toMatch(/For how long: once/);
+    for (const letter of "once") await one.press(letter);
+    await one.press("\r");
+    await settle(200);
+    expect(decisions(one.service), "once was sent for a request asked ahead").toEqual([]);
+    expect(plain(one.frame())).toContain("Once is only for a request made by a call that is waiting");
+  });
+
+  it("offers once for a request a waiting call made", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [REQUEST] });
+    await one.press("2");
+    await one.press("\r");
+    await one.press("a");
+    expect(plain(one.frame())).toMatch(/For how long: once/);
+  });
+});

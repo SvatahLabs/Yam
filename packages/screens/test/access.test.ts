@@ -886,3 +886,37 @@ describe("the chip marks a holder nobody paired (W3A-21)", () => {
     expect(chipOf(state).words).toMatch(/^Claude Code is using Terminal$/);
   });
 });
+
+/*
+ * W3A-23 (W2U-11 incomplete): W2U-11 offers Allow once only for a request a
+ * waiting call made, on the answers. The approve action's own prompt — the
+ * cockpit's `a` on Access, the app's palette — still asked "For how long:
+ * once, until it disconnects, or a time such as 2h" of every request, and
+ * "once" for one asked ahead was sent, and refused by the broker.
+ */
+describe("the approve action offers once only where it can apply (W3A-23)", () => {
+  const pending = { principal: "p_cursor", asks: [{ permission: "input.pointer", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+  const status = { ...FIXTURE.status, requests: [{ ...pending, id: "ar_ahead" }, { ...pending, id: "ar_call", batch: "sha256:5f1c" }] };
+
+  it("asks for how long with once only for a request a waiting call made", async () => {
+    const state = await load({ status, agents: FIXTURE.agents, os: FIXTURE.os });
+    const until = action("access.approve").needs!.find((one) => one.name === "until")!;
+    const asked = (request: string): string => until.labelFor?.(state, { request }) ?? until.label;
+    expect(asked("ar_ahead")).not.toContain("once");
+    expect(asked("ar_ahead")).toContain("until it disconnects");
+    expect(asked("ar_call")).toContain("once");
+    // Where it cannot tell, it does not offer once.
+    expect(until.label).not.toContain("once");
+  });
+
+  it("refuses once for a request asked ahead before sending anything, and sends it for one a waiting call made", async () => {
+    const service = fakeService({ access: { status, agents: FIXTURE.agents, os: FIXTURE.os } });
+    const ahead = await action("access.approve").run(service, { request: "ar_ahead", until: "once" });
+    expect(ahead).toMatchObject({ ok: false });
+    expect(ahead.message).toMatch(/^Once is only for a request made by a call that is waiting/);
+    expect(service.calls.filter((one) => one.method === "postAccessRequestsByIdApprove")).toEqual([]);
+    const call = await action("access.approve").run(service, { request: "ar_call", until: "once" });
+    expect(call.ok).toBe(true);
+    expect(service.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => one.args)).toEqual([["ar_call", { until: "once" }]]);
+  });
+});

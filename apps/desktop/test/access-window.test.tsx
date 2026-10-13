@@ -354,3 +354,29 @@ describe("while an agent may drive Yam, what raises access is inert (design §10
     expect(shell.container.querySelector("#status-context")?.textContent ?? "").toContain("can use Yam right now");
   });
 });
+
+/*
+ * W3A-23: the palette's Allow the request asks for how long, and offered once
+ * for every request, which the broker refuses for one asked ahead (W2U-11).
+ */
+describe("the palette's Allow asks for how long with once only where it applies (W3A-23)", () => {
+  const ask = async (extra: Record<string, unknown>): Promise<string> => {
+    const shell = await mountShell(access({ requests: [{ ...pending("ar_pal", "uptime"), ...extra }] }));
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await found(shell, "#inspector-request-deny");
+    fireEvent.keyDown(window, { key: "k", code: "KeyK", metaKey: true });
+    act(() => (shell.container.ownerDocument.querySelector<HTMLElement>("#palette-access-approve") ?? document.body).click());
+    const asking = await found(shell, "#sv-ask");
+    const said = asking.textContent ?? "";
+    cleanup();
+    return said;
+  };
+
+  it("leaves once out for a request asked ahead, and offers it for one a waiting call made", async () => {
+    const ahead = await ask({});
+    expect(ahead).toContain("For how long:");
+    expect(ahead, "the palette's prompt offers once for a request asked ahead").not.toMatch(/once/);
+    expect(await ask({ batch: "sha256:5f1c" })).toMatch(/For how long: once/);
+  });
+});
+

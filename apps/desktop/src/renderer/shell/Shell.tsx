@@ -422,7 +422,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         (one) => !has(one.name) && !(one.satisfiedBy ?? []).some(has),
       );
       if (missing !== undefined) {
-        setAsking({ action: id, field: missing.name, label: missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }) });
+        // The prompt as what is chosen makes it, where the action says (W3A-23).
+        setAsking({ action: id, field: missing.name, label: missing.labelFor?.(state, given) ?? missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }) });
         return;
       }
       setAsking(undefined);

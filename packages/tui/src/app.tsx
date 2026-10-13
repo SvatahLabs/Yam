@@ -602,7 +602,8 @@ export function App(props: AppProps): React.JSX.Element {
         setUi({
           ...ui,
           paletteOpen: false,
-          typing: { where: { action: actionId, field: missing.name, answers }, label: missing.label, text: "" },
+          // The prompt as what is chosen makes it, where the action says (W3A-23).
+          typing: { where: { action: actionId, field: missing.name, answers }, label: missing.labelFor?.(ui.state, given) ?? missing.label, text: "" },
         });
         return;
       }

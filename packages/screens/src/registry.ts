@@ -1316,6 +1316,40 @@ const adoptable = (state: ScreenStateBase): string | undefined => {
   return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "This copy of Yam already runs under the app.";
 };
 
+/** How long to allow a request, as the prompt asks it where once does not apply (W3A-23). */
+const UNTIL_WORDS = "For how long: until it disconnects, or a time such as 2h";
+/** Why once was not sent: the broker's own sentence for it, without the request's id (W2U-11). */
+const ONCE_REFUSED =
+  "Once is only for a request made by a call that is waiting, and this one was asked ahead: allow it until it disconnects, or for a time.";
+
+/** Whether the request a prompt is about was made by a waiting call (W3A-23): by the call's hash the model keeps on it (W2U-11). */
+function onceFor(state: ScreenStateBase, args: Readonly<Record<string, unknown>>): boolean {
+  const requests = (state as { requests?: ReadonlyArray<{ id: string; broker?: string; allowOnce?: boolean }> }).requests ?? [];
+  const named = [args["request"], args["selected"], (state as { selected?: unknown }).selected].find((one): one is string => typeof one === "string" && one !== "");
+  const broker = typeof args["broker"] === "string" ? args["broker"] : undefined;
+  const request = requests.find((one) => one.id === named && (broker === undefined || one.broker === broker)) ?? (named === undefined ? requests[0] : undefined);
+  return request?.allowOnce === true;
+}
+
+/**
+ * Whether a request was made by a call that is waiting, as the broker lists it
+ * now (W3A-23): `false` when it was asked ahead, `undefined` when the broker
+ * does not say or no longer lists it — the answer is then sent, and the
+ * broker says what it does with it.
+ */
+async function waitingCall(service: ScreenService, id: string, broker: string | undefined): Promise<boolean | undefined> {
+  let status: Record<string, unknown>;
+  try {
+    status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const requests = Array.isArray(status["requests"]) ? (status["requests"] as Array<Record<string, unknown>>) : [];
+  const request = requests.find((one) => one["id"] === id && (broker === undefined || one["broker"] === undefined || one["broker"] === broker));
+  if (request === undefined) return undefined;
+  return typeof request["batch"] === "string" && request["batch"] !== "";
+}
+
 /**
  * What a person just allowed does while its agent is stopped (design §8;
  * W1B-06; W2U-12), read from the broker once the answer is made: allowing
@@ -1386,13 +1420,28 @@ const ACCESS_ACTIONS: readonly Action[] = [
       id: "access.approve",
       label: "Allow the request",
       cli: "yam access approve <request> --until <once|disconnect|2h>",
-      needs: [{ name: "until", label: "For how long: once, until it disconnects, or a time such as 2h", placeholder: "disconnect" }],
+      needs: [
+        {
+          name: "until",
+          /*
+           * Once only for a request a waiting call made (design §7.2; W2U-11,
+           * W3A-23): the broker binds it to that call by its hash and refuses it
+           * for a request asked ahead. The prompt offered it for every request;
+           * where it cannot tell which request, it does not offer it.
+           */
+          label: UNTIL_WORDS,
+          labelFor: (state, args) => (onceFor(state, args) ? `For how long: once, ${UNTIL_WORDS.slice("For how long: ".length)}` : UNTIL_WORDS),
+          placeholder: "disconnect",
+        },
+      ],
       async run(service, args) {
         const id = argText(args, "request", "selected");
         if (id === undefined) return refused("Choose a request to allow first.");
         const until = argText(args, "until") ?? "disconnect";
         // Where it waits, for a request on another copy of Yam (W2U-10): its id alone is not where to send the answer.
         const broker = argText(args, "broker");
+        // Once for a request no call waits on is refused before anything is sent (W3A-23), in the broker's words.
+        if (until === "once" && (await waitingCall(service, id, broker)) === false) return refused(ONCE_REFUSED);
         const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
         if (!answered.ok) return answered;
         // Allowed during a stop is allowed for later, and says so (W2U-12).

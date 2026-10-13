@@ -297,6 +297,12 @@ export interface ActionInput {
    * into that form, stopped connecting at all.
    */
   readonly satisfiedBy?: readonly string[];
+  /**
+   * The prompt as what is chosen makes it (W3A-23), where it depends on that:
+   * how long to allow a request offers once only for a request a waiting
+   * call made. A renderer asks this first, and falls back to `label`.
+   */
+  readonly labelFor?: (state: ScreenStateBase, args: Readonly<Record<string, unknown>>) => string;
 }
 
 /** One screen (LLD §13.7). */
