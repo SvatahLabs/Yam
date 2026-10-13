@@ -68,6 +68,38 @@ describe("frame ↔ display, within one pixel (CC-02)", () => {
     expect(toDisplay(frame, { x: 7, y: 9 })).toEqual({ x: 107, y: 59 });
     expect(toFrame(frame, { x: 107, y: 59 })).toEqual({ x: 7, y: 9 });
   });
+
+  /*
+   * Every frame point comes back to itself, exactly (W3A-14). With an origin
+   * of whole pixels and a scale of at least one, (round(o + p·s) − o) / s lies
+   * within half a unit of p, so rounding it gives p. The cases above allow one
+   * pixel either way, so a toFrame that floors or truncates passed them (the
+   * verification's checker showed it); and they used four round scales, never
+   * the ones planFrame gives a real display, such as 2560/1356.
+   */
+  const PLANNED = [
+    { width: 2560, height: 1600 },
+    { width: 1920, height: 1080 },
+    { width: 3840, height: 2160 },
+    { width: 1366, height: 768 },
+    { width: 3024, height: 1964 },
+    { width: 5120, height: 2880 },
+  ].map((size) => planFrame(size, { maxLongEdge: 1568, maxPixels: 1_150_000 }).scale);
+
+  it.each([...SCALES, ...PLANNED])("brings every frame point back to itself exactly at scale %s", (scale) => {
+    const next = random(Math.round(scale * 7919));
+    const misses: string[] = [];
+    for (let n = 0; n < 60; n += 1) {
+      const frame = { origin: { x: Math.floor(next() * 6000) - 3000, y: Math.floor(next() * 4000) - 2000 }, scale };
+      for (let y = 0; y < 120; y += 1) {
+        for (let x = 0; x < 200; x += 1) {
+          const back = toFrame(frame, toDisplay(frame, { x, y }));
+          if ((back.x !== x || back.y !== y) && misses.length < 5) misses.push(`(${String(x)},${String(y)}) → (${String(back.x)},${String(back.y)})`);
+        }
+      }
+    }
+    expect(misses, `scale ${String(scale)}`).toEqual([]);
+  });
 });
 
 describe("the frame a display is scaled to (design §11.2)", () => {
