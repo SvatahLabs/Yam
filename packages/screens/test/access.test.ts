@@ -200,8 +200,11 @@ describe("the Access screen (CA-U02)", () => {
       // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
       expect(chipOf(state).words).not.toMatch(/no agents/i);
     }
-    // The status answered and one route did not: still not a screen with nothing in it.
-    expect((await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os })).error).toMatch(/could not check who may use your computer/);
+    // The status answered and one route did not: still not a screen with nothing in it — that part says it could not be read (W3A-56).
+    const part = await load({ status: FIXTURE.status, agents: unreachable, os: FIXTURE.os });
+    expect(part.agentsNote).toMatch(/could not list the agents/);
+    expect(part.subtitle).not.toMatch(/0 agents/);
+    expect(chipOf(part).words).not.toMatch(/no agents/i);
   });
 
   /*
@@ -963,5 +966,56 @@ describe("Access not answered yet keeps Stop (W3A-45)", () => {
   it("is the unchecked state, not the quiet one, and says Yam is still checking", () => {
     expect(chipOf(undefined)).toMatchObject({ kind: "unchecked", words: "Checking access…" });
     expect(wordsFindings(chipOf(undefined).words)).toEqual([]);
+  });
+});
+
+/*
+ * W3A-56, from the wave 3a re-check (recheck-views, N1): if one of Access's
+ * reads failed — this computer's permissions, as a Linux broker's X11 rows
+ * can, or the list of agents — the whole screen said "did not load … Yam
+ * could not check who may use your computer, so this view cannot show what
+ * is waiting", beside the request its own inspector showed, and the cockpit
+ * hid every agent, permission and request behind that sentence. Each part
+ * now says what could not be read, and what was read is shown.
+ */
+describe("Access when one of its reads fails (W3A-56)", () => {
+  const down = new TypeError("fetch failed");
+
+  it("this computer's permissions: says so in that section, and shows who is connected, what they may do and what waits", async () => {
+    const state = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: down });
+    expect(state.error, "the whole screen did not load because its permissions did not").toBeUndefined();
+    expect(state.osNote).toMatch(/could not read this computer's permissions/);
+    expect(state.requests.map((one) => one.id)).toEqual(["ar_7f3c"]);
+    expect(state.agents.map((one) => one.name)).toEqual(["Claude Code", "cursor"]);
+    expect(state.grants.length).toBeGreaterThan(0);
+    expect(state.subtitle).toBe("2 agents connected · 1 request waiting · 3 permissions given");
+    expect(state.you).toMatchObject({ channel: "app", decides: true });
+    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Claude Code is using TextEdit" });
+    for (const said of [state.osNote!, state.subtitle]) expect(wordsFindings(said), said).toEqual([]);
+  });
+
+  it("the agents: says so in that section, counts no agents it does not know, and shows what waits and what is given", async () => {
+    const state = await load({ status: FIXTURE.status, agents: down, os: FIXTURE.os });
+    expect(state.error, "the whole screen did not load because the agents did not").toBeUndefined();
+    expect(state.agentsNote).toMatch(/could not list the agents just now, so it cannot say who is connected/);
+    expect(state.requests.map((one) => one.id)).toEqual(["ar_7f3c"]);
+    expect(state.grants.length).toBeGreaterThan(0);
+    expect(state.os.length).toBeGreaterThan(0);
+    expect(state.subtitle, "a count of agents nobody listed").toBe("1 request waiting · 3 permissions given");
+    // Who holds what is the status's own, and the chip still says it.
+    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Claude Code is using TextEdit" });
+    // With nothing held and nothing waiting, the chip says the agents were not checked, and keeps Stop.
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: down, os: FIXTURE.os });
+    expect(chipOf(quiet)).toMatchObject({ kind: "unchecked", words: "Agents not checked" });
+    // An event keeps the counts honest too.
+    const asked = applyAccessEvent(quiet, { kind: "access.requested", request: { id: "ar_x", principal: "p_cursor", asks: [], status: "pending" } });
+    expect(asked.subtitle).toBe("1 request waiting · 3 permissions given");
+    for (const said of [state.agentsNote!, chipOf(quiet).words]) expect(wordsFindings(said), said).toEqual([]);
+  });
+
+  it("the person's status itself: nothing about what waits can be said, as before (W2-26)", async () => {
+    const state = await load({ status: down, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(state.error).toMatch(/could not check who may use your computer/);
+    expect(state.subtitle).toBe("did not load");
   });
 });

@@ -9,6 +9,8 @@
  * permissions with none to show say why in the model's words (W2-27).
  */
 import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { actionsForScreen, fakeService, screenById, type AccessState, type FakeResponses } from "@svatah/yam-screens";
 import { AccessChip, AccessInspector, AccessScreen, CLICK_GUARD_MS, RequestPanel } from "../src/renderer/shell/Access.js";
@@ -118,6 +120,39 @@ describe("Access that did not load (W2-26)", () => {
     // In any case (W2U-46): the chip says "No agents" since CA-X04, and a check for "no agents" could not fail.
     expect(chip.textContent).not.toMatch(/no agents/i);
     expect(chip.querySelector("#access-chip")?.getAttribute("aria-label")).toContain("Access not checked");
+  });
+});
+
+describe("one of Access's reads failing, the rest read (W3A-56)", () => {
+  /*
+   * One failed read was the whole screen's: this computer's permissions alone
+   * — a Linux broker's X11 rows, say — or the agents alone, and Access said it
+   * "did not load" and "cannot show what is waiting", beside the request its
+   * own inspector showed. Each part says what it could not read now, and the
+   * rest is drawn.
+   */
+  const PERSON = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "..", "packages", "screens", "test", "fixtures", "access-person.json"), "utf8")) as { status: unknown; agents: unknown; os: unknown };
+  const down = new TypeError("fetch failed");
+
+  it("this computer's permissions: that table says so, and what waits, who is connected and what is given are drawn", async () => {
+    const state = await load({ status: PERSON.status, agents: PERSON.agents, os: down });
+    const { container } = render(<AccessScreen state={state} {...shared} />);
+    expect(container.querySelector("#access-os")?.textContent ?? "").toContain("Yam could not read this computer's permissions just now.");
+    expect(container.querySelector("#access-requests")?.textContent ?? "", "the request waiting is not drawn").toContain("bash -c npm run build");
+    expect(container.querySelector("#access-agents")?.textContent ?? "").toContain("Claude Code");
+    expect(container.querySelector("#access-grants")?.textContent ?? "").toContain("TextEdit");
+    expect(container.textContent).not.toMatch(/did not load|cannot show what is waiting/);
+  });
+
+  it("the agents: that table says so, with no count of agents nobody listed, and never that no agent is connected", async () => {
+    const state = await load({ status: PERSON.status, agents: down, os: PERSON.os });
+    const { container } = render(<AccessScreen state={state} {...shared} />);
+    const agents = container.querySelector("#access-agents-section")?.textContent ?? "";
+    expect(agents).toContain("Yam could not list the agents just now, so it cannot say who is connected.");
+    expect(agents).not.toContain("No agent is connected");
+    expect(agents).not.toMatch(/\b0 connected/);
+    expect(container.querySelector("#access-requests")?.textContent ?? "", "the request waiting is not drawn").toContain("bash -c npm run build");
+    expect(container.querySelector("#toolbar-title")?.parentElement?.parentElement?.textContent ?? "").not.toMatch(/agents connected/);
   });
 });
 

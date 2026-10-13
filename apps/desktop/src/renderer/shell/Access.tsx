@@ -859,14 +859,15 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           />
         </Section>
 
-        <Section id="access-agents-section" title="Agents" note={`${state.agents.filter((one) => one.connected).length} connected`}>
+        {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
+        <Section id="access-agents-section" title="Agents" note={state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
           <Table<AccessState["agents"][number]>
             id="access-agents"
             stack
             label="Who is connected"
             rows={[...state.agents]}
             rowKey={(row) => row.id}
-            empty="No agent is connected. Choose Connect an agent on Session to set one up."
+            empty={state.agentsNote ?? "No agent is connected. Choose Connect an agent on Session to set one up."}
             columns={[
               { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} /> },
               {

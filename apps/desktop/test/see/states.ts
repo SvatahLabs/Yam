@@ -551,6 +551,44 @@ export const SEE_STATES: readonly SeeState[] = [
     }),
     reach: async (page) => goTo(page, "access"),
   },
+  /*
+   * One of Access's reads failing while the person's status is read (W3A-56):
+   * this computer's permissions — as a Linux broker's X11 rows can — or the
+   * agents. The whole page said it did not load and could not show what
+   * waits, beside the request its own inspector showed.
+   */
+  {
+    name: "access-os-unread",
+    kind: "error",
+    screen: "access",
+    responses: project({ access: { ...PERSON_ACCESS, os: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }) } }),
+    shows: ["#access-requests", "#access-agents", "#access-grants", "#access-os"],
+    hides: ["#screen-error"],
+    reach: async (page) => {
+      await goTo(page, "access");
+      // What its permissions say is below the fold; a person scrolls to it, where it is drawn.
+      const section = page.locator("#access-os-section");
+      if ((await section.count()) > 0) await section.scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
+  {
+    name: "access-agents-unread",
+    kind: "error",
+    screen: "access",
+    responses: project({ access: { ...PERSON_ACCESS, agents: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }) } }),
+    shows: ["#access-requests", "#access-agents", "#access-grants", "#access-os"],
+    hides: ["#screen-error"],
+    reach: async (page) => goTo(page, "access"),
+  },
+  /* And with nothing held or waiting, the chip: the agents were not checked, with Stop — never "No agents" (W3A-56). */
+  {
+    name: "session-agents-unread",
+    kind: "error",
+    screen: "session",
+    responses: project({ access: { ...QUIET, agents: new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" }) } }),
+    shows: ["#access-chip-stop"],
+  },
   {
     name: "access-unreachable",
     kind: "error",

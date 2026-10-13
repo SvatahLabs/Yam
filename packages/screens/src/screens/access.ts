@@ -212,10 +212,18 @@ export interface AccessState extends ScreenStateBase {
   /**
    * What the OS permissions section says when it has no rows: why, and what to
    * do (W2-27) — a view that may not read them, a broker that did not measure
-   * them, or an operating system with none to ask for. Absent while there are
+   * them, an operating system with none to ask for, or a read of them that
+   * failed while the rest of Access was read (W3A-56). Absent while there are
    * rows to show, and when Access did not load, which says so itself (W2-26).
    */
   readonly osNote?: string;
+  /**
+   * What the agents section says when the list of agents could not be read
+   * while the person's status was (W3A-56): that Yam cannot say who is
+   * connected, and where to see it. A failed list is no agents to count, nor
+   * to call "No agent is connected". Absent when the list was read.
+   */
+  readonly agentsNote?: string;
   /**
    * Requests and answers, retention cuts and refused writers (W1B-26), newest
    * last. `unpaired`, when the agent a line is about is not paired: its name
@@ -541,6 +549,15 @@ const UNREACHED =
  * the empty-state rule read the same sentence.
  */
 const OS_REFUSED = "This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.";
+/*
+ * One of Access's reads that failed while the person's status was read
+ * (W3A-56): that part says so, and the rest is shown. The whole screen said
+ * it "did not load" and "cannot show what is waiting", beside the request
+ * its own inspector showed, when only this computer's permissions — a Linux
+ * broker's X11 rows, say — or the agents could not be read.
+ */
+const OS_UNREAD = "Yam could not read this computer's permissions just now. Run yam access os in a terminal of your own to see them.";
+const AGENTS_UNREAD = "Yam could not list the agents just now, so it cannot say who is connected. Run yam access agents in a terminal of your own to see them.";
 const OS_UNMEASURED =
   "This copy of Yam was started without checking this computer's permissions, so it cannot say which ones Yam has. Run yam surface doctor to see them.";
 const OS_NONE = "This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.";
@@ -588,8 +605,15 @@ const accessScreen: Screen<AccessState> = {
         ? undefined
         : await sources.answered<Raw>("GET /agents/clients", async () => (service.getAgentsClients === undefined ? {} : await service.getAgentsClients()), {});
     const clients = list(clientsAnswered?.value["clients"]);
-    const failed = [statusAnswer, agentsAnswered, osAnswered, clientsAnswered].some((one) => one?.failed === true);
+    /*
+     * The person's status is what the screen cannot do without: what waits,
+     * what is given, a stop. Without it nothing may be said, as before
+     * (W2-26). Any other read that failed is that part's to say (W3A-56): one
+     * failure was the whole screen's, "did not load".
+     */
+    const failed = statusAnswer.failed;
     if (failed) sources.fail(UNREACHED);
+    const agentsNote = !failed && (agentsAnswered.failed || clientsAnswered?.failed === true) ? AGENTS_UNREAD : undefined;
     const agentRows: Raw[] = [
       ...list(agentsAnswer["agents"]),
       ...clients.map((one) => ({
@@ -800,15 +824,23 @@ const accessScreen: Screen<AccessState> = {
      * with nothing on this operating system to ask for.
      */
     const osNote =
-      os.length > 0 || failed ? undefined : osAnswered.refused ? OS_REFUSED : typeof osAnswer["measuredAt"] === "string" ? OS_NONE : OS_UNMEASURED;
+      os.length > 0 || failed
+        ? undefined
+        : osAnswered.failed
+          ? OS_UNREAD
+          : osAnswered.refused
+            ? OS_REFUSED
+            : typeof osAnswer["measuredAt"] === "string"
+              ? OS_NONE
+              : OS_UNMEASURED;
     const chord = stop["chord"] as Raw | undefined;
     const selected = params.selected ?? requests[0]?.id;
     return {
       ...sources.base(
         "access",
         "Access",
-        // Counts are what was answered; with no answer there is nothing to count (W2-26).
-        failed ? "did not load" : countsOf({ agents, requests, grants, stopped: stop["global"] === true }),
+        // Counts are what was answered; with no answer there is nothing to count (W2-26), nor agents nobody listed (W3A-56).
+        failed ? "did not load" : countsOf({ agents, requests, grants, stopped: stop["global"] === true, agentsKnown: agentsNote === undefined }),
         person
           ? "Who may use your sessions, your agents and your computer, and how to take it back."
           : "What this view may do with your sessions and your computer.",
@@ -837,6 +869,7 @@ const accessScreen: Screen<AccessState> = {
       holds,
       os,
       ...(osNote === undefined ? {} : { osNote }),
+      ...(agentsNote === undefined ? {} : { agentsNote }),
       recent: list(status["recent"]).map((one) => recentRow(one, label, markOf)),
       yamDrivers,
       ...(unreached === undefined ? {} : { unreached }),
@@ -845,15 +878,16 @@ const accessScreen: Screen<AccessState> = {
   },
 };
 
-/** The counts under the screen's title: who is connected, what waits, what is given, and a stop. */
+/** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */
 function countsOf(state: {
   readonly agents: ReadonlyArray<{ readonly connected: boolean }>;
   readonly requests: readonly unknown[];
   readonly grants: readonly unknown[];
   readonly stopped: boolean;
+  readonly agentsKnown?: boolean;
 }): string {
   return dotted(
-    `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
+    state.agentsKnown === false ? undefined : `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
     `${plural(state.requests.length, "request")} waiting`,
     `${plural(state.grants.length, "permission")} given`,
     state.stopped ? "every agent stopped" : undefined,
@@ -877,7 +911,7 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
   const next = foldAccessEvent(state, event);
   return next === state || next.error !== undefined
     ? next
-    : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global }) };
+    : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global, agentsKnown: next.agentsNote === undefined }) };
 }
 
 function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
@@ -1082,8 +1116,16 @@ export function chipOf(state: AccessState | undefined): { kind: ChipKind; words:
     const words = controlling.paired ? `${controlling.name} is using ${target}` : `${controlling.name} (not paired) in ${target}`;
     return { kind: "controlling", words, count: connected.length, agent: controlling.name, target };
   }
+  // With the agents not listed, who holds what is still the status's own to say (W3A-56).
+  const held = state.agentsNote === undefined ? undefined : state.holds[0];
+  if (held !== undefined) {
+    const agent = agentName(held.holder).name;
+    return { kind: "controlling", words: `${agent} is using ${held.targetName}`, count: 0, agent, target: held.targetName };
+  }
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
   if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0 };
+  // Agents nobody could list are not "No agents" (W3A-56): unchecked, with Stop.
+  if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0 };
   if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
   return { kind: "none", words: "No agents", count: 0 };
 }
