@@ -29,7 +29,7 @@
 │                              │┃  25     // False the other way round: `Unless` runs the step when the predicate fails.                                   ▓ ┃│                                        │
 │                              │┃  26     Unless {status} is "Confirmed", Click the cancel booking button                                  tier 1 · bound  ▓ ┃│                                        │
 │                              │┃  27     // True: the element the step acts on is there.                                                                  ▓ ┃│                                        │
-│                              │┃  28     Only if the Book now button is visible, Click the Book now button                                tier 1 · bound  ▓ ┃│                                        │
+│                              │┃  28     Only if the Book now button is visible, Click the Book now button                                tier 1 · bound  ░ ┃│                                        │
 │                              │┃  29     The booking result should say "Slot booked."                                                     tier 1 · bound  ░ ┃│                                        │
 │                              │┃  30                                                                                                                      ░ ┃│                                        │
 │                              │┃  31   // ── compensation ──────────────────────────────────────────────────────────────                                  ░ ┃│                                        │
@@ -44,7 +44,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                                                                                                               │
-│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                          │
-│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                         │
+│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                        ▓ │
+│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                       ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  R record a flow from what you do  b bind the selected flow's targets  h heal the last run  q quit

@@ -647,6 +647,25 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     expect(lastFrame(), "pressed twice").toContain(said);
   });
 
+  /*
+   * Found fixing W3A-88: a pane longer than its box never drew its last row.
+   * The window was counted in the box's rows, the title's among them, and one
+   * fewer drawn, so at the end of a list the row under the cursor — the last
+   * — was the one left out. Settings at 80×24 walked to its end showed
+   * "headless  true" and never "custom steps  0 definitions".
+   */
+  it("draws a scrolling pane's last row, with the cursor on it, at the end of the list", async () => {
+    const { lastFrame, stdin } = track(await cockpit("settings", {}, { columns: 80, rows: 24 }));
+    stdin.write("2");
+    await settle();
+    for (let press = 0; press < 20; press += 1) {
+      stdin.write("j");
+      await settle();
+    }
+    expect(lastFrame()).toContain("▌custom steps");
+    expect(lastFrame()).toContain("0 definitions");
+  });
+
   it("the widths follow the terminal rather than being constants", () => {
     const narrow = layoutFor(100, 30);
     const wide = layoutFor(200, 60);

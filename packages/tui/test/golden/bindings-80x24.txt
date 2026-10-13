@@ -6,7 +6,7 @@
 │ app.checkout-l… verified   ▓ │┃ app.check… /dashboard testid #0  verified  ▓ ┃
 │ app.logout-link verified   ▓ │┃ app.logou… /schedule… testid #0  verified  ▓ ┃
 │ app.schedule-b… verified   ▓ │┃ app.sched… /dashboard testid #0  verified  ▓ ┃
-│ app.sidebar-to… verified   ▓ │┃ app.sideb… /dashboard testid #0  verified  ▓ ┃
+│ app.sidebar-to… verified   ░ │┃ app.sideb… /dashboard testid #0  verified  ░ ┃
 │ booking.09-00-… verified   ░ │┃ booking.0… /booking   role #0    verified  ░ ┃
 │ booking.18-00-… verified   ░ │┃ booking.1… /booking   role #0    verified  ░ ┃
 │ booking.book-n… verified   ░ │┃ booking.b… /booking   testid #0  verified  ░ ┃

@@ -28,8 +28,8 @@
 │ login.login-b… verified   ▓ │┃ login.log… /login    testid #0 verified  ▓ ┃│                                         │
 │ login.passwor… verified   ▓ │┃ login.pas… /login    testid #0 verified  ▓ ┃│                                         │
 │ login.usernam… verified   ▓ │┃ login.use… /login    testid #0 verified  ▓ ┃│                                         │
-│ nav.book-a-sl… verified   ▓ │┃ nav.book-… /         testid #0 verified  ▓ ┃│                                         │
-│ nav.dashboard… verified   ▓ │┃ nav.dashb… /         testid #0 verified  ▓ ┃│                                         │
+│ nav.book-a-sl… verified   ░ │┃ nav.book-… /         testid #0 verified  ░ ┃│                                         │
+│ nav.dashboard… verified   ░ │┃ nav.dashb… /         testid #0 verified  ░ ┃│                                         │
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Store                                                                                                              │

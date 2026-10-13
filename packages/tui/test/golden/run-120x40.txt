@@ -26,7 +26,7 @@
 │ 00.233 locate     booking.location-field · testid "location" · matched 1 · ok · 10 ms                              ▓ │
 │ 00.240 act        type · h0 · value "Indiranagar" · ok · 7 ms                                                      ▓ │
 │ 00.241 state      ok · 0 ms                                                                                        ▓ │
-│ 00.243 locate     booking.book-now-button · testid "book-now" · matched 1 · ok · 2 ms                              ▓ │
+│ 00.243 locate     booking.book-now-button · testid "book-now" · matched 1 · ok · 2 ms                              ░ │
 │ 00.267 act        click · h1 · ok · 24 ms                                                                          ░ │
 │ 00.267 state      ok · 0 ms                                                                                        ░ │
 │ 00.269 locate     booking.booking-reference · testid "booking-reference" · matched 1 · ok · 2 ms                   ░ │

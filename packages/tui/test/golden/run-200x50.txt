@@ -38,7 +38,7 @@
 │ 00.270 read       h2 · ok · 1 ms                                                                                                                                                                   ▓ │
 │ 00.271 state      ok · 0 ms                                                                                                                                                                        ▓ │
 │ 02.052 locate     checkout.pay-button · testid "pay" · matched nothing · ok · 1781 ms                                                                                                              ▓ │
-│ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                                                                                                         ▓ │
+│ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                                                                                                         ░ │
 │ 05.628 locate     checkout.pay-button · text "Pay" · matched nothing · ok · 1785 ms                                                                                                                ░ │
 │ 07.413 locate     checkout.pay-button · css "[data-testid="pay"]" · matched nothing · ok · 1784 ms                                                                                                 ░ │
 │ 09.187 locate     checkout.pay-button · xpath "//*[@data-testid='pay']" · matched nothing · ok · 1775 ms                                                                                           ░ │

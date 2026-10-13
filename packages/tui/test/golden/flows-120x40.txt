@@ -17,7 +17,7 @@
 │                           │┃  13   //                                          ▓ ┃│                                  │
 │                           │┃  14   // Three guards, one of each subject the IR…▓ ┃│                                  │
 │                           │┃  15   // step's own element. The two that are fal…▓ ┃│                                  │
-│                           │┃  16   // application at all.                      ▓ ┃│                                  │
+│                           │┃  16   // application at all.                      ░ ┃│                                  │
 │                           │┃  17                                               ░ ┃│                                  │
 │                           │┃  18   story: I want to see guards decide          ░ ┃│                                  │
 │                           │┃  19     Click the Book a slot li… tier 1 · bound  ░ ┃│                                  │
@@ -34,7 +34,7 @@
 └───────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                               │
-│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need … │
-│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need… │
+│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need…▓ │
+│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not nee…░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  h heal the last run  q quit

@@ -35,6 +35,6 @@
 │ 4 Recent                                                                                                             │
 │ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                   it was older than Yam…▓ │
 │ 29 minutes ago  You            shared a session with cursor                                                        ▓ │
-│                 cursor: not paired — this is the name it gives itself                                              ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

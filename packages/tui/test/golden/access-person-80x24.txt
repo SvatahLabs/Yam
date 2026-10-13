@@ -18,7 +18,7 @@
 │ 4 Recent                                                                     │
 │ 10 hours ago    Yam            stopped keeping the … it was older than Yam…▓ │
 │ 29 minutes ago  You            shared a session wit…                       ▓ │
-│                 cursor: not paired — this is the name it gives itself      ▓ │
+│                 cursor: not paired — this is the name it gives itself      ░ │
 └──────────────────────────────────────────────────────────────────────────────┘
  3 Request from Claude Code has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

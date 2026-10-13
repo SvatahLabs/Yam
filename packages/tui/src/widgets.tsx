@@ -167,21 +167,28 @@ export function Frame(props: FrameProps): React.JSX.Element {
    */
   const laidOut = (width: number): Array<{ row: Line; line: number }> =>
     content.lines.flatMap((line, at) => rowsOf(line, width).map((row) => ({ row, line: at })));
+  /*
+   * The title takes the first of `rows`, and the list the rest. The window was
+   * counted in all of them and one fewer drawn, so at the end of a list the
+   * last row — the cursor's — was never on screen, and a list one row too
+   * long drew no bar and lost its last row (found fixing W3A-88).
+   */
+  const listRows = Math.max(1, rows - 1);
   const narrow = laidOut(inner - 1);
-  const visual = narrow.length > rows ? laidOut(inner - 2) : narrow;
+  const visual = narrow.length > listRows ? laidOut(inner - 2) : narrow;
   const total = visual.length;
   const cursorRow = visual.findIndex((one) => one.line === props.cursor);
-  const start = window(cursorRow < 0 ? props.cursor : cursorRow, total, rows);
-  const shown = visual.slice(start, start + rows);
-  const bar = scrollbar(start, rows, total, rows);
-  const gutter = total > rows;
+  const start = window(cursorRow < 0 ? props.cursor : cursorRow, total, listRows);
+  const shown = visual.slice(start, start + listRows);
+  const bar = scrollbar(start, listRows, total, listRows);
+  const gutter = total > listRows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
-  /* What is on screen is what is drawn below: the title takes the first of `rows`. */
+  /* What is on screen is what is drawn below. */
   props.onDrawn?.({
     width: visual === narrow ? inner - 1 : inner - 2,
     rows: visual.map(({ row }) => (row.ask === undefined ? { key: row.key } : { key: row.key, ask: row.ask })),
     from: total === 0 ? 0 : start,
-    to: total === 0 ? 0 : Math.min(total, start + Math.max(0, rows - 1)),
+    to: total === 0 ? 0 : Math.min(total, start + listRows),
   });
 
   const drawn: React.JSX.Element[] = [];
