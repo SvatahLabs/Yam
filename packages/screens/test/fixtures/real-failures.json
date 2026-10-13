@@ -127,5 +127,20 @@
     "where": "packages/adapter-process/src/surface.ts programMissing, a path to a file without execute permission, through the broker's connect",
     "code": "CONNECT_FAILED",
     "said": "\"/Users/person/notes.txt\" is not a program this computer can run: it is not marked as one (it has no execute permission). Give the path of a program, or its name on PATH."
+  },
+  "atspiBusDown": {
+    "where": "packages/adapter-atspi/src/bridge.ts availability(), gdbus finding no org.a11y.Bus on the session bus (toolkit accessibility off, or at-spi2-core not running), through surface.ts open() and the broker's connect (CONNECT_FAILED); what the bus said is gdbus's own words for a name nothing provides",
+    "code": "CONNECT_FAILED",
+    "said": "`org.a11y.Bus` did not answer on the session bus. Turn toolkit accessibility on (GNOME: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`) and make sure `at-spi2-registryd` is running. What the bus said: Error: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files"
+  },
+  "atspiNoAddress": {
+    "where": "packages/adapter-atspi/src/bridge.ts availability(), org.a11y.Bus answering without an address, through surface.ts open() and the broker's connect (CONNECT_FAILED)",
+    "code": "CONNECT_FAILED",
+    "said": "`org.a11y.Bus` answered without an address."
+  },
+  "atspiUnreachable": {
+    "where": "packages/adapter-atspi/src/surface.ts open(), a bridge that gave no reason, through the broker's connect (CONNECT_FAILED)",
+    "code": "CONNECT_FAILED",
+    "said": "The accessibility bus is not reachable."
   }
 }

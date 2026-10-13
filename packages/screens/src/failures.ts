@@ -35,6 +35,7 @@ export type FailureKind =
   | "service-gone"
   | "permission-refused"
   | "permission-unchecked"
+  | "accessibility-off"
   | "screen-unavailable"
   | "app-slow"
   | "app-not-running"
@@ -268,6 +269,12 @@ const AX_REFUSED = /^(?:The macOS Accessibility permission is not granted \()/;
 /** System Events' own refusal of an assistive-access call, mid-session. */
 const AX_REVOKED = /not allowed assistive access|\(-25211\)|\(-1719\)/;
 /** A screen capture that needs the Screen Recording permission. */
+/**
+ * Linux's accessibility bus not answering when Yam connects to an app
+ * (adapter-atspi: the bridge's availability, and its open when the bridge gave
+ * no reason): toolkit accessibility is off, or the bus is not running (W3A-74).
+ */
+const ATSPI_OFF = /^(?:`org\.a11y\.Bus` (?:did not answer on the session bus\.|answered without an address\.)|The accessibility bus is not reachable\.)/;
 const SCREEN_REFUSED = /needs the Screen Recording permission|could not create image from display/;
 /** The bridge's budget for reading a window, with the permission granted. */
 const SLOW_WINDOW = /^(?:The accessibility bridge did not finish reading the window of "(.+?)" within \d+ ms)/;
@@ -475,6 +482,22 @@ export const FAILURES: readonly Entry[] = [
     when: (read) => /^(?:The macOS Accessibility permission could not be checked\b|The accessibility call did not answer within \d+ ms)/.test(read.said),
     words: () => ({
       sentence: "Yam could not find out from macOS whether it may use other apps: macOS did not answer in time. Connect again in a moment.",
+    }),
+  },
+  {
+    kind: "accessibility-off",
+    /*
+     * An app on Linux, and the desktop's accessibility bus did not answer: its
+     * toolkit accessibility is off, or the bus is not running. It fell to
+     * "That did not work", with what to do only behind Details (W3A-74). Not
+     * macOS's refusal and not a setting Yam can open: the person turns it on in
+     * their desktop, and an app started before then publishes no controls, so
+     * it is opened again.
+     */
+    when: (read) => ATSPI_OFF.test(read.said),
+    words: () => ({
+      sentence:
+        "This computer's accessibility support is off or not running, so Yam cannot read other apps. Turn it on — on GNOME, run gsettings set org.gnome.desktop.interface toolkit-accessibility true — then open the app again and connect again.",
     }),
   },
   {

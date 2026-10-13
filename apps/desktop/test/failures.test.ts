@@ -486,6 +486,8 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
     { name: "axBudget", sentence: "\"TextEdit\" has more in its window than Yam could read in time. Close what you do not need in it, then try again.", fix: [] as string[] },
     { name: "appNoWindow", sentence: "Yam could not find a window of that app. Check that it is open and one of its windows is showing — not minimised — then try again.", fix: [] as string[] },
     { name: "unsafePort", sentence: "The browser will not open that address: browsers keep its port for other uses. Use another port, then connect again.", fix: [] as string[] },
+    // An app on Linux with its accessibility bus not answering (W3A-74): what is off, and how to turn it on.
+    { name: "atspiBusDown", sentence: "This computer's accessibility support is off or not running, so Yam cannot read other apps. Turn it on — on GNOME, run gsettings set org.gnome.desktop.interface toolkit-accessibility true — then open the app again and connect again.", fix: [] as string[] },
   ]) {
     it(`a connect refused with ${one.name}: ${one.sentence}`, async () => {
       const said = real(one.name);

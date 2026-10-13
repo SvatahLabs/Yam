@@ -227,6 +227,9 @@ describe("a service's answer is read for what it says, never shown raw (W2U-57)"
  * recognised, and its words for an app with no window said it was not open.
  * Every text here is what the runtime says (fixtures/real-failures.json).
  */
+const SENTENCE_ATSPI =
+  "This computer's accessibility support is off or not running, so Yam cannot read other apps. Turn it on — on GNOME, run gsettings set org.gnome.desktop.interface toolkit-accessibility true — then open the app again and connect again.";
+
 describe("each failure is said for what it is, on the runtime's real words (W2U-58)", () => {
   const RAW = /\/(Users|tmp|private)\/|browserType|locator\.|page\.goto|net::ERR_|osascript|ECONNREFUSED|ENOTFOUND|ENOENT|EACCES|fetch failed|answered \d{3}|\{"|-25211|spawn npx|LLD/;
   const cases: ReadonlyArray<{ name: string; kind: FailureKind; sentence: string; action?: string; not: FailureKind[] }> = [
@@ -245,6 +248,10 @@ describe("each failure is said for what it is, on the runtime's real words (W2U-
     // A program that is not there is a connect that failed, said for what it is (W2U-60).
     { name: "programMissing", kind: "program-missing", sentence: "This computer has no program called \"nosuchprogram-v2u\". Check its name, then connect again.", not: [] },
     { name: "programNotRunnable", kind: "program-missing", sentence: "\"notes.txt\" is not a program this computer can run. Choose a program, then connect again.", not: [] },
+    // Linux's accessibility bus not answering on connect: its own sentence and what to do, not "That did not work" (W3A-74).
+    { name: "atspiBusDown", kind: "accessibility-off", sentence: SENTENCE_ATSPI, not: ["unknown", "permission-refused"] },
+    { name: "atspiNoAddress", kind: "accessibility-off", sentence: SENTENCE_ATSPI, not: ["unknown", "permission-refused"] },
+    { name: "atspiUnreachable", kind: "accessibility-off", sentence: SENTENCE_ATSPI, not: ["unknown", "permission-refused"] },
   ];
   for (const one of cases) {
     it(`${one.name}: ${one.kind}`, () => {

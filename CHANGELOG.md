@@ -458,7 +458,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   internet said the address did not answer; an agent's program that was not
   installed said a file could not be read; and an app with no window said it
   was not open. Yam now goes by the code a failure came with and the words of
-  what raised it, and says each of these for what it is.
+  what raised it, and says each of these for what it is. On Linux, an app
+  whose desktop has its accessibility support off said "That did not work";
+  it now says so, and how to turn it on.
 - **Session says what went wrong with a session in words.** When an action,
   a request or a read failed, Session's alert and the Last action card showed
   what the broker said — `locator.click: Timeout 30000ms exceeded. Call log…`,
