@@ -202,6 +202,12 @@ describe("a declared secret is withheld however an address encodes it (W1B-22)",
     }
   });
 
+  it("withholds it in any case: a parser writes a host in lower case, and a host is the same in any case (W3A-72)", () => {
+    expect(withoutSecrets("GET http://tok3nxyz.localhost:59999/api failed: fetch failed", ["Tok3nXYZ"])).toBe("GET http://[secret].localhost:59999/api failed: fetch failed");
+    expect(withoutSecrets("http://TOK3NXYZ.localhost/", ["Tok3nXYZ"])).toBe("http://[secret].localhost/");
+    expect(withoutSecrets("http://tok3nxyz%2Ehost/", ["Tok3nXYZ.host"])).toBe("http://[secret]/");
+  });
+
   it("leaves what is not the secret as it was", () => {
     expect(withoutSecrets("https://example.com/my+other/thing", ["my s3cret/key"])).toBe("https://example.com/my+other/thing");
     expect(withoutSecrets("no secret here", [""])).toBe("no secret here");

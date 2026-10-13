@@ -197,3 +197,27 @@ describe("a declared secret is withheld from failures, answers and events (W2U-5
     expect(answer.error?.message).toBe(`The page navigated to ${BASE}/welcome?code=[REDACTED] while it was read.`);
   });
 });
+
+/*
+ * W3A-72: a secret in an address's host. An address's parser writes its host
+ * in lower case — new URL() in adapter-http, the broker's own name for a
+ * session — and a host means the same in any case, so the lower-case form is
+ * the secret. The matching was case-sensitive, and "tok3nxyz" was kept in the
+ * failure, the session's events and its name in the list.
+ */
+describe("a secret in an address's host is withheld however its case was written (W3A-72)", () => {
+  it("from the failure, the session's events and its name", async () => {
+    next.navigate = undefined;
+    const opened = await op("connect", { url: "http://Tok3nXYZ.localhost:59999/api", adapter: "http", secrets: ["Tok3nXYZ"] });
+    expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+    const session = opened.result!["sessionId"] as string;
+    // adapter-http names the address as new URL() writes it: the host in lower case.
+    next.request = fetchFailed("http://tok3nxyz.localhost:59999/api/items");
+    const answer = await op("request", { session, request: { name: "request", method: "GET", url: "/items" } });
+    expect(answer.status).toBe("failed");
+    expect(answer.error?.message.toLowerCase()).not.toContain("tok3nxyz");
+    expect((await eventsOf(session)).toLowerCase()).not.toContain("tok3nxyz");
+    expect(JSON.stringify(await op("sessions", {})).toLowerCase()).not.toContain("tok3nxyz");
+  });
+});
+

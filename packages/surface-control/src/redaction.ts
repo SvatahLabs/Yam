@@ -182,6 +182,11 @@ const WITHHELD = "[secret]";
  * encodes it (W1B-22): each character as itself or percent-encoded, in either
  * case, once or twice, and a space as `+` too. An empty secret withholds
  * nothing.
+ *
+ * In any case of its letters (W3A-72): an address's parser writes its host in
+ * lower case — new URL() in adapter-http, the broker's own name for a session —
+ * and a host is the same in any case, so a secret declared in a host was kept,
+ * lower-cased, in a failure, the session's events and its name.
  */
 export function withoutSecrets(text: string, secrets: readonly string[]): string {
   let out = text;
@@ -231,7 +236,7 @@ function secretPattern(secret: string): RegExp {
     const encoded = [...encoder.encode(char)].map(encodedByte).join("");
     return `(?:${literal}|${encoded}${char === " " ? "|\\+" : ""})`;
   });
-  return new RegExp(parts.join(""), "g");
+  return new RegExp(parts.join(""), "gi");
 }
 
 /**

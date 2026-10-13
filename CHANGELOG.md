@@ -186,7 +186,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   action card. Every answer withholds it now, failed or not, and so do the
   session's events and its name in the list of sessions. A secret `connect`
   or `request` declares is kept with the session, as one `act` declares has
-  been, and is withheld however an address encodes it.
+  been, and is withheld however an address encodes it — and in any case of
+  its letters, since an address's parser writes a host in lower case.
 
 ### Added
 
