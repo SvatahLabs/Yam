@@ -15,7 +15,8 @@
  * What it writes: 8-bit RGB (colour type 2) when every pixel is opaque, 8-bit
  * RGBA (type 6) otherwise, not interlaced, filter 0 on every line. What it
  * reads: 8-bit grey, RGB, palette, grey with alpha and RGBA, not interlaced,
- * every filter, with palette transparency. It refuses 1-, 2-, 4- and 16-bit
+ * every filter, with palette transparency and a grey or RGB colour key
+ * (W3A-15). It refuses 1-, 2-, 4- and 16-bit
  * samples, interlacing, a bad CRC, a missing chunk and trailing garbage in
  * the image data — each with what was wrong.
  */
@@ -191,6 +192,21 @@ export function decodePng(png: Uint8Array): RawImage {
       lines[to + i] = value & 0xff;
     }
   }
+  /*
+   * A colour key on grey and RGB (W3A-15): tRNS names the one sample value that
+   * is transparent, as 16-bit values whose low byte is the 8-bit sample. It was
+   * read and used only for a palette, so a keyed pixel came back opaque.
+   */
+  let greyKey: number | undefined;
+  let rgbKey: readonly [number, number, number] | undefined;
+  if (transparency !== undefined && colour === 0) {
+    if (transparency.length !== 2) throw new UnsupportedPng("its transparency for grey is not one two-byte value");
+    greyKey = transparency.readUInt16BE(0);
+  }
+  if (transparency !== undefined && colour === 2) {
+    if (transparency.length !== 6) throw new UnsupportedPng("its transparency for RGB is not three two-byte values");
+    rgbKey = [transparency.readUInt16BE(0), transparency.readUInt16BE(2), transparency.readUInt16BE(4)];
+  }
   const out = new Uint8Array(width * height * 4);
   for (let p = 0; p < width * height; p += 1) {
     const at = p * channels;
@@ -198,13 +214,13 @@ export function decodePng(png: Uint8Array): RawImage {
     switch (colour) {
       case 0:
         out[o] = out[o + 1] = out[o + 2] = lines[at]!;
-        out[o + 3] = 255;
+        out[o + 3] = greyKey !== undefined && lines[at] === greyKey ? 0 : 255;
         break;
       case 2:
         out[o] = lines[at]!;
         out[o + 1] = lines[at + 1]!;
         out[o + 2] = lines[at + 2]!;
-        out[o + 3] = 255;
+        out[o + 3] = rgbKey !== undefined && lines[at] === rgbKey[0] && lines[at + 1] === rgbKey[1] && lines[at + 2] === rgbKey[2] ? 0 : 255;
         break;
       case 3: {
         const index = lines[at]!;

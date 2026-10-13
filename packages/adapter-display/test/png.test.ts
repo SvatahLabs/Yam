@@ -98,6 +98,22 @@ describe("the PNG codec (CA-K02)", () => {
     expect([...decodePng(handmade(2, 1, 3, 1, [[0, 0, 1]], [["PLTE", plte], ["tRNS", trns]])).data]).toEqual([255, 0, 0, 255, 0, 255, 0, 0]);
   });
 
+  /*
+   * A colour key on grey and RGB (W3A-15): a tRNS chunk there names the one
+   * sample value that is transparent. The decoder read the chunk and used it
+   * only for a palette, so a keyed pixel came back opaque where ImageMagick
+   * reads it transparent (the verification's masking checker).
+   */
+  it("reads a grey and an RGB colour key as transparent, and refuses a key of the wrong length", () => {
+    // Grey 8-bit, key 0x0040: the second pixel is the key.
+    const grey = decodePng(handmade(2, 1, 0, 1, [[0, 0x20, 0x40]], [["tRNS", Buffer.from([0x00, 0x40])]]));
+    expect([...grey.data]).toEqual([0x20, 0x20, 0x20, 255, 0x40, 0x40, 0x40, 0]);
+    // RGB 8-bit, key (10, 20, 30): the first pixel is the key, the second differs in blue only.
+    const rgb = decodePng(handmade(2, 1, 2, 3, [[0, 10, 20, 30, 10, 20, 31]], [["tRNS", Buffer.from([0, 10, 0, 20, 0, 30])]]));
+    expect([...rgb.data]).toEqual([10, 20, 30, 0, 10, 20, 31, 255]);
+    expect(() => decodePng(handmade(1, 1, 2, 3, [[0, 1, 2, 3]], [["tRNS", Buffer.from([0, 1])]]))).toThrow(/transparency/);
+  });
+
   it("refuses what it cannot read, and says why", () => {
     const cases: Array<[Buffer, RegExp]> = [
       [Buffer.from("not a png at all"), /signature/],
