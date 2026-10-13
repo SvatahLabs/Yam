@@ -1037,6 +1037,22 @@ body {
   flex-wrap: wrap;
 }
 
+/*
+ * What the window stacks starts at one edge (W3A-89): its paragraph kept a
+ * zero state's padding and its alert the margin an alert has between a
+ * screen's toolbar and its sections, 20 px in from the heading and the button
+ * — and in Session's connect form, the alert of a connect that failed 20 px
+ * in from the fields above it. The column's gap is the space between them.
+ */
+.sv-welcome .sv-empty {
+  padding: 0;
+}
+.sv-welcome .sv-alert,
+.sv-surfaces-connect .sv-alert {
+  margin-left: 0;
+  margin-right: 0;
+}
+
 .sv-welcome-log {
   color: var(--muted);
   font-size: 12px;
