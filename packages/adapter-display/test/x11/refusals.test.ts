@@ -9,6 +9,10 @@
  * to an application you were not allowed to use." — about the window the
  * click was aimed at, which was in scope (found by the wave 3a verification
  * under openbox, after its Alt+Middle binding had taken the focus away).
+ *
+ * W3A-81: the helper's refusals printed Python's repr — "cannot type
+ * '\u200b'", "No event called 'teleport'" — where a person reads a
+ * character by its code point and name, and an event by its name.
  */
 import { describe, expect, it } from "vitest";
 import { x11Bench, x11Here } from "./bench.js";
@@ -41,6 +45,36 @@ describe.skipIf(!here.ready)(`refusals that say what is in the way${here.ready ?
         expect((await bench.received(theirs)).filter((one) => one.kind !== "motion"), event.type).toEqual([]);
         expect(await bench.pressed()).toEqual({ keys: [], buttons: [] });
       }
+    } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  it("names a character by its code point and name, and an event plainly, never by Python's repr (W3A-81)", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      const scope = { pids: [bench.apps.in.pid] };
+      const guard = { view: scope, pointer: scope, keyboard: scope, excluded: {} };
+      await bench.focus(mine);
+      await bench.unproducible!();
+      const reasons: string[] = [];
+      for (const events of [
+        [{ type: "type", text: "a\u200bb" }],
+        [{ type: "type", text: "a\u0007b" }],
+        [{ type: "key", chords: [["\u00e9"]], repeat: 1 }],
+        [{ type: "teleport" }],
+      ]) {
+        const outcomes = await bench.driver.run({ events: events as never, guard });
+        expect(outcomes[0]!.status, JSON.stringify(events)).toBe("refused");
+        reasons.push(outcomes[0]!.reason ?? "");
+      }
+      expect(reasons[0]).toContain("U+200B ZERO WIDTH SPACE");
+      expect(reasons[1]).toContain("U+0007 (a control character)");
+      expect(reasons[2]).toContain('"é" (U+00E9 LATIN SMALL LETTER E WITH ACUTE)');
+      expect(reasons[3]).toContain('"teleport"');
+      for (const reason of reasons) expect(reason).not.toMatch(/'|\\u|\\x/);
+      expect((await bench.received(mine)).filter((one) => one.kind === "key-press")).toEqual([]);
     } finally {
       await bench.dispose();
     }

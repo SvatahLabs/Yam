@@ -67,7 +67,7 @@
  * display.
  */
 export const X11_HELPER = String.raw`
-import ctypes, json, os, select, signal, stat, sys, time, base64
+import ctypes, json, os, select, signal, stat, sys, time, base64, unicodedata
 
 CONFIG = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 STATE = CONFIG.get("state")
@@ -178,7 +178,7 @@ x11.XSetIOErrorHandler(ctypes.cast(IO_HANDLER, c_void_p))
 display_name = CONFIG.get("display") or os.environ.get("DISPLAY")
 dpy = x11.XOpenDisplay(display_name.encode() if display_name else None)
 if not dpy:
-    say({"hello": True, "ok": False, "error": "no-display", "message": "There is no X display to reach (DISPLAY is " + (repr(display_name) if display_name else "not set") + ")."})
+    say({"hello": True, "ok": False, "error": "no-display", "message": "There is no X display to reach (DISPLAY is " + (display_name if display_name else "not set") + ")."})
     sys.exit(2)
 root = x11.XDefaultRootWindow(dpy)
 
@@ -825,6 +825,24 @@ def keysym_named(name):
     sym = x11.XStringToKeysym(name.encode())
     return sym or None
 
+def describe_char(ch):
+    """A character as a person reads it in a sentence (W3A-81): itself and its code point and name when it is visible,
+    its code point and name when it is not, and what it is when it has no name — never Python's repr."""
+    o = ord(ch)
+    if 0xd800 <= o <= 0xdfff:
+        return "U+%04X (half of a surrogate pair)" % o
+    name = unicodedata.name(ch, "")
+    category = unicodedata.category(ch)
+    if not name:
+        return "U+%04X (%s)" % (o, "a control character" if category == "Cc" else "a character with no name")
+    if category[0] in "LNPS":
+        return '"%s" (U+%04X %s)' % (ch, o, name)
+    return "U+%04X %s" % (o, name)
+
+def plain(value):
+    """A name a caller sent, printed as it is: a string in double quotes, anything else by its JSON."""
+    return '"%s"' % value if isinstance(value, str) else json.dumps(value)
+
 def char_keysym(ch):
     """The keysym that types a character, or None when no keysym can: a control character other than
     tab and newline (the Unicode keysyms start at U+0100, and Latin-1's are 0x20-0x7e and 0xa0-0xff), or
@@ -1224,7 +1242,7 @@ def press_named(names, guard):
         sym = keysym_named(name)
         found = None if sym is None else keycode_for(sym, state)
         if found is None:
-            raise Refused("CANNOT_TYPE", "This keyboard has no key for %s. Nothing was sent." % name)
+            raise Refused("CANNOT_TYPE", "This keyboard has no key for %s. Nothing was sent." % (describe_char(name) if len(name) == 1 else plain(name)))
         kc, shift, _, _ = found
         if shift and name not in MODS:
             codes.append(x11.XKeysymToKeycode(dpy, SHIFT_L))
@@ -1247,12 +1265,12 @@ def type_text(index, text, guard, delay_ms):
     unproducible = [c for c in chars if char_keysym(c) is None]
     if unproducible:
         # Refused, not replaced (design §12.3): before the first character is sent.
-        raise Refused("CANNOT_TYPE", "No key can type the character U+%04X, so none of the text was typed." % ord(unproducible[0]), typed=0)
+        raise Refused("CANNOT_TYPE", "No key can type %s, so none of the text was typed." % describe_char(unproducible[0]), typed=0)
     state = keymap()
     km, spare, per = state
     missing = [c for c in chars if char_keysym(c) not in km]
     if missing and not spare:
-        raise Refused("CANNOT_TYPE", "This keyboard cannot type %r, and has no spare key to type it with, so none of the text was typed." % missing[0], typed=0)
+        raise Refused("CANNOT_TYPE", "This keyboard cannot type %s, and has no spare key to type it with, so none of the text was typed." % describe_char(missing[0]), typed=0)
     _, _, mask = pointer_now()
     mine = 0
     for kc in PRESSED_KEYS:
@@ -1444,7 +1462,7 @@ def run_event(index, event, guard, delay_ms):
     if kind == "wait":
         pause(min(int(event["durationMs"]), MAX_HOLD_MS))
         return ok
-    raise Refused("INVALID_ARGUMENT", "No event called %r." % kind)
+    raise Refused("INVALID_ARGUMENT", ("There is no event called %s. Nothing was sent." % plain(kind)) if kind is not None else "That event has no type. Nothing was sent.")
 
 def application_name_at(x, y):
     chain = under(x, y)
@@ -1596,7 +1614,7 @@ def answer(request):
         elif op == "grabStop":
             result = dict(grab_stop(), ok=True)
         else:
-            result = {"ok": False, "error": "unknown-op", "message": "No operation called %r." % op}
+            result = {"ok": False, "error": "unknown-op", "message": "There is no operation called %s." % plain(op)}
     except Exception as error:
         result = {"ok": False, "error": "failed", "message": "%s: %s" % (type(error).__name__, error)}
     result["id"] = rid
