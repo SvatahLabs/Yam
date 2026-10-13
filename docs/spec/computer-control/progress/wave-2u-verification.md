@@ -237,7 +237,7 @@ The implementer's W2U-01 to W2U-05 are in progress/wave-2u.md. This verification
 | W2U-82 | med | Record's gateway as most people first meet it (a display, no credential: the person) was cut in the bar at 1100×760 | fixed `0a1411a` |
 | W2U-83 | low | Access's "Given to" drew "node, not Yam" a word to a line at 900×680 and 200% | fixed `aa110b1` |
 | W2U-84 | med | At 900×680 and 200% the permissions table was wider than its box, and "Ask for it" was cut at the edge | fixed `8b1ec8e` |
-| W2U-85 | test | The see pass counts a control in a box that scrolls sideways as reachable, though a Mac draws no scroll bar; W2U-84 passed it | open → CA-X09 |
+| W2U-85 | test | The see pass counts a control in a box that scrolls sideways as reachable, though a Mac draws no scroll bar; W2U-84 passed it | fixed by wave 3a's verification (W3A-68, `632c427`) |
 | W2U-86 | low | Flows counted "1 errors" and "1 warnings" | fixed `9b03970` |
 | W2U-87 | low | The screenshots committed under `reports/` predate this verification's fixes; a locked display draws the window at another height, so they were not retaken | open, the owner's display |
 | W2U-88 | test | W2U-57's full-disk case pressed Edit before the chosen flow had loaded; on the Linux leg's load the load landed after and closed the editor, and the case timed out | fixed `dbc380a` |
@@ -272,7 +272,7 @@ What a person met there was found by looking, by driving the packaged app, and b
 - W2-39: Yam's exclusion must cover wave 3's input permissions (3b).
 
 **A later UX task (CA-X09, filed in tasks.md)**
-- The long tail the looking found (the two sheet reviews, `sheet-review-a.md` and `sheet-review-b.md`, are its list), the screens below 1100×760, the cockpit's pane that hides its last row, help and the palette overflowing at 80×24, W2U-02 (Recent at 80×24), and W2U-85 (a control in a box that scrolls sideways counted as reachable).
+- The long tail the looking found (the two sheet reviews, `sheet-review-a.md` and `sheet-review-b.md`, are its list), the screens below 1100×760, the cockpit's pane that hides its last row, help and the palette overflowing at 80×24, and W2U-02 (Recent at 80×24). W2U-85 (a control in a box that scrolls sideways counted as reachable) was fixed by wave 3a's verification (W3A-68).
 
 **Filed, low**
 - W2U-36: the browser-install route leaves no audit entry. W2U-41: Resume from Yam reaches only Yam's own broker while Stop reaches every one (fails safe). W2U-63: *Install the browser* always installs Chromium, whichever browser the failure named. W2U-77: take and release events are not folded, so the chip learns of them on the next reload (within 15 s). W2U-78: a hold can be drawn on the wrong agent (a closed session keeps its hold; holders are matched by name). From the implementer: W2U-03, W2U-04, W2U-05 (the sheet's path is in the final report); W2-01, W2-02, W2-03, W2-06, W2-07.
