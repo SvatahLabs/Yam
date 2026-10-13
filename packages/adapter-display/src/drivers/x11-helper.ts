@@ -549,8 +549,9 @@ def under(x, y):
     """The windows a pointer event at (x, y) reaches, the root's child first and the one it is delivered to last, as the
     server finds them: XTranslateCoordinates descends as the server's own hit-test does, through borders, children, and
     bounding and input shapes. None when the server cannot say."""
-    found = []
-    into = root
+    return descend(x, y, [], root)
+
+def descend(x, y, found, into):
     tx, ty, kid = c_int(), c_int(), Window()
     while True:
         ERRORS.clear()
@@ -560,6 +561,43 @@ def under(x, y):
             return found
         found.append(kid.value)
         into = kid.value
+
+def under_past(x, y, past):
+    """As under(), with the top-levels that past() answers true for looked through (W3A-33): a drag's source draws its drag
+    image, an override-redirect window of its own, under the pointer, and the drop goes to what is under that. The
+    top-level looked into is the topmost other viewable one whose box, border included, holds the point; inside it the
+    server's own hit-test goes on, shapes included."""
+    chain = under(x, y)
+    if not chain or not past(chain[0]):
+        return chain
+    tx, ty, kid = c_int(), c_int(), Window()
+    for top in reversed(children(root)[0]):
+        if past(top):
+            continue
+        a = attributes(top)
+        if a is None or a.map_state != 2:
+            continue
+        b = a.border_width
+        ERRORS.clear()
+        if not x11.XTranslateCoordinates(dpy, root, top, x, y, byref(tx), byref(ty), byref(kid)) or ERRORS:
+            return None
+        if -b <= tx.value < a.width + b and -b <= ty.value < a.height + b:
+            return descend(x, y, [top], top)
+    return []
+
+def drag_image_of(window, owners):
+    """What a drag that starts in a window may draw: an override-redirect top-level made by the same client, or by
+    another connection of the same process (W3A-33)."""
+    base, owner = base_of(window), owners.of(window)
+    def mine(top):
+        a = attributes(top)
+        if a is None or not a.override_redirect:
+            return False
+        if base_of(top) == base:
+            return True
+        theirs = owners.of(top)
+        return owner is not None and theirs is not None and theirs["pid"] == owner["pid"] and theirs.get("start") == owner.get("start")
+    return mine
 
 def ancestry(window):
     """A window and the windows it is inside, up to the root's child, that one first; None when it is gone."""
@@ -670,10 +708,10 @@ def judge(windows, owners, matcher, rule, typed=None):
             reason = WHY[why][1] if typed is None else WHY[why][1] + " Typed %d characters first." % typed
             raise Refused(WHY[why][0], reason, **extra)
 
-def check_pointer(x, y, guard, expect):
+def check_pointer(x, y, guard, expect, past=None):
     if not PRESSED_BUTTONS and grab_held("pointer"):
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent.")
-    chain = under(x, y)
+    chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
     if not chain:
@@ -1250,8 +1288,10 @@ def drag(event, guard):
     fx, fy, _ = point_or_current(event["from"])
     tx, ty, _ = point_or_current(event["to"])
     with Grabbed():
-        check_pointer(fx, fy, guard, event.get("expect"))
+        source = check_pointer(fx, fy, guard, event.get("expect"))
         move_to(fx, fy)
+    # The drop goes to what is under the source's own drag image, not to the image (W3A-33).
+    image = drag_image_of(source, Owners())
     mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
     if mods:
         with Grabbed():
@@ -1269,7 +1309,7 @@ def drag(event, guard):
             x11.XFlush(dpy)
         pause(15)
         with Grabbed():
-            check_pointer(tx, ty, guard, event.get("expectEnd"))
+            check_pointer(tx, ty, guard, event.get("expectEnd"), image)
             fake_button(1, False)
     except (Refused, Abandon):
         # A refusal never becomes a drop: Escape, and let go where it started (design §12.1).
