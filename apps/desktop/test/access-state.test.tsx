@@ -261,3 +261,29 @@ describe("before the broker's first answer (W3A-45)", () => {
     expect(small.container.querySelector("#request-panel")).not.toBeNull();
   });
 });
+
+/**
+ * Another copy's resume (W3A-57, from the wave 3a re-check: the checker's
+ * variant D of W2U-42). The window follows every copy of Yam on the account,
+ * and took another copy's access.resumed as this copy's: while this copy's
+ * agents were stopped, the small window's chip turned back to Stop until the
+ * read the event set out answered.
+ */
+describe("another copy's resume, while this copy is stopped (W3A-57)", () => {
+  it("the small window: the chip stays stopped, with Resume, while the read after it is out and after", async () => {
+    const stopped = { stopped: true, stop: { global: true, agents: [], by: "You (Yam)", at: "2026-10-12T20:00:00.000Z" } };
+    const small = await mountSmall(access(stopped));
+    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: Agents stopped"));
+    const loads = holdLoads(small);
+    small.fire({ kind: "access.resumed", elsewhere: true, broker: "http://127.0.0.1:49152", stop: { global: false, agents: [] }, by: "You (terminal)" });
+    await settle(30);
+    const chip = small.container.querySelector("#access-chip")?.getAttribute("aria-label");
+    const resume = small.container.querySelector("#access-chip-resume") !== null;
+    expect(chip, "another copy's resume turned this copy's chip back to Stop").toBe("Access: Agents stopped");
+    expect(resume).toBe(true);
+    for (const one of loads.held.splice(0)) await act(async () => one(answered(stopped)));
+    loads.release();
+    await settle(30);
+    expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: Agents stopped");
+  });
+});

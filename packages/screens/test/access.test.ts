@@ -1019,3 +1019,28 @@ describe("Access when one of its reads fails (W3A-56)", () => {
     expect(state.subtitle).toBe("did not load");
   });
 });
+
+/*
+ * W3A-57, from the wave 3a re-check (recheck-views, N2): the views follow
+ * every copy of Yam on the account, and the fold took another copy's
+ * access.resumed as this copy's — the small window's chip turned from
+ * "Agents stopped" back to Stop while this copy's agents were still
+ * stopped, until the next read answered. A stop or a resume belongs to the
+ * copy that says it; this copy's own read says what holds here.
+ */
+describe("another copy's stop and resume (W3A-57)", () => {
+  const OTHER = "http://127.0.0.1:49152";
+  it("leave this copy's stop as it is, until this copy says otherwise", async () => {
+    const stopped = await load({ status: { ...FIXTURE.status, stopped: true, stop: { global: true, agents: [], by: "You (Yam)" } }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(chipOf(stopped).kind).toBe("stopped");
+    const resumedThere = applyAccessEvent(stopped, { kind: "access.resumed", elsewhere: true, broker: OTHER, stop: { global: false, agents: [] }, by: "You (terminal)" });
+    expect(resumedThere.stop.global, "another copy's resume resumed this copy").toBe(true);
+    expect(chipOf(resumedThere).kind).toBe("stopped");
+    // This copy's own resume still does.
+    expect(applyAccessEvent(stopped, { kind: "access.resumed", stop: { global: false, agents: [] } }).stop.global).toBe(false);
+
+    const running = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    const stoppedThere = applyAccessEvent(running, { kind: "access.stopped", elsewhere: true, broker: OTHER, stop: { global: false, agents: ["p_elsewhere"] } });
+    expect(stoppedThere.stop, "another copy's stop of its own agent was taken for this copy's").toEqual(running.stop);
+  });
+});

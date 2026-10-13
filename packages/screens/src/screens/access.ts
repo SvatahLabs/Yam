@@ -914,6 +914,9 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
     : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global, agentsKnown: next.agentsNote === undefined }) };
 }
 
+/** An event another copy of Yam on the account sent, as the views mark one they follow (W2-15, W2U-10). */
+const fromAnotherCopy = (event: ServiceEventLike): boolean => event["elsewhere"] === true || (typeof event["broker"] === "string" && event["broker"] !== "");
+
 function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
   // An agent by its id, or by one of its connections' — a paired agent's are listed under it (W2U-76).
   const agentOf = (id: string): AccessState["agents"][number] | undefined => state.agents.find((one) => one.id === id || one.connections?.some((each) => each.id === id) === true);
@@ -973,6 +976,14 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       return { ...state, grants: state.grants.filter((one) => one.id !== id) };
     }
     case "access.stopped": {
+      /*
+       * A stop or a resume is the copy's that says it (W3A-57): the views
+       * follow every copy on the account, and another copy's resume turned
+       * this copy's chip back to Stop while its agents were still stopped. A
+       * stop through Yam reaches every copy, and this one says so itself; the
+       * read the event sets out says what holds here either way.
+       */
+      if (fromAnotherCopy(event)) return state;
       const stop = (event["stop"] ?? {}) as Raw;
       const revoked = new Set(strings(event["revoked"]));
       const now: AccessState["stop"] = { ...state.stop, global: stop["global"] === true, agents: strings(stop["agents"]), ...(typeof stop["by"] === "string" ? { by: stop["by"] } : {}), ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}) };
@@ -985,6 +996,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       };
     }
     case "access.resumed": {
+      if (fromAnotherCopy(event)) return state;
       const stop = (event["stop"] ?? {}) as Raw;
       const stillStopped = strings(stop["agents"]);
       const now: AccessState["stop"] = { ...(state.stop.chord === undefined ? {} : { chord: state.stop.chord }), global: stop["global"] === true, agents: stillStopped };
