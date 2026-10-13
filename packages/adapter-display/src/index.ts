@@ -28,3 +28,8 @@ export { encodePng, decodePng, UnsupportedPng } from "./png.js";
 export { MASK_COLOUR, maskImage, countColour, type Masked, type MaskedRegion } from "./mask.js";
 export { NOTHING, covers, isExcluded, matches, revealable, type AppMatcher, type Exclusions, type GuardSet, type Refusal } from "./scope.js";
 export { CAPTURE_RETRIES, FrameRefused, sameTable, takeFrame, type FrameSource, type TakenFrame } from "./capture.js";
+export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey, chordKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys, suggestionsFor, type Chord, type ModifierName } from "./keys.js";
+export { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";
+export { EVENTS_PER_SECOND, EventRate, TYPING_DELAY_MS, refusedOutcomes, resolveBatch, runInput, type Refusal as ResolveRefusal, type ResolveContext, type Resolved } from "./resolve.js";
+export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type FakeWindowSpec, type OracleEvent } from "./drivers/fake.js";
+export { DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type DriverBench, type DriverCase } from "./conformance.js";

@@ -1,0 +1,540 @@
+/**
+ * The driver conformance suite (CA-K03): the cases every display driver must
+ * pass — the fake now, X11 on Xvfb (CA-K04), macOS and Windows in wave 4.
+ *
+ * It lives here, beside the drivers, because only this package may hold
+ * them: `packages/conformance` cannot import an adapter (eslint.config.js),
+ * and a driver is handed to the suite rather than found by it. A case is run
+ * against a `DriverBench` — the driver, two applications told apart by the
+ * window system, and an oracle the driver does not write: what each window
+ * received, and what is down on the server. The driver's own answers are what
+ * is under test, never the evidence.
+ *
+ * No test framework here: a case throws `Mismatch` when the oracle disagrees,
+ * and a test file wraps each one.
+ */
+import type { DisplayDriver, DriverBatch, DriverEvent, DriverOutcome } from "./driver.js";
+import type { OracleEvent } from "./drivers/fake.js";
+import type { GuardSet } from "./scope.js";
+import type { Box, DisplayPoint, ProcessIdentity } from "./types.js";
+
+export type { OracleEvent } from "./drivers/fake.js";
+
+export interface BenchWindow {
+  readonly id: string;
+  /** The client area, in display units. */
+  readonly box: Box;
+}
+
+/**
+ * What a case is run against. `in` and `out` are two applications the window
+ * system tells apart; `unattributed` is a window it cannot attribute; `spoof`
+ * is `out`'s, claiming to be `in` (`WM_CLASS`, `_NET_WM_PID`).
+ */
+export interface DriverBench {
+  readonly name: string;
+  readonly driver: DisplayDriver;
+  readonly apps: { readonly in: ProcessIdentity; readonly out: ProcessIdentity };
+  open(app: "in" | "out" | "unattributed" | "spoof", box: Box): Promise<BenchWindow>;
+  move(window: BenchWindow, box: Box): Promise<void>;
+  raise(window: BenchWindow): Promise<void>;
+  close(window: BenchWindow): Promise<void>;
+  focus(window: BenchWindow | "pointer-root"): Promise<void>;
+  /** The receiving client moves the focus to `to` once `from` has received `count` key presses. */
+  focusAfterKeys(from: BenchWindow, count: number, to: BenchWindow): Promise<void>;
+  /** The receiving client raises `to` when `from` receives a button press. */
+  raiseOnPress(from: BenchWindow, to: BenchWindow): Promise<void>;
+  /** Another client takes an active grab, until the answer is called. */
+  grab(kind: "pointer" | "keyboard", by: BenchWindow): Promise<() => Promise<void>>;
+  /** Another client holds a key down — a person's Shift — until the answer is called. */
+  holdKey(keysym: string): Promise<() => Promise<void>>;
+  /** What a window received, in order. */
+  received(window: BenchWindow): Promise<OracleEvent[]>;
+  clear(): Promise<void>;
+  /** What is down on the server, by anyone. */
+  pressed(): Promise<{ readonly keys: readonly string[]; readonly buttons: readonly number[] }>;
+  /** Wait until the oracle has seen everything sent so far. */
+  settle(): Promise<void>;
+  /** A stop, the way `yam stop` sends one (design §8). */
+  stop?(): Promise<void>;
+  /** The driver's owner goes away (its helper's standard input closes). */
+  disconnect?(): Promise<void>;
+  /** A character this keyboard cannot produce, if the bench can arrange one. */
+  unproducible?(): Promise<string | undefined>;
+  dispose(): Promise<void>;
+}
+
+export class Mismatch extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "Mismatch";
+  }
+}
+
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Mismatch(message);
+}
+
+const json = (value: unknown): string => JSON.stringify(value);
+
+export interface DriverCase {
+  readonly id: string;
+  readonly title: string;
+  /** What a bench must offer for the case to apply; a bench without it skips the case and says so. */
+  readonly needs?: ReadonlyArray<"stop" | "disconnect" | "unproducible">;
+  run(bench: DriverBench): Promise<void>;
+}
+
+/** A guard set that lets the batch use `in` and nothing else. */
+export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet {
+  const app = { pids: [bench.apps.in.pid] };
+  return { view: app, pointer: app, keyboard: app, excluded: {}, ...extra };
+}
+
+async function run(bench: DriverBench, events: DriverEvent[], guard = onlyIn(bench), signal?: AbortSignal): Promise<DriverOutcome[]> {
+  const batch: DriverBatch = { events, guard, typingDelayMs: 8 };
+  const outcomes = await bench.driver.run(batch, signal);
+  await bench.settle();
+  return outcomes;
+}
+
+const centre = (box: Box, dx = 0, dy = 0): DisplayPoint => ({ x: box.x + Math.floor(box.width / 2) + dx, y: box.y + Math.floor(box.height / 2) + dy });
+const near = (a: DisplayPoint, b: DisplayPoint): boolean => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+const presses = (events: readonly OracleEvent[]): OracleEvent[] => events.filter((one) => one.kind === "button-press");
+const typedText = (events: readonly OracleEvent[]): string => events.filter((one) => one.kind === "key-press" && one.char !== undefined).map((one) => one.char).join("");
+const succeeded = (outcomes: readonly DriverOutcome[]): boolean => outcomes.every((one) => one.status === "succeeded");
+
+async function nothingDown(bench: DriverBench, when: string): Promise<void> {
+  const down = await bench.pressed();
+  check(down.keys.length === 0 && down.buttons.length === 0, `${when}: still down on the server ${json(down)}`);
+}
+
+const LEFT = { x: 100, y: 100, width: 400, height: 300 };
+const RIGHT = { x: 600, y: 100, width: 400, height: 300 };
+
+export const DRIVER_CASES: readonly DriverCase[] = [
+  {
+    id: "move",
+    title: "a move lands on the point it was sent to",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      const at = centre(window.box, 17, -23);
+      const outcomes = await run(bench, [{ type: "move", at }]);
+      check(succeeded(outcomes), `outcomes ${json(outcomes)}`);
+      const motions = (await bench.received(window)).filter((one) => one.kind === "motion");
+      check(motions.length > 0 && near(motions.at(-1)!, at), `the window saw ${json(motions.at(-1))}, not ${json(at)}`);
+    },
+  },
+  {
+    id: "buttons",
+    title: "left, right and middle clicks land at the point with the right button",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      const guard = onlyIn(bench, { clipboardRead: true });
+      for (const [button, number] of [["left", 1], ["right", 3], ["middle", 2]] as const) {
+        await bench.clear();
+        const at = centre(window.box, number * 7, number * 5);
+        const outcomes = await run(bench, [{ type: "click", at, button, count: 1, modifiers: [] }], guard);
+        check(succeeded(outcomes), `${button}: ${json(outcomes)}`);
+        const got = presses(await bench.received(window));
+        check(got.length === 1 && got[0]!.button === number && near(got[0]!, at), `${button}: the window saw ${json(got)}`);
+      }
+      await nothingDown(bench, "after the clicks");
+    },
+  },
+  {
+    id: "modifiers",
+    title: "a click carries its modifiers",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const outcomes = await run(bench, [{ type: "click", at: centre(window.box), button: "left", count: 1, modifiers: ["Shift_L", "Control_L"] }]);
+      check(succeeded(outcomes), json(outcomes));
+      const got = presses(await bench.received(window));
+      check(got.length === 1 && got[0]!.modifiers.includes("shift") && got[0]!.modifiers.includes("ctrl"), `the press carried ${json(got[0]?.modifiers)}`);
+      await nothingDown(bench, "after a click with modifiers");
+    },
+  },
+  {
+    id: "multi-click",
+    title: "double and triple clicks are presses at one point, close enough to count as one gesture",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      for (const count of [2, 3] as const) {
+        await bench.clear();
+        const at = centre(window.box, count, count);
+        const outcomes = await run(bench, [{ type: "click", at, button: "left", count, modifiers: [] }]);
+        check(succeeded(outcomes), json(outcomes));
+        const got = presses(await bench.received(window));
+        check(got.length === count && got.every((one) => near(one, at) && one.button === 1), `count ${String(count)}: ${json(got)}`);
+        const span = got.at(-1)!.at - got[0]!.at;
+        check(span <= 250 * (count - 1), `count ${String(count)}: the presses were ${String(span)} ms apart`);
+      }
+    },
+  },
+  {
+    id: "drag",
+    title: "a drag presses, moves through the way, and releases at the end",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      const from = centre(window.box, -100, -50);
+      const to = centre(window.box, 100, 60);
+      const outcomes = await run(bench, [{ type: "drag", from, to, button: "left", modifiers: [] }]);
+      check(succeeded(outcomes), json(outcomes));
+      const got = await bench.received(window);
+      const press = got.findIndex((one) => one.kind === "button-press");
+      const release = got.findIndex((one) => one.kind === "button-release");
+      check(press >= 0 && release > press, `press ${String(press)}, release ${String(release)}`);
+      check(near(got[press]!, from) && near(got[release]!, to), `pressed at ${json(got[press])}, released at ${json(got[release])}`);
+      const between = got.slice(press, release).filter((one) => one.kind === "motion" && !near(one, from) && !near(one, to));
+      check(between.length >= 2, `${String(between.length)} motions between the press and the release`);
+      await nothingDown(bench, "after the drag");
+    },
+  },
+  {
+    id: "scroll",
+    title: "a scroll is one wheel press per notch, in each of four directions",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      for (const [direction, button] of [["up", 4], ["down", 5], ["left", 6], ["right", 7]] as const) {
+        await bench.clear();
+        const outcomes = await run(bench, [{ type: "scroll", at: centre(window.box), direction, amount: 3, modifiers: [] }]);
+        check(succeeded(outcomes), json(outcomes));
+        const got = presses(await bench.received(window));
+        check(got.length === 3 && got.every((one) => one.button === button), `${direction}: ${json(got.map((one) => one.button))}`);
+      }
+    },
+  },
+  {
+    id: "type-ascii",
+    title: "types an ASCII sample exactly",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const text = "Hello, Yam! 42 #ok ~`|\\{}";
+      const outcomes = await run(bench, [{ type: "type", text }]);
+      check(succeeded(outcomes) && outcomes[0]!.typed === [...text].length, json(outcomes));
+      const got = typedText(await bench.received(window));
+      check(got === text, `typed ${json(got)}`);
+      await nothingDown(bench, "after typing");
+    },
+  },
+  {
+    id: "type-unicode",
+    title: "types é ß 日本 exactly",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const text = "é ß 日本";
+      const outcomes = await run(bench, [{ type: "type", text }]);
+      check(succeeded(outcomes), json(outcomes));
+      const got = typedText(await bench.received(window));
+      check(got === text, `typed ${json(got)}`);
+      await nothingDown(bench, "after typing");
+    },
+  },
+  {
+    id: "chords",
+    title: "a chord and a sequence arrive as such",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const outcomes = await run(bench, [{ type: "key", chords: [["Control_L", "a"], ["Delete"]], repeat: 2 }]);
+      check(succeeded(outcomes), json(outcomes));
+      const got = (await bench.received(window)).filter((one) => one.kind === "key-press");
+      const shape = got.map((one) => `${one.keysym ?? "?"}${one.modifiers.includes("ctrl") ? "^" : ""}`);
+      check(json(shape) === json(["Control_L", "a^", "Delete", "Control_L", "a^", "Delete"]), `pressed ${json(shape)}`);
+      const delete_ = got.filter((one) => one.keysym === "Delete");
+      check(delete_.every((one) => !one.modifiers.includes("ctrl")), "Delete was pressed with ctrl still down");
+      await nothingDown(bench, "after the chords");
+    },
+  },
+  {
+    id: "out-of-scope-click",
+    title: "refuses a click on another application's window, which receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(mine.box), button: "left", count: 1, modifiers: [] }, { type: "click", at: centre(theirs.box), button: "left", count: 1, modifiers: [] }, { type: "click", at: centre(mine.box), button: "left", count: 1, modifiers: [] }]);
+      check(outcomes[0]!.status === "succeeded" && outcomes[1]!.status === "refused" && outcomes[2]!.status === "not-run", json(outcomes));
+      const got = await bench.received(theirs);
+      check(got.length === 0, `the other application received ${json(got)}`);
+      check(presses(await bench.received(mine)).length === 1, "the click before the refusal did not land, or the one after did");
+    },
+  },
+  {
+    id: "unattributed",
+    title: "refuses a window the window system cannot attribute",
+    async run(bench) {
+      const nobody = await bench.open("unattributed", RIGHT);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(nobody.box), button: "left", count: 1, modifiers: [] }], { ...onlyIn(bench), pointer: { all: true } });
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(nobody)).length === 0, "the unattributable window received something");
+    },
+  },
+  {
+    id: "focus-moves",
+    title: "stops typing when the focus moves to another application, says how far it got, and sends it nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(mine);
+      await bench.focusAfterKeys(mine, 5, theirs);
+      await bench.clear();
+      const text = "abcdefghijklmnop";
+      const outcomes = await run(bench, [{ type: "type", text }]);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      const typed = outcomes[0]!.typed ?? -1;
+      check(typed >= 5 && typed < text.length, `typed ${String(typed)}`);
+      check(typedText(await bench.received(theirs)) === "", `the other application received ${json(typedText(await bench.received(theirs)))}`);
+      check(typedText(await bench.received(mine)) === text.slice(0, typed), `the application received ${json(typedText(await bench.received(mine)))}`);
+      await nothingDown(bench, "after the refusal");
+    },
+  },
+  {
+    id: "claims",
+    title: "judges a window by the process that owns it, not by what it claims",
+    async run(bench) {
+      const liar = await bench.open("spoof", RIGHT);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(liar.box), button: "left", count: 1, modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", `a window claiming to be the allowed application was clicked: ${json(outcomes)}`);
+      check((await bench.received(liar)).length === 0, "it received the click");
+    },
+  },
+  {
+    id: "exclusion",
+    title: "never reaches an excluded application, whatever the scope says",
+    async run(bench) {
+      const excluded = await bench.open("out", RIGHT);
+      await bench.clear();
+      const guard: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { pids: [bench.apps.out.pid] } };
+      const outcomes = await run(bench, [{ type: "click", at: centre(excluded.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check((await bench.received(excluded)).length === 0, "the excluded application received the click");
+    },
+  },
+  {
+    id: "drag-refused",
+    title: "a drag whose end changed after its button went down presses Escape and lets go at its origin",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", { x: 300, y: 150, width: 200, height: 150 });
+      await bench.raise(mine);
+      await bench.focus(mine);
+      await bench.raiseOnPress(mine, theirs);
+      await bench.clear();
+      const from = { x: 150, y: 150 };
+      const to = { x: 400, y: 220 };
+      const outcomes = await run(bench, [{ type: "drag", from, to, button: "left", modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      const got = await bench.received(mine);
+      const release = got.find((one) => one.kind === "button-release");
+      check(release !== undefined && near(release, from), `released at ${json(release)}, not at the origin ${json(from)}`);
+      check(got.some((one) => one.kind === "key-press" && one.keysym === "Escape"), "no Escape was pressed");
+      check(presses(await bench.received(theirs)).length === 0 && (await bench.received(theirs)).every((one) => one.kind !== "button-release"), "the other window received a button");
+      await nothingDown(bench, "after the refused drag");
+    },
+  },
+  {
+    id: "serial",
+    title: "runs two batches sent at once one after the other, never interleaved",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const guard = onlyIn(bench);
+      const first = bench.driver.run({ events: [{ type: "type", text: "aaaaaaaa" }], guard, typingDelayMs: 8 });
+      const second = bench.driver.run({ events: [{ type: "type", text: "bbbbbbbb" }], guard, typingDelayMs: 8 });
+      const [a, b] = await Promise.all([first, second]);
+      await bench.settle();
+      check(succeeded(a) && succeeded(b), json([a, b]));
+      const got = typedText(await bench.received(window));
+      check(got === "aaaaaaaabbbbbbbb", `typed ${json(got)}`);
+    },
+  },
+  {
+    id: "stale",
+    title: "refuses a point whose application changed since the frame, and the window that moved there receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const at = centre(mine.box);
+      const expect = { owner: { pid: bench.apps.in.pid, ...(bench.apps.in.start === undefined ? {} : { start: bench.apps.in.start }) } };
+      const theirs = await bench.open("out", { x: at.x - 50, y: at.y - 50, width: 100, height: 100 });
+      await bench.raise(theirs);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at, button: "left", count: 1, modifiers: [], expect }], { ...onlyIn(bench), pointer: { all: true } });
+      check(outcomes[0]!.status === "refused" && outcomes[0]!.code === "STALE_REFERENCE", json(outcomes));
+      check((await bench.received(theirs)).filter((one) => one.kind !== "motion").length === 0, "the window that moved in received a button");
+    },
+  },
+  {
+    id: "grabs",
+    title: "refuses while another program holds the pointer or the keyboard, and the grabbing program receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(mine);
+      for (const kind of ["keyboard", "pointer"] as const) {
+        const letGo = await bench.grab(kind, theirs);
+        try {
+          await bench.clear();
+          const event: DriverEvent = kind === "keyboard" ? { type: "type", text: "hello" } : { type: "click", at: centre(mine.box), button: "left", count: 1, modifiers: [] };
+          const outcomes = await run(bench, [event]);
+          check(outcomes[0]!.status === "refused", `${kind}: ${json(outcomes)}`);
+          const got = (await bench.received(theirs)).filter((one) => one.kind !== "motion");
+          check(got.length === 0, `${kind}: the grabbing program received ${json(got)}`);
+        } finally {
+          await letGo();
+        }
+      }
+      await nothingDown(bench, "after the grabs");
+    },
+  },
+  {
+    id: "unproducible",
+    title: "refuses a character it cannot type before typing any of the text",
+    needs: ["unproducible"],
+    async run(bench) {
+      const char = await bench.unproducible!();
+      check(char !== undefined, "the bench could not arrange a character this keyboard cannot type");
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const outcomes = await run(bench, [{ type: "type", text: `abc${char}def` }]);
+      check(outcomes[0]!.status === "refused" && outcomes[0]!.typed === 0, json(outcomes));
+      check(typedText(await bench.received(window)) === "", `typed ${json(typedText(await bench.received(window)))}`);
+    },
+  },
+  {
+    id: "held-modifier",
+    title: "refuses to type while someone else holds a modifier, rather than type something else",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const letGo = await bench.holdKey("Shift_L");
+      try {
+        await bench.clear();
+        const outcomes = await run(bench, [{ type: "type", text: "lower case" }]);
+        check(outcomes[0]!.status === "refused", json(outcomes));
+        check(typedText(await bench.received(window)) === "", `typed ${json(typedText(await bench.received(window)))}`);
+      } finally {
+        await letGo();
+      }
+    },
+  },
+  /* ── nothing is left down (CC-05; design §8, "Never stuck") ── */
+  {
+    id: "release-at-end",
+    title: "releases a key a batch pressed and never let go, when the batch ends",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const outcomes = await run(bench, [{ type: "keyDown", keysym: "Control_L" }, { type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(window.box) }]);
+      check(succeeded(outcomes), json(outcomes));
+      await nothingDown(bench, "after a batch that ended holding ctrl, shift and the left button");
+    },
+  },
+  {
+    id: "release-on-refusal",
+    title: "releases what it held when an event is refused part-way",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(mine);
+      const outcomes = await run(bench, [{ type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(mine.box) }, { type: "move", at: centre(theirs.box) }, { type: "keyUp", keysym: "Shift_L" }]);
+      check(outcomes[2]!.status === "refused" && outcomes[3]!.status === "not-run", json(outcomes));
+      await nothingDown(bench, "after a refusal holding shift and the left button");
+    },
+  },
+  {
+    id: "release-on-cancel",
+    title: "releases what it held when the batch is cancelled during a hold, and runs nothing after",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const cancel = new AbortController();
+      setTimeout(() => cancel.abort(), 300);
+      const outcomes = await run(bench, [{ type: "hold", keysyms: ["Shift_L"], durationMs: 5_000 }, { type: "type", text: "after" }], onlyIn(bench), cancel.signal);
+      check(outcomes[0]!.status === "failed" && outcomes[1]!.status === "not-run", json(outcomes));
+      check(typedText(await bench.received(window)) === "", "an event after the cancellation ran");
+      await nothingDown(bench, "after a cancelled hold");
+    },
+  },
+  {
+    id: "release-explicit",
+    title: "releases everything on release()",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const holding = bench.driver.run({ events: [{ type: "keyDown", keysym: "Alt_L" }, { type: "wait", durationMs: 600 }], guard: onlyIn(bench) });
+      await new Promise((done) => setTimeout(done, 200));
+      const down = await bench.pressed();
+      check(down.keys.length > 0, "alt was not down during the wait");
+      await bench.driver.release();
+      await bench.settle();
+      await nothingDown(bench, "after release()");
+      await holding;
+    },
+  },
+  {
+    id: "release-on-stop",
+    title: "releases what it held when stopped during a hold, within the hold's checks",
+    needs: ["stop"],
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      setTimeout(() => void bench.stop!(), 300);
+      const started = Date.now();
+      const outcomes = await run(bench, [{ type: "hold", keysyms: ["Control_L", "Shift_L"], durationMs: 5_000 }, { type: "type", text: "after" }]);
+      check(Date.now() - started < 2_500, `the hold went on ${String(Date.now() - started)} ms after a stop at 300 ms`);
+      check(outcomes[0]!.status === "refused" && outcomes[1]!.status === "not-run", json(outcomes));
+      await nothingDown(bench, "after a stop during a hold");
+    },
+  },
+  {
+    id: "release-on-disconnect",
+    title: "releases what it held when its owner goes away",
+    needs: ["disconnect"],
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const holding = bench.driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }, { type: "down", button: "left", at: centre(window.box) }, { type: "wait", durationMs: 3_000 }], guard: onlyIn(bench) }).catch(() => undefined);
+      await new Promise((done) => setTimeout(done, 300));
+      check((await bench.pressed()).keys.length > 0, "shift was not down before the owner went away");
+      await bench.disconnect!();
+      await bench.settle();
+      await nothingDown(bench, "after the owner went away");
+      await holding;
+    },
+  },
+  {
+    id: "hold",
+    title: "a hold presses its chord for its time and then lets go",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      const started = Date.now();
+      const outcomes = await run(bench, [{ type: "hold", keysyms: ["Shift_L"], durationMs: 400 }]);
+      const took = Date.now() - started;
+      check(succeeded(outcomes), json(outcomes));
+      check(took >= 390, `the hold lasted ${String(took)} ms`);
+      const got = (await bench.received(window)).filter((one) => one.keysym === "Shift_L");
+      check(got.length === 2 && got[0]!.kind === "key-press" && got[1]!.kind === "key-release", json(got));
+      await nothingDown(bench, "after the hold");
+    },
+  },
+];
+
+/** Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. */
+export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }> {
+  const bench = await make();
+  try {
+    const missing = (one.needs ?? []).filter((need) => (need === "stop" ? bench.stop === undefined : need === "disconnect" ? bench.disconnect === undefined : bench.unproducible === undefined));
+    if (missing.length > 0) return { skipped: `${bench.name} cannot ${missing.join(", ")}` };
+    await one.run(bench);
+    return {};
+  } finally {
+    await bench.dispose();
+  }
+}

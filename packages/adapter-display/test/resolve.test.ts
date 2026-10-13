@@ -1,0 +1,146 @@
+/**
+ * Resolved first, then run (design §12.1, §12.2; CC-04, CC-05, CC-08): what
+ * is refused before anything is sent, and what reaches the driver. Run through
+ * the fake driver, whose screen is the oracle: a refused batch leaves nothing
+ * in its log at all.
+ */
+import { describe, expect, it } from "vitest";
+import { CLIPBOARD_CHORDS, OS_RESERVED_CHORDS } from "@svatah/yam-contract";
+import type { InputEvent } from "@svatah/yam-schema";
+import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
+import { KEY_ALIASES, KEYSYM_NAMES, chordNeeds, keysymOf, parseChord, parseKeys, suggestionsFor, UnknownKey } from "../src/keys.js";
+import { EventRate, resolveBatch, runInput, type ResolveContext } from "../src/resolve.js";
+import { displayConfiguration, makeFrame, planFrame, type FrameRecord } from "../src/frames.js";
+import type { GuardSet } from "../src/scope.js";
+
+const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/editor" };
+const MAIL = { pid: 20, start: "t20", executable: "/usr/bin/mail" };
+
+function setup(guard: Partial<GuardSet> = {}) {
+  const screen = new FakeScreen();
+  const editor = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 640, height: 800 } });
+  const mail = screen.open({ owner: MAIL, bounds: { x: 640, y: 0, width: 640, height: 800 } });
+  screen.focus = editor;
+  const driver = new FakeDriver(screen);
+  const region = screen.monitor.bounds;
+  const plan = planFrame(region, { maxLongEdge: 640, maxPixels: 1_000_000 });
+  const record: FrameRecord = { frame: makeFrame({ display: "primary", region, plan, masked: [] }), configuration: displayConfiguration([screen.monitor]), windows: screen.table(), takenAtMs: Date.now() };
+  const ctx: ResolveContext = { monitors: [screen.monitor], frame: record, guard: { view: { pids: [10] }, pointer: { pids: [10] }, keyboard: { pids: [10] }, excluded: {}, ...guard } };
+  return { screen, driver, record, ctx, editor, mail };
+}
+
+describe("key names (design §12.2; CC-04)", () => {
+  it("maps every alias in the published table to its key", () => {
+    for (const [alias, keysym] of Object.entries(KEY_ALIASES)) {
+      expect(keysymOf(alias), alias).toBe(keysym);
+      expect(keysymOf(alias.toUpperCase()), alias.toUpperCase()).toBe(keysym);
+      expect(KEYSYM_NAMES.includes(keysym) || keysym.length === 1, keysym).toBe(true);
+    }
+    expect(parseChord("cmd+c")).toEqual(["Super_L", "c"]);
+    expect(parseChord("ArrowUp")).toEqual(["Up"]);
+    expect(parseChord("ctrl++")).toEqual(["Control_L", "+"]);
+    expect(parseKeys("ctrl+a Delete")).toEqual([["Control_L", "a"], ["Delete"]]);
+  });
+
+  it("refuses an unknown name with the closest known names", () => {
+    expect(() => keysymOf("Retrun")).toThrow(UnknownKey);
+    expect(suggestionsFor("Retrun")).toContain("Return");
+    expect(suggestionsFor("PageDwn")).toContain("pagedown");
+    expect(suggestionsFor("Escpe")).toContain("Escape");
+  });
+
+  it("says which chords need a permission beyond the keyboard", () => {
+    for (const chord of OS_RESERVED_CHORDS) expect(chordNeeds(parseChord(chord)), chord).toContain("input.system");
+    for (const chord of CLIPBOARD_CHORDS.read) expect(chordNeeds(parseChord(chord)), chord).toContain("clipboard.read");
+    for (const chord of CLIPBOARD_CHORDS.write) expect(chordNeeds(parseChord(chord)), chord).toContain("clipboard.write");
+    expect(chordNeeds(parseChord("ctrl+a"))).toEqual([]);
+    expect(chordNeeds(parseChord("shift+ctrl+V"))).toContain("clipboard.read");
+  });
+});
+
+describe("refused before anything is sent (design §12.1)", () => {
+  const refuse = async (events: InputEvent[], guard: Partial<GuardSet> = {}, frameless = false) => {
+    const { screen, driver, ctx } = setup(guard);
+    const { frame: _frame, ...noFrame } = ctx;
+    const result = await runInput(driver, events, frameless ? noFrame : ctx);
+    return { result, log: screen.log };
+  };
+
+  it("refuses an unknown key, with suggestions, and sends nothing — not even the events before it", async () => {
+    const { result, log } = await refuse([{ type: "type", text: "ok" }, { type: "key", keys: "ctrl+Retrun" }]);
+    expect(result.outcomes.map((one) => one.status)).toEqual(["not-run", "refused"]);
+    expect(result.outcomes[1]!.reason).toMatch(/Did you mean "Return"/);
+    expect(log).toEqual([]);
+  });
+
+  it("refuses a middle click without clipboard.read, and a paste chord, and a reserved chord without input.system", async () => {
+    for (const [events, needs] of [
+      [[{ type: "click", at: { x: 10, y: 10 }, button: "middle" }], "read the clipboard"],
+      [[{ type: "key", keys: "ctrl+v" }], "read the clipboard"],
+      [[{ type: "key", keys: "ctrl+c" }], "change the clipboard"],
+      [[{ type: "key", keys: "super+r" }], "uses for itself"],
+      [[{ type: "hold", keys: "alt+F2", durationMs: 10 }], "uses for itself"],
+    ] as Array<[InputEvent[], string]>) {
+      const { result, log } = await refuse(events);
+      expect(result.outcomes[0]!.status, JSON.stringify(events)).toBe("refused");
+      expect(result.outcomes[0]!.code).toBe("PERMISSION_REQUIRED");
+      expect(result.outcomes[0]!.reason).toContain(needs);
+      expect(log).toEqual([]);
+    }
+    const allowed = await refuse([{ type: "key", keys: "ctrl+v" }], { clipboardRead: true });
+    expect(allowed.result.outcomes[0]!.status).toBe("succeeded");
+  });
+
+  it("refuses a point given before any screenshot, with next: screenshot", async () => {
+    const { result, log } = await refuse([{ type: "click", at: { x: 10, y: 10 } }], {}, true);
+    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE" });
+    expect(log).toEqual([]);
+    const { ctx } = setup();
+    const { frame: _frame, ...noFrame } = ctx;
+    const resolved = resolveBatch([{ type: "click", at: { x: 10, y: 10 } }], noFrame);
+    expect("refused" in resolved && resolved.refused.next).toEqual({ kind: "screenshot" });
+  });
+
+  it("refuses a point outside the frame or the display, in either space", async () => {
+    for (const at of [{ x: 640, y: 0 }, { x: 0, y: 400 }, { x: 99999, y: 0 }, { x: 1280, y: 0, space: "display" as const, display: "primary" }, { x: 0, y: 0, space: "display" as const, display: "second" }]) {
+      const { result, log } = await refuse([{ type: "move", at }]);
+      expect(result.outcomes[0]!.status, JSON.stringify(at)).toBe("refused");
+      expect(log).toEqual([]);
+    }
+  });
+
+  it("refuses a sequence held as one chord, and a chord pressed as one key", async () => {
+    expect((await refuse([{ type: "hold", keys: "ctrl+a Delete", durationMs: 10 }])).result.outcomes[0]!.status).toBe("refused");
+    expect((await refuse([{ type: "keyDown", key: "ctrl+a" }])).result.outcomes[0]!.status).toBe("refused");
+  });
+
+  it("refuses more than fifty events in a second, across calls", () => {
+    let now = 0;
+    const rate = new EventRate(() => now);
+    expect(rate.take(50)).toBe(true);
+    expect(rate.take(1)).toBe(false);
+    now = 1_000;
+    expect(rate.take(1)).toBe(true);
+  });
+});
+
+describe("what reaches the driver", () => {
+  it("maps a frame point to the display, scale included, and the click lands there", async () => {
+    const { screen, driver, ctx, editor } = setup();
+    expect(ctx.frame!.frame.scale).toBe(2);
+    const result = await runInput(driver, [{ type: "click", at: { x: 100, y: 150 } }], ctx);
+    expect(result.outcomes[0]!.status).toBe("succeeded");
+    const press = screen.log.find((one) => one.kind === "button-press");
+    expect(press).toMatchObject({ window: editor, x: 200, y: 300 });
+    expect(result.cursor).toEqual({ x: 100, y: 150 });
+    expect(result.verified).toBe(false);
+  });
+
+  it("carries what the frame recorded under the point, so a window moved in is refused stale", async () => {
+    const { screen, driver, ctx, mail } = setup({ pointer: { all: true } });
+    screen.move(mail, { x: 100, y: 100, width: 300, height: 300 });
+    const result = await runInput(driver, [{ type: "click", at: { x: 100, y: 100 } }], ctx);
+    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE" });
+    expect(screen.log.filter((one) => one.window === mail && one.kind !== "motion")).toEqual([]);
+  });
+});
