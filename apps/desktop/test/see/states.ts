@@ -132,6 +132,26 @@ const request = (id: string, principal: string, asks: Array<[string, string[]]>,
   ...extra,
 });
 
+/*
+ * What an agent is using, named at its longest (W3A-47): a page whose address
+ * is longer than any window, as an agent opens one (W2U-75 names a page by
+ * its address), held by the paired agent — and the same page held by a
+ * paired agent whose own name is as long as one gives itself (W2U-52's). The
+ * chip drew the sentence whole, and pushed Stop out of the small window and
+ * off the main one at 200 %.
+ */
+const LONG_PAGE = "https://docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/edit#heading=h.quarterly";
+const LONG_NAME = "Visual Studio Code Insiders Agent Extension (MCP)";
+const longHold = (holder: string): Raw => ({ target: "target:s_page", holder, label: LONG_PAGE, kind: "web", adapter: "playwright" });
+const LONG_HOLD: NonNullable<FakeResponses["access"]> = { ...PERSON_ACCESS, status: personStatus({ holds: [longHold("Claude Code (MCP)")] }) };
+const LONG_NAMED_HOLD: NonNullable<FakeResponses["access"]> = {
+  status: personStatus({ holds: [longHold(LONG_NAME)], requests: [] }),
+  agents: {
+    agents: ((PERSON.agents["agents"] as Raw[]) ?? []).map((one) => (one["agent"] === "a_claude" ? { ...one, label: LONG_NAME, holder: LONG_NAME } : one)),
+  },
+  os: PERSON.os,
+};
+
 /** Five waiting: one ask, many asks, an ask longer than any window, a paired agent and a client using its name in lookalike letters. */
 const MANY_REQUESTS: NonNullable<FakeResponses["access"]> = {
   status: personStatus({
@@ -438,6 +458,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "session-request", kind: "request", screen: "session", responses: project({ access: PERSON_ACCESS }) },
   { name: "session-requests-many", kind: "long", screen: "session", responses: project({ access: MANY_REQUESTS }) },
   { name: "session-stopped", kind: "stopped", screen: "session", responses: project({ access: STOPPED }) },
+  /* What an agent is using, named at its longest, on the chip (W3A-47): Stop stays where it is. */
+  { name: "session-long-hold", kind: "long", screen: "session", responses: project({ access: LONG_NAMED_HOLD }) },
   /* Access */
   { name: "access-not-a-person", kind: "not-a-person", screen: "access", responses: { ...PROJECT, surface: SURFACE_EMPTY } as FakeResponses, reach: async (page) => goTo(page, "access") },
   { name: "access-quiet", kind: "empty", screen: "access", responses: project(), reach: async (page) => goTo(page, "access") },
@@ -662,6 +684,9 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-lookalike-elsewhere", kind: "many", screen: "small", responses: project({ access: SMALL_LOOKALIKE_ELSEWHERE }), small: true },
   /* Before the broker's first answer (W3A-45): the small window had no Stop at all. */
   { name: "small-checking", kind: "empty", screen: "small", responses: project({ access: UNANSWERED }), small: true, unanswered: "/access", shows: ["#access-chip-stop"] },
+  /* A page with a long address on the chip, with a request waiting (W3A-47), and an agent with a long name using it. */
+  { name: "small-long-hold", kind: "long", screen: "small", responses: project({ access: LONG_HOLD }), small: true },
+  { name: "small-long-named-hold", kind: "long", screen: "small", responses: project({ access: LONG_NAMED_HOLD }), small: true },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",
@@ -724,6 +749,7 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "session-first-run",
   "session-checking",
   "access-checking",
+  "session-long-hold",
   "session-empty",
   "session-one",
   "session-connect-failed",

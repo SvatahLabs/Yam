@@ -547,10 +547,137 @@ const CHIP_CLASS: Record<ChipKind, string> = {
 const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort" };
 
 /**
+ * `text` cut to the longest that `fits`, "…" last — at a word's end when one
+ * is in its second half — and never under `least` letters and the "…" (four,
+ * as the cockpit's status line cuts a name, W2U-52). A text no longer than
+ * that is kept whole.
+ */
+export function shortenUntil(text: string, fits: (candidate: string) => boolean, least = 4): string {
+  if (fits(text) || text.length <= least + 1) return text;
+  const cut = (keep: number): string => {
+    let kept = text.slice(0, keep);
+    const space = kept.lastIndexOf(" ");
+    if (space >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
+    return `${kept.trimEnd()}…`;
+  };
+  let best = cut(least);
+  for (let low = least + 1, high = text.length - 1; low <= high; ) {
+    const keep = Math.floor((low + high) / 2);
+    if (fits(cut(keep))) {
+      best = cut(keep);
+      low = keep + 1;
+    } else {
+      high = keep - 1;
+    }
+  }
+  return best;
+}
+
+/** How much of an agent's own name the chip keeps while anything else can give way: its first words, or a short name whole. */
+const NAME_KEPT = 16;
+/** How much of what an agent is using the chip keeps before the agent's name gives way: a page's site and the start of its path. */
+const USING_KEPT = 40;
+
+/**
+ * The chip's words in the room it has (W3A-47): whole when they fit.
+ * Otherwise what an agent is using keeps its first forty characters — a page
+ * keeps its site and the start of its path — and the agent's own name gives
+ * way, as the cockpit's status line's does first (W2U-52), but only down to
+ * its first words, so a person still knows who it is ("Claude Code" is kept
+ * whole); then what it is using gives way below that, keeping its start; and
+ * only then the name further. Whatever room is left goes back to what it is
+ * using. The model names the two apart; what is between them is the model's
+ * sentence, unchanged. A state without them is a few fixed words, shortened
+ * only in a room too small for anything.
+ */
+export function fitChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string }, fits: (text: string) => boolean): string {
+  if (fits(chip.words)) return chip.words;
+  const { agent, target } = chip;
+  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return shortenUntil(chip.words, fits);
+  const between = chip.words.slice(agent.length, chip.words.length - target.length);
+  const said = (who: string, what: string): string => `${who}${between}${what}`;
+  const kept = shortenUntil(target, () => false, USING_KEPT);
+  const who = shortenUntil(agent, (one) => fits(said(one, kept)), NAME_KEPT);
+  if (fits(said(who, kept))) return said(who, shortenUntil(target, (one) => fits(said(who, one)), USING_KEPT));
+  const what = shortenUntil(target, (one) => fits(said(who, one)));
+  if (fits(said(who, what))) return said(who, what);
+  return said(shortenUntil(agent, (one) => fits(said(one, what))), what);
+}
+
+/** How wide a string is drawn in a font, for fitting the chip's words (W3A-47). */
+let measuring: CanvasRenderingContext2D | null | undefined;
+function widthIn(font: string): ((text: string) => number) | undefined {
+  measuring ??= document.createElement("canvas").getContext("2d");
+  if (measuring === null) return undefined;
+  const context = measuring;
+  return (text) => {
+    context.font = font;
+    return context.measureText(text).width;
+  };
+}
+
+/**
+ * The chip's words as drawn: fitted to the room its bar or window gives it,
+ * again whenever that room changes (W3A-47). A page with a long address,
+ * drawn whole on one line, pushed Stop out of the small window and off the
+ * main one at 200 %. Without a layout — a test's document — the words are
+ * drawn whole.
+ */
+function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTMLSpanElement | null>, wordsRef: React.RefObject<HTMLSpanElement | null>): string {
+  const [shown, setShown] = useState(chip.words);
+  useLayoutEffect(() => {
+    const element = chipRef.current;
+    const words = wordsRef.current;
+    const parent = element?.parentElement;
+    if (element === null || words === null || parent === null || parent === undefined) return undefined;
+    const px = (value: string): number => Number.parseFloat(value) || 0;
+    const fit = (): void => {
+      const around = getComputedStyle(parent);
+      const room = parent.clientWidth - px(around.paddingLeft) - px(around.paddingRight);
+      /*
+       * What else the chip draws keeps its width — its padding and border,
+       * the gaps, the dot, Stop or Resume — and the words have the rest. Added
+       * up part by part: a window that stretches the chip to its width (the
+       * small one does) leaves the chip's own width saying nothing of them.
+       */
+      const own = getComputedStyle(element);
+      const parts = [...element.children];
+      let others = px(own.paddingLeft) + px(own.paddingRight) + px(own.borderLeftWidth) + px(own.borderRightWidth) + px(own.columnGap) * Math.max(0, parts.length - 1);
+      for (const part of parts) others += part.getBoundingClientRect().width - (part.contains(words) ? words.getBoundingClientRect().width : 0);
+      const width = room > 0 ? widthIn(getComputedStyle(words).font) : undefined;
+      // A pixel or two to spare: a canvas and a page round a run of text apart.
+      setShown(width === undefined ? chip.words : fitChipWords(chip, (text) => width(text) <= room - others - 2));
+    };
+    fit();
+    /*
+     * Again when the room changes, and when the page's fonts come in: words
+     * measured in the font a page falls back to while its own loads were
+     * fitted to a width they were never drawn at.
+     */
+    let live = true;
+    const fonts = typeof document.fonts === "undefined" ? undefined : document.fonts;
+    void fonts?.ready.then(() => {
+      if (live) fit();
+    });
+    fonts?.addEventListener("loadingdone", fit);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+    observer?.observe(parent);
+    return () => {
+      live = false;
+      observer?.disconnect();
+      fonts?.removeEventListener("loadingdone", fit);
+    };
+  }, [chip.words, chip.agent, chip.target, chipRef, wordsRef]);
+  return shown;
+}
+
+/**
  * The chip (PA-09, design §16.2): its state in words at every width — it was a
  * dot below 1360 px, which is the default window (CA-X04) — and Stop one press
  * away, or Resume once stopped. Stop stays while access could not be checked
- * (W2U-24): a stop needs no answer from the broker.
+ * (W2U-24): a stop needs no answer from the broker. And Stop stays where it
+ * is: the words give way to it, shortened to the room, the whole of them a
+ * hover away and in what a screen reader hears (W3A-47).
  */
 export function AccessChip(props: {
   readonly state: AccessState | undefined;
@@ -558,6 +685,9 @@ export function AccessChip(props: {
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
   const chip = chipOf(props.state);
+  const chipRef = useRef<HTMLSpanElement | null>(null);
+  const wordsRef = useRef<HTMLSpanElement | null>(null);
+  const shown = useFitted(chip, chipRef, wordsRef);
   const resumable = props.state?.you.decides === true;
   /*
    * One button, Stop while agents may act and Resume once they are stopped, in
@@ -576,10 +706,12 @@ export function AccessChip(props: {
     props.onAction(id);
   };
   return (
-    <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind}>
-      <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} onClick={props.onOpen}>
+    <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind} ref={chipRef}>
+      <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} title={chip.words} onClick={props.onOpen}>
         <span className={`sv-dot sv-tone-${DOT[chip.kind]}`} aria-hidden="true" />
-        <span className="sv-access-chip-words">{chip.words}</span>
+        <span className="sv-access-chip-words" ref={wordsRef}>
+          {shown}
+        </span>
       </button>
       {/* Stop, or Resume, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the window's edge. */}
       {chip.kind === "stopped" ? (

@@ -1106,10 +1106,18 @@
 .sv-switch-on .sv-switch-knob::after { left: 13px; background: var(--yam-ink); }
 .sv-switch-hint { color: var(--muted); font-size: 12.5px; }
 
-/* The chip: five states, on every screen (PA-09, design §16.2). */
-.sv-access-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); font-size: 13px; white-space: nowrap; flex: none; }
-.sv-access-chip-open { background: none; border: none; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 28px; cursor: default; }
-.sv-access-chip .sv-btn { height: 26px; padding: 0 10px; font-size: 12.5px; }
+/*
+ * The chip: its states, on every screen (PA-09, design §16.2). No wider than
+ * the bar or the window it is in, and Stop whole at its end (W3A-47): what
+ * an agent is using was drawn whole, and a long page address pushed Stop out
+ * of the small window. The words give way instead, shortened to the room by
+ * the chip itself, so nothing here is cut.
+ */
+.sv-access-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); font-size: 13px; white-space: nowrap; flex: none; box-sizing: border-box; max-width: 100%; min-width: 0; }
+.sv-access-chip-open { background: none; border: none; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 28px; cursor: default; min-width: 0; }
+.sv-access-chip-open > .sv-dot { flex: none; }
+.sv-access-chip-words { min-width: 0; overflow: hidden; }
+.sv-access-chip .sv-btn { height: 26px; padding: 0 10px; font-size: 12.5px; flex: none; }
 .sv-access-chip-quiet { color: var(--fg2); padding: 0 10px; }
 .sv-access-chip-ask { border-color: color-mix(in srgb, var(--abort) 45%, transparent); background: var(--abort-soft); }
 .sv-access-chip-live { border-color: color-mix(in srgb, var(--info) 45%, transparent); background: var(--info-soft); }
