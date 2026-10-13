@@ -298,6 +298,34 @@ describe("the words check", () => {
   it("the person's own content is theirs", () => {
     expect(rules("/Users/someone/.ssh", { yours: true })).toEqual([]);
   });
+  /*
+   * X11's own names, and an adapter's or a package's, are a developer's words
+   * (EX-04; the wave 3a verification, W3A-08). Wave 3a draws X11's readiness
+   * rows as The screen, Mouse and keys, App windows and Screen helper, and
+   * keeps the extensions' names to the doctor; its contract puts "XTEST", "X
+   * Resource extension" and an adapter id into those strings and expects the
+   * passes to fail, and no rule knew any of them.
+   */
+  it("x11-term: a name from inside X11 (W3A-08)", () => {
+    for (const said of ["moving the pointer through XTEST", "telling which app owns a window through the X Resource extension", "XResQueryClientIds did not answer", "No libXRes.so.1 on this computer.", "the Xvfb on :99", "a keysym this keyboard has no key for", "keycode 8 was remapped", "XGrabKey failed", "its WM_CLASS says Firefox", "_NET_WM_PID 4121", "an override-redirect window"]) {
+      expect(rules(said), said).toContain("x11-term");
+    }
+  });
+  it("x11-term: not the words a person reads instead, nor a command", () => {
+    for (const said of ["The screen", "Mouse, keys", "App windows", "Screen helper", "moving the pointer and typing on this display", "telling which app owns a window", "running the small program that points, types and takes screenshots", "No application window has the keyboard.", "Another program already uses Ctrl+Alt+Shift+Escape, so it does not stop agents here."]) {
+      expect(rules(said), said).toEqual([]);
+    }
+    expect(rules("xdpyinfo -queryExtensions | grep XTEST", { code: true })).toEqual([]);
+  });
+  it("package-name: an adapter's or a package's own name (W3A-08)", () => {
+    for (const said of ["The whole screen (adapter-display)", "@svatah/yam-adapter-display is not installed", "from @svatah/yam-screens"]) {
+      expect(rules(said), said).toContain("package-name");
+    }
+    expect(rules("Project: yam-fixtures")).toEqual([]);
+    // A package a command in the sentence runs is the command's.
+    expect(rules("No MCP handshake has been tried. Test the connection starts npx -y @svatah/yam-mcp as a client would.")).toEqual([]);
+    expect(rules("Install it with npm install -g @svatah/yam.")).toEqual([]);
+  });
 
   /*
    * W2U-17: what the rules said they caught and did not. Each string was on a

@@ -72,6 +72,32 @@ export const WORDS_RULES: readonly WordsRule[] = [
     pattern: /\b([Pp]laywright|[Aa]ppium|AT-SPI|at-?spi|uia|UIA|[Bb]i[Dd]i)\b|(?<![\w./:-])(ax|http|process)(?![\w./:…-])/,
   },
   {
+    /*
+     * X11's own names (W3A-08). Wave 3a draws X11's readiness rows in a person's
+     * words — The screen, Mouse and keys, App windows, Screen helper — and keeps
+     * the extensions' names to the doctor's own lines; its contract puts "XTEST"
+     * and "the X Resource extension" into a row and expects the passes to fail,
+     * and no rule knew them.
+     */
+    id: "x11-term",
+    what: "a name from inside X11 (XTEST, the X Resource extension, Xvfb, a keysym)",
+    inCommands: false,
+    pattern: /\b(XTEST|XTest|X Resource|XRes\w*|libX\w*|XInput\w*|XI2|Xvfb|Xlib|XGrab\w+|keysyms?|keycodes?|MappingNotify|WM_CLASS|WM_STATE|WM_TRANSIENT_FOR|EWMH|ICCCM|override-redirect)\b|(?<![\w])_NET_WM_\w+/,
+  },
+  {
+    /*
+     * An adapter's or a package's own name (W3A-08): "adapter-display" in a
+     * sentence passed, because the retired-term rule leaves a word joined to
+     * another by a dash alone, and adapter-name lists names, not packages. A
+     * package a command in the sentence installs or runs ("starts `npx -y
+     * @svatah/yam-mcp`") is the command's, as `yam …` is for retired-term.
+     */
+    id: "package-name",
+    what: "an adapter's or a package's own name (adapter-display, @svatah/yam-ui)",
+    inCommands: false,
+    pattern: /(?<!\b(?:npx|npm|pnpm|yarn|bunx)(?: [\w=-]+)* )@svatah\/[\w-]+|\badapter-(?:display|playwright|bidi|ax|atspi|uia|appium|http|process)\b/,
+  },
+  {
     id: "permission-id",
     what: "a permission identifier (program.start) instead of what it lets an agent do",
     inCommands: true,
