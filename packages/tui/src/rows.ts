@@ -1320,8 +1320,14 @@ function access(state: AccessState): PaneModel {
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
-      title: state.stop.global ? "Agents · stopped" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
-      empty: "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
+      /*
+       * A list of agents that could not be read is no count and no "No agent is
+       * connected" (W3A-92, W3A-56): the model's sentence says so, as the app's
+       * Agents section does. The cockpit drew "Agents · 0 connected" over "No
+       * agent is connected", which nobody checked.
+       */
+      title: state.stop.global ? "Agents · stopped" : state.agentsNote !== undefined ? "Agents · not checked" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
+      empty: state.agentsNote ?? "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
       lines: state.agents.map((one) => ({
         key: `agent:${one.id}`,
         cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true }), pill(one.pill, 12)],

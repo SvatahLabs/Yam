@@ -1229,6 +1229,47 @@ describe("Access on Linux where nothing is ready says what to do, and checks aga
 });
 
 /*
+ * W3A-92: the cockpit does not follow W3A-56. When the agents could not be
+ * listed while the person's status was read, the model says so in
+ * `agentsNote` and gives no agents — and the cockpit drew that as "Agents · 0
+ * connected" over "No agent is connected", which says something nobody
+ * checked.
+ */
+describe("Agents that could not be listed are not 'no agent connected' (W3A-92)", () => {
+  /** The rows inside the box whose first row starts with `title`. */
+  const paneText = (frame: string, title: string): string => {
+    const lines = plain(frame).split("\n");
+    const top = lines.findIndex((line) => line.includes(`│ ${title}`) || line.includes(`┃ ${title}`));
+    if (top < 0) return "";
+    const head = [...(lines[top] ?? "")];
+    const left = head.findIndex((char, at) => (char === "│" || char === "┃") && head.slice(at + 2).join("").startsWith(title));
+    const right = head.findIndex((char, at) => at > left && (char === "│" || char === "┃"));
+    const rows: string[] = [];
+    for (let at = top; at < lines.length; at += 1) {
+      const chars = [...(lines[at] ?? "")];
+      if (chars[left] !== "│" && chars[left] !== "┃") break;
+      rows.push(chars.slice(left + 1, right).join(""));
+    }
+    return rows.join(" ").replace(/\s+/g, " ");
+  };
+  for (const [columns, rows] of [
+    [60, 16],
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`says the agents were not checked, and where to see them, at ${columns}×${rows}`, async () => {
+      const one = await cockpit("access", undefined, { columns, rows }, { status: QUIET, agents: new TypeError("fetch failed"), os: PERSON.os });
+      const agents = paneText(one.frame(), "1 Agents");
+      expect(agents, "the Agents pane").not.toBe("");
+      expect(agents).not.toContain("0 connected");
+      expect(agents).not.toContain("No agent is connected");
+      expect(agents).toContain("1 Agents · not checked");
+      expect(agents.replace(/\s+/g, ""), "the model's sentence, whole").toContain("Yam could not list the agents just now, so it cannot say who is connected. Run yam access agents in a terminal of your own to see them.".replace(/\s+/g, ""));
+    });
+  }
+});
+
+/*
  * W3A-87: with nothing waiting, the footer offered "a allow the request  d
  * deny the request", and `a` asked how long to allow it — only the answer was
  * told nothing was waiting — and `d` whether once or always.
