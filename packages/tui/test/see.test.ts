@@ -668,3 +668,48 @@ describe("every screen's title on the status line, at the least widths and with 
     expect(found, "a person would see these").toEqual([]);
   });
 });
+
+/*
+ * W3A-59: Access with its inspector opened below (3) at 18 rows or fewer
+ * drew Agents and What agents may do as their borders alone, or their titles
+ * alone: the pane opened below took its rows, the line that says why it is
+ * below took two, and Recent kept its six. The sweeps drew the inspector
+ * below only at 24 rows and taller, behind a request. Here as a person's
+ * view, and on Linux with the readiness rows wave 3a added.
+ */
+describe("Access with its inspector opened below, down to the cockpit's least size (W3A-59)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("draws every pane it draws with a row of what is in it", async () => {
+    const empties = await zeroStates();
+    const linux = JSON.parse(readFileSync(join(SCREENS, "access-os-linux.json"), "utf8")) as unknown;
+    const found: string[] = [];
+    for (const [view, responses] of [
+      ["person", AS_PERSON],
+      ["linux", { ...AS_PERSON, access: { ...(AS_PERSON.access ?? {}), os: linux } } as FakeResponses],
+      ["recorded", RECORDED],
+    ] as const) {
+      for (const [columns, rows] of [
+        [60, 16],
+        [60, 18],
+        [70, 18],
+        [80, 16],
+        [80, 18],
+        [80, 20],
+        [100, 18],
+      ] as const) {
+        const frame = await sight("access", columns, rows, { keys: ["3"], responses });
+        for (const one of frameFindings(`access ${view} inspector-below ${columns}x${rows}`, frame, columns, rows, empties)) {
+          if (/ · (cut-pane|cut-title|cut-empty|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+        }
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+});

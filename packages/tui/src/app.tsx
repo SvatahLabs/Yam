@@ -55,8 +55,8 @@ import {
   type Pane,
   type UiState,
 } from "./model.js";
-import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
-import { Regions, regionsShowContent, viewFor } from "./views.js";
+import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
+import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
 import { requestKey } from "./rows.js";
@@ -1050,16 +1050,18 @@ export function App(props: AppProps): React.JSX.Element {
        * out of the row of columns rather than clipped, and focusing it draws it
        * full width under the main pane — so nothing is unreachable at 100
        * columns, and nothing is half off the screen either.
+       *
+       * Said in a row, with the width the screen's own regions leave their
+       * row at (W3A-59): "The inspector is drawn below the main pane: this
+       * terminal is 60 columns and three panes need 120." took two rows under
+       * 100 columns, for as long as the pane was open, and those were rows
+       * the panes above it needed; it named a pane the frame calls "3 You",
+       * and said 120 on Session, which keeps pane 3 in the row from 110.
        */
+      const under = leavesBelow(treeFor(ui.screen), pane);
       setUi({
         ...focusPane(ui, pane),
-        ...(pane === "inspector" && ui.layout.inspectorCollapsed
-          ? {
-              message:
-                `The inspector is drawn below the main pane: this terminal is ` +
-                `${ui.layout.columns} columns and three panes need ${INSPECTOR_MIN_COLUMNS}.`,
-            }
-          : {}),
+        ...(under !== undefined && ui.layout.columns < under ? { message: `Under ${under} columns, pane ${number} is drawn below the others.` } : {}),
       });
       return;
     }

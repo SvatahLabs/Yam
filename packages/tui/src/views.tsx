@@ -119,10 +119,23 @@ const TREES: Partial<Record<ScreenId, () => Region>> = {
   flows: flowsTree,
 };
 
+/** The regions a screen is laid out in. */
+export const treeFor = (screen: ScreenId): Region => (TREES[screen] ?? classicTree)();
+
+/** The width below which a region leaves its row and is opened below the others, when it ever does (`collapseBelow`). */
+export function leavesBelow(tree: Region, id: string): number | undefined {
+  if (!isSplit(tree)) return tree.id === id ? tree.collapseBelow : undefined;
+  for (const child of tree.children) {
+    const found = leavesBelow(child, id);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 /** The regions this screen is, and what is in them. */
 export function viewFor(state: ScreenStateBase, now?: number): View {
   const model: PaneModel = paneModel(state, now);
-  const tree = (TREES[state.screen] ?? classicTree)();
+  const tree = treeFor(state.screen);
   return {
     screen: state.screen,
     tree,
@@ -231,7 +244,14 @@ function fitted(tree: Region, view: View, columns: number, short: boolean): Regi
   };
 }
 
-export function regionsLayout(view: View, columns: number, rows: number, focus: string): RegionsLayout {
+/**
+ * Where a screen's regions go in a body of this size. `tailMayLeave`: whether
+ * the region under the others may leave when it cannot keep its rows and give
+ * the regions above theirs (W3A-59) — not when the question is whether the
+ * screen can be drawn behind a request, which W2-41 and W2U-51 answer with the
+ * screen whole or with a line that says it is behind.
+ */
+export function regionsLayout(view: View, columns: number, rows: number, focus: string, tailMayLeave = true): RegionsLayout {
   /* What left the row, at this width, before anything is drawn. */
   const { collapsed } = solve(view.tree, columns, rows);
   const showsCollapsed = collapsed.includes(focus);
@@ -270,7 +290,26 @@ export function regionsLayout(view: View, columns: number, rows: number, focus: 
    */
   const given = yielded(laid.tree, view, laid.boxes);
   if (given !== undefined) laid = { tree: given, boxes: solve(given, columns, bodyRows).boxes };
+  else if (tailMayLeave && !everyShows(view, laid.boxes)) {
+    /*
+     * And a tail that cannot give them those rows and keep its own leaves, as
+     * a region too narrow leaves its row (W3A-59); its number brings it back.
+     * Never the region a person is in. With Access's inspector opened below at
+     * 16 rows, Agents and What agents may do were drawn as their top borders
+     * alone, over a Recent of six rows.
+     */
+    const kept = withoutTail(laid.tree, focus);
+    if (kept !== undefined) laid = { tree: kept, boxes: solve(kept, columns, bodyRows).boxes };
+  }
   return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, ...laid };
+}
+
+/** The tree without its tail, the region under the others — unless that is the one in focus, or there is nothing above it. */
+function withoutTail(tree: Region, focus: string): Region | undefined {
+  if (!isSplit(tree) || tree.split !== "rows" || tree.children.length < 2) return undefined;
+  const tail = tree.children.at(-1);
+  if (tail === undefined || isSplit(tail) || tail.id === focus) return undefined;
+  return { ...tree, children: tree.children.slice(0, -1) };
 }
 
 /**
@@ -320,7 +359,7 @@ function everyShows(view: View, boxes: ReadonlyMap<string, Box>): boolean {
  * layout that would be drawn, at any size, rather than of a number of rows.
  */
 export function regionsShowContent(view: View, columns: number, rows: number, focus: string): boolean {
-  const layout = regionsLayout(view, columns, rows, focus);
+  const layout = regionsLayout(view, columns, rows, focus, false);
   // The tree's own floor of three rows can take more than there is.
   if (layout.bodyRows + layout.openHeight + layout.noticeRows > rows) return false;
   // A zero state is shown whole or not at all (W2U-53): cut, it lost its next action.
