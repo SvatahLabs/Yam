@@ -506,6 +506,9 @@ def keysym_named(name):
     return sym or None
 
 def char_keysym(ch):
+    """The keysym that types a character, or None when no keysym can: a control character other than
+    tab and newline (the Unicode keysyms start at U+0100, and Latin-1's are 0x20-0x7e and 0xa0-0xff), or
+    half of a surrogate pair. Pressed through a spare keycode, those came out as a key that means nothing."""
     o = ord(ch)
     if ch == "\n":
         return 0xff0d
@@ -513,6 +516,8 @@ def char_keysym(ch):
         return 0xff09
     if 0x20 <= o <= 0x7e or 0xa0 <= o <= 0xff:
         return o
+    if o < 0x20 or 0x7f <= o <= 0x9f or 0xd800 <= o <= 0xdfff:
+        return None
     return 0x01000000 + o
 
 SHIFT_L = x11.XStringToKeysym(b"Shift_L")
@@ -919,6 +924,10 @@ def click(button, count, mods, guard, x, y, expect, moved):
 
 def type_text(index, text, guard, delay_ms):
     chars = list(text)
+    unproducible = [c for c in chars if char_keysym(c) is None]
+    if unproducible:
+        # Refused, not replaced (design §12.3): before the first character is sent.
+        raise Refused("CANNOT_TYPE", "No key can type the character U+%04X, so none of the text was typed." % ord(unproducible[0]), typed=0)
     state = keymap()
     km, spare, per = state
     missing = [c for c in chars if char_keysym(c) not in km]
