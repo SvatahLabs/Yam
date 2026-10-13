@@ -539,6 +539,10 @@ describe("what a person sees behind a request, at the sizes the goldens do not d
  * is connected. … or run yam access agents." to "…or run yam ac…": a body of
  * 14 rows is not a short one, so the notice of what collapsed took a row, and
  * Recent kept its six while its own sentence needed five.
+ *
+ * W3A-62: and every pane with a row of what it holds. At 16 and 17 rows Run's
+ * steps were a box of three rows, its footer the one row inside, while the
+ * audit under it took ten; this sweep read zero states only, and passed it.
  */
 describe("every zero state whole, down to the cockpit's least size (W2U-53)", () => {
   beforeAll(() => {
@@ -566,7 +570,7 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
         ] as const) {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
-            if (/ · (cut-empty|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            if (/ · (cut-empty|cut-pane|cut-title|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -616,6 +620,47 @@ describe("a name a terminal draws two columns a character (W3A-50)", () => {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${label} ${columns}x${rows}`, frame, columns, rows, empties)) {
             if (/ · (overflow|size|cut-pane|cut-title|cut-empty) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          }
+        }
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+});
+
+/*
+ * W3A-62: at 60 columns the status line cut Import's title to "Import
+ * prototype data…" beside "● 1 request waiting · ^o", and with every agent
+ * stopped Heal's and Agents and tools' too. The title gives up whole words
+ * from its end, as the left gives up whole parts (CA-X04); the rail under it
+ * names the screen whole. No sweep drew a narrow terminal with a chip, but on
+ * Session and Access.
+ */
+describe("every screen's title on the status line, at the least widths and with each chip (W3A-62)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("is whole or in whole words, and the size ends the line", async () => {
+    const asking = { ...ASKING.three, status: "pending" };
+    const chips: ReadonlyArray<readonly [string, Record<string, unknown> | Error]> = [
+      ["agents", { ...PERSON.status, requests: [], holds: [] }],
+      ["requests", { ...PERSON.status, requests: [asking], holds: [] }],
+      ["stopped", { ...PERSON.status, requests: [], holds: [], stop: { global: true, agents: [], by: "You (Yam)" } }],
+      ["unchecked", new TypeError("fetch failed")],
+    ];
+    const found: string[] = [];
+    for (const [chip, status] of chips) {
+      const responses: FakeResponses = { ...RECORDED, access: status instanceof Error ? { status, agents: status, os: status } : { status, agents: PERSON.agents, os: PERSON.os } };
+      for (const columns of [60, 66]) {
+        for (const screen of SCREEN_IDS) {
+          const frame = await sight(screen, columns, 16, { responses });
+          for (const one of frameFindings(`${screen} ${chip} ${columns}x16`, frame, columns, 16)) {
+            if (/ · (cut-text · status line$|size · |overflow · )/.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }

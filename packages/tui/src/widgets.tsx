@@ -274,6 +274,16 @@ export function shortened(text: string, room: number): string {
   return `${kept.trimEnd()}…`;
 }
 
+/** Words a title does not end on: "Agents and" names nothing. */
+const JOINING = new Set(["a", "an", "and", "for", "in", "of", "on", "or", "the", "to", "with"]);
+
+/** `title` in at most `room` columns by its first words — never one cut, never ending on a joining word — or `undefined` when its first is too long. */
+function wholeWords(title: string, room: number): string | undefined {
+  const words = title.split(" ");
+  while (words.length > 0 && (columnsOf(words.join(" ")) > room || JOINING.has((words.at(-1) ?? "").toLowerCase()))) words.pop();
+  return words.length === 0 ? undefined : words.join(" ");
+}
+
 /**
  * One line: what this is, where, and what it is doing.
  *
@@ -327,30 +337,47 @@ export function StatusBar(props: {
    * what it is using — each with "…", at a word's end where one is near,
    * never under four letters — and only then is the title cut.
    */
-  const chipAt = props.shorten === undefined ? -1 : items.indexOf(props.shorten.item);
-  // Each part is looked for after the one before it: an agent may be named after what it uses.
-  let from = 0;
-  for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
-    if (over() <= 0) break;
-    const chip = items[chipAt] ?? "";
-    const start = part === "" ? -1 : chip.indexOf(part, from);
-    if (start === -1) continue;
-    const short = shortened(part, columnsOf(part) - over());
-    items = [...items.slice(0, chipAt), `${chip.slice(0, start)}${short}${chip.slice(start + part.length)}`, ...items.slice(chipAt + 1)];
-    from = start + short.length;
-  }
-  const right = items.join("  ");
-  /* One space each side, two between the halves, and one after the name. */
-  const room = Math.max(0, props.width - columnsOf(right) - columnsOf(name) - 4);
+  const shortenedFor = (title: number): string[] => {
+    let fitted = [...items];
+    const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 5 - props.width;
+    const chipAt = props.shorten === undefined ? -1 : fitted.indexOf(props.shorten.item);
+    // Each part is looked for after the one before it: an agent may be named after what it uses.
+    let from = 0;
+    for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
+      if (over() <= 0) break;
+      const chip = fitted[chipAt] ?? "";
+      const start = part === "" ? -1 : chip.indexOf(part, from);
+      if (start === -1) continue;
+      const short = shortened(part, columnsOf(part) - over());
+      fitted = [...fitted.slice(0, chipAt), `${chip.slice(0, start)}${short}${chip.slice(start + part.length)}`, ...fitted.slice(chipAt + 1)];
+      from = start + short.length;
+    }
+    return fitted;
+  };
   /*
    * The left gives up whole parts, last first — the project before the screen's
    * title — rather than cutting one mid-word (CA-X04): "yam-fixt…" named
-   * nothing. Only a title too long on its own is shortened.
+   * nothing. A title too long on its own gives up whole words from its end, the
+   * same way (W3A-62): at 60 columns beside a chip, Import's was "Import
+   * prototype data…", and with every agent stopped "Heal re…" and "Agents …".
+   * The rail under the line names the screen whole. Only a first word too long
+   * for the room is cut.
    */
-  let parts = props.left.slice(1);
-  while (parts.length > 1 && columnsOf(parts.join("  ")) > room) parts = parts.slice(0, -1);
-  const rest = parts.join("  ");
-  const shown = columnsOf(rest) <= room ? rest : room <= 1 ? "" : `${sliceColumns(rest, Math.max(0, room - 1))}…`;
+  const leftFor = (right: string): string => {
+    /* One space each side, two between the halves, and one after the name. */
+    const room = Math.max(0, props.width - columnsOf(right) - columnsOf(name) - 4);
+    let parts = props.left.slice(1);
+    while (parts.length > 1 && columnsOf(parts.join("  ")) > room) parts = parts.slice(0, -1);
+    const rest = parts.join("  ");
+    return columnsOf(rest) <= room ? rest : (wholeWords(rest, room) ?? (room <= 1 ? "" : `${sliceColumns(rest, Math.max(0, room - 1))}…`));
+  };
+  let right = shortenedFor(title).join("  ");
+  let shown = leftFor(right);
+  // A title given up to its first words leaves room the chip's words gave up for the whole of it: they take it back.
+  if (props.shorten !== undefined && columnsOf(shown) < title) {
+    right = shortenedFor(columnsOf(shown)).join("  ");
+    shown = leftFor(right);
+  }
   const gap = Math.max(1, props.width - columnsOf(name) - (shown === "" ? 0 : columnsOf(shown) + 1) - columnsOf(right) - 2);
   return (
     /* One row, whatever is in it: a line Ink wrapped ran onto the rail's row and left its last digit there (W2U-52). */

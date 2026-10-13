@@ -260,8 +260,42 @@ export function regionsLayout(view: View, columns: number, rows: number, focus: 
    * kept six for a sentence of five: Access cut "…or run yam access agents."
    * to "…or run yam ac…".
    */
-  const laid = short || everyShows(view, laidOut(false).boxes) ? laidOut(short) : laidOut(true);
+  let laid = short || everyShows(view, laidOut(false).boxes) ? laidOut(short) : laidOut(true);
+  /*
+   * And a tail with rows of its own gives the regions above the rows they need,
+   * down to what it needs itself (W3A-62). Run's audit takes a share of the
+   * rows left over, as its steps do, and at 16 and 17 rows the steps were a box
+   * of three: its footer the one row inside, under no title, over an audit of
+   * ten.
+   */
+  const given = yielded(laid.tree, view, laid.boxes);
+  if (given !== undefined) laid = { tree: given, boxes: solve(given, columns, bodyRows).boxes };
   return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, ...laid };
+}
+
+/**
+ * The tree with its tail — the region under the others — at the height that
+ * leaves the regions above the rows they need (`rowsWanted`), when it can give
+ * them and keep its own; `undefined` when nothing above is short of rows, or
+ * the tail cannot give them.
+ */
+function yielded(tree: Region, view: View, boxes: ReadonlyMap<string, Box>): Region | undefined {
+  if (!isSplit(tree) || tree.split !== "rows") return undefined;
+  const tail = tree.children.at(-1);
+  if (tail === undefined || isSplit(tail)) return undefined;
+  const has = boxes.get(tail.id);
+  const content = view.panes[tail.id];
+  if (has === undefined || content === undefined) return undefined;
+  const short = Math.max(
+    0,
+    ...[...boxes].filter(([id]) => id !== tail.id).map(([id, box]) => {
+      const above = view.panes[id];
+      return above === undefined ? 0 : rowsWanted(above, box.width, view.screen) - box.height;
+    }),
+  );
+  const keep = has.height - short;
+  if (short === 0 || keep < rowsWanted(content, has.width, view.screen)) return undefined;
+  return { ...tree, children: [...tree.children.slice(0, -1), { ...tail, min: keep, max: keep }] };
 }
 
 /** Whether every one of these boxes has the rows its region needs to show what is in it (`rowsWanted`). */

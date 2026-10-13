@@ -312,8 +312,8 @@ describe("the status bar is one line, whatever is in it", () => {
     expect(line(80)).toBe(" yam Access     ● Visual Studio Code… is using Microsoft Excel · ^x stop  80×24");
     expect(line(60)).toBe(" yam Access    ● Visu… is using Microsoft… · ^x stop  60×24");
     expect(line(130)).toContain(`● ${agent} is using Microsoft Excel · ^x stop`);
-    // The title is cut last of all, with both names as short as they go.
-    expect(draw(<StatusBar width={60} left={["yam", "Agents and tools"]} right={[chip, "60×24"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, 60, 3)[0]).toBe(" yam Agents and to… ● Visu… is using Micr… · ^x stop  60×24");
+    // The title gives way last of all, with both names as short as they go — in whole words (W3A-62), and what that leaves goes back to the chip.
+    expect(draw(<StatusBar width={60} left={["yam", "Agents and tools"]} right={[chip, "60×24"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, 60, 3)[0]).toBe(" yam Agents    ● Visu… is using Microsoft… · ^x stop  60×24");
   });
 
   /*
@@ -330,6 +330,16 @@ describe("the status bar is one line, whatever is in it", () => {
       expect(line, `${width}: "${line}"`).toContain("· ^x stop");
       expect(columnsOf(line), `${width}: "${line}"`).toBeLessThanOrEqual(width);
     }
+  });
+});
+
+describe("a title gives way in whole words (W3A-62)", () => {
+  it("gives up its last words whole, never one cut and never ending on a joining word", () => {
+    const line = (title: string, chip: string): string => draw(<StatusBar width={60} left={["yam", title, "yam-fixtures"]} right={[chip, "live", "60×16"]} drop={["live"]} />, 60, 3)[0] ?? "";
+    expect(line("Import prototype database", "● 1 request waiting · ^o")).toBe(" yam Import prototype       ● 1 request waiting · ^o  60×16");
+    expect(line("Import prototype database", "● Agents stopped · R on Access resumes")).toBe(" yam Import   ● Agents stopped · R on Access resumes  60×16");
+    expect(line("Agents and tools", "● Agents stopped · R on Access resumes")).toBe(" yam Agents   ● Agents stopped · R on Access resumes  60×16");
+    expect(line("Session", "● Agents stopped · R on Access resumes")).toBe(" yam Session  ● Agents stopped · R on Access resumes  60×16");
   });
 });
 
