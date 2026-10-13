@@ -920,3 +920,34 @@ describe("the approve action offers once only where it can apply (W3A-23)", () =
     expect(service.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => one.args)).toEqual([["ar_call", { until: "once" }]]);
   });
 });
+
+/*
+ * W3A-27 (W2U-32 incomplete): W2U-32 reads a name as a person does to tell a
+ * lookalike of a paired agent's name, but its table had Cyrillic and Greek
+ * letters and Latin's I, 1 and 0 only. Latin small capitals, the Latin alpha
+ * and Lisu letters passed — "Claude ᴄode", "Clɑude Code", "ꓚlaude ꓚode" got
+ * only the generic mark against a paired "Claude Code" — and so did the name
+ * with its spacing or punctuation changed, or a word or a sign put after it.
+ */
+describe("a lookalike of a paired agent's name, read as a person reads it (W3A-27)", () => {
+  it("marks each of these as using the name of an agent you paired", async () => {
+    const { foldName } = await import("../src/screens/names.js");
+    const { unpairedMark: mark, NOT_PAIRED_NAME: borrowed, NOT_PAIRED: own } = await import("../src/screens/access.js");
+    const names = [
+      "Clɑude Code",
+      "Claude ᴄode",
+      "Claude Coᴅe",
+      "Claᴜde Code",
+      "Claude Codе",
+      "ꓚlaude ꓚode",
+      "Claude Code (paired)",
+      "Claude Code ✓",
+      "Claude-Code",
+      "Claude_Code",
+      "ClaudeCode",
+    ];
+    for (const name of names) expect(mark(name, ["Claude Code"]), `${name} → ${foldName(name)}`).toBe(borrowed);
+    // A name of its own is still its own.
+    for (const name of ["Claude Coder", "cursor", "Code", "Claude"]) expect(mark(name, ["Claude Code"]), name).toBe(own);
+  });
+});

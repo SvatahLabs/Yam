@@ -21,7 +21,12 @@
  *   the table below, the same as the broker's for a holder's name (W2U-08) —
  *   and so are Latin's own stand-ins: a capital I or a one for an l, a zero
  *   for an o;
- * - spacing and case are not read.
+ * - and so are Latin's small capitals (ᴄ ᴅ ᴜ …), its alpha ɑ, script ɡ and
+ *   dotless ı ȷ, and the Lisu letters drawn as Latin capitals (ꓚ ꓡ ꓮ …)
+ *   (W3A-27: "Claude ᴄode", "Clɑude Code" and "ꓚlaude ꓚode" passed);
+ * - what a name says in brackets after itself — "(paired)", "(beta)" — and
+ *   its punctuation, signs and spacing are not read, nor is case
+ *   (W3A-27: "Claude-Code", "ClaudeCode", "Claude Code ✓" passed).
  *
  * It is not Unicode's whole list of confusables: another script's lookalike —
  * an Armenian օ, a Cherokee Ꭹ — is not in it. What it can tell is the
@@ -45,6 +50,24 @@ const LOOKALIKE: ReadonlyMap<string, string> = new Map([
   ...pairs("\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0455\u0456\u0458\u04AF\u04BB\u04CF\u0501\u051B\u051D\u0475", "aeopcyxsijyhldqwv"),
   ...pairs("\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u03F9\u037F", "ABEZHIKMNOPTYXCJ"),
   ...pairs("\u03B1\u03BF\u03BD\u03C5\u03B9\u03BA\u03C1\u03C7\u03B3\u03F2\u03F3\u03C9\u03B7", "aovuikpxycjwn"),
+  /*
+   * Latin's small capitals, its alpha, script g and dotless i and j (W3A-27):
+   *
+   *   ᴀ ʙ ᴄ ᴅ ᴇ ꜰ ɢ ʜ ɪ ᴊ ᴋ ʟ ᴍ ɴ ᴏ ᴘ ꞯ ʀ ꜱ ᴛ ᴜ ᴠ ᴡ ʏ ᴢ   ɑ ɡ ı ȷ
+   */
+  ...pairs(
+    "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D\u0274\u1D0F\u1D18\uA7AF\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21\u028F\u1D22\u0251\u0261\u0131\u0237",
+    "abcdefghijklmnopqrstuvwyzagij",
+  ),
+  /*
+   * The Lisu letters drawn as Latin capitals (W3A-27):
+   *
+   *   ꓐ ꓑ ꓓ ꓔ ꓖ ꓗ ꓙ ꓚ ꓜ ꓝ ꓟ ꓠ ꓡ ꓢ ꓣ ꓦ ꓧ ꓪ ꓫ ꓬ ꓮ ꓰ ꓲ ꓳ ꓴ
+   */
+  ...pairs(
+    "\uA4D0\uA4D1\uA4D3\uA4D4\uA4D6\uA4D7\uA4D9\uA4DA\uA4DC\uA4DD\uA4DF\uA4E0\uA4E1\uA4E2\uA4E3\uA4E6\uA4E7\uA4EA\uA4EB\uA4EC\uA4EE\uA4F0\uA4F2\uA4F3\uA4F4",
+    "BPDTGKJCZFMNLSRVHWXYAEIOU",
+  ),
 ]);
 
 /** What draws as a blank where a space would be: the Hangul fillers and the braille blank. */
@@ -62,7 +85,8 @@ export function foldName(name: string): string {
     // Latin's own stand-ins, read before case is dropped: a capital I and a one are drawn as an l, a zero as an o.
     .replace(/[I1]/g, "l")
     .replace(/0/g, "o")
-    .replace(/\s+/g, " ")
-    .trim()
+    // What it says in brackets after itself, then its punctuation, signs and spacing, are not read (W3A-27).
+    .replace(/[([{][^)\]}]*[)\]}]/g, " ")
+    .replace(/[\p{P}\p{S}\s]+/gu, "")
     .toLowerCase();
 }
