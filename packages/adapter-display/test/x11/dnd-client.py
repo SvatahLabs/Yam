@@ -10,12 +10,18 @@ XdndAware and logs every XdndDrop it receives. It speaks no more XDND than
 that: no enter, position or status, since what is under test is where the drop
 goes, not the conversation. Every key press a window receives is logged too.
 
+It can also hold a passive grab, as a window manager's binding or another
+program's global shortcut does (W3A-37): a core XGrabKey/XGrabButton or an
+XInput 2 XIGrabKeycode/XIGrabButton, on the root or on any window; whatever
+the grab delivers to it is logged as "grabbed".
+
 JSON lines on stdin, one answer each on stdout, as oracle-client.py. It imports
 nothing of the display helper's.
 """
 import ctypes, json, os, select, sys
 
 x11 = ctypes.CDLL("libX11.so.6")
+xi = ctypes.CDLL("libXi.so.6")
 c_ulong, c_int, c_uint, c_long, c_void_p, POINTER, byref = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_long, ctypes.c_void_p, ctypes.POINTER, ctypes.byref
 
 def proto(f, res, *args):
@@ -70,6 +76,16 @@ proto(x11.XKeysymToString, ctypes.c_char_p, c_ulong)
 proto(x11.XSetWMNormalHints, None, c_void_p, c_ulong, POINTER(XSizeHints))
 proto(x11.XStoreName, c_int, c_void_p, c_ulong, ctypes.c_char_p)
 proto(x11.XSetErrorHandler, c_void_p, c_void_p)
+proto(x11.XGrabKey, c_int, c_void_p, c_int, c_uint, c_ulong, c_int, c_int, c_int)
+proto(x11.XGrabButton, c_int, c_void_p, c_uint, c_uint, c_ulong, c_int, c_uint, c_int, c_int, c_ulong, c_ulong)
+proto(x11.XKeysymToKeycode, ctypes.c_ubyte, c_void_p, c_ulong)
+proto(x11.XStringToKeysym, c_ulong, ctypes.c_char_p)
+class XIEventMask(ctypes.Structure):
+    _fields_ = [("deviceid", c_int), ("mask_len", c_int), ("mask", POINTER(ctypes.c_ubyte))]
+class XIGrabModifiers(ctypes.Structure):
+    _fields_ = [("modifiers", c_int), ("status", c_int)]
+proto(xi.XIGrabKeycode, c_int, c_void_p, c_int, c_int, c_ulong, c_int, c_int, c_int, POINTER(XIEventMask), c_int, POINTER(XIGrabModifiers))
+proto(xi.XIGrabButton, c_int, c_void_p, c_int, c_int, c_ulong, c_ulong, c_int, c_int, c_int, POINTER(XIEventMask), c_int, POINTER(XIGrabModifiers))
 _errors = ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda d, e: 0)
 x11.XSetErrorHandler(ctypes.cast(_errors, c_void_p))
 
@@ -150,6 +166,12 @@ def open_window(cmd):
 def handle_event(ev):
     t = ev.type & 0x7f
     k = ev.xkey
+    if t == 35:
+        LOG.append({"kind": "grabbed", "window": "xi2"})
+        return
+    if t in (KeyPress, ButtonPress) and k.window not in ROLE:
+        LOG.append({"kind": "grabbed", "window": hexid(k.window), "code": k.code})
+        return
     if t == KeyPress and k.window in ROLE:
         sym = x11.XLookupKeysym(byref(k), 0)
         name = x11.XKeysymToString(sym)
@@ -204,6 +226,27 @@ def answer(cmd):
         tx, ty, child = c_int(), c_int(), c_ulong()
         x11.XTranslateCoordinates(dpy, win, root, 0, 0, byref(tx), byref(ty), byref(child))
         out.update({"id": hexid(win), "x": tx.value, "y": ty.value})
+    elif op in ("grabKey", "grabButton"):
+        on = root if cmd.get("id", "root") == "root" else int(cmd["id"], 16)
+        mods = int(cmd.get("mods", 0))
+        if cmd.get("xi2"):
+            bits = (ctypes.c_ubyte * 4)()
+            for b in ((2, 3) if op == "grabKey" else (4, 5)):
+                bits[b >> 3] |= 1 << (b & 7)
+            mask = XIEventMask(3 if op == "grabKey" else 2, 4, ctypes.cast(bits, POINTER(ctypes.c_ubyte)))
+            m = (XIGrabModifiers * 1)(XIGrabModifiers(mods, 0))
+            if op == "grabKey":
+                kc = x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(cmd["keysym"].encode()))
+                failed = xi.XIGrabKeycode(dpy, 3, kc, on, 1, 1, 0, byref(mask), 1, m)
+            else:
+                failed = xi.XIGrabButton(dpy, 2, int(cmd["button"]), on, 0, 1, 1, 0, byref(mask), 1, m)
+            out["status"] = failed
+        elif op == "grabKey":
+            kc = x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(cmd["keysym"].encode()))
+            x11.XGrabKey(dpy, kc, mods, on, 0, 1, 1)
+        else:
+            x11.XGrabButton(dpy, int(cmd["button"]), mods, on, 0, (1 << 2) | (1 << 3), 1, 1, 0, 0)
+        x11.XSync(dpy, 0)
     elif op == "focus":
         x11.XSetInputFocus(dpy, 1 if cmd["id"] == "pointer-root" else int(cmd["id"], 16), 1 if cmd["id"] == "pointer-root" else 2, 0)
         x11.XSync(dpy, 0)

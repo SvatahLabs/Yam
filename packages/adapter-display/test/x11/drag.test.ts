@@ -15,77 +15,17 @@
  * Chromium offers a drop only to a managed window. The clients speak just
  * enough XDND to show where the drop goes.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import type { InputEvent } from "@svatah/yam-schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { takeFrame } from "../../src/capture.js";
 import { toFrame } from "../../src/frames.js";
 import { runInput } from "../../src/resolve.js";
-import { X11Driver, findPython } from "../../src/drivers/x11.js";
-import { serverPressed, x11Here, xEnv } from "./bench.js";
+import { X11Driver } from "../../src/drivers/x11.js";
+import { serverPressed, x11Here } from "./bench.js";
+import { DndClient, type Logged } from "./dnd.js";
 
 const here = x11Here();
 const display = here.display ?? ":99";
-const CLIENT = join(dirname(fileURLToPath(import.meta.url)), "dnd-client.py");
-
-interface Logged {
-  readonly kind: string;
-  readonly window: string;
-  readonly keysym?: string;
-  readonly to?: string;
-  readonly from?: string;
-}
-
-class DndClient {
-  private readonly lines: string[] = [];
-  private readonly waiting: Array<(line: string) => void> = [];
-  private seq = 0;
-  pid = 0;
-  private constructor(readonly child: ChildProcessWithoutNullStreams) {
-    createInterface({ input: child.stdout }).on("line", (line) => {
-      const next = this.waiting.shift();
-      if (next !== undefined) next(line);
-      else this.lines.push(line);
-    });
-  }
-  static async start(): Promise<DndClient> {
-    const child = spawn(findPython() ?? "python3", ["-I", CLIENT], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
-    const client = new DndClient(child);
-    const ready = JSON.parse(await client.next()) as { ready: boolean; pid: number };
-    client.pid = ready.pid;
-    return client;
-  }
-  private next(): Promise<string> {
-    const line = this.lines.shift();
-    if (line !== undefined) return Promise.resolve(line);
-    return new Promise((done) => this.waiting.push(done));
-  }
-  async ask<T = Record<string, unknown>>(command: Record<string, unknown>): Promise<T> {
-    const seq = (this.seq += 1);
-    this.child.stdin.write(`${JSON.stringify({ ...command, seq })}\n`);
-    for (;;) {
-      const answer = JSON.parse(await this.next()) as Record<string, unknown>;
-      if (answer["seq"] === seq) return answer as T;
-    }
-  }
-  async open(box: [number, number, number, number], role: "source" | "target"): Promise<{ id: string; x: number; y: number }> {
-    const opened = await this.ask<{ id: string }>({ op: "open", box, role });
-    await new Promise((done) => setTimeout(done, 300));
-    const where = await this.ask<{ x: number; y: number }>({ op: "where", id: opened.id });
-    return { id: opened.id, x: where.x, y: where.y };
-  }
-  async log(): Promise<Logged[]> {
-    return (await this.ask<{ events: Logged[] }>({ op: "log" })).events;
-  }
-  end(): void {
-    this.child.stdin.end();
-    this.child.kill("SIGKILL");
-  }
-}
-
 describe.skipIf(!here.ready)(`drags on X11, judged by where the drop goes${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
   let driver: X11Driver;
   let source: DndClient;
@@ -98,7 +38,7 @@ describe.skipIf(!here.ready)(`drags on X11, judged by where the drop goes${here.
   let guard: { view: { pids: number[] }; pointer: { pids: number[] }; keyboard: { pids: number[] }; excluded: Record<string, never> };
 
   beforeAll(async () => {
-    [source, mine, theirs] = await Promise.all([DndClient.start(), DndClient.start(), DndClient.start()]);
+    [source, mine, theirs] = await Promise.all([DndClient.start(display), DndClient.start(display), DndClient.start(display)]);
     const s = await source.open([100, 100, 400, 300], "source");
     const m = await mine.open([600, 80, 400, 250], "target");
     const t = await theirs.open([600, 420, 400, 250], "target");

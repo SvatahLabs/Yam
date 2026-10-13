@@ -133,6 +133,10 @@ proto(x11.XGrabKeyboard, c_int, c_void_p, Window, c_int, c_int, c_int, c_ulong)
 proto(x11.XUngrabKeyboard, c_int, c_void_p, c_ulong)
 proto(x11.XGrabKey, c_int, c_void_p, c_int, c_uint, Window, c_int, c_int, c_int)
 proto(x11.XUngrabKey, c_int, c_void_p, c_int, c_uint, Window)
+proto(x11.XGrabButton, c_int, c_void_p, c_uint, c_uint, Window, c_int, c_uint, c_int, c_int, Window, c_ulong)
+proto(x11.XUngrabButton, c_int, c_void_p, c_uint, c_uint, Window)
+proto(x11.XkbKeycodeToKeysym, KeySym, c_void_p, ctypes.c_ubyte, c_int, c_int)
+proto(x11.XKeysymToString, c_char_p, KeySym)
 proto(x11.XStringToKeysym, KeySym, c_char_p)
 proto(x11.XKeysymToKeycode, ctypes.c_ubyte, c_void_p, KeySym)
 proto(x11.XDisplayKeycodes, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
@@ -795,6 +799,134 @@ def check_keys(guard, typed=None, at=None, carrying=None):
     judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying)
     return receiver
 
+# ── passive grabs (W3A-37) ─────────────────────────────────────────────────
+# A program can claim a key or button combination on a window with a passive grab — a window manager's bindings,
+# another program's global shortcut — and the server then gives that press to the program, not to the window the
+# guard judged. The server will not list passive grabs, but it refuses a grab that clashes with another client's
+# (BadAccess; AlreadyGrabbed for XInput 2), and core and XInput 2 grabs do not clash with each other, so the guard
+# tries both, for the press's exact combination, on every window the press passes through, under its server grab,
+# and lets go of any it gets at once. Never the stop chord's own combination: the helper's own grab would be
+# replaced by the try and then taken away.
+
+class XIEventMask(ctypes.Structure):
+    _fields_ = [("deviceid", c_int), ("mask_len", c_int), ("mask", POINTER(ctypes.c_ubyte))]
+class XIGrabModifiers(ctypes.Structure):
+    _fields_ = [("modifiers", c_int), ("status", c_int)]
+xi = lib("libXi.so.6")
+if xi is not None:
+    proto(xi.XIGrabKeycode, c_int, c_void_p, c_int, c_int, Window, c_int, c_int, c_int, POINTER(XIEventMask), c_int, POINTER(XIGrabModifiers))
+    proto(xi.XIUngrabKeycode, c_int, c_void_p, c_int, c_int, Window, c_int, POINTER(XIGrabModifiers))
+    proto(xi.XIGrabButton, c_int, c_void_p, c_int, c_int, Window, c_ulong, c_int, c_int, c_int, POINTER(XIEventMask), c_int, POINTER(XIGrabModifiers))
+    proto(xi.XIUngrabButton, c_int, c_void_p, c_int, c_int, Window, c_int, POINTER(XIGrabModifiers))
+XI_ALL_MASTERS = 1
+BAD_ACCESS = 10
+NOT_LOCKS = 1 | 4 | 8 | 32 | 64 | 128  # Shift, Control, Mod1, Mod3, Mod4, Mod5: every modifier but Caps Lock and Num Lock
+MOD_NAMES = [(4, "Ctrl"), (8, "Alt"), (1, "Shift"), (64, "Super"), (32, "Mod3"), (128, "Mod5")]
+
+def tried(windows, mods, key=None, button=None):
+    """Whether another client holds a passive grab of this press on one of these windows: it, with exactly these
+    modifiers or with any. Tried by taking the same grab, core then XInput 2."""
+    for w in windows:
+        ERRORS.clear()
+        if key is not None:
+            x11.XGrabKey(dpy, key, mods, w, 0, 1, 1)
+        else:
+            x11.XGrabButton(dpy, button, mods, w, 0, (1 << 2) | (1 << 3), 1, 1, 0, 0)
+        x11.XSync(dpy, 0)
+        if BAD_ACCESS in ERRORS:
+            return True
+        if not ERRORS:
+            if key is not None:
+                x11.XUngrabKey(dpy, key, mods, w)
+            else:
+                x11.XUngrabButton(dpy, button, mods, w)
+        if xi is not None:
+            raw = (ctypes.c_ubyte * 4)()
+            for bit in ((2, 3) if key is not None else (4, 5)):
+                raw[bit >> 3] |= 1 << (bit & 7)
+            mask = XIEventMask(XI_ALL_MASTERS, 4, ctypes.cast(raw, POINTER(ctypes.c_ubyte)))
+            m = (XIGrabModifiers * 1)(XIGrabModifiers(mods, 0))
+            ERRORS.clear()
+            if key is not None:
+                failed = xi.XIGrabKeycode(dpy, XI_ALL_MASTERS, key, w, 1, 1, 0, byref(mask), 1, m)
+            else:
+                failed = xi.XIGrabButton(dpy, XI_ALL_MASTERS, button, w, 0, 1, 1, 0, byref(mask), 1, m)
+            x11.XSync(dpy, 0)
+            if failed:
+                return True
+            if not ERRORS:
+                if key is not None:
+                    xi.XIUngrabKeycode(dpy, XI_ALL_MASTERS, key, w, 1, m)
+                else:
+                    xi.XIUngrabButton(dpy, XI_ALL_MASTERS, button, w, 1, m)
+        x11.XSync(dpy, 0)
+    return False
+
+def combination(mods, key=None, button=None):
+    """A press as a person names it: "Ctrl+Shift+Q", "the key F12", "Alt with button 1"."""
+    held = [name for bit, name in MOD_NAMES if mods & bit]
+    if key is not None:
+        name = x11.XKeysymToString(x11.XkbKeycodeToKeysym(dpy, key, 0, 0))
+        what = name.decode() if name else "key %d" % key
+        what = what.upper() if len(what) == 1 else what
+        return "+".join(held + [what]) if held else "the key " + what
+    return "%s with button %d" % ("+".join(held), button) if held else "button %d" % button
+
+def path_to_keys(at=None):
+    """The windows a key press passes through, the root first: down to the focus, and below it to the window under
+    the pointer when the pointer is in the focus — where a passive key grab takes it (with the focus PointerRoot,
+    every window under the pointer)."""
+    focus, revert = Window(), c_int()
+    x11.XGetInputFocus(dpy, byref(focus), byref(revert))
+    px, py = at if at is not None else pointer_now()[:2]
+    below = under(px, py) or []
+    if focus.value in (0, 1, root):
+        return [root] + below
+    path = [root] + (ancestry(focus.value) or [])
+    if focus.value in below:
+        path += below[below.index(focus.value) + 1:]
+    return path
+
+MOD_BIT_OF = {}
+def mod_bit(kc):
+    if not MOD_BIT_OF:
+        for name, bit in MODS.items():
+            MOD_BIT_OF[x11.XKeysymToKeycode(dpy, x11.XStringToKeysym(name.encode()))] = bit
+    return MOD_BIT_OF.get(kc, 0)
+
+def check_claimed_keys(codes, at=None, carrying=None, typed=None):
+    """Refuses before anything is sent when another program has claimed one of these key presses, made in order, with
+    the modifiers held at each (W3A-37)."""
+    extra = {} if typed is None else {"typed": typed}
+    path = path_to_keys(at)
+    state = pointer_now()[2] & 0xff
+    for kc in codes:
+        stop = kc == ESCAPE_KC and (state & ~(2 | 16)) == CHORD_MASK
+        if not stop and tried(path, state, key=kc):
+            what = combination(state, key=kc)
+            if carrying is not None:
+                reason = "Another program has claimed %s for itself, so it would take that key of the %s and the application would not. Nothing was sent." % (what, carrying)
+            else:
+                reason = "Another program has claimed %s for itself, so it would get that key and the application would not. Nothing was sent." % what
+                if typed is not None:
+                    reason = reason[: -len("Nothing was sent.")] + "Typed %d characters first." % typed
+            raise Refused("HELD_BY_ANOTHER_PROGRAM", reason, **extra)
+        state |= mod_bit(kc)
+
+def check_claimed_button(x, y, button, codes, carrying):
+    """Refuses before anything is sent when another program has claimed this button with the modifiers that will be
+    held — those already down and these keys' — on a window from the root to the one under the point (W3A-37). A
+    press with no modifier held is not tried: window managers give every window a passive grab of the plain buttons to
+    raise and focus it on a click, and pass the click on."""
+    state = pointer_now()[2] & 0xff
+    for kc in codes:
+        state |= mod_bit(kc)
+    if not state & NOT_LOCKS:
+        return
+    path = [root] + (under(x, y) or [])
+    if tried(path, state, button=button):
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program has claimed %s for itself there, so it would take that %s and the application would not. Nothing was sent." % (combination(state, button=button), carrying))
+
 # ── keys ───────────────────────────────────────────────────────────────────
 
 MIN_KC, MAX_KC = c_int(), c_int()
@@ -1312,6 +1444,7 @@ def type_text(index, text, guard, delay_ms):
             pause(20)
         with Grabbed():
             check_keys(guard, n)
+            check_claimed_keys(([shift_kc] if shift else []) + [kc], typed=n)
             if shift:
                 fake_key(shift_kc, True)
             fake_key(kc, True)
@@ -1329,14 +1462,16 @@ def type_text(index, text, guard, delay_ms):
 def drag(event, guard):
     fx, fy, _ = point_or_current(event["from"])
     tx, ty, _ = point_or_current(event["to"])
+    mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
     with Grabbed():
         source = check_pointer(fx, fy, guard, event.get("expect"))
-        if event.get("modifiers"):
+        if mods:
             check_keys(guard, at=(fx, fy), carrying="drag")  # before anything moves (W3A-44)
+            check_claimed_keys(mods, at=(fx, fy), carrying="drag")
+        check_claimed_button(fx, fy, 1, mods, "drag")
         move_to(fx, fy)
     # The drop goes to what is under the source's own drag image, not to the image (W3A-33).
     image = drag_image_of(source, Owners())
-    mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
     if mods:
         with Grabbed():
             check_keys(guard)
@@ -1386,11 +1521,18 @@ def run_event(index, event, guard, delay_ms):
         x, y, moved = point_or_current(event.get("at"))
         mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
         # Where the event and the keys held for it would go, both judged before anything is sent (W3A-44).
+        word = {"click": "click", "scroll": "scroll", "down": "press", "up": "release"}[kind]
         with Grabbed():
             if moved:
                 check_pointer(x, y, guard, event.get("expect"))
             if mods:
-                check_keys(guard, at=(x, y), carrying={"click": "click", "scroll": "scroll", "down": "press", "up": "release"}[kind])
+                check_keys(guard, at=(x, y), carrying=word)
+                check_claimed_keys(mods, at=(x, y), carrying=word)
+            if kind != "up":
+                # A button another program has claimed with these modifiers would go to it (W3A-37).
+                buttons = [BUTTONS[event["button"]]] if kind in ("click", "down") else [SCROLL[event["direction"]]]
+                for b in buttons:
+                    check_claimed_button(x, y, b, mods, word)
             if moved:
                 move_to(x, y)
         if mods:
@@ -1435,6 +1577,7 @@ def run_event(index, event, guard, delay_ms):
                 checkpoint()
                 with Grabbed():
                     check_keys(guard)
+                    check_claimed_keys(codes)
                     for kc in codes:
                         fake_key(kc, True)
                     for kc in reversed(codes):
@@ -1444,6 +1587,7 @@ def run_event(index, event, guard, delay_ms):
         codes = press_named([event["keysym"]], guard)
         with Grabbed():
             check_keys(guard)
+            check_claimed_keys(codes)
             for kc in codes:
                 fake_key(kc, True)
         return ok
@@ -1458,6 +1602,7 @@ def run_event(index, event, guard, delay_ms):
         codes = press_named(event["keysyms"], guard)
         with Grabbed():
             check_keys(guard)
+            check_claimed_keys(codes)
             for kc in codes:
                 fake_key(kc, True)
         pause(min(int(event["durationMs"]), MAX_HOLD_MS))
