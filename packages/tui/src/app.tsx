@@ -643,6 +643,25 @@ export function App(props: AppProps): React.JSX.Element {
         return;
       }
       /*
+       * Whether it can run here at all, before anything is asked for it
+       * (W3A-87): with nothing waiting, `a` asked how long to allow it, and
+       * only the answer was told nothing was waiting.
+       */
+      if (!action.availableWhen(ui.state)) {
+        setUi((before) =>
+          before === undefined
+            ? before
+            : {
+                ...before,
+                paletteOpen: false,
+                // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
+                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
+                messageTone: "skip" as StatusTone,
+              },
+        );
+        return;
+      }
+      /*
        * What the action said it needs, asked for before it is run (TV-06).
        *
        * `surface.connect` refused with "Enter a URL to connect to" and there was
@@ -662,20 +681,6 @@ export function App(props: AppProps): React.JSX.Element {
           // The prompt as what is chosen makes it, where the action says (W3A-23).
           typing: { where: { action: actionId, field: missing.name, answers }, label: missing.labelFor?.(ui.state, given) ?? missing.label, text: "" },
         });
-        return;
-      }
-      if (!action.availableWhen(ui.state)) {
-        setUi((before) =>
-          before === undefined
-            ? before
-            : {
-                ...before,
-                paletteOpen: false,
-                // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
-                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
-                messageTone: "skip" as StatusTone,
-              },
-        );
         return;
       }
       setBusy(true);
@@ -1276,7 +1281,17 @@ export function App(props: AppProps): React.JSX.Element {
           ? fitHeld([...HELD_KEYS.typing, ...behind], ui.layout.columns)
           : helpOpen
             ? fitHeld(HELD_KEYS.help, ui.layout.columns)
-            : footerFor(ui.layout.columns, keys);
+            : footerFor(
+                ui.layout.columns,
+                /*
+                 * The screen's keys whose action works in the state the screen
+                 * is in (W3A-87): Access offered "a allow the request  d deny the
+                 * request" with nothing waiting, and Session "t take control"
+                 * with nothing connected. Every key still works from the help
+                 * and the palette, and says why when it cannot.
+                 */
+                keys.filter((one) => actionById(one.action)?.availableWhen(ui.state) !== false),
+              );
 
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>

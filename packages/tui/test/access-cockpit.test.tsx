@@ -1167,6 +1167,29 @@ describe("a paired agent, listed once, in the cockpit (W2U-76)", () => {
  * overlay and the palette hold the keyboard too, and the footer printed the
  * same keys under them: none of them did what it said there.
  */
+/*
+ * W3A-87: with nothing waiting, the footer offered "a allow the request  d
+ * deny the request", and `a` asked how long to allow it — only the answer was
+ * told nothing was waiting — and `d` whether once or always.
+ */
+describe("allow and deny with nothing waiting (W3A-87)", () => {
+  it("are not offered, and say nothing is waiting rather than asking anything", async () => {
+    const one = await cockpit("access", QUIET);
+    const footer = plain(one.frame()).replace(/\n$/, "").split("\n").at(-1) ?? "";
+    for (const key of ["a", "d"]) {
+      await one.press(key);
+      const frame = plain(one.frame());
+      expect(frame, key).not.toContain("For how long");
+      expect(frame, key).not.toContain("Once, or always");
+      expect(frame, key).toContain("Nothing is waiting for you.");
+      await one.press("\u001b");
+    }
+    expect(one.service.calls.filter((call) => /Approve|Deny/.test(call.method)), "nothing was answered").toEqual([]);
+    expect(footer).not.toContain("allow the request");
+    expect(footer).not.toContain("deny the request");
+  });
+});
+
 describe("the footer while something holds the keyboard (W2U-31)", () => {
   /** The footer: the last row that is not inside a box — the help overlay and the palette are drawn under it. */
   const footerOf = (frame: string): string =>
@@ -1187,8 +1210,8 @@ describe("the footer while something holds the keyboard (W2U-31)", () => {
   ] as const) {
     it(`prints none of the screen's keys while a request is open, and says how to leave and to stop, at ${columns}×${rows}`, async () => {
       const one = await cockpit("session", QUIET, { columns, rows });
-      // Before: the screen's keys, take control among them where there is room.
-      if (columns >= 120) expect(footerOf(one.frame())).toContain("t take control");
+      // Before: the screen's keys that work, connect among them where there is room (take control is not one with nothing connected: W3A-87).
+      if (columns >= 120) expect(footerOf(one.frame())).toContain("c connect");
       one.service.emit({ kind: "access.requested", request: REQUEST });
       await settle(150);
       const footer = footerOf(one.frame());

@@ -46,8 +46,9 @@ import { createElement } from "react";
 import { render } from "ink";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import stringWidth from "string-width";
-import { CONNECT_KINDS, SCREEN_IDS, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
+import { CONNECT_KINDS, SCREEN_IDS, actionById, fakeService, screenById, wordsFindings, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
+import { keysFor } from "../src/keys.js";
 import { paneModel } from "../src/rows.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -739,6 +740,51 @@ describe("the line under the panes, whole and in a person's words, at the widths
       }
     }
     expect(found, "a person would see these").toEqual([]);
+  });
+});
+
+/*
+ * W3A-87: the footer prints the keys that work now (W2U-31), and on Access it
+ * offered "a allow the request  d deny the request" with nothing waiting —
+ * as a person, and in the view that is not one, where neither does anything
+ * but say why not. A screen's key in the footer is one whose action is
+ * available in the state the screen is in.
+ */
+describe("every key the footer offers works now (W3A-87)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("on every screen, as a person with nothing waiting and with a request, and as the recorded view", async () => {
+    const waiting: FakeResponses = { ...AS_PERSON, access: { ...(AS_PERSON.access ?? {}), status: { ...PERSON.status, holds: [] } } };
+    const found: string[] = [];
+    let offered = 0;
+    for (const [view, responses] of [
+      ["recorded", RECORDED],
+      ["person", AS_PERSON],
+      ["waiting", waiting],
+    ] as const) {
+      for (const screen of SCREEN_IDS) {
+        const footer = (await sight(screen, 200, 50, { responses })).split("\n").at(-1) ?? "";
+        // What this finding is about, said in a person's words: nothing waits, and nothing offers to answer it.
+        if (screen === "access" && view !== "waiting") {
+          for (const answer of ["a allow the request", "d deny the request"]) if (footer.includes(answer)) found.push(`access ${view}: "${answer}" with nothing waiting`);
+        }
+        const state = await screenById(screen).load(fakeService(responses), {});
+        for (const bound of keysFor(screen, screen === "session" ? "do" : undefined)) {
+          if (bound.key.length !== 1 || !footer.includes(`${bound.key} ${bound.label.toLowerCase()}`)) continue;
+          offered += 1;
+          const action = actionById(bound.action);
+          if (action !== undefined && !action.availableWhen(state)) found.push(`${screen} ${view}: "${bound.key} ${bound.label.toLowerCase()}" — ${action.unavailable?.(state) ?? "not available"}`);
+        }
+      }
+    }
+    expect(offered, "the footers offer a screen's keys at all").toBeGreaterThan(10);
+    expect(found, "the footer offers a key that does nothing here").toEqual([]);
   });
 });
 

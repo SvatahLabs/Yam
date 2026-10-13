@@ -1271,6 +1271,15 @@ const raising = (state: ScreenStateBase): string | undefined => {
   return you.decides === false ? (you.reason ?? "An agent can use Yam right now; answer from a terminal with yam access approve.") : undefined;
 };
 
+/**
+ * Answering a request: there has to be one waiting (W3A-87). Allow and deny
+ * were available to a person with nothing waiting, so the cockpit's footer
+ * offered "a allow the request  d deny the request" over an empty list, and
+ * `a` there opened a prompt for how long to allow nothing.
+ */
+const waiting = (state: ScreenStateBase): string | undefined =>
+  (((state as { requests?: unknown }).requests ?? []) as readonly unknown[]).length === 0 ? "Nothing is waiting for you." : undefined;
+
 type OsRows = ReadonlyArray<{ readonly permission: string; readonly state: string; readonly canRequest?: boolean; readonly holder?: { readonly program: string; readonly isYam: boolean } }>;
 const osOf = (state: ScreenStateBase): OsRows => (((state as { os?: unknown }).os ?? []) as OsRows);
 
@@ -1449,7 +1458,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         return stopped === undefined ? answered : { ...answered, message: `Allowed. ${stopped}` };
       },
     },
-    raising,
+    (state) => raising(state) ?? waiting(state),
   ),
   accessAction(
     {
@@ -1467,7 +1476,7 @@ const ACCESS_ACTIONS: readonly Action[] = [
         );
       },
     },
-    personOnly,
+    (state) => personOnly(state) ?? waiting(state),
   ),
   accessAction(
     {
