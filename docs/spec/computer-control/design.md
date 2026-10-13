@@ -795,5 +795,5 @@ Each has a recommendation. The wave 1a prompt stops and asks when D1–D4 and D1
 | D7 | The approval unit is *Use application*; *always* only for paired agents | yes | wave 2 | yes (2026-10-10) |
 | D8 | Screenshot retention | none by default; opt-in up to 30 days | wave 3a | none by default; opt-in up to 30 days (2026-10-10) |
 | D9 | macOS helper: JXA, or a signed helper inside Yam.app | the spike's evidence decides; shipping a binary is the owner's call | wave 4 | open |
-| D10 | Bring `--allow-program` and `--allow-app` under one-time confirmation too | yes, when computer control ships (wave 3b): an allowed program reaches the screen without Yam | wave 3b | open |
+| D10 | Bring `--allow-program` and `--allow-app` under one-time confirmation too | yes, when computer control ships (wave 3b): an allowed program reaches the screen without Yam | wave 3b | yes, in wave 3b (2026-10-12) |
 | D11 | Packaged builds refuse debugging switches unless a developer setting is on | yes | wave 1a (CA-F04) | yes (2026-10-05) |
