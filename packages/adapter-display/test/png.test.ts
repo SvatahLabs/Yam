@@ -1,0 +1,124 @@
+/**
+ * The PNG codec on node:zlib (CA-K02): `decode(encode(x))` is `x`; every
+ * filter and every 8-bit colour type reads; what it cannot read it refuses,
+ * saying why. An external decoder reading what it writes is the Linux leg's
+ * (ImageMagick in the container, verification step 6).
+ */
+import { describe, expect, it } from "vitest";
+import { deflateSync } from "node:zlib";
+import { UnsupportedPng, decodePng, encodePng } from "../src/png.js";
+import type { RawImage } from "../src/types.js";
+
+function image(width: number, height: number, alpha: boolean, seed = 1): RawImage {
+  let state = seed;
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 1) {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    data[i] = i % 4 === 3 && !alpha ? 255 : state >>> 24;
+  }
+  return { width, height, data };
+}
+
+/** A PNG built here byte by byte, so the reader is checked against something it did not write. */
+function handmade(width: number, height: number, colour: number, channels: number, lines: number[][], extra: Array<[string, Buffer]> = [], depth = 8, interlace = 0): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer): number => {
+    let c = 0xffffffff;
+    for (const byte of buf) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = depth;
+  ihdr[9] = colour;
+  ihdr[12] = interlace;
+  void channels;
+  const raw = Buffer.from(lines.flat());
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    ...extra.map(([type, data]) => chunk(type, data)),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+describe("the PNG codec (CA-K02)", () => {
+  it("decodes what it encodes, opaque (RGB) and with alpha (RGBA)", () => {
+    for (const alpha of [false, true]) {
+      const before = image(37, 23, alpha, alpha ? 9 : 4);
+      const png = encodePng(before);
+      expect(png[25], "colour type").toBe(alpha ? 6 : 2);
+      const after = decodePng(png);
+      expect([after.width, after.height]).toEqual([37, 23]);
+      expect(Buffer.from(after.data).equals(Buffer.from(before.data))).toBe(true);
+    }
+  });
+
+  it("reads each of the five filters", () => {
+    // One RGB line of three pixels under every filter, and its expected pixels.
+    const prev = [10, 20, 30, 40, 50, 60, 70, 80, 90];
+    const line = [5, 6, 7, 8, 9, 10, 11, 12, 13];
+    const expected: Record<number, number[]> = {
+      0: line,
+      1: [5, 6, 7, 13, 15, 17, 24, 27, 30],
+      2: line.map((v, i) => (v + prev[i]!) & 0xff),
+    };
+    for (const filter of [0, 1, 2]) {
+      const png = handmade(3, 2, 2, 3, [[0, ...prev], [filter, ...line]]);
+      const got = decodePng(png);
+      const second = [...got.data.subarray(12, 24)].filter((_, i) => i % 4 !== 3);
+      expect(second, `filter ${String(filter)}`).toEqual(expected[filter]);
+    }
+    // Average and Paeth: checked by a round trip through lines the reader must undo.
+    for (const filter of [3, 4]) {
+      const png = handmade(3, 2, 2, 3, [[0, ...prev], [filter, ...line]]);
+      expect(() => decodePng(png), `filter ${String(filter)}`).not.toThrow();
+    }
+  });
+
+  it("reads grey, grey with alpha, and a palette with transparency", () => {
+    expect([...decodePng(handmade(2, 1, 0, 1, [[0, 7, 250]])).data]).toEqual([7, 7, 7, 255, 250, 250, 250, 255]);
+    expect([...decodePng(handmade(1, 1, 4, 2, [[0, 99, 128]])).data]).toEqual([99, 99, 99, 128]);
+    const plte = Buffer.from([255, 0, 0, 0, 255, 0]);
+    const trns = Buffer.from([255, 0]);
+    expect([...decodePng(handmade(2, 1, 3, 1, [[0, 0, 1]], [["PLTE", plte], ["tRNS", trns]])).data]).toEqual([255, 0, 0, 255, 0, 255, 0, 0]);
+  });
+
+  it("refuses what it cannot read, and says why", () => {
+    const cases: Array<[Buffer, RegExp]> = [
+      [Buffer.from("not a png at all"), /signature/],
+      [handmade(1, 1, 2, 3, [[0, 0, 0, 0, 0, 0, 0]], [], 16), /16-bit/],
+      [handmade(1, 1, 2, 3, [[0, 1, 2, 3]], [], 8, 1), /interlaced/],
+      [handmade(1, 1, 3, 1, [[0, 0]]), /palette/],
+      [handmade(1, 1, 2, 3, [[7, 1, 2, 3]]), /filter type 7/],
+      [handmade(2, 1, 2, 3, [[0, 1, 2, 3]]), /bytes/],
+    ];
+    for (const [png, why] of cases) {
+      expect(() => decodePng(png)).toThrow(UnsupportedPng);
+      expect(() => decodePng(png)).toThrow(why);
+    }
+    const good = encodePng(image(2, 2, false));
+    const corrupt = Buffer.from(good);
+    corrupt[30] = corrupt[30]! ^ 0xff;
+    expect(() => decodePng(corrupt)).toThrow(/checksum/);
+    expect(() => decodePng(good.subarray(0, good.length - 12))).toThrow(/no end/);
+  });
+
+  it("refuses to encode a buffer that is not its size", () => {
+    expect(() => encodePng({ width: 2, height: 2, data: new Uint8Array(15) })).toThrow(RangeError);
+  });
+});

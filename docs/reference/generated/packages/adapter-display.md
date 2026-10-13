@@ -12,12 +12,61 @@ The display surface: frames, masking, input and the platform drivers that inject
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `applicationOf` | function | `export function applicationOf(window: WindowInfo \| undefined): string \| undefined` | The application a window counts as: its owner, by pid and start; nothing when it has none. |
+| `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these by identity. |
+| `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
+| `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
+| `countColour` | function | `export function countColour(image: RawImage, rgb: readonly [number, number, number]): number` | How many pixels of an image are exactly this colour (a canary's, in a test). |
+| `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
 | `createDisplaySurface` | function | `export function createDisplaySurface(): DisplaySurface` |  |
+| `cropImage` | function | `export function cropImage(image: RawImage, x: number, y: number, width: number, height: number): RawImage` | The region `[x, y, width, height]` of an image, copied. |
+| `decodePng` | function | `export function decodePng(png: Uint8Array): RawImage` | Decode a PNG to raw RGBA, or refuse it and say why. |
+| `DEFAULT_MAX_LONG_EDGE` | variable | `DEFAULT_MAX_LONG_EDGE = 1568` | The `computer` profile's defaults (design §11.2). |
+| `DEFAULT_MAX_PIXELS` | variable | `DEFAULT_MAX_PIXELS = 1_150_000` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` |  |
 | `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session will offer: pointing and keys, a screenshot, and |
+| `displayConfiguration` | function | `export function displayConfiguration(monitors: readonly Monitor[]): string` | The display configuration a frame belongs to (design §11.3): every |
+| `DisplayPoint` | interface | `export interface DisplayPoint` | A point in display units. |
 | `displayReadiness` | function | `export async function displayReadiness(options: DisplayReadinessOptions = {}): Promise<AdapterProbeAnswer>` | The display adapter's answer for this host. |
 | `DisplayReadinessOptions` | interface | `export interface DisplayReadinessOptions` |  |
 | `DisplaySurface` | class | `export class DisplaySurface implements AgentSurface` |  |
+| `encodePng` | function | `export function encodePng(image: RawImage): Buffer` | Encode raw RGBA as a PNG. |
+| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by process identity. |
+| `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
+| `frameId` | function | `export function frameId(): string` | A frame's id: unguessable, so a frame from one session cannot be named by another. |
+| `FramePlan` | interface | `export interface FramePlan` |  |
+| `FrameRecord` | interface | `export interface FrameRecord` | What a frame was taken of, kept beside it for staleness (design §11.3). |
+| `FrameRefused` | class | `export class FrameRefused extends Error` |  |
+| `FrameSource` | interface | `export interface FrameSource` | What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. |
+| `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out (design §11.1): kept ten |
+| `GuardSet` | interface | `export interface GuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
+| `isExcluded` | function | `export function isExcluded(owner: ProcessIdentity \| undefined, excluded: Exclusions): boolean` |  |
+| `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions. |
+| `MASK_COLOUR` | variable | `MASK_COLOUR = [40, 40, 40, 255] as const` | What a masked pixel is: one flat colour, so nothing of what was there is left. |
+| `Masked` | interface | `export interface Masked` |  |
+| `MaskedRegion` | interface | `export interface MaskedRegion` |  |
+| `maskImage` | function | `export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" \| "e` | Mask `image`, a capture whose top-left is `origin` in display units, by the |
+| `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher): boolean` |  |
+| `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1). One per X screen in this version. |
 | `NOT_IN_THIS_VERSION` | variable | `NOT_IN_THIS_VERSION = "Controlling the whole screen is not available in this version of Yam."` | Every refusal to open a display session in this version (the owner's answer of 2026-10-12). |
 | `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: macOS and Windows are a later wave (CA-D01–CA-D03). |
+| `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
+| `onMonitor` | function | `export function onMonitor(monitor: Pick<Monitor, "bounds">, point: DisplayPoint): boolean` | Whether a display point is on a monitor. An X server confines the pointer to the screen, so one off it would land on the edge. |
+| `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
+| `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
+| `RawImage` | interface | `export interface RawImage` | Raw pixels, as a driver hands them over: 8 bits per channel, RGBA, rows top |
+| `Refusal` | typealias | `export type Refusal = "unattributable" \| "excluded" \| "out-of-scope" \| "translucent";` | Why a window may not be revealed or reached, or nothing when it may. |
 | `registerDisplayAdapter` | function | `export function registerDisplayAdapter(): void` |  |
+| `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
+| `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places and order. |
+| `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to |
+| `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more (design §11.3). |
+| `staleness` | function | `export function staleness(` | Whether a frame point may be used now (design §11.3): the same display |
+| `takeFrame` | function | `export async function takeFrame(` |  |
+| `TakenFrame` | interface | `export interface TakenFrame` |  |
+| `toDisplay` | function | `export function toDisplay(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A frame point in display units (design §11.1): `origin + p × scale`, rounded. |
+| `toFrame` | function | `export function toFrame(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A display point in frame pixels: the inverse of `toDisplay`, rounded. |
+| `UnsupportedPng` | class | `export class UnsupportedPng extends Error` |  |
+| `windowAt` | function | `export function windowAt(windows: readonly WindowInfo[], point: DisplayPoint): WindowInfo \| undefined` | The window under a display point, from a table in stacking order (bottom |
+| `WindowInfo` | interface | `export interface WindowInfo` | One top-level window, in stacking order (design §13.1). `owner` is the |
