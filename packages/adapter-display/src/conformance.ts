@@ -373,7 +373,7 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       await bench.raise(theirs);
       await bench.clear();
       const outcomes = await run(bench, [{ type: "click", at, button: "left", count: 1, modifiers: [], expect }], { ...onlyIn(bench), pointer: { all: true } });
-      check(outcomes[0]!.status === "refused" && outcomes[0]!.code === "STALE_REFERENCE", json(outcomes));
+      check(outcomes[0]!.status === "refused" && outcomes[0]!.code === "STALE_REFERENCE" && outcomes[0]!.next?.kind === "screenshot" && outcomes[0]!.details?.["kind"] === "frame", json(outcomes));
       check((await bench.received(theirs)).filter((one) => one.kind !== "motion").length === 0, "the window that moved in received a button");
     },
   },

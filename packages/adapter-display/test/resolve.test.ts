@@ -119,7 +119,8 @@ describe("refused before anything is sent (design §12.1)", () => {
 
   it("refuses a point given before any screenshot, with next: screenshot", async () => {
     const { result, log } = await refuse([{ type: "click", at: { x: 10, y: 10 } }], {}, true);
-    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE" });
+    // The outcome itself offers the screenshot (W3A-39), as the refusal does.
+    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" }, details: { kind: "frame" } });
     expect(log).toEqual([]);
     const { ctx } = setup();
     const { frame: _frame, ...noFrame } = ctx;
@@ -166,7 +167,8 @@ describe("what reaches the driver", () => {
     const { screen, driver, ctx, mail } = setup({ pointer: { all: true } });
     screen.move(mail, { x: 100, y: 100, width: 300, height: 300 });
     const result = await runInput(driver, [{ type: "click", at: { x: 100, y: 100 } }], ctx);
-    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE" });
+    // A refusal that offers a fresh screenshot (CC-08; W3A-39).
+    expect(result.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" }, details: { kind: "frame" } });
     expect(screen.log.filter((one) => one.window === mail && one.kind !== "motion")).toEqual([]);
   });
 });

@@ -100,6 +100,15 @@ export const inputOutcomeSchema = z
     code: z.string().optional(),
     /** Why it did not succeed, in a person's words. */
     reason: z.string().optional(),
+    /**
+     * What would change the answer, as a refusal's `next` says it (design
+     * §7.3): `screenshot` when the screen changed under the point, or there is
+     * no screenshot to point into yet — a refusal that offers a fresh one
+     * (CC-08).
+     */
+    next: z.object({ kind: z.enum(["screenshot"]) }).strict().optional(),
+    /** What the refusal is about, so a view offers the right fix (design §7.3): `{ kind: "frame" }` for a stale point. */
+    details: z.record(z.unknown()).optional(),
   })
   .strict();
 export type InputOutcome = z.infer<typeof inputOutcomeSchema>;

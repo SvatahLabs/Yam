@@ -449,7 +449,7 @@ def check_pointer(x, y, guard, expect):
             now = row.get("owner") if row else None
             differs = (was is None) != (now is None) or (was is not None and (was["pid"] != now["pid"] or was.get("start", now.get("start")) != now.get("start")))
         if differs:
-            raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.")
+            raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", next={"kind": "screenshot"}, details={"kind": "frame"})
     return row
 
 def key_target():

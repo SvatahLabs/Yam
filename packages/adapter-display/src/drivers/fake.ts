@@ -410,7 +410,7 @@ export class FakeDriver implements DisplayDriver {
     const was = expect.owner === undefined ? undefined : `${String(expect.owner.pid)}@${expect.owner.start ?? "?"}`;
     const differs = expect.window !== undefined ? (window?.id ?? "root") !== expect.window : now !== was;
     if (differs) {
-      throw new Stop(refused(index, type, OUTCOME_CODES.stale, "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent."));
+      throw new Stop(refused(index, type, OUTCOME_CODES.stale, "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", { next: { kind: "screenshot" }, details: { kind: "frame" } }));
     }
   }
 

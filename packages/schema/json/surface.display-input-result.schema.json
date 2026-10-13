@@ -132,9 +132,28 @@
               "code": {
                 "type": "string"
               },
+              "details": {
+                "additionalProperties": {},
+                "type": "object"
+              },
               "index": {
                 "minimum": 0,
                 "type": "integer"
+              },
+              "next": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "screenshot"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
               },
               "reason": {
                 "type": "string"

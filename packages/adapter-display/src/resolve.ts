@@ -220,7 +220,7 @@ export class EventRate {
 export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[] {
   return events.map((event, index) =>
     index === refusal.index
-      ? { index, type: event.type, status: "refused", code: refusal.code, reason: refusal.message }
+      ? { index, type: event.type, status: "refused", code: refusal.code, reason: refusal.message, ...(refusal.next === undefined ? {} : { next: refusal.next }), ...(refusal.details === undefined ? {} : { details: refusal.details }) }
       : { index, type: event.type, status: "not-run" },
   );
 }
