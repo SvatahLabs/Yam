@@ -259,6 +259,44 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
   "display/python": { permission: "Screen helper", enables: ["running the small program that points, types and takes screenshots"] },
 };
 
+/** Whether the check `key` is among `checks` and failed. */
+const failed = (checks: readonly SurfaceCheck[], key: string): boolean => checks.some((one) => `${one.adapter}/${one.name}` === key && !one.ok && one.skipped !== true);
+
+/*
+ * What a person does about a Linux row that is not ready, in their words (the
+ * wave 3a verification, W3A-70). The doctor's own line for each check says it
+ * in X11's — "Start the X server with XTEST", "Install libXRes (Debian and
+ * Ubuntu: libxres1)" — which is a terminal's and stays the doctor's (`yam
+ * surface doctor` prints it); Access draws the row's fix, and drew none of
+ * these. So each row says what to start or install, without X11's names, and
+ * a row the doctor did not check, because another is not ready, says which.
+ */
+const SCREEN_HELPER = "Yam checks this once its screen helper can run.";
+const THE_SCREEN = "Yam checks this once it can reach the screen.";
+const LINUX_FIXES: Readonly<Record<string, (check: SurfaceCheck, checks: readonly SurfaceCheck[]) => string>> = {
+  "atspi/reachable": () =>
+    "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+  "display/x-server": (check, checks) =>
+    check.fix === undefined && failed(checks, "display/python")
+      ? SCREEN_HELPER
+      : "Yam cannot reach this computer's screen. Run Yam inside your desktop session, not over a remote connection.",
+  "display/xtest": (check, checks) =>
+    check.fix !== undefined
+      ? "This desktop does not let a program move the pointer or type, so Yam cannot. Sign in to a standard desktop session, which does."
+      : failed(checks, "display/python")
+        ? SCREEN_HELPER
+        : THE_SCREEN,
+  "display/x-resource": (check, checks) =>
+    check.fix === undefined
+      ? failed(checks, "display/python")
+        ? SCREEN_HELPER
+        : THE_SCREEN
+      : /^Install\b/.test(check.fix)
+        ? "A library Yam needs to tell which app owns a window is not installed, so Yam shows no window. Install it from your system's packages: `yam surface doctor` names it."
+        : "This desktop cannot say which app owns a window, so Yam shows no window. Sign in to a standard desktop session, which can.",
+  "display/python": () => "Install Python 3 from your system's packages: Yam's screen helper runs on it.",
+};
+
 /**
  * The doctor's checks as the Access screen's OS rows (PA-12, CA-U06): one row
  * per permission the platform's desktop adapter needs, with its state, its
@@ -295,7 +333,13 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
       state,
       ...(check.holder === undefined ? {} : { holder: check.holder }),
       enables: shape.enables,
-      ...(check.fix === undefined || check.ok ? {} : { fix: check.fix }),
+      ...(check.ok
+        ? {}
+        : LINUX_FIXES[key] !== undefined
+          ? { fix: LINUX_FIXES[key](check, checks) }
+          : check.fix === undefined
+            ? {}
+            : { fix: check.fix }),
       canRequest: !check.ok && check.holder?.isYam === true && shape.settings !== undefined,
       ...(shape.settings === undefined ? {} : { settings: shape.settings }),
       check: key,

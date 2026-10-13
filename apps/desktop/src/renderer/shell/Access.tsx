@@ -26,7 +26,7 @@
  * there is more than one, with why that matters.
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table } from "@svatah/yam-ui";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands } from "@svatah/yam-ui";
 import {
   chipOf,
   everythingSentence,
@@ -628,6 +628,15 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
   const action = (id: string): Action | undefined => props.actions.find((one) => one.id === id);
   const lowering = (id: string): boolean => action(id)?.availableWhen(state) === true;
   const others = state.brokers.length > 1;
+  /*
+   * A permission that is not ready and has no way to ask for it or open its
+   * setting — Linux's rows — says what to do, and the section offers to check
+   * again once it is done (W3A-70). A Linux row not known offered nothing: its
+   * fix was loaded and drawn nowhere.
+   */
+  const toDo = (row: AccessState["os"][number]): string | undefined =>
+    row.state === "granted" || row.state === "not-applicable" || row.canRequest || row.settings !== undefined ? undefined : row.fix;
+  const recheck = state.os.some((row) => toDo(row) !== undefined) && action("access.os-recheck")?.availableWhen(state) === true;
   return (
     <>
       <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
@@ -832,7 +841,18 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           />
         </Section>
 
-        <Section id="access-os-section" title="This computer's permissions" note="what the system lets Yam do here">
+        <Section
+          id="access-os-section"
+          title="This computer's permissions"
+          note="what the system lets Yam do here"
+          {...(recheck
+            ? {
+                actions: (
+                  <Button id="access-os-recheck" label="Check again" title="Check this computer's permissions again" onPress={() => props.onAction("access.os-recheck")} />
+                ),
+              }
+            : {})}
+        >
           <Table<AccessState["os"][number]>
             id="access-os"
             stack
@@ -878,7 +898,11 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                     />
                   ) : row.settings !== undefined ? (
                     <Button id={rowId("access-os-settings", row.permission)} label="Open the setting" title={`Open the ${row.permission} setting`} onPress={() => props.onAction("access.os-settings", { permission: row.permission })} />
-                  ) : null,
+                  ) : toDo(row) === undefined ? null : (
+                    <span className="sv-os-fix" id={rowId("access-os-fix", row.permission)}>
+                      {withCommands(toDo(row)!)}
+                    </span>
+                  ),
               },
             ]}
           />

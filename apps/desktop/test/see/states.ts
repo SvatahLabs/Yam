@@ -25,6 +25,12 @@ const PROJECT = read("packages/screens/test/fixtures/fixtures-project.json") as 
 const PERSON = read("packages/screens/test/fixtures/access-person.json") as { status: Raw; agents: Raw; os: Raw };
 /** What a broker on a Linux desktop answers for this computer's permissions: the doctor's row (W2U-65). */
 const LINUX_OS = read("packages/screens/test/fixtures/access-os-linux.json");
+/**
+ * The same, on a computer with no accessibility bus and no python3, as the
+ * broker answers it (`accessOsRows`; packages/cli's access-os-fix test holds
+ * the file to it): every row not known, and each says what to do (W3A-70).
+ */
+export const LINUX_OS_NOT_READY = read("packages/screens/test/fixtures/access-os-linux-not-ready.json");
 const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
 
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
@@ -418,6 +424,21 @@ export const SEE_STATES: readonly SeeState[] = [
     },
   },
   /*
+   * Access on Linux where nothing is ready yet (W3A-70): a row not known
+   * offered nothing to do, and its fix was loaded and drawn nowhere.
+   */
+  {
+    name: "access-linux-not-ready",
+    kind: "error",
+    screen: "access",
+    responses: project({ access: { ...QUIET, os: LINUX_OS_NOT_READY } }),
+    reach: async (page) => {
+      await goTo(page, "access");
+      await page.locator("#access-os-section").scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
+  /*
    * The permissions given to the program Yam's broker runs in, not to Yam
    * (W2U-83): a broker the command line started is node's, as the packaged
    * suite's is. "node, not Yam" was drawn a word to a line at 200 %; the
@@ -677,6 +698,8 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "access-many-requests",
   "access-stopped",
   "access-held-elsewhere",
+  // On Linux, the rows a person reads before anything can be controlled (W3A-70).
+  "access-linux-not-ready",
   "welcome-failed",
 ]);
 

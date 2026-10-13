@@ -1,0 +1,56 @@
+{
+  "rows": [
+    {
+      "permission": "Accessibility",
+      "state": "unknown",
+      "enables": [
+        "reading and pressing controls in other applications"
+      ],
+      "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+      "canRequest": false,
+      "check": "atspi/reachable"
+    },
+    {
+      "permission": "The screen",
+      "state": "unknown",
+      "enables": [
+        "reaching this computer's screen"
+      ],
+      "fix": "Yam checks this once its screen helper can run.",
+      "canRequest": false,
+      "check": "display/x-server"
+    },
+    {
+      "permission": "Mouse, keys",
+      "state": "unknown",
+      "enables": [
+        "moving the pointer and typing on this display"
+      ],
+      "fix": "Yam checks this once its screen helper can run.",
+      "canRequest": false,
+      "check": "display/xtest"
+    },
+    {
+      "permission": "App windows",
+      "state": "unknown",
+      "enables": [
+        "telling which app owns a window"
+      ],
+      "fix": "Yam checks this once its screen helper can run.",
+      "canRequest": false,
+      "check": "display/x-resource"
+    },
+    {
+      "permission": "Screen helper",
+      "state": "unknown",
+      "enables": [
+        "running the small program that points, types and takes screenshots"
+      ],
+      "fix": "Install Python 3 from your system's packages: Yam's screen helper runs on it.",
+      "canRequest": false,
+      "check": "display/python"
+    }
+  ],
+  "platform": "linux",
+  "measuredAt": "2026-09-09T18:41:00.000Z"
+}
