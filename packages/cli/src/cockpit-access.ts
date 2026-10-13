@@ -20,6 +20,7 @@ import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
 import { followedBrokers, followedUnreadable, resumeEverywhere, triggerStop } from "./commands/access.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
+import { ACCESS_READ_WAIT_MS } from "./access-routes.js";
 
 type Listener = (event: { kind: string; [key: string]: unknown }) => void;
 /** What a subscriber is told about the stream itself, as `@svatah/yam-sdk` tells it (W2U-59). */
@@ -118,7 +119,13 @@ const BROKERS: BrokerReach = {
  * `base`, with its access methods and its event stream going to the broker as
  * the person — when the broker judges this terminal to be the person.
  */
-export async function withPersonAccess<S extends Subscribable>(base: S, io: CommandIo, reach: BrokerReach = BROKERS): Promise<{ service: S; person: boolean; close: () => void }> {
+export async function withPersonAccess<S extends Subscribable>(
+  base: S,
+  io: CommandIo,
+  reach: BrokerReach = BROKERS,
+  /** For a test: how long a read Access is drawn from is given (`ACCESS_READ_WAIT_MS`). */
+  options: { readonly within?: number } = {},
+): Promise<{ service: S; person: boolean; close: () => void }> {
   let address: BrokerAddress | undefined;
   try {
     address = await reach.person(io);
@@ -130,6 +137,20 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
 
   const call = async (method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<unknown> => {
     const answer = await accessBroker(at, method, path, body as Record<string, unknown> | undefined);
+    if (answer.status >= 400) throw new AccessRefused(answer.body, answer.status);
+    return answer.body;
+  };
+  /*
+   * A read Access is drawn from — the person's status, the agents, this
+   * computer's permissions — is given the time the service's are (W3A-92,
+   * W3A-45): the cockpit reads the broker itself, and a broker that took the
+   * connection and never answered kept its Access, and its chip, at
+   * "Checking access…" for as long as Node would wait. Past it the read
+   * fails, and the cockpit says Access could not be checked, with ^x stop.
+   */
+  const within = options.within ?? ACCESS_READ_WAIT_MS;
+  const read = async (path: string): Promise<unknown> => {
+    const answer = await accessBroker(at, "GET", path, undefined, { within });
     if (answer.status >= 400) throw new AccessRefused(answer.body, answer.status);
     return answer.body;
   };
@@ -169,16 +190,16 @@ export async function withPersonAccess<S extends Subscribable>(base: S, io: Comm
     /* The person's status with every other copy's, as the app's (`withFollowed`): its requests, who may drive Yam there, and the copies that could not be read (W2U-09). */
     getAccess: async () =>
       await withFollowed(
-        (await call("GET", "/access")) as Record<string, unknown>,
+        (await read("/access")) as Record<string, unknown>,
         others(),
-        (other) => accessBroker(other, "GET", "/access"),
+        (other) => accessBroker(other, "GET", "/access", undefined, { within: FOLLOW_WAIT_MS }),
         (request, other) => elsewhere.set(waitingKey(other.url, request), other),
         FOLLOW_WAIT_MS,
         // The entries in the list of copies that could not be read, as the app's status says them (W3A-52).
         followedUnreadable(),
       ),
-    getAccessAgents: () => call("GET", "/access/agents"),
-    getAccessOs: () => call("GET", "/access/os"),
+    getAccessAgents: () => read("/access/agents"),
+    getAccessOs: () => read("/access/os"),
     getAccessLog: () => call("GET", "/access/log"),
     postAccessRequestsByIdApprove: (request: string, body?: unknown) => answerAt(request, "approve", body),
     postAccessRequestsByIdDeny: (request: string, body?: unknown) => answerAt(request, "deny", body),
