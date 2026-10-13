@@ -76,6 +76,14 @@ export interface Line {
   readonly ask?: { readonly request: string; readonly at: number };
 }
 
+/**
+ * A request as the cockpit keeps what it has drawn and read of it: its copy of
+ * Yam and its id there (W2U-10; W3A-28) — what a line's `ask.request` names.
+ * Two copies can give one id, and by the id alone another copy's request
+ * counted as read once one was.
+ */
+export const requestKey = (request: { readonly id: string; readonly broker?: string }): string => `${request.broker ?? ""}\u0000${request.id}`;
+
 export interface PaneContent {
   readonly title: string;
   readonly lines: readonly Line[];
@@ -1370,7 +1378,7 @@ function access(state: AccessState): PaneModel {
               { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
               ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
-              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: request.id, at } })),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },

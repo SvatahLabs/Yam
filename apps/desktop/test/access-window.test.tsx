@@ -277,6 +277,32 @@ describe("a click is no answer for 750 ms after a request appears, per request (
     press(shell, "inspector-request-allow-disconnect");
     await waitFor(() => expect(shell.approved()).toEqual(["ar_new"]));
   });
+
+  /*
+   * A request is its copy of Yam's and its id there (W2U-10): two copies can
+   * give one id. The guard was kept by the id alone, so when the request on
+   * this copy was answered and the one with the same id on another copy took
+   * its place under the pointer, it was not guarded afresh, and the second
+   * click of a double click, 24 ms later, allowed it unread. Found by the
+   * wave 3a re-check of W2U-43.
+   */
+  it("guards afresh a request with the same id on another copy of Yam that takes the place of one answered (W2U-43, W2U-10)", async () => {
+    const other = { ...pending("ar_same", "uptime"), broker: "http://127.0.0.1:59999" };
+    const shell = await mountShell(access({ requests: [pending("ar_same", "hostname"), other] }));
+    clock = holdClock();
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await waitFor(() => expect(shell.container.querySelector("#inspector-request")?.textContent ?? "").toContain("hostname"));
+    clock.advance(900);
+    shell.responses.access = access({ requests: [other] });
+    press(shell, "inspector-request-allow-disconnect");
+    await waitFor(() => expect(shell.approved()).toEqual(["ar_same"]));
+    shell.fire({ kind: "access.decided", request: { id: "ar_same", principal: "p_one", status: "approved" }, by: "You (Yam)" });
+    await waitFor(() => expect(shell.container.querySelector("#inspector-request")?.textContent ?? "").toContain("uptime"));
+    clock.advance(24);
+    press(shell, "inspector-request-allow-disconnect");
+    await settle();
+    expect(shell.approved(), "the second click of a double click allowed the other copy's request, which took the first one's place").toEqual(["ar_same"]);
+  });
 });
 
 describe("while an agent may drive Yam, what raises access is inert (design §10.2)", () => {

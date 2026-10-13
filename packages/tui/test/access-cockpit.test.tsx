@@ -1464,3 +1464,35 @@ describe("a on Access asks for how long with once only where it applies (W3A-23)
     expect(plain(one.frame())).toMatch(/For how long: once/);
   });
 });
+
+/* ── a request is its copy of Yam's and its id there (W2U-10; W3A-28) ────── */
+
+/*
+ * W3A-28 (W2U-43 incomplete, in the cockpit): two copies of Yam can give one
+ * id (W2U-10), and the cockpit kept what it had read by the id alone. When
+ * the request on this copy, short and read, was answered, the other copy's
+ * request with the same id — twelve asks, most of them below the overlay —
+ * opened with ^o counted as read, and t allowed it unread.
+ */
+describe("what was read is kept by the copy of Yam and the id (W3A-28)", () => {
+  it("does not count another copy's request with the same id as read", async () => {
+    const other = { ...TWELVE_ASKS, id: "ar_same", broker: "http://127.0.0.1:59999" };
+    const status = { ...QUIET, requests: [{ ...REQUEST, id: "ar_same" }, other] };
+    const one = await cockpit("session", status, { columns: 80, rows: 24 });
+    await one.press(String.fromCharCode(15));
+    expect(overlayOf(one.frame()).join("\n")).toContain("wants to start bash");
+    await settle(800);
+    // Answered here: this copy lists it no more, and the other copy's takes its place.
+    status.requests = [other];
+    await one.press("t");
+    await settle(200);
+    one.service.emit({ kind: "access.decided", request: { id: "ar_same", principal: "p_cursor", status: "approved" }, by: "You (terminal)" });
+    await settle(200);
+    await one.press(String.fromCharCode(15));
+    expect(overlayOf(one.frame()).join("\n")).toContain("use the app Mail");
+    await settle(800);
+    await one.press("t");
+    expect(decisions(one.service), "the other copy's request, never read, was allowed").toEqual([["postAccessRequestsByIdApprove", "ar_same", { until: "disconnect" }]]);
+    expect(plain(one.frame())).toContain("Read the whole request before allowing it");
+  });
+});

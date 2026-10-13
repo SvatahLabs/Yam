@@ -244,7 +244,12 @@ function Decisions(props: {
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
-  const guarded = useArrivalGuard(request.id);
+  /*
+   * Keyed by the copy of Yam a request waits on and its id there (W2U-10): two
+   * copies can give one id, and a request with the same id on another copy
+   * that took an answered one's place was not guarded afresh.
+   */
+  const guarded = useArrivalGuard(requestKey(request));
   const inert = !state.you.decides;
   /*
    * Paired by the record the broker put on the request, never by its name

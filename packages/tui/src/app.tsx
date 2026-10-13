@@ -59,6 +59,7 @@ import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf, unmarked, wrap, wrapArguments
 import { Regions, regionsShowContent, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
+import { requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -161,6 +162,10 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
   return rows;
 }
 
+/** Whether a request is the one an overlay, or a request waiting behind a line, names. */
+const isThe = (one: { readonly id: string; readonly broker?: string }, named: { readonly id: string; readonly broker?: string }): boolean =>
+  one.id === named.id && (one.broker ?? undefined) === (named.broker ?? undefined);
+
 export function App(props: AppProps): React.JSX.Element {
   const { exit } = useApp();
   const { stdout } = useStdout();
@@ -210,14 +215,14 @@ export function App(props: AppProps): React.JSX.Element {
    * The waiting request on show, when it appeared — a key inside the guard is
    * no answer — and the first of its rows on screen, when it has more than fit.
    */
-  const [overlay, setOverlay] = useState<{ id: string; shownAt: number; top: number } | undefined>(undefined);
+  const [overlay, setOverlay] = useState<{ id: string; broker?: string; shownAt: number; top: number } | undefined>(undefined);
   /*
    * A request that arrived while a line was being typed or the palette was
    * open (W3A-18): its overlay took the keyboard from them while they stayed
    * drawn, and a t typed on into a sentence allowed it. It waits here, said by
    * the chip and the footer, and opens when they close.
    */
-  const [waitingBehind, setWaitingBehind] = useState<string | undefined>(undefined);
+  const [waitingBehind, setWaitingBehind] = useState<{ id: string; broker?: string } | undefined>(undefined);
   /** Whether a line being typed or the palette holds the keyboard now, for the stream's callback, which outlives a render. */
   const typingNow = useRef(false);
   typingNow.current = ui !== undefined && (ui.paletteOpen || ui.typing !== undefined);
@@ -227,7 +232,7 @@ export function App(props: AppProps): React.JSX.Element {
    * its end. Reported by the frame that drew them rather than recomputed, as
    * the boxes are for the mouse: what counts is what was in front of a person.
    */
-  const overlayDrawn = useRef<{ id: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
+  const overlayDrawn = useRef<{ key: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
   const readToEnd = useRef(new Set<string>());
   /*
    * And what Access's inspector has drawn of each request's asks (W2U-47):
@@ -352,10 +357,10 @@ export function App(props: AppProps): React.JSX.Element {
    */
   useEffect(() => {
     if (waitingBehind === undefined || ui === undefined || ui.paletteOpen || ui.typing !== undefined) return;
-    const id = waitingBehind;
+    const which = waitingBehind;
     setWaitingBehind(undefined);
-    if (access?.requests.some((one) => one.id === id) !== true) return;
-    setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
+    if (access?.requests.some((one) => isThe(one, which)) !== true) return;
+    setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
   }, [waitingBehind, ui, access]);
 
   /*
@@ -386,12 +391,13 @@ export function App(props: AppProps): React.JSX.Element {
            * the overlay opens over whatever screen is showing. Nothing is
            * answered until a key is, and not in the first moment.
            */
-          const request = (event as { request?: { id?: unknown; status?: unknown } }).request;
+          const request = (event as { request?: { id?: unknown; status?: unknown; broker?: unknown } }).request;
           if (event.kind === "access.requested" && typeof request?.id === "string" && (request.status === undefined || request.status === "pending")) {
-            const id = request.id;
+            // The request, by its copy of Yam and its id there (W2U-10; W3A-28).
+            const which = { id: request.id, ...(typeof request.broker === "string" && request.broker !== "" ? { broker: request.broker } : {}) };
             // Not over a line being typed or the palette: their keys are theirs (W3A-18).
-            if (typingNow.current) setWaitingBehind((was) => was ?? id);
-            else setOverlay((open) => open ?? { id, shownAt: Date.now(), top: 0 });
+            if (typingNow.current) setWaitingBehind((was) => was ?? which);
+            else setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
           }
           if (["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"].includes(event.kind)) void loadAccess();
         }
@@ -539,11 +545,16 @@ export function App(props: AppProps): React.JSX.Element {
    * chosen, the one the screen shows as chosen, or the first that waits.
    */
   const unreadAllow = useCallback(
-    (actionId: string, args: Record<string, unknown>): string | undefined => {
+    (actionId: string, args: Record<string, unknown>): { id: string; broker?: string } | undefined => {
       if (actionId !== "access.approve") return undefined;
       const named = [args["request"], args["selected"]].find((one): one is string => typeof one === "string" && one.trim() !== "")?.trim();
       const id = named ?? (ui?.screen === "access" ? ((ui.state as AccessState).selected ?? access?.requests[0]?.id) : undefined);
-      return id === undefined || readToEnd.current.has(id) ? undefined : id;
+      if (id === undefined) return undefined;
+      // Which copy's request it is (W3A-28): the one an answer names, or the first listed with the id.
+      const broker = typeof args["broker"] === "string" && args["broker"] !== "" ? args["broker"] : undefined;
+      const request = access?.requests.find((one) => one.id === id && (broker === undefined || one.broker === broker));
+      const which = request === undefined ? { id, ...(broker === undefined ? {} : { broker }) } : { id: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) };
+      return readToEnd.current.has(requestKey(which)) ? undefined : which;
     },
     [access, ui],
   );
@@ -569,8 +580,8 @@ export function App(props: AppProps): React.JSX.Element {
        */
       const unread = unreadAllow(actionId, given);
       if (unread !== undefined) {
-        const waiting = access?.requests.find((one) => one.id === unread);
-        if (waiting !== undefined) setOverlay({ id: unread, shownAt: Date.now(), top: 0 });
+        const waiting = access?.requests.find((one) => isThe(one, unread));
+        if (waiting !== undefined) setOverlay({ ...unread, shownAt: Date.now(), top: 0 });
         setUi({
           ...ui,
           paletteOpen: false,
@@ -692,7 +703,7 @@ export function App(props: AppProps): React.JSX.Element {
        * reading one was moved to another, and what `o` or `t` would answer
        * changed under their eyes.
        */
-      if (overlay !== undefined && access?.requests.some((one) => one.id === overlay.id) === true) return;
+      if (overlay !== undefined && access?.requests.some((one) => isThe(one, overlay)) === true) return;
       const first = access?.requests[0];
       // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
       if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
@@ -720,11 +731,11 @@ export function App(props: AppProps): React.JSX.Element {
         // Not "nothing is waiting" while a copy of Yam could not be read (W2U-09): a request may be waiting there.
         setUi({ ...ui, message: access.unreached.sentence, messageTone: "abort" });
       } else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
-      else setOverlay({ id: first.id, shownAt: Date.now(), top: 0 });
+      else setOverlay({ id: first.id, ...(first.broker === undefined ? {} : { broker: first.broker }), shownAt: Date.now(), top: 0 });
       return;
     }
     if (overlay !== undefined) {
-      const request = access?.requests.find((one) => one.id === overlay.id);
+      const request = access?.requests.find((one) => isThe(one, overlay));
       if (key.escape || request === undefined) {
         setOverlay(undefined);
         return;
@@ -737,7 +748,7 @@ export function App(props: AppProps): React.JSX.Element {
       /* A request with more rows than the overlay has: `j` and `k` read on and back (W2-14). */
       if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
         const drawn = overlayDrawn.current;
-        const last = drawn === undefined || drawn.id !== request.id ? 0 : Math.max(0, drawn.rows - drawn.shown);
+        const last = drawn === undefined || drawn.key !== requestKey(request) ? 0 : Math.max(0, drawn.rows - drawn.shown);
         const by = input === "j" || key.downArrow ? 1 : -1;
         setOverlay((open) => (open === undefined ? open : { ...open, top: Math.max(0, Math.min(last, open.top + by)) }));
         return;
@@ -774,8 +785,8 @@ export function App(props: AppProps): React.JSX.Element {
          * allow key answers a request only once every row of it has been on
          * screen. No is never held back.
          */
-        if (input !== "n" && !readToEnd.current.has(request.id)) {
-          const below = overlayDrawn.current?.id === request.id ? overlayDrawn.current.asksBelow : 0;
+        if (input !== "n" && !readToEnd.current.has(requestKey(request))) {
+          const below = overlayDrawn.current?.key === requestKey(request) ? overlayDrawn.current.asksBelow : 0;
           const more = below === 0 ? "there is more below" : below === 1 ? "1 more ask below" : `${String(below)} more asks below`;
           setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
           return;
@@ -1080,7 +1091,7 @@ export function App(props: AppProps): React.JSX.Element {
         : chip.kind === "requests"
           ? `● ${chip.words} · ^o`
           : `● ${chip.words} · ^x stop`;
-  const request = overlay === undefined ? undefined : access?.requests.find((one) => one.id === overlay.id);
+  const request = overlay === undefined ? undefined : access?.requests.find((one) => isThe(one, overlay));
 
   /*
    * The frame is exactly the terminal (TV-04). One row for the status bar, one
@@ -1140,8 +1151,8 @@ export function App(props: AppProps): React.JSX.Element {
   const overlayRows = request === undefined ? 0 : fits ? asked.length + 3 : overlayCap;
   const asksBelow = new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask]))).size;
   if (request !== undefined) {
-    overlayDrawn.current = { id: request.id, rows: asked.length, shown: shownRows, asksBelow };
-    if (top + shownRows >= asked.length) readToEnd.current.add(request.id);
+    overlayDrawn.current = { key: requestKey(request), rows: asked.length, shown: shownRows, asksBelow };
+    if (top + shownRows >= asked.length) readToEnd.current.add(requestKey(request));
   }
   const decides = access?.you.channel !== "none" && access?.you.decides !== false;
   const readOn =
@@ -1149,7 +1160,7 @@ export function App(props: AppProps): React.JSX.Element {
       ? undefined
       : top + shownRows >= asked.length
         ? "↑ k reads back · you have read it all"
-        : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(request.id) ? " · allowing waits until you have read them" : ""}`;
+        : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(requestKey(request)) ? " · allowing waits until you have read them" : ""}`;
 
   const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
   /*
@@ -1172,7 +1183,7 @@ export function App(props: AppProps): React.JSX.Element {
    * waits behind a line being typed or the palette is said there too, with the
    * key that opens it.
    */
-  const behind = waitingBehind !== undefined && access?.requests.some((one) => one.id === waitingBehind) === true ? [REQUEST_WAITING] : [];
+  const behind = waitingBehind !== undefined && access?.requests.some((one) => isThe(one, waitingBehind)) === true ? [REQUEST_WAITING] : [];
   const footer =
     request !== undefined
       ? fitHeld(HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits), ui.layout.columns)
