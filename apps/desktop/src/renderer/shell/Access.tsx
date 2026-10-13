@@ -133,7 +133,7 @@ function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
                       // No break before an argument's third character: the indent is two (W2U-15).
                       <Breakable key={index} text={piece.text} keep={index === 0 ? 2 : 0} />
                     ) : (
-                      <span key={index} className="sv-ask-hidden" title={`A character you could not see: ${piece.hidden}`}>
+                      <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
                         {piece.text}
                       </span>
                     ),

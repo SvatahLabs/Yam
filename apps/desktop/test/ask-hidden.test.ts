@@ -113,7 +113,7 @@ async function open(size: { width: number; height: number }): Promise<Page> {
 // Control characters are what this looks for.
 // eslint-disable-next-line no-control-regex
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/u;
-const SENTENCE = "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+const SENTENCE = "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩.";
 
 describe("an ask's hidden characters are drawn as marks, in order, isolated (W2U-35)", () => {
   for (const size of SEE_SIZES) {

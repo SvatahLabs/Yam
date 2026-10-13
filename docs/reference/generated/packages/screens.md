@@ -91,7 +91,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
 | `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
 | `foldName` | function | `export function foldName(name: string): string` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
-| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see. |
+| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
 | `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its |

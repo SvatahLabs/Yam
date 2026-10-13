@@ -282,7 +282,7 @@ describe("yam access watch and hidden characters (W2U-35)", () => {
     const shown = view.output().slice(view.output().lastIndexOf(`${id!}  `));
     expect(shown).toContain("start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status");
     expect(shown).not.toContain(rlo);
-    expect(shown).toContain("What it asks for has characters in it you could not see, or that would change the order of what you read.");
+    expect(shown).toContain("What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks.");
     asPerson("deny", id!);
   }, 120_000);
 });

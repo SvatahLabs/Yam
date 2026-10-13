@@ -638,6 +638,25 @@ describe("a scope's hidden characters, made visible (W2U-35)", () => {
     expect(scopePieces(`${RLO}hs-`)).toEqual([{ text: "⟨U+202E⟩", hidden: "U+202E" }, { text: "hs-" }]);
   });
 
+  /*
+   * W3A-19 (W2U-15 incomplete): the cockpit carries an argument too wide for a
+   * row onto the next behind ↪, and an agent could put ↪ in a scope itself:
+   * "/Users/someone ↪/Projects/checkout" was drawn as one path when it is two
+   * arguments. An arrow that could pass for that mark is drawn as a mark.
+   */
+  it("draws an arrow that could pass for the cockpit's carry-on as a mark, and says so (W3A-19)", async () => {
+    const { visibleScope, hasHidden } = await import("../src/index.js");
+    expect(visibleScope("rm -rf /Users/someone \u21AA/Projects/checkout")).toBe("rm -rf /Users/someone ⟨U+21AA⟩/Projects/checkout");
+    for (const arrow of ["\u21AA", "\u21AC", "\u21B3", "\u2937", "\u27A5", "\u2B91"]) expect(hasHidden(`a ${arrow}b`), arrow).toBe(true);
+    expect(hasHidden("a -> b => c")).toBe(false);
+    const state = await load({
+      status: { ...FIXTURE.status, requests: [{ principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z", id: "ar_hook", asks: [{ permission: "program.start", scope: ["rm -rf /Users/someone \u21AA/Projects"] }], preview: ["start rm -rf /Users/someone /Projects"] }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests[0]?.hidden).toContain("look like Yam's own marks");
+  });
+
   it("says on the request, in words, that what it asks for has them", async () => {
     const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
     const state = await load({
@@ -652,7 +671,7 @@ describe("a scope's hidden characters, made visible (W2U-35)", () => {
       os: FIXTURE.os,
     });
     expect(state.requests.map((one) => [one.id, one.hidden])).toEqual([
-      ["ar_bidi", "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩."],
+      ["ar_bidi", "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩."],
       ["ar_plain", undefined],
     ]);
     // The scope itself is kept exactly: the marks are a drawing's, never the request's.

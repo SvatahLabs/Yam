@@ -1194,10 +1194,28 @@ describe("an ask's command wraps only between its arguments (W2U-15)", () => {
  * so; the Access inspector draws the same.
  */
 describe("a request whose scope has hidden characters (W2U-35)", () => {
+  /*
+   * W3A-19 (W2U-15 incomplete): the cockpit's own ↪ starts a row an argument
+   * carries on onto, and an agent could put one in a scope: at 80×24 "rm -rf
+   * … /Users/someone ↪/Projects/checkout/build/tmp" was drawn as
+   * "/Users/someone" over "↪/Projects/checkout/build/tmp", one path to read,
+   * while what is allowed is rm -rf /Users/someone and a second argument.
+   */
+  it("draws an agent's own ↪ as a mark, so a row starts with ↪ only where the cockpit carries an argument on (W3A-19)", async () => {
+    const scope = `rm -rf --one-file-system --preserve-root=all /Users/someone ${String.fromCodePoint(0x21aa)}/Projects/checkout/build/tmp`;
+    const HOOK = { ...REQUEST, id: "ar_hook", asks: [{ permission: "program.start", scope: [scope] }], preview: ["start rm -rf --one-file-system --preserve-root=all /Users/someone /Projects/checkout/build/tmp"] };
+    const one = await cockpit("session", QUIET, { columns: 80, rows: 24 });
+    one.service.emit({ kind: "access.requested", request: HOOK });
+    await settle(150);
+    const overlay = overlayOf(one.frame());
+    expect(overlay.filter((row) => /^\s*\u21AA/u.test(row)), overlay.join("\n")).toEqual([]);
+    expect(squash(overlay.join(" "))).toContain(squash("⟨U+21AA⟩/Projects/checkout/build/tmp"));
+  });
+
   const RLO = String.fromCodePoint(0x202e);
   const PDF = String.fromCodePoint(0x202c);
   const ZWSP = String.fromCodePoint(0x200b);
-  const SENTENCE = "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+  const SENTENCE = "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩.";
   const BIDI = {
     ...REQUEST,
     id: "ar_bidi",

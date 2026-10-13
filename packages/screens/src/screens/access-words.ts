@@ -84,6 +84,18 @@ export function scopeArguments(scope: string): string[] {
  */
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|[^\P{Zs} ]/u;
 
+/*
+ * And the characters that could pass for a mark of Yam's own (W3A-19): the
+ * cockpit carries an argument too wide for a row onto the next behind ↪, and
+ * an agent could put ↪ — or an arrow like it, ↬ ↳ ⤷ ➥ ⮑ — in a scope itself:
+ * "/Users/someone ↪/Projects/checkout" was drawn as one path when it is two
+ * arguments. Drawn as marks, the only ↪ that starts a row is the cockpit's.
+ */
+const OURS = /[\u21AA\u21AC\u21B3\u2937\u27A5\u2B91]/u;
+
+/** A character drawn as its mark rather than as itself. */
+const marked = (char: string): boolean => UNSEEN.test(char) || OURS.test(char);
+
 /** One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. */
 export interface ScopePiece {
   readonly text: string;
@@ -104,7 +116,7 @@ export function scopePieces(text: string): ScopePiece[] {
   const pieces: ScopePiece[] = [];
   let plain = "";
   for (const char of text) {
-    if (!UNSEEN.test(char)) {
+    if (!marked(char)) {
       plain += char;
       continue;
     }
@@ -124,14 +136,14 @@ export function visibleScope(scope: string): string {
     .join("");
 }
 
-/** Whether a scope has a character a person could not see. */
+/** Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). */
 export function hasHidden(scope: string): boolean {
-  return [...scope].some((char) => UNSEEN.test(char));
+  return [...scope].some((char) => marked(char));
 }
 
 /** What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. */
 export const HIDDEN_CHARACTERS =
-  "What it asks for has characters in it you could not see, or that would change the order of what you read. Each is shown where it is, as ⟨U+…⟩.";
+  "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩.";
 
 /** Why a permission matters, in the second person. */
 export function whyOf(permission: string): string {

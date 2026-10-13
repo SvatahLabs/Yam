@@ -484,6 +484,23 @@ describe("what was given to an agent nobody paired says so (W2U-33)", () => {
   });
 });
 
+/*
+ * W3A-19: an arrow that could pass for the cockpit's carry-on mark is drawn as
+ * a mark in the app too, where every scope is drawn from the same pieces.
+ */
+describe("an arrow that could pass for a mark of Yam's own (W3A-19)", () => {
+  it("is drawn as a mark in the panel, with the sentence that says what marks are", async () => {
+    const state = await load({
+      status: { you: { kind: "person", label: "You (Yam)", channel: "app" }, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [{ id: "ar_hook", principal: "p_cursor", asks: [{ permission: "program.start", scope: [`rm -rf /Users/someone ${String.fromCodePoint(0x21aa)}/Projects`] }], preview: ["start rm -rf /Users/someone /Projects"], risk: "high", status: "pending", expiresAt: "2026-12-09T18:59:00.000Z" }] },
+      agents: { agents: [] },
+    });
+    const text = render(<RequestPanel state={state} onAction={() => undefined} />).container.textContent ?? "";
+    expect(text).toContain("⟨U+21AA⟩/Projects");
+    expect(text).not.toContain(String.fromCodePoint(0x21aa));
+    expect(text).toContain("look like Yam's own marks");
+  });
+});
+
 describe("Access that could not be checked keeps Stop on the chip (W2U-24)", () => {
   /*
    * The chip said "Access not checked" with no Stop, and the page kept only
