@@ -31,7 +31,8 @@
  * - **heading** — a heading drawn larger than the screen's title, its `h1`
  *   (W2U-21);
  * - **disabled** — a control that cannot be used drawn as one that can: its
- *   fill standing out from what is behind it at 3:1 or more (W2U-25).
+ *   fill standing out from what is behind it at 3:1 or more (W2U-25);
+ * - **primary** — more than one primary action in sight (W3A-89).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -620,6 +621,16 @@ export function measure(options) {
       if (own > size + 0.5) violations.push({ rule: "heading", a: nameOf(heading), detail: `a heading drawn larger (${own} px) than the screen's title (${size} px)` });
     }
   }
+
+  /*
+   * primary: more than one primary action in sight (W3A-89). The window a
+   * project did not open in drew "Open a project…" and its alert's "Choose
+   * another folder" both as the one thing to press — the same thing, twice —
+   * and Session, after a connect that failed, Connect beside the failure's
+   * own fix, "Install the browser".
+   */
+  const primaries = Array.from(document.querySelectorAll(".sv-btn-primary")).filter((one) => shown(one) && measured(one) && !(/** @type {HTMLButtonElement} */ (one).disabled));
+  if (primaries.length > 1) violations.push({ rule: "primary", a: nameOf(primaries[0]), b: nameOf(primaries[1]), detail: `${primaries.length} primary actions in sight` });
 
   /*
    * disabled: a control that cannot be used, drawn as one that can (W2U-25).

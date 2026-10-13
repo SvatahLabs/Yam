@@ -255,10 +255,11 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
               onChange={setUrl}
               onSubmit={doConnect}
             />
+            {/* After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89). */}
             <Button
               id="action-surface-connect"
               label="Connect"
-              variant="primary"
+              variant={connectFailure?.action !== undefined && props.onFix !== undefined ? "default" : "primary"}
               {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
               disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
               onPress={doConnect}

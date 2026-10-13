@@ -80,10 +80,15 @@ export function Welcome({
           §16). The `id` is what survives — it is the `automationId` the desktop
           adapters read, and the healing case's ground-truth key.
         */}
+        {/*
+          The one thing to press (W3A-89): once a project did not open, the
+          alert's "Choose another folder" is, and this steps back — both did the
+          same, both drawn as the thing to press.
+        */}
         <Button
           id="project-open"
           label={a11yVariant() === 1 ? "Choose a project…" : "Open a project…"}
-          variant="primary"
+          variant={error === undefined ? "primary" : "default"}
           onPress={() => void choose()}
         />
         {recent.slice(0, 3).map((one, at) => (

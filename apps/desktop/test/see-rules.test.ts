@@ -279,6 +279,12 @@ button</pre>`),
     ).toEqual([]);
   });
 
+  /* W3A-89: the window a project did not open in, with "Open a project…" and its alert's "Choose another folder" both primary. */
+  it("primary: two primary actions in sight (W3A-89)", async () => {
+    expect(await rulesOn(`<main style="padding:20px"><button id="open" class="sv-btn sv-btn-primary">Open a project…</button> <button id="choose" class="sv-btn sv-btn-primary">Choose another folder</button></main>`)).toEqual(["primary"]);
+    expect(await rulesOn(`<main style="padding:20px"><button id="open" class="sv-btn sv-btn-default">Open a project…</button> <button id="choose" class="sv-btn sv-btn-primary">Choose another folder</button></main>`)).toEqual([]);
+  });
+
   it("target: two 16 px buttons side by side", async () => {
     expect(
       await rulesOn(`<div style="padding:20px"><button id="x" style="width:16px;height:16px;padding:0">×</button><button id="y" style="width:16px;height:16px;padding:0">+</button></div>`),
