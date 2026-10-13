@@ -97,6 +97,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `FLOW_STATUSES` | variable | `FLOW_STATUSES = ["passed", "failed", "healed", "aborted"] as const` |  |
 | `FlowStatus` | typealias | `export type FlowStatus = z.infer<typeof flowStatusSchema>;` |  |
 | `flowStatusSchema` | variable | `flowStatusSchema = z.enum(FLOW_STATUSES)` |  |
+| `foldName` | function | `export function foldName(name: string): string` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
 | `Frame` | typealias | `export type Frame = z.infer<typeof frameSchema>;` |  |
 | `FrameRequest` | typealias | `export type FrameRequest = z.infer<typeof frameRequestSchema>;` |  |
 | `frameRequestSchema` | variable | `frameRequestSchema = z` | What a frame-carrying screenshot is asked for (design §11.2, §14.1). |
@@ -127,6 +128,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `invokerSchema` | variable | `invokerSchema = z` |  |
 | `isHumanProvenance` | function | `export function isHumanProvenance(p: Provenance): boolean` | True when the provenance records a human decision rather than a model call. |
 | `isSecretField` | function | `export function isSecretField(describe: ElementDescription \| undefined): boolean` | Whether what a person types into this element is a secret, whatever the |
+| `lettersAsRead` | function | `export function lettersAsRead(name: string): string` | A name's letters as a person reads them: its blanks spaces, its |
 | `MaskReason` | typealias | `export type MaskReason = z.infer<typeof maskReasonSchema>;` |  |
 | `maskReasonSchema` | variable | `maskReasonSchema = z.enum(["not shared", "secure field", "changed during capture"])` | Why a region of a frame is opaque (design §11.4). Names nothing of what was there. |
 | `MOBILE_CANDIDATE_KINDS` | variable | `MOBILE_CANDIDATE_KINDS = ["accessibilityId", "resourceId"] as const` | Mobile candidate kinds (Appium). |

@@ -28,9 +28,13 @@ import { defineConfig } from "tsup";
  * a second *build* entry, not a second public surface — `index.ts` still
  * re-exports every one of its names, so Node callers are unchanged and there is
  * still one place the vocabulary is defined.
+ *
+ * `src/names.ts` is another (W3A-83): how a name reads, which the screen
+ * models compare names by and the broker refuses a holder's name by — plain
+ * functions over strings, and so a browser's too.
  */
 export default defineConfig({
-  entry: ["src/index.ts", "src/action-forms.ts"],
+  entry: ["src/index.ts", "src/action-forms.ts", "src/names.ts"],
   format: ["esm"],
   target: "node22",
   platform: "node",

@@ -257,3 +257,9 @@ export {
   type ActionField,
   type ActionFieldType,
 } from "./action-forms.js";
+
+/**
+ * A name as a person reads it (W2U-08, W2U-32, W3A-27, W3A-83): the one fold
+ * the views and the broker compare names by.
+ */
+export { foldName, lettersAsRead } from "./names.js";

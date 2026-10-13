@@ -27,6 +27,7 @@
  * variable, and took the person's target.
  */
 import type { BrokerOperation } from "./server.js";
+import { foldName, lettersAsRead } from "@svatah/yam-schema";
 import { refusedEnvelope, makeRequestId } from "./envelope.js";
 import { AGENT_SUFFIX, PRINCIPAL_VARIABLE, type Connection } from "./principals.js";
 
@@ -48,70 +49,50 @@ const CLI_DEFAULT_HOLDER = "yam cli";
  */
 export const PERSON_TERMINAL_HOLDER = "You (terminal)";
 
-/** Each letter of one string with the letter at the same place in another. */
-function pairs(from: string, to: string): Array<[string, string]> {
-  return [...from].map((one, at) => [one, to[at]!]);
-}
-
-/*
- * The Cyrillic and Greek letters a view draws as Latin ones, each with the
- * Latin letter it passes for (W2U-08). The wave 2U verification took the
- * person's name as "уou (terminal)" and "Yоu (terminal)" (Cyrillic у, о),
- * and as "Yοu (terminal)" and "Υou (terminal)" (Greek ο, Υ), which NFKC
- * leaves as they are. The table is these two scripts' letters, the ones a
- * keyboard most often offers, and not Unicode's whole list of confusables:
- * another script's lookalike — an Armenian օ, a Cherokee Ꭹ — is not in it.
- *
- *   Cyrillic  А В Е К М Н О Р С Т У Х Ѕ І Ј Ү Һ Ӏ Ԛ Ԝ   а е о р с у х ѕ і ј ү һ ӏ ԁ ԛ ԝ ѵ
- *   Greek     Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Υ Χ Ϲ Ϳ           α ο ν υ ι κ ρ χ γ ϲ ϳ ω η
- */
-const LOOKALIKE: ReadonlyMap<string, string> = new Map([
-  ...pairs("АВЕКМНОРСТУХЅІЈҮҺӀԚԜ", "ABEKMHOPCTYXSIJYHIQW"),
-  ...pairs("аеорсухѕіјүһӏԁԛԝѵ", "aeopcyxsijyhldqwv"),
-  ...pairs("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧϹͿ", "ABEZHIKMNOPTYXCJ"),
-  ...pairs("αονυικρχγϲϳωη", "aovuikpxycjwn"),
-]);
-
-/** What draws as a blank where a space would be: the Hangul fillers and the braille blank (W2U-08). */
-const BLANK = /[ᅟᅠㅤﾠ⠀]/gu;
-
-/** What draws as nothing, or only on the letter before it: control, format and combining characters, and every other default-ignorable code point. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]/gu;
+/** The names the views give the person (W2-32): their terminal's, the app's and the cockpit's stop. */
+const PERSON_HOLDERS = [PERSON_TERMINAL_HOLDER, "You (Yam)", "You (the cockpit)"];
 
 /**
- * A holder name as a person reads it beside a target, to compare: a blank is
- * a space; a compatibility form is its letter (NFKD: fullwidth, circled,
- * mathematical); what draws as nothing or only on the letter before it is
- * gone — a joiner, a variation selector, an accent; a Cyrillic or Greek
- * letter that passes for a Latin one is that letter; and spacing and case
- * change nothing. W2-32 read a name after NFKC alone, which folds none of
- * these (W2U-08).
+ * A holder name as a person reads it beside a target, to compare: its
+ * letters as the views read them (`lettersAsRead`, the contract's: a blank
+ * is a space, a compatibility form its letter, what draws as nothing gone, a
+ * lookalike the letter it passes for — Cyrillic, Greek, Latin's small
+ * capitals and alpha, Lisu, a zero for an o), and spacing and case change
+ * nothing. W2-32 read a name after NFKC alone (W2U-08); the broker's own
+ * table then lacked the letters W3A-27 taught the views (W3A-83).
  */
 function asRead(name: string): string {
-  const letters = name.replace(BLANK, " ").normalize("NFKD").replace(UNSEEN, "");
-  return [...letters]
-    .map((one) => LOOKALIKE.get(one) ?? one)
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  return lettersAsRead(name).replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /**
  * Whether a holder name is someone else's, as a person reads it beside a
  * target — the views draw it as it is given, so what a person cannot tell
- * apart changes nothing (`asRead`): the app's, an agent's, or one that reads
- * as the person's. The broker labels a person "You (terminal)" or "You
- * (Yam)", and the cockpit's stop is "You (the cockpit)"; a script that took a
- * target as one of them had the person's views show the person holding it
- * (W2-32). The person is the only one the views call You, so a name whose
- * first word is You is the person's, in whatever brackets or none (W2U-08).
- * `yam cli`, the command line's own default, is every script's as much as the
- * person's terminal's (D4), and says nothing of who holds a target.
+ * apart changes nothing: the app's, an agent's, or one that reads as the
+ * person's. The broker labels a person "You (terminal)" or "You (Yam)", and
+ * the cockpit's stop is "You (the cockpit)"; a script that took a target as
+ * one of them had the person's views show the person holding it (W2-32). The
+ * person is the only one the views call You, so a name whose first word is
+ * You is the person's, in whatever brackets or none (W2U-08). The app's name
+ * and an agent's "(MCP)" are read as the views read a name (W3A-83): with
+ * their spacing changed ("YamDesktop", "deploy(MCP)") or a word or a sign
+ * after them ("Yam desktop (paired)", "deploy (MCP) ✓"). `yam cli`, the
+ * command line's own default, is every script's as much as the person's
+ * terminal's (D4), and says nothing of who holds a target.
  */
 function someoneElses(holder: string): boolean {
   const read = asRead(holder);
-  return read === DESKTOP_HOLDER.toLowerCase() || read.endsWith(AGENT_SUFFIX.toLowerCase()) || /^you(?![\p{L}\p{N}])/u.test(read);
+  const agent = AGENT_SUFFIX.trim().slice(1, -1).toLowerCase();
+  /* Every letter and digit run together: "YouTerminal" is "You (terminal)" with its spacing changed. */
+  const compact = (name: string): string => lettersAsRead(name).replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+  return (
+    foldName(holder) === foldName(DESKTOP_HOLDER) ||
+    // An agent's suffix in any brackets, spaced as it likes, wherever it is in the name.
+    new RegExp(`\\p{Ps}\\s*${agent}\\s*\\p{Pe}`, "u").test(read) ||
+    /^you(?![\p{L}\p{N}])/u.test(read) ||
+    foldName(holder) === "you" ||
+    PERSON_HOLDERS.some((one) => compact(one) === compact(holder))
+  );
 }
 
 export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult {

@@ -688,6 +688,50 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await op(person(), "close", { session });
   });
 
+  /*
+   * W3A-83, W3A-27's rest (the wave 3a verification's panel fixer). W3A-27
+   * taught the views more lookalikes of a name — Latin's small capitals, its
+   * alpha, the Lisu letters drawn as Latin capitals, and a name with its
+   * spacing changed or a word or a sign after it — and the broker's own table
+   * for a holder's name (W2U-08) was not taught them: a script took a target
+   * as "ʏᴏᴜ (terminal)", "ꓬꓳꓴ (terminal)", "YouTerminal", "Yɑm desktop", "YamDesktop",
+   * "Yam desktop (paired)" or "deploy(MCP)", and the person's views listed it
+   * as the person's, the app's or an agent's.
+   */
+  it("refuses a script a holder that reads as someone else's by the letters the views fold too (W3A-83)", async () => {
+    const session = (await op(person(), "connect", { url: "https://example.com/" })).result!.sessionId!;
+    for (const [what, holder] of [
+      ["Latin small capitals", "ʏᴏᴜ (terminal)"],
+      ["a small capital o", "Yᴏu (terminal)"],
+      ["Lisu letters drawn as Latin capitals", "ꓬꓳꓴ (terminal)"],
+      ["a zero for an o", "Y0u (terminal)"],
+      ["the person's, its spacing changed", "YouTerminal"],
+      ["the person's, its first word split", "Y ou (terminal)"],
+      ["the app's name, a Latin alpha", "Yɑm desktop"],
+      ["the app's name, a small capital", "Yam ᴅesktop"],
+      ["the app's name, its spacing changed", "YamDesktop"],
+      ["the app's name, a dash for the space", "Yam-desktop"],
+      ["the app's name, with a word after it", "Yam desktop (paired)"],
+      ["the app's name, with a sign after it", "Yam desktop ✓"],
+      ["an agent's, its suffix with no space", "deploy(MCP)"],
+      ["an agent's, its suffix spaced inside", "deploy ( MCP )"],
+      ["an agent's, with a sign after it", "deploy (MCP) ✓"],
+      ["an agent's, a word after it", "deploy (MCP) (paired)"],
+      ["an agent's, small capitals in its suffix", "deploy (ᴍᴄᴘ)"],
+    ] as const) {
+      const taken = await op(unattributed(), "control", { session, action: "take", holder });
+      expect(taken.status, what).toBe("refused");
+      expect(taken.error?.message, what).toContain("someone else's name");
+    }
+    expect((await op(person(), "control", { session, action: "status" })).result?.holder, "a lookalike holds the target").toBeUndefined();
+    // A name of its own still works (D4): one that only begins like the person's, the app's with more to it, an agent's word unbracketed.
+    for (const own of ["Your deploy", "Youssef's script", "Yam desktop 2", "MCP inspector", "сборка"]) {
+      expect((await op(unattributed(), "control", { session, action: "take", holder: own })).status, own).toBe("succeeded");
+      await op(unattributed(), "control", { session, action: "release", holder: own });
+    }
+    await op(person(), "close", { session });
+  });
+
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
     const first = agent(100, "owner");
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;

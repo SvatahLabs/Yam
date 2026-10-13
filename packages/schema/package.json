@@ -25,6 +25,10 @@
       "types": "./dist/action-forms.d.ts",
       "import": "./dist/action-forms.js"
     },
+    "./names": {
+      "types": "./dist/names.d.ts",
+      "import": "./dist/names.js"
+    },
     "./json/*": "./json/*",
     "./conformance/*": "./conformance/*"
   },
