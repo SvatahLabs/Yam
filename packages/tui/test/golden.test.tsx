@@ -179,6 +179,8 @@ const LOOKALIKE: ServiceEventLike = {
 const OPENED_AT = { url: CONNECTION.url, project: "/Users/someone/Projects/checkout" };
 /* Access on a Linux desktop, nothing waiting, so its permission row is drawn (W2U-65). */
 const LINUX_OS = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-os-linux.json"), "utf8")) as unknown;
+/* And where nothing is ready yet, each row saying what to start or install (W3A-88). */
+const LINUX_NOT_READY = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-os-linux-not-ready.json"), "utf8")) as unknown;
 /*
  * Ways to connect, as a real broker on macOS answered (CA-K01): the frames drew
  * "none reported", so no frame showed an adapter's line — the whole screen's
@@ -193,6 +195,7 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   { name: "request-lookalike-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: LOOKALIKE },
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `project-path-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: FIXTURES, connection: OPENED_AT })),
   { name: "access-linux-120x40", screen: "access" as ScreenId, size: [120, 40] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_OS } } },
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
 ];
 

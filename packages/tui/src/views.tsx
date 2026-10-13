@@ -136,10 +136,25 @@ export function leavesBelow(tree: Region, id: string): number | undefined {
 export function viewFor(state: ScreenStateBase, now?: number): View {
   const model: PaneModel = paneModel(state, now);
   const tree = treeFor(state.screen);
+  /*
+   * A line that offers an action is drawn as the key this screen binds to it
+   * and the registry's word for it (W3A-88), as a zero state's next action is
+   * (TV-01): the pane model names the action, and spells neither.
+   */
+  const offered = (content: PaneContent): PaneContent => ({
+    ...content,
+    lines: content.lines.flatMap((line) => {
+      if (line.offer === undefined) return [line];
+      const bound = keysFor(state.screen).find((one) => one.action === line.offer);
+      const action = actionById(line.offer);
+      return bound === undefined || action === undefined ? [] : [{ key: line.key, cells: [{ text: bound.key, tone: "info" as const }, { text: action.label, grow: true }], wrap: true }];
+    }),
+  });
+  const panes = Object.fromEntries(Object.entries(model).map(([id, content]) => [id, offered(content as PaneContent)]));
   return {
     screen: state.screen,
     tree,
-    panes: model as unknown as Readonly<Record<string, PaneContent>>,
+    panes,
     focusOrder: ["tree", "main", "inspector", "audit"],
   };
 }

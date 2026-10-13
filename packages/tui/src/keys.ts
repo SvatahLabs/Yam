@@ -280,6 +280,8 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "r", action: "access.revoke", label: "Take back the permission" },
     { key: "G", action: "access.grant", label: "Allow an agent to do something" },
     { key: "R", action: "access.resume", label: "Let agents act again" },
+    // Where a permission says what to do about it, checking again once it is done (W3A-88), as the app's Check again.
+    { key: "c", action: "access.os-recheck", label: "Check this computer's permissions again" },
   ],
   api: [
     { key: "Enter", action: "api.send", label: "Send the request", footer: "send" },

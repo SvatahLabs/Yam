@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures                                                  ● 2 agents connected · ^x stop  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
+│ Claude Code    connected    │┃ ▌Claude Code    use th… until it disconne… ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ Claude Code    start g… its configuration  ┃│ also shows in Yam's window, a terminal  │
+│                             │┃ cursor         open ht… until in 1 hour    ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃               not paired — this is the     ┃│ Accessibility not known                 │
+│                             │┃               name it gives itself         ┃│               Yam could not reach this  │
+│                             │┃ SESSIONS YOU SHARED                        ┃│               desktop's accessibility   │
+│                             │┃ a session     shared with cursor           ┃│               features. Run Yam inside  │
+│                             │┃               not paired — this is the     ┃│               your desktop session,     │
+│                             │┃               name it gives itself         ┃│               and if it already is,     │
+│                             │┃                                            ┃│               yam surface doctor says   │
+│                             │┃                                            ┃│               what is missing.          │
+│                             │┃                                            ┃│ The screen    not known                 │
+│                             │┃                                            ┃│               Yam checks this once its  │
+│                             │┃                                            ┃│               screen helper can run.    │
+│                             │┃                                            ┃│ Mouse, keys   not known                 │
+│                             │┃                                            ┃│               Yam checks this once its  │
+│                             │┃                                            ┃│               screen helper can run.    │
+│                             │┃                                            ┃│ App windows   not known                 │
+│                             │┃                                            ┃│               Yam checks this once its  │
+│                             │┃                                            ┃│               screen helper can run.    │
+│                             │┃                                            ┃│ Screen helper not known                 │
+│                             │┃                                            ┃│               Install Python 3 from     │
+│                             │┃                                            ┃│               your system's packages:   │
+│                             │┃                                            ┃│               Yam's screen helper runs  │
+│                             │┃                                            ┃│               on it.                    │
+│                             │┃                                            ┃│ c Check this computer's permissions     │
+│                             │┃                                            ┃│   again                                 │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                   it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

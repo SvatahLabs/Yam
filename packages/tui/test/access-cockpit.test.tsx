@@ -1168,6 +1168,67 @@ describe("a paired agent, listed once, in the cockpit (W2U-76)", () => {
  * same keys under them: none of them did what it said there.
  */
 /*
+ * W3A-88: on Linux a permission that is not ready says what to start or
+ * install, and Check again reads them again — the app draws both (W3A-70).
+ * The cockpit drew "Screen helper  not known" and nothing about installing
+ * anything: the rows' fix sentences were loaded and drawn nowhere, at every
+ * size it is drawn at.
+ */
+describe("Access on Linux where nothing is ready says what to do, and checks again (W3A-88)", () => {
+  const NOT_READY = JSON.parse(readFileSync(join(SCREENS, "access-os-linux-not-ready.json"), "utf8")) as { rows: Array<{ permission: string; fix: string }> };
+  /** The rows inside the box whose first row is `title`, its borders, bar, cursor and padding taken off. */
+  const paneRows = (frame: string, title: string): string[] => {
+    const lines = plain(frame).split("\n");
+    const top = lines.findIndex((line) => line.includes(`│ ${title}`) || line.includes(`┃ ${title}`));
+    if (top < 0) return [];
+    const head = [...(lines[top] ?? "")];
+    const left = [...(lines[top] ?? "")].findIndex((char, at) => (char === "│" || char === "┃") && head.slice(at + 2).join("").startsWith(title));
+    const right = head.findIndex((char, at) => at > left && (char === "│" || char === "┃"));
+    const rows: string[] = [];
+    for (let at = top + 1; at < lines.length; at += 1) {
+      const chars = [...(lines[at] ?? "")];
+      if (chars[left] !== "│" && chars[left] !== "┃") break;
+      // The cursor's mark takes a column of its own: without it, its row reads as it does without the cursor.
+      rows.push(chars.slice(left + 1, right).join("").replace(/▌/g, "").replace(/[▓░]/g, " ").trimEnd());
+    }
+    while (rows.length > 0 && rows.at(-1) === "") rows.pop();
+    return rows;
+  };
+  /** Every row the pane has, read by walking it with j from the top: each window joined where it overlaps the last. */
+  const readWhole = async (one: { frame: () => string; press: (bytes: string) => Promise<void> }, title: string): Promise<string[]> => {
+    let whole = paneRows(one.frame(), title);
+    for (let press = 0; press < 30; press += 1) {
+      await one.press("j");
+      const window = paneRows(one.frame(), title);
+      let overlap = Math.min(whole.length, window.length);
+      while (overlap > 0 && whole.slice(whole.length - overlap).join("\n") !== window.slice(0, overlap).join("\n")) overlap -= 1;
+      whole = [...whole, ...window.slice(overlap)];
+    }
+    return whole;
+  };
+  const squash = (text: string): string => text.replace(/\s+/g, "");
+
+  for (const [columns, rows] of [
+    [60, 16],
+    [80, 24],
+    [120, 40],
+  ] as const) {
+    it(`says each row's fix whole, and c checks again, at ${columns}×${rows}`, async () => {
+      const one = await cockpit("access", undefined, { columns, rows }, { status: QUIET, agents: PERSON.agents, os: NOT_READY });
+      await one.press("3");
+      const whole = squash((await readWhole(one, "3 You")).join(" "));
+      // A command in it drawn as its words, as the cockpit draws one (W2U-17).
+      for (const row of NOT_READY.rows) expect(whole, `${row.permission}: its fix`).toContain(squash(row.fix.replace(/`/g, "")));
+      expect(whole, "Check again, with its key").toContain(squash("c Check this computer's permissions again"));
+      const before = one.service.calls.filter((call) => call.method === "getAccessOs").length;
+      await one.press("c");
+      await settle(120);
+      expect(one.service.calls.filter((call) => call.method === "getAccessOs").length, "c reads the permissions again").toBeGreaterThan(before);
+    });
+  }
+});
+
+/*
  * W3A-87: with nothing waiting, the footer offered "a allow the request  d
  * deny the request", and `a` asked how long to allow it — only the answer was
  * told nothing was waiting — and `d` whether once or always.

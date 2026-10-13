@@ -74,6 +74,13 @@ export interface Line {
    * does not work out from the model what a pane happened to draw.
    */
   readonly ask?: { readonly request: string; readonly at: number };
+  /**
+   * A line that offers an action, by id (W3A-88): drawn as the key this screen
+   * binds to it and the registry's word for it, as a zero state's next action
+   * is (TV-01, TV-06) — neither is spelled here — and not drawn where no key
+   * on the screen runs it.
+   */
+  readonly offer?: string;
 }
 
 /**
@@ -1307,6 +1314,9 @@ function access(state: AccessState): PaneModel {
     ...(state.views.watch > 0 ? [state.views.watch === 1 ? "yam access watch" : `${state.views.watch} watching`] : []),
   ];
   const osWords: Record<string, string> = { granted: "allowed", denied: "not allowed", unknown: "not known", "not-applicable": "not needed here", "prompt-pending": "waiting for you" };
+  /* This computer's permissions: their names' column, and what to do about one that is not ready (W3A-87, W3A-88). */
+  const osWidth = Math.max(13, ...state.os.map((one) => columnsOf(one.permission)));
+  const toDo = (row: AccessState["os"][number]): string | undefined => (row.state === "granted" || row.state === "not-applicable" || row.fix === undefined || row.fix === "" ? undefined : row.fix);
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1373,18 +1383,30 @@ function access(state: AccessState): PaneModel {
                * "Screen Recording" was "Screen Recor…".
                */
               ...(state.os.length === 0 ? [] : [{ ...heading("this computer's permissions"), wrap: true }]),
-              ...state.os.map((row) => ({
-                key: `os:${row.permission}`,
-                cells: [
-                  dim(row.permission, { width: Math.max(13, ...state.os.map((one) => columnsOf(one.permission))) }),
-                  {
-                    text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
-                    grow: true,
-                    tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
-                  },
-                ],
-                wrap: true,
-              })),
+              ...state.os.flatMap((row) => [
+                {
+                  key: `os:${row.permission}`,
+                  cells: [
+                    dim(row.permission, { width: osWidth }),
+                    {
+                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
+                      grow: true,
+                      tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
+                    },
+                  ],
+                  wrap: true,
+                },
+                /*
+                 * What to do about it, under it (W3A-88): what to start or
+                 * install, as the app says it where a macOS row has its button
+                 * (W3A-70). The cockpit has no button, so a macOS row says its
+                 * sentence too. Loaded, and drawn nowhere: "Screen helper  not
+                 * known", and nothing about installing anything.
+                 */
+                ...(toDo(row) === undefined ? [] : [{ key: `os-fix:${row.permission}`, cells: [dim("", { width: osWidth }), text(unmarked(toDo(row)!), { grow: true })], wrap: true }]),
+              ]),
+              // And Check again once it is done, as the app offers it beside them.
+              ...(state.os.some((row) => toDo(row) !== undefined) ? [{ key: "os-recheck", cells: [], offer: "access.os-recheck" }] : []),
               // None to show: why, and what to do — the model's sentence, the app's zero state too (W2-27).
               ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
             ]

@@ -850,10 +850,13 @@ describe("Access with its inspector opened below, down to the cockpit's least si
   it("draws every pane it draws with a row of what is in it", async () => {
     const empties = await zeroStates();
     const linux = JSON.parse(readFileSync(join(SCREENS, "access-os-linux.json"), "utf8")) as unknown;
+    // And where nothing is ready, each row with what to do under it (W3A-88).
+    const notReady = JSON.parse(readFileSync(join(SCREENS, "access-os-linux-not-ready.json"), "utf8")) as unknown;
     const found: string[] = [];
     for (const [view, responses] of [
       ["person", AS_PERSON],
       ["linux", { ...AS_PERSON, access: { ...(AS_PERSON.access ?? {}), os: linux } } as FakeResponses],
+      ["linux-not-ready", { ...AS_PERSON, access: { ...(AS_PERSON.access ?? {}), os: notReady } } as FakeResponses],
       ["recorded", RECORDED],
     ] as const) {
       for (const [columns, rows] of [
