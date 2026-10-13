@@ -14,7 +14,7 @@
  * and a test file wraps each one.
  */
 import { takeFrame } from "./capture.js";
-import type { DisplayDriver, DriverBatch, DriverEvent, DriverOutcome } from "./driver.js";
+import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome } from "./driver.js";
 import type { OracleEvent } from "./drivers/fake.js";
 import { countColour } from "./mask.js";
 import { decodePng } from "./png.js";
@@ -646,18 +646,32 @@ export const DRIVER_CASES: readonly DriverCase[] = [
   },
   {
     id: "release-explicit",
-    title: "releases everything on release()",
+    title: "releases everything on release(), while the batch that pressed it still runs",
     async run(bench) {
       const window = await bench.open("in", LEFT);
       await bench.focus(window);
-      const holding = bench.driver.run({ events: [{ type: "keyDown", keysym: "Alt_L" }, { type: "wait", durationMs: 600 }], guard: onlyIn(bench) });
-      await new Promise((done) => setTimeout(done, 200));
-      const down = await bench.pressed();
-      check(down.keys.length > 0, "alt was not down during the wait");
-      await bench.driver.release();
-      await bench.settle();
-      await nothingDown(bench, "after release()");
-      await holding;
+      // The batch waits until it is cancelled, so release() — not the batch's end — is what lets go, however
+      // long the oracle takes to read what is down (W3A-91: a 600 ms wait ended first under load, and a
+      // release() that did nothing passed).
+      const cancel = new AbortController();
+      const holding = bench.driver.run({ events: [{ type: "keyDown", keysym: "Alt_L" }, { type: "wait", durationMs: 10_000 }], guard: onlyIn(bench) }, cancel.signal);
+      let outcomes: DriverOutcome[];
+      try {
+        const until = Date.now() + 5_000;
+        let down = await bench.pressed();
+        while (down.keys.length === 0 && Date.now() < until) {
+          await new Promise((done) => setTimeout(done, 50));
+          down = await bench.pressed();
+        }
+        check(down.keys.length > 0, "alt was not down during the wait");
+        await bench.driver.release();
+        await bench.settle();
+        await nothingDown(bench, "after release()");
+      } finally {
+        cancel.abort();
+        outcomes = await holding;
+      }
+      check(outcomes[1]?.code === OUTCOME_CODES.cancelled, `the batch ended before release() was checked: ${json(outcomes)}`);
     },
   },
   {

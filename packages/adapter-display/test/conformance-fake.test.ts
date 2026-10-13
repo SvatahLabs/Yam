@@ -74,3 +74,24 @@ describe("every case against every broken fake (W3A-12; verification contract st
     expect(wrong.map(({ Make, own }) => `${new Make(undefined as never).name} (${own.join(",") || "caught by some case"}) failed ${failing.get(Make)!.join(",") || "nothing"}`)).toEqual([]);
   }, 600_000);
 });
+
+describe("a case a slow oracle cannot beat (W3A-91)", () => {
+  it("release-explicit catches a release() that does nothing, however late the bench says what is down", async () => {
+    const one = DRIVER_CASES.find((each) => each.id === "release-explicit")!;
+    // What is down, read at once and answered 700 ms late, as xinput under load is: the batch's own end must not
+    // let go before the case has seen what release() did.
+    const slow = async () => {
+      const bench = fakeBench((screen) => new BROKEN["release-explicit"]!(screen));
+      return {
+        ...bench,
+        pressed: async () => {
+          const now = await bench.pressed();
+          await new Promise((done) => setTimeout(done, 700));
+          return now;
+        },
+      };
+    };
+    const failed = await runCase(slow, one).then(() => undefined, (error: unknown) => error);
+    expect(failed).toBeInstanceOf(Mismatch);
+  }, 30_000);
+});
