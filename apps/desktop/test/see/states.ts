@@ -119,8 +119,13 @@ const MANY_REQUESTS: NonNullable<FakeResponses["access"]> = {
   status: personStatus({
     requests: [
       request("ar_7f3c", "p_claude", [["program.start", ["bash -c npm run build"]]], { agent: "a_claude", reason: { text: "run the build to check it", by: "agent" } }),
+      /*
+       * Not docs.example.com: cursor may open that for an hour already (g_docs),
+       * so the broker would have opened it rather than asked (W3A-79, the rule
+       * see-data.test.ts holds every state to).
+       */
       request("ar_8a01", "p_cursor", [
-        ["web.open", ["https://docs.example.com"]],
+        ["web.open", ["https://mail.example.com"]],
         ["app.drive", ["TextEdit"]],
         ["file.upload", ["~/Documents/invoices"]],
       ]),
