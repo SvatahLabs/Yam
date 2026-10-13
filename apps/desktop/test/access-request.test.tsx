@@ -290,11 +290,12 @@ describe("what an agent is using, on the chip (W2U-75)", () => {
       return words;
     };
     // As a broker answers it: the key it files the hold under, and the session it is on.
-    expect(await chipFor({ target: "target:app:textedit", label: "TextEdit", kind: "desktop", adapter: "ax" })).toBe("Claude Code is using TextEdit");
-    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" })).toBe("Claude Code is using shop.example.com/pay");
+    // This agent is not paired, so the chip says so beside its name (W3A-21): what it uses is named as before.
+    expect(await chipFor({ target: "target:app:textedit", label: "TextEdit", kind: "desktop", adapter: "ax" })).toBe("Claude Code (not paired) in TextEdit");
+    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target", label: "https://shop.example.com/pay", kind: "web", adapter: "playwright" })).toBe("Claude Code (not paired) in shop.example.com/pay");
     // A hold whose session closed has its key alone, and is not drawn as one.
-    expect(await chipFor({ target: "target:app:textedit" })).toBe("Claude Code is using textedit");
-    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target" })).toBe("Claude Code is using a session");
+    expect(await chipFor({ target: "target:app:textedit" })).toBe("Claude Code (not paired) in textedit");
+    expect(await chipFor({ target: "s_6f7a8b9c0d1e:target" })).toBe("Claude Code (not paired) in a session");
   });
 });
 
@@ -498,6 +499,18 @@ describe("an arrow that could pass for a mark of Yam's own (W3A-19)", () => {
     expect(text).toContain("⟨U+21AA⟩/Projects");
     expect(text).not.toContain(String.fromCodePoint(0x21aa));
     expect(text).toContain("look like Yam's own marks");
+  });
+});
+
+/* W3A-21: the chip marks a holder nobody paired, as the agents list does. */
+describe("the chip marks a holder nobody paired (W3A-21)", () => {
+  it("says not paired beside the name of an unpaired agent that is using an app", async () => {
+    const state = await load({
+      status: { you: { kind: "person", label: "You (Yam)", channel: "app" }, stopped: false, views: { app: true }, brokers: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [], holds: [{ target: "app:Terminal", holder: "Claude Code (MCP) borrowed", label: "Terminal", kind: "App" }] },
+      agents: { agents: [{ id: "p_borrow", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: false, paired: false, holder: "Claude Code (MCP) borrowed", configuration: "cfg_borrow" }] },
+    });
+    const chip = render(<AccessChip state={state} onOpen={() => undefined} onAction={() => undefined} />).container;
+    expect(chip.textContent).toContain("Claude Code (not paired) in Terminal");
   });
 });
 

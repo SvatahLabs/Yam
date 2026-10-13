@@ -1416,3 +1416,23 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
     expect(footer).toContain("esc");
   });
 });
+
+/* ── the chip marks a holder nobody paired (W3A-21) ───────────────────────── */
+
+describe("the chip marks a holder nobody paired (W3A-21)", () => {
+  it("says not paired beside the name on the status line, and keeps W2U-52's rules at 60, 80 and 120 columns", async () => {
+    const borrowed = { id: "p_borrow", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: false, paired: false, holder: "Claude Code (MCP) borrowed", configuration: "cfg_borrow" };
+    const agents = { agents: [...(PERSON.agents as { agents: Array<Record<string, unknown>> }).agents.map((one) => ({ ...one, connected: one["paired"] === true ? false : one["connected"] })), borrowed] };
+    const status = { ...QUIET, holds: [{ target: "app:Terminal", holder: "Claude Code (MCP) borrowed", label: "Terminal", kind: "App" }] };
+    const wide = await cockpit("session", undefined, { columns: 120, rows: 40 }, { status, agents, os: PERSON.os });
+    expect(plain(wide.frame()).split("\n")[0]).toContain("Claude Code (not paired) in Terminal · ^x stop");
+    for (const columns of [60, 80]) {
+      const one = await cockpit("access", undefined, { columns, rows: 24 }, { status, agents, os: PERSON.os });
+      const line = plain(one.frame()).split("\n")[0] ?? "";
+      expect.soft(line, `${columns}`).toContain("(not paired)");
+      expect.soft(line, `${columns}`).toContain(" · ^x stop");
+      expect.soft(line.trimEnd(), `${columns}`).toMatch(new RegExp(`${columns}×24$`));
+      expect.soft(line.length, `${columns}`).toBeLessThanOrEqual(columns);
+    }
+  });
+});

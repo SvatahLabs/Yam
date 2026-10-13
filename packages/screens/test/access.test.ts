@@ -837,3 +837,31 @@ describe("Access that could not be checked keeps Stop (W2U-24)", () => {
     expect(action("access.stop").availableWhen(state)).toBe(true);
   });
 });
+
+/*
+ * W3A-21 (W2U-33 incomplete): the chip, on every screen of the app and the
+ * cockpit, named whoever held an app by the name it gives itself, with no
+ * mark. An unpaired client giving a paired agent's name, holding Terminal,
+ * was "Claude Code is using Terminal" there, while the agents list said
+ * "the name of an agent you paired, which it gives itself". In wave 3b this
+ * chip says who is controlling the screen.
+ */
+describe("the chip marks a holder nobody paired (W3A-21)", () => {
+  const borrowed = { id: "p_borrow", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: false, paired: false, holder: "Claude Code (MCP) borrowed", configuration: "cfg_borrow" };
+  const agentsWith = (extra: Record<string, unknown>): { agents: unknown[] } => ({
+    agents: [...(FIXTURE.agents as { agents: Array<Record<string, unknown>> }).agents.map((one) => ({ ...one, connected: one["paired"] === true ? false : one["connected"] })), extra],
+  });
+  const holding = (holder: string): Record<string, unknown> => ({ ...FIXTURE.status, requests: [], holds: [{ target: "app:Terminal", holder, label: "Terminal", kind: "App" }] });
+
+  it("says not paired beside the name of an agent nobody paired that is using something", async () => {
+    const state = await load({ status: holding("Claude Code (MCP) borrowed"), agents: agentsWith(borrowed), os: FIXTURE.os });
+    expect(chipOf(state)).toMatchObject({ kind: "controlling", words: "Claude Code (not paired) in Terminal", agent: "Claude Code", target: "Terminal" });
+  });
+
+  it("says nothing more of a paired agent that is using something", async () => {
+    const paired = (FIXTURE.agents as { agents: Array<Record<string, unknown>> }).agents.find((one) => one["paired"] === true)!;
+    const status = { ...FIXTURE.status, requests: [], holds: [{ target: "app:Terminal", holder: String(paired["holder"]), label: "Terminal", kind: "App" }] };
+    const state = await load({ status, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(chipOf(state).words).toMatch(/^Claude Code is using Terminal$/);
+  });
+});

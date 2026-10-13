@@ -1060,7 +1060,16 @@ export function chipOf(state: AccessState | undefined): { kind: ChipKind; words:
   if (controlling !== undefined) {
     // What it is using, as the model named it (W2U-75): never the key the broker files a hold under.
     const target = controlling.holds[0] ?? "a session";
-    return { kind: "controlling", words: `${controlling.name} is using ${target}`, count: connected.length, agent: controlling.name, target };
+    /*
+     * An agent nobody paired says so here too (W3A-21), as where it asks and
+     * where its grants are listed: an unpaired client giving a paired agent's
+     * name, holding Terminal, was "Claude Code is using Terminal" on every
+     * screen. `agent` stays the name alone, which a narrow line shortens first;
+     * "in" for "is using" keeps the line as long as it was, so the cockpit's
+     * title, stop key and size stay whole at 60 columns (W2U-52).
+     */
+    const words = controlling.paired ? `${controlling.name} is using ${target}` : `${controlling.name} (not paired) in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent: controlling.name, target };
   }
   if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
   if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0 };
