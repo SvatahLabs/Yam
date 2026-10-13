@@ -40,6 +40,8 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
         <Table<BindingsState["rows"][number]>
           id="bindings-table"
           label="Bindings"
+          // Each binding a block below 720 px: at 900×680 its State and Provenance were past the table's box (W3A-68).
+          stack
           rows={[...state.rows]}
           rowKey={(row) => row.elementId}
           selected={state.bindingId ?? ""}

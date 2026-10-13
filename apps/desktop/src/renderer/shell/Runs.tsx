@@ -67,6 +67,8 @@ export function RunsScreen(props: RunsProps): React.JSX.Element {
         <Table<RunsState["rows"][number]>
           id="runs-table"
           label="Runs"
+          // Each run a block below 720 px: at 900×680 its When was past the table's box (W3A-68).
+          stack
           rows={[...state.rows]}
           rowKey={(row) => row.runId}
           selected={state.runId ?? ""}

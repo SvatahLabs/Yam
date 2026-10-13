@@ -582,7 +582,10 @@ body {
 /*
  * A file's lines scroll sideways rather than being cut (CA-X02): a flow's
  * line is what the person wrote, and an ellipsis in the middle of it hid
- * exactly the part they opened the file to read.
+ * exactly the part they opened the file to read. In the Read view they wrap
+ * (W3A-68): a box that scrolls sideways hides what is past its edge as surely,
+ * with no scroll bar on a Mac to say it is there, and at every size the
+ * comments at the top of guards-and-compensation.flow ran past it.
  */
 .sv-code {
   font-family: var(--mono);
@@ -694,6 +697,26 @@ body {
   grid-template-columns: 44px 170px minmax(0, 1fr);
   gap: 10px;
   padding: 0 16px;
+}
+
+/*
+ * Where the pane is narrow, what the lint says goes under its code, with the
+ * pane's width (W3A-68): beside a 170 px code at 1100×760 it had 150 px, and
+ * "user.password reads ${YAM_SAMPLE_PASSWORD}" ran past the pane's edge,
+ * which scrolls sideways and draws no scroll bar on a Mac.
+ */
+.sv-lint {
+  container-type: inline-size;
+}
+@container (width < 560px) {
+  .sv-lint li {
+    grid-template-columns: 44px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .sv-lint li > :last-child {
+    grid-column: 2;
+    margin-bottom: 4px;
+  }
 }
 
 .sv-lint-line {
@@ -1029,6 +1052,8 @@ body {
  */
 .sv-code-edit {
   display: block;
+  /* Its padding inside its width (W3A-68): the request body was 24 px wider than the API screen's box at every size. */
+  box-sizing: border-box;
   width: 100%;
   flex: 1;
   min-height: 0;
@@ -1066,7 +1091,12 @@ body {
  */
 .sv-headers { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
 .sv-header-row { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
-.sv-header-row .sv-field { min-width: 0; }
+/*
+ * Each field as wide as its column (W3A-68): a field is 16rem unless its row
+ * says otherwise, and two of them, 224 px each, ran the value 51 px past the
+ * request's box at 1100×760, past the edge of a box that scrolls sideways.
+ */
+.sv-header-row .sv-field { min-width: 0; width: auto; }
 .sv-header-row .sv-input { min-width: 0; width: 100%; }
 
 /*
@@ -1575,4 +1605,18 @@ body {
  */
 .sv-together {
   white-space: nowrap;
+}
+
+/*
+ * The Read view's lines wrap at the pane's edge, each wrapped line under its
+ * own text, so the number and the run's mark stay with its first (W3A-68).
+ */
+.sv-code-read .sv-code-line {
+  grid-template-columns: 48px 20px minmax(0, 1fr) fit-content(40%);
+  align-items: baseline;
+  width: auto;
+}
+.sv-code-read .sv-code-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }

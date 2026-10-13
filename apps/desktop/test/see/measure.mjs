@@ -35,7 +35,9 @@
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
- * (W2U-66).
+ * (W2U-66); and only down: what is past the edge of a box that scrolls
+ * sideways is out of sight, since a Mac draws no scroll bar to say it is
+ * there (W2U-85).
  *
  * And it collects every string drawn — text, `aria-label`, `placeholder` — for
  * the words check, marking what is a command (`code`, `kbd`) and what is the
@@ -475,6 +477,14 @@ export function measure(options) {
    * be seen: enough of it to show the thing, which is 24 px (WCAG 2.5.8's
    * target) or the thing's own size if that is smaller. The walk goes on to
    * the window, which the page scrolling brings things into as well.
+   *
+   * Down, that is: never sideways (W2U-85; the wave 3a verification, W3A-68).
+   * A Mac draws no scroll bar until a person is already scrolling, and nobody
+   * scrolls sideways to look for what nothing says is there. So a box, or the
+   * window, that scrolls sideways cuts what is past its edges as a box that
+   * hides them does. Counted as reachable, Access's Stop 132 px past its
+   * table's box passed, and so did Flows' lint cut at the right and the API
+   * screen's header values 51 px past theirs.
    */
   const SHOW = 24;
   const root = document.scrollingElement;
@@ -488,9 +498,10 @@ export function measure(options) {
    * brought into view. `from` is the first box that can cut it: the text's own
    * element for text, the control's parent for a control. `scrolled` says the
    * thing was inside a box that scrolls, which is itself out of sight or too
-   * small to show it; `at` is null for the window.
+   * small to show it; `sideways`, that it is past the edge of a box that
+   * scrolls sideways; `at` is null for the window.
    * @param {Element | null} from @param {{left:number,top:number,right:number,bottom:number}} box @param {boolean} toWindow
-   * @returns {{ at: Element | null, scrolled: boolean } | undefined}
+   * @returns {{ at: Element | null, scrolled: boolean, sideways?: boolean } | undefined}
    */
   const keptOut = (from, box, toWindow) => {
     const axes = [
@@ -507,14 +518,14 @@ export function measure(options) {
         const lo = one.axis === "x" ? edge.left : edge.top;
         const hi = one.axis === "x" ? edge.right : edge.bottom;
         const really = styled && (one.axis === "x" ? at.scrollWidth > at.clientWidth + tolerance : at.scrollHeight > at.clientHeight + tolerance);
-        if (really) {
+        if (really && one.axis === "y") {
           one.lo = lo;
           one.hi = hi;
           one.need = Math.min(one.need, SHOW);
           one.whole = false;
           if (one.hi - one.lo < one.need - tolerance) return { at, scrolled: true };
         } else if (one.whole) {
-          if (one.lo < lo - tolerance || one.hi > hi + tolerance) return { at, scrolled: false };
+          if (one.lo < lo - tolerance || one.hi > hi + tolerance) return { at, scrolled: false, sideways: really };
         } else {
           one.lo = Math.max(one.lo, lo);
           one.hi = Math.min(one.hi, hi);
@@ -524,7 +535,7 @@ export function measure(options) {
     }
     if (!toWindow) return undefined;
     for (const one of axes) {
-      if (pageScrolls[/** @type {"x"|"y"} */ (one.axis)]) continue;
+      if (one.axis === "y" && pageScrolls.y) continue;
       const end = one.axis === "x" ? viewport.right : viewport.bottom;
       if (one.whole ? one.lo < -tolerance || one.hi > end + tolerance : Math.min(one.hi, end) - Math.max(one.lo, 0) < one.need - tolerance) {
         return { at: null, scrolled: !one.whole };
@@ -540,10 +551,12 @@ export function measure(options) {
     if (run.element.closest("input, textarea, select") !== null) continue;
     // The run's own element, or an ancestor, hides its overflow and the text runs past it…
     let at = /** @type {Element | null} */ (null);
+    let sideways = false;
     for (const rect of run.rects) {
       const out = keptOut(run.element, rect, false);
       if (out !== undefined) {
         at = out.at;
+        sideways = out.sideways === true;
         break;
       }
     }
@@ -558,7 +571,11 @@ export function measure(options) {
     if (at === null || clipped.has(at)) continue;
     clipped.add(at);
     if (shortenedWell(at) || shortenedWell(run.element)) continue;
-    violations.push({ rule: "clip", a: nameOf(at), detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})` });
+    violations.push({
+      rule: "clip",
+      a: nameOf(at),
+      detail: `text is cut: "${(run.node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 50)}" (in ${nameOf(run.element)})${sideways ? ", past the edge of a box that scrolls sideways" : ""}`,
+    });
   }
 
   /*
@@ -679,9 +696,11 @@ export function measure(options) {
       detail:
         out.at === null
           ? "outside the window, and nothing scrolls to it"
-          : out.scrolled
-            ? `inside a box that scrolls, which is itself out of sight or too small to show it (${nameOf(out.at)})`
-            : "inside a box that hides its overflow and cannot scroll",
+          : out.sideways === true
+            ? `past the edge of a box that scrolls sideways, which a Mac draws no scroll bar for (${nameOf(out.at)})`
+            : out.scrolled
+              ? `inside a box that scrolls, which is itself out of sight or too small to show it (${nameOf(out.at)})`
+              : "inside a box that hides its overflow and cannot scroll",
     });
   }
 

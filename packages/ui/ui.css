@@ -448,7 +448,16 @@
   .sv-table-stack .sv-table > tbody > tr > td::before {
     content: attr(data-label) / "";
     color: var(--muted);
+    font-family: var(--sans);
     font-size: 12.5px;
+  }
+  /* A number reads from the left under its name, as every other value does. */
+  .sv-table-stack .sv-table > tbody > tr > td.sv-num {
+    text-align: left;
+  }
+  /* A table's caption, where it is drawn, keeps its line: it was laid out as narrow as its longest word. */
+  .sv-table-stack .sv-table > caption {
+    display: block;
   }
   /* What the row is, and what to do with it: no column name beside either. */
   .sv-table-stack .sv-table > tbody > tr > td:first-child,
@@ -470,6 +479,25 @@
   }
   .sv-table-stack .sv-row-selected {
     background: var(--bg2);
+  }
+}
+
+/*
+ * And in a box too narrow for a column of names beside the values — a list
+ * in a side pane is 220 px — each name is said before its value, on its line
+ * when both fit and above it when not (W3A-68): beside a 7.5rem column, the
+ * open sessions' "disconnected" ran past the pane's edge.
+ */
+@container sv-table (width < 380px) {
+  .sv-table-stack .sv-table > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td > .sv-cell {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 

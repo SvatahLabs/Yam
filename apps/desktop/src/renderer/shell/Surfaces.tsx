@@ -347,6 +347,12 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
           <Table<SurfaceLoad["sessions"][number]>
             id="surfaces-sessions"
             label="Open sessions"
+            /*
+             * Each session a block, its state under its name (W3A-68): the
+             * pane is 220 to 340 px, and at 1100×760 a "What" of 140 px left
+             * the state's pill 2 px past the list's edge.
+             */
+            stack
             rows={[...state.sessions]}
             rowKey={(row) => row.sessionId}
             selected={state.selected ?? ""}

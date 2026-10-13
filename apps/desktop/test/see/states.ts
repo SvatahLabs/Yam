@@ -681,6 +681,14 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
 ]);
 
 /*
+ * And two screens off that path, at its sizes as well (the wave 3a
+ * verification, W3A-68): Runs' "When" and Bindings' "Provenance" were cut at
+ * 900×680 and at 200 %, sizes no pass drew them at — the owner's open question
+ * on smaller windows, measured rather than left open.
+ */
+export const NARROW_TOO: ReadonlySet<string> = new Set(["runs", "runs-empty", "bindings", "bindings-empty"]);
+
+/*
  * The small window's sizes (W2U-73). The main process makes it 380×300 as a
  * whole window (`useContentSize` is not set), so the page inside is shorter by
  * whatever title bar the desktop draws: 380×300 is the size it is given, and
@@ -697,4 +705,4 @@ export const ALL_SIZES: readonly SeeSize[] = [...SEE_SIZES, ...FIRST_USE_SIZES, 
 
 /** The sizes a state is drawn at. */
 export const sizesOf = (state: SeeState): readonly SeeSize[] =>
-  state.small === true ? SMALL_WINDOW_SIZES : FIRST_USE.has(state.name) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES;
+  state.small === true ? SMALL_WINDOW_SIZES : FIRST_USE.has(state.name) || NARROW_TOO.has(state.name) ? [...SEE_SIZES, ...FIRST_USE_SIZES] : SEE_SIZES;

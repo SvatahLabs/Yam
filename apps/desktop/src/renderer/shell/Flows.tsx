@@ -17,9 +17,8 @@ import {
   Pill,
   Table,
   TabStrip,
-  withCode,
 } from "@svatah/yam-ui";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ago, plural } from "@svatah/yam-screens";
 import type { Action, FlowsState, ScreenParams } from "@svatah/yam-screens";
 
@@ -192,13 +191,39 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
                   {/* Line 0 is the whole file: there is no line to name (W2U-81). */}
                   <span className="sv-mono sv-lint-line">{one.line === undefined || one.line < 1 ? "" : one.line}</span>
                   <span className="sv-lint-code">{one.code ?? ""}</span>
-                  <span>{withCode(one.message ?? "")}</span>
+                  <span>
+                    <LintMessage text={one.message ?? ""} />
+                  </span>
                 </li>
               ))
             )}
           </ul>
         </div>
       </div>
+    </>
+  );
+}
+
+/**
+ * What a lint says, with what it marks `like this` drawn as code (W2U-81) and
+ * every value in it free to break after its punctuation (W3A-68): a variable's
+ * name, `${YAM_SAMPLE_PASSWORD}`, is one long word to a browser, and at
+ * 1100×760 it ran past the lint pane's edge.
+ */
+function LintMessage({ text }: { readonly text: string }): React.JSX.Element {
+  return (
+    <>
+      {text.split(/`([^`\n]+)`/g).map((part, at) =>
+        at % 2 === 1 ? (
+          <code key={at} className="sv-mono">
+            <Breakable text={part} />
+          </code>
+        ) : (
+          <Fragment key={at}>
+            <Breakable text={part} />
+          </Fragment>
+        ),
+      )}
     </>
   );
 }
@@ -278,7 +303,7 @@ function ReadOnlyEditor({
 }): React.JSX.Element {
   return (
     // The flow's own text, the person's file, shown as it is (EX-04's `yours`).
-    <div className="sv-code" id="flows-editor" aria-label="Flow editor" data-yours="true">
+    <div className="sv-code sv-code-read" id="flows-editor" aria-label="Flow editor" data-yours="true">
       {state.lines.map((line) => (
         <button
           key={line.line}

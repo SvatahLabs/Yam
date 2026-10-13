@@ -163,6 +163,33 @@ describe("the geometry pass", () => {
     ).toContain("reach");
   });
 
+  /*
+   * Past the edge of a box that scrolls sideways is out of sight (W2U-85; the
+   * wave 3a verification, W3A-68). A Mac draws no scroll bar until a person is
+   * already scrolling, so nothing says there is more: the pass counted a
+   * control or a sentence there as one a scroll brings into view, and Access's
+   * Stop 132 px past its table's box, Flows' lint cut at the right and the API
+   * screen's header values 51 px past theirs all passed.
+   */
+  const SIDEWAYS = `<section style="width:260px"><div id="wrap" style="overflow-x:auto"><table style="border-collapse:collapse"><tbody>
+    <tr><td style="min-width:180px">Claude Code</td><td><button id="stop-claude" style="white-space:nowrap">Stop Claude Code</button></td></tr></tbody></table></div></section>`;
+
+  it("reach: a table's Stop past the edge of the box that scrolls it sideways (W2U-85)", async () => {
+    expect(await rulesOn(SIDEWAYS)).toContain("reach");
+  });
+
+  it("clip: a sentence past the edge of a box that scrolls sideways (W2U-85)", async () => {
+    expect(
+      await rulesOn(`<div id="lint" style="width:220px;overflow-x:auto"><p style="width:420px;margin:0">user.password reads a value that is not set, and running will need it.</p></div>`),
+    ).toContain("clip");
+  });
+
+  it("reach and clip: not what is inside the edge of a box that scrolls sideways", async () => {
+    expect(
+      await rulesOn(`<div id="wrap" style="width:300px;overflow-x:auto"><p style="margin:0">Claude Code</p><button id="stop">Stop</button><div style="width:600px;height:1px"></div></div>`),
+    ).toEqual([]);
+  });
+
   it("in-view: a request's answer scrolled out of its panel (W2U-13)", async () => {
     expect(
       await rulesOn(`<div id="panel" style="width:300px;height:90px;overflow:auto"><p style="height:200px;margin:0">Claude Code wants to start bash -c npm run build</p><button id="allow" data-in-view="true">Allow once</button></div>`),
