@@ -16,7 +16,7 @@
  */
 import { openSetting } from "../open-setting.js";
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
-import { HIDDEN_CHARACTERS, agentName, hasHidden, said, unpairedMark, visibleScope } from "@svatah/yam-screens";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, said, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -26,6 +26,7 @@ import {
   helloBroker,
   openAccessEvents,
   registeredBrokers,
+  readStop,
   registryDir,
   signalHelpers,
   writeStop,
@@ -560,6 +561,8 @@ interface Waiting {
   readonly batch?: string;
   /** What it asks for, each scope exactly as asked (W2U-35). */
   readonly asks?: Asked;
+  /** The paired agent's record, for a paired agent's request (W2-13): a stop of it names this (W3A-24). */
+  readonly agent?: string;
 }
 
 /**
@@ -588,12 +591,24 @@ const STREAM_WAIT_MS = 5_000;
  * client that is not the agent can give as well. Nothing, when the broker
  * will not say.
  */
-async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>> {
+async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { readonly label: string; readonly paired: boolean; readonly configuration?: string }>> {
   const listed = await briefly(accessBroker(broker, "GET", "/access/agents"));
-  const agents = (listed?.body as { agents?: Array<{ id?: unknown; label?: unknown; paired?: unknown }> } | undefined)?.agents ?? [];
+  const agents = (listed?.body as { agents?: Array<{ id?: unknown; label?: unknown; paired?: unknown; configuration?: unknown }> } | undefined)?.agents ?? [];
   return new Map(
     agents.flatMap((one) =>
-      typeof one.id === "string" ? [[one.id, { label: typeof one.label === "string" && one.label !== "" ? one.label : "an agent", paired: one.paired === true }] as const] : [],
+      typeof one.id === "string"
+        ? [
+            [
+              one.id,
+              {
+                label: typeof one.label === "string" && one.label !== "" ? one.label : "an agent",
+                paired: one.paired === true,
+                // What a stop of this agent names with it (W3A-24).
+                ...(typeof one.configuration === "string" && one.configuration !== "" ? { configuration: one.configuration } : {}),
+              },
+            ] as const,
+          ]
+        : [],
     ),
   );
 }
@@ -603,10 +618,18 @@ async function agentsOn(broker: BrokerAddress): Promise<ReadonlyMap<string, { re
  * label, whether it is paired, and — when it is not — the mark that says so,
  * read against the names of the agents the person paired (W2U-32).
  */
-function askerOf(agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean }>, principal: string): { who: string; paired: boolean; mark: string } {
+function askerOf(
+  agents: ReadonlyMap<string, { readonly label: string; readonly paired: boolean; readonly configuration?: string }>,
+  principal: string,
+): { who: string; paired: boolean; mark: string; configuration?: string } {
   const known = agents.get(principal);
   const pairedNames = [...agents.values()].filter((one) => one.paired).map((one) => agentName(one.label).name);
-  return { who: known?.label ?? "an agent", paired: known?.paired === true, mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames) };
+  return {
+    who: known?.label ?? "an agent",
+    paired: known?.paired === true,
+    mark: unpairedMark(agentName(known?.label ?? "").name, pairedNames),
+    ...(known?.configuration === undefined ? {} : { configuration: known.configuration }),
+  };
 }
 
 /**
@@ -641,7 +664,22 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    * screen took its place without the request on screen changing id, so the
    * guard below saw no replacement, and the person's key answered that broker.
    */
-  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean; mark: string }>();
+  const waiting = new Map<string, { request: Waiting; broker: BrokerAddress; who: string; paired: boolean; mark: string; configuration?: string }>();
+  /*
+   * While agents are stopped, what an answer does then (design §8; W1B-06;
+   * W2U-12, W3A-24): read from the stop each broker keeps in its state, as the
+   * broker reads it, and said in the model's words, as the app and the
+   * cockpit say them. A request during a stop was shown as any other, and
+   * `t` printed "Allowed ar_…." while a waiting call is refused for as long
+   * as the stop lasts.
+   */
+  const stateOf = new Map(brokers.map((one) => [one.address.url, one.stateDir] as const));
+  const stopWords = (entry: { request: Waiting; broker: BrokerAddress; who: string; configuration?: string }, when: "before" | "after"): string | undefined => {
+    const dir = stateOf.get(entry.broker.url);
+    if (dir === undefined) return undefined;
+    const stop = readStop(dir);
+    return whileStopped({ global: stop.global, agents: stop.agents }, { principals: [entry.request.principal, entry.configuration ?? "", entry.request.agent ?? ""], name: agentName(entry.who).name }, when);
+  };
   /*
    * The request on screen, and when it took another's place (W1B-09). A key
    * answered whichever request was first when it arrived: one that replaced
@@ -673,6 +711,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       shown = key;
     }
     human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
+    const stopped = stopWords(first, "before");
+    if (stopped !== undefined) human.out(`    ${stopped}`);
     human.out(answerKeys(first.request, first.paired));
   };
   const answer = async (key: string): Promise<void> => {
@@ -702,7 +742,9 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
     const done = await accessBroker(first.broker, "POST", path, body);
-    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.` : accessSentence("approve", done.status, done.body));
+    // Allowed during a stop is allowed for later, and says so (W3A-24).
+    const later = approve && done.status === 200 ? stopWords(first, "after") : undefined;
+    human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.${later === undefined ? "" : ` ${later}`}` : accessSentence("approve", done.status, done.body));
   };
 
   const stdin = process.stdin;
