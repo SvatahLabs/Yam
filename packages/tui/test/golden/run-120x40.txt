@@ -36,5 +36,5 @@
 │ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                         ░ │
 │ yam ui --json streams these same lines to stdout for an agent                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 120 cols · press its number to open it below
+ 3 Step 5 · Click the pay button has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the same thing again  h heal this run  q quit

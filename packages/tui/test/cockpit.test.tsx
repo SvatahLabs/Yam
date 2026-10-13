@@ -587,7 +587,9 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     expect(frame).toContain("Audit");
     // The one that is not, and the reason, in words.
     expect(frame).not.toContain("CANDIDATES TRIED");
-    expect(frame).toContain("inspector collapsed at 100 cols");
+    // By the number and title it is drawn with, not the cockpit's id for it (W3A-87).
+    expect(frame).toContain("3 Step 5 · Click the pay button has no room at this width · press 3 to open it below");
+    expect(frame).not.toContain("inspector");
     // And the size, so the capture is self-describing.
     expect(frame).toContain("100×30");
   });

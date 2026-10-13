@@ -16,8 +16,11 @@
  * - **cut-title**: a pane whose first row is not its number and title — a row
  *   wider than the pane, which Ink wraps, pushed it off the top (W3A-50);
  * - **cut-text**: a sentence cut with "…" where the whole is nowhere else to
- *   be read — the status line, and a request, whose every ask a person must
- *   read before answering (design §7.1, W2-14), found by its own keys (W2U-50);
+ *   be read — the status line, the rows under the panes (W3A-87), and a
+ *   request, whose every ask a person must read before answering (design
+ *   §7.1, W2-14), found by its own keys (W2U-50);
+ * - **pane-id**: a row under the panes naming a pane by the cockpit's own id
+ *   for it — "inspector", "tree" — rather than its number and title (W3A-87);
  * - **request**: a request whose own keys are not on screen whole;
  * - **cut-empty**: a pane's zero state not whole from the row under its title
  *   — the model's own sentence, so its end, the next action, is read too
@@ -91,6 +94,12 @@ const TOP_LEFT = new Set(["┌", "┏", "╭"]);
 const TOP_RIGHT = new Set(["┐", "┓", "╮"]);
 const BOTTOM_LEFT = new Set(["└", "┗", "╰"]);
 const VERTICAL = new Set(["│", "┃"]);
+/** A row that is a pane's, or a box's drawn over the panes: it starts with a border. */
+const BORDERED = /^[─━│┃┌┐└┘┏┓┗┛╭╮╰╯]/;
+/** Words whose ellipsis is their own: something is still happening. */
+const PROGRESS = /\b(working|loading|reconnecting|Checking access|Starting)…/g;
+/** The cockpit's ids for its regions (views.tsx), as words: a pane is drawn with its number and title, never with these. */
+const PANE_ID = /(?<![\w./-])(tree|main|inspector|audit)(?![\w./-])/;
 
 export interface FrameFinding {
   readonly key: string;
@@ -160,6 +169,22 @@ export function frameFindings(name: string, frame: string, cols: number, rows: n
   const status = lines[0] ?? "";
   if (!status.trimEnd().endsWith(`${cols}×${rows}`)) out.push({ key: `${name} · size · status line`, detail: `the status line does not end with ${cols}×${rows}: "${status.trim()}"` });
   if (status.includes("…")) out.push({ key: `${name} · cut-text · status line`, detail: `"${status.trim()}"` });
+
+  /*
+   * The rows under the panes — the line that says which pane has no room, a
+   * message, the footer — are read whole, and in a person's words (W3A-87).
+   * At 60 to 66 columns the notice was cut, "inspector collapsed at 60 cols
+   * · press its number to open …", and at every width it named a pane by the
+   * cockpit's own id for it, which is no pane's title. An ellipsis that is a
+   * word's own — "working…" — is not a cut.
+   */
+  lines.forEach((line, row) => {
+    if (row < 2 || BORDERED.test(line)) return;
+    if (line.replace(PROGRESS, "").includes("…")) out.push({ key: `${name} · cut-text · row ${row + 1}`, detail: `"${line.trim()}"` });
+    // The footer is the keys and the registry's words for them: Session's "s refresh the tree" is the page's tree.
+    const id = row === lines.length - 1 ? null : PANE_ID.exec(line);
+    if (id !== null) out.push({ key: `${name} · pane-id · "${id[1]}"`, detail: `"${line.trim()}"` });
+  });
 
   /*
    * A pane's top-left corner with no side under it: its body is gone. Or one
@@ -345,6 +370,13 @@ describe("each cockpit rule bites", () => {
   it("words: a word the glossary retired, but not inside a command (CA-X06)", () => {
     expect(rules([" yam Session    20×8", "c connect a surface"], 40, 8).filter((one) => one.startsWith("words"))).toEqual(["words:retired-term"]);
     expect(rules([" yam Session    20×8", "run yam surface targets"], 40, 8).filter((one) => one.startsWith("words"))).toEqual([]);
+  });
+  it("cut-text and pane-id: the line under the panes cut, or naming a pane by the cockpit's id for it (W3A-87)", () => {
+    const under = (line: string): string[] => rules([" yam Settings    60×8", ...box([" 1 Settings", " Project"], 60), line, "^K commands  s refresh the tree  q quit"], 60, 8);
+    expect(under(" inspector collapsed at 60 cols · press its number to open …")).toEqual(["cut-text", "pane-id"]);
+    expect(under(" tree, inspector collapsed at 80 cols")).toEqual(["pane-id"]);
+    expect(under(" 3 You has no room at this width · press 3 to open it below")).toEqual([]);
+    expect(under("◌ working…")).toEqual([]);
   });
 });
 
@@ -570,7 +602,7 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
         ] as const) {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${view} ${columns}x${rows}`, frame, columns, rows, empties)) {
-            if (/ · (cut-empty|cut-pane|cut-title|overflow|size) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+            if (/ · (cut-empty|cut-pane|cut-title|overflow|size|pane-id) · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }
@@ -620,6 +652,41 @@ describe("a name a terminal draws two columns a character (W3A-50)", () => {
           const frame = await sight(screen, columns, rows, { responses });
           for (const one of frameFindings(`${screen} ${label} ${columns}x${rows}`, frame, columns, rows, empties)) {
             if (/ · (overflow|size|cut-pane|cut-title|cut-empty) · /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
+          }
+        }
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+});
+
+/*
+ * W3A-87: the line that says which pane has no room was " inspector collapsed
+ * at 60 cols · press its number to open it below", 67 columns: cut at every
+ * width from 60 to 66, and Run's "tree, inspector collapsed at …" to 72. And
+ * it named the pane by the cockpit's id for it, which is no pane's title. No
+ * rule read the rows under the panes.
+ */
+describe("the line under the panes, whole and in a person's words, at the widths it was cut (W3A-87)", () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("on every screen, as a person and as the recorded view", async () => {
+    const found: string[] = [];
+    for (const columns of [60, 63, 66, 72, 99]) {
+      for (const screen of SCREEN_IDS) {
+        for (const [view, responses] of [
+          ["recorded", RECORDED],
+          ["person", AS_PERSON],
+        ] as const) {
+          const frame = await sight(screen, columns, 24, { responses });
+          for (const one of frameFindings(`${screen} ${view} ${columns}x24`, frame, columns, 24)) {
+            if (/ · pane-id · | · cut-text · row /.test(one.key)) found.push(`${one.key}\n    ${one.detail}`);
           }
         }
       }

@@ -74,16 +74,25 @@ export interface CommandKey {
    * nowhere. One flag here, and the footer is derived rather than maintained.
    */
   readonly footer?: string;
+  /**
+   * Where the footer has no room for every key it draws (W3A-87): the round in
+   * which this one gives way — Tab moves between panes as 1-4 does, `[ ]`
+   * walks the screens `g` jumps to, the arrows move as `j k` do — or, for `?`,
+   * that it is drawn then, with its footer word, so a person knows where the
+   * rest went. The six and `q` are 73 columns, and at 60 to 72 the terminal
+   * cut the footer, `q quit` with it.
+   */
+  readonly narrow?: number | "joins";
 }
 
 export const COMMAND_KEYS: readonly CommandKey[] = [
   { key: "^K", command: "palette.open", label: "every action" , footer: "commands" },
-  { key: "?", command: "help.open", label: "this list" },
+  { key: "?", command: "help.open", label: "this list", footer: "keys", narrow: "joins" },
   { key: "1-4", command: "region.focus", label: "focus a region" , footer: "pane" },
-  { key: "Tab", command: "region.next", label: "next region" , footer: "next" },
-  { key: "j k", command: "cursor.move", label: "row down / up" , footer: "move" },
+  { key: "Tab", command: "region.next", label: "next region" , footer: "next", narrow: 1 },
+  { key: "j k", command: "cursor.move", label: "row down / up" , footer: "move", narrow: 2 },
   { key: "Enter", command: "row.open", label: "open what the cursor is on" , footer: "open" },
-  { key: "[ ]", command: "screen.walk", label: "previous / next screen" , footer: "screen" },
+  { key: "[ ]", command: "screen.walk", label: "previous / next screen" , footer: "screen", narrow: 1 },
   { key: "g", command: "screen.jump", label: "go to a screen by its rail letter" },
   /*
    * `m`, and not `1`/`2`/`3` — a deviation from the `TUI-Session` board, on
@@ -338,6 +347,18 @@ export const unknownBindings = (): readonly string[] =>
  * Always drawn: a cockpit whose `q` scrolled off is a cockpit a person cannot
  * leave. Everything else competes for the room that is left.
  */
-export const FOOTER_KEYS: ReadonlyArray<{ key: string; label: string }> = COMMAND_KEYS.filter(
-  (one) => one.footer !== undefined,
-).map((one) => ({ key: one.key, label: one.footer as string }));
+export const FOOTER_KEYS: ReadonlyArray<{ key: string; label: string }> = footerKeysAt(0);
+
+/**
+ * The keys the footer draws once `round` rounds of them have given way for a
+ * narrow terminal (W3A-87): at 0, every one; after that, without those whose
+ * round has come, and with `?`, which lists them all.
+ */
+export function footerKeysAt(round: number): ReadonlyArray<{ key: string; label: string }> {
+  return COMMAND_KEYS.filter(
+    (one) => one.footer !== undefined && (one.narrow === undefined || (one.narrow === "joins" ? round > 0 : one.narrow > round)),
+  ).map((one) => ({ key: one.key, label: one.footer as string }));
+}
+
+/** How many rounds of keys can give way for a narrow terminal. */
+export const FOOTER_ROUNDS = Math.max(0, ...COMMAND_KEYS.map((one) => (typeof one.narrow === "number" ? one.narrow : 0)));

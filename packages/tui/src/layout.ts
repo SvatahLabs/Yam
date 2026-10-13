@@ -24,7 +24,7 @@
  * `packages/tui/test/layout.test.ts` can check every width without a terminal.
  */
 import stringWidth from "string-width";
-import { FOOTER_KEYS } from "./keys.js";
+import { FOOTER_KEYS, FOOTER_ROUNDS, footerKeysAt } from "./keys.js";
 
 /**
  * How many columns a terminal gives `text` (W3A-50): two for an East Asian
@@ -397,8 +397,10 @@ export interface FooterKey {
  * and a `q`, maintained by hand beside `COMMAND_KEYS` and free to drift from it.
  * It did: `g` was spent by the input handler and advertised by neither.
  */
-const CORE_KEYS: readonly FooterKey[] = FOOTER_KEYS.filter((one) => one.key !== "q");
 const QUIT_KEY: FooterKey = FOOTER_KEYS.find((one) => one.key === "q") as FooterKey;
+/** The cockpit's keys the footer draws once `round` rounds have given way, `q` and `?` apart: they close the line. */
+const coreAt = (round: number): readonly FooterKey[] => footerKeysAt(round).filter((one) => one.key !== "q" && one.key !== "?");
+const helpAt = (round: number): readonly FooterKey[] => footerKeysAt(round).filter((one) => one.key === "?");
 
 /** `^K commands` is four characters plus the two that separate it from the next. */
 const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.length;
@@ -406,9 +408,13 @@ const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.lengt
 /**
  * The footer's keys for a terminal this wide (P10-F9).
  *
- * The core six and `q` always; then as many of the screen's own single-letter
- * keys as still fit, in the cockpit's own table's order (TV-M03: the registry
- * has no accelerators; `keys.ts` is where a keystroke is decided). A screen with eight
+ * The core six and `q` where they fit; on a narrower terminal, without the
+ * keys that repeat another way and with `?`, which lists every key (W3A-87) —
+ * the six and `q` were kept "however narrow", and at 60 to 72 columns the
+ * terminal cut the footer and `q quit` went with it. Then as many of the
+ * screen's own single-letter keys as still fit, in the cockpit's own table's
+ * order (TV-M03: the registry has no accelerators; `keys.ts` is where a
+ * keystroke is decided). A screen with eight
  * actions on a hundred-column terminal used to wrap its footer onto a second
  * line and push a pane off the top of the terminal, which is the same defect as
  * the 104-character row one line lower down.
@@ -426,11 +432,15 @@ export function footerFor(
    * beside it as a bare carriage return.
    */
   const own = bound.find((one) => one.key === "Enter");
-  const core = own === undefined ? CORE_KEYS : CORE_KEYS.map((one) => (one.key === "Enter" ? { key: "Enter", label: own.footer ?? own.label.toLowerCase() } : one));
-  const fixed = [...core, QUIT_KEY].reduce(
-    (sum, one) => sum + widthOf(one) + gap,
-    -gap,
-  );
+  const width = (keys: readonly FooterKey[]): number => keys.reduce((sum, one) => sum + widthOf(one) + gap, -gap);
+  const at = (round: number): { core: FooterKey[]; tail: FooterKey[] } => ({
+    core: coreAt(round).map((one) => (one.key === "Enter" && own !== undefined ? { key: "Enter", label: own.footer ?? own.label.toLowerCase() } : one)),
+    tail: [...helpAt(round), QUIT_KEY],
+  });
+  let round = 0;
+  while (round < FOOTER_ROUNDS && width([...at(round).core, ...at(round).tail]) > columns) round += 1;
+  const { core, tail } = at(round);
+  const fixed = width([...core, ...tail]);
   let left = Math.max(0, Math.floor(columns) - fixed);
 
   const extra: FooterKey[] = [];
@@ -451,5 +461,5 @@ export function footerFor(
     left -= cost;
     extra.push(one);
   }
-  return [...core, ...extra, QUIT_KEY];
+  return [...core, ...extra, ...tail];
 }

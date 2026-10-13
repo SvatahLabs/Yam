@@ -177,19 +177,38 @@ describe("the footer fits the terminal (P10-F9)", () => {
     { key: "⇧R", label: "resume from the failing step" },
   ];
 
-  it("never asks for more than the terminal has, at any width", () => {
-    for (let columns = 40; columns <= 400; columns += 1) {
+  /*
+   * W3A-87: the six keys and `q` are 73 columns, and the footer kept them
+   * "however narrow the terminal is" — so from 60 to 72 columns, sizes the
+   * cockpit is drawn at, the terminal cut it, and what went was `[ ] screen`
+   * and `q quit`. This allowed 73 at any width.
+   */
+  it("never asks for more than the terminal has, down to the cockpit's least width", () => {
+    for (let columns = 60; columns <= 400; columns += 1) {
       const keys = footerFor(columns, actions);
       const drawn = keys.reduce((sum, one) => sum + one.key.length + 1 + one.label.length + 2, -2);
-      expect(drawn, `the footer drew ${drawn} on ${columns}`).toBeLessThanOrEqual(
-        Math.max(columns, 73),
-      );
+      expect(drawn, `the footer drew ${drawn} on ${columns}`).toBeLessThanOrEqual(columns);
     }
   });
 
-  it("keeps the six keys and `q` however narrow the terminal is", () => {
-    const keys = footerFor(40, actions).map((one) => one.key);
-    expect(keys).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "q"]);
+  it("keeps the six keys and `q` where they fit", () => {
+    expect(footerFor(73, actions).map((one) => one.key)).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "q"]);
+  });
+
+  it("narrower, leaves out the keys that repeat another way, says where every key is, and keeps `q` (W3A-87)", () => {
+    for (const columns of [60, 72]) {
+      const keys = footerFor(columns, []);
+      expect(keys.map((one) => one.key), `${columns} columns`).toEqual(["^K", "1-4", "j k", "Enter", "?", "q"]);
+      expect(keys.find((one) => one.key === "?")?.label).toBe("keys");
+    }
+    // A screen's own Enter is a longer word: Runs' "open run" at 60 columns, and then the arrows do what j k does.
+    expect(footerFor(60, [{ key: "Enter", label: "Open the selected run", footer: "open run" }]).map((one) => `${one.key} ${one.label}`)).toEqual([
+      "^K commands",
+      "1-4 pane",
+      "Enter open run",
+      "? keys",
+      "q quit",
+    ]);
   });
 
   it("prints a key as it is bound, so `r` and `R` are two keys", () => {

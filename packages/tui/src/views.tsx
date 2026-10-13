@@ -16,7 +16,7 @@ import { Frame, type FrameDrawn } from "./widgets.js";
 import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
-import { wrap } from "./layout.js";
+import { columnsOf, wrap } from "./layout.js";
 
 /** A screen's regions: the tree, what is in each, and the order `Tab` walks. */
 export interface View {
@@ -372,6 +372,34 @@ export function regionsShowContent(view: View, columns: number, rows: number, fo
 }
 
 /**
+ * The line that says which panes have no room at this width, and how to open
+ * them (T10.4, P9-F4), in at most `room` columns.
+ *
+ * By the number and title the pane is drawn with, whole, the first way that
+ * fits (W3A-87): it said "inspector collapsed at 60 cols · press its number to
+ * open it below" — the cockpit's id for the pane, which no pane is titled, a
+ * number it did not give, and 67 columns, so at 60 to 66 it was cut. A title
+ * that does not fit gives way to the pane's number alone, never cut.
+ */
+export function noRoomNotice(panes: ReadonlyArray<{ readonly number: number; readonly title: string }>, room: number): string {
+  const numbered = panes.filter((one) => one.number > 0);
+  if (numbered.length === 0) return "";
+  const both = (words: readonly string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)!}`);
+  const keys = numbered.map((one) => String(one.number));
+  const press = keys.length === 1 ? `press ${keys[0]!} to open it below` : `press ${keys.slice(0, -1).join(", ")} or ${keys.at(-1)!} to open one below`;
+  const have = numbered.length === 1 ? "has" : "have";
+  const titled = both(numbered.map((one) => (one.title === "" ? `pane ${String(one.number)}` : `${String(one.number)} ${one.title}`)));
+  const plain = numbered.length === 1 ? `Pane ${keys[0]!}` : `Panes ${both(keys)}`;
+  const candidates = [
+    `${titled} ${have} no room at this width · ${press}`,
+    `${plain} ${have} no room at this width · ${press}`,
+    `${plain} ${have} no room here · ${press}`,
+    `No room for ${plain.toLowerCase()} · ${press}`,
+  ];
+  return candidates.find((one) => columnsOf(one) <= room) ?? candidates.at(-1)!;
+}
+
+/**
  * Draw a solved tree.
  *
  * The boxes are solved first — that is the arithmetic, and it is tested without
@@ -435,7 +463,10 @@ export function Regions(props: RegionsProps): React.JSX.Element {
       */}
       {noticeRows === 1 ? (
         <Text {...ink(CHROME.dim)} wrap="truncate-end">
-          {` ${collapsed.join(", ")} collapsed at ${props.columns} cols · press its number to open it below`}
+          {` ${noRoomNotice(
+            collapsed.map((id) => ({ number: props.view.focusOrder.indexOf(id) + 1, title: props.view.panes[id]?.title ?? "" })),
+            props.columns - 1,
+          )}`}
         </Text>
       ) : null}
       {showsCollapsed ? (

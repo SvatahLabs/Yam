@@ -20,5 +20,5 @@
 │       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, wh… │
 │       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, w… │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
+ 3 Inspect has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
