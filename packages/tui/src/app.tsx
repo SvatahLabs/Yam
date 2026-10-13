@@ -1104,7 +1104,14 @@ export function App(props: AppProps): React.JSX.Element {
    * terminal: a frame that is exactly the terminal has no "beyond" (TV-04).
    */
   const paletteRowCount = ui.paletteOpen ? Math.min(12, Math.max(6, Math.floor(ui.layout.rows / 3))) : 0;
-  const helpRowCount = helpOpen ? Math.min(ui.layout.rows - 6, COMMAND_KEYS.length + keysFor(ui.screen).length + 3) : 0;
+  /*
+   * The cockpit's keys the help lists (W3A-26): its Enter only where the screen
+   * does not bind Enter, which it reads first — as the footer draws one Enter
+   * (W2U-34). On API it said Enter "open what the cursor is on" and "Send the
+   * request".
+   */
+  const helpKeys = COMMAND_KEYS.filter((one) => one.key !== "Enter" || !keys.some((bound) => bound.key === "Enter"));
+  const helpRowCount = helpOpen ? Math.min(ui.layout.rows - 6, helpKeys.length + keysFor(ui.screen).length + 3) : 0;
   /*
    * Inline, the last row belongs to the newline every frame ends with; on the
    * alternate screen there is no newline to make room for. The *size* is the
@@ -1347,7 +1354,7 @@ export function App(props: AppProps): React.JSX.Element {
           <Text {...ink(CHROME.accent)}>
             Keys · generated from the key map · yam ui --keys --json
           </Text>
-          {COMMAND_KEYS.map((one) => (
+          {helpKeys.map((one) => (
             <Text key={one.key} wrap="truncate-end">
               <Text {...ink(CHROME.accent)}>{one.key.padEnd(6)}</Text> {one.label}
             </Text>
