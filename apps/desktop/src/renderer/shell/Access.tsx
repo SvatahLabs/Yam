@@ -392,6 +392,46 @@ export function RequestPanel(props: {
   const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
+  /*
+   * Who asks, beside how many more wait. In the small window it is the first
+   * thing in what scrolls above the answers (W3A-46): an unpaired agent's mark,
+   * another copy's "on another copy of Yam on this computer", a lookalike's
+   * both, took rows from the answers at 380×254, and Deny and More answers
+   * went below the window's fold; squeezed beside them, "1 more waiting on
+   * Access" was drawn a word to a line.
+   */
+  const heading = (
+    <div className="sv-request-top">
+      <span className="sv-request-title">
+        <Who
+          name={request.name}
+          {...(request.folder === undefined ? {} : { folder: request.folder })}
+          label={request.agent}
+          {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+          id="request-panel-agent"
+        />{" "}
+        asks you
+        {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
+      </span>
+      <span className="sv-spacer" />
+      {/*
+        While its agent is stopped, what an answer does then, on the panel's
+        first row — read with who asks, before anything is pressed (design §8;
+        W2U-12). The panel offered Allow with no word of the stop, and
+        allowing said "the agent may go ahead". On the first row it adds no
+        row of its own above the answers, which keep their room (W2U-13). In
+        the small window that row has no room beside who asks: it is the
+        first thing in what scrolls above the answers, as how long the
+        request waits is there (W2U-73).
+      */}
+      {request.stopped === undefined || props.small === true ? null : (
+        <span className="sv-request-stopped" id="request-panel-stopped" role="note">
+          {request.stopped}
+        </span>
+      )}
+      {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
+    </div>
+  );
   const guard = (
     <p className="sv-request-guard">
       Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />
@@ -405,42 +445,14 @@ export function RequestPanel(props: {
         {request.unpaired === undefined ? "" : `, ${request.unpaired},`} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
         {request.stopped === undefined ? "" : `. ${request.stopped}`}
       </div>
-      <div className="sv-request-top">
-        <span className="sv-request-title">
-          <Who
-            name={request.name}
-            {...(request.folder === undefined ? {} : { folder: request.folder })}
-            label={request.agent}
-            {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
-            id="request-panel-agent"
-          />{" "}
-          asks you
-          {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
-        </span>
-        <span className="sv-spacer" />
-        {/*
-          While its agent is stopped, what an answer does then, on the panel's
-          first row — read with who asks, before anything is pressed (design §8;
-          W2U-12). The panel offered Allow with no word of the stop, and
-          allowing said "the agent may go ahead". On the first row it adds no
-          row of its own above the answers, which keep their room (W2U-13). In
-          the small window that row has no room beside who asks: it is the
-          first thing in what scrolls above the answers, as how long the
-          request waits is there (W2U-73).
-        */}
-        {request.stopped === undefined || props.small === true ? null : (
-          <span className="sv-request-stopped" id="request-panel-stopped" role="note">
-            {request.stopped}
-          </span>
-        )}
-        {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
-      </div>
+      {props.small === true ? null : heading}
       {/*
         What is asked scrolls inside the panel when the window is short, and
         the answers under it do not (W2U-13): at 200 % zoom the panel hid
         Allow and Deny under its own fold.
       */}
       <div className="sv-request-body" id="request-panel-body">
+        {props.small === true ? heading : null}
         {request.stopped === undefined || props.small !== true ? null : (
           <p className="sv-request-stopped sv-request-stopped-first" id="request-panel-stopped" role="note">
             {request.stopped}

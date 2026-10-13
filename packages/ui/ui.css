@@ -1071,6 +1071,14 @@
 .sv-small > * { flex: none; }
 .sv-small .sv-request-panel { margin: 0; max-height: none; flex: 0 1 auto; min-height: 0; padding: 10px 12px 12px; }
 .sv-small .sv-request-panel > .sv-request-body { min-height: 3em; }
+/*
+ * In the small window who asks scrolls with what is asked (W3A-46), a block
+ * rather than a row: beside a long mark the row squeezed "1 more waiting on
+ * Access" to a word a line, and took the answers' room.
+ */
+.sv-small .sv-request-body > .sv-request-top { display: block; margin-bottom: 6px; }
+.sv-small .sv-request-body > .sv-request-top > .sv-spacer { display: none; }
+.sv-small .sv-request-body > .sv-request-top > .sv-muted { display: block; }
 .sv-small .sv-request-acts { margin-top: 0; padding: 8px 0 0; }
 .sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
 

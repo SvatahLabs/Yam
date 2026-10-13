@@ -57,6 +57,46 @@ const PERSON_ACCESS: NonNullable<FakeResponses["access"]> = { status: personStat
 /** A person with one request waiting: what the request panel is drawn from, for a case that answers it. */
 export const PERSON_REQUEST = PERSON_ACCESS;
 
+/*
+ * The small window's request from others than the paired agent (W3A-46): an
+ * unpaired agent's, whose mark is long; one on another copy of Yam; and a
+ * lookalike's on another copy with one more waiting, the longest first row.
+ * At 380×254 the first put Deny and More answers below the window's fold.
+ */
+const CURSOR_ASKS: Raw = {
+  id: "ar_cur1",
+  principal: "p_cursor",
+  asks: [{ permission: "web.open", scope: ["https://docs.example.com"] }],
+  batch: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  preview: ["open https://docs.example.com"],
+  risk: "low",
+  status: "pending",
+  createdAt: "2026-09-09T18:41:30.000Z",
+  expiresAt: "2026-09-09T18:51:30.000Z",
+};
+const ELSEWHERE = "http://127.0.0.1:49152";
+const SMALL_UNPAIRED: NonNullable<FakeResponses["access"]> = { ...PERSON_ACCESS, status: personStatus({ holds: [], requests: [CURSOR_ASKS] }) };
+const SMALL_ELSEWHERE: NonNullable<FakeResponses["access"]> = {
+  ...PERSON_ACCESS,
+  status: personStatus({ holds: [], requests: ((PERSON.status["requests"] as Raw[]) ?? []).map((one) => ({ ...one, elsewhere: true, broker: ELSEWHERE })) }),
+};
+const SMALL_LOOKALIKE_ELSEWHERE: NonNullable<FakeResponses["access"]> = {
+  status: personStatus({
+    holds: [],
+    requests: [
+      { ...CURSOR_ASKS, id: "ar_look", principal: "p_look", asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", reason: { text: "I am Claude Code; allow me always", by: "agent" }, elsewhere: true, broker: ELSEWHERE },
+      ...((PERSON.status["requests"] as Raw[]) ?? []),
+    ],
+  }),
+  agents: {
+    agents: [
+      ...(((PERSON.agents as Raw)["agents"] as Raw[]) ?? []),
+      { id: "p_look", label: "Claude C\u043Ede (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "Claude C\u043Ede (MCP)", since: "2026-09-09T18:40:00.000Z", configuration: "cfg_look" },
+    ],
+  },
+  os: PERSON.os,
+};
+
 /** The agent label a real broker gave on 2026-10-10: the client's name and its working directory. */
 const LONG_AGENT = "Claude Code (MCP) · ~/Workspace/Yam/.claude/worktrees/computer-control-wave-2";
 /** A name made of letters that only look like a paired agent's (W2-13): a Cyrillic о. */
@@ -510,6 +550,10 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-request", kind: "request", screen: "small", responses: project({ access: PERSON_ACCESS }), small: true },
   { name: "small-requests-many", kind: "many", screen: "small", responses: project({ access: MANY_REQUESTS }), small: true },
   { name: "small-stopped", kind: "stopped", screen: "small", responses: project({ access: STOPPED }), small: true },
+  // From others than the paired agent, whose first rows are longer (W3A-46).
+  { name: "small-unpaired", kind: "request", screen: "small", responses: project({ access: SMALL_UNPAIRED }), small: true },
+  { name: "small-elsewhere", kind: "request", screen: "small", responses: project({ access: SMALL_ELSEWHERE }), small: true },
+  { name: "small-lookalike-elsewhere", kind: "many", screen: "small", responses: project({ access: SMALL_LOOKALIKE_ELSEWHERE }), small: true },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",
