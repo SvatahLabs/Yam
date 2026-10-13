@@ -1077,7 +1077,8 @@ function surfaces(state: SurfaceView): PaneModel {
             state.discoveryEmpty
           : state.httpSurface
             ? "an API has no controls to show · send it a request"
-            : "press S to take a fresh snapshot",
+            : // s, which takes it (W3A-60): "S" was bound to nothing.
+              "press s to take a fresh snapshot",
       lines:
         session === undefined
           ? // The four kinds, ready or not, in words (CA-X03), as the app draws them.
@@ -1153,7 +1154,13 @@ function surfaces(state: SurfaceView): PaneModel {
     },
     audit: {
       title: "Ways to connect",
-      empty: "none reported · press s to check again",
+      /*
+       * What is known, as Can connect to above it says it (W3A-60): with the
+       * broker not asked, each kind there is "unknown", and this said "none
+       * reported", which is the broker's answer when it has none. And the key
+       * that checks again, r: s refreshes an open session's tree.
+       */
+      empty: state.discovery === "ready" ? "none reported · press r to check again" : "unknown · Yam could not ask · press r to check again",
       lines: state.groups.flatMap((group) =>
         group.adapters.map((one) => ({
           key: `cap-${one.adapter}`,

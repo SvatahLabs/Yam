@@ -32,6 +32,7 @@ import { App } from "../src/app.js";
 import type { UiState } from "../src/model.js";
 import { INSPECTOR_MIN_COLUMNS, layoutFor } from "../src/layout.js";
 import { paneModel } from "../src/rows.js";
+import { keysFor } from "../src/keys.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(
@@ -980,5 +981,47 @@ describe("an outcome says which of the four it was (TV-06)", () => {
     expect(skipped).not.toBe("");
     expect(passed).not.toBe("");
     expect(skipped).not.toBe(passed);
+  });
+});
+
+/*
+ * W3A-60: with the broker not asked, Can connect to says "unknown" for each
+ * kind, and Ways to connect under it said "none reported · press s to check
+ * again" — that the broker answered with nothing, which nobody knows, and a
+ * key that refreshes an open session's tree: r checks again. With a session
+ * open and no snapshot, What is on it said "press S", which nothing binds; s
+ * takes a fresh snapshot.
+ */
+describe("Session's panes say the same about what is known, and name the keys that do it (W3A-60)", () => {
+  const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_tui", status: "succeeded", result });
+  const sessionModel = async (responses: FakeResponses, params: Record<string, string> = {}) => paneModel(await screenById("session").load(fakeService(responses), params));
+  const pills = (lines: ReadonlyArray<{ cells: ReadonlyArray<{ text: string }> }>): string[] => lines.map((line) => (line.cells[1]?.text ?? "").trim());
+  /** The action the key a sentence names runs on Session in `do`. */
+  const named = (sentence: string, to: string): string | undefined => {
+    const key = new RegExp(`press (\\S+) to ${to}`).exec(sentence)?.[1];
+    return key === undefined ? undefined : keysFor("session", "do").find((one) => one.key === key)?.action;
+  };
+
+  it("says what Yam could not ask is unknown, as Can connect to does, and names the key that checks again", async () => {
+    const model = await sessionModel(FIXTURES);
+    expect(pills(model.tree.lines)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
+    expect(model.audit.lines).toEqual([]);
+    expect(model.audit.empty, "Ways to connect claims the broker answered").not.toContain("none reported");
+    expect(model.audit.empty).toMatch(/^unknown · /);
+    expect(named(model.audit.empty, "check again"), model.audit.empty).toBe("surface.discover");
+  });
+
+  it("says none were reported when the broker answered with none, as Can connect to does", async () => {
+    const model = await sessionModel({ ...FIXTURES, surface: { targets: ok({ targets: [], adapters: [] }) } } as FakeResponses);
+    expect(pills(model.tree.lines)).toEqual(["not here", "not here", "not here", "not here"]);
+    expect(model.audit.empty).toMatch(/^none reported · /);
+    expect(named(model.audit.empty, "check again"), model.audit.empty).toBe("surface.discover");
+  });
+
+  it("names the key that takes a fresh snapshot of an open session", async () => {
+    const session = { sessionId: "s_2b3c4d5e6f7a", adapter: "ax", kind: "native", status: "ready", mode: "attach", label: "TextEdit", createdAt: "2026-09-09T18:40:00.000Z" };
+    const model = await sessionModel({ ...FIXTURES, surface: { sessions: ok({ sessions: [session] }), capabilities: ok({ adapter: "ax", kind: "native", capabilities: {} }), snapshot: ok({ nodes: [] }) } } as FakeResponses, { selected: session.sessionId, mode: "do" });
+    expect(model.tree.title).toBe("What is on it");
+    expect(named(model.tree.empty, "take a fresh snapshot"), model.tree.empty).toBe("surface.refresh");
   });
 });
