@@ -1195,7 +1195,16 @@
 }
 
 /* A titled card. */
+/*
+ * A section holds what it places (the wave 3a verification of W2U-13): the
+ * caption below, drawn nowhere, is placed absolutely, and with no positioned
+ * box around it its place was the page's — outside the app's own box, which
+ * cuts only what it holds. On Access, where every table has one, the page was
+ * up to 1,300 px taller than the window, and End or a scroll past the end
+ * moved the whole app up, the chip's Stop out of sight.
+ */
 .sv-section {
+  position: relative;
   margin: 16px 20px 0;
   border: 1px solid var(--line);
   border-radius: var(--r2);
