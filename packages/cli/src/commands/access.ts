@@ -741,7 +741,18 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     const approve = key === "o" || key === "t" || key === "A";
     const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
-    const done = await accessBroker(first.broker, "POST", path, body);
+    /*
+     * A copy of Yam that does not answer is said in words (W3A-55): it printed
+     * "That did not go through: fetch failed", and nothing said whether the
+     * request was allowed.
+     */
+    let done: Awaited<ReturnType<typeof accessBroker>>;
+    try {
+      done = await accessBroker(first.broker, "POST", path, body);
+    } catch {
+      human.out(`${first.broker.url === own.url ? "Yam" : "That copy of Yam"} did not answer, so your answer did not reach it: nothing was allowed or refused there.`);
+      return;
+    }
     // Allowed during a stop is allowed for later, and says so (W3A-24).
     const later = approve && done.status === 200 ? stopWords(first, "after") : undefined;
     human.out(done.status === 200 ? `${approve ? "Allowed" : "Refused"} ${first.request.id}.${later === undefined ? "" : ` ${later}`}` : accessSentence("approve", done.status, done.body));
@@ -857,7 +868,28 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       }
     }
   };
-  const readers = Promise.all(watched.map((one) => listen(one.address, one.response).catch(() => undefined)));
+  /*
+   * A copy whose stream ends while this watches — it went away, or stopped
+   * answering — is said, as one whose stream would not open is (W2U-72;
+   * W3A-55), and what waited there is no longer offered: an answer cannot
+   * reach it. It was counted, its request stayed on screen, and nothing said
+   * it had gone.
+   */
+  const lost = (one: Opened): void => {
+    if (abort.signal.aborted || one.address.url === own.url) return;
+    for (const [key, entry] of waiting) if (entry.broker.url === one.address.url) waiting.delete(key);
+    const say = json ? io.err : io.out;
+    say("Yam can no longer reach 1 other copy of Yam on this computer, so a request waiting there does not show here any more.");
+    say(`  ${one.canonical ? "The one in Yam's usual place on this account" : `The one that keeps its state in ${one.stateDir}`}: ${WHY_GONE}.`);
+    show();
+  };
+  const readers = Promise.all(
+    watched.map((one) =>
+      listen(one.address, one.response)
+        .catch(() => undefined)
+        .then(() => lost(one)),
+    ),
+  );
 
   await Promise.race([finished, readers]);
   abort.abort();
