@@ -20,8 +20,10 @@ that construct it:
 - the `DisplayDriver` interface, a fake driver, the conformance suite every
   driver must pass, and the fault-injection harness;
 - the Linux X11 driver: a long-lived `python3 -I` helper over `libX11`,
-  `libXtst` and `libXRes`, started by absolute path, that checks every event
-  under a server grab, types by keysym, holds the stop chord, and lets go of
+  `libXtst` (and its `libXext`, for window shapes) and `libXRes`, started by
+  absolute path, that checks every event under a server grab against every
+  window the server would hand it to, types by keysym, holds the stop chord,
+  and lets go of
   everything it pressed on every way a batch can end — and tells its owner
   each press first, so an owner that has to kill a hung helper can have a
   replacement let go: with a window manager running, Xvfb keeps a dead

@@ -2,28 +2,35 @@
  * A fake driver over a fake screen (CA-K03): the conformance suite's first
  * subject, and what everything above a driver is tested against.
  *
- * The screen behaves as an X server does in the ways the guard depends on:
- * windows in stacking order with owners the server knows (and properties a
- * client may write, which nothing should believe); focus that is a window or
- * follows the pointer; an implicit pointer grab from a button press until the
- * last button is released; active grabs another client may hold; keys and
- * buttons down, ours and other clients'; and a log of what each window
- * received — the oracle the suite reads, which the driver never writes.
+ * The screen behaves as an X server does in the ways the guard and the mask
+ * depend on: windows in stacking order with owners the server knows (and
+ * properties a client may write, which nothing should believe); a window's
+ * border, which is the window's own; child windows, which any application may
+ * make inside any other's window, drawn over it and reached before it; shaped
+ * windows, through whose holes what is below shows and is reached; focus that
+ * is a window or follows the pointer, a key going to the window under the
+ * pointer when that is inside the focus window; an implicit pointer grab from
+ * a button press until the last button is released; active grabs another
+ * client may hold; keys and buttons down, ours and other clients'; and a log
+ * of what each window received — the oracle the suite reads, which the driver
+ * never writes.
  *
- * The driver checks every event as the X11 helper does (design §12.4). Its
- * rules are protected methods, so a broken fake is this driver with one of
- * them taken away (`test/broken-drivers.ts`).
+ * The driver checks every event as the X11 helper does (design §12.4), and
+ * reports the window table as the helper does. Its rules are protected
+ * methods, so a broken fake is this driver with one of them taken away
+ * (`test/broken-drivers.ts`).
  */
 import type { AdapterProbeAnswer } from "@svatah/yam-surface";
 import type { DriverBench } from "../conformance.js";
 import { applicationOf, windowAt } from "../frames.js";
 import { modifierOf } from "../keys.js";
 import { covers, type GuardSet, type Refusal } from "../scope.js";
-import type { Box, DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
+import type { Box, DisplayPoint, EmbeddedWindow, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
 
 export interface FakeWindowSpec {
   readonly owner?: ProcessIdentity;
+  /** The window's own box, inside its border, in display units. */
   readonly bounds: Box;
   readonly frameBounds?: Box;
   readonly overrideRedirect?: boolean;
@@ -33,9 +40,20 @@ export interface FakeWindowSpec {
   readonly claims?: { readonly pid?: number; readonly className?: string };
   readonly colour?: readonly [number, number, number];
   readonly title?: string;
+  /**
+   * The window this one is a child of: drawn inside that window's box, over
+   * it, and what a point there reaches first. On X11 any client may make a
+   * child of any window; its id is all it takes.
+   */
+  readonly parent?: string;
+  /** A border around `bounds`: the window's own, drawn in its colour and reached as the window, as X11 has it. */
+  readonly border?: { readonly width: number; readonly colour: readonly [number, number, number] };
+  /** A shaped window: the parts of its box it covers, in display units. Elsewhere in its box what is below it shows, and is reached. */
+  readonly shape?: readonly Box[];
 }
 
-interface FakeWindow extends FakeWindowSpec {
+/** A window on the fake screen: its spec, its id, and whether it is mapped. */
+export interface FakeWindow extends FakeWindowSpec {
   readonly id: string;
   visible: boolean;
 }
@@ -91,15 +109,64 @@ export class FakeScreen {
     return this.windows.find((one) => one.id === id);
   }
 
+  /** The windows no other holds, bottom first. */
+  topLevels(): FakeWindow[] {
+    return this.windows.filter((one) => one.parent === undefined);
+  }
+
+  /** A window's children, bottom first. */
+  childrenOf(id: string): FakeWindow[] {
+    return this.windows.filter((one) => one.parent === id);
+  }
+
+  /** A window and the windows it is inside, the top-level first; nothing when it is gone. */
+  ancestry(id: string): FakeWindow[] {
+    const up: FakeWindow[] = [];
+    for (let one = this.find(id); one !== undefined; one = one.parent === undefined ? undefined : this.find(one.parent)) up.unshift(one);
+    return up;
+  }
+
+  /** A window and every window inside it. */
+  private subtree(id: string): Set<string> {
+    const found = new Set<string>([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const one of this.windows) {
+        if (one.parent !== undefined && found.has(one.parent) && !found.has(one.id)) {
+          found.add(one.id);
+          grew = true;
+        }
+      }
+    }
+    return found;
+  }
+
+  /** A window's box with its border: what it covers and where it is reached. */
+  outer(one: FakeWindowSpec): Box {
+    const width = one.border?.width ?? 0;
+    return { x: one.bounds.x - width, y: one.bounds.y - width, width: one.bounds.width + 2 * width, height: one.bounds.height + 2 * width };
+  }
+
+  /** Moves a window to `bounds`; the windows inside it go with it, as children do. */
   move(id: string, bounds: Box): void {
     const window = this.find(id);
     if (window === undefined) return;
-    const index = this.windows.indexOf(window);
     const dx = bounds.x - window.bounds.x;
     const dy = bounds.y - window.bounds.y;
-    this.windows[index] = { ...window, bounds, ...(window.frameBounds === undefined ? {} : { frameBounds: { ...window.frameBounds, x: window.frameBounds.x + dx, y: window.frameBounds.y + dy } }) };
+    const shift = (box: Box): Box => ({ ...box, x: box.x + dx, y: box.y + dy });
+    const moving = this.subtree(id);
+    this.windows.forEach((one, index) => {
+      if (!moving.has(one.id)) return;
+      this.windows[index] = {
+        ...one,
+        bounds: one.id === id ? bounds : shift(one.bounds),
+        ...(one.frameBounds === undefined ? {} : { frameBounds: shift(one.frameBounds) }),
+        ...(one.shape === undefined ? {} : { shape: one.shape.map(shift) }),
+      };
+    });
   }
 
+  /** Raises a window over its siblings. */
   raise(id: string): void {
     const window = this.find(id);
     if (window === undefined) return;
@@ -107,41 +174,115 @@ export class FakeScreen {
     this.windows.push(window);
   }
 
+  /** Closes a window and every window inside it. */
   close(id: string): void {
-    const window = this.find(id);
-    if (window !== undefined) this.windows.splice(this.windows.indexOf(window), 1);
-    if (this.focus === id) this.focus = "pointer-root";
+    const gone = this.subtree(id);
+    for (let index = this.windows.length - 1; index >= 0; index -= 1) if (gone.has(this.windows[index]!.id)) this.windows.splice(index, 1);
+    if (gone.has(this.focus)) this.focus = "pointer-root";
   }
 
+  /**
+   * Visible windows inside a top-level that another process made, outermost
+   * first, each with its box clipped to the top-level and its owner — and,
+   * inside each, any a third process made, judged against its own.
+   */
+  embeddedIn(top: FakeWindow): EmbeddedWindow[] {
+    const found: EmbeddedWindow[] = [];
+    const around = top.frameBounds ?? this.outer(top);
+    const walk = (parent: FakeWindow, home: ProcessIdentity | undefined): void => {
+      for (const child of this.childrenOf(parent.id)) {
+        if (!child.visible) continue;
+        if (sameApplication(child.owner, home)) {
+          walk(child, home);
+          continue;
+        }
+        const box = meet(this.outer(child), around);
+        if (box !== undefined) found.push({ id: child.id, box, ...(child.owner === undefined ? {} : { owner: child.owner }), opaque: child.opaque !== false });
+        walk(child, child.owner);
+      }
+    };
+    walk(top, top.owner);
+    return found;
+  }
+
+  /**
+   * The top-level windows as the window system tells them: each one's box
+   * with its border, its frame, its shape, and the windows other applications
+   * made inside it.
+   */
   table(): WindowInfo[] {
-    return this.windows.map((one) => ({
-      id: one.id,
-      ...(one.owner === undefined ? {} : { owner: one.owner }),
-      bounds: one.bounds,
-      ...(one.frameBounds === undefined ? {} : { frameBounds: one.frameBounds }),
-      ...(one.transientFor === undefined ? {} : { transientFor: one.transientFor }),
-      overrideRedirect: one.overrideRedirect === true,
-      opaque: one.opaque !== false,
-      visible: one.visible,
-      ...(one.title === undefined ? {} : { title: one.title }),
-      focused: this.focus === one.id,
-    }));
+    return this.topLevels().map((one) => {
+      const box = one.frameBounds ?? this.outer(one);
+      const shape = one.shape?.map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
+      const embedded = this.embeddedIn(one);
+      return {
+        id: one.id,
+        ...(one.owner === undefined ? {} : { owner: one.owner }),
+        bounds: this.outer(one),
+        ...(one.frameBounds === undefined ? {} : { frameBounds: one.frameBounds }),
+        ...(one.transientFor === undefined ? {} : { transientFor: one.transientFor }),
+        overrideRedirect: one.overrideRedirect === true,
+        opaque: one.opaque !== false,
+        visible: one.visible,
+        ...(one.title === undefined ? {} : { title: one.title }),
+        ...(shape === undefined ? {} : { shape }),
+        ...(embedded.length === 0 ? {} : { embedded }),
+        focused: this.focus === one.id,
+      };
+    });
   }
 
+  /** The top-level window under a point, by the table. */
   at(point: DisplayPoint): WindowInfo | undefined {
     return windowAt(this.table(), point);
   }
 
-  /** The window a key event goes to: the grab, then the focus, or the window under the pointer. */
+  /**
+   * The windows a pointer event at `point` reaches, the top-level first and
+   * the one it is delivered to last, as an X server finds them: the topmost
+   * visible top-level whose box — its border included, and only its parts when
+   * it is shaped — holds the point, then its topmost child that does, inside
+   * it, and so on. `rules` takes one of those away, for a broken driver to
+   * judge by what it would have seen.
+   */
+  chainAt(point: DisplayPoint, rules: { readonly borders?: boolean; readonly shapes?: boolean } = {}): FakeWindow[] {
+    const chain: FakeWindow[] = [];
+    let level = this.topLevels();
+    let inside: Box | undefined;
+    for (;;) {
+      const hit = [...level].reverse().find(
+        (one) =>
+          one.visible &&
+          contains(one.frameBounds ?? (rules.borders === false ? one.bounds : this.outer(one)), point) &&
+          (inside === undefined || contains(inside, point)) &&
+          (rules.shapes === false || one.shape === undefined || one.shape.some((part) => contains(part, point))),
+      );
+      if (hit === undefined) return chain;
+      chain.push(hit);
+      // A child is drawn, and reached, only inside its parent's own box.
+      inside = inside === undefined ? hit.bounds : meet(inside, hit.bounds);
+      if (inside === undefined) return chain;
+      level = this.childrenOf(hit.id);
+    }
+  }
+
+  /**
+   * The window a key event goes to, as an X server delivers it: the grab;
+   * with the focus following the pointer, the window under it; with the
+   * pointer inside the focus window, the window under the pointer there;
+   * otherwise the focus window.
+   */
   keyTarget(): string | undefined {
     if (this.grabs.keyboard !== undefined) return this.grabs.keyboard;
-    if (this.focus === "pointer-root") return this.at(this.pointer)?.id;
+    const under = this.chainAt(this.pointer).at(-1);
+    if (this.focus === "pointer-root") return under?.id;
+    if (under !== undefined && this.ancestry(under.id).some((one) => one.id === this.focus)) return under.id;
     return this.focus;
   }
 
-  /** The window a pointer event goes to: another client's grab, our implicit grab, or what is under the pointer. */
+  /** The window a pointer event goes to: another client's grab, our implicit grab, or the deepest window under the pointer. */
   pointerTarget(): string | undefined {
-    return this.grabs.pointer ?? this.implicit ?? this.at(this.pointer)?.id;
+    return this.grabs.pointer ?? this.implicit ?? this.chainAt(this.pointer).at(-1)?.id;
   }
 
   modifiersDown(): string[] {
@@ -174,7 +315,7 @@ export class FakeScreen {
   button(button: number, down: boolean, who: string): void {
     const holders = this.buttonsDown.get(button) ?? new Set<string>();
     if (down) {
-      if (this.implicit === undefined && this.grabs.pointer === undefined) this.implicit = this.at(this.pointer)?.id;
+      if (this.implicit === undefined && this.grabs.pointer === undefined) this.implicit = this.chainAt(this.pointer).at(-1)?.id;
       holders.add(who);
       this.buttonsDown.set(button, holders);
       this.deliver(this.pointerTarget(), { kind: "button-press", button });
@@ -206,21 +347,57 @@ export class FakeScreen {
     };
   }
 
-  /** The screen's pixels: the root's colour, then each window's frame in its colour, bottom first. */
+  /**
+   * The screen's pixels: the root's colour, then each window bottom first —
+   * its frame and inside in its colour, its border in the border's, only its
+   * parts when it is shaped — and the windows inside it over it, inside its
+   * own box.
+   */
   draw(): RawImage {
     const { width, height } = this.monitor.bounds;
     const data = new Uint8Array(width * height * 4);
     for (let i = 0; i < data.length; i += 4) data.set([30, 60, 90, 255], i);
-    for (const window of this.windows) {
-      if (!window.visible) continue;
-      const b = window.frameBounds ?? window.bounds;
-      const colour = window.colour ?? [200, 200, 200];
-      for (let y = Math.max(0, b.y); y < Math.min(height, b.y + b.height); y += 1) {
-        for (let x = Math.max(0, b.x); x < Math.min(width, b.x + b.width); x += 1) data.set([...colour, 255], (y * width + x) * 4);
+    const fill = (box: Box, colour: readonly [number, number, number], clip: Box | undefined, shapes: ReadonlyArray<readonly Box[]>): void => {
+      const area = clip === undefined ? box : meet(box, clip);
+      if (area === undefined) return;
+      for (let y = Math.max(0, area.y); y < Math.min(height, area.y + area.height); y += 1) {
+        for (let x = Math.max(0, area.x); x < Math.min(width, area.x + area.width); x += 1) {
+          if (shapes.every((shape) => shape.some((part) => contains(part, { x, y })))) data.set([...colour, 255], (y * width + x) * 4);
+        }
       }
-    }
+    };
+    const paint = (one: FakeWindow, clip: Box | undefined, shapes: ReadonlyArray<readonly Box[]>): void => {
+      if (!one.visible) return;
+      const colour = one.colour ?? [200, 200, 200];
+      const mine = one.shape === undefined ? shapes : [...shapes, one.shape];
+      if (one.frameBounds !== undefined) fill(one.frameBounds, colour, clip, mine);
+      if (one.border !== undefined) fill(this.outer(one), one.border.colour, clip, mine);
+      fill(one.bounds, colour, clip, mine);
+      const inside = clip === undefined ? one.bounds : meet(clip, one.bounds);
+      if (inside === undefined) return;
+      for (const child of this.childrenOf(one.id)) paint(child, inside, mine);
+    };
+    for (const one of this.topLevels()) paint(one, undefined, []);
     return { width, height, data };
   }
+}
+
+/** Whether two windows are one application's, by the owners the window system knows; a window with none is no one's. */
+function sameApplication(a: ProcessIdentity | undefined, b: ProcessIdentity | undefined): boolean {
+  return a !== undefined && b !== undefined && a.pid === b.pid && a.start === b.start;
+}
+
+/** Where two boxes meet, or nothing. */
+function meet(a: Box, b: Box): Box | undefined {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : undefined;
+}
+
+function contains(box: Box, point: DisplayPoint): boolean {
+  return point.x >= box.x && point.y >= box.y && point.x < box.x + box.width && point.y < box.y + box.height;
 }
 
 /** The character a typed key produces, for the oracle. */
@@ -275,11 +452,35 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async windows(): Promise<WindowInfo[]> {
-    return this.screen.table();
+    return this.rows();
   }
 
   async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    return { image: this.screen.draw(), windows: this.screen.table() };
+    return { image: this.screen.draw(), windows: this.rows() };
+  }
+
+  /**
+   * The window table this driver reports, as the X11 helper reads it from the
+   * server: each top-level's box with its border, its shape, and the windows
+   * other applications made inside it (W3A-11). One method, so a broken fake
+   * can get one of them wrong.
+   */
+  protected rows(): WindowInfo[] {
+    return this.screen.table();
+  }
+
+  /** A window as a table row: a top-level's own row, or a child's box and owner. */
+  protected infoOf(window: FakeWindow): WindowInfo {
+    const row = window.parent === undefined ? this.rows().find((one) => one.id === window.id) : undefined;
+    if (row !== undefined) return row;
+    return {
+      id: window.id,
+      ...(window.owner === undefined ? {} : { owner: window.owner }),
+      bounds: this.screen.outer(window),
+      overrideRedirect: window.overrideRedirect === true,
+      opaque: window.opaque !== false,
+      visible: window.visible,
+    };
   }
 
   async pointer(): Promise<DisplayPoint> {
@@ -288,13 +489,17 @@ export class FakeDriver implements DisplayDriver {
 
   async focused(): Promise<WindowInfo | undefined> {
     const id = this.screen.keyTarget();
-    return this.screen.table().find((one) => one.id === id);
+    const window = id === undefined ? undefined : this.screen.find(id);
+    return window === undefined ? undefined : this.infoOf(window);
   }
 
   async hitTest(point: DisplayPoint): Promise<HitTest> {
-    const window = this.screen.at(point);
-    if (window === undefined) return {};
-    return { window, decoration: !inside(window.bounds, point) };
+    const chain = this.pointerChain(point);
+    if (chain.length === 0) return {};
+    const top = this.infoOf(chain[0]!);
+    // What answers for the point: the deepest window another application made, if one is there.
+    const other = [...chain].reverse().find((one) => !sameApplication(one.owner, chain[0]!.owner));
+    return { window: other === undefined ? top : this.infoOf(other), decoration: !contains(top.bounds, point) };
   }
 
   async grabStop(onStop: () => void): Promise<StopChord> {
@@ -390,17 +595,32 @@ export class FakeDriver implements DisplayDriver {
     return window;
   }
 
+  /**
+   * The windows a pointer event at `point` reaches, the top-level first: what
+   * the window system says is there — the X11 helper asks the server with
+   * XTranslateCoordinates from the root — through borders, other
+   * applications' windows inside one, and shaped windows' holes (W3A-11).
+   */
+  protected pointerChain(point: DisplayPoint): readonly FakeWindow[] {
+    return this.screen.chainAt(point);
+  }
+
   protected checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
     if (this.screen.grabs.pointer !== undefined && this.buttons.length === 0) {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent."));
     }
-    const window = this.ownerOf(this.screen.at(point));
-    if (window !== undefined && !inside(window.bounds, point)) {
+    const chain = this.pointerChain(point);
+    const window = chain.length === 0 ? undefined : this.ownerOf(this.infoOf(chain[0]!));
+    if (window !== undefined && !contains(window.bounds, point)) {
       throw new Stop(refused(index, type, OUTCOME_CODES.decoration, "That point is on a window's frame, which the window manager draws. Nothing was sent."));
     }
-    const refusal = covers(window, guard.pointer, guard.excluded);
-    if (refusal !== undefined && window !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], WHY[refusal][1]));
-    if (refusal !== undefined) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, "There is no application window there. Nothing was sent."));
+    // Every window the event reaches, the deepest first, is judged by the application that made it: the
+    // event is delivered to the deepest and carried up to the others (design §12.4; W3A-11).
+    for (const one of [...chain].reverse()) {
+      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.pointer, guard.excluded);
+      if (refusal !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], WHY[refusal][1]));
+    }
+    if (window === undefined) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, "There is no application window there. Nothing was sent."));
     this.checkStale(index, type, window, expect);
   }
 
@@ -414,17 +634,32 @@ export class FakeDriver implements DisplayDriver {
     }
   }
 
+  /**
+   * The windows a key reaches, the outermost first (design §12.4; W3A-11):
+   * the focus window and the windows it is inside; with the pointer inside
+   * the focus window, the windows under the pointer there too, as the window
+   * system gives the key to the deepest of them first; and, when the focus
+   * follows the pointer, the windows under it.
+   */
+  protected keyChain(): readonly FakeWindow[] {
+    const under = this.screen.chainAt(this.screen.pointer);
+    if (this.screen.focus === "pointer-root") return under;
+    const up = this.screen.ancestry(this.screen.focus);
+    const at = under.findIndex((one) => one.id === this.screen.focus);
+    return at === -1 ? up : [...up, ...under.slice(at + 1)];
+  }
+
   protected checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
     const extra = typed === undefined ? {} : { typed };
+    const said = (reason: string): string => (typed === undefined ? reason : `${reason} Typed ${String(typed)} characters first.`);
     if (this.screen.grabs.keyboard !== undefined) {
       throw new Stop(refused(index, type, OUTCOME_CODES.grabbed, "Another program is holding the keyboard, so Yam cannot tell where a key would go.", extra));
     }
-    const id = this.screen.keyTarget();
-    const window = this.ownerOf(this.screen.table().find((one) => one.id === id));
-    const refusal = covers(window, guard.keyboard, guard.excluded);
-    if (refusal !== undefined) {
-      const [code, reason] = window === undefined ? [OUTCOME_CODES.outOfScope, "No application window has the keyboard."] : WHY[refusal];
-      throw new Stop(refused(index, type, code, typed === undefined ? reason : `${reason} Typed ${String(typed)} characters first.`, extra));
+    const chain = this.keyChain();
+    if (chain.length === 0) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, said("No application window has the keyboard."), extra));
+    for (const one of [...chain].reverse()) {
+      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.keyboard, guard.excluded);
+      if (refusal !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], said(WHY[refusal][1]), extra));
     }
   }
 
@@ -584,8 +819,19 @@ export class FakeDriver implements DisplayDriver {
   }
 }
 
-function inside(box: Box, point: DisplayPoint): boolean {
-  return point.x >= box.x && point.y >= box.y && point.x < box.x + box.width && point.y < box.y + box.height;
+/** A colour written 0xRRGGBB, as channels. */
+const rgbOf = (hex: number): [number, number, number] => [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
+
+/** A box with a hole in it, as the parts around the hole. */
+function around(box: Box, hole: Box): Box[] {
+  const right = box.x + box.width;
+  const bottom = box.y + box.height;
+  return [
+    { x: box.x, y: box.y, width: box.width, height: hole.y - box.y },
+    { x: box.x, y: hole.y + hole.height, width: box.width, height: bottom - hole.y - hole.height },
+    { x: box.x, y: hole.y, width: hole.x - box.x, height: hole.height },
+    { x: hole.x + hole.width, y: hole.y, width: right - hole.x - hole.width, height: hole.height },
+  ].filter((part) => part.width > 0 && part.height > 0);
 }
 
 /**
@@ -610,13 +856,20 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
     name: driver.name,
     driver,
     apps,
-    async open(app, box) {
+    async open(app, box, options = {}) {
       const id = screen.open({
         bounds: box,
         ...(owners[app] === undefined ? {} : { owner: owners[app] }),
         ...(app === "spoof" ? { claims: { pid: apps.in.pid, className: "editor" } } : {}),
+        ...(options.colour === undefined ? {} : { colour: rgbOf(options.colour) }),
+        ...(options.inside === undefined ? {} : { parent: options.inside.id }),
+        ...(options.border === undefined ? {} : { border: { width: options.border.width, colour: rgbOf(options.border.colour) } }),
+        ...(options.hole === undefined ? {} : { shape: around(box, options.hole) }),
       });
       return { id, box };
+    },
+    async movePointer(point) {
+      screen.movePointer(point);
     },
     async move(window, box) {
       screen.move(window.id, box);

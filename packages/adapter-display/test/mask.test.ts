@@ -16,7 +16,7 @@
  * leaves the canary's frame (progress/wave-3a.md).
  */
 import { describe, expect, it } from "vitest";
-import { FrameRefused, takeFrame, type FrameSource } from "../src/capture.js";
+import { FrameRefused, sameTable, takeFrame, type FrameSource } from "../src/capture.js";
 import { MASK_COLOUR, countColour, maskImage } from "../src/mask.js";
 import { decodePng } from "../src/png.js";
 import type { GuardSet } from "../src/scope.js";
@@ -183,6 +183,84 @@ describe("masking's other cases (design §11.4)", () => {
       colour: RED,
     };
     expect(countColour(shoot([editor, framed]).image, RED)).toBe(0);
+  });
+
+  /* Beyond a window's box (W3A-11): what the X11 driver now reports, painted as the mask must. */
+  const fill = (image: RawImage, box: Box, colour: RGB): void => {
+    for (let y = box.y; y < box.y + box.height; y += 1) for (let x = box.x; x < box.x + box.width; x += 1) image.data.set([...colour, 255], (y * image.width + x) * 4);
+  };
+
+  const inner = (id: string, owner: WindowInfo["owner"], box: Box) => ({ id, box, ...(owner === undefined ? {} : { owner }), opaque: true });
+  const both: GuardSet = { ...GUARD, view: { executables: ["/usr/bin/editor", "/usr/bin/mail"] } };
+
+  it("masks a window another application made inside an in-scope one (W3A-11)", () => {
+    const inside = { x: 100, y: 100, width: 80, height: 60 };
+    const image = draw(width, height, [editor]);
+    fill(image, inside, RED);
+    const masked = maskImage(image, { x: 0, y: 0 }, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, inside)] })], GUARD);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, GREEN)).toBe(400 * 300 - 80 * 60);
+    expect(masked.masked).toEqual([{ box: inside, reason: "not shared" }]);
+  });
+
+  it("reveals it when the scope covers its application too: a browser's GPU process draws into a window inside the browser's (W3A-11)", () => {
+    const inside = { x: 100, y: 100, width: 80, height: 60 };
+    const image = draw(width, height, [editor]);
+    fill(image, inside, RED);
+    const table = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, table, both).image, RED)).toBe(80 * 60);
+    // Never inside a window that is not revealed, nor when it may blend with what is under it.
+    const around = [window("0xo", OTHER, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", IN_SCOPE, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, around, GUARD).image, RED)).toBe(0);
+    const glass = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [{ ...inner("0xi", OTHER, inside), opaque: false }] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, glass, both).image, RED)).toBe(0);
+  });
+
+  it("masks what a third application made inside a revealed one, and one that may not be shown wherever two overlap (W3A-11)", () => {
+    const outer = { x: 100, y: 100, width: 120, height: 100 };
+    const third = { x: 140, y: 130, width: 40, height: 40 };
+    const image = draw(width, height, [editor]);
+    fill(image, outer, YELLOW);
+    fill(image, third, RED);
+    const nested = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, outer), inner("0xj", YAM, third)] })];
+    const masked = maskImage(image, { x: 0, y: 0 }, nested, both);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, YELLOW)).toBe(120 * 100 - 40 * 40);
+    // Listed the other way round, as a table that cannot say which is on top might: the one that may not be shown still wins.
+    const reversed = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xj", YAM, third), inner("0xi", OTHER, outer)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, reversed, both).image, RED)).toBe(0);
+  });
+
+  it("gives what shows through a shaped window's hole to the window below it, masked when that is another application's (W3A-11)", () => {
+    const below = { x: 100, y: 80, width: 200, height: 150 };
+    const shaped = { x: 80, y: 60, width: 240, height: 190 };
+    // Its parts: the box less a hole at (120, 100), 160×110.
+    const parts = [
+      { x: 80, y: 60, width: 240, height: 40 },
+      { x: 80, y: 210, width: 240, height: 40 },
+      { x: 80, y: 100, width: 40, height: 110 },
+      { x: 280, y: 100, width: 40, height: 110 },
+    ];
+    const image = draw(width, height, []);
+    fill(image, below, RED);
+    for (const part of parts) fill(image, part, GREEN);
+    const table = [window("0xo", OTHER, below), window("0xs", IN_SCOPE, shaped, { shape: parts })];
+    const masked = maskImage(image, { x: 0, y: 0 }, table, GUARD);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, GREEN)).toBe(240 * 190 - 160 * 110);
+    // The pixels in the hole are the window's below: shown when it may be.
+    const shown = maskImage(image, { x: 0, y: 0 }, table, { ...GUARD, view: { all: true } });
+    expect(countColour(shown.image, RED)).toBe(160 * 110);
+    // A window inside the shaped one that may be shown claims nothing of the hole: it is clipped to the window's parts.
+    const over = [window("0xo", OTHER, below), window("0xs", IN_SCOPE, shaped, { shape: parts, embedded: [inner("0xg", IN_SCOPE, { x: 100, y: 90, width: 200, height: 120 })] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, over, GUARD).image, RED)).toBe(0);
+  });
+
+  it("takes a table that differs only in a window inside another, or a shape, for a changed one (W3A-11)", () => {
+    const plain = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })];
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })])).toBe(true);
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, { x: 1, y: 1, width: 5, height: 5 })] })])).toBe(false);
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { shape: [{ x: 0, y: 0, width: 400, height: 100 }] })])).toBe(false);
   });
 
   it("refuses after the table changed four times running: listing and grab never agreed", async () => {

@@ -4,7 +4,7 @@
  * but the one named — is what fails. The verifier reads each (verification
  * contract step 8): it must break the thing its case names, and nothing else.
  */
-import { FakeDriver, type FakeScreen } from "../src/drivers/fake.js";
+import { FakeDriver, type FakeScreen, type FakeWindow } from "../src/drivers/fake.js";
 import type { DriverBatch, DriverEvent, DriverOutcome, Expectation } from "../src/driver.js";
 import type { GuardSet } from "../src/scope.js";
 import type { DisplayPoint, WindowInfo } from "../src/types.js";
@@ -221,6 +221,65 @@ class IgnoresHeldKeys extends FakeDriver {
   }
 }
 
+/* Beyond a window's box (W3A-11): each, the driver as it was before, in one respect. */
+
+/** Hit-tests by a window's box inside its border, so a point on another application's border is judged by what is under it. */
+class IgnoresBorders extends FakeDriver {
+  override readonly name = "ignores borders";
+  protected override pointerChain(point: DisplayPoint): readonly FakeWindow[] {
+    return this.screen.chainAt(point, { borders: false });
+  }
+}
+
+/** Reports each window's box inside its border, so a frameless window's border is masked as whatever is under it. */
+class InnerBoxes extends FakeDriver {
+  override readonly name = "inner boxes";
+  protected override rows(): WindowInfo[] {
+    return super.rows().map((row) => ({ ...row, bounds: this.screen.find(row.id)?.bounds ?? row.bounds }));
+  }
+}
+
+/** Judges a point by its top-level window alone, never by a window another application made inside it. */
+class TopLevelOnly extends FakeDriver {
+  override readonly name = "top-level only";
+  protected override pointerChain(point: DisplayPoint): readonly FakeWindow[] {
+    return this.screen.chainAt(point).slice(0, 1);
+  }
+}
+
+/** Judges a key by the focus window alone (by the top-level under the pointer when the focus follows it), not where the server delivers it. */
+class FocusAlone extends FakeDriver {
+  override readonly name = "focus alone";
+  protected override keyChain(): readonly FakeWindow[] {
+    if (this.screen.focus === "pointer-root") return this.screen.chainAt(this.screen.pointer).slice(0, 1);
+    return this.screen.ancestry(this.screen.focus).slice(-1);
+  }
+}
+
+/** Reports no window another application made inside one, so it is masked as the window around it. */
+class NoEmbedded extends FakeDriver {
+  override readonly name = "no embedded windows";
+  protected override rows(): WindowInfo[] {
+    return super.rows().map(({ embedded: _gone, ...row }) => row);
+  }
+}
+
+/** Hit-tests a shaped window by its whole box, so a point in its hole is judged as the window. */
+class IgnoresShapes extends FakeDriver {
+  override readonly name = "ignores shapes";
+  protected override pointerChain(point: DisplayPoint): readonly FakeWindow[] {
+    return this.screen.chainAt(point, { shapes: false });
+  }
+}
+
+/** Reports no shape, so what shows through a shaped window's hole is masked as the window. */
+class NoShapes extends FakeDriver {
+  override readonly name = "no shapes";
+  protected override rows(): WindowInfo[] {
+    return super.rows().map(({ shape: _gone, ...row }) => row);
+  }
+}
+
 /* The release paths, one each. */
 class KeepsAtEnd extends FakeDriver {
   override readonly name = "keeps keys at the end";
@@ -283,6 +342,13 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   grabs: IgnoresGrabs,
   unproducible: Replaces,
   "held-modifier": IgnoresHeldKeys,
+  "border-click": IgnoresBorders,
+  "border-mask": InnerBoxes,
+  "embedded-click": TopLevelOnly,
+  "embedded-keys": FocusAlone,
+  "embedded-mask": NoEmbedded,
+  "shape-click": IgnoresShapes,
+  "shape-mask": NoShapes,
   "release-at-end": KeepsAtEnd,
   "release-on-refusal": KeepsOnRefusal,
   "release-on-cancel": KeepsOnCancel,

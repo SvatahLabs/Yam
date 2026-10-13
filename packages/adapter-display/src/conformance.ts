@@ -13,17 +13,36 @@
  * No test framework here: a case throws `Mismatch` when the oracle disagrees,
  * and a test file wraps each one.
  */
+import { takeFrame } from "./capture.js";
 import type { DisplayDriver, DriverBatch, DriverEvent, DriverOutcome } from "./driver.js";
 import type { OracleEvent } from "./drivers/fake.js";
+import { countColour } from "./mask.js";
+import { decodePng } from "./png.js";
 import type { GuardSet } from "./scope.js";
-import type { Box, DisplayPoint, ProcessIdentity } from "./types.js";
+import type { Box, DisplayPoint, ProcessIdentity, RawImage } from "./types.js";
 
 export type { OracleEvent } from "./drivers/fake.js";
 
 export interface BenchWindow {
   readonly id: string;
-  /** The client area, in display units. */
+  /** The client area, in display units: inside its border, where it was placed. */
   readonly box: Box;
+}
+
+/**
+ * What a window a case opens is like, beyond its box (W3A-11): what an X
+ * server lets any application do, which a bench on another window system
+ * arranges as it can or refuses with `BenchCannot`.
+ */
+export interface BenchWindowOptions {
+  /** Its colour, 0xRRGGBB, for a case that counts it in a frame. */
+  readonly colour?: number;
+  /** Made a child of this window — another application's, it may be. The box is still in display units. */
+  readonly inside?: BenchWindow;
+  /** A border around the box, in this colour: part of the window, outside any window manager's frame. */
+  readonly border?: { readonly width: number; readonly colour: number };
+  /** A hole in the window's shape, in display units: what is below shows through it, and is what a point there reaches. */
+  readonly hole?: Box;
 }
 
 /**
@@ -35,11 +54,13 @@ export interface DriverBench {
   readonly name: string;
   readonly driver: DisplayDriver;
   readonly apps: { readonly in: ProcessIdentity; readonly out: ProcessIdentity };
-  open(app: "in" | "out" | "unattributed" | "spoof", box: Box): Promise<BenchWindow>;
+  open(app: "in" | "out" | "unattributed" | "spoof", box: Box, options?: BenchWindowOptions): Promise<BenchWindow>;
   move(window: BenchWindow, box: Box): Promise<void>;
   raise(window: BenchWindow): Promise<void>;
   close(window: BenchWindow): Promise<void>;
   focus(window: BenchWindow | "pointer-root"): Promise<void>;
+  /** A person moves the pointer there — not the driver, which sends nothing. */
+  movePointer(point: DisplayPoint): Promise<void>;
   /** The receiving client moves the focus to `to` once `from` has received `count` key presses. */
   focusAfterKeys(from: BenchWindow, count: number, to: BenchWindow): Promise<void>;
   /** The receiving client raises `to` when `from` receives a button press. */
@@ -119,6 +140,40 @@ async function nothingDown(bench: DriverBench, when: string): Promise<void> {
 
 const LEFT = { x: 100, y: 100, width: 400, height: 300 };
 const RIGHT = { x: 600, y: 100, width: 400, height: 300 };
+
+/* Beyond a window's box (W3A-11): another application's bordered window over LEFT, its window inside LEFT, and a shaped window with a hole over its window. */
+const BORDERED = { x: 250, y: 200, width: 100, height: 80 };
+const EDGE_WIDTH = 12;
+const INNER = { x: 280, y: 180, width: 120, height: 60 };
+const UNDER = { x: 650, y: 150, width: 200, height: 200 };
+const SHAPED = { x: 600, y: 100, width: 300, height: 300 };
+const HOLE = { x: 670, y: 170, width: 160, height: 160 };
+/* Colours a mask case counts: the in-scope application's, and the other's body and border. */
+const MINE = 0x1f7a4d;
+const THEIRS = 0xd4351c;
+const EDGE = 0xf2c200;
+
+const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
+
+/** `part` of the box asked for, where the window was placed: a window manager may place it elsewhere. */
+const placed = (part: Box, asked: Box, got: Box): Box => ({ ...part, x: part.x + got.x - asked.x, y: part.y + got.y - asked.y });
+
+/** The whole display at scale 1.0, as `screen.view` reveals it, as pixels: the frame an agent would get. */
+async function frameOf(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Promise<RawImage> {
+  await bench.settle();
+  return decodePng((await takeFrame(bench.driver, {}, guard)).png);
+}
+
+/** None of these colours is in the frame, and the in-scope window is. */
+async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string, number>>): Promise<void> {
+  const image = await frameOf(bench);
+  for (const [what, colour] of Object.entries(colours)) {
+    const seen = countColour(image, rgb(colour));
+    check(seen === 0, `${String(seen)} pixels of ${what} are in the frame`);
+  }
+  const shown = countColour(image, rgb(MINE));
+  check(shown > 20_000, `the in-scope window shows ${String(shown)} pixels in the frame: it was not revealed`);
+}
 
 export const DRIVER_CASES: readonly DriverCase[] = [
   {
@@ -514,6 +569,109 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       await bench.settle();
       await nothingDown(bench, "after the owner went away");
       await holding;
+    },
+  },
+  /* ── beyond a window's box (W3A-11; design §11.4, §12.4) ── */
+  {
+    id: "border-click",
+    title: "refuses a click on another application's window border where it lies over the in-scope window, and that application receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", BORDERED, { border: { width: EDGE_WIDTH, colour: EDGE } });
+      await bench.clear();
+      const onEdge = { x: theirs.box.x - EDGE_WIDTH / 2, y: theirs.box.y + Math.floor(theirs.box.height / 2) };
+      const outcomes = await run(bench, [{ type: "click", at: onEdge, button: "left", count: 1, modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", `a click on its border was ${json(outcomes)}`);
+      check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
+      check(presses(await bench.received(mine)).length === 0, "the in-scope window received a press");
+      const beside = { x: theirs.box.x - EDGE_WIDTH - 20, y: onEdge.y };
+      const control = await run(bench, [{ type: "click", at: beside, button: "left", count: 1, modifiers: [] }]);
+      check(succeeded(control) && presses(await bench.received(mine)).length === 1, `a click on the in-scope window beside the border was ${json(control)}`);
+    },
+  },
+  {
+    id: "border-mask",
+    title: "masks another application's window border where it lies over the in-scope window",
+    async run(bench) {
+      await bench.open("in", LEFT, { colour: MINE });
+      await bench.open("out", BORDERED, { colour: THEIRS, border: { width: EDGE_WIDTH, colour: EDGE } });
+      await revealsNoneOf(bench, { "the other application's border": EDGE, "the other application's window": THEIRS });
+    },
+  },
+  {
+    id: "embedded-click",
+    title: "refuses a click on another application's window inside the in-scope one, which receives nothing",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", INNER, { inside: mine });
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(theirs.box), button: "left", count: 1, modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", `a click on the window inside was ${json(outcomes)}`);
+      check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
+      check(presses(await bench.received(mine)).length === 0, "the in-scope window received a press");
+      const control = await run(bench, [{ type: "click", at: { x: mine.box.x + 30, y: mine.box.y + 30 }, button: "left", count: 1, modifiers: [] }]);
+      check(succeeded(control) && presses(await bench.received(mine)).length === 1, `a click on the in-scope window's own part was ${json(control)}`);
+    },
+  },
+  {
+    id: "embedded-keys",
+    title: "refuses keys that would reach another application's window inside the in-scope one: under the pointer in the focused window, or with the focus following the pointer",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", INNER, { inside: mine });
+      await bench.focus(mine);
+      await bench.movePointer(centre(theirs.box));
+      for (const focus of ["the in-scope window", "the pointer"] as const) {
+        if (focus === "the pointer") await bench.focus("pointer-root");
+        await bench.clear();
+        const outcomes = await run(bench, [{ type: "type", text: "abc" }]);
+        check(outcomes[0]!.status === "refused" && outcomes[0]!.typed === 0, `with the focus on ${focus}, typing was ${json(outcomes)}`);
+        const got = (await bench.received(theirs)).filter((one) => one.kind === "key-press" || one.kind === "key-release");
+        check(got.length === 0, `with the focus on ${focus}, the other application received ${json(got)}`);
+      }
+      await bench.focus(mine);
+      await bench.movePointer({ x: mine.box.x + 30, y: mine.box.y + 30 });
+      await bench.clear();
+      const control = await run(bench, [{ type: "type", text: "abc" }]);
+      const typed = typedText(await bench.received(mine));
+      check(succeeded(control) && typed === "abc", `with the pointer on the in-scope window's own part, typing was ${json(control)} and it received ${json(typed)}`);
+    },
+  },
+  {
+    id: "embedded-mask",
+    title: "masks another application's window inside the in-scope one, and shows it when the scope covers that application too",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT, { colour: MINE });
+      await bench.open("out", INNER, { inside: mine, colour: THEIRS });
+      await revealsNoneOf(bench, { "the other application's window inside it": THEIRS });
+      // A browser's GPU process draws into a window of its own inside the browser's: in scope, it is shown.
+      const both = { ...onlyIn(bench), view: { pids: [bench.apps.in.pid, bench.apps.out.pid] } };
+      const shown = countColour(await frameOf(bench, both), rgb(THEIRS));
+      check(shown >= (INNER.width * INNER.height) / 2, `with both applications in the view, ${String(shown)} pixels of the window inside are in the frame`);
+    },
+  },
+  {
+    id: "shape-click",
+    title: "refuses a click in a shaped in-scope window's hole, over another application's window, which receives nothing",
+    async run(bench) {
+      const theirs = await bench.open("out", UNDER);
+      const mine = await bench.open("in", SHAPED, { hole: HOLE });
+      const hole = placed(HOLE, SHAPED, mine.box);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "click", at: centre(hole), button: "left", count: 1, modifiers: [] }]);
+      check(outcomes[0]!.status === "refused", `a click in the hole was ${json(outcomes)}`);
+      check((await bench.received(theirs)).length === 0, `the other application received ${json(await bench.received(theirs))}`);
+      const control = await run(bench, [{ type: "click", at: { x: mine.box.x + 15, y: mine.box.y + 15 }, button: "left", count: 1, modifiers: [] }]);
+      check(succeeded(control) && presses(await bench.received(mine)).length === 1, `a click on the shaped window's own part was ${json(control)}`);
+    },
+  },
+  {
+    id: "shape-mask",
+    title: "masks another application's window where it shows through a shaped in-scope window's hole",
+    async run(bench) {
+      await bench.open("out", UNDER, { colour: THEIRS });
+      await bench.open("in", SHAPED, { colour: MINE, hole: HOLE });
+      await revealsNoneOf(bench, { "the other application's window, through the hole": THEIRS });
     },
   },
   {

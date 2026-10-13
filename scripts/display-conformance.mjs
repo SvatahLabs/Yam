@@ -8,7 +8,8 @@
  *                                        [--large :98] [--report <file.tsv>]
  *
  * It runs `packages/adapter-display`'s X11 tests — the driver conformance
- * suite, fault injection, the stop chord, masking's canaries, the guard,
+ * suite, fault injection, the stop chord, masking's canaries, the guard, a
+ * border, another application's window inside one and a shaped window's hole,
  * readiness and the oracle page in a headed Chromium — against the X server in
  * `--display` (or `DISPLAY`), after checking that everything they need is
  * there, and says which thing is missing when one is not:

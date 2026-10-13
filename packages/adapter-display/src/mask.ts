@@ -3,13 +3,22 @@
  *
  * It starts from nothing. Every pixel is opaque until a window that may be
  * shown claims it: the window table is painted bottom to top, each window
- * claiming the pixels of its frame, so a pixel belongs to the topmost window
- * over it; then only the pixels whose window is revealable — attributed, not
- * excluded, covered by `screen.view`, opaque — keep what the display showed.
- * A translucent or unattributable window above an in-scope one keeps its
- * region opaque; an override-redirect menu of another application, a
- * notification and the root are opaque because nothing reveals them, not
- * because a rule remembered them.
+ * claiming the pixels of its frame — of its shape's parts, when it is shaped —
+ * so a pixel belongs to the topmost window over it; then only the pixels whose
+ * window is revealable — attributed, not excluded, covered by `screen.view`,
+ * opaque — keep what the display showed. A translucent or unattributable
+ * window above an in-scope one keeps its region opaque; an override-redirect
+ * menu of another application, a notification and the root are opaque because
+ * nothing reveals them, not because a rule remembered them.
+ *
+ * Through a shaped window's hole the window below claims the pixels, as it is
+ * what shows there (W3A-11). A window another process made inside a window
+ * (`embedded`) is painted over it, within its parts, and its pixels are its
+ * own application's: revealed only when that application may be and the
+ * window around it is — a browser's GPU process draws into a window of its own
+ * inside the browser's. Every one that may not be revealed is painted after
+ * every one that may, so where the table cannot say which is on top, no pixel
+ * of one that may not is ever counted as one that may.
  *
  * Done on raw pixels, before anything is scaled or kept, so nothing of a
  * masked window survives even blended at an edge. The frame lists each masked
@@ -35,24 +44,53 @@ export interface Masked {
   readonly revealed: number;
 }
 
+/** The root: no window there. */
+const ROOT = -1;
+/** What another application made inside window `index`: below the root's number, so nothing reveals it. */
+const embeddedIn = (index: number): number => ROOT - 1 - index;
+
+/** Where two boxes meet, or nothing. */
+function meet(a: Box, b: Box): Box | undefined {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : undefined;
+}
+
 /**
  * Mask `image`, a capture whose top-left is `origin` in display units, by the
  * window table (bottom first) and the guard's `view` and exclusions.
  */
 export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" | "excluded">): Masked {
   const { width, height } = image;
-  // Which window is on top at each pixel; -1 is the root.
-  const top = new Int32Array(width * height).fill(-1);
-  windows.forEach((window, index) => {
-    if (!window.visible) return;
-    const box = window.frameBounds ?? window.bounds;
+  // Which window is on top at each pixel: its index; the root; or what another application made inside one.
+  const top = new Int32Array(width * height).fill(ROOT);
+  const paint = (box: Box, owner: number): void => {
     const x0 = Math.max(0, box.x - origin.x);
     const y0 = Math.max(0, box.y - origin.y);
     const x1 = Math.min(width, box.x + box.width - origin.x);
     const y1 = Math.min(height, box.y + box.height - origin.y);
-    for (let y = y0; y < y1; y += 1) top.fill(index, y * width + x0, y * width + x1);
-  });
+    for (let y = y0; y < y1; y += 1) top.fill(owner, y * width + x0, y * width + x1);
+  };
   const shown = windows.map((window) => revealable(window, guard) === undefined);
+  windows.forEach((window, index) => {
+    if (!window.visible) return;
+    const box = window.frameBounds ?? window.bounds;
+    const parts = (window.shape ?? [box]).map((part) => meet(part, box)).filter((part): part is Box => part !== undefined);
+    for (const part of parts) paint(part, index);
+    const inner = window.embedded ?? [];
+    const may = inner.map((one) => shown[index] === true && revealable({ id: one.id, ...(one.owner === undefined ? {} : { owner: one.owner }), bounds: one.box, overrideRedirect: false, opaque: one.opaque, visible: true }, guard) === undefined);
+    for (const reveal of [true, false]) {
+      inner.forEach((one, k) => {
+        if (may[k] !== reveal) return;
+        for (const part of parts) {
+          const inside = meet(one.box, part);
+          if (inside !== undefined) paint(inside, reveal ? index : embeddedIn(index));
+        }
+      });
+    }
+  });
   const out = new Uint8Array(image.data.length);
   // The extent of each masked window's pixels, and of the root's, for the frame's list.
   const extents = new Map<number, { x0: number; y0: number; x1: number; y1: number }>();

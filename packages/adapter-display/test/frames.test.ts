@@ -200,6 +200,14 @@ describe("staleness: a point belongs to the frame it was read from (CC-08, desig
     expect(staleness(record, { x: 150, y: 150 }, { configuration: changed, under: windowAt(windows, { x: 150, y: 150 }), atMs: 2_000 })?.changed).toBe("configuration");
   });
 
+  it("finds what is below a shaped window's hole, and the shaped window on its parts (W3A-11)", () => {
+    const shaped: WindowInfo = { ...win("0x5", 50, 80, 80, 200, 200), shape: [{ x: 80, y: 80, width: 200, height: 50 }, { x: 80, y: 230, width: 200, height: 50 }] };
+    const table = [...windows, shaped];
+    expect(windowAt(table, { x: 150, y: 150 })?.id).toBe("0x2");
+    expect(windowAt(table, { x: 150, y: 100 })?.id).toBe("0x5");
+    expect(windowAt(table, { x: 90, y: 150 })?.id).toBe("0x1");
+  });
+
   it("refuses a frame older than ten minutes", () => {
     expect(staleness(record, { x: 150, y: 150 }, { configuration, under: windowAt(windows, { x: 150, y: 150 }), atMs: 1_000 + FRAME_TTL_MS + 1 })?.changed).toBe("expired");
   });

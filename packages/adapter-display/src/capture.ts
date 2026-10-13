@@ -49,11 +49,24 @@ export interface TakenFrame {
   readonly attempts: number;
 }
 
-/** Whether two window tables are the same: the same windows, owners, places and order. */
+/** Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. */
 export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean {
   if (a.length !== b.length) return false;
   const key = (one: WindowInfo): string =>
-    JSON.stringify([one.id, one.frameId ?? "", one.owner?.pid ?? -1, one.owner?.start ?? "", one.visible, one.opaque, one.overrideRedirect, box(one.bounds), one.frameBounds === undefined ? "" : box(one.frameBounds), one.transientFor ?? ""]);
+    JSON.stringify([
+      one.id,
+      one.frameId ?? "",
+      one.owner?.pid ?? -1,
+      one.owner?.start ?? "",
+      one.visible,
+      one.opaque,
+      one.overrideRedirect,
+      box(one.bounds),
+      one.frameBounds === undefined ? "" : box(one.frameBounds),
+      one.transientFor ?? "",
+      one.shape === undefined ? "" : one.shape.map(box),
+      (one.embedded ?? []).map((inner) => [inner.id, box(inner.box), inner.owner?.pid ?? -1, inner.owner?.start ?? "", inner.opaque]),
+    ]);
   return a.every((one, index) => key(one) === key(b[index]!));
 }
 

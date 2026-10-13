@@ -16,6 +16,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these by identity. |
 | `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
+| `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
 | `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
 | `charOf` | function | `export function charOf(keysym: string): string \| undefined` | The character a typed key produces, for the oracle. |
@@ -43,6 +44,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `DriverCase` | interface | `export interface DriverCase` |  |
 | `DriverEvent` | typealias | `export type DriverEvent ` | One event as a driver runs it: display units, keysyms. |
 | `DriverOutcome` | typealias | `export type DriverOutcome = InputOutcome;` | What each event came to: the schema's outcome. |
+| `EmbeddedWindow` | interface | `export interface EmbeddedWindow` | A window another process made inside a top-level window (W3A-11). |
 | `encodePng` | function | `export function encodePng(image: RawImage): Buffer` | Encode raw RGBA as a PNG. |
 | `EventRate` | class | `export class EventRate` | At most fifty events in any second (design §12.1). |
 | `EVENTS_PER_SECOND` | variable | `EVENTS_PER_SECOND = 50` | Events a second, across calls (design §12.1). |
@@ -52,6 +54,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FakeDriver` | class | `export class FakeDriver implements DisplayDriver` | The fake driver: the guard and the release paths, as the X11 helper has them. |
 | `FakeDriverOptions` | interface | `export interface FakeDriverOptions` |  |
 | `FakeScreen` | class | `export class FakeScreen` |  |
+| `FakeWindow` | interface | `export interface FakeWindow extends FakeWindowSpec` | A window on the fake screen: its spec, its id, and whether it is mapped. |
 | `FakeWindowSpec` | interface | `export interface FakeWindowSpec` |  |
 | `findPython` | function | `export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string \| undefined` |  |
 | `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
@@ -105,7 +108,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
 | `runCase` | function | `export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }>` | Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. |
 | `runInput` | function | `export async function runInput(` | Resolve and run one batch on a driver (design §12.1): what a display |
-| `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places and order. |
+| `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
 | `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to |
 | `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more (design §11.3). |
 | `staleness` | function | `export function staleness(` | Whether a frame point may be used now (design §11.3): the same display |

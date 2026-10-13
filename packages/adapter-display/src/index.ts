@@ -2,7 +2,7 @@ export { DisplaySurface, createDisplaySurface, DISPLAY_CAPABILITIES } from "./su
 export { registerDisplayAdapter, DISPLAY_ADAPTER } from "./register.js";
 export { displayReadiness, type DisplayReadinessOptions } from "./readiness.js";
 export { NOT_IN_THIS_VERSION, NOT_ON_THIS_COMPUTER } from "./words.js";
-export type { Box, RawImage, ProcessIdentity, WindowInfo, Monitor, DisplayPoint } from "./types.js";
+export type { Box, RawImage, ProcessIdentity, WindowInfo, EmbeddedWindow, Monitor, DisplayPoint } from "./types.js";
 export {
   FRAME_TTL_MS,
   DEFAULT_MAX_LONG_EDGE,
@@ -31,7 +31,7 @@ export { CAPTURE_RETRIES, FrameRefused, sameTable, takeFrame, type FrameSource, 
 export { MODIFIER_KEYSYMS, KEYSYM_NAMES, KEY_ALIASES, STOP_CHORD_KEY, UnknownKey, chordKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys, suggestionsFor, type Chord, type ModifierName } from "./keys.js";
 export { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type HitTest, type PointerButtonName, type Released, type StopChord } from "./driver.js";
 export { EVENTS_PER_SECOND, EventRate, TYPING_DELAY_MS, refusedOutcomes, resolveBatch, runInput, type Refusal as ResolveRefusal, type ResolveContext, type Resolved } from "./resolve.js";
-export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type FakeWindowSpec, type OracleEvent } from "./drivers/fake.js";
-export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type DriverBench, type DriverCase } from "./conformance.js";
+export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type FakeWindow, type FakeWindowSpec, type OracleEvent } from "./drivers/fake.js";
+export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type BenchWindowOptions, type DriverBench, type DriverCase } from "./conformance.js";
 export { HelperGone, PYTHON_CANDIDATES, WATCHDOG_MS, X11Driver, findPython, x11Readiness, type X11DriverOptions, type X11Hello } from "./drivers/x11.js";
 export { X11_HELPER } from "./drivers/x11-helper.js";

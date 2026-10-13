@@ -1,7 +1,8 @@
 /**
  * The X11 helper (computer-control design §13.2; CA-K04), as the program it is.
  *
- * Python 3 with ctypes over libX11, libXtst and libXRes: no native module,
+ * Python 3 with ctypes over libX11, libXtst, libXRes and libXext (SHAPE;
+ * libXtst's own dependency): no native module,
  * nothing compiled on install (the bridge rule, packages/adapter-uia/src/
  * bridge.ts). It imports only Python's standard library. It is run as
  * `<absolute python3> -I -c <this> <config>` and speaks JSON lines: one
@@ -11,17 +12,35 @@
  *
  * - The window table: `XQueryTree` on the root in stacking order, so
  *   override-redirect windows are in it; the application inside a reparenting
- *   window manager's frame found by ICCCM's `WM_STATE`; owners from
- *   `XResQueryClientIds` — the pid the X server knows, never `_NET_WM_PID` or
- *   `WM_CLASS`, which a client writes itself — then the process's executable
- *   and start from /proc. What the server cannot attribute has no owner.
+ *   window manager's frame found by ICCCM's `WM_STATE` — a frame being a
+ *   top-level the window manager's own client made (the one EWMH's
+ *   `_NET_SUPPORTING_WM_CHECK` names); owners from `XResQueryClientIds` — the
+ *   pid the X server knows, never `_NET_WM_PID` or `WM_CLASS`, which a client
+ *   writes itself — then the process's executable and start from /proc. What
+ *   the server cannot attribute has no owner. A window's box includes its
+ *   border, which is its own (W3A-11). A shaped window (SHAPE) reports its
+ *   bounding rectangles, or, when they cannot be read, is never revealed. And
+ *   every viewable window inside a top-level that another client made — any
+ *   client may make a child of any window — is reported with its box and its
+ *   owner, for the mask to judge by its own application: a window's client is
+ *   told by its resource base (the id's client bits, under the mask the X
+ *   Resource extension's client list gives), as the server tells them.
  * - The guard (§12.4): every event is checked and injected inside one
  *   `XGrabServer`, so no other client changes the window tree between them.
- *   A pointer event is judged by the window under the point; a key event by
- *   the focus, or the window under the pointer when the focus is
- *   PointerRoot. Another client's active pointer or keyboard grab — tested by
- *   trying our own, which answers AlreadyGrabbed — is refused, because the
- *   event would go to whoever holds it and the server will not say who.
+ *   A pointer event is judged by every window the server will hand it to:
+ *   from the root down to the deepest window under the point, as
+ *   `XTranslateCoordinates` finds them — through borders, child windows and
+ *   bounding and input shapes, as the server's own hit-test does — each by
+ *   the client that made it, since an event is carried up from the deepest to
+ *   its ancestors (W3A-11). A window manager's frame and decorations above the
+ *   application's window are the manager's: a point on them is refused as the
+ *   frame. A key event is judged by the focus window and the windows it is
+ *   inside, and, when the pointer is inside the focus window, by the windows
+ *   under the pointer there, which the server gives the key to first; when the
+ *   focus is PointerRoot, by the windows under the pointer. Another client's
+ *   active pointer or keyboard grab — tested by trying our own, which answers
+ *   AlreadyGrabbed — is refused, because the event would go to whoever holds
+ *   it and the server will not say who.
  * - Typing, keysym by keysym, with a spare keycode remapped for a character
  *   the layout lacks and restored after; a character no keycode can carry is
  *   refused before the first one is typed.
@@ -33,7 +52,8 @@
  *   refused or cancelled, on `release`, on SIGUSR2, on a stop file, and when
  *   standard input closes (the owner is gone). It checks for all of them
  *   between events and at least every 10 ms during a wait or a hold, and
- *   beats every 250 ms so its owner can tell slow from hung. It tells its
+ *   beats every 250 ms — in a batch, and while it reads the window table — so
+ *   its owner can tell slow from hung. It tells its
  *   owner each press before injecting it, so an owner that has to kill it
  *   knows what to have a replacement let go of: an X server keeps a dead
  *   client's XTEST presses while any other client is connected (W3A-29).
@@ -72,6 +92,7 @@ def lib(name):
 x11 = lib("libX11.so.6")
 xtst = lib("libXtst.so.6")
 xres = lib("libXRes.so.1")
+xext = lib("libXext.so.6")
 if x11 is None:
     say({"hello": True, "ok": False, "error": "no-libx11", "message": "The X11 client library (libX11.so.6) is not on this computer."})
     sys.exit(2)
@@ -189,18 +210,39 @@ class XResClientIdSpec(ctypes.Structure):
     _fields_ = [("client", c_ulong), ("mask", c_uint)]
 class XResClientIdValue(ctypes.Structure):
     _fields_ = [("spec", XResClientIdSpec), ("length", ctypes.c_long), ("value", c_void_p)]
+class XResClient(ctypes.Structure):
+    _fields_ = [("resource_base", c_ulong), ("resource_mask", c_ulong)]
 proto(x11.XQueryExtension, c_int, c_void_p, c_char_p, POINTER(c_int), POINTER(c_int), POINTER(c_int))
 _o, _e, _r = c_int(), c_int(), c_int()
 server_xres = bool(x11.XQueryExtension(dpy, b"X-Resource", byref(_o), byref(_e), byref(_r)))
 have_xres = False
+RESOURCE_MASK = None  # the bits of an id that its client chose; the rest say which client it is
 if xres is not None and server_xres:
     proto(xres.XResQueryVersion, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
     proto(xres.XResQueryClientIds, c_int, c_void_p, ctypes.c_long, POINTER(XResClientIdSpec), POINTER(ctypes.c_long), POINTER(POINTER(XResClientIdValue)))
     proto(xres.XResClientIdsDestroy, None, ctypes.c_long, POINTER(XResClientIdValue))
     proto(xres.XResGetClientPid, c_int, POINTER(XResClientIdValue))
+    proto(xres.XResQueryClients, c_int, c_void_p, POINTER(c_int), POINTER(POINTER(XResClient)))
     vmaj, vmin = c_int(), c_int()
     if xres.XResQueryVersion(dpy, byref(vmaj), byref(vmin)) and (vmaj.value, vmin.value) >= (1, 2):
         have_xres = True
+        _n, _clients = c_int(), POINTER(XResClient)()
+        if xres.XResQueryClients(dpy, byref(_n), byref(_clients)) and _n.value > 0:
+            RESOURCE_MASK = _clients[0].resource_mask
+        if _clients:
+            x11.XFree(_clients)
+
+class XRectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+server_shape = bool(x11.XQueryExtension(dpy, b"SHAPE", byref(_o), byref(_e), byref(_r)))
+have_shape = False
+if xext is not None and server_shape:
+    proto(xext.XShapeQueryExtension, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xext.XShapeQueryExtents, c_int, c_void_p, Window, POINTER(c_int), POINTER(c_int), POINTER(c_int), POINTER(c_uint), POINTER(c_uint),
+          POINTER(c_int), POINTER(c_int), POINTER(c_int), POINTER(c_uint), POINTER(c_uint))
+    proto(xext.XShapeGetRectangles, POINTER(XRectangle), c_void_p, Window, c_int, POINTER(c_int), POINTER(c_int))
+    _sev, _ser = c_int(), c_int()
+    have_shape = bool(xext.XShapeQueryExtension(dpy, byref(_sev), byref(_ser)))
 
 def atom(name):
     return x11.XInternAtom(dpy, name.encode(), 0)
@@ -210,6 +252,7 @@ A_OPACITY = atom("_NET_WM_WINDOW_OPACITY")
 A_NET_NAME = atom("_NET_WM_NAME")
 A_UTF8 = atom("UTF8_STRING")
 A_WM_NAME = atom("WM_NAME")
+A_SUPPORTING = atom("_NET_SUPPORTING_WM_CHECK")
 AnyPropertyType = 0
 
 def prop(window, name_atom, kind=AnyPropertyType, length=1024):
@@ -325,50 +368,228 @@ def title(window):
 def hexid(window):
     return "0x%x" % window
 
+def base_of(window):
+    # The client that made a window, as the server tells clients apart: the id's client bits, its resource base.
+    # Without the mask, the window itself, which matches nothing but itself, so every other window counts as another's.
+    return window & ~RESOURCE_MASK if RESOURCE_MASK else window
+
+class Owners:
+    """Each window's owner by the client that made it, asked of the server once per client in one table or one check."""
+    def __init__(self):
+        self.known = {}
+    def of(self, window):
+        key = base_of(window)
+        if key not in self.known:
+            self.known[key] = identity(pid_of(window))
+        return self.known[key]
+
+def wm_client():
+    """The window manager's client: the resource base of the window EWMH's _NET_SUPPORTING_WM_CHECK names on the root, which must name itself. None without one."""
+    named = prop(root, A_SUPPORTING)
+    if not named:
+        return None
+    again = prop(named[0], A_SUPPORTING)
+    if not again or again[0] != named[0]:
+        return None
+    return base_of(named[0])
+
+def walk(top, wm, visible):
+    """One walk of a top-level's windows (W3A-11): the application's window, and the viewable windows inside the top-level
+    that a client made other than the one whose part they are in, outermost first, with their attributes. In a window
+    manager's frame — a top-level the manager's own client made — the application's window is the one of another client
+    carrying WM_STATE (ICCCM); the rest of the frame is the manager's, and everything inside the application's window the
+    application's. Any client may make a child of any window: one another client made is walked in turn, against its own
+    client, so a third's inside it is found too. WM_STATE is read only on a window another client made, so a frame's own
+    windows cost one request each. For a window not on the screen, only the application's window is looked for."""
+    framed = wm is not None and base_of(top) == wm
+    client = None if framed else top
+    if client is not None and not visible:
+        return client, []
+    foreign = []
+    pending = [(top, base_of(top))]
+    while pending:
+        beat()  # a frame is dozens of windows, and each a request: slow while the window manager is busy, not hung
+        window, home = pending.pop()
+        for kid in children(window)[0]:
+            if base_of(kid) == home:
+                pending.append((kid, home))
+            elif client is None and prop(kid, A_WM_STATE) is not None:
+                client = kid
+                if not visible:
+                    return client, foreign
+                pending.append((kid, base_of(kid)))
+            elif visible:
+                attrs = attributes(kid)
+                if attrs is None or attrs.map_state != 2 or attrs.class_ == 2:
+                    continue  # not on the screen; or InputOnly, which has no pixels and only InputOnly children
+                foreign.append((kid, attrs))
+                pending.append((kid, base_of(kid)))
+    return (client or top), foreign
+
+def outer(window, attrs):
+    """A window's box on the screen, its border included: the border is the window's own, drawn and hit as part of it."""
+    x, y = absolute(window)  # its inside corner
+    bw = attrs.border_width
+    return {"x": x - bw, "y": y - bw, "width": attrs.width + 2 * bw, "height": attrs.height + 2 * bw}
+
+def clip(box, to):
+    x0, y0 = max(box["x"], to["x"]), max(box["y"], to["y"])
+    x1, y1 = min(box["x"] + box["width"], to["x"] + to["width"]), min(box["y"] + box["height"], to["y"] + to["height"])
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+
+def bounding_shape(window, ox, oy):
+    """A shaped window's bounding rectangles on the screen ((ox, oy) is its inside corner there): None when it is a
+    plain rectangle, False when it is shaped, or may be, and they cannot be read."""
+    if not server_shape:
+        return None
+    if not have_shape:
+        return False
+    shaped, ints, sizes = c_int(), [c_int() for _ in range(5)], [c_uint() for _ in range(4)]
+    ERRORS.clear()
+    ok = xext.XShapeQueryExtents(dpy, window, byref(shaped), byref(ints[0]), byref(ints[1]), byref(sizes[0]), byref(sizes[1]),
+                                 byref(ints[2]), byref(ints[3]), byref(ints[4]), byref(sizes[2]), byref(sizes[3]))
+    if not ok or ERRORS:
+        return False
+    if not shaped.value:
+        return None
+    count, ordering = c_int(), c_int()
+    ERRORS.clear()
+    rects = xext.XShapeGetRectangles(dpy, window, 0, byref(count), byref(ordering))  # ShapeBounding
+    try:
+        if ERRORS:
+            return False
+        return [{"x": ox + rects[i].x, "y": oy + rects[i].y, "width": rects[i].width, "height": rects[i].height} for i in range(count.value)]
+    finally:
+        if rects:
+            x11.XFree(rects)
+
+def embedded_of(foreign, box, owners):
+    """The windows another client made inside a top-level, as the design's EmbeddedWindow: each box with its border,
+    clipped to the top-level, and its owner. One of depth 32 may blend with what is under it."""
+    found = []
+    for window, attrs in foreign:
+        part = clip(outer(window, attrs), box)
+        if part is None:
+            continue
+        one = {"id": hexid(window), "box": part, "opaque": attrs.depth != 32}
+        owner = owners.of(window)
+        if owner is not None:
+            one["owner"] = owner
+        found.append(one)
+    return found
+
+def row_of(top, attrs, wm, owners, with_titles=False):
+    """One top-level window as the design's WindowInfo; None when its application's window is gone."""
+    visible = attrs.map_state == 2
+    client, foreign = walk(top, wm, visible)
+    cattrs = attrs if client == top else attributes(client)
+    if cattrs is None:
+        return None
+    box = {"x": attrs.x, "y": attrs.y, "width": attrs.width + 2 * attrs.border_width, "height": attrs.height + 2 * attrs.border_width}
+    row = {
+        "id": hexid(client),
+        # Border included: without a frame, a window's border is outside its inside box and is its own (W3A-11).
+        "bounds": box if client == top else outer(client, cattrs),
+        "overrideRedirect": bool(attrs.override_redirect),
+        "opaque": opaque(top, attrs) and (client == top or opaque(client, cattrs)),
+        "visible": visible,
+    }
+    if client != top:
+        row["frameId"] = hexid(top)
+        row["frameBounds"] = box
+    owner = owners.of(client)
+    if owner is not None:
+        row["owner"] = owner
+    transient = prop(client, A_TRANSIENT)
+    if transient:
+        row["transientFor"] = hexid(transient[0])
+    if with_titles:
+        t = title(client)
+        if t is not None:
+            row["title"] = t
+    if visible:
+        shape = bounding_shape(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width)
+        if shape is False:
+            row["opaque"] = False  # shaped, and its shape cannot be read: never revealed
+        elif shape is not None:
+            row["shape"] = [part for part in (clip(one, box) for one in shape) if part is not None]
+        embedded = embedded_of(foreign, box, owners)
+        if embedded:
+            row["embedded"] = embedded
+    return row
+
 def table(with_titles=False):
     """The top-level windows, bottom first, as the design's WindowInfo."""
+    wm = wm_client()
+    owners = Owners()
     rows = []
     for top in children(root)[0]:
+        beat()
         attrs = attributes(top)
         if attrs is None or attrs.class_ == 2 or attrs.width <= 0 or attrs.height <= 0:
             continue
-        visible = attrs.map_state == 2
-        client = client_of(top) or top
-        cattrs = attrs if client == top else attributes(client)
-        if cattrs is None:
-            continue
-        cx, cy = absolute(client) if client != top else (attrs.x + attrs.border_width, attrs.y + attrs.border_width)
-        row = {
-            "id": hexid(client),
-            "bounds": {"x": cx, "y": cy, "width": cattrs.width, "height": cattrs.height},
-            "overrideRedirect": bool(attrs.override_redirect),
-            "opaque": opaque(top, attrs) and (client == top or opaque(client, cattrs)),
-            "visible": visible,
-        }
-        if client != top:
-            row["frameId"] = hexid(top)
-            row["frameBounds"] = {"x": attrs.x, "y": attrs.y, "width": attrs.width + 2 * attrs.border_width, "height": attrs.height + 2 * attrs.border_width}
-        owner = identity(pid_of(client))
-        if owner is not None:
-            row["owner"] = owner
-        transient = prop(client, A_TRANSIENT)
-        if transient:
-            row["transientFor"] = hexid(transient[0])
-        if with_titles:
-            t = title(client)
-            if t is not None:
-                row["title"] = t
-        rows.append(row)
+        row = row_of(top, attrs, wm, owners, with_titles)
+        if row is not None:
+            rows.append(row)
     return rows
 
-def inside(box, x, y):
-    return box["x"] <= x < box["x"] + box["width"] and box["y"] <= y < box["y"] + box["height"]
+def under(x, y):
+    """The windows a pointer event at (x, y) reaches, the root's child first and the one it is delivered to last, as the
+    server finds them: XTranslateCoordinates descends as the server's own hit-test does, through borders, children, and
+    bounding and input shapes. None when the server cannot say."""
+    found = []
+    into = root
+    tx, ty, kid = c_int(), c_int(), Window()
+    while True:
+        ERRORS.clear()
+        if not x11.XTranslateCoordinates(dpy, root, into, x, y, byref(tx), byref(ty), byref(kid)) or ERRORS:
+            return None
+        if not kid.value:
+            return found
+        found.append(kid.value)
+        into = kid.value
 
-def window_at(rows, x, y):
-    for row in reversed(rows):
-        if row["visible"] and inside(row.get("frameBounds") or row["bounds"], x, y):
-            return row
-    return None
+def ancestry(window):
+    """A window and the windows it is inside, up to the root's child, that one first; None when it is gone."""
+    up = []
+    current = window
+    while current != root:
+        up.append(current)
+        _, parent = children(current)
+        if not parent:
+            return None
+        current = parent
+    up.reverse()
+    return up
+
+def reached(chain, wm):
+    """What a guard judges on a chain of windows, the root's child first (design §12.4; W3A-11): the application's window
+    and every window below it — an event goes to the deepest and is carried up to the others — and any window in a window
+    manager's frame that the manager did not make. Answers those windows, the application's window, and whether the chain
+    ends on the manager's frame or decorations rather than in the application."""
+    top = chain[0]
+    if wm is None or base_of(top) != wm:
+        return list(chain), top, False
+    # In the manager's frame, the application's window is the first on the chain another client made that carries WM_STATE.
+    for k in range(1, len(chain)):
+        if base_of(chain[k]) != wm and prop(chain[k], A_WM_STATE) is not None:
+            return chain[k:] + [w for w in chain[1:k] if base_of(w) != wm], chain[k], False
+    client = client_of(top)
+    if client is None or client == top:
+        return list(chain), top, False  # the manager's own window, not a frame: judged by its client like any other
+    return [w for w in chain[1:] if base_of(w) != wm], client, True
+
+def brief(window, owners):
+    """Any window as a WindowInfo: its box with its border, and its owner."""
+    attrs = attributes(window)
+    one = {"id": hexid(window), "bounds": outer(window, attrs) if attrs is not None else {"x": 0, "y": 0, "width": 0, "height": 0},
+           "overrideRedirect": bool(attrs is not None and attrs.override_redirect), "opaque": True, "visible": bool(attrs is not None and attrs.map_state == 2)}
+    owner = owners.of(window)
+    if owner is not None:
+        one["owner"] = owner
+    return one
 
 def pointer_now():
     r, c, rx, ry, wx, wy, m = Window(), Window(), c_int(), c_int(), c_int(), c_int(), c_uint()
@@ -429,51 +650,83 @@ def grab_held(kind):
         return False
     return True
 
+def judge(windows, owners, matcher, rule, typed=None):
+    """Refuses the event unless the scope covers the application of every one of these windows: the deepest first, where
+    the event lands."""
+    extra = {} if typed is None else {"typed": typed}
+    for window in reversed(windows):
+        why = covers({"owner": owners.of(window)}, matcher, rule)
+        if why is not None:
+            reason = WHY[why][1] if typed is None else WHY[why][1] + " Typed %d characters first." % typed
+            raise Refused(WHY[why][0], reason, **extra)
+
 def check_pointer(x, y, guard, expect):
     if not PRESSED_BUTTONS and grab_held("pointer"):
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent.")
-    rows = table()
-    row = window_at(rows, x, y)
-    if row is not None and not inside(row["bounds"], x, y):
+    chain = under(x, y)
+    if chain is None:
+        raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
+    if not chain:
+        raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
+    owners = Owners()
+    windows, app, on_frame = reached(chain, wm_client())
+    judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {})
+    if on_frame:
         raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
-    why = covers(row, guard.get("pointer") or {}, guard.get("excluded") or {})
-    if why is not None:
-        if row is None:
-            raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
-        raise Refused(WHY[why][0], WHY[why][1])
     if expect is not None:
         if expect.get("window") is not None:
-            differs = (row["id"] if row else "root") != expect["window"]
+            differs = hexid(app) != expect["window"]
         else:
             was = expect.get("owner")
-            now = row.get("owner") if row else None
+            now = owners.of(app)
             differs = (was is None) != (now is None) or (was is not None and (was["pid"] != now["pid"] or was.get("start", now.get("start")) != now.get("start")))
         if differs:
             raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", next={"kind": "screenshot"}, details={"kind": "frame"})
-    return row
+    return app
 
 def key_target():
-    """Where a key would go: the focus window, judged by the process that owns it; under PointerRoot, the window under the pointer."""
+    """Where a key would go and what a guard judges there (design §12.4; W3A-11): the windows, and the one the server
+    gives the key to. With a focus window: it and the windows it is inside, up to its application's window, and, when the
+    pointer is inside it, the windows under the pointer below it — the server gives the key to the deepest of those first.
+    With the focus PointerRoot, None or the root: the windows under the pointer, as for a pointer event. None when nothing
+    would take it; False when the server cannot say."""
     focus, revert = Window(), c_int()
     x11.XGetInputFocus(dpy, byref(focus), byref(revert))
-    if focus.value in (0, 1):  # None, PointerRoot
-        px, py, _ = pointer_now()
-        return window_at(table(), px, py)
-    owner = identity(pid_of(focus.value))
-    return {"id": hexid(focus.value), "bounds": {"x": 0, "y": 0, "width": 0, "height": 0}, "visible": True, "owner": owner}
+    px, py, _ = pointer_now()
+    below = under(px, py)
+    if below is None:
+        return False
+    wm = wm_client()
+    if focus.value in (0, 1, root):
+        if not below:
+            return None
+        windows, _, on_frame = reached(below, wm)
+        # A key over a window manager's frame goes to the manager's window: judged by its client like any other.
+        return (windows + [below[-1]] if on_frame else windows), below[-1]
+    up = ancestry(focus.value)
+    if not up:
+        return False
+    windows, _, on_frame = reached(up, wm)
+    if on_frame:
+        windows = windows + [focus.value]
+    if focus.value in below:
+        inside = below[below.index(focus.value) + 1:]
+        return windows + inside, (inside[-1] if inside else focus.value)
+    return windows, focus.value
 
 def check_keys(guard, typed=None):
     extra = {} if typed is None else {"typed": typed}
     if grab_held("keyboard"):
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where a key would go.", **extra)
-    row = key_target()
-    why = covers(row, guard.get("keyboard") or {}, guard.get("excluded") or {})
-    if why is not None:
-        reason = "No application window has the keyboard." if row is None else WHY[why][1]
+    target = key_target()
+    if not target:
+        reason = "No application window has the keyboard." if target is None else "Yam cannot tell which window has the keyboard."
         if typed is not None:
             reason += " Typed %d characters first." % typed
-        raise Refused(WHY[why][0] if row is not None else "OUT_OF_SCOPE", reason, **extra)
-    return row
+        raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason, **extra)
+    windows, receiver = target
+    judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed)
+    return receiver
 
 # ── keys ───────────────────────────────────────────────────────────────────
 
@@ -1061,7 +1314,7 @@ def run_event(index, event, guard, delay_ms):
         for kc in reversed(mods):
             with Grabbed():
                 fake_key(kc, False)
-        ok["application"] = (check_pointer_owner_name(x, y))
+        ok["application"] = application_name_at(x, y)
         return ok
     if kind == "drag":
         drag(event, guard)
@@ -1112,10 +1365,12 @@ def run_event(index, event, guard, delay_ms):
         return ok
     raise Refused("INVALID_ARGUMENT", "No event called %r." % kind)
 
-def check_pointer_owner_name(x, y):
-    row = window_at(table(), x, y)
-    owner = row.get("owner") if row else None
-    return (owner or {}).get("name") or ""
+def application_name_at(x, y):
+    chain = under(x, y)
+    if not chain:
+        return ""
+    _, app, _ = reached(chain, wm_client())
+    return (Owners().of(app) or {}).get("name") or ""
 
 def run_batch(request):
     events = request.get("events")
@@ -1188,6 +1443,7 @@ def hello():
         "hello": True, "ok": True, "pid": os.getpid(), "start": process_start(os.getpid()),
         "display": display_name, "xtest": have_xtest, "xtestVersion": xtest_version,
         "xresServer": server_xres, "xresLibrary": xres is not None, "xres": have_xres,
+        "shapeServer": server_shape, "shape": have_shape,
         "python": sys.version.split()[0], "isolated": bool(sys.flags.isolated), "executable": sys.executable,
         "screen": {"width": screen_size()[0], "height": screen_size()[1], "depth": x11.XDefaultDepth(dpy, 0)},
         "keymapLeftBehind": LEFT_BEHIND,
@@ -1240,12 +1496,20 @@ def answer(request):
             x, y, mask = pointer_now()
             result = {"ok": True, "x": x, "y": y, "mask": mask}
         elif op == "focused":
-            row = key_target()
-            result = {"ok": True, "window": row}
+            target = key_target()
+            result = {"ok": True, "window": brief(target[1], Owners()) if target else None}
         elif op == "hitTest":
-            rows = table()
-            row = window_at(rows, int(request["x"]), int(request["y"]))
-            result = {"ok": True, "window": row, "decoration": bool(row is not None and not inside(row["bounds"], int(request["x"]), int(request["y"])))}
+            chain = under(int(request["x"]), int(request["y"]))
+            if not chain:
+                result = {"ok": True, "window": None, "decoration": False}
+            else:
+                wm, owners = wm_client(), Owners()
+                windows, app, on_frame = reached(chain, wm)
+                # What answers for the point: the deepest window another client made, if one is there; else the application's row.
+                other = next((w for w in reversed(windows) if base_of(w) != base_of(app)), None)
+                attrs = attributes(chain[0])
+                window = brief(other, owners) if other is not None else (row_of(chain[0], attrs, wm, owners) if attrs is not None else None)
+                result = {"ok": True, "window": window, "decoration": on_frame}
         elif op == "grabStop":
             result = dict(grab_stop(), ok=True)
         else:

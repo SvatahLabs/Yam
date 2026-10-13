@@ -14,6 +14,7 @@ import ctypes, json, os, select, sys, time
 
 x11 = ctypes.CDLL("libX11.so.6")
 xtst = ctypes.CDLL("libXtst.so.6")
+xext = ctypes.CDLL("libXext.so.6")
 c_ulong, c_int, c_uint, c_long, c_void_p, POINTER, byref = ctypes.c_ulong, ctypes.c_int, ctypes.c_uint, ctypes.c_long, ctypes.c_void_p, ctypes.POINTER, ctypes.byref
 
 def proto(f, res, *args):
@@ -49,6 +50,13 @@ proto(x11.XMapWindow, c_int, c_void_p, c_ulong)
 proto(x11.XUnmapWindow, c_int, c_void_p, c_ulong)
 proto(x11.XGrabKey, c_int, c_void_p, c_int, c_uint, c_ulong, c_int, c_int, c_int)
 proto(x11.XUngrabKey, c_int, c_void_p, c_int, c_uint, c_ulong)
+proto(x11.XSetWindowBorder, c_int, c_void_p, c_ulong, c_ulong)
+proto(x11.XGetInputFocus, c_int, c_void_p, POINTER(c_ulong), POINTER(c_int))
+proto(xtst.XTestFakeMotionEvent, c_int, c_void_p, c_int, c_int, c_int, c_ulong)
+
+class XRectangle(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+proto(xext.XShapeCombineRectangles, None, c_void_p, c_ulong, c_int, c_int, c_int, POINTER(XRectangle), c_int, c_int, c_int)
 
 class XSetWindowAttributes(ctypes.Structure):
     _fields_ = [("background_pixmap", c_ulong), ("background_pixel", c_ulong), ("border_pixmap", c_ulong), ("border_pixel", c_ulong),
@@ -181,8 +189,23 @@ def handle(cmd):
     if op == "open":
         x, y, w, h = cmd["box"]
         colour = int(cmd.get("colour", 0x3366aa))
-        window = x11.XCreateSimpleWindow(dpy, root, x, y, w, h, 0, 0, colour)
-        x11.XSelectInput(dpy, window, MASK)
+        # A child of another window, any client's, when "parent" names one: X lets any client do that.
+        parent = int(cmd["parent"], 16) if cmd.get("parent") else root
+        border = cmd.get("border") or {}
+        window = x11.XCreateSimpleWindow(dpy, parent, x, y, w, h, int(border.get("width", 0)), int(border.get("colour", 0)), colour)
+        # "events": false selects no input, so what it is sent goes on to its parent (only its mapping is watched).
+        x11.XSelectInput(dpy, window, MASK if cmd.get("events", True) else (1 << 17))
+        if cmd.get("wmState"):
+            # What a window manager writes on a window it manages (ICCCM): NormalState, no icon window. Any client may write it.
+            state = (c_long * 2)(1, 0)
+            x11.XChangeProperty(dpy, window, atom("WM_STATE"), atom("WM_STATE"), 32, 0, ctypes.cast(state, c_void_p), 2)
+        if cmd.get("shapeHole"):
+            # Its bounding shape: the box less the hole (SHAPE), set before it is mapped, so a window manager frames it shaped.
+            hx, hy, hw, hh = cmd["shapeHole"]
+            parts = [(0, 0, w, hy), (0, hy + hh, w, h - hy - hh), (0, hy, hx, hh), (hx + hw, hy, w - hx - hw, hh)]
+            parts = [p for p in parts if p[2] > 0 and p[3] > 0]
+            rects = (XRectangle * len(parts))(*[XRectangle(*p) for p in parts])
+            xext.XShapeCombineRectangles(dpy, window, 0, 0, 0, rects, len(parts), 0, 0)  # ShapeBounding, ShapeSet, Unsorted
         if cmd.get("overrideRedirect"):
             attrs = XSetWindowAttributes()
             attrs.override_redirect = 1
@@ -207,7 +230,7 @@ def handle(cmd):
             return {"id": "0x%x" % window, "box": [x, y, w, h]}
         x11.XMapRaised(dpy, window)
         x11.XSync(dpy, 0)
-        wait_mapped(window) if not cmd.get("overrideRedirect") else time.sleep(0.05)
+        wait_mapped(window) if not cmd.get("overrideRedirect") or parent != root else time.sleep(0.05)
         time.sleep(0.05)
         x11.XSync(dpy, 0)
         drain()
@@ -224,6 +247,8 @@ def handle(cmd):
     if op == "recolour":
         window = int(cmd["id"], 16)
         x11.XSetWindowBackground(dpy, window, int(cmd["colour"]))
+        if cmd.get("border") is not None:
+            x11.XSetWindowBorder(dpy, window, int(cmd["border"]))
         x11.XClearWindow(dpy, window)
         x11.XSync(dpy, 0)
         time.sleep(0.05)
@@ -327,6 +352,15 @@ def handle(cmd):
         for key in LOG:
             LOG[key] = []
         return {}
+    if op == "pointer":
+        # A person moves the pointer: this client's own XTEST motion, not the helper's.
+        xtst.XTestFakeMotionEvent(dpy, -1, int(cmd["x"]), int(cmd["y"]), 0)
+        x11.XSync(dpy, 0)
+        return {}
+    if op == "getFocus":
+        focus, revert = c_ulong(), c_int()
+        x11.XGetInputFocus(dpy, byref(focus), byref(revert))
+        return {"focus": {0: "none", 1: "pointer-root"}.get(focus.value, "0x%x" % focus.value)}
     if op == "ping":
         x11.XSync(dpy, 0)
         drain()

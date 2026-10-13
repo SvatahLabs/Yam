@@ -10,6 +10,10 @@
  * - `unattributed`: a client connected over TCP, which the server cannot give
  *   a pid for (`XResQueryClientIds` answers none) — when the server listens on
  *   TCP; otherwise the case that needs it says so and is skipped.
+ * - A window with a border (override-redirect, so a window manager leaves its
+ *   border alone), a child of another application's window, and a window
+ *   with a hole in its bounding shape (SHAPE): what any X client may make.
+ * - A person's pointer: the `person` client's own XTEST motion.
  * - What is down on the server: `xinput query-state`, by the server's word.
  *
  * Linux only, with `DISPLAY` naming a server this test may drive: an
@@ -21,9 +25,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { BenchCannot, type BenchWindow, type DriverBench, type OracleEvent } from "../../src/conformance.js";
+import { BenchCannot, type BenchWindow, type BenchWindowOptions, type DriverBench, type OracleEvent } from "../../src/conformance.js";
 import { X11Driver, findPython, type X11DriverOptions } from "../../src/drivers/x11.js";
-import type { Box, ProcessIdentity } from "../../src/types.js";
+import type { Box, DisplayPoint, ProcessIdentity } from "../../src/types.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ORACLE_CLIENT = join(HERE, "oracle-client.py");
@@ -201,16 +205,22 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
     state,
     clients,
     apps: { in: identity(inApp.pid), out: identity(outApp.pid) },
-    async open(app: "in" | "out" | "unattributed" | "spoof", box: Box): Promise<BenchWindow> {
+    async open(app: "in" | "out" | "unattributed" | "spoof", box: Box, options: BenchWindowOptions = {}): Promise<BenchWindow> {
       const client = app === "in" ? inApp : app === "unattributed" ? remote : outApp;
       if (client === undefined) throw new BenchCannot("the X server does not listen on TCP, so no client it cannot attribute can be made here");
-      const colour = app === "in" ? 0x2e8b57 : app === "out" ? 0xb22222 : app === "spoof" ? 0x8b008b : 0x444444;
+      const colour = options.colour ?? (app === "in" ? 0x2e8b57 : app === "out" ? 0xb22222 : app === "spoof" ? 0x8b008b : 0x444444);
+      // A child's place is its parent's: the box asked for is in display units, from where the parent is.
+      const parent = options.inside;
+      const at = parent === undefined ? box : { ...box, x: box.x - parent.box.x, y: box.y - parent.box.y };
       const answer = await client.ask<{ id: string; box: [number, number, number, number] }>({
         op: "open",
-        box: [box.x, box.y, box.width, box.height],
+        box: [at.x, at.y, at.width, at.height],
         colour,
         title: app,
         ...(app === "spoof" ? { claims: { pid: inApp.pid, class: `oracle-${String(inApp.pid)}` } } : {}),
+        ...(parent === undefined ? {} : { parent: parent.id }),
+        ...(options.border === undefined ? {} : { border: options.border, overrideRedirect: true }),
+        ...(options.hole === undefined ? {} : { shapeHole: [options.hole.x - box.x, options.hole.y - box.y, options.hole.width, options.hole.height] }),
       });
       owner.set(answer.id, client);
       const [x, y, width, height] = answer.box;
@@ -228,6 +238,9 @@ export async function x11Bench(options: X11BenchOptions): Promise<DriverBench & 
     async focus(window: BenchWindow | "pointer-root") {
       if (window === "pointer-root") await inApp.ask({ op: "focus", id: "pointer-root" });
       else await ofWindow(window).ask({ op: "focus", id: window.id });
+    },
+    async movePointer(point: DisplayPoint) {
+      await person.ask({ op: "pointer", x: point.x, y: point.y });
     },
     async focusAfterKeys(from: BenchWindow, count: number, to: BenchWindow) {
       await ofWindow(from).ask({ op: "focusAfterKeys", from: from.id, count, to: to.id });

@@ -52,10 +52,28 @@ export interface WindowInfo {
   readonly owner?: ProcessIdentity;
   /** For a menu or a dialog: the window it belongs to (`WM_TRANSIENT_FOR`). */
   readonly transientFor?: string;
-  /** The client area: what the application draws. */
+  /**
+   * The application's window, its border included: what it draws and where
+   * it is hit. On X11 a window's border is its own, outside its inside box;
+   * inside a window manager's frame, this is the client area.
+   */
   readonly bounds: Box;
   /** The frame, decorations included, when the window manager drew one. */
   readonly frameBounds?: Box;
+  /**
+   * A shaped window's parts, when it is not a rectangle (X11's SHAPE
+   * extension), in display units: what of its box it covers. Elsewhere in its
+   * box what is below it shows, and is what a point there reaches. Absent: the
+   * whole box.
+   */
+  readonly shape?: readonly Box[];
+  /**
+   * Windows another process made inside this one — on X11 any client may make
+   * a child of any window — in the order they nest, outermost first. Their
+   * pixels are their own application's, revealed only when it may be and this
+   * window is.
+   */
+  readonly embedded?: readonly EmbeddedWindow[];
   /** A window that bypasses the window manager: menus, tooltips, notifications. */
   readonly overrideRedirect: boolean;
   /** `false` for a window that blends with what is under it; its region is never revealed. */
@@ -64,6 +82,17 @@ export interface WindowInfo {
   readonly visible: boolean;
   readonly title?: string;
   readonly focused?: boolean;
+}
+
+/** A window another process made inside a top-level window (W3A-11). */
+export interface EmbeddedWindow {
+  readonly id: string;
+  /** Its box with its border, in display units, clipped to the window it is inside. */
+  readonly box: Box;
+  /** The process that made it, by the window system's word; absent when it cannot say. */
+  readonly owner?: ProcessIdentity;
+  /** `false` when it may blend with what is under it. */
+  readonly opaque: boolean;
 }
 
 /** A monitor (design §13.1). One per X screen in this version. */

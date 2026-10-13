@@ -79,6 +79,9 @@ export interface X11Hello {
   readonly xresServer?: boolean;
   readonly xresLibrary?: boolean;
   readonly xres?: boolean;
+  /** The server's SHAPE extension, and whether the helper can read shapes with it (libXext): without that, every window is masked. */
+  readonly shapeServer?: boolean;
+  readonly shape?: boolean;
   readonly python?: string;
   readonly isolated?: boolean;
   readonly executable?: string;
