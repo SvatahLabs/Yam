@@ -13,7 +13,7 @@ import { Box as InkBox, Text } from "ink";
 import { isSplit, place, solve, type Box, type Placed, type Region } from "./regions.js";
 import { paneModel, type PaneContent, type PaneModel } from "./rows.js";
 import { Frame, rowsOf, type FrameDrawn } from "./widgets.js";
-import { actionById, type ScreenId, type ScreenStateBase } from "@svatah/yam-screens";
+import { actionById, type ScreenId, type ScreenParams, type ScreenStateBase } from "@svatah/yam-screens";
 import { keysFor } from "./keys.js";
 import { CHROME, ink } from "./theme.js";
 import { columnsOf, wrap } from "./layout.js";
@@ -133,8 +133,8 @@ export function leavesBelow(tree: Region, id: string): number | undefined {
 }
 
 /** The regions this screen is, and what is in them. */
-export function viewFor(state: ScreenStateBase, now?: number): View {
-  const model: PaneModel = paneModel(state, now);
+export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View {
+  const model: PaneModel = paneModel(state, now, params);
   const tree = treeFor(state.screen);
   /*
    * A line that offers an action is drawn as the key this screen binds to it

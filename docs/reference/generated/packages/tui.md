@@ -58,7 +58,7 @@
 | `PaletteRow` | interface | `export interface PaletteRow` |  |
 | `Pane` | typealias | `export type Pane = (typeof PANES)[number];` |  |
 | `PaneContent` | interface | `export interface PaneContent` |  |
-| `paneModel` | function | `export function paneModel(state: ScreenStateBase, now: number = Date.now()): PaneModel` |  |
+| `paneModel` | function | `export function paneModel(state: ScreenStateBase, now: number = Date.now(), params: ScreenParams = {}): PaneModel` |  |
 | `PaneModel` | interface | `export interface PaneModel` |  |
 | `PANES` | variable | `PANES = ["tree", "main", "inspector", "audit"] as const` | The four numbered panes of the `TUI` artboard. |
 | `panesOf` | function | `export function panesOf(region: Region): string[]` | Every pane id in a tree, in the order it is laid out. |
@@ -89,4 +89,4 @@
 | `UiState` | interface | `export interface UiState` |  |
 | `unknownBindings` | variable | `unknownBindings = (): readonly string[] =>` | Every key that names an action nobody declared. Empty, and checked. |
 | `View` | interface | `export interface View` | A screen's regions: the tree, what is in each, and the order `Tab` walks. |
-| `viewFor` | function | `export function viewFor(state: ScreenStateBase, now?: number): View` | The regions this screen is, and what is in them. |
+| `viewFor` | function | `export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View` | The regions this screen is, and what is in them. |

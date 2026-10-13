@@ -138,7 +138,7 @@ const none: PaneContent = { title: "—", lines: [], empty: "nothing here · pre
  * The twelve
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function paneModel(state: ScreenStateBase, now: number = Date.now()): PaneModel {
+export function paneModel(state: ScreenStateBase, now: number = Date.now(), params: ScreenParams = {}): PaneModel {
   /*
    * A screen that did not load is not that screen with nothing in it (EX-05;
    * W2U-59). Its rows are its load's fallbacks, so with the service stopped
@@ -172,7 +172,7 @@ export function paneModel(state: ScreenStateBase, now: number = Date.now()): Pan
     case "import":
       return importing(state as ImportState);
     case "access":
-      return access(state as AccessState);
+      return access(state as AccessState, params);
     case "settings":
       return settings(state as SettingsState);
     default:
@@ -1282,7 +1282,17 @@ function didNotLoad(state: ScreenStateBase): PaneModel {
   };
 }
 
-function access(state: AccessState): PaneModel {
+/**
+ * The request chosen on Access: by its id and, for one on another copy of
+ * Yam, that copy (`broker`, a screen parameter) — as the app chooses it
+ * (W3A-53, W3A-84). Two copies may give one id, and by the id alone the
+ * first listed was shown and answered whichever was chosen.
+ */
+export function chosenRequest(state: AccessState, params: ScreenParams): AccessState["requests"][number] | undefined {
+  return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+}
+
+function access(state: AccessState, params: ScreenParams): PaneModel {
   /*
    * Access that did not load (W2-26) is not Access with nothing in it: a
    * broker or a service that did not answer says nothing about who is
@@ -1303,7 +1313,7 @@ function access(state: AccessState): PaneModel {
       audit: unknown("Recent"),
     };
   }
-  const request = state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+  const request = chosenRequest(state, params);
   const now = Date.now();
   // Each character a person could not see drawn as its mark where it is (W2U-35).
   const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
@@ -1341,11 +1351,20 @@ function access(state: AccessState): PaneModel {
         ...(state.unreached === undefined
           ? []
           : wrapped(state.unreached.sentence, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
-        ...state.requests.map((one) => ({
-          key: `request:${one.id}`,
-          cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
-          select: { selected: one.id },
-        })),
+        /*
+         * A row for each copy's request, though two give one id (W3A-84): keyed
+         * by its copy and its id, chosen by both, and one on another copy of
+         * Yam says so under it, as the app's row does — what tells two rows of
+         * one id apart.
+         */
+        ...state.requests.flatMap((one) => [
+          {
+            key: `request:${requestKey(one)}`,
+            cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
+            select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
+          },
+          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam"), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
+        ]),
         ...(state.requests.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
         ...state.grants.flatMap((one) => [
           {
@@ -1425,6 +1444,8 @@ function access(state: AccessState): PaneModel {
                * the frame of any request asking for three things.
                */
               { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
+              // Where it waits, for one on another copy of Yam: where its answers go (W2U-10, W3A-84), as the app's inspector says it.
+              ...(request.elsewhere === true ? [{ ...kv("waits on", "another copy of Yam on this computer"), wrap: true as const }] : []),
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
               ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),

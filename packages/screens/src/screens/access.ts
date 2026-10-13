@@ -958,13 +958,12 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         pairedIn(state.agents),
       );
       /*
-       * Listed once, by the first copy that gave its id (W2U-10): a view that
-       * knows a request by its id alone — the cockpit's overlay, so far —
-       * could tell no answer for a second row of it. The app's status lists
-       * each copy's request of one id (W3A-53), and a second copy's arriving
-       * here is in the next read.
+       * Listed once by its copy and its id (W2U-10, W3A-84): every view knows a
+       * request by both now — the app (W3A-53) and the cockpit's list, overlay
+       * and answers — so another copy's request of the same id is a row of its
+       * own, as the person's status lists it.
        */
-      if (row.id === "" || state.requests.some((one) => one.id === row.id)) return state;
+      if (row.id === "" || state.requests.some((one) => one.id === row.id && one.broker === row.broker)) return state;
       return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
     }
     case "access.decided": {

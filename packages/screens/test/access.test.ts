@@ -111,6 +111,29 @@ describe("the Access screen (CA-U02)", () => {
     expect(action("access.approve").availableWhen(state)).toBe(true);
   });
 
+  /*
+   * W3A-84: the fold listed a request once by its id, as a view that knew a
+   * request by its id alone needed (W2U-10); the views know a request by its
+   * copy and its id now (W3A-28, W3A-53, W3A-84), and another copy's request
+   * of the same id, arriving, is a row of its own — as the person's status
+   * lists it — and an answer on one copy takes that copy's row only.
+   */
+  it("folds another copy's request of the same id as a row of its own, and its answer takes that row only (W3A-84)", async () => {
+    const COPY = "http://127.0.0.1:49152";
+    const asked = { principal: "p_cursor", asks: [{ permission: "app.drive", scope: ["Safari"] }], preview: ["use Safari"], risk: "medium", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+    let state = await load({ status: { ...FIXTURE.status, requests: [] }, agents: FIXTURE.agents });
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...asked, id: "ar_twin" } });
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...asked, id: "ar_twin", elsewhere: true, broker: COPY } });
+    // The same copy's again is the same request.
+    state = applyAccessEvent(state, { kind: "access.requested", request: { ...asked, id: "ar_twin", elsewhere: true, broker: COPY } });
+    expect(state.requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([
+      ["ar_twin", "own"],
+      ["ar_twin", COPY],
+    ]);
+    state = applyAccessEvent(state, { kind: "access.decided", at: "2026-09-09T18:50:00.000Z", request: { id: "ar_twin", principal: "p_cursor", status: "approved", broker: COPY }, by: "You (Yam)" });
+    expect(state.requests.map((one) => [one.id, one.broker ?? "own"])).toEqual([["ar_twin", "own"]]);
+  });
+
   it("folds the broker's events with no reload: a request comes and goes, a stop starts and ends", async () => {
     let state = await load({ status: FIXTURE.status, agents: FIXTURE.agents });
     state = applyAccessEvent(state, {

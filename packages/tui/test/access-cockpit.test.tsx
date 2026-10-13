@@ -7,7 +7,7 @@
  * person's; `^x` stops from anywhere; the chip is on the status line of every
  * screen. Read from the frames a person sees and from what reached the service.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1775,6 +1775,49 @@ describe("what was read is kept by the copy of Yam and the id (W3A-28)", () => {
     expect(decisions(one.service), "the other copy's request, never read, was allowed").toEqual([["postAccessRequestsByIdApprove", "ar_same", { until: "disconnect" }]]);
     expect(plain(one.frame())).toContain("Read the whole request before allowing it");
   });
+});
+
+/*
+ * W3A-84 (W3A-28's rest): Access's list, its choice of a request, and its `a`
+ * knew a request by its id alone. With two copies of Yam giving one id the
+ * list drew two rows under one key, which React warns of, and whichever was
+ * chosen the inspector showed the first listed and `a` answered it — on the
+ * copy it did not wait on, as the person's answer to the other.
+ */
+describe("two copies of Yam giving one request id are two rows, each answered where it waits (W3A-84)", () => {
+  const COPY = "http://127.0.0.1:49152";
+  const ours = { ...REQUEST, id: "ar_twin" };
+  const theirs = { ...REQUEST, id: "ar_twin", principal: "p_claude", batch: undefined, asks: [{ permission: "app.drive", scope: ["Mail"] }], preview: ["use Mail"], elsewhere: true, broker: COPY };
+
+  for (const [row, answer] of [
+    [0, { until: "disconnect" }],
+    [1, { until: "disconnect", broker: COPY }],
+  ] as const) {
+    it(`draws both, says which waits on another copy, and answers row ${String(row + 1)} where it waits`, async () => {
+      const warned = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        const status = { ...QUIET, requests: [ours, theirs] };
+        const one = await cockpit("access", status, { columns: 120, rows: 40 });
+        const frame = plain(one.frame());
+        expect(frame).toContain("Waiting for you · 2");
+        expect(frame, "the second copy's row").toContain("on another copy of Yam");
+        // Choose the row: pane 2, down to it, Enter.
+        await one.press("2");
+        for (let at = 0; at < row; at += 1) await one.press("j");
+        await one.press("\r");
+        await settle(120);
+        expect(plain(one.frame()), "the inspector shows the request chosen").toContain(row === 0 ? "start bash" : "use the app Mail");
+        await one.press("a");
+        for (const letter of "disconnect") await one.press(letter);
+        await one.press("\r");
+        await settle(200);
+        expect(decisions(one.service), "the answer went where the request chosen waits").toEqual([["postAccessRequestsByIdApprove", "ar_twin", answer]]);
+        expect(warned.mock.calls.map((call) => String(call[0])).filter((said) => said.includes("same key")), "two rows under one key").toEqual([]);
+      } finally {
+        warned.mockRestore();
+      }
+    });
+  }
 });
 
 /* ── the overlay's own keys and hint, whole at 60 columns (W3A-58) ───────── */

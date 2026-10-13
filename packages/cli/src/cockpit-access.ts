@@ -197,6 +197,8 @@ export async function withPersonAccess<S extends Subscribable>(
         FOLLOW_WAIT_MS,
         // The entries in the list of copies that could not be read, as the app's status says them (W3A-52).
         followedUnreadable(),
+        // Each copy's request, told apart by its copy, though two give one id: the cockpit knows a request by both (W3A-84), as the app does (W3A-53).
+        true,
       ),
     getAccessAgents: () => read("/access/agents"),
     getAccessOs: () => read("/access/os"),

@@ -60,7 +60,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
-import { requestKey } from "./rows.js";
+import { chosenRequest, requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -615,7 +615,16 @@ export function App(props: AppProps): React.JSX.Element {
       if (ui === undefined) return;
       const action = actionById(actionId);
       if (action === undefined) return;
-      const given = { ...(ui.params as Record<string, unknown>), ...answers };
+      /*
+       * On Access, the request an answer names is the one chosen, by its id
+       * and its copy of Yam (W3A-84): by the id alone, of two copies giving
+       * one id the first listed was answered whichever was chosen — on the
+       * copy the chosen one does not wait on.
+       */
+      const chosen = ui.screen === "access" && (actionId === "access.approve" || actionId === "access.deny") && answers["request"] === undefined ? chosenRequest(ui.state as AccessState, ui.params) : undefined;
+      const { broker: _before, ...unchosen } = ui.params as Record<string, unknown>;
+      const base = chosen === undefined ? (ui.params as Record<string, unknown>) : { ...unchosen, selected: chosen.id, ...(chosen.broker === undefined ? {} : { broker: chosen.broker }) };
+      const given = { ...base, ...answers };
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120
@@ -695,7 +704,7 @@ export function App(props: AppProps): React.JSX.Element {
           : { ...before, recents: [actionId, ...before.recents.filter((one) => one !== actionId)].slice(0, 8) },
       );
       try {
-        const outcome = await action.run(props.service, { ...ui.params, ...answers });
+        const outcome = await action.run(props.service, given);
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
@@ -811,7 +820,8 @@ export function App(props: AppProps): React.JSX.Element {
       }
       if (input === "v") {
         setOverlay(undefined);
-        void reload("access", { selected: request.id });
+        // Chosen by its copy and its id (W3A-84).
+        void reload("access", { selected: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) });
         return;
       }
       /* A request with more rows than the overlay has: `j` and `k` read on and back (W2-14). */
@@ -1097,7 +1107,7 @@ export function App(props: AppProps): React.JSX.Element {
     if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
       const by = input === "j" || key.downArrow ? 1 : -1;
       // A line taller than its pane is read a row at a time before the cursor leaves it (found fixing W3A-88).
-      const line = viewFor(ui.state).panes[ui.focus]?.lines[ui.cursor[ui.focus]]?.key;
+      const line = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines[ui.cursor[ui.focus]]?.key;
       setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus)));
       return;
     }
@@ -1112,7 +1122,11 @@ export function App(props: AppProps): React.JSX.Element {
      */
     if (key.return) {
       const select = selectionAt(ui, ui.focus);
-      if (select !== undefined) void reload(ui.screen, { ...ui.params, ...select });
+      if (select !== undefined) {
+        // A row chosen names its copy of Yam, or none (W3A-84): the copy of the row chosen before is not this one's.
+        const { broker: _before, ...rest } = ui.params;
+        void reload(ui.screen, { ...(select.selected === undefined ? ui.params : rest), ...select });
+      }
       return;
     }
 
@@ -1137,7 +1151,7 @@ export function App(props: AppProps): React.JSX.Element {
   }
 
   const keys = keysFor(ui.screen, modeFrom(ui.params["mode"]));
-  const view = viewFor(ui.state);
+  const view = viewFor(ui.state, undefined, ui.params);
   /*
    * The holder is the session's, and the session is Session's half — so this
    * reads the model rather than deciding anything (TV-01).
