@@ -69,6 +69,24 @@ describe("the tray and notifications (design §16.2)", () => {
     expect(notificationFor({ kind: "access.decided", request: { status: "approved" } })).toBeUndefined();
   });
 
+  /*
+   * W3A-22 (W2U-35 incomplete): the notification says what is asked in the
+   * broker's preview, which is cleaned of control and direction characters,
+   * so a scope that had them was shown as something it was not — "start git
+   * hs- o/nib/ status" — with nothing to say characters had been taken out,
+   * as yam access watch did before W2U-35.
+   */
+  it("says when what is asked has characters it cannot show, and nothing more when it has none (W3A-22)", () => {
+    const hidden = notificationFor({
+      kind: "access.requested",
+      label: "cursor (MCP)",
+      request: { status: "pending", preview: ["start git hs- o/nib/ status"], asks: [{ permission: "program.start", scope: [`git ${String.fromCodePoint(0x202e)}hs- o/nib/ ${String.fromCodePoint(0x202c)}status`] }] },
+    });
+    expect(hidden?.body).toContain("characters this notification cannot show");
+    const plain = notificationFor({ kind: "access.requested", label: "cursor (MCP)", request: { status: "pending", preview: ["start git status"], asks: [{ permission: "program.start", scope: ["git status"] }] } });
+    expect(plain?.body).toBe("It wants to start git status. Open Yam to answer; nothing is allowed until you do.");
+  });
+
   it("names the agent and what it wants, marks a name it only gives itself, and says how many more (W2-36)", () => {
     const paired = notificationFor({ kind: "access.requested", label: "Claude Code (MCP) · ~/proj", request: { status: "pending", agent: "a_claude", preview: ["start npm run build"] } });
     expect(paired).toEqual({ title: "Claude Code asks you", body: "It wants to start npm run build. Open Yam to answer; nothing is allowed until you do." });

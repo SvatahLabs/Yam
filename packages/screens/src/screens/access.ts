@@ -25,7 +25,7 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
-import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, lifetimeWords, originWords, said, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, lifetimeWords, originWords, said, visibleScope, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
 import { foldName } from "./names.js";
 
 export interface AccessRequestRow {
@@ -452,11 +452,16 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
     return { at, agent: "Yam", summary: `stopped keeping the record of ${day}`, outcome: why };
   }
   const agent = short(label(text(detail["agent"] ?? "")) || who || "someone");
+  /*
+   * A scope as every view draws it (W2U-35): each character a person could
+   * not see as its mark where it is. Recent drew it as itself, so a direction
+   * override reordered the record of what was asked and allowed.
+   */
   const sentence = (asks: unknown): string =>
     list(asks)
       .map((one) => {
         const parts = said(text(one["permission"]), strings(one["scope"]));
-        return parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`;
+        return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
       })
       .join("; ");
   switch (event) {
@@ -466,7 +471,7 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
       return { at, agent, ...decidedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) };
     case "access.granted": {
       const parts = said(text(detail["permission"]), strings(detail["scope"]));
-      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${parts.scope}`}`, outcome: "" };
+      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
     }
     case "access.revoked":
       return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };

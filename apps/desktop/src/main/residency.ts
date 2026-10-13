@@ -199,18 +199,29 @@ export async function followEvents(door: ServiceDoor, onEvent: (event: StreamEve
  * and what it wants, in the broker's own words for each ask, with how many
  * more. It said "An agent is asking" and the first line, which named nobody.
  */
+/*
+ * The characters a scope can carry that a notification cannot show as they are
+ * (W3A-22): those the screen model draws as marks, `⟨U+202E⟩`, where it can —
+ * a character a person could not see, one that reorders what is around it,
+ * and one that could pass for a mark of Yam's own (W2U-35, W3A-19). The
+ * broker's preview, which a notification says, is cleaned of the first two.
+ */
+const NOT_SHOWN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u21AA\u21AC\u21B3\u2937\u27A5\u2B91]|[^\P{Zs} ]/u;
+
 export function notificationFor(event: StreamEvent): { title: string; body: string } | undefined {
   if (event.kind !== "access.requested") return undefined;
-  const request = (event["request"] ?? {}) as { principal?: string; agent?: string; preview?: string[]; status?: string };
+  const request = (event["request"] ?? {}) as { principal?: string; agent?: string; preview?: string[]; status?: string; asks?: Array<{ scope?: unknown }> };
   if (request.status !== undefined && request.status !== "pending") return undefined;
   const label = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : "An agent";
   const name = (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
   const preview = request.preview ?? [];
   const more = preview.length > 1 ? `, and ${String(preview.length - 1)} more` : "";
   const unpaired = request.agent === undefined && name !== "An agent" ? " (not paired: this is the name it gives itself)" : "";
+  // Said when the preview had characters taken out, which Yam shows where they are (W3A-22).
+  const hidden = (request.asks ?? []).some((one) => Array.isArray(one.scope) && one.scope.some((entry) => typeof entry === "string" && NOT_SHOWN.test(entry)));
   return {
     title: `${name} asks you${unpaired}`,
-    body: `It wants to ${preview[0] ?? "do something"}${more}. Open Yam to answer; nothing is allowed until you do.`,
+    body: `It wants to ${preview[0] ?? "do something"}${more}.${hidden ? " What it asks for has characters this notification cannot show; Yam shows each where it is." : ""} Open Yam to answer; nothing is allowed until you do.`,
   };
 }
 

@@ -677,6 +677,27 @@ describe("a scope's hidden characters, made visible (W2U-35)", () => {
     // The scope itself is kept exactly: the marks are a drawing's, never the request's.
     expect(state.requests[0]?.said[0]?.scope).toBe(`git ${RLO}hs- o/nib/ ${PDF}status`);
   });
+
+  /*
+   * Recent, too: the record of what an agent asked and what a person allowed
+   * drew the scope as itself — `cursor asked to start git <U+202E>hs- o/nib/
+   * <U+202C>status` — so the override reordered the line there as it did in
+   * the panel before W2U-35, in the list a person reads to see what they gave
+   * away (W2U-33). Found by the wave 3a re-check of W2U-35.
+   */
+  it("draws them as marks in Recent: what was asked, and what was allowed", async () => {
+    const BIDI = `git ${RLO}hs- o/nib/ ${PDF}status`;
+    const recent = [
+      { at: "2026-09-09T18:50:00.000Z", kind: "access", detail: { event: "access.requested", request: "ar_bidi", agent: "p_cursor", status: "pending", asks: [{ permission: "program.start", scope: [BIDI] }, { permission: "input.keyboard", scope: [`T${ZWSP}erminal`] }] } },
+      { at: "2026-09-09T18:51:00.000Z", kind: "access", who: "You (Yam)", detail: { event: "access.granted", grant: "g_bidi", permission: "program.start", scope: [BIDI], principal: "p_cursor" } },
+    ];
+    const state = await load({ status: { ...FIXTURE.status, recent }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const lines = state.recent.map((one) => one.summary).filter((one) => /^(asked|allowed)/.test(one));
+    expect(lines).toEqual([
+      "asked to start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status; type and press keys in T⟨U+200B⟩erminal",
+      "allowed cursor to start git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status",
+    ]);
+  });
 });
 
 /*
