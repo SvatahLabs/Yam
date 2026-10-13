@@ -35,7 +35,7 @@
  */
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
-import { adapterDriver } from "@svatah/yam-surface";
+import { adapterDriver, adapterProbe } from "@svatah/yam-surface";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
 
@@ -137,6 +137,7 @@ export const DRIVEN_RANGES: Readonly<Record<string, string>> = {
   http: "any HTTP/1.1 or HTTP/2 endpoint",
   process: "a pseudo-terminal from expect(1) or python3's pty module",
   atspi: "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it",
+  display: "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them",
 };
 
 /**
@@ -388,6 +389,24 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
               "sure `at-spi2-registryd` is running.",
           }
         : { present: true, version: gdbus };
+    }
+
+    case "display": {
+      /*
+       * Asked of the adapter (computer-control design §13.6): only its helper
+       * can ask the X server whether XTEST and the X Resource extension are
+       * there, and this package may not import an adapter (LLD §1). The
+       * adapter registered how it answers; one that has not registered in this
+       * process cannot be asked.
+       */
+      const own = adapterProbe("display");
+      if (own === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
+      const answer = await own();
+      return {
+        present: answer.present,
+        ...(answer.version === undefined ? {} : { version: answer.version }),
+        ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+      };
     }
 
     default:

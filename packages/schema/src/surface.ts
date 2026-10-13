@@ -89,6 +89,17 @@ export const CAPABILITY_FLAGS = [
   // `ax` and `uia` do; `atspi` cannot, because on Linux the decorations belong to the window
   // manager's process and are in no application's tree. A page has none at all.
   "windowChrome",
+  /*
+   * Computer control (computer-control design §10, CA-K01): the adapter can move
+   * the pointer and press its buttons, press keys and type, read and write the
+   * clipboard, and say which window and application are under a point. Only
+   * the `display` adapter has any of them, and in this version no one may open
+   * a display session (wave 3b's decision point governs it).
+   */
+  "pointer",
+  "keyboard",
+  "clipboard",
+  "hitTest",
 ] as const;
 export type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];
 
@@ -112,7 +123,13 @@ export type Capabilities = z.infer<typeof capabilitiesSchema>;
  * `ACTION_FORMS` entry keyed by surface kind is what stops a screen offering
  * `click` on one.
  */
-export const surfaceKindSchema = z.enum(["web", "mobile", "desktop", "http", "process"]);
+/*
+ * `display` is the whole screen (computer-control design §10.1): not *screen*,
+ * which already names the screen model's screens. A session on it addresses
+ * points and keys rather than elements, and every window on it is shared only
+ * as far as a person's grant says.
+ */
+export const surfaceKindSchema = z.enum(["web", "mobile", "desktop", "http", "process", "display"]);
 export type SurfaceKind = z.infer<typeof surfaceKindSchema>;
 
 export const sessionInitSchema = z

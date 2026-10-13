@@ -172,6 +172,11 @@ export class AtspiSurface implements AgentSurface {
        * (Draft 2.29).
        */
       windowChrome: false,
+      // Computer control is the display adapter's alone (computer-control design §10).
+      pointer: false,
+      keyboard: false,
+      clipboard: false,
+      hitTest: false,
       /*
        * A screenshot of a Linux desktop is a compositor question — X11 and
        * Wayland answer it differently and Wayland mostly refuses — and this

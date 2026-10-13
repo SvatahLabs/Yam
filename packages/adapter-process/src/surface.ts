@@ -178,6 +178,11 @@ export class ProcessSurface implements AgentSurface {
       observe: false,
       // A terminal is rows of text; it has no window of its own.
       windowChrome: false,
+      // Computer control is the display adapter's alone (computer-control design §10).
+      pointer: false,
+      keyboard: false,
+      clipboard: false,
+      hitTest: false,
       /*
        * `screenshot` is true and means what it can mean here: a terminal has no
        * pixels, so the artifact is the screen as text. Saying `false` would

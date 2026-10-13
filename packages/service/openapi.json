@@ -1663,7 +1663,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, and `app` drives an application that is already running, by process name. The broker refuses two at once.",
+                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, `app` drives an application that is already running, by process name, and `display` is the whole screen, which no one may open in this version. The broker refuses two at once.",
                 "properties": {
                   "url": {
                     "type": "string"
@@ -1672,6 +1672,9 @@
                     "type": "string"
                   },
                   "attach": {
+                    "type": "string"
+                  },
+                  "display": {
                     "type": "string"
                   },
                   "adapter": {
@@ -2115,6 +2118,47 @@
         "responses": {
           "200": {
             "description": "The artifact metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session}/input": {
+      "post": {
+        "summary": "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What each event came to",
             "content": {
               "application/json": {
                 "schema": {

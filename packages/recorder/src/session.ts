@@ -232,6 +232,17 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
         "lines of text. Drive it with `yam surface` and save what worked as a flow.",
     );
   }
+  /*
+   * Nor is the whole screen: a display session points at pixels, not elements,
+   * and a flow keeps no coordinate (computer-control CC-13, CA-K07). No one can
+   * open one in this version; a recorder handed one refuses it by name.
+   */
+  if (surface.kind === "display") {
+    throw new DataError(
+      "A session on the whole screen cannot be recorded: a binding finds an element, and the " +
+        "screen is points. Record the application itself instead.",
+    );
+  }
   const platform = surface.kind === "http" ? "web" : surface.kind;
   const order = storyOrder(plan, options);
   const byName = new Map(plan.stories.map((story) => [story.name, story]));

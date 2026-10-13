@@ -14,7 +14,7 @@
  */
 import { expect } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { SURFACE_TOOL_NAMES } from "@svatah/yam-surface-control";
+import { DISPLAY_NOT_YET, SURFACE_TOOL_NAMES } from "@svatah/yam-surface-control";
 
 /** The text a tool answered with, parsed when it is JSON. */
 export function answer(result: unknown): Record<string, unknown> {
@@ -53,6 +53,29 @@ export const MCP_CORPUS: readonly CorpusCase[] = [
       const names = new Set(listed.tools.map((one) => one.name));
       for (const tool of SURFACE_TOOL_NAMES) {
         expect(names, `${tool} is in the catalogue and must be a tool`).toContain(tool);
+      }
+    },
+  },
+  {
+    /*
+     * Nothing reaches the display before wave 3b (CA-K01): `surface_input` is
+     * the `computer` profile's, which no server offers until CA-K06, and no
+     * `computer_*` tool is listed; a display connect, by `display` or by the
+     * display adapter with no target, is refused by the broker with a
+     * sentence a person can read. Shown failing without the fix: before
+     * `display` was in surface_connect's schema, the SDK dropped it and the
+     * call opened a blank browser, `succeeded`.
+     */
+    name: "no tool reaches the display: surface_input and computer_* are on no list, and a display connect is refused",
+    async run(client) {
+      const names = (await client.listTools()).tools.map((one) => one.name);
+      expect(names).not.toContain("surface_input");
+      expect(names.filter((one) => one.startsWith("computer_"))).toEqual([]);
+      for (const args of [{ display: "primary" }, { adapter: "display" }, { display: "primary", adapter: "display" }]) {
+        const envelope = answer(await client.callTool({ name: "surface_connect", arguments: args }));
+        expect(status(envelope), JSON.stringify(envelope)).toBe("refused");
+        expect(errorCode(envelope)).toBe("UNSUPPORTED_OPERATION");
+        expect((envelope["error"] as { message?: string }).message).toBe(DISPLAY_NOT_YET);
       }
     },
   },

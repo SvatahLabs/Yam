@@ -328,6 +328,23 @@ export const SEE_STATES: readonly SeeState[] = [
     responses: project({ surface: { ...SURFACE_EMPTY, connect: refusedEnvelope("CONNECT_FAILED", BROWSER_MISSING) } }),
     reach: connect,
   },
+  /*
+   * What is not ready on this computer, opened (CA-K01): no state opened it, so
+   * no pass read its rows — the whole screen's line among them, which a person
+   * on macOS reads as not on this kind of computer.
+   */
+  {
+    name: "session-not-ready",
+    kind: "many",
+    screen: "session",
+    responses: project(),
+    reach: async (page) => {
+      await clickIf(page, "#surfaces-other-ways-summary");
+      // Its last rows are below the fold in the discovery pane; a person scrolls to them.
+      await page.locator("#surfaces-adapters-other tbody tr").last().scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
   { name: "session-request", kind: "request", screen: "session", responses: project({ access: PERSON_ACCESS }) },
   { name: "session-requests-many", kind: "long", screen: "session", responses: project({ access: MANY_REQUESTS }) },
   { name: "session-stopped", kind: "stopped", screen: "session", responses: project({ access: STOPPED }) },

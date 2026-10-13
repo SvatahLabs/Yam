@@ -61,6 +61,8 @@ const ADAPTERS = [
   "adapter-ax",
   "adapter-process",
   "adapter-atspi",
+  // The whole screen (computer-control design §2, CA-K01): frames, masking, input and the drivers.
+  "adapter-display",
 ];
 
 const ALL_PACKAGES = [

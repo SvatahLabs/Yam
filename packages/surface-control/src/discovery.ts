@@ -4,7 +4,7 @@ import { probeAdapter, DRIVEN_RANGES, type AdapterProbe } from "./probes.js";
 export interface DiscoveredTarget {
   id: string;
   name: string;
-  kind: "browser" | "http" | "native" | "process";
+  kind: "browser" | "http" | "native" | "process" | "display";
   adapter: string;
   url?: string;
   application?: string;
@@ -51,9 +51,11 @@ const ADAPTER_PLATFORMS: Record<string, string[]> = {
   http: ["darwin", "linux", "win32"],
   process: ["darwin", "linux"],
   atspi: ["linux"],
+  // Linux X11 first (wave 3a); macOS and Windows drivers are wave 4 (CA-D01–CA-D03).
+  display: ["linux"],
 };
 
-const ADAPTER_KINDS: Record<string, "browser" | "http" | "native" | "process"> = {
+const ADAPTER_KINDS: Record<string, "browser" | "http" | "native" | "process" | "display"> = {
   playwright: "browser",
   bidi: "browser",
   appium: "native",
@@ -62,6 +64,8 @@ const ADAPTER_KINDS: Record<string, "browser" | "http" | "native" | "process"> =
   atspi: "native",
   http: "http",
   process: "process",
+  // The whole screen is none of the others: it is not a browser, and not one application (CA-K01).
+  display: "display",
 };
 
 const ADAPTER_PREREQUISITES: Record<string, string[]> = {
@@ -76,6 +80,11 @@ const ADAPTER_PREREQUISITES: Record<string, string[]> = {
     "gdbus (GLib)",
   ],
   process: ["expect(1), or a python3 with its pty module"],
+  display: [
+    "an X11 display",
+    "the X server's XTEST and X Resource extensions, and libXRes",
+    "python3 with ctypes in a system location",
+  ],
   http: [],
 };
 

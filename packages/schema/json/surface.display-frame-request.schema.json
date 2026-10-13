@@ -1,0 +1,51 @@
+{
+  "$id": "https://yam.svatah.com/schema/1.0.0/surface.display-frame-request.schema.json",
+  "$ref": "#/definitions/surface.display-frame-request",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "surface.display-frame-request": {
+      "additionalProperties": false,
+      "properties": {
+        "display": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxLongEdge": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "maxPixels": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "region": {
+          "items": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "description": "Display surface: what a frame-carrying screenshot is asked for (computer-control design §11.2). Yam schemaVersion 1.0.0.",
+  "title": "surface.display-frame-request",
+  "x-yam-schema-version": "1.0.0"
+}

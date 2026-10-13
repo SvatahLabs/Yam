@@ -82,7 +82,9 @@ describe("repository layout (HLD §12)", () => {
     // lifts the DOM walker out of `adapter-bidi` into `page-script`, so that the
     // Appium adapter can evaluate it in a webview rather than parse Chrome's
     // HTML as Android XML: 37.
-    expect(fromHld.length).toBe(37);
+    // Computer control adds `adapter-display` (CA-K01), the whole screen's
+    // frames, masking, input and drivers: 38.
+    expect(fromHld.length).toBe(38);
   });
 
   it("names every Draft 2.11 package the LLD requires, with the section", () => {

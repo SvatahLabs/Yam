@@ -195,6 +195,34 @@ export {
 } from "./surface.js";
 
 export {
+  INPUT_MODIFIERS,
+  INPUT_HOLD_MAX_MS,
+  INPUT_EVENTS_MAX,
+  INPUT_TEXT_MAX,
+  displayPointSchema,
+  inputModifierSchema,
+  pointerButtonSchema,
+  inputEventSchema,
+  inputOutcomeSchema,
+  maskReasonSchema,
+  frameSchema,
+  inputRequestSchema,
+  inputResultSchema,
+  frameRequestSchema,
+  type DisplayPoint,
+  type InputModifier,
+  type PointerButton,
+  type InputEvent,
+  type InputEventType,
+  type InputOutcome,
+  type MaskReason,
+  type Frame,
+  type InputRequest,
+  type InputResult,
+  type FrameRequest,
+} from "./display.js";
+
+export {
   adapterNameSchema,
   environmentSchema,
   configSchema,

@@ -55,6 +55,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/sessions/{session}/control` | Take, release or report who holds a target (T16, SF-13) |
 | `POST` | `/sessions/{session}/request` | Send an HTTP request on an HTTP surface (T15, SF-04) |
 | `POST` | `/sessions/{session}/screenshot` | Take a screenshot of the current surface (SF-11) |
+| `POST` | `/sessions/{session}/input` | Point, click, scroll, press keys and type on a display session (computer control; not available in this version) |
 | `GET` | `/sessions/{session}/screenshot.png` | A picture of the surface, as PNG bytes, for the desktop's preview |
 | `GET` | `/events` | The event stream (WebSocket) |
 | `GET` | `/events/sse` | The event stream (server-sent events) |

@@ -60,6 +60,11 @@ const CAPABILITIES: Capabilities = {
   restore: true,
   // The recorded pages are a web surface replayed; it has no window frame.
   windowChrome: false,
+  // Computer control is the display adapter's alone (computer-control design §10).
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
 };
 
 export interface RecordedSurfaceOptions {

@@ -1118,10 +1118,20 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           .string()
           .optional()
           .describe("Join a browser that is already running, by its DevTools endpoint"),
+        /*
+         * The whole screen (computer-control design §10.1). Named here so it
+         * reaches the broker, which refuses it in this version (CA-K01): left
+         * out, the SDK drops the key and the call became a connect that names
+         * no target, which opens a blank browser and answers `succeeded`.
+         */
+        display: z
+          .string()
+          .optional()
+          .describe("The whole screen: primary, or a display id. Not available in this version."),
         adapter: z
           .string()
           .optional()
-          .describe("Adapter to use (playwright, bidi, appium, uia, ax, http, process)"),
+          .describe("Adapter to use (playwright, bidi, appium, uia, ax, atspi, http, process, display)"),
         headed: z.boolean().optional().describe("Run in headed mode"),
         /*
          * How to start the target, as the design's typed nested object (T22).
@@ -1158,7 +1168,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     },
     // `intent` is accepted and unused here: connect starts a session, and a
     // sentence describes a step. Taking it keeps one shape across the tools.
-    async ({ url, app, attach, adapter, headed, launch, secrets }) => {
+    async ({ url, app, attach, display, adapter, headed, launch, secrets }) => {
       /*
        * What this server's flags do not allow is the broker's to answer, not
        * this server's (PA-07): with a person watching it is asked rather than
@@ -1172,7 +1182,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
        * per session, so a fresh session on the same running application or
        * browser was an unheld one — around the person who had taken it back.
        */
-      const target = targetIdFor({ adapter, app, attach });
+      const target = targetIdFor({ adapter, app, attach, ...(display === undefined ? {} : { display }) });
       if (target !== undefined) {
         const listed = await call("sessions", {});
         const rows = ((listed as { result?: { sessions?: unknown[] } }).result?.sessions ?? []) as Array<{
@@ -1199,6 +1209,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         url,
         app,
         attach,
+        ...(display === undefined ? {} : { display }),
         adapter,
         headed,
         launch: started,

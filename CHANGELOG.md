@@ -188,6 +188,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **The whole screen is a surface in the contract, and no one can open it
+  yet.** `connect` names a fourth target, `display`; `input` is an operation
+  (`yam surface input`, `POST /sessions/:session/input`, and `surface_input`
+  in an MCP `computer` profile no server offers yet); `screenshot` can carry
+  a frame; and four capability flags — `pointer`, `keyboard`, `clipboard`,
+  `hitTest` — say what a display session will offer. The new
+  `@svatah/yam-adapter-display` package holds frames, scaling, masking, a PNG
+  codec and the Linux X11 driver, each proven by tests that construct it. The
+  broker refuses a display connect, any input and a display screenshot for
+  everyone, a person included, before anything is dispatched, with a sentence
+  saying it is not available in this version (computer control, wave 3a).
+  The release set gains the package: `node scripts/publish.mjs` now
+  prints the 37 exact `npm publish` commands.
+
 - **The OS permissions computer control needs, in one place.** The Access
   screen, the cockpit and `yam access os` list each one, its state and the
   program macOS attaches it to, measured in the broker's process with the

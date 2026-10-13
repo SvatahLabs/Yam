@@ -94,6 +94,7 @@ public class GeneratedClient {
       "POST /sessions/{session}/check",
       "POST /sessions/{session}/control",
       "POST /sessions/{session}/describe",
+      "POST /sessions/{session}/input",
       "POST /sessions/{session}/read",
       "POST /sessions/{session}/request",
       "POST /sessions/{session}/screenshot",
@@ -536,6 +537,11 @@ public class GeneratedClient {
   /** {@code POST /sessions/{session}/describe} — Describe a specific element on the surface (SF-10) */
   public String postSessionsBySessionDescribe(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/describe", body, "application/json");
+  }
+
+  /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control; not available in this version) */
+  public String postSessionsBySessionInput(String session, String body) {
+    return call("post", "/sessions/" + segment(session) + "/input", body, "application/json");
   }
 
   /** {@code POST /sessions/{session}/read} — Read a value from the surface (SF-11) */

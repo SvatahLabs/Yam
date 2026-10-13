@@ -8,6 +8,10 @@ import type {
   CheckResult,
   CheckSubject,
   ElementDescription,
+  Frame,
+  FrameRequest,
+  InputRequest,
+  InputResult,
   Predicate,
   ReadKind,
   Ref,
@@ -120,6 +124,20 @@ export interface AgentSurface {
    * surface that drives no application of its own leaves it out.
    */
   targetProcesses?(): Promise<readonly number[]>;
+  /**
+   * Optional: run an input batch on a display session (computer-control design
+   * §12.1, CA-K01). Only the `display` adapter has it, with the `pointer` and
+   * `keyboard` capabilities. The broker resolves the batch against the
+   * decision point first and hands the guard set to the driver with it; in
+   * this version nothing reaches it through the broker (wave 3b, CA-K05).
+   */
+  input?(request: InputRequest, options?: { signal?: AbortSignal }): Promise<InputResult>;
+  /**
+   * Optional: a masked, scaled screenshot of a display with the frame it is in
+   * (design §11). The broker chooses `path`, in its own store (§11.5); the
+   * image is masked on raw pixels before it is written.
+   */
+  screenshotFrame?(path: string, request: FrameRequest, options?: { signal?: AbortSignal }): Promise<Frame>;
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */
@@ -175,6 +193,10 @@ export const NO_CAPABILITIES: Capabilities = {
   pick: false,
   observe: false,
   windowChrome: false,
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
 };
 
 /**

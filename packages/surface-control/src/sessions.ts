@@ -197,7 +197,7 @@ export function createSessionStore(limits: SessionLimits = {}): SessionStore {
  * its name, is one target however many sessions are opened on it; a URL, and a
  * terminal's program, start a new one each time. `undefined` for those.
  */
-export function targetIdFor(input: { adapter?: string; app?: string; attach?: string }): string | undefined {
+export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string | undefined {
   /*
    * Normalised, so one target has one id: `http://localhost:9222`,
    * `http://127.0.0.1:9222/` and `ws://[::1]:9222/devtools/browser/x` are the
@@ -206,6 +206,11 @@ export function targetIdFor(input: { adapter?: string; app?: string; attach?: st
    * a way to open an unheld session on a target somebody held.
    */
   if (input.attach !== undefined) return `attach:${endpointOf(input.attach)}`;
+  /*
+   * The whole screen (computer-control design §10.1): one hold covers a display
+   * however many sessions name it. `primary` when a display session names none.
+   */
+  if (input.display !== undefined || input.adapter === "display") return `display:${(input.display ?? "primary").trim().toLowerCase()}`;
   if (input.app !== undefined && input.adapter !== "process") return `app:${input.app.trim().toLowerCase()}`;
   return undefined;
 }

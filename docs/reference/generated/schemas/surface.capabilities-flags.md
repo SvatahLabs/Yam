@@ -9,11 +9,15 @@
 
 | Property | Type | Required |
 |---|---|---|
+| `clipboard` | boolean | yes |
 | `dialogs` | boolean | yes |
 | `drag` | boolean | yes |
 | `frames` | boolean | yes |
+| `hitTest` | boolean | yes |
+| `keyboard` | boolean | yes |
 | `observe` | boolean | yes |
 | `pick` | boolean | yes |
+| `pointer` | boolean | yes |
 | `restore` | boolean | yes |
 | `screenshot` | boolean | yes |
 | `trace` | boolean | yes |

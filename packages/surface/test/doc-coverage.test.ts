@@ -47,8 +47,9 @@ describe("docs/agent-surface.md (REQ-SURF-1)", () => {
   });
 
   it("states how many capability flags there are, and that is how many exist", () => {
-    expect(CAPABILITY_FLAGS).toHaveLength(12);
-    expect(doc).toContain("exactly these twelve booleans");
+    // Twelve until computer control added pointer, keyboard, clipboard and hitTest (CA-K01).
+    expect(CAPABILITY_FLAGS).toHaveLength(16);
+    expect(doc).toContain("exactly these sixteen booleans");
   });
 
   it.each(SURFACE_ACTIONS)("names the `%s` action", (action) => {

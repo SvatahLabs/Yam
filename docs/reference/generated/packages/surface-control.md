@@ -130,12 +130,16 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `dispatchControl` | function | `export async function dispatchControl(` |  |
 | `dispatchDescribe` | function | `export async function dispatchDescribe(` |  |
 | `dispatchEvents` | function | `export async function dispatchEvents(` | What this session did, and what of it would compile (T17, SF-19). |
+| `dispatchInput` | function | `export async function dispatchInput(` | Input on a display session (design §12.1). Refused in this version, before |
 | `dispatchRead` | function | `export async function dispatchRead(` |  |
 | `dispatchRequest` | function | `export async function dispatchRequest(` | Send an HTTP request on an HTTP surface (T15, SF-04). |
 | `dispatchScreenshot` | function | `export async function dispatchScreenshot(` |  |
 | `dispatchSessions` | function | `export async function dispatchSessions(` |  |
 | `dispatchSnapshot` | function | `export async function dispatchSnapshot(` |  |
 | `dispatchTargets` | function | `export async function dispatchTargets(` |  |
+| `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` | The display adapter's name (computer-control design §2). |
+| `DISPLAY_NOT_YET` | variable | `DISPLAY_NOT_YET ` | What a person reads when anything asks to control the screen in this version |
+| `displayRefusal` | function | `export function displayRefusal(requestId: string, session: string \| undefined): Record<string, unknown>` | `UNSUPPORTED_OPERATION` for a display session, and nothing to retry. |
 | `DRIVEN_RANGES` | variable | `DRIVEN_RANGES: Readonly<Record<string, string>> ` | The version ranges this repository has driven. |
 | `ERROR_CODES` | variable | `ERROR_CODES: readonly ["TARGET_AMBIGUOUS", "SESSION_CLOSED", "SESSION_NOT_FOUND", "PERMISSION_REQUIRED", "UNSUPPORTED_OPERATION", "STALE_REFERENCE", "INVALID_AR` |  |
 | `ErrorCode` | typealias | `type ErrorCode = (typeof ERROR_CODES)[number];` |  |
@@ -245,6 +249,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
 | `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). |
 | `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request"])` | The access operations that raise what an agent may do (W2U-69). |
+| `reachesTheDisplay` | function | `export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean` | Whether a call would reach the display (computer-control design §10–§12): |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |
@@ -301,8 +306,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `StopState` | interface | `export interface StopState` |  |
 | `successEnvelope` | function | `export function successEnvelope(` |  |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS: string[]` |  |
-| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` |  |
-| `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
+| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
 | `Until` | typealias | `export type Until = "once" \| "disconnect" \| "always" \| { readonly until: string };` |  |

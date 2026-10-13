@@ -179,6 +179,12 @@ const LOOKALIKE: ServiceEventLike = {
 const OPENED_AT = { url: CONNECTION.url, project: "/Users/someone/Projects/checkout" };
 /* Access on a Linux desktop, nothing waiting, so its permission row is drawn (W2U-65). */
 const LINUX_OS = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-os-linux.json"), "utf8")) as unknown;
+/*
+ * Ways to connect, as a real broker on macOS answered (CA-K01): the frames drew
+ * "none reported", so no frame showed an adapter's line — the whole screen's
+ * among them.
+ */
+const TARGETS_DARWIN = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-darwin.json"), "utf8")) as unknown;
 const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string } }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
@@ -187,6 +193,7 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   { name: "request-lookalike-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: LOOKALIKE },
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `project-path-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: FIXTURES, connection: OPENED_AT })),
   { name: "access-linux-120x40", screen: "access" as ScreenId, size: [120, 40] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_OS } } },
+  ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
 ];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {

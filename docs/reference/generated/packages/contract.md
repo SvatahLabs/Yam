@@ -27,8 +27,11 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `checkOutputSchema` | variable | `checkOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES ` |  |
 | `CliFlag` | interface | `export interface CliFlag` |  |
+| `CLIPBOARD_CHORDS` | variable | `CLIPBOARD_CHORDS ` | Chords that read or write the clipboard (design §12.1): they need |
 | `closeInputSchema` | variable | `closeInputSchema = z.object(` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `COMPUTER_TOOLS` | variable | `COMPUTER_TOOLS: readonly ComputerTool[] = [` |  |
+| `ComputerTool` | interface | `export interface ComputerTool` | One `computer_*` tool: a thin mapping onto `screenshot` or `input` on one |
 | `connectInputSchema` | variable | `connectInputSchema = z` | What `connect` may be pointed at (SF-04, T18). |
 | `connectOutputSchema` | variable | `connectOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `controlInputSchema` | variable | `controlInputSchema = z.object(` | Take, release, or ask who holds a target (SF-13, T16). |
@@ -47,6 +50,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `grantLifetimeSchema` | variable | `grantLifetimeSchema = z.discriminatedUnion("kind", [` |  |
 | `grantSchema` | variable | `grantSchema = z.object(` |  |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
+| `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch |
+| `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |
 | `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |
 | `NextKind` | typealias | `export type NextKind = (typeof NEXT_KINDS)[number];` |  |
 | `operationByCliSubcommand` | function | `export function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined` |  |
@@ -55,6 +61,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `operationByServicePath` | function | `export function operationByServicePath(method: string, path: string): OperationDescriptor \| undefined` |  |
 | `OperationDescriptor` | interface | `export interface OperationDescriptor` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[] = [` |  |
+| `operationsInProfile` | function | `export function operationsInProfile(profile: McpProfile): OperationDescriptor[]` | The operations an MCP profile lists as tools (design §14.2). |
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Chords the operating system or window manager consumes; they need `input.system`. |
 | `Permission` | typealias | `export type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map((one) => one.name)` |  |
@@ -80,8 +87,9 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `snapshotInputSchema` | variable | `snapshotInputSchema = z.object(` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord (design §8): every agent stops when a person presses it. The |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand)` |  |
-| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = OPERATIONS.map((op) => op.mcp.toolName)` |  |
+| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName)` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered |

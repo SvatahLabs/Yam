@@ -21,6 +21,7 @@ import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, ty
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
+import { DISPLAY_ADAPTER, displayRefusal } from "./dispatcher.js";
 import { decide, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
@@ -789,6 +790,23 @@ function asDeny(decision: Decision): Extract<Decision, { effect: "deny" }> {
   };
 }
 
+/**
+ * Whether a call would reach the display (computer-control design §10–§12):
+ * a connect that names a display or the display adapter — with a target or
+ * none, since the broker opens a connect that names no target and `checksFor`
+ * asks nothing of one — any `input`, and a screenshot of a display session.
+ */
+export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation === "input") return true;
+  if (operation === "connect") return args["display"] !== undefined || args["adapter"] === DISPLAY_ADAPTER;
+  if (operation === "screenshot") {
+    const session = sessionOf(args);
+    const entry = session === undefined ? undefined : ctx.sessions.get(session);
+    return entry !== undefined && (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:"));
+  }
+  return false;
+}
+
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
 export async function admit(
   ctx: AccessPointContext,
@@ -798,6 +816,18 @@ export async function admit(
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
   const session = sessionOf(args);
+
+  /*
+   * Nothing reaches the display in this version (CA-K01; the owner's answer
+   * of 2026-10-12): not an agent, not a script, not the person on any
+   * channel. Wave 3b puts the display behind this decision point, with
+   * attendance and the audit (CA-K05); until then every call that would open
+   * a display session, run input, or look at a display is refused here,
+   * before a check is asked or anything is dispatched.
+   */
+  if (reachesTheDisplay(ctx, operation, args)) {
+    return { refused: displayRefusal(makeRequestId(), session) };
+  }
 
   /*
    * A stopped agent acts on nothing until a person resumes (PA-08, design

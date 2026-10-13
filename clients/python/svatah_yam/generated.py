@@ -88,6 +88,7 @@ ENDPOINTS = [
     {"id": "postSessionsBySessionCheck", "verb": "post", "path": "/sessions/{session}/check"},
     {"id": "postSessionsBySessionControl", "verb": "post", "path": "/sessions/{session}/control"},
     {"id": "postSessionsBySessionDescribe", "verb": "post", "path": "/sessions/{session}/describe"},
+    {"id": "postSessionsBySessionInput", "verb": "post", "path": "/sessions/{session}/input"},
     {"id": "postSessionsBySessionRead", "verb": "post", "path": "/sessions/{session}/read"},
     {"id": "postSessionsBySessionRequest", "verb": "post", "path": "/sessions/{session}/request"},
     {"id": "postSessionsBySessionScreenshot", "verb": "post", "path": "/sessions/{session}/screenshot"},
@@ -425,6 +426,10 @@ class GeneratedClient:
     def post_sessions_by_session_describe(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/describe` — Describe a specific element on the surface (SF-10)"""
         return self._call("post", f"/sessions/{session}/describe", body=body)
+
+    def post_sessions_by_session_input(self, session, body: Any = None) -> Any:
+        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control; not available in this version)"""
+        return self._call("post", f"/sessions/{session}/input", body=body)
 
     def post_sessions_by_session_read(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/read` — Read a value from the surface (SF-11)"""

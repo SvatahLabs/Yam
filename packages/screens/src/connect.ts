@@ -73,6 +73,7 @@ export const ADAPTER_WORDS: Readonly<Record<string, string>> = {
   appium: "Phone or emulator",
   http: "Web API",
   process: "Program in a terminal",
+  display: "The whole screen",
 };
 
 /** An adapter's name in words, or a plain fallback for one this build does not know. */
@@ -83,6 +84,7 @@ export function adapterWords(adapter: string): string {
 /** What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". */
 export function sessionKindWord(kind: string, adapter: string): string {
   if (adapter === "appium") return "Phone or emulator";
+  if (adapter === "display" || kind === "display") return "Screen";
   if (adapter === "process" || kind === "process" || kind === "terminal") return "Program";
   if (adapter === "http" || kind === "http") return "API";
   if (kind === "native" || adapter === "ax" || adapter === "atspi" || adapter === "uia") return "App";
@@ -124,6 +126,14 @@ export function notReadyWords(row: { readonly adapter: string; readonly register
       return "Needs the browser Yam drives, which is not installed.";
     case "ax":
       return "Needs permission to use this Mac's accessibility features.";
+    /*
+     * The whole screen is in no way to connect a person is offered before wave
+     * 3b: no one may open a display session in this version (CA-K01), so the
+     * line says when, not what to install.
+     */
+    case "display":
+      // Its own reason is in a person's words already, and says which: this computer, or this version.
+      return /this kind of computer/i.test(row.reason ?? "") ? "Not on this kind of computer yet." : "Comes in a later version of Yam.";
     default:
       return "Needs something this computer does not have yet.";
   }

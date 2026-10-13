@@ -87,6 +87,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postSessionsBySessionCheck", verb: "post", path: "/sessions/{session}/check", summary: "Check a predicate against the surface (SF-11)" },
   { id: "postSessionsBySessionControl", verb: "post", path: "/sessions/{session}/control", summary: "Take, release or report who holds a target (T16, SF-13)" },
   { id: "postSessionsBySessionDescribe", verb: "post", path: "/sessions/{session}/describe", summary: "Describe a specific element on the surface (SF-10)" },
+  { id: "postSessionsBySessionInput", verb: "post", path: "/sessions/{session}/input", summary: "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)" },
   { id: "postSessionsBySessionRead", verb: "post", path: "/sessions/{session}/read", summary: "Read a value from the surface (SF-11)" },
   { id: "postSessionsBySessionRequest", verb: "post", path: "/sessions/{session}/request", summary: "Send an HTTP request on an HTTP surface (T15, SF-04)" },
   { id: "postSessionsBySessionScreenshot", verb: "post", path: "/sessions/{session}/screenshot", summary: "Take a screenshot of the current surface (SF-11)" },
@@ -469,6 +470,11 @@ export class GeneratedServiceClient {
   /** `POST /sessions/{session}/describe` — Describe a specific element on the surface (SF-10) */
   async postSessionsBySessionDescribe(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/describe`, { body, });
+  }
+
+  /** `POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control; not available in this version) */
+  async postSessionsBySessionInput(session: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/sessions/${encodeURIComponent(session)}/input`, { body, });
   }
 
   /** `POST /sessions/{session}/read` — Read a value from the surface (SF-11) */

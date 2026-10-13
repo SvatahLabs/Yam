@@ -11,7 +11,11 @@ import {
   capabilitiesSchema,
   apiRequestSchema,
   apiResponseSchema,
-  } from "@svatah/yam-schema";
+  inputEventSchema,
+  inputOutcomeSchema,
+  frameSchema,
+  INPUT_EVENTS_MAX,
+} from "@svatah/yam-schema";
 import { SURFACE_ACTIONS, canonicalHash } from "@svatah/yam-schema";
 import { errorNextSchema, type Permission } from "./access.js";
 import { ACCESS_OPERATIONS } from "./access-operations.js";
@@ -98,6 +102,13 @@ export interface OperationDescriptor {
   };
   mcp: {
     toolName: string;
+    /**
+     * The MCP profile that lists the tool (computer-control design §14.2):
+     * `surface`, the default, when absent. `surface_input` is the `computer`
+     * profile's, which no MCP server offers until CA-K06 builds it, so no
+     * agent can list it before then.
+     */
+    profile?: McpProfile;
     annotations: {
       title: string;
       readOnlyHint: boolean;
@@ -122,6 +133,9 @@ export interface OperationDescriptor {
   outputSchema: z.ZodType;
 }
 
+/** The MCP tool profiles (computer-control design §14.2). */
+export type McpProfile = "surface" | "computer";
+
 export interface CliFlag {
   name: string;
   alias?: string;
@@ -141,7 +155,7 @@ const targetsOutputSchema = resultEnvelopeSchema.extend({
       z.object({
         id: z.string(),
         name: z.string(),
-        kind: z.enum(["browser", "http", "native", "process"]),
+        kind: z.enum(["browser", "http", "native", "process", "display"]),
         adapter: z.string(),
         url: z.string().optional(),
         application: z.string().optional(),
@@ -199,6 +213,14 @@ const connectInputSchema = z
     app: z.string().min(1).optional(),
     /** An already-running browser to join, by DevTools endpoint (web adapters). */
     attach: z.string().min(1).optional(),
+    /**
+     * A display, `primary` or a display id (computer-control design §10.1): a
+     * session on the whole screen, through the `display` adapter. A fourth
+     * target, so it is one of the four a connect names. No one may open one in
+     * this version: the broker refuses it before anything is dispatched until
+     * its decision point governs the display (CA-K05).
+     */
+    display: z.string().min(1).optional(),
     adapter: z.string().optional(),
     headed: z.boolean().optional(),
     /**
@@ -236,11 +258,11 @@ const connectInputSchema = z
     secrets: z.array(z.string().min(1)).optional(),
   })
   .refine(
-    (one) => [one.url, one.app, one.attach].filter((v) => v !== undefined).length <= 1,
+    (one) => [one.url, one.app, one.attach, one.display].filter((v) => v !== undefined).length <= 1,
     {
       message:
         "Name one target: --url launches a browser, --attach joins one that is already " +
-        "running, --app drives an application that is already running.",
+        "running, --app drives an application that is already running, --display is the whole screen.",
     },
   );
 
@@ -453,9 +475,24 @@ const eventsOutputSchema = resultEnvelopeSchema.extend({
   }),
 });
 
+/*
+ * `screenshot` keeps its name and its fields and gains frames (computer-control
+ * design §11, §14.1): on a display session it answers the frame the image is
+ * in — where it sits on the display, its scale, and which regions were masked
+ * and why — and takes the limits it is scaled to. *Capture* is not reused: in
+ * Yam it means recording a flow from what a person does.
+ */
 const screenshotInputSchema = z.object({
   session: sessionIdSchema,
   path: z.string().optional(),
+  /** A display session: which display, `primary` by default. */
+  display: z.string().min(1).optional(),
+  /** A display session: `[x, y, width, height]` in display units. */
+  region: z.tuple([z.number().int(), z.number().int(), z.number().int().positive(), z.number().int().positive()]).optional(),
+  /** A display session: the longest edge the image may have, in pixels. */
+  maxLongEdge: z.number().int().positive().optional(),
+  /** A display session: the most pixels the image may have. */
+  maxPixels: z.number().int().positive().optional(),
   intent: z.string().optional(),
 });
 
@@ -464,6 +501,37 @@ const screenshotOutputSchema = resultEnvelopeSchema.extend({
     path: z.string(),
     width: z.number().optional(),
     height: z.number().optional(),
+    /** A display session's frame (design §11.1). */
+    frame: frameSchema.optional(),
+  }),
+});
+
+/**
+ * Input on a display session (computer-control design §12.1, CA-K01): a batch
+ * of up to fifty pointer and key events, resolved against the decision point
+ * as a whole and then run in order, each checked again where it is injected.
+ * No one may run one in this version (CA-K05).
+ */
+const inputInputSchema = z.object({
+  session: sessionIdSchema,
+  /** The frame every point is in, unless a point says otherwise. */
+  frame: z.string().min(1).optional(),
+  events: z.array(inputEventSchema).min(1).max(INPUT_EVENTS_MAX),
+  /** Return a fresh frame after the batch settles (design §12.5). */
+  screenshot: z.boolean().optional(),
+  /** Values that must never come back, as for `act`. */
+  secrets: z.array(z.string().min(1)).optional(),
+  idempotencyKey: z.string().optional(),
+  holder: z.string().optional(),
+  intent: z.string().optional(),
+});
+
+const inputOutputSchema = resultEnvelopeSchema.extend({
+  result: z.object({
+    outcomes: z.array(inputOutcomeSchema),
+    cursor: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
+    verified: z.literal(false),
+    frame: frameSchema.optional(),
   }),
 });
 
@@ -503,7 +571,8 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { name: "url", type: "string", required: false, description: "URL to connect to" },
         { name: "app", type: "string", required: false, description: "Drive an application that is already running, by process name" },
         { name: "attach", type: "string", required: false, description: "Join a browser that is already running, by its DevTools endpoint" },
-        { name: "adapter", type: "string", required: false, description: "Adapter to use (playwright, bidi, appium, uia, ax, http, process)" },
+        { name: "display", type: "string", required: false, description: "The whole screen: primary, or a display id (not available in this version)" },
+        { name: "adapter", type: "string", required: false, description: "Adapter to use (playwright, bidi, appium, uia, ax, atspi, http, process, display)" },
         { name: "headed", type: "boolean", required: false, description: "Run in headed mode" },
         { name: "launch", type: "string", required: false, description: "How to start the target, as JSON: {\"args\":[…],\"path\":\"…\",\"env\":{…},\"size\":[w,h]}" },
         { name: "input", type: "file", required: false, description: "The same launch object as a JSON file or stdin, for one with a secret in it" },
@@ -521,7 +590,8 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Connect to a surface", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     service: { method: "POST", path: "/sessions" },
-    permissions: ["web.open", "web.attach", "program.start", "app.drive", "http.request"],
+    // `screen.view` for a display (design §10.1, CA-K05); refused to everyone in this version.
+    permissions: ["web.open", "web.attach", "program.start", "app.drive", "http.request", "screen.view"],
     inputSchema: connectInputSchema,
     outputSchema: connectOutputSchema,
   },
@@ -836,6 +906,9 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       flags: [
         { name: "session", type: "string", required: true, description: "Session ID" },
         { name: "path", type: "string", required: false, description: "Output file path" },
+        { name: "display", type: "string", required: false, description: "A display session: which display (default primary)" },
+        { name: "max-long-edge", type: "number", required: false, description: "A display session: the longest edge of the image, in pixels" },
+        { name: "max-pixels", type: "number", required: false, description: "A display session: the most pixels the image may have" },
       ],
       exitCodes: [
         { code: CLI_EXIT_CODES.OK, meaning: "Screenshot saved" },
@@ -847,9 +920,45 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Take a screenshot", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     service: { method: "POST", path: "/sessions/:session/screenshot" },
-    permissions: ["session.observe"],
+    // `screen.view` on a display session (design §14.1; W2U-70): looking at the screen is a permission of its own.
+    permissions: ["session.observe", "screen.view"],
     inputSchema: screenshotInputSchema,
     outputSchema: screenshotOutputSchema,
+  },
+  {
+    name: "input",
+    description: "Point, click, scroll, press keys and type on a display session",
+    mutation: true,
+    requiresSession: true,
+    cli: {
+      subcommand: "input",
+      flags: [
+        { name: "session", type: "string", required: true, description: "Session ID" },
+        { name: "input", type: "file", required: true, description: "The events, as a JSON file or stdin: {\"events\":[…]}" },
+        { name: "frame", type: "string", required: false, description: "The frame every point is in" },
+        { name: "screenshot", type: "boolean", required: false, description: "Take a screenshot after the events settle" },
+        { name: "idempotency-key", type: "string", required: false, description: "Deduplicate this mutation within the retention period" },
+        { name: "holder", type: "string", required: false, description: "Who you are; defaults to a name for this client" },
+        { name: "secret", type: "string", required: false, description: "A value that must never come back in a result, event or trajectory; repeatable" },
+      ],
+      exitCodes: [
+        { code: CLI_EXIT_CODES.OK, meaning: "Every event ran" },
+        { code: CLI_EXIT_CODES.FAILED, meaning: "An event failed or was refused; the rest did not run" },
+        { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
+        { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
+      ],
+    },
+    mcp: {
+      toolName: "surface_input",
+      profile: "computer",
+      annotations: { title: "Point and type on the screen", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    service: { method: "POST", path: "/sessions/:session/input" },
+    permissions: ["session.observe", "input.pointer", "input.keyboard", "input.system", "clipboard.read", "clipboard.write"],
+    inputSchema: inputInputSchema,
+    outputSchema: inputOutputSchema,
   },
 ] as const;
 
@@ -914,6 +1023,7 @@ export function catalogueFingerprint(): string {
       flags: op.cli.flags.map((flag) => `${flag.name}:${flag.type}${flag.required ? "!" : ""}`).sort(),
     },
     mcp: op.mcp.toolName,
+    profile: op.mcp.profile ?? "surface",
     service: `${op.service.method} ${op.service.path}`,
     permissions: [...op.permissions].sort(),
   }));
@@ -929,10 +1039,21 @@ export function catalogueFingerprint(): string {
     mcp: op.mcp === undefined ? null : op.mcp.toolName,
     service: `${op.service.method} ${op.service.path}`,
   }));
-  return canonicalHash({ operations: shape, access }).slice(0, 16);
+  // And the `computer` tool map (design §14.3), which the MCP server generates its tools from.
+  const computer = COMPUTER_TOOLS.map((tool) => `${tool.name}:${tool.maps}:${tool.parameters.join(",")}`);
+  return canonicalHash({ operations: shape, access, computer }).slice(0, 16);
 }
 
-export const SURFACE_TOOL_NAMES = OPERATIONS.map((op) => op.mcp.toolName);
+/** The operations an MCP profile lists as tools (design §14.2). */
+export function operationsInProfile(profile: McpProfile): OperationDescriptor[] {
+  return OPERATIONS.filter((op) => (op.mcp.profile ?? "surface") === profile);
+}
+
+/**
+ * The `surface` profile's tools: what every MCP server lists. `surface_input`
+ * is the `computer` profile's and is not here (CA-K06).
+ */
+export const SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName);
 export const SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand);
 
 export {
@@ -965,4 +1086,45 @@ export {
   requestOutputSchema,
   screenshotInputSchema,
   screenshotOutputSchema,
+  inputInputSchema,
+  inputOutputSchema,
 };
+
+/* ── the `computer` profile's seventeen tools, as data (design §14.3) ─────── */
+
+/**
+ * One `computer_*` tool: a thin mapping onto `screenshot` or `input` on one
+ * display session per MCP connection. The parameter names are the computer-use
+ * vocabulary's, so an agent's training applies. The MCP server generates the
+ * tools from this table in CA-K06; until then nothing lists them.
+ */
+export interface ComputerTool {
+  readonly name: string;
+  /** The operation it maps to, and the event type for `input`. */
+  readonly maps: "screenshot" | "cursor" | `input.${string}`;
+  /** Its parameters, as the computer-use vocabulary names them; `?` marks an optional one. */
+  readonly parameters: readonly string[];
+  /** For a click: the button and the count it sends. */
+  readonly click?: { readonly button: "left" | "right" | "middle"; readonly count: 1 | 2 | 3 };
+  readonly readOnly: boolean;
+}
+
+export const COMPUTER_TOOLS: readonly ComputerTool[] = [
+  { name: "computer_screenshot", maps: "screenshot", parameters: [], readOnly: true },
+  { name: "computer_zoom", maps: "screenshot", parameters: ["region"], readOnly: true },
+  { name: "computer_left_click", maps: "input.click", parameters: ["coordinate?", "text?"], click: { button: "left", count: 1 }, readOnly: false },
+  { name: "computer_right_click", maps: "input.click", parameters: ["coordinate?", "text?"], click: { button: "right", count: 1 }, readOnly: false },
+  { name: "computer_middle_click", maps: "input.click", parameters: ["coordinate?", "text?"], click: { button: "middle", count: 1 }, readOnly: false },
+  { name: "computer_double_click", maps: "input.click", parameters: ["coordinate?", "text?"], click: { button: "left", count: 2 }, readOnly: false },
+  { name: "computer_triple_click", maps: "input.click", parameters: ["coordinate?", "text?"], click: { button: "left", count: 3 }, readOnly: false },
+  { name: "computer_left_click_drag", maps: "input.drag", parameters: ["start_coordinate", "coordinate", "text?"], readOnly: false },
+  { name: "computer_mouse_move", maps: "input.move", parameters: ["coordinate"], readOnly: false },
+  { name: "computer_left_mouse_down", maps: "input.down", parameters: [], readOnly: false },
+  { name: "computer_left_mouse_up", maps: "input.up", parameters: [], readOnly: false },
+  { name: "computer_cursor_position", maps: "cursor", parameters: [], readOnly: true },
+  { name: "computer_scroll", maps: "input.scroll", parameters: ["scroll_direction", "scroll_amount", "coordinate?", "text?"], readOnly: false },
+  { name: "computer_type", maps: "input.type", parameters: ["text"], readOnly: false },
+  { name: "computer_key", maps: "input.key", parameters: ["text", "repeat?"], readOnly: false },
+  { name: "computer_hold_key", maps: "input.hold", parameters: ["text", "duration"], readOnly: false },
+  { name: "computer_wait", maps: "input.wait", parameters: ["duration"], readOnly: false },
+];

@@ -649,8 +649,9 @@ export function openApiDocument(version: string): Record<string, unknown> {
             type: "object",
             description:
               "Name one target. A URL launches a browser, `attach` joins one that is " +
-              "already running by its DevTools endpoint, and `app` drives an application " +
-              "that is already running, by process name. The broker refuses two at once.",
+              "already running by its DevTools endpoint, `app` drives an application " +
+              "that is already running, by process name, and `display` is the whole screen, " +
+              "which no one may open in this version. The broker refuses two at once.",
             properties: {
               /*
                * `app` and `attach` were absent, so the generated clients had no
@@ -661,6 +662,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
               url: { type: "string" },
               app: { type: "string" },
               attach: { type: "string" },
+              display: { type: "string" },
               adapter: { type: "string" },
               headed: { type: "boolean" },
               intent: { type: "string" },
@@ -763,6 +765,20 @@ export function openApiDocument(version: string): Record<string, unknown> {
           parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
           requestBody: json({ type: "object" }),
           responses: { 200: { description: "The artifact metadata", ...json({ type: "object" }) } },
+        },
+      },
+      /*
+       * Input on a display session (computer-control design §12.1, CA-K01): a
+       * catalogue operation the service routes like every other. The broker
+       * refuses it in this version, before anything is dispatched.
+       */
+      "/sessions/{session}/input": {
+        post: {
+          summary: "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)",
+          security: bearer,
+          parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "What each event came to", ...json({ type: "object" }) } },
         },
       },
       /*

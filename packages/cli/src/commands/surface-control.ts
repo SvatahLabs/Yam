@@ -572,6 +572,13 @@ function operationFor(
           // already running (T18, SF-04). The broker refuses more than one.
           app: stringOption(args, "app"),
           attach: stringOption(args, "attach"),
+          /*
+           * The whole screen (computer-control design §10.1), which the broker
+           * refuses in this version (CA-K01). Passed on, not dropped: dropped,
+           * `--display primary` was a connect that named no target, and opened a
+           * blank browser that answered `succeeded`.
+           */
+          display: stringOption(args, "display"),
           adapter: stringOption(args, "adapter"),
           headed: boolOption(args, "headed") || undefined,
           /*
@@ -704,7 +711,41 @@ function operationFor(
     case "screenshot":
       // `--path` is this process's business: the broker writes into its own
       // store, and `surfaceControlCommand` copies from there (design §11.5).
-      return { operation: "screenshot", args: { session } };
+      return {
+        operation: "screenshot",
+        args: defined({
+          session,
+          // A display session's frame (design §11.2).
+          display: stringOption(args, "display"),
+          maxLongEdge: args.options["max-long-edge"] === undefined ? undefined : Number(args.options["max-long-edge"]),
+          maxPixels: args.options["max-pixels"] === undefined ? undefined : Number(args.options["max-pixels"]),
+        }),
+      };
+
+    case "input": {
+      /*
+       * Input on a display session (design §12.1): the events from `--input`,
+       * a file or stdin, as `act`'s arguments are, so text with quotes or
+       * spaces survives the shell. The broker refuses it in this version
+       * (CA-K01).
+       */
+      const input = (inputFor(args) ?? {}) as { events?: unknown };
+      if (!Array.isArray(input.events)) {
+        throw new Error("`yam surface input` needs --input <file.json> or --input - with {\"events\": [...]}.");
+      }
+      return {
+        operation: "input",
+        args: defined({
+          session,
+          events: input.events,
+          frame: stringOption(args, "frame"),
+          screenshot: boolOption(args, "screenshot") || undefined,
+          idempotencyKey: stringOption(args, "idempotency-key"),
+          holder: stringOption(args, "holder") ?? CLI_HOLDER,
+          secrets: stringOptions(args, "secret").length === 0 ? undefined : stringOptions(args, "secret"),
+        }),
+      };
+    }
 
     default:
       throw new Error(`Unknown surface subcommand "${sub}".`);

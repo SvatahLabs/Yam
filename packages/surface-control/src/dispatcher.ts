@@ -253,6 +253,8 @@ export async function dispatchConnect(
     url?: string;
     app?: string;
     attach?: string;
+    /** The whole screen (computer-control design §10.1); refused in this version. */
+    display?: string;
     /** Adapter-specific launch details (design.md; T22). */
     launch?: {
       bundle?: string;
@@ -291,15 +293,25 @@ export async function dispatchConnect(
      * validate for, and "no silent switch to another adapter, tab or foreground
      * application" has to hold at the place the session is actually made.
      */
-    const named = [input.url, input.app, input.attach].filter((one) => one !== undefined);
+    const named = [input.url, input.app, input.attach, input.display].filter((one) => one !== undefined);
     if (named.length > 1) {
       return refusedEnvelope(
         requestId,
         undefined,
         "INVALID_ARGUMENT",
         "Name one target: a URL launches a browser, an endpoint joins one that is already " +
-          "running, and an application name drives an application that is already running.",
+          "running, an application name drives an application that is already running, and a " +
+          "display is the whole screen.",
       );
+    }
+    /*
+     * The decision point refuses a display session before anything is
+     * dispatched (`displayNotYet`, CA-K01); this is the second wall, for a
+     * dispatcher reached some other way. Nothing opens a display session in
+     * this version: the broker governs it in wave 3b (CA-K05).
+     */
+    if (input.display !== undefined || input.adapter === DISPLAY_ADAPTER) {
+      return displayRefusal(requestId, undefined);
     }
     const adapterName = input.adapter ?? "playwright";
     if (input.registeredAdapters) {
@@ -342,6 +354,7 @@ export async function dispatchConnect(
       adapter: adapterName,
       ...(input.app === undefined ? {} : { app: input.app }),
       ...(input.attach === undefined ? {} : { attach: input.attach }),
+      ...(input.display === undefined ? {} : { display: input.display }),
     });
     const label = input.url !== undefined ? pageName(input.url) : input.attach !== undefined ? pageName(input.attach) : input.app;
     const sessionId = ctx.sessions.create(surface, adapterName, {
@@ -1095,6 +1108,36 @@ export async function dispatchRequest(
   }
 }
 
+/** The display adapter's name (computer-control design §2). */
+export const DISPLAY_ADAPTER = "display";
+
+/**
+ * What a person reads when anything asks to control the screen in this version
+ * (CA-K01, the owner's answer of 2026-10-12: no one, a proven person included,
+ * until wave 3b puts the display behind the decision point).
+ */
+export const DISPLAY_NOT_YET =
+  "Controlling the whole screen is not available in this version of Yam. Nothing was done.";
+
+/** `UNSUPPORTED_OPERATION` for a display session, and nothing to retry. */
+export function displayRefusal(requestId: string, session: string | undefined): Record<string, unknown> {
+  const envelope = refusedEnvelope(requestId, session, "UNSUPPORTED_OPERATION", DISPLAY_NOT_YET, { kind: "display" }) as {
+    error: Record<string, unknown>;
+  } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, next: { kind: "do-not-retry" } } };
+}
+
+/**
+ * Input on a display session (design §12.1). Refused in this version, before
+ * any adapter is reached; the decision point refuses it first (CA-K01).
+ */
+export async function dispatchInput(
+  _ctx: DispatchContext,
+  input: { session?: string },
+): Promise<Record<string, unknown>> {
+  return displayRefusal(makeRequestId(), typeof input.session === "string" ? input.session : undefined);
+}
+
 export async function dispatchScreenshot(
   ctx: DispatchContext,
   input: { session: string; path?: string },
@@ -1104,6 +1147,9 @@ export async function dispatchScreenshot(
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
+  }
+  if (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:")) {
+    return displayRefusal(requestId, input.session);
   }
   try {
     /*

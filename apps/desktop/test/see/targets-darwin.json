@@ -1,5 +1,5 @@
 {
-  "$comment": "GET /targets as a private broker answered it on macOS, 2026-10-11 (yam surface targets --json with its own YAM_BROKER_STATE_DIR); the request id normalised.",
+  "$comment": "GET /targets as a private broker answered it on macOS, 2026-10-12 (yam surface targets --json with its own YAM_BROKER_STATE_DIR, at wave 3a; it lists the display adapter); the request id normalised.",
   "schemaVersion": "1.0",
   "requestId": "req_targets",
   "status": "succeeded",
@@ -34,6 +34,14 @@
         "adapter": "bidi",
         "ready": false,
         "reason": "no BiDi endpoint is named. Start Chrome or Firefox with a WebDriver BiDi endpoint and set YAM_BIDI_URL to it."
+      },
+      {
+        "id": "display",
+        "name": "display adapter",
+        "kind": "display",
+        "adapter": "display",
+        "ready": false,
+        "reason": "Yam cannot control the whole screen on this kind of computer yet."
       },
       {
         "id": "http",
@@ -146,6 +154,26 @@
         "range": "WebDriver BiDi as Chrome 130+ and Firefox 130+ speak it"
       },
       {
+        "adapter": "display",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "linux"
+        ],
+        "reason": "Yam cannot control the whole screen on this kind of computer yet.",
+        "prerequisites": [
+          "an X11 display",
+          "the X server's XTEST and X Resource extensions, and libXRes",
+          "python3 with ctypes in a system location"
+        ],
+        "probe": {
+          "present": false,
+          "reason": "Yam cannot control the whole screen on this kind of computer yet.",
+          "range": "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"
+        },
+        "range": "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"
+      },
+      {
         "adapter": "http",
         "registered": true,
         "available": true,
@@ -220,6 +248,6 @@
     ]
   },
   "timing": {
-    "totalMs": 140
+    "totalMs": 45
   }
 }

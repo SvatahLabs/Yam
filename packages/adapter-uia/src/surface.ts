@@ -108,6 +108,11 @@ export const UIA_CAPABILITIES: Capabilities = {
    * conformance case accepts from this adapter (Draft 2.29).
    */
   windowChrome: true,
+  // Computer control is the display adapter's alone (computer-control design §10).
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
   screenshot: true,
   restore: true,
 };

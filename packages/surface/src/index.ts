@@ -33,6 +33,10 @@ export {
   adapterFactory,
   createSurface,
   adapterDriver,
+  registerAdapterProbe,
+  adapterProbe,
+  type AdapterCheck,
+  type AdapterProbeAnswer,
   type AdapterDriver,
   type AdapterFactory,
 } from "./registry.js";

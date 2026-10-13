@@ -80,6 +80,8 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `DEFAULT_IGNORE_ATTRIBUTES` | variable | `DEFAULT_IGNORE_ATTRIBUTES = ["data-yam-eval"]` | The default of `bindings.ignoreAttributes` (LLD §3.5, §16, Draft 2.3). |
 | `defaultActionForRole` | function | `export function defaultActionForRole(role: string \| undefined): string` | The action an inspector opens on for an element of this role. |
 | `DESKTOP_CANDIDATE_KINDS` | variable | `DESKTOP_CANDIDATE_KINDS = ["automationId", "controlPath"] as const` | Desktop candidate kinds (Windows UIA, macOS AX). |
+| `DisplayPoint` | typealias | `export type DisplayPoint = z.infer<typeof displayPointSchema>;` |  |
+| `displayPointSchema` | variable | `displayPointSchema = z.union([` | A point in the batch's frame (the default), or in display space when it says |
 | `ElementDescription` | typealias | `export type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema = z` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
 | `Environment` | typealias | `export type Environment = z.infer<typeof environmentSchema>;` |  |
@@ -95,17 +97,38 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `FLOW_STATUSES` | variable | `FLOW_STATUSES = ["passed", "failed", "healed", "aborted"] as const` |  |
 | `FlowStatus` | typealias | `export type FlowStatus = z.infer<typeof flowStatusSchema>;` |  |
 | `flowStatusSchema` | variable | `flowStatusSchema = z.enum(FLOW_STATUSES)` |  |
+| `Frame` | typealias | `export type Frame = z.infer<typeof frameSchema>;` |  |
+| `FrameRequest` | typealias | `export type FrameRequest = z.infer<typeof frameRequestSchema>;` |  |
+| `frameRequestSchema` | variable | `frameRequestSchema = z` | What a frame-carrying screenshot is asked for (design §11.2, §14.1). |
+| `frameSchema` | variable | `frameSchema = z` | A frame (design §11.1): the image an agent was given and where it sits on the |
 | `GeneratedSchemas` | typealias | `export type GeneratedSchemas = Record<string, string>;` | Base name → generated JSON Schema text, exactly as it is written to disk. |
 | `generateJsonSchemas` | function | `export function generateJsonSchemas(): GeneratedSchemas` | Render every published schema (REQ-STD-1). |
 | `GEOMETRY_PREDICATE_KINDS` | variable | `GEOMETRY_PREDICATE_KINDS = ["location", "size", "box"] as const` |  |
 | `Guard` | typealias | `export type Guard = z.infer<typeof guardSchema>;` |  |
 | `guardSchema` | variable | `guardSchema = z` |  |
 | `HUMAN_PROVENANCE_MODEL` | variable | `HUMAN_PROVENANCE_MODEL = "human"` | The `model` value that marks a human, rather than model, decision. |
+| `INPUT_EVENTS_MAX` | variable | `INPUT_EVENTS_MAX = 50` | Events in one call (design §12.1). |
+| `INPUT_HOLD_MAX_MS` | variable | `INPUT_HOLD_MAX_MS = 10_000` | The longest a `hold` or a `wait` may last by default (design §12.1): a longer one is a request for a person. |
+| `INPUT_MODIFIERS` | variable | `INPUT_MODIFIERS = ["shift", "ctrl", "alt", "super"] as const` |  |
+| `INPUT_TEXT_MAX` | variable | `INPUT_TEXT_MAX = 10_000` | The longest text one `type` event carries. |
 | `INPUT_TYPES` | variable | `INPUT_TYPES = ["string", "number", "boolean", "json", "secret"] as const` |  |
+| `InputEvent` | typealias | `export type InputEvent = z.infer<typeof inputEventSchema>;` |  |
+| `inputEventSchema` | variable | `inputEventSchema = z.discriminatedUnion("type", [` | One event of an input batch (design §12.1). |
+| `InputEventType` | typealias | `export type InputEventType = InputEvent["type"];` |  |
+| `InputModifier` | typealias | `export type InputModifier = z.infer<typeof inputModifierSchema>;` |  |
+| `inputModifierSchema` | variable | `inputModifierSchema = z.enum(INPUT_MODIFIERS)` |  |
+| `InputOutcome` | typealias | `export type InputOutcome = z.infer<typeof inputOutcomeSchema>;` |  |
+| `inputOutcomeSchema` | variable | `inputOutcomeSchema = z` | What one event came to (design §12.1): run in order, stop at the first failure, answer every event. |
+| `InputRequest` | typealias | `export type InputRequest = z.infer<typeof inputRequestSchema>;` |  |
+| `inputRequestSchema` | variable | `inputRequestSchema = z` | The batch a display session runs (design §12.1). |
+| `InputResult` | typealias | `export type InputResult = z.infer<typeof inputResultSchema>;` |  |
+| `inputResultSchema` | variable | `inputResultSchema = z` |  |
 | `Invoker` | typealias | `export type Invoker = z.infer<typeof invokerSchema>;` |  |
 | `invokerSchema` | variable | `invokerSchema = z` |  |
 | `isHumanProvenance` | function | `export function isHumanProvenance(p: Provenance): boolean` | True when the provenance records a human decision rather than a model call. |
 | `isSecretField` | function | `export function isSecretField(describe: ElementDescription \| undefined): boolean` | Whether what a person types into this element is a secret, whatever the |
+| `MaskReason` | typealias | `export type MaskReason = z.infer<typeof maskReasonSchema>;` |  |
+| `maskReasonSchema` | variable | `maskReasonSchema = z.enum(["not shared", "secure field", "changed during capture"])` | Why a region of a frame is opaque (design §11.4). Names nothing of what was there. |
 | `MOBILE_CANDIDATE_KINDS` | variable | `MOBILE_CANDIDATE_KINDS = ["accessibilityId", "resourceId"] as const` | Mobile candidate kinds (Appium). |
 | `MODEL_TIERS` | variable | `MODEL_TIERS: readonly Tier[] = [2, 3]` | Tiers whose output came from a model and therefore requires provenance (REQ-STD-4). |
 | `NAMED_VALUE_PREDICATE_KINDS` | variable | `NAMED_VALUE_PREDICATE_KINDS = ["attribute", "css"] as const` |  |
@@ -121,6 +144,8 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Plan` | typealias | `export type Plan = z.infer<typeof planSchema>;` |  |
 | `planHash` | function | `export function planHash(plan: Record<string, unknown>): string` | Hash of a plan's *content* (REQ-COMP-7, REQ-AUTO-3). |
 | `planSchema` | variable | `planSchema = z` |  |
+| `PointerButton` | typealias | `export type PointerButton = z.infer<typeof pointerButtonSchema>;` |  |
+| `pointerButtonSchema` | variable | `pointerButtonSchema = z.enum(["left", "right", "middle"])` |  |
 | `Predicate` | typealias | `export type Predicate = z.infer<typeof predicateSchema>;` |  |
 | `PREDICATE_KINDS` | variable | `PREDICATE_KINDS = [` | Every predicate kind, in LLD §3.2 order. |
 | `predicateSchema` | variable | `predicateSchema = z.union([` |  |
@@ -179,7 +204,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `SurfaceCheckMessage` | typealias | `export type SurfaceCheckMessage = z.infer<typeof surfaceCheckMessageSchema>;` |  |
 | `surfaceCheckMessageSchema` | variable | `surfaceCheckMessageSchema = z` | `surface.check.schema.json` — request and response of `check()`. |
 | `SurfaceKind` | typealias | `export type SurfaceKind = z.infer<typeof surfaceKindSchema>;` |  |
-| `surfaceKindSchema` | variable | `surfaceKindSchema = z.enum(["web", "mobile", "desktop", "http", "process"])` | `process` is a terminal (T22, SF-22). |
+| `surfaceKindSchema` | variable | `surfaceKindSchema = z.enum(["web", "mobile", "desktop", "http", "process", "display"])` | `process` is a terminal (T22, SF-22). |
 | `SurfaceLocateMessage` | typealias | `export type SurfaceLocateMessage = z.infer<typeof surfaceLocateMessageSchema>;` |  |
 | `surfaceLocateMessageSchema` | variable | `surfaceLocateMessageSchema = z` | `surface.locate.schema.json` — candidate in, references out (used by the resolver). |
 | `SurfaceReadMessage` | typealias | `export type SurfaceReadMessage = z.infer<typeof surfaceReadMessageSchema>;` |  |

@@ -1,0 +1,110 @@
+{
+  "$id": "https://yam.svatah.com/schema/1.0.0/surface.display-frame.schema.json",
+  "$ref": "#/definitions/surface.display-frame",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "surface.display-frame": {
+      "additionalProperties": false,
+      "properties": {
+        "display": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "masked": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "box": {
+                "items": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                ],
+                "maxItems": 4,
+                "minItems": 4,
+                "type": "array"
+              },
+              "reason": {
+                "enum": [
+                  "not shared",
+                  "secure field",
+                  "changed during capture"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "box",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "origin": {
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "scale": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "takenAt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "display",
+        "origin",
+        "scale",
+        "width",
+        "height",
+        "takenAt",
+        "masked"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Display surface: a frame, where it sits on the display and what was masked (computer-control design §11). Yam schemaVersion 1.0.0.",
+  "title": "surface.display-frame",
+  "x-yam-schema-version": "1.0.0"
+}

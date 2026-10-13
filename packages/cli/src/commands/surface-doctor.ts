@@ -77,16 +77,17 @@ export interface SurfaceCheck {
  * Named here rather than derived from `listAdapters()` so that `--adapter foo`
  * can be refused with the list, and so the order a person reads is stable.
  */
-export const ADAPTERS = ["playwright", "bidi", "ax", "uia", "atspi", "process", "http", "appium"] as const;
+export const ADAPTERS = ["playwright", "bidi", "ax", "uia", "atspi", "process", "http", "appium", "display"] as const;
 
 /** The adapters whose own checks follow their `reachable` line. */
-const DEEPER_CHECKS = new Set(["ax", "uia"]);
+const DEEPER_CHECKS = new Set(["ax", "uia", "display"]);
 
 /** Whether an adapter is simply for another operating system. */
 function forAnotherPlatform(adapter: string): boolean {
   if (adapter === "ax") return process.platform !== "darwin";
   if (adapter === "uia") return process.platform !== "win32";
   if (adapter === "atspi") return process.platform !== "linux";
+  if (adapter === "display") return process.platform !== "linux";
   if (adapter === "process") return process.platform === "win32";
   return false;
 }
@@ -203,6 +204,8 @@ export async function surfaceChecks(
     });
     if (adapter === "ax" && probe.present) checks.push(...(await (options.quiet === true ? quietAxChecks() : axChecks())));
     if (adapter === "uia" && probe.present) checks.push(...(await uiaChecks()));
+    // The display's rows whatever the line above says (design §13.6): each says what is missing here.
+    if (adapter === "display") checks.push(...(await displayChecks()));
   }
   return checks;
 }
@@ -422,6 +425,25 @@ async function screenRecordingCheck(): Promise<SurfaceCheck> {
       "the adapter still reads the accessibility tree; a run simply has no screenshots, and " +
       "`surface screenshot` refuses rather than reporting one it did not take."
   };
+}
+
+/**
+ * The display's readiness rows (computer-control design §13.6), from the
+ * adapter's own answer — the one `probeAdapter("display")` reads — so the
+ * doctor and the probe are one function and cannot disagree.
+ */
+async function displayChecks(): Promise<SurfaceCheck[]> {
+  const { displayReadiness } = await import("@svatah/yam-adapter-display");
+  const answer = await displayReadiness();
+  return (answer.checks ?? []).map((check) => ({
+    adapter: "display",
+    name: check.name,
+    ok: check.ok,
+    detail: check.detail,
+    ...(check.fix === undefined ? {} : { fix: check.fix }),
+    ...(check.skipped === undefined ? {} : { skipped: check.skipped }),
+    ...(check.state === undefined ? {} : { state: check.state }),
+  }));
 }
 
 /** Windows UI Automation (REQ-ADP-6). */

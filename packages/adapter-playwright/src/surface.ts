@@ -182,6 +182,11 @@ export const PLAYWRIGHT_CAPABILITIES: Capabilities = {
   observe: true,
   // A page has no window frame of its own to publish.
   windowChrome: false,
+  // Computer control is the display adapter's alone (computer-control design §10).
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
   screenshot: true,
   restore: true,
 };

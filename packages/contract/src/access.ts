@@ -256,6 +256,24 @@ export const SENSITIVE_APPLICATIONS = [
 /** Chords the operating system or window manager consumes; they need `input.system`. */
 export const OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const;
 
+/**
+ * Chords that read or write the clipboard (design §12.1): they need
+ * `clipboard.read` or `clipboard.write` beside the keyboard. On X11 a middle
+ * click pastes the primary selection, so it needs `clipboard.read` too.
+ */
+export const CLIPBOARD_CHORDS = {
+  read: ["ctrl+v", "shift+Insert", "super+v", "ctrl+shift+v"],
+  write: ["ctrl+c", "ctrl+x", "ctrl+Insert", "shift+Delete", "super+c", "super+x", "ctrl+shift+c"],
+} as const;
+
+/**
+ * The stop chord (design §8): every agent stops when a person presses it. The
+ * app registers it, and so does the display driver where the OS lets it
+ * without another permission (`XGrabKey` on X11), so a stop works with the app
+ * closed.
+ */
+export const STOP_CHORD = "ctrl+alt+shift+Escape";
+
 /* ── principals, grants, requests ──────────────────────────────────────────── */
 
 /** Who is asking (design §3.1). `id` is per connection and unguessable. */

@@ -665,9 +665,9 @@ Exit codes: 0 ok
 ### `yam surface connect`
 
 ```text
-yam surface connect [--url <url> | --app <name> | --attach <endpoint>] [--adapter <name>] [--headed] [--json]
+yam surface connect [--url <url> | --app <name> | --attach <endpoint> | --display <id>] [--adapter <name>] [--headed] [--json]
 
-Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running.
+Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running. --display, the whole screen, is not available in this version.
 
   --url <url>          the URL to connect to; launches a browser
   --app <name>         an application that is already running, by process name
@@ -762,6 +762,20 @@ A picture of the target, when the adapter can take one.
   --session <id>     the session
   --path <file.png>  where to write it
   --json             one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam surface input`
+
+```text
+yam surface input --session <id> --input <events.json> [--json]
+
+Point, click, scroll, press keys and type on the whole screen. Not available in this version of Yam: it is refused, and nothing is done.
+
+  --session <id>         the session
+  --input <events.json>  the events, as a JSON file or - for stdin
+  --json                 one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 1 failed
 ```
@@ -879,7 +893,7 @@ yam surface doctor [--adapter <name>] [--json]
 
 Whether this host can reach each adapter: the browser, the pty, the server, the permission, the session, screen recording.
 
-  --adapter <name>  one of playwright, bidi, ax, uia, atspi, process, http, appium
+  --adapter <name>  one of playwright, bidi, ax, uia, atspi, process, http, appium, display
   --json            one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 1 failed
