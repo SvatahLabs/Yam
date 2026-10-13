@@ -426,10 +426,10 @@ describe("yam access watch and a copy of Yam it cannot watch (W2U-72)", () => {
       const view = await watching();
       await view.seen("Watching for requests.");
       await view.seen(SENTENCE_TWO);
-      const out = view.output();
-      expect(out, "it counted brokers it does not watch").not.toMatch(/on \d+ brokers/);
-      expect(out).toContain(`The one that keeps its state in ${join(root, "a-copy-that-is-gone")}: it could not be reached.`);
-      expect(out).toContain(`The one that keeps its state in ${join(root, "a-copy-that-refuses")}: it would not show this view what waits there.`);
+      // Each copy's line is written after the sentence that counts them: wait for it, not for the count alone (W3A-95).
+      await view.seen(`The one that keeps its state in ${join(root, "a-copy-that-is-gone")}: it could not be reached.`);
+      await view.seen(`The one that keeps its state in ${join(root, "a-copy-that-refuses")}: it would not show this view what waits there.`);
+      expect(view.output(), "it counted brokers it does not watch").not.toMatch(/on \d+ brokers/);
     } finally {
       for (const one of unregister) one();
       await refusing.close();
