@@ -182,7 +182,14 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
 function ConnectFirst(
   props: ScreenProps<SessionState> & { readonly mode: "record" | "say" },
 ): React.JSX.Element | null {
-  if (props.state.surface.session !== undefined) return null;
+  /*
+   * What is open is open, chosen or not (W3A-51), as the mode strip and the
+   * status line say (W2U-89). This asked only whether a session was chosen,
+   * and with a page open and none chosen — after Connect something else, or
+   * Flows and back, which clears the choice — Record and Say said "Nothing is
+   * connected" beside "1 session open".
+   */
+  if (props.state.surface.session !== undefined || props.state.surface.sessions.length > 0) return null;
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-surface`}>
       {props.mode === "record"

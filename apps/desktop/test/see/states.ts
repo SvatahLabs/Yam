@@ -309,6 +309,12 @@ export interface SeeState {
    * pass says so of each that is not there.
    */
   readonly shows?: readonly string[];
+  /**
+   * And what a person must not find drawn here (W3A-51): a sentence that
+   * says the opposite of what the screen shows beside it — "Nothing is
+   * connected" beside a page that is open — which no measure can see either.
+   */
+  readonly hides?: readonly string[];
   /** What a person does after the window opens to reach the state. */
   readonly reach?: (page: Page) => Promise<void>;
 }
@@ -389,6 +395,36 @@ export const SEE_STATES: readonly SeeState[] = [
       await connect(page);
       await page.locator("#surfaces-connect-another").click();
       await settle(page);
+    },
+  },
+  /*
+   * Record and Say with a page open and none chosen (W3A-51): after Connect
+   * something else, and after going to Flows and back, which clears the
+   * choice. Each said "Nothing is connected" beside "1 session open".
+   */
+  {
+    name: "session-another-record",
+    kind: "mode",
+    screen: "session",
+    responses: project({ surface: SURFACE_ONE }),
+    hides: ["#session-record-needs-surface"],
+    reach: async (page) => {
+      await connect(page);
+      await clickIf(page, "#surfaces-connect-another");
+      await clickIf(page, "#session-mode-record");
+    },
+  },
+  {
+    name: "session-back-say",
+    kind: "mode",
+    screen: "session",
+    responses: project({ surface: SURFACE_ONE }),
+    hides: ["#session-say-needs-surface"],
+    reach: async (page) => {
+      await connect(page);
+      await goTo(page, "flows");
+      await clickIf(page, "#rail-session");
+      await clickIf(page, "#session-mode-say");
     },
   },
   /*

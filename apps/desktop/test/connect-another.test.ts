@@ -11,9 +11,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { bridgeScript, buildRenderer, settle, startHost, type SeeHost } from "./see/host.js";
 import { open } from "./see/run.js";
-import { SEE_NOW, SEE_STATES } from "./see/states.js";
+import { SEE_NOW, SEE_STATES, goTo } from "./see/states.js";
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -60,5 +60,46 @@ describe("connecting something else while a session is open (W2U-89)", () => {
     await page.locator("#connect-kind-api").click();
     expect(await page.locator("#surfaces-url").isVisible()).toBe(true);
     expect(await page.locator("#surfaces-advanced[open]").count()).toBe(0);
+  });
+});
+
+/*
+ * W3A-51, from the wave 3a re-check of W2U-89: with a page open and none
+ * chosen — after Connect something else, or after going to Flows and back,
+ * which clears the choice — Record and Say said "Nothing is connected, so
+ * there is nothing to watch yet" beside "1 session open", Do's connected
+ * mark and a status line naming the page. What is open is open, chosen or
+ * not, as the mode strip and the status line already said (W2U-89).
+ */
+describe("Record and Say with a page open and none chosen (W3A-51)", () => {
+  const says = async (mode: "record" | "say"): Promise<{ needs: string; subtitle: string }> => {
+    await page.locator(`#session-mode-${mode}`).click();
+    await settle(page);
+    return {
+      needs: (await page.locator(`#session-${mode}-needs-surface`).count()) === 0 ? "" : await page.locator(`#session-${mode}-needs-surface`).innerText(),
+      subtitle: (await page.locator("#workspace").innerText()).replace(/\s+/g, " "),
+    };
+  };
+
+  it("after Connect something else: neither says nothing is connected", async () => {
+    const state = SEE_STATES.find((one) => one.name === "session-connect-another")!;
+    await open(page, host, state, "light");
+    for (const mode of ["record", "say"] as const) {
+      const seen = await says(mode);
+      expect(seen.needs, `${mode} says nothing is connected beside a page that is open`).not.toMatch(/Nothing is connected/);
+      // Record's title line says what is open; Say draws none.
+      if (mode === "record") expect(seen.subtitle).toContain("1 session open");
+    }
+  });
+
+  it("after Flows and back: Record does not say nothing is connected", async () => {
+    const state = SEE_STATES.find((one) => one.name === "session-one")!;
+    await open(page, host, state, "light");
+    await goTo(page, "flows");
+    await page.locator("#rail-session").click();
+    await settle(page);
+    const seen = await says("record");
+    expect(seen.needs, "Record says nothing is connected beside a page that is open").not.toMatch(/Nothing is connected/);
+    expect(seen.subtitle).toContain("1 session open");
   });
 });

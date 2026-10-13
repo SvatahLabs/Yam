@@ -57,13 +57,21 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
  * What the state says a person must find drawn, and is not (W3A-45): a
  * control whose absence is the defect, which no measure of what is drawn can
  * see — the chip's Stop before the broker's first answer was not cut or
- * covered, it was not there.
+ * covered, it was not there. And what it says must not be drawn, and is
+ * (W3A-51).
  */
 async function missingOf(page: Page, state: SeeState, at: string): Promise<Array<Omit<SeeFinding, "seen"> & { at: string }>> {
   const missing: Array<Omit<SeeFinding, "seen"> & { at: string }> = [];
   for (const selector of state.shows ?? []) {
     if ((await page.locator(selector).count()) > 0) continue;
     missing.push({ key: `${state.name} · missing · ${selector}`, state: state.name, rule: "missing", detail: `${selector} is not drawn, and a person needs it here`, at });
+  }
+  // And what the state says must not be drawn there, and is (W3A-51).
+  for (const selector of state.hides ?? []) {
+    const drawn = page.locator(selector);
+    if ((await drawn.count()) === 0) continue;
+    const words = ((await drawn.first().innerText()) ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    missing.push({ key: `${state.name} · drawn · ${selector}`, state: state.name, rule: "drawn", detail: `${selector} is drawn here, and says what is not so: "${words}"`, at });
   }
   return missing;
 }
