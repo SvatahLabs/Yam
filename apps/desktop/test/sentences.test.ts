@@ -48,6 +48,7 @@ const NAMES: Readonly<Record<string, string>> = {
   run: "comp · 7 steps · 9.29 s",
   heal: "comp",
   bindings: "checkout.pay-button",
+  "bindings-no-candidate": "checkout.pay-button",
   api: "active count",
   data: "data.yaml",
 };

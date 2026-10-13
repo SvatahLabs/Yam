@@ -330,7 +330,13 @@ function Plan({ state }: { readonly state: FlowsState }): React.JSX.Element {
       label="Compiled steps"
       rows={steps}
       rowKey={(row) => String(row.line)}
-      empty="Nothing compiled for this file yet. Press Compile to see the steps it makes."
+      /*
+       * GET /plan compiles the project each time Flows loads, so an empty tab is
+       * a file that compiles to no steps, or no file open — not one waiting for
+       * a Compile, which Flows does not show anyway (W3A-78). What to do is on
+       * this screen: a file on the left, or Record on its bar.
+       */
+      empty="No compiled steps to show. Choose a flow file on the left, or press Record to write one: its steps show here once it compiles, and Lint, below, says what stops it."
       columns={[
         { key: "line", header: "line", align: "right", cell: (row) => row.line },
         { key: "text", header: "step", monospace: true, cell: (row) => row.text.trim() },

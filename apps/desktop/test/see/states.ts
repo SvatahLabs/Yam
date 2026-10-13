@@ -463,6 +463,23 @@ export const SEE_STATES: readonly SeeState[] = [
   },
   {
     /*
+     * Flows' Plan tab with no steps to show (W3A-78): it said "Press Compile to
+     * see the steps it makes", and Flows has no Compile — nor would compiling
+     * fill it: GET /plan compiles the project each time the screen loads. No
+     * state opened the tab, so no pass read it.
+     */
+    name: "flows-plan-empty",
+    kind: "empty",
+    screen: "flows",
+    responses: project({ project: { ...(PROJECT.project as Raw), flows: [], stories: [] }, plan: { ...(PROJECT.plan as Raw), stories: [] }, flows: {} }),
+    reach: async (page) => {
+      await goTo(page, "flows");
+      await page.locator("#plan").click();
+      await settle(page);
+    },
+  },
+  {
+    /*
      * A request file the project cannot read (W2U-81). The project's check says
      * where in the file as a document would — "at `headers`" — and puts a
      * problem with the whole file at line 0; Flows drew the marks and a line
@@ -505,6 +522,30 @@ export const SEE_STATES: readonly SeeState[] = [
     },
   },
   { name: "bindings-empty", kind: "empty", screen: "bindings", responses: project({ bindings: [] }), reach: async (page) => goTo(page, "bindings") },
+  {
+    /*
+     * A binding with no candidate left, chosen (W3A-78): its inspector said
+     * "Press Verify to bind it again", and the button is Verify all bindings,
+     * which binds nothing. No state chose such an entry. It cannot be verified
+     * with nothing to resolve, so it is not.
+     */
+    name: "bindings-no-candidate",
+    kind: "one",
+    screen: "bindings",
+    responses: project({
+      bindingById: {
+        ...(PROJECT.bindingById as Record<string, string>),
+        "checkout.pay-button": (PROJECT.bindingById as Record<string, string>)["checkout.pay-button"]!
+          .replace(/ {2}- candidates:\n[\s\S]*?\n {4}context:/, "  - candidates: []\n    context:")
+          .replace("    verified: true", "    verified: false"),
+      },
+    }),
+    reach: async (page) => {
+      await goTo(page, "bindings");
+      await page.locator("#bindings-table tbody tr").filter({ hasText: "checkout.pay-button" }).first().click();
+      await settle(page);
+    },
+  },
   { name: "agents", kind: "many", screen: "agents", responses: project(), reach: async (page) => goTo(page, "agents") },
   { name: "api", kind: "one", screen: "api", responses: project(), reach: async (page) => { await goTo(page, "api"); await clickIf(page, "#api-requests tbody tr"); } },
   { name: "api-empty", kind: "empty", screen: "api", responses: project({ api: [] }), reach: async (page) => goTo(page, "api") },
