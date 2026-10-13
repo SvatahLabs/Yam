@@ -1056,9 +1056,15 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
  * up to 80 characters, and a renderer with less room than that shortens the
  * agent's name before anything else in the line, which it can do only if it
  * knows which words are the name.
+ *
+ * And before the first answer — a window just opened, or a broker that took
+ * the connection and has not answered — nothing is known either (W3A-45). It
+ * was the quiet state too, "No agents" with no Stop, for as long as the read
+ * was out; in the small window that left no Stop at all. It is unchecked, and
+ * says Yam is still checking.
  */
 export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string } {
-  if (state === undefined) return { kind: "none", words: "No agents", count: 0 };
+  if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
   if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);

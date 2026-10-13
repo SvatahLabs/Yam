@@ -951,3 +951,17 @@ describe("a lookalike of a paired agent's name, read as a person reads it (W3A-2
     for (const name of ["Claude Coder", "cursor", "Code", "Claude"]) expect(mark(name, ["Claude Code"]), name).toBe(own);
   });
 });
+
+/*
+ * W3A-45, from the wave 3a re-check of W2U-24: before the broker's first
+ * answer — the moment a window opens, or for as long as a broker that takes
+ * the connection and never answers keeps it — the chip had no state at all
+ * and said the quiet one, "No agents", with no Stop. Nothing was known: it is
+ * the unchecked state, which keeps Stop, and says it is still checking.
+ */
+describe("Access not answered yet keeps Stop (W3A-45)", () => {
+  it("is the unchecked state, not the quiet one, and says Yam is still checking", () => {
+    expect(chipOf(undefined)).toMatchObject({ kind: "unchecked", words: "Checking access…" });
+    expect(wordsFindings(chipOf(undefined).words)).toEqual([]);
+  });
+});

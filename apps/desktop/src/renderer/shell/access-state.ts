@@ -77,6 +77,15 @@ const UNCHECKED_WORDS = "Yam is still checking who may use your computer. Try ag
 const UNCHECKED: ScreenStateBase = { screen: "access", title: "Access", subtitle: "", status: "", sources: [], error: UNCHECKED_WORDS };
 
 /**
+ * The Access screen before the broker's first answer (W3A-45): its own title,
+ * and a status line that says Yam is still checking. Opened then, Access drew
+ * the screen that was showing before it — "Settings / Session", Session's
+ * form under Access's actions — for as long as the read was out.
+ */
+export const ACCESS_CHECKING_WORDS = "Yam is still checking who may use your computer.";
+export const ACCESS_CHECKING: ScreenStateBase = { screen: "access", title: "Access", subtitle: "", status: ACCESS_CHECKING_WORDS, sources: [] };
+
+/**
  * Why this window may not run an access action now, or `undefined` when it
  * may (design §10.2, §16.1; W2U-44).
  *

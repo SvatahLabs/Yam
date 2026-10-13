@@ -41,6 +41,7 @@ import {
   type Action,
   type ChipKind,
   type SaidAsk,
+  type ScreenStateBase,
 } from "@svatah/yam-screens";
 import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -606,6 +607,35 @@ export function AccessChip(props: {
  */
 export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction">): React.JSX.Element {
   return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />;
+}
+
+/**
+ * Access before the broker's first answer (W3A-45): its title and Stop every
+ * agent, as when it could not be checked, and that Yam is still checking.
+ * Opened then, it drew the screen that was showing before it.
+ */
+export function AccessChecking(props: {
+  readonly state: ScreenStateBase;
+  readonly actions: readonly Action[];
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+}): React.JSX.Element {
+  return (
+    <>
+      <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />
+      <p className="sv-empty" id="access-checking" role="status">
+        {props.state.status} Stopping every agent works without that check.
+      </p>
+    </>
+  );
+}
+
+/** Its inspector then (W3A-45): nothing to show yet, and never that nothing is waiting. */
+export function AccessCheckingInspector(): React.JSX.Element {
+  return (
+    <EmptyInspector id="inspector-request" title="Requests">
+      Yam is still checking who may use your computer, so there is nothing to show here yet.
+    </EmptyInspector>
+  );
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

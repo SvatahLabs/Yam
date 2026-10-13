@@ -35,6 +35,7 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     theme,
     ...(state.failedToOpen === undefined ? {} : { failed: state.failedToOpen }),
     ...(state.firstRun === undefined ? {} : { firstRun: "1", recents: JSON.stringify(state.firstRun.recents) }),
+    ...(state.unanswered === undefined ? {} : { unanswered: state.unanswered }),
   });
   await page.goto(`${host.origin}/?state=${encodeURIComponent(state.name)}${state.small === true ? "&small=1" : ""}#${hash.toString()}`);
   if (state.small === true) {
@@ -50,6 +51,21 @@ export async function open(page: Page, host: SeeHost, state: SeeState, theme: st
     await state.reach(page);
     await settle(page);
   }
+}
+
+/**
+ * What the state says a person must find drawn, and is not (W3A-45): a
+ * control whose absence is the defect, which no measure of what is drawn can
+ * see — the chip's Stop before the broker's first answer was not cut or
+ * covered, it was not there.
+ */
+async function missingOf(page: Page, state: SeeState, at: string): Promise<Array<Omit<SeeFinding, "seen"> & { at: string }>> {
+  const missing: Array<Omit<SeeFinding, "seen"> & { at: string }> = [];
+  for (const selector of state.shows ?? []) {
+    if ((await page.locator(selector).count()) > 0) continue;
+    missing.push({ key: `${state.name} · missing · ${selector}`, state: state.name, rule: "missing", detail: `${selector} is not drawn, and a person needs it here`, at });
+  }
+  return missing;
 }
 
 export async function seeAll(options: { shots?: string; only?: (name: string) => boolean } = {}): Promise<SeeReport> {
@@ -79,7 +95,7 @@ export async function seeAll(options: { shots?: string; only?: (name: string) =>
           const at = `${size.name} ${theme}`;
           for (const state of here) {
             await open(page, host, state, theme);
-            for (const finding of await findingsOf(page, state.name, at)) {
+            for (const finding of [...(await findingsOf(page, state.name, at)), ...(await missingOf(page, state, at))]) {
               const known = byKey.get(finding.key);
               if (known === undefined) byKey.set(finding.key, { key: finding.key, state: finding.state, rule: finding.rule, detail: finding.detail, seen: [finding.at] });
               else if (!known.seen.includes(finding.at)) known.seen.push(finding.at);

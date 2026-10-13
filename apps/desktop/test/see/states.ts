@@ -60,6 +60,13 @@ export const QUIET: NonNullable<FakeResponses["access"]> = {
 };
 
 const PERSON_ACCESS: NonNullable<FakeResponses["access"]> = { status: personStatus(), agents: PERSON.agents, os: PERSON.os };
+
+/**
+ * Before the broker's first answer (W3A-45): what the service says of Access
+ * while its broker has taken the connection and not answered — nothing, for
+ * as long as the window looks.
+ */
+const UNANSWERED: NonNullable<FakeResponses["access"]> = { ...QUIET, status: new Promise<never>(() => undefined) };
 /** A person with one request waiting: what the request panel is drawn from, for a case that answers it. */
 export const PERSON_REQUEST = PERSON_ACCESS;
 
@@ -270,6 +277,18 @@ export interface SeeState {
   readonly firstRun?: { readonly recents: readonly string[] };
   /** Drawn in the small window (`?small=1`), not the main one (W2U-73). */
   readonly small?: true;
+  /**
+   * The service's path this state never answers, as a broker that took the
+   * connection and never answers does (W3A-45): the pass does not wait for it
+   * to settle.
+   */
+  readonly unanswered?: string;
+  /**
+   * What a person must find drawn in this state (W3A-45): a control whose
+   * absence is the defect, which no measure of what is drawn can see. The
+   * pass says so of each that is not there.
+   */
+  readonly shows?: readonly string[];
   /** What a person does after the window opens to reach the state. */
   readonly reach?: (page: Page) => Promise<void>;
 }
@@ -400,6 +419,21 @@ export const SEE_STATES: readonly SeeState[] = [
       await page.locator("#surfaces-adapters-other tbody tr").last().scrollIntoViewIfNeeded();
       await settle(page);
     },
+  },
+  /*
+   * The window before the broker's first answer (W3A-45): as it opens, and for
+   * as long as a broker that took the connection keeps it. The chip said "No
+   * agents", with no Stop.
+   */
+  { name: "session-checking", kind: "empty", screen: "session", responses: project({ access: UNANSWERED }), unanswered: "/access", shows: ["#access-chip-stop"] },
+  {
+    name: "access-checking",
+    kind: "empty",
+    screen: "access",
+    responses: project({ access: UNANSWERED }),
+    unanswered: "/access",
+    shows: ["#access-chip-stop", "#action-access-stop", "#access-checking"],
+    reach: async (page) => goTo(page, "access"),
   },
   { name: "session-request", kind: "request", screen: "session", responses: project({ access: PERSON_ACCESS }) },
   { name: "session-requests-many", kind: "long", screen: "session", responses: project({ access: MANY_REQUESTS }) },
@@ -626,6 +660,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-unpaired", kind: "request", screen: "small", responses: project({ access: SMALL_UNPAIRED }), small: true },
   { name: "small-elsewhere", kind: "request", screen: "small", responses: project({ access: SMALL_ELSEWHERE }), small: true },
   { name: "small-lookalike-elsewhere", kind: "many", screen: "small", responses: project({ access: SMALL_LOOKALIKE_ELSEWHERE }), small: true },
+  /* Before the broker's first answer (W3A-45): the small window had no Stop at all. */
+  { name: "small-checking", kind: "empty", screen: "small", responses: project({ access: UNANSWERED }), small: true, unanswered: "/access", shows: ["#access-chip-stop"] },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",
@@ -686,6 +722,8 @@ export const FIRST_USE_SIZES: readonly SeeSize[] = [
  */
 export const FIRST_USE: ReadonlySet<string> = new Set([
   "session-first-run",
+  "session-checking",
+  "access-checking",
   "session-empty",
   "session-one",
   "session-connect-failed",

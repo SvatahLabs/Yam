@@ -18,7 +18,7 @@
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
 import { followedBrokers, triggerStop } from "./commands/access.js";
-import { answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
+import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
 
 const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
@@ -47,6 +47,18 @@ async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> 
   return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
 }
 
+/**
+ * How long the service's own broker has to answer a read a view draws Access
+ * from (W3A-45): the person's status, the agents, this computer's
+ * permissions. Those reads had no limit, and a broker that took the
+ * connection and never answered held them — and the app's chip, which drew
+ * "No agents" with no Stop meanwhile — for as long as Node would wait, five
+ * minutes. Past it the read fails and the views say Access was not checked,
+ * with Stop. An export of the record is the person's own ask, and is not
+ * limited.
+ */
+export const ACCESS_READ_WAIT_MS = 10_000;
+
 export interface AccessRoute {
   readonly name: string;
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
@@ -57,12 +69,18 @@ export interface AccessRoute {
 /** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
 export function accessRoutes(
   start: () => Promise<{ url: string; token: string }>,
-  /** For a test: the broker call, what opens a setting, and the other brokers on the account. */
-  seams: { readonly call?: typeof accessBroker; readonly open?: (url: unknown) => boolean; readonly others?: (own: { url: string }) => Promise<Followed[]> } = {},
+  /** For a test: the broker call, what opens a setting, the other brokers on the account, and how long a read is given. */
+  seams: {
+    readonly call?: typeof accessBroker;
+    readonly open?: (url: unknown) => boolean;
+    readonly others?: (own: { url: string }) => Promise<Followed[]>;
+    readonly within?: number;
+  } = {},
 ): AccessRoute[] {
   const call = seams.call ?? accessBroker;
   const others = seams.others ?? otherBrokers;
   const open = seams.open ?? ((url: unknown) => openSetting(url));
+  const within = seams.within ?? ACCESS_READ_WAIT_MS;
   return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
     name: operation.name,
     method: operation.service.method,
@@ -124,12 +142,13 @@ export function accessRoutes(
        * over without a word hid whatever waited on it.
        */
       const status = async (): Promise<{ status: number; body: unknown }> => {
-        const own = await call({ ...broker, hello: AS_APP }, "GET", "/access");
+        // In the time a read is given (W3A-45); each other copy in the time it is waited for, which lets its read go too.
+        const own = await call({ ...broker, hello: AS_APP }, "GET", "/access", undefined, { within });
         if (own.status !== 200) return own;
         const body = await withFollowed(
           own.body as Record<string, unknown>,
           await others(broker),
-          (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access"),
+          (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access", undefined, { within: FOLLOW_WAIT_MS }),
           (request, other) => elsewhere.set(waitingKey(other.url, request), other),
         );
         return { status: 200, body };
@@ -174,7 +193,9 @@ export function accessRoutes(
       }
       if (operation.service.method === "GET" || operation.service.method === "DELETE") {
         const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
-        return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`);
+        // A read in the time a read is given (W3A-45), but the record's export, which a person asked for and watches.
+        const limited = operation.service.method === "GET" && operation.name !== "log" ? { within } : {};
+        return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`, undefined, limited);
       }
       return await call(address, operation.service.method, path, rest);
     },

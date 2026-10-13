@@ -169,7 +169,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
 | `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
-| `helloBroker` | function | `export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown; notAPerson?: string }>` | Introduce this process to a broker, or answer the introduction already made. |
+| `helloBroker` | function | `export async function helloBroker(address: BrokerAddress, signal?: AbortSignal): Promise<{ connection: string; principal: unknown; notAPerson?: string }>` | Introduce this process to a broker, or answer the introduction already made. |
 | `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
 | `HelperRecord` | interface | `export interface HelperRecord` | A live driver helper, as it registers itself (design §6, §8). |
 | `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |

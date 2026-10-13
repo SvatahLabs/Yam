@@ -107,26 +107,38 @@ function mounted(view: RenderResult, fake: FakeService, responses: FakeResponses
 }
 
 /**
+ * What the chip says before the window's Access has answered: "Checking
+ * access…" (W3A-45) — and, before that, the quiet state's words, which it
+ * said then as well.
+ */
+const UNANSWERED = /^Access: (No agents|Checking access…)$/;
+
+/** What mounting waits for: by default, the window's Access answered; `answered: false` for a test of the wait itself. */
+interface MountOptions {
+  readonly answered?: boolean;
+}
+
+/**
  * The main window, on Session, once Session and the window's Access have
  * loaded — which the chip says when the broker's answers have an agent or a
  * request in them, as `access()`'s do.
  */
-export async function mountShell(answers: AccessAnswers): Promise<Mounted> {
+export async function mountShell(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
   installBridge();
   const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
   const view = render(<Shell client={fake as unknown as ServiceClient} project="/tmp/yam-shell-harness" serviceUrl="http://127.0.0.1:1" />);
-  await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toBe("Access: No agents"));
+  if (options.answered !== false) await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toMatch(UNANSWERED));
   await waitFor(() => expect(view.container.querySelector("#workspace")?.textContent ?? "").not.toContain("Loading"));
   return mounted(view, fake, responses);
 }
 
 /** The small window (`?small=1`, a desktop with no tray), once its Access has loaded. */
-export async function mountSmall(answers: AccessAnswers): Promise<Mounted> {
+export async function mountSmall(answers: AccessAnswers, options: MountOptions = {}): Promise<Mounted> {
   const responses = { ...FIXTURES, access: answers } as FakeResponses & { access: AccessAnswers };
   const fake = fakeService(responses);
   const view = render(<SmallWindow client={fake as unknown as ServiceClient} />);
-  await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toBe("Access: No agents"));
+  if (options.answered !== false) await waitFor(() => expect(view.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "").not.toMatch(UNANSWERED));
   return mounted(view, fake, responses);
 }
 

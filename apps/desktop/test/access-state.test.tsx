@@ -199,3 +199,65 @@ describe("every holder of Access keeps the newest (W2U-42)", () => {
     expect(shown.chip).toBe("Access: 1 request waiting");
   });
 });
+
+/**
+ * Before the broker's first answer (W3A-45, from the wave 3a re-check of
+ * W2U-24). The window has no Access yet the moment it opens, and for as long
+ * as a broker that took the connection keeps it without answering — and the
+ * chip drew that as its quiet state, "No agents", with no Stop: in the small
+ * window, no Stop anywhere. Nothing is known then, which is the unchecked
+ * state, and a stop needs no answer from the broker.
+ */
+describe("before the broker's first answer (W3A-45)", () => {
+  /** `GET /access` as a broker answers it that took the connection and never answers. */
+  const NEVER = (): Promise<unknown> => new Promise(() => undefined);
+  /** The chip's words and its Stop. */
+  const chipOf = (window: Mounted): { label: string; stop: HTMLButtonElement | null } => ({
+    label: window.container.querySelector("#access-chip")?.getAttribute("aria-label") ?? "",
+    stop: window.container.querySelector<HTMLButtonElement>("#access-chip-stop"),
+  });
+
+  it("the main window: the chip says Yam is still checking, keeps Stop, and Stop stops", async () => {
+    const shell = await mountShell({ ...access(), status: NEVER() }, { answered: false });
+    await settle(50);
+    const chip = chipOf(shell);
+    expect(chip.label, "the chip said a quiet state nobody had told it").toBe("Access: Checking access…");
+    expect(chip.stop, "no Stop on the chip before Access answered").not.toBeNull();
+    await act(async () => chip.stop!.click());
+    await waitFor(() => expect(shell.called()).toContain("postAccessStop"));
+  });
+
+  it("the main window's Access: its own title, Stop every agent, and that Yam is still checking — not the screen that was showing", async () => {
+    const shell = await mountShell({ ...access(), status: NEVER() }, { answered: false });
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await settle(50);
+    const title = shell.container.querySelector("#toolbar-title")?.textContent;
+    expect(title, "Access drew the screen that was showing before it").toBe("Access");
+    expect(shell.container.querySelector("#crumb-screen")?.textContent ?? "", "the top bar named another screen").not.toBe("Session");
+    expect(shell.container.querySelector("#action-access-stop"), "no Stop every agent on Access before it answered").not.toBeNull();
+    expect(shell.container.querySelector("#workspace")?.textContent).toContain("Yam is still checking who may use your computer.");
+    expect(shell.container.querySelector("#session-mode-explain"), "Session's own controls on Access").toBeNull();
+  });
+
+  it("the small window: the chip says Yam is still checking, keeps Stop, and Stop stops", async () => {
+    const small = await mountSmall({ ...access(), status: NEVER() }, { answered: false });
+    await settle(50);
+    const chip = chipOf(small);
+    expect(chip.label, "the chip said a quiet state nobody had told it").toBe("Access: Checking access…");
+    expect(chip.stop, "no Stop anywhere in the small window before Access answered").not.toBeNull();
+    await act(async () => chip.stop!.click());
+    await waitFor(() => expect(small.called()).toContain("postAccessStop"));
+  });
+
+  it("the small window: a first answer that comes late — Stop while it is out, what it says once it is in", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const late = new Promise((done) => (answer = done));
+    const small = await mountSmall({ ...access(), status: late }, { answered: false });
+    await settle(50);
+    expect(chipOf(small).label).toBe("Access: Checking access…");
+    expect(chipOf(small).stop, "no Stop while the first answer was out").not.toBeNull();
+    await act(async () => answer(answered({ requests: [asked("ar_late")] })));
+    await waitFor(() => expect(chipOf(small).label).toBe("Access: 1 request waiting"));
+    expect(small.container.querySelector("#request-panel")).not.toBeNull();
+  });
+});

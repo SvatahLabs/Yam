@@ -213,14 +213,17 @@ export function bridgeScript(): string {
     /*
      * How many of the renderer's asks of the service are still on their way,
      * body and all, for \`settle\` (W2U-67). The event stream never ends, and
-     * is not one of them.
+     * is not one of them; nor is an ask the state's service never answers,
+     * as a broker that took the connection never does (W3A-45).
      */
     let asking = 0;
     Object.defineProperty(window, "__seeAsking", { get: () => asking });
+    const unanswered = hash.get("unanswered");
     const fetched = window.fetch.bind(window);
     window.fetch = (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/events/sse")) return fetched(input, init);
+      if (unanswered && new URL(url, location.href).pathname.endsWith(unanswered)) return fetched(input, init);
       asking += 1;
       return fetched(input, init).then(
         (response) => response.clone().arrayBuffer().then(() => response, () => response).finally(() => { asking -= 1; }),

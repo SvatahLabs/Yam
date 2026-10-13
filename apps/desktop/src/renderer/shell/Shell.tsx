@@ -71,8 +71,8 @@ import {
 } from "@svatah/yam-screens";
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
-import { AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
-import { refusal, useAccess } from "./access-state.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
+import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -243,7 +243,16 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * after an event (`useAccess`, W2-51), so the screen drawn from it does too.
    */
   useEffect(() => {
-    if (showing !== "access" || access === undefined) return;
+    if (showing !== "access") return;
+    /*
+     * Before the broker's first answer, Access is still Access (W3A-45): its
+     * title, Stop every agent, and that Yam is still checking. It drew the
+     * screen that was showing before it, under Access's own actions.
+     */
+    if (access === undefined) {
+      setState(ACCESS_CHECKING);
+      return;
+    }
     setState(params.selected === undefined ? access : { ...access, selected: params.selected });
   }, [access, params, showing]);
 
@@ -785,7 +794,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportScreen state={state as ImportState} {...shared} />;
       case "access":
-        return <AccessScreen state={state as AccessState} {...shared} />;
+        return access === undefined ? <AccessChecking state={state} actions={actions} onAction={(id) => void runAction(id)} /> : <AccessScreen state={state as AccessState} {...shared} />;
       case "settings":
         return <SettingsScreen state={state as SettingsState} {...shared} {...(appearance === undefined ? {} : { appearance })} />;
       default:
@@ -832,6 +841,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
       case "access":
+        if (access === undefined) return <AccessCheckingInspector />;
         return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;

@@ -6,7 +6,8 @@
  * fixtures (`test/see/`); at 1100×760, as a page and as a window's content;
  * the first-use states at 900×680 and at 1280×800 zoomed to 200 % (W2U-13);
  * and the small access window at its own size (W2U-73).
- * Every finding the geometry pass and the words check make is compared with
+ * Every finding the geometry pass and the words check make — and each control
+ * a state says a person must find drawn and is not (W3A-45) — is compared with
  * `test/see/ledger.json`: what the app as wave 2 left it was measured to do
  * wrong, and what each later commit has not yet fixed. A finding not in the
  * ledger is a new defect and fails; a ledger line no longer seen is fixed and

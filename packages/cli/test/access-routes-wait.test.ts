@@ -1,0 +1,66 @@
+/**
+ * The service's reads of Access end when the broker never answers (W3A-45,
+ * from the wave 3a re-check of W2U-24).
+ *
+ * The app's chip and its small window are drawn from the person's
+ * `GET /access`, which the service answers by asking its broker. That ask had
+ * no time limit: a broker that took the connection and never answered kept
+ * the read — and the window's Access — for as long as Node would wait, five
+ * minutes, and every read every fifteen seconds after it joined the queue.
+ * Now each read the Access screen is drawn from is given a time, its
+ * introduction included; past it the read fails, and the views say Access
+ * was not checked, with Stop.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer, type Server } from "node:http";
+import type { Socket } from "node:net";
+import { ACCESS_READ_WAIT_MS, accessRoutes } from "../src/access-routes.js";
+
+const held: Socket[] = [];
+let broker: Server;
+let url = "";
+
+beforeAll(async () => {
+  // A broker that introduces the person and then never answers what is asked.
+  broker = createServer((request, response) => {
+    if (request.method === "POST" && request.url === "/hello") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ connection: "c_app", principal: { kind: "person", channel: "app" } }));
+      return;
+    }
+    held.push(request.socket);
+  });
+  url = await new Promise((done) => broker.listen(0, "127.0.0.1", () => done(`http://127.0.0.1:${String((broker.address() as { port: number }).port)}`)));
+});
+
+afterAll(async () => {
+  for (const one of held) one.destroy();
+  await new Promise<void>((done) => broker.close(() => done()));
+});
+
+/** What became of a route's answer within `ms`: its status, why it failed, or that it was still waiting. */
+async function within(answer: Promise<{ status: number }>, ms: number): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((done) => (timer = setTimeout(() => done("still waiting"), ms)));
+  try {
+    return await Promise.race([answer.then((one) => `answered ${String(one.status)}`, (error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+describe("the service's reads of Access, of a broker that never answers (W3A-45)", () => {
+  it("end in the time each is given, for the person's status, the agents and this computer's permissions", async () => {
+    const routes = accessRoutes(async () => ({ url, token: "the-service" }), { others: async () => [], within: 300 });
+    const route = (name: string) => routes.find((one) => one.name === name)!;
+    for (const name of ["status", "agents", "os"]) {
+      expect(await within(route(name).run({}, { person: true }), 3_000), `${name}: the read waited on a broker that never answers`).toBe(
+        "failed: Yam's broker did not answer within 1 second.",
+      );
+    }
+  });
+
+  it("are given seconds, not minutes, by default", () => {
+    expect(ACCESS_READ_WAIT_MS).toBeGreaterThanOrEqual(2_000);
+    expect(ACCESS_READ_WAIT_MS).toBeLessThanOrEqual(15_000);
+  });
+});

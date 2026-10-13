@@ -1938,8 +1938,13 @@ const connections = new Map<string, Promise<{ connection: string; principal: unk
 const identityKey = (address: BrokerAddress): string =>
   `${address.url}\u0000${address.token}\u0000${address.instance ?? ""}\u0000${JSON.stringify(address.hello ?? null)}`;
 
-/** Introduce this process to a broker, or answer the introduction already made. */
-export async function helloBroker(address: BrokerAddress): Promise<{ connection: string; principal: unknown; notAPerson?: string }> {
+/**
+ * Introduce this process to a broker, or answer the introduction already made.
+ * `signal` ends an introduction this call makes, as a call with a time limit
+ * gives it (W3A-45); one that ends is forgotten, and the next call introduces
+ * this process again.
+ */
+export async function helloBroker(address: BrokerAddress, signal?: AbortSignal): Promise<{ connection: string; principal: unknown; notAPerson?: string }> {
   const key = identityKey(address);
   let made = connections.get(key);
   if (made === undefined) {
@@ -1955,6 +1960,7 @@ export async function helloBroker(address: BrokerAddress): Promise<{ connection:
         method: "POST",
         headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json" },
         body: JSON.stringify(declaration),
+        ...(signal === undefined ? {} : { signal }),
       });
       const body = (await response.json()) as { connection?: string; principal?: unknown; message?: string; notAPerson?: string };
       if (!response.ok || typeof body.connection !== "string") {
@@ -2009,15 +2015,25 @@ export async function decideBroker(
  * Call one of the broker's access routes (design §14.1), as whoever
  * `address.hello` says. Answers the status and the body; a body that is not
  * JSON is answered as text.
+ *
+ * `within` is how long the broker has to answer, its introduction included
+ * (W3A-45): past it the call is let go and fails, saying the broker did not
+ * answer. None by default — a person's own answer, a pairing, an export take
+ * as long as they take — and the views give their reads one: a broker that
+ * took the connection and never answered held them, and the app's chip with
+ * them, for as long as Node would wait.
  */
 export async function accessBroker(
   address: BrokerAddress,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: Record<string, unknown>,
+  options: { readonly within?: number } = {},
 ): Promise<{ status: number; body: unknown }> {
+  const limit = options.within === undefined ? undefined : answerWithin(options.within);
+  const signal = limit?.signal;
   const send = async (): Promise<Response> => {
-    const { connection } = await helloBroker(address);
+    const { connection } = await untilAborted(helloBroker(address, signal), signal);
     return await fetch(`${address.url}${path}`, {
       method,
       headers: {
@@ -2026,19 +2042,57 @@ export async function accessBroker(
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(signal === undefined ? {} : { signal }),
     });
   };
-  let response = await send();
-  if (response.status === 428) {
-    connections.delete(identityKey(address));
-    response = await send();
-  }
-  const text = await response.text();
   try {
-    return { status: response.status, body: JSON.parse(text) as unknown };
-  } catch {
-    return { status: response.status, body: text };
+    let response = await send();
+    if (response.status === 428) {
+      connections.delete(identityKey(address));
+      response = await send();
+    }
+    const text = await response.text();
+    try {
+      return { status: response.status, body: JSON.parse(text) as unknown };
+    } catch {
+      return { status: response.status, body: text };
+    }
+  } catch (error) {
+    // Let go because the time ran out: said as that, whatever the fetch threw.
+    if (signal?.aborted === true) throw signal.reason;
+    throw error;
+  } finally {
+    limit?.clear();
   }
+}
+
+/** A signal that ends a call after `ms`, with why in a person's words (W3A-45). */
+function answerWithin(ms: number): { readonly signal: AbortSignal; clear(): void } {
+  const controller = new AbortController();
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const timer = setTimeout(() => controller.abort(new Error(`Yam's broker did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`)), ms);
+  timer.unref?.();
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
+/** `work`, or the signal's reason as soon as it aborts: an introduction another call made may have no limit of its own. */
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return await work;
+  if (signal.aborted) throw signal.reason;
+  return await new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(signal.reason as Error);
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", stop);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", stop);
+        reject(error as Error);
+      },
+    );
+  });
 }
 
 /**
