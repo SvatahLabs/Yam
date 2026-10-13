@@ -11,7 +11,10 @@
  * version tests construct it. `*` is `{ all: true }`: every application but
  * the hard exclusions, which are honoured whatever the scope says (W2-39's
  * part in this wave). A process that appears after the set was made is judged
- * by its executable, so a new copy of an excluded program is excluded too.
+ * by its executable's real path, so a new process of an excluded program is
+ * excluded too; the same program copied to another path is not, unless the
+ * set names that path or that process (W3A-10). Making the set from what a
+ * program is, not where it lies, is the decision point's, in wave 3b.
  */
 import type { ProcessIdentity, WindowInfo } from "./types.js";
 
