@@ -34,7 +34,10 @@
  *   fill standing out from what is behind it at 3:1 or more (W2U-25);
  * - **primary** — more than one primary action in sight (W3A-89);
  * - **repeat** — a table's caption drawn under a title that says the same
- *   (W3A-89).
+ *   (W3A-89);
+ * - **empty-column** — a column of a table whose every row says "—" (W3A-89).
+ *
+ * A column's header of two words is held to word-per-line too (W3A-89).
  *
  * For clip and reach, a box that scrolls brings what it holds into view only
  * along an axis it really scrolls, and only when it can itself be seen
@@ -430,11 +433,12 @@ export function measure(options) {
    * of code draws as they are written are not counted.
    */
   for (const run of runs) {
-    if (run.rects.length < 3) continue;
+    if (run.rects.length < (run.element.closest("th") !== null ? 2 : 3)) continue;
     if (run.element.closest("pre, textarea, .sv-code, .sv-block") !== null || getComputedStyle(run.element).whiteSpace.startsWith("pre")) continue;
     const text = run.node.textContent || "";
     const words = Array.from(text.matchAll(/\S+/g));
-    if (words.length < 3) continue;
+    // A column's header of two words is a name too: Access's "Given to" drawn "Given / to" at 1280 (W3A-89).
+    if (words.length < (run.element.closest("th") !== null ? 2 : 3)) continue;
     const range = document.createRange();
     /** @type {number[]} */
     const tops = [];
@@ -446,7 +450,7 @@ export function measure(options) {
     }
     const height = run.rects[0].height;
     const shared = tops.some((top, at) => at > 0 && Math.abs(top - tops[at - 1]) < height / 2);
-    if (tops.length >= 3 && !shared) {
+    if (tops.length >= (run.element.closest("th") !== null ? 2 : 3) && !shared) {
       violations.push({ rule: "word-per-line", a: nameOf(run.element), detail: `drawn one word to a line: "${text.replace(/\s+/g, " ").trim().slice(0, 60)}"` });
     }
   }
@@ -647,6 +651,24 @@ export function measure(options) {
       if (!shown(caption) || !measured(caption)) continue;
       if ((caption.textContent || "").replace(/\s+/g, " ").trim().toLowerCase() === said) violations.push({ rule: "repeat", a: nameOf(caption), detail: `a caption that repeats the screen's title, "${said}"` });
     }
+  }
+
+  /*
+   * empty-column: a column of a table whose every row says "—" (W3A-89). On
+   * Linux no permission is given to a program, and Access's "Given to"
+   * column said "—" on every row: a header and a column of dashes in a table
+   * already too narrow for what its rows say.
+   */
+  for (const table of Array.from(document.querySelectorAll("table"))) {
+    if (!shown(table) || !measured(table)) continue;
+    const headers = Array.from(table.querySelectorAll("thead th"));
+    const rows = Array.from(table.querySelectorAll("tbody tr"));
+    if (rows.length < 2) continue;
+    headers.forEach((header, at) => {
+      const name = (header.textContent || "").trim();
+      if (name === "") return;
+      if (rows.every((row) => (row.children[at]?.textContent || "").trim() === "—")) violations.push({ rule: "empty-column", a: nameOf(header), detail: `every row of "${name}" says "—"` });
+    });
   }
 
   /*

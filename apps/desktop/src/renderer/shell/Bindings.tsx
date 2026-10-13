@@ -56,6 +56,8 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
             {
               key: "matched",
               header: "matched by",
+              // Room for its name on one line: "Matched / by" at 1280 (W3A-89).
+              floor: 96,
               monospace: true,
               cell: (row) => row.topCandidate ?? "—",
             },

@@ -26,7 +26,7 @@
  * there is more than one, with why that matters.
  */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands } from "@svatah/yam-ui";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands, type Column } from "@svatah/yam-ui";
 import {
   chipOf,
   everythingSentence,
@@ -1059,7 +1059,13 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
               { key: "permission", header: "Permission", cell: (row) => row.permission },
               { key: "state", header: "State", cell: (row) => <Pill tone={OS_WORDS[row.state].tone} label={OS_WORDS[row.state].label} /> },
               { key: "enables", header: "Lets Yam", cell: (row) => row.enables.join("; ") },
-              {
+              /*
+               * Whom a permission is given to, where the system gives it to a
+               * program (macOS). On Linux it gives none, and the column said
+               * "—" on every row, its header wrapped "Given / to" at 1280
+               * beside the sentences that say what to do (W3A-89).
+               */
+              ...(state.os.every((row) => row.holder === undefined) ? [] : [{
                 key: "holder",
                 header: "Given to",
                 /*
@@ -1077,7 +1083,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                       {row.holder.program}, <span className="sv-together">not Yam</span>
                     </>
                   ),
-              },
+              } satisfies Column<AccessState["os"][number]>]),
               {
                 key: "fix",
                 header: "",

@@ -288,6 +288,20 @@ button</pre>`),
     expect(await rulesOn(table(`<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Runs</span>`))).toEqual([]);
   });
 
+  /* W3A-89: on Linux no permission is given to a program, and "Given to" said "—" on every row. */
+  it("empty-column: a column whose every row says — (W3A-89)", async () => {
+    const table = (given: string[]): string =>
+      `<table id="os"><thead><tr><th>Permission</th><th>Given to</th></tr></thead><tbody>${given.map((one, at) => `<tr><td>Row ${at}</td><td>${one}</td></tr>`).join("")}</tbody></table>`;
+    expect(await rulesOn(table(["—", "—", "—"]))).toEqual(["empty-column"]);
+    expect(await rulesOn(table(["Yam", "—", "—"]))).toEqual([]);
+  });
+
+  /* W3A-89: "Given to" drawn "Given / to" at 1280. */
+  it("word-per-line: a column's header of two words, a word to a line (W3A-89)", async () => {
+    expect(await rulesOn(`<table id="os" style="width:120px;table-layout:fixed"><thead><tr><th style="width:40px">Given to</th><th>Permission</th></tr></thead><tbody><tr><td>—</td><td>A</td></tr></tbody></table>`)).toEqual(["word-per-line"]);
+    expect(await rulesOn(`<table id="os"><thead><tr><th>Given to</th><th>Permission</th></tr></thead><tbody><tr><td>—</td><td>A</td></tr></tbody></table>`)).toEqual([]);
+  });
+
   /* W3A-89: the window a project did not open in, with "Open a project…" and its alert's "Choose another folder" both primary. */
   it("primary: two primary actions in sight (W3A-89)", async () => {
     expect(await rulesOn(`<main style="padding:20px"><button id="open" class="sv-btn sv-btn-primary">Open a project…</button> <button id="choose" class="sv-btn sv-btn-primary">Choose another folder</button></main>`)).toEqual(["primary"]);
