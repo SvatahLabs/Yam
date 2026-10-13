@@ -15,7 +15,7 @@
  * It is live: `subscribe()` folds events through the model's own reducers, so a
  * run arriving here and the same run arriving in the app reach one state.
  */
-import { Box, Text, useApp, useInput, useStdout } from "ink";
+import { Box, Text, useApp, useInput, useStdout, type Key } from "ink";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -730,7 +730,21 @@ export function App(props: AppProps): React.JSX.Element {
 
   useInput((input, key) => {
     if (ui === undefined) return;
+    /*
+     * What the last key did is read until the next key (W3A-87). A message
+     * stayed until another replaced it: "Under 100 columns, pane 3 is drawn
+     * below the others." was still there after pane 1 was focused and walked,
+     * and an action's "Allowed" or a refusal for as long as nothing else was
+     * said. Each key is handled from the state with the message gone, so what
+     * it says — even the same words again — is the one on screen.
+     */
+    const read = ui.message === undefined ? ui : { ...ui, message: undefined, messageTone: undefined };
+    if (read !== ui) setUi(read);
+    onKey(read, input, key);
+  });
 
+  /** One key, handled from `ui` as the person last read it. */
+  function onKey(ui: UiState, input: string, key: Key): void {
     /*
      * `^x` stops every agent, from anywhere, before anything else can take the
      * key (PA-08, design §16.3): the palette, a sentence, an overlay.
@@ -1104,8 +1118,7 @@ export function App(props: AppProps): React.JSX.Element {
       void reload(walk(ui.screen, input === "]" ? 1 : -1), {});
       return;
     }
-
-  });
+  }
 
   if (ui === undefined) {
     return (

@@ -619,6 +619,34 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     expect(widest).toBeLessThanOrEqual(NARROW.columns);
   });
 
+  /*
+   * W3A-87: a message stayed until another replaced it. "Under 100 columns,
+   * pane 3 is drawn below the others." was still under the panes after the
+   * person had moved on to pane 1 and down its rows, and an action's "Allowed"
+   * or a refusal stayed for as long as nothing else was said. A message is
+   * what the last key did: it is read until the next key.
+   */
+  it("says what a key did until the next key, and says it again when the key is pressed again (W3A-87)", async () => {
+    const { lastFrame, stdin } = track(await cockpit("run", { runId: "comp" }, NARROW));
+    const said = "pane 3 is drawn below the others";
+    stdin.write("3");
+    await settle();
+    expect(lastFrame()).toContain(said);
+    stdin.write("1");
+    await settle();
+    expect(lastFrame(), "after the next key").not.toContain(said);
+    stdin.write("j");
+    await settle();
+    expect(lastFrame()).not.toContain(said);
+    // The same message, from the same key pressed again, is said again.
+    stdin.write("3");
+    await settle();
+    expect(lastFrame()).toContain(said);
+    stdin.write("3");
+    await settle();
+    expect(lastFrame(), "pressed twice").toContain(said);
+  });
+
   it("the widths follow the terminal rather than being constants", () => {
     const narrow = layoutFor(100, 30);
     const wide = layoutFor(200, 60);
