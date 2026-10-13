@@ -39,6 +39,9 @@ export const PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", 
 /** How long a helper may say nothing while a call waits before it is killed (design §8). */
 export const WATCHDOG_MS = 2_000;
 
+/** The readiness row's sentence for no display, and every call's answer then: nothing is started. */
+const NO_DISPLAY = "There is no display to reach here: DISPLAY is not set.";
+
 export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string | undefined {
   for (const path of candidates) {
     if (!path.startsWith("/") || !existsSync(path)) continue;
@@ -309,6 +312,14 @@ export class X11Driver implements DisplayDriver {
     if (this.helper !== undefined && !this.helper.exited) return Promise.resolve(this.helper);
     if (this.starting !== undefined) return this.starting;
     this.starting = (async () => {
+      /*
+       * With no display named, nothing starts: the readiness says so, and so
+       * does every call (W3A-42). A display named but not answering (`:55`)
+       * is the helper's to find: it starts, cannot connect, says so — "There
+       * is no X display to reach" — and ends before it registers or sends
+       * anything.
+       */
+      if (this.display === undefined || this.display === "") throw new HelperGone(NO_DISPLAY);
       const python = findPython(this.options.python);
       if (python === undefined) throw new HelperGone("There is no python3 in a system location (/usr/bin, /usr/local/bin, /bin) to run the display helper with.");
       const config = {
@@ -497,7 +508,7 @@ export async function x11Readiness(options: { readonly display?: string; readonl
       : row("python", true, `${python}, run in isolated mode`);
   const done = (): AdapterProbeAnswer => ({ present: false, reason: NOT_IN_THIS_VERSION, checks: [...checks, helperRow] });
   if (display === undefined || display === "") {
-    checks.push(row("x-server", false, "There is no display to reach here: DISPLAY is not set.", "Run Yam inside an X11 desktop session, or point DISPLAY at an X server."));
+    checks.push(row("x-server", false, NO_DISPLAY, "Run Yam inside an X11 desktop session, or point DISPLAY at an X server."));
     checks.push(row("xtest", false, "Not checked: there is no display.", undefined, "unknown"));
     checks.push(row("x-resource", false, "Not checked: there is no display.", undefined, "unknown"));
     return done();

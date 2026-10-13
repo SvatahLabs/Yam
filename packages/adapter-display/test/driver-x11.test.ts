@@ -199,6 +199,36 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
   }, 30_000);
 
   /*
+   * W3A-42. Contract step 10: with DISPLAY unset or empty, "the row says so
+   * and nothing starts". The readiness did not start a helper; run(), and
+   * every other call, started one all the same, which found no display and
+   * ended at once. Now they refuse before starting one, with the row's
+   * sentence. The fake helper counts its own starts.
+   */
+  it("starts no helper when DISPLAY is unset or empty, and says why (W3A-42)", async () => {
+    const saved = process.env["DISPLAY"];
+    try {
+      delete process.env["DISPLAY"];
+      for (const display of [undefined, ""]) {
+        const helper = fake();
+        const driver = new X11Driver({ ...(display === undefined ? {} : { display }), python: [helper.python], script: "answer", stateDir: helper.state });
+        const why = "There is no display to reach here: DISPLAY is not set.";
+        expect(await driver.run(SENT_ANYWAY), String(display)).toEqual([
+          { index: 0, type: "type", status: "failed", code: "DRIVER_FAILED", reason: why },
+          { index: 1, type: "key", status: "not-run" },
+        ]);
+        await expect(driver.start()).rejects.toThrow(why);
+        await expect(driver.windows()).rejects.toThrow(why);
+        expect(helper.log().filter((one) => one["started"] !== undefined), `helpers started with DISPLAY ${JSON.stringify(display)}`).toEqual([]);
+        await driver.close();
+      }
+    } finally {
+      if (saved === undefined) delete process.env["DISPLAY"];
+      else process.env["DISPLAY"] = saved;
+    }
+  }, 30_000);
+
+  /*
    * The case the forgiving was for: an owner blocked in a synchronous call for
    * three seconds, its helper beating all the while into the pipe. On the
    * loop's next turn its timers run before the pipe is read; judged then, a

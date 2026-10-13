@@ -11,7 +11,7 @@
  * well), and ends them.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -138,6 +138,24 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
     const after = spawnSync("pgrep", ["-fc", "import ctypes, json, os, select, signal"], { encoding: "utf8" }).stdout.trim();
     expect(answer.checks?.find((one) => one.name === "x-server")).toMatchObject({ ok: false, detail: "There is no display to reach here: DISPLAY is not set." });
     expect(after).toBe(before);
+  });
+
+  it("with DISPLAY naming no server, the helper tries, says so and ends, registering and sending nothing (W3A-42)", async () => {
+    const number = [55, 56, 57, 58, 59].find((n) => !existsSync(`/tmp/.X${String(n)}-lock`) && !existsSync(`/tmp/.X11-unix/X${String(n)}`));
+    expect(number, "a display number no server holds").toBeDefined();
+    const state = mkdtempSync(join(tmpdir(), "yam-no-server-"));
+    dirs.push(state);
+    const driver = new X11Driver({ display: `:${String(number)}`, stateDir: state });
+    try {
+      const outcomes = await driver.run({ events: [{ type: "type", text: "x" }], guard: GUARD });
+      note(`DISPLAY :${String(number)}, no server there	${JSON.stringify(outcomes)}`);
+      expect(outcomes[0]).toMatchObject({ index: 0, status: "failed", code: "DRIVER_FAILED" });
+      expect(outcomes[0]!.reason).toMatch(/There is no X display to reach/);
+      expect(existsSync(join(state, "helpers")) ? readdirSync(join(state, "helpers")) : [], "a helper registered").toEqual([]);
+      expect(driver.pid, "a helper still running").toBeUndefined();
+    } finally {
+      await driver.close();
+    }
   });
 
   it("starts the system's python3 in isolated mode, whatever PATH and PYTHONPATH say (CC-15)", async () => {
