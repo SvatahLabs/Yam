@@ -41,6 +41,7 @@ import {
   connectArgs,
   failureWords,
   notReadyWords,
+  plural,
   type ConnectKind,
   refAt,
   surfaceOutcomeView,
@@ -544,7 +545,8 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
           />
         )}
         {state.truncated ? <Pill tone="abort" label="truncated" /> : null}
-        <span className="sv-chip">{state.tree.length} controls</span>
+        {/* "1 control", not "1 controls" (W2U-86's kind). */}
+        <span className="sv-chip">{plural(state.tree.length, "control")}</span>
       </div>
       <Preview {...props} />
       {state.tree.length === 0 ? (

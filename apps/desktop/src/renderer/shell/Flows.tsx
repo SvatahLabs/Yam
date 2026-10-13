@@ -424,7 +424,8 @@ export function FlowsInspector({
                       tone={inspector.binding.verified ? "pass" : "abort"}
                       label={inspector.binding.verified ? "verified" : "unverified"}
                     />{" "}
-                    {inspector.binding.candidates.length} candidates
+                    {/* "1 candidate", not "1 candidates" (W2U-86's kind). */}
+                    {plural(inspector.binding.candidates.length, "candidate")}
                   </>
                 ),
             },

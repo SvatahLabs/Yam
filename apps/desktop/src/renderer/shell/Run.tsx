@@ -11,7 +11,7 @@
  * come to different conclusions about a run that is still going.
  */
 import { Button, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import type { Action, RunState, ScreenParams } from "@svatah/yam-screens";
+import { plural, type Action, type RunState, type ScreenParams } from "@svatah/yam-screens";
 import { Breakable, Toolbar } from "./parts.js";
 
 export interface RunProps {
@@ -159,7 +159,8 @@ export function RunScreen(props: RunProps): React.JSX.Element {
             <div className="sv-panel-head">
               <span>Audit{state.live ? " · live" : ""}</span>
               <span className="sv-spacer" />
-              <span className="sv-chip">{state.audit.length} lines</span>
+              {/* "1 line", not "1 lines" (W2U-86's kind). */}
+              <span className="sv-chip">{plural(state.audit.length, "line")}</span>
             </div>
             <ol className="sv-audit" id="run-audit" aria-label="Audit">
               {state.audit.length === 0 ? (
