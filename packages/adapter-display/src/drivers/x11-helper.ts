@@ -698,13 +698,22 @@ def grab_held(kind):
         return False
     return True
 
-def judge(windows, owners, matcher, rule, typed=None):
+# What stops the keys held for a pointer event — its modifiers — said of the window that has the keyboard (W3A-44).
+HELD_FOR = {
+    "unattributable": "The keys held for that %s would go to the window that has the keyboard, and Yam cannot tell which application it belongs to. Nothing was sent.",
+    "excluded": "The keys held for that %s would go to the window that has the keyboard, which belongs to an application no agent may use. Nothing was sent.",
+    "out-of-scope": "The keys held for that %s would go to the window that has the keyboard, which belongs to an application you were not allowed to use. Nothing was sent.",
+}
+
+def judge(windows, owners, matcher, rule, typed=None, carrying=None):
     """Refuses the event unless the scope covers the application of every one of these windows: the deepest first, where
     the event lands."""
     extra = {} if typed is None else {"typed": typed}
     for window in reversed(windows):
         why = covers({"owner": owners.of(window)}, matcher, rule)
         if why is not None:
+            if carrying is not None:
+                raise Refused(WHY[why][0], HELD_FOR[why] % carrying)
             reason = WHY[why][1] if typed is None else WHY[why][1] + " Typed %d characters first." % typed
             raise Refused(WHY[why][0], reason, **extra)
 
@@ -732,7 +741,7 @@ def check_pointer(x, y, guard, expect, past=None):
             raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", next={"kind": "screenshot"}, details={"kind": "frame"})
     return app
 
-def key_target():
+def key_target(at=None):
     """Where a key would go and what a guard judges there (design §12.4; W3A-11): the windows, and the one the server
     gives the key to. With a focus window: it and the windows it is inside, up to its application's window, and, when the
     pointer is inside it, the windows under the pointer below it — the server gives the key to the deepest of those first.
@@ -740,7 +749,8 @@ def key_target():
     would take it; False when the server cannot say."""
     focus, revert = Window(), c_int()
     x11.XGetInputFocus(dpy, byref(focus), byref(revert))
-    px, py, _ = pointer_now()
+    # Where the pointer will be when the key is pressed: here, or where a pointer event is about to put it.
+    px, py = at if at is not None else pointer_now()[:2]
     below = under(px, py)
     if below is None:
         return False
@@ -763,18 +773,26 @@ def key_target():
         return windows + inside, (inside[-1] if inside else focus.value)
     return windows, focus.value
 
-def check_keys(guard, typed=None):
+def check_keys(guard, typed=None, at=None, carrying=None):
+    """Where a key would go, judged (design §12.4). For the keys held for a pointer event (carrying names it), with the
+    pointer where that event is about to put it, and refusals that say it is the keyboard that is in the way (W3A-44)."""
     extra = {} if typed is None else {"typed": typed}
     if grab_held("keyboard"):
+        if carrying is not None:
+            raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where the keys held for that %s would go. Nothing was sent." % carrying)
         raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the keyboard, so Yam cannot tell where a key would go.", **extra)
-    target = key_target()
+    target = key_target(at)
     if not target:
+        if carrying is not None:
+            reason = ("No application window has the keyboard, so the keys held for that %s would reach none Yam can check. Nothing was sent." if target is None
+                      else "Yam cannot tell which window has the keyboard, so it pressed nothing for that %s. Nothing was sent.") % carrying
+            raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason)
         reason = "No application window has the keyboard." if target is None else "Yam cannot tell which window has the keyboard."
         if typed is not None:
             reason += " Typed %d characters first." % typed
         raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason, **extra)
     windows, receiver = target
-    judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed)
+    judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying)
     return receiver
 
 # ── keys ───────────────────────────────────────────────────────────────────
@@ -1289,6 +1307,8 @@ def drag(event, guard):
     tx, ty, _ = point_or_current(event["to"])
     with Grabbed():
         source = check_pointer(fx, fy, guard, event.get("expect"))
+        if event.get("modifiers"):
+            check_keys(guard, at=(fx, fy), carrying="drag")  # before anything moves (W3A-44)
         move_to(fx, fy)
     # The drop goes to what is under the source's own drag image, not to the image (W3A-33).
     image = drag_image_of(source, Owners())
@@ -1340,11 +1360,15 @@ def run_event(index, event, guard, delay_ms):
         return ok
     if kind in ("click", "down", "up", "scroll"):
         x, y, moved = point_or_current(event.get("at"))
-        if moved:
-            with Grabbed():
-                check_pointer(x, y, guard, event.get("expect"))
-                move_to(x, y)
         mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
+        # Where the event and the keys held for it would go, both judged before anything is sent (W3A-44).
+        with Grabbed():
+            if moved:
+                check_pointer(x, y, guard, event.get("expect"))
+            if mods:
+                check_keys(guard, at=(x, y), carrying={"click": "click", "scroll": "scroll", "down": "press", "up": "release"}[kind])
+            if moved:
+                move_to(x, y)
         if mods:
             with Grabbed():
                 check_keys(guard)
