@@ -398,6 +398,81 @@
   background: var(--bg2);
 }
 
+/*
+ * A table whose rows stack when its box is narrow (`Table`'s `stack`, W3A-64).
+ *
+ * A table wider than its box scrolls sideways inside it (CA-X02), and what is
+ * past the box's edge is hidden: a Mac draws no scroll bar until a person is
+ * already scrolling, so nothing says there is more. At 900×680 Access's
+ * Agents table drew each agent's Stop 132 px past its box, "Take back" 208 px
+ * past, and its requests' Risk cut; at 1100×760 "Take back" was still 70 px
+ * past. Padding gives back a few pixels, not 146. So below 720 px of its box
+ * — the width at which Access's widest table, with every agent's name, still
+ * fits — each row is a block: its first cell, what the row is; then each
+ * other cell under its column's name; then the cells whose column has no
+ * name, the row's own actions, under what it says, where the box always has
+ * room for them. The column names stay a screen reader's, in the header row it
+ * reads, and are drawn beside each cell as nothing a screen reader reads twice.
+ */
+.sv-table-stack {
+  container: sv-table / inline-size;
+}
+
+@container sv-table (width < 720px) {
+  .sv-table-stack .sv-table,
+  .sv-table-stack .sv-table > tbody,
+  .sv-table-stack .sv-table > tbody > tr {
+    display: block;
+  }
+  .sv-table-stack .sv-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .sv-table-stack .sv-table > tbody > tr {
+    padding: 10px 14px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sv-table-stack .sv-table > tbody > tr > td {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    padding: 3px 0;
+    border-bottom: none;
+    background: none;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td::before {
+    content: attr(data-label) / "";
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  /* What the row is, and what to do with it: no column name beside either. */
+  .sv-table-stack .sv-table > tbody > tr > td:first-child,
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""] {
+    display: block;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:first-child::before,
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:first-child {
+    padding-bottom: 4px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""]:not(:first-child) {
+    padding-top: 8px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:has(> .sv-cell:empty) {
+    display: none;
+  }
+  .sv-table-stack .sv-row-selected {
+    background: var(--bg2);
+  }
+}
+
 .sv-empty {
   color: var(--muted);
   padding: 24px 20px;

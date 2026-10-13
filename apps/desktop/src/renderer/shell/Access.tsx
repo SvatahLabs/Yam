@@ -57,6 +57,20 @@ const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access
 /** An agent's name without where it runs: "Claude Code (MCP) · ~/proj" is "Claude Code (MCP)" on a button. */
 export const shortName = (label: string): string => label.split(" · ")[0] ?? label;
 
+/** How many columns a name takes: a character an East Asian script draws wide, or an emoji, takes two. */
+const columnsOf = (name: string): number =>
+  [...name].reduce((sum, one) => sum + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(one) ? 2 : 1), 0);
+
+/**
+ * Stop, on an agent's row: "Stop Claude Code" while the name is short, and
+ * "Stop this agent" when it is not (W3A-64). A client chooses its own name,
+ * and a button is one line: one named "Quarterly reconciliation assistant for
+ * the finance team" made its Stop as wide as the name, 106 px past the Agents
+ * table's box at 1280×800 and out of reach. The whole name is the row's first
+ * cell, beside it, and a hover away on the button.
+ */
+export const stopLabel = (name: string): string => (columnsOf(name) <= 20 ? `Stop ${name}` : "Stop this agent");
+
 const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
 const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
 
@@ -639,6 +653,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
           )}
           <Table<AccessRequestRow>
             id="access-requests"
+            stack
             label="Requests"
             rows={[...state.requests]}
             rowKey={(row) => row.id}
@@ -676,6 +691,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         <Section id="access-agents-section" title="Agents" note={`${state.agents.filter((one) => one.connected).length} connected`}>
           <Table<AccessState["agents"][number]>
             id="access-agents"
+            stack
             label="Who is connected"
             rows={[...state.agents]}
             rowKey={(row) => row.id}
@@ -696,7 +712,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 header: "",
                 cell: (row) =>
                   row.connected ? (
-                    <Button id={rowId("access-stop-agent", row.id)} label={`Stop ${row.name}`} variant="ghost" onPress={() => props.onAction("access.stop-agent", { agent: row.id })} />
+                    <Button
+                      id={rowId("access-stop-agent", row.id)}
+                      label={stopLabel(row.name)}
+                      {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
+                      onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
+                    />
                   ) : null,
               },
             ]}
@@ -706,6 +727,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
           <Table<AccessState["grants"][number]>
             id="access-grants"
+            stack
             label="Permissions"
             rows={[...state.grants]}
             rowKey={(row) => row.id}
@@ -779,6 +801,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         <Section id="access-shares-section" title="Sessions you shared">
           <Table<AccessState["shares"][number]>
             id="access-shares"
+            stack
             label="Shared sessions"
             rows={[...state.shares]}
             rowKey={(row) => `${row.session}-${row.agent}`}
@@ -812,6 +835,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
         <Section id="access-os-section" title="This computer's permissions" note="what the system lets Yam do here">
           <Table<AccessState["os"][number]>
             id="access-os"
+            stack
             label="System permissions"
             rows={[...state.os]}
             rowKey={(row) => row.permission}
@@ -873,6 +897,7 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             </p>
             <Table<AccessState["brokers"][number]>
               id="access-brokers"
+              stack
               label="Copies of Yam"
               rows={[...state.brokers]}
               rowKey={(row) => String(row.pid)}

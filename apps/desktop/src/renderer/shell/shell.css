@@ -1576,18 +1576,3 @@ body {
 .sv-together {
   white-space: nowrap;
 }
-
-/*
- * This computer's permissions fit Access at the first-use sizes (W2U-84).
- * Five columns at a table's 14 px a side were up to 47 px wider than Access's
- * box at 900 px and at 200 %, so the table scrolled sideways and "Ask for it",
- * the way to ask for a permission, was drawn cut at the box's edge, with no
- * scroll bar on a Mac to say there was more.
- */
-@media (max-width: 1000px) {
-  #access-os td,
-  #access-os th {
-    padding-left: 6px;
-    padding-right: 6px;
-  }
-}

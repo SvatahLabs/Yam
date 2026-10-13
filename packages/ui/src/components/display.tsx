@@ -116,6 +116,16 @@ export interface TableProps<Row> extends Named {
   readonly onSelect?: (key: string) => void;
   /** What the table says when it has no rows, and what writes one; a command in it is marked `like this`. */
   readonly empty?: ReactNode;
+  /**
+   * Below 720 px of its box, each row is drawn as a block: its first cell,
+   * then each other cell under its column's name, then the cells whose column
+   * has none — the row's own actions — under what it says (W3A-64). A table
+   * that scrolls sideways hides what is past its box's edge, and a Mac draws no
+   * scroll bar to say there is more: Access's tables drew each agent's Stop
+   * 132 px past theirs at 900×680. For a table whose rows end in something to
+   * press.
+   */
+  readonly stack?: boolean;
 }
 
 /**
@@ -168,7 +178,7 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
   }
 
   return (
-    <div className="sv-table-wrap">
+    <div className={props.stack === true ? "sv-table-wrap sv-table-stack" : "sv-table-wrap"}>
     <table id={props.id} className="sv-table">
       <caption className="sv-table-caption">{sentence(label)}</caption>
       <thead>
@@ -235,8 +245,10 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
                     ]
                       .filter((one) => one !== "")
                       .join(" ")}
+                    {...(props.stack === true ? { "data-label": sentence(column.header) } : {})}
                   >
-                    {column.cell(row)}
+                    {/* Stacked, a cell is its column's name beside one box of what it holds (W3A-64). */}
+                    {props.stack === true ? <div className="sv-cell">{column.cell(row)}</div> : column.cell(row)}
                   </td>
                 ))}
               </tr>
