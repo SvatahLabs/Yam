@@ -311,6 +311,22 @@ describe("the words check", () => {
       expect(rules(said), said).toContain("x11-term");
     }
   });
+  /*
+   * What W3A-08's rule still let through (W3A-80, the wave 3a verification's
+   * re-check of W2U-56, W2U-57 and W2U-65): X11's error names and the text
+   * Xlib prints with them, the calls the helper makes, the root window's
+   * properties, the focus's and the modifiers' own names, and the server and
+   * the variable that name it. None is drawn in 3a; the readiness lines keep
+   * them to the doctor, and a person reads "The screen".
+   */
+  it("x11-term: what W3A-08's rule still missed (W3A-80)", () => {
+    for (const said of ["BadWindow (invalid Window parameter).", "X Error of failed request: BadAccess (attempt to access private resource denied).", "BadMatch", "XTestFakeKeyEvent failed", "XKeysymToKeycode gave 0", "XQueryTree did not answer", "_NET_ACTIVE_WINDOW is not set", "the focus is PointerRoot", "XFixes is missing", "RANDR reports two outputs", "xdotool moved it", "Mod4 is held", "Super_L is still down", "the X server went away", "DISPLAY is ':99'"]) {
+      expect(rules(said), said).toContain("x11-term");
+    }
+    for (const said of ["Display settings", "the display", "Bad request", "Press Super to open the launcher", "a mod key", "an XPath selector", "Xcode", "Server stopped"]) {
+      expect(rules(said), said).toEqual([]);
+    }
+  });
   it("x11-term: not the words a person reads instead, nor a command", () => {
     for (const said of ["The screen", "Mouse, keys", "App windows", "Screen helper", "moving the pointer and typing on this display", "telling which app owns a window", "running the small program that points, types and takes screenshots", "No application window has the keyboard.", "Another program already uses Ctrl+Alt+Shift+Escape, so it does not stop agents here."]) {
       expect(rules(said), said).toEqual([]);

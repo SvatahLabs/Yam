@@ -77,12 +77,16 @@ export const WORDS_RULES: readonly WordsRule[] = [
      * words — The screen, Mouse and keys, App windows, Screen helper — and keeps
      * the extensions' names to the doctor's own lines; its contract puts "XTEST"
      * and "the X Resource extension" into a row and expects the passes to fail,
-     * and no rule knew them.
+     * and no rule knew them. W3A-80 added what that still let through: X11's
+     * error names and "X Error of failed request", the calls the helper makes
+     * (XTestFakeKeyEvent, XKeysymToKeycode, XQueryTree), the root window's
+     * _NET_ properties, PointerRoot, XFixes, RANDR, xdotool, the modifiers'
+     * own names (Mod4, Super_L), the X server and DISPLAY.
      */
     id: "x11-term",
     what: "a name from inside X11 (XTEST, the X Resource extension, Xvfb, a keysym)",
     inCommands: false,
-    pattern: /\b(XTEST|XTest|X Resource|XRes\w*|libX\w*|XInput\w*|XI2|Xvfb|Xlib|XGrab\w+|keysyms?|keycodes?|MappingNotify|WM_CLASS|WM_STATE|WM_TRANSIENT_FOR|EWMH|ICCCM|override-redirect)\b|(?<![\w])_NET_WM_\w+/,
+    pattern: /\b(XTEST|XTest\w*|X Resource|XRes\w*|libX\w*|XInput\w*|XI2|Xvfb|Xlib|XGrab\w+|X(?:Keysym|Query|Get|Send|Open|Close|Sync|Flush|Map|Unmap|Raise|Warp|Translate|Change|Create|Destroy|Free|Intern|Set)[A-Z]\w*|XFixes|X?RandR|RANDR|PointerRoot|xdotool|Mod[1-5]|(?:Super|Hyper|Meta|Alt|Control|Shift)_[LR]|X server|X Error|Bad(?:Access|Alloc|Atom|Colormap|Cursor|Drawable|Font|GC|IDChoice|Implementation|Length|Match|Name|Pixmap|Request|Value|Window)|DISPLAY|keysyms?|keycodes?|MappingNotify|WM_CLASS|WM_STATE|WM_TRANSIENT_FOR|EWMH|ICCCM|override-redirect)\b|(?<![\w])_NET_\w+/,
   },
   {
     /*
