@@ -534,6 +534,11 @@ describe("what a person sees behind a request, at the sizes the goldens do not d
  * somethi…" — was accepted cut. Every screen, as a person and as the recorded
  * view that is not one, at the least the cockpit fits and at the two edges of
  * it.
+ *
+ * W3A-54: and a row above the least. At 60×17 and 63×17 Access cut "No agent
+ * is connected. … or run yam access agents." to "…or run yam ac…": a body of
+ * 14 rows is not a short one, so the notice of what collapsed took a row, and
+ * Recent kept its six while its own sentence needed five.
  */
 describe("every zero state whole, down to the cockpit's least size (W2U-53)", () => {
   beforeAll(() => {
@@ -544,11 +549,13 @@ describe("every zero state whole, down to the cockpit's least size (W2U-53)", ()
     vi.useRealTimers();
   });
 
-  it("on every screen at 60×16, 60×24 and 80×16", async () => {
+  it("on every screen at 60×16, 60×17, 63×17, 60×24 and 80×16", async () => {
     const empties = await zeroStates();
     const found: string[] = [];
     for (const [columns, rows] of [
       [60, 16],
+      [60, 17],
+      [63, 17],
       [60, 24],
       [80, 16],
     ] as const) {

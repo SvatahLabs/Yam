@@ -249,8 +249,27 @@ export function regionsLayout(view: View, columns: number, rows: number, focus: 
   const short = rows - openHeight < SHORT_ROWS;
   const noticeRows = collapsed.length > 0 && !showsCollapsed && !short ? 1 : 0;
   const bodyRows = Math.max(3, rows - openHeight - noticeRows);
-  const tree = fitted(view.tree, view, columns, short);
-  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, tree, boxes: solve(tree, columns, bodyRows).boxes };
+  const laidOut = (lean: boolean): { tree: Region; boxes: ReadonlyMap<string, Box> } => {
+    const tree = fitted(view.tree, view, columns, lean);
+    return { tree, boxes: solve(tree, columns, bodyRows).boxes };
+  };
+  /*
+   * A region above that cannot show what it holds takes the rows the tail's
+   * zero state does not need, as on a short screen (W3A-54). At 60×17 and
+   * 63×17 the body is not a short one, so the notice took its row and Recent
+   * kept six for a sentence of five: Access cut "…or run yam access agents."
+   * to "…or run yam ac…".
+   */
+  const laid = short || everyShows(view, laidOut(false).boxes) ? laidOut(short) : laidOut(true);
+  return { collapsed, showsCollapsed, openHeight, noticeRows, bodyRows, ...laid };
+}
+
+/** Whether every one of these boxes has the rows its region needs to show what is in it (`rowsWanted`). */
+function everyShows(view: View, boxes: ReadonlyMap<string, Box>): boolean {
+  return [...boxes].every(([id, box]) => {
+    const content = view.panes[id];
+    return content === undefined || box.height >= rowsWanted(content, box.width, view.screen);
+  });
 }
 
 /**
