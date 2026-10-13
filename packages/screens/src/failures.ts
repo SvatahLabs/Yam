@@ -738,11 +738,14 @@ export function failureWords(failure: string | Failure, fallback = "That did not
  * What raw text is made of (W2U-57): JSON, a status line, a route, an
  * address, an error code (`ENOSPC`, `INVALID_ARGUMENT`, `BLOCK_AS_…`), a call
  * (`locator.click:`), a stack frame, a network failure — and a terminal's
- * escape sequence (`ESCAPE`), which Playwright's call log carries.
+ * escape sequence (`ESCAPE`), which Playwright's call log carries. And X11's
+ * own words (the wave 3a verification): an X protocol error by Xlib's name
+ * for it (`BadWindow`, `X Error of failed request`), and an Xlib function
+ * (`XResQueryClientIds`, `XTestFakeKeyEvent`).
  */
 const ESCAPE = String.fromCharCode(27);
 const RAW_TEXT =
-  /[{}]|\banswered \d{3}\b|\b(GET|POST|PUT|PATCH|DELETE):?\s?\/|\b[a-z][a-z0-9+.-]*:\/\/|\bE(NOENT|ACCES|PERM|NOSPC|CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|ADDRINUSE|PIPE|ISDIR|NOTDIR|EXIST|AI_AGAIN|MFILE|BUSY|ROFS|NOTEMPTY|HOSTUNREACH|NETUNREACH)\b|\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b|\bnet::|\(-\d{3,}\)|\b[A-Z][A-Za-z]+Error\b|\bat \S+:\d+|\b[a-z]+\.[a-z]+[A-Za-z]*:\s|fetch failed|Failed to fetch/;
+  /\bBad(?:Request|Value|Window|Pixmap|Atom|Cursor|Font|Match|Drawable|Access|Alloc|Colou?r|Colormap|GC|IDChoice|Name|Length|Implementation)\b|\bX Error\b|\bX[A-Z][a-z]+[A-Z][A-Za-z]*\b|[{}]|\banswered \d{3}\b|\b(GET|POST|PUT|PATCH|DELETE):?\s?\/|\b[a-z][a-z0-9+.-]*:\/\/|\bE(NOENT|ACCES|PERM|NOSPC|CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|ADDRINUSE|PIPE|ISDIR|NOTDIR|EXIST|AI_AGAIN|MFILE|BUSY|ROFS|NOTEMPTY|HOSTUNREACH|NETUNREACH)\b|\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b|\bnet::|\(-\d{3,}\)|\b[A-Z][A-Za-z]+Error\b|\bat \S+:\d+|\b[a-z]+\.[a-z]+[A-Za-z]*:\s|fetch failed|Failed to fetch/;
 
 /**
  * What the system said, as the sentence, when it already is one in a

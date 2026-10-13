@@ -121,6 +121,34 @@ describe("the failure catalogue (EX-05, CA-X05)", () => {
  * The answers are the real service's and broker's (the check's real-R8,
  * real-R8c, and the broker's refusals at requests.ts and server.ts).
  */
+/*
+ * X11's own words are raw text too (the wave 3a verification). The whole
+ * screen's driver talks to an X server, whose errors are named as Xlib names
+ * them — "BadWindow (invalid Window parameter)", "X Error of failed request:
+ * BadAccess (…)" — and whose calls are named as Xlib's functions are
+ * (XResQueryClientIds, XTestFakeKeyEvent). Each ends like a sentence and has
+ * none of the marks the fallback looked for, so each was drawn as the
+ * sentence: on the status line, in Session's alert and on the Last action card.
+ */
+describe("X11's own words are never the sentence (W2U-57, wave 3a)", () => {
+  for (const said of [
+    "BadWindow (invalid Window parameter).",
+    "X Error of failed request: BadAccess (attempt to access private resource denied).",
+    "XResQueryClientIds failed for window 0x1a00007.",
+    "XTestFakeKeyEvent was not answered.",
+  ]) {
+    it(said, () => {
+      const words = failureWords({ message: said, code: "OUTCOME_UNKNOWN" }, "Yam did not hear back in time.");
+      expect(words.sentence).toBe("Yam did not hear back in time.");
+      expect(words.details).toBe(said);
+    });
+  }
+
+  it("a sentence that only begins with a capital X is still a sentence", () => {
+    expect(failureWords("Xavier closed the window before Yam could read it.").sentence).toBe("Xavier closed the window before Yam could read it.");
+  });
+});
+
 describe("a service's answer is read for what it says, never shown raw (W2U-57)", () => {
   /** What a raw message is made of. None of it may be a sentence. */
   const RAW = /[{}]|answered \d{3}|statusCode|BLOCK_AS|ENOSPC|EACCES|\bGET \/|\/tmp\/|INVALID_ARGUMENT|ar_8H2kQ9xZ/;
