@@ -893,7 +893,7 @@ jobs:
 
       # On a broker and a stop registry of the run's own; the runner owner's
       # setup makes scenario 3's unattended grants.
-      - name: Scenarios 1, 4, 3 and 13
+      - name: Requirements scenarios 1, 3, 4, 9, 10 and 13
         timeout-minutes: 10
         shell: bash
         run: |
