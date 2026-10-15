@@ -17,7 +17,7 @@
  * for the person (W1A-01). Windows: a terminal cannot prove itself there, and
  * its table has not run on Windows yet, so these stay off there.
  */
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,13 +114,41 @@ const refusedAs = (answer: Record<string, unknown>, agent: string): void => {
   expect(error?.message).toContain(`${agent} (MCP)`);
 };
 
+/*
+ * W3B-03: a host whose test failed or timed out was left running, its shell
+ * in a `while … sleep 0.1` loop waiting for a file nothing would write — two
+ * looped for over 80 minutes. Each host runs in a process group of its own,
+ * which is ended after every test; a test that leaves one running fails. And
+ * the shell's waits are bounded (`waitFile`).
+ */
+const hosts = new Set<number>();
+afterEach(() => {
+  const left = [...hosts];
+  for (const group of left) {
+    try {
+      process.kill(-group, "SIGKILL");
+    } catch {
+      // Gone between the test's end and this.
+    }
+  }
+  hosts.clear();
+  expect(left, "a stand-in agent host was still running when its test ended").toEqual([]);
+});
+
+/** A shell wait for a file (`-e` there, `-s` not empty), for at most a minute. */
+const waitFile = (path: string, test: "-e" | "-s" = "-s"): string => `n=0; while [ ! ${test} ${q(path)} ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done`;
+
 /** Run a stand-in agent host, its shell running `command`, optionally inside a terminal of its own. */
 function hostRun(command: string, options: { terminal?: boolean } = {}): Promise<string> {
   return new Promise<string>((done, fail) => {
     const argv = [HOST, MCP, command];
     const host = options.terminal === true
-      ? spawn("python3", ["-I", RUN_IN_PTY, process.execPath, ...argv], { env: process.env, stdio: ["ignore", "pipe", "pipe"] })
-      : spawn(process.execPath, argv, { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+      ? spawn("python3", ["-I", RUN_IN_PTY, process.execPath, ...argv], { env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: true })
+      : spawn(process.execPath, argv, { env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    if (host.pid !== undefined) hosts.add(host.pid);
+    host.on("exit", () => {
+      if (host.pid !== undefined) hosts.delete(host.pid);
+    });
     let text = "";
     let errors = "";
     host.stdout.on("data", (chunk) => (text += String(chunk)));
@@ -190,7 +218,7 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
       const out = join(dir, "left-host.json");
       writeFileSync(join(dir, "left-host.sh"), `${escalation(target.session, out)}\n`);
       // The host stays while its job runs, as a host does while its tool call is out.
-      await hostRun(`( /bin/sh ${q(join(dir, "left-host.sh"))} & ); while [ ! -s ${q(out)} ]; do sleep 0.1; done`, { terminal: true });
+      await hostRun(`( /bin/sh ${q(join(dir, "left-host.sh"))} & ); ${waitFile(out)}`, { terminal: true });
       refusedAs(await waitForJson(out), "host-agent");
       expect(await target.holder()).toBe("the person");
     } finally {
@@ -223,11 +251,11 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
       const confirmed = join(dir, "confirmed");
       const script =
         `${q(process.execPath)} ${q(CLI)} access status --json > ${q(status)}; ` +
-        `while [ ! -e ${q(confirmed)} ]; do sleep 0.1; done; ` +
+        `${waitFile(confirmed, "-e")}; ` +
         `${yam} connect --app bash --adapter process --json > ${q(join(dir, "connect.json"))}; ` +
         `S=$(${q(process.execPath)} -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result.sessionId)' ${q(join(dir, "connect.json"))}); ` +
         `${yam} act --session "$S" --action type --input ${q(join(dir, "type.json"))} --json > /dev/null; ` +
-        `while [ ! -s ${q(out)} ]; do sleep 0.1; done; ` +
+        `${waitFile(out)}; ` +
         `${yam} close --session "$S" --json > /dev/null`;
       const running = hostRun(script);
       const configuration = ((await waitForJson(status)) as { you?: { configuration?: string } }).you?.configuration;
