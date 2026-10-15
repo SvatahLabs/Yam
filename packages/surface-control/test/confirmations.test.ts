@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, InputPlan } from "@svatah/yam-surface";
 import { accessBroker, callBroker, capPolicy, createAdapterFactory, generateToken, goodbyeBroker, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
 
@@ -133,7 +134,7 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
 
   it("makes an unconfirmed --grant input.pointer=* a request rather than input, with a person watching", async () => {
     const watch = new AbortController();
-    await openAccessEvents(person(), watch.signal, "watch");
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
     try {
       const address = agent(FLAGS);
       // screen.view=* is held too: opening the display session is asked about, and refused once the wait is over.
@@ -172,7 +173,7 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
 
   it("lets a confirmed --grant input.pointer=* run input with a person watching", async () => {
     const watch = new AbortController();
-    await openAccessEvents(person(), watch.signal, "watch");
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
     try {
       const address = agent(FLAGS);
       const id = (((await accessBroker(address, "GET", "/access")).body as { you: { id: string } }).you.id);

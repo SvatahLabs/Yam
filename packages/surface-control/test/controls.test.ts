@@ -15,6 +15,7 @@
  * name…" is stored as Allow; with the sensitive filter taken out of `decide`,
  * "Allowed never reaches…" runs the click on the terminal.
  */
+import { holdView } from "./fixtures/hold-view.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -221,6 +222,7 @@ const watching = async (): Promise<() => void> => {
   const stop = new AbortController();
   const response = await openAccessEvents(me() as never, stop.signal, "watch");
   expect(response.status).toBe(200);
+  holdView(response);
   return () => stop.abort();
 };
 const reset = (): void => {

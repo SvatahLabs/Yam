@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { holdView } from "./fixtures/hold-view.js";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import { executableFingerprint } from "@svatah/yam-surface";
 import {
@@ -229,6 +230,7 @@ const watching = async (): Promise<() => void> => {
   const stop = new AbortController();
   const response = await openAccessEvents(me(), stop.signal, "watch");
   expect(response.status).toBe(200);
+  holdView(response);
   return () => stop.abort();
 };
 const reset = (): void => {
