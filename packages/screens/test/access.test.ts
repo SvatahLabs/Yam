@@ -1173,3 +1173,12 @@ describe("what a configuration allows, held until it is confirmed (D10; CA-K05)"
     expect((await action("access.confirm").run(service, { selected: "g_docs" })).ok).toBe(false);
   });
 });
+
+describe("a request to see the whole screen, in words (CA-K05)", () => {
+  it("says the screen, not the broker's name for it, and keeps a display's own id exactly", async () => {
+    const { said } = await import("../src/index.js");
+    expect(said("screen.view", ["display::99"])).toEqual({ verb: "see everything on the screen named", scope: ":99" });
+    expect(said("screen.view", ["display:primary"])).toEqual({ verb: "see everything on your screen", scope: "" });
+    expect(said("screen.view", ["gedit"]).verb).toBe("see the windows of");
+  });
+});

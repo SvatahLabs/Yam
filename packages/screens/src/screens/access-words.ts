@@ -55,6 +55,16 @@ export interface SaidAsk {
 
 /** An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". */
 export function said(permission: string, scope: readonly string[]): SaidAsk {
+  /*
+   * The whole screen, as the broker names it in a request: `display:<id>`.
+   * Drawn "see the windows of display::99" (wave 3b's scenario 13). Said in
+   * words; the display's own id, which an agent chose, is still shown exactly.
+   */
+  if (permission === "screen.view" && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
+    const ids = scope.map((one) => one.slice("display:".length));
+    if (ids.every((one) => one === "primary" || one === "")) return { verb: "see everything on your screen", scope: "" };
+    return { verb: "see everything on the screen named", scope: ids.join(", ") };
+  }
   const words = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission];
   const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
   if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
