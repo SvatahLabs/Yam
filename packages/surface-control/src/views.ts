@@ -29,6 +29,9 @@ export const ACCESS_EVENT_KINDS = [
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
 
+/** How often a person view's stream says it is still there (W3A-85). */
+export const VIEW_HEARTBEAT_MS = 10_000;
+
 export interface PersonView {
   readonly id: number;
   /** Which person channel holds it: what the Access screen counts (design §16.1). */
@@ -44,10 +47,16 @@ export class PersonViews {
   private readonly heartbeat: ReturnType<typeof setInterval>;
 
   constructor() {
-    // A comment line now and then, so a proxy or a sleeping laptop notices a stream that died.
+    /*
+     * A comment line every few seconds, so a proxy or a sleeping laptop
+     * notices a stream that died — and a view notices a broker that hangs
+     * with its stream open: a busy broker's loop writes no heartbeat, and
+     * `yam access watch` says a copy that sent nothing past its silence has
+     * stopped answering (W3A-85).
+     */
     this.heartbeat = setInterval(() => {
       for (const stream of this.streams.keys()) stream.write(": still here\n\n");
-    }, 15_000);
+    }, VIEW_HEARTBEAT_MS);
     this.heartbeat.unref();
   }
 

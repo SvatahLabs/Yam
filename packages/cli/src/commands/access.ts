@@ -29,13 +29,14 @@ import {
   readStop,
   registryDir,
   signalHelpers,
+  VIEW_HEARTBEAT_MS,
   writeStop,
   type BrokerAddress,
 } from "@svatah/yam-surface-control";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
-import { WHY_GONE, WHY_UNREADABLE, openedWithin, unreachedSentence, waitingKey, type Unreached } from "../follow-brokers.js";
+import { WHY_GONE, WHY_SILENT, WHY_UNREADABLE, openedWithin, unreachedSentence, waitingKey, type Unreached } from "../follow-brokers.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
 export const ACCESS_SUBCOMMANDS = new Map(
@@ -859,11 +860,38 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     }
   }
 
+  /*
+   * A copy that hangs with its stream open says nothing, not even the
+   * heartbeat every stream carries (W3A-85): past three of them it is said to
+   * have stopped answering, as one whose stream ended is (W3A-55).
+   */
+  const silentMs = Number(process.env["YAM_WATCH_SILENT_MS"]) > 0 ? Number(process.env["YAM_WATCH_SILENT_MS"]) : 3 * VIEW_HEARTBEAT_MS;
+  const silent = new Set<string>();
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
     let buffer = "";
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    const reader = response.body.getReader();
+    let heard = Date.now();
+    const quiet = setInterval(() => {
+      if (Date.now() - heard <= silentMs) return;
+      silent.add(broker.url);
+      void reader.cancel().catch(() => undefined);
+    }, Math.min(1_000, silentMs));
+    quiet.unref();
+    const chunks = async function* (): AsyncGenerator<Uint8Array> {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          heard = Date.now();
+          yield value;
+        }
+      } finally {
+        clearInterval(quiet);
+      }
+    };
+    for await (const chunk of chunks()) {
       buffer += decoder.decode(chunk, { stream: true });
       let at: number;
       while ((at = buffer.indexOf("\n\n")) >= 0) {
@@ -899,7 +927,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     for (const [key, entry] of waiting) if (entry.broker.url === one.address.url) waiting.delete(key);
     const say = json ? io.err : io.out;
     say("Yam can no longer reach 1 other copy of Yam on this computer, so a request waiting there does not show here any more.");
-    say(`  ${one.canonical ? "The one in Yam's usual place on this account" : `The one that keeps its state in ${one.stateDir}`}: ${WHY_GONE}.`);
+    say(`  ${one.canonical ? "The one in Yam's usual place on this account" : `The one that keeps its state in ${one.stateDir}`}: ${silent.has(one.address.url) ? WHY_SILENT : WHY_GONE}.`);
     show();
   };
   const readers = Promise.all(

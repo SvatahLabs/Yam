@@ -330,7 +330,7 @@ export {
   type StopState,
   type HelperRecord,
 } from "./stop.js";
-export { PersonViews, ACCESS_EVENT_KINDS, type AccessEventKind, type PersonView } from "./views.js";
+export { PersonViews, ACCESS_EVENT_KINDS, VIEW_HEARTBEAT_MS, type AccessEventKind, type PersonView } from "./views.js";
 export {
   readPolicy,
   writePolicy,

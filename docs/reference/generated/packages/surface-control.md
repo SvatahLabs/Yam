@@ -317,6 +317,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `urlsIn` | function | `export function urlsIn(value: unknown): string[]` | Every spelling of a URL argument an adapter might open. |
 | `USE_APPLICATION` | variable | `USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"]` | The permissions that make *Use an application* (design §4, the approval bundle). |
 | `VerifyProblem` | interface | `export interface VerifyProblem` |  |
+| `VIEW_HEARTBEAT_MS` | variable | `VIEW_HEARTBEAT_MS = 10_000` | How often a person view's stream says it is still there (W3A-85). |
 | `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
 | `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |

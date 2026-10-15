@@ -67,6 +67,8 @@ export function fromCopy<E extends { readonly kind: string }>(event: E, copy: st
 
 /** Why a copy could not be read, in a person's words: the views, the cockpit and `yam access watch` say the same (W2U-09, W2U-72). */
 export const WHY_GONE = "it could not be reached";
+/** A copy whose stream stayed open and went silent past its heartbeat (W3A-85). */
+export const WHY_SILENT = "it stopped answering";
 export const WHY_REFUSED = "it would not show this view what waits there";
 /** A copy whose entry in the account's list of copies could not be read (W3A-52): the entry is the place, and this the why. */
 export const WHY_UNREADABLE = "Yam could not read it";

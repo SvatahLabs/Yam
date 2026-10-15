@@ -139,6 +139,35 @@ describe("yam access watch and a copy of Yam that goes away (W3A-55)", () => {
     }
   }, 120_000);
 
+  /*
+   * W3A-85: a copy that hangs with its stream open — no end, no heartbeat —
+   * was never noticed, and what waited on it stayed offered. Its silence is
+   * now the sign: past three heartbeats (here, shortened to two seconds) the
+   * watch says it stopped answering and offers nothing of it. Shown failing
+   * without the silence check: the watch says nothing, and the request stays.
+   */
+  it.runIf(process.platform !== "win32")("says when a copy it watched hangs with its stream open, and no longer offers what waited there (W3A-85)", async () => {
+    const copy = await anotherCopy("ok");
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-hung-copy", stateDir: join(root, "a-hung-copy"), startedAt: new Date().toISOString() }, registry);
+    const was = process.env["YAM_WATCH_SILENT_MS"];
+    process.env["YAM_WATCH_SILENT_MS"] = "2000";
+    try {
+      const view = await watching();
+      await view.seen("ar_on_the_copy");
+      // The copy says nothing more and never ends its stream: hung, as a blocked broker is.
+      const mark = view.output().length;
+      await view.seen("stopped answering", mark);
+      const after = view.output().slice(mark);
+      expect(after).toContain("can no longer reach");
+      expect(after, "what waited on the hung copy is still offered").not.toContain("ar_on_the_copy");
+    } finally {
+      if (was === undefined) delete process.env["YAM_WATCH_SILENT_MS"];
+      else process.env["YAM_WATCH_SILENT_MS"] = was;
+      unregister();
+      await copy.close().catch(() => undefined);
+    }
+  }, 120_000);
+
   it.runIf(process.platform !== "win32")("says in words when an answer cannot reach the copy a request waits on", async () => {
     const copy = await anotherCopy("drop");
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-dropping-copy", stateDir: join(root, "a-dropping-copy"), startedAt: new Date().toISOString() }, registry);
