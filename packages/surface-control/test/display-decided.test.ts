@@ -389,7 +389,9 @@ describe("what a display call needs, and nothing reaches the display without it 
       const agent = PRINCIPALS["an agent"]();
       await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
       const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
-      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "secret plan" }] };
+      // A newline is an Enter, and a direction override reorders what is read: both reach the request as they would be typed (CA-K05).
+      const tail = "\nrm -rf ~ \u202Etxt.eman";
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "secret plan" }, { type: "type", text: tail }] };
       reset();
       const first = callBroker(agent, "input", batch) as Promise<Answer>;
       // The person sees one request for the batch: the application, and every character it would type.
@@ -400,10 +402,14 @@ describe("what a display call needs, and nothing reaches the display without it 
       }
       expect(pending).toHaveLength(1);
       expect(pending[0]!.preview).toContain("type into gedit: “secret plan”");
+      expect(pending[0]!.preview).toContain(`type into gedit: “${tail}”`);
       expect(pending[0]!.asks.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
       await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
       expect((await first).status).toBe("succeeded");
       expect(reached("input")).toHaveLength(1);
+      // A view loaded now draws the chip's "controlling" from it, for ten seconds (§16.2).
+      const status = (await accessBroker(me(), "GET", "/access")).body as { input?: { session: string; at: string } };
+      expect(status.input?.session).toBe(opened.sessionId);
       // The same batch again is asked again: once was spent; one event more is another batch.
       reset();
       const again = (await callBroker(agent, "input", { ...batch, events: [...batch.events, { type: "type", text: "!" }] })) as Answer;

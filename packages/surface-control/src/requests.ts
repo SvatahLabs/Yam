@@ -269,7 +269,14 @@ export class AccessRequests {
      * it, and a command line could hide its end. A request that cannot be
      * shown whole is not made.
      */
-    const preview = input.preview.map((line) => cleanName(line, Number.MAX_SAFE_INTEGER));
+    /*
+     * A batch of input's lines are kept exactly (CA-K05): "type into xterm:
+     * “ls⏎rm -rf ~”" cleaned of its control characters read as one harmless
+     * command, and NFKC turned what would be typed into other characters. Every
+     * view draws a character a person could not see as its mark (W2U-35).
+     */
+    const exact = input.asks.some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard."));
+    const preview = input.preview.map((line) => (exact ? line : cleanName(line, Number.MAX_SAFE_INTEGER)));
     if (preview.some((line) => line.length > PREVIEW_CAP)) {
       return {
         refused: `A person reads all of a request before answering it, and this one is longer than ${String(PREVIEW_CAP)} characters. Ask for fewer things, or a shorter command, at once. Nothing was done.`,

@@ -32,6 +32,17 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   agent's tree grants nothing that agent lacks. The configuration's
   fingerprint does not cover the environment it was started with, which no
   process can read reliably: the design says why.
+- **You read what an agent would do on the screen before you allow it.** A
+  request for a batch of clicks and typing says, line by line, every
+  application it would touch and everything it would type — kept exactly as
+  it would be typed, a newline or a character you could not see drawn as a
+  mark — in the app, the cockpit and `yam access watch`, and *Allow* waits
+  until you have read them all. The chip says an agent is using an
+  application for ten seconds after it last clicked or typed there; what a
+  screen helper may have left held down is said on Access and in `yam access
+  watch`; what an agent's configuration allows and waits for you to confirm
+  has a Confirm on Access (`C` in the cockpit); and Session marks a holder
+  nobody paired, as Access does.
 - **`yam stop` lets go of what a stuck screen helper held.** A helper that still
   holds a key or a button after a stop — hung, or stopped outright — is ended,
   and what it held is let go of, without the broker; and what a helper noted

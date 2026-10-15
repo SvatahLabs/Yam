@@ -477,6 +477,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * and in `yam access watch` — until the session closes.
    */
   const stillHeld = new Map<string, { keys: readonly string[]; buttons: readonly string[]; at: string }>();
+  /** The last batch of input that reached the screen: a view loaded within ten seconds of it draws "controlling" (§16.2). */
+  let lastInput: { session: string; by: string; agent?: string; applications: readonly string[]; at: string } | undefined;
   context.display = {
     stateDir,
     onStillHeld: (session, held) => {
@@ -849,6 +851,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       shares: shares.list(),
       // What may still be down, by session, because nothing could let go of it (design §8).
       stillHeld: [...stillHeld].filter(([session]) => sessions.get(session) !== undefined).map(([session, held]) => ({ session, ...held })),
+      ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
       recent: audit
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
@@ -1940,12 +1943,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (operation === "input") {
           const outcomes = ((answer as { result?: { outcomes?: Array<{ status: string; application?: string }> } } | null)?.result?.outcomes ?? []);
           if (outcomes.some((one) => one.status === "succeeded")) {
-            views.broadcast("input.dispatched", {
-              session: args["session"],
+            lastInput = {
+              session: String(args["session"]),
               by: connection.principal.label,
               ...(owner === undefined ? {} : { agent: owner }),
               applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
-            });
+              at: new Date((options.now ?? Date.now)()).toISOString(),
+            };
+            views.broadcast("input.dispatched", lastInput);
           }
         }
         send(200, answer);

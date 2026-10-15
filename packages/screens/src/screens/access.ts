@@ -54,6 +54,13 @@ export interface AccessRequestRow {
   readonly asks: readonly string[];
   /** The same asks in words, each with its scope exactly as asked (CA-X04, design §7.1). */
   readonly said: readonly SaidAsk[];
+  /**
+   * For a batch of input on the screen, what it would do, one line each: every
+   * application it would touch and everything it would type, a secret
+   * withheld (design §7.1; CA-K05). A person allows the batch they read, so
+   * every view says these lines whole, as part of what is read before Allow.
+   */
+  readonly would?: readonly string[];
   /** Why the riskiest ask matters, in the second person. */
   readonly why: string;
   readonly preview: readonly string[];
@@ -176,6 +183,12 @@ export interface AccessState extends ScreenStateBase {
      * (W2U-74). Drawn where Take back would be; absent for every other.
      */
     readonly takeBack?: string;
+    /**
+     * For what a configuration allows that waits for a person to confirm the
+     * configuration once (D10; CA-K05): the configuration a Confirm names.
+     * Until then each use is asked about, or refused with nobody to ask.
+     */
+    readonly confirm?: string;
     readonly effect: string;
     readonly lifetime: string;
     readonly attendance: string;
@@ -232,6 +245,18 @@ export interface AccessState extends ScreenStateBase {
   readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string }>;
   /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
   readonly yamDrivers: readonly string[];
+  /**
+   * The last batch of input an agent sent to the screen, and when (design
+   * §16.2; CA-K05): the chip says "controlling" for ten seconds after it. A
+   * display session holds nothing, so a hold could not say it.
+   */
+  readonly input?: { readonly by: string; readonly agent?: string; readonly applications: readonly string[]; readonly at: string };
+  /**
+   * What an agent's screen helper may have left down because nothing could let
+   * go of it (design §8; CA-K05), in words with what to do: said on Access
+   * until the session ends.
+   */
+  readonly stillHeld?: ReadonlyArray<{ readonly session: string; readonly words: string; readonly at: string }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -344,6 +369,8 @@ function requestRow(
   const agent = label(text(raw["principal"]));
   const named = agentName(agent, labels);
   const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
+  // A batch of input says what it would do; any other request's preview is its one ask again, said above.
+  const would = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? strings(raw["preview"]) : [];
   return {
     id: text(raw["id"]),
     agent,
@@ -351,6 +378,7 @@ function requestRow(
     ...(named.folder === undefined ? {} : { folder: named.folder }),
     principal: text(raw["principal"]),
     said: saidAsks,
+    ...(would.length === 0 ? {} : { would }),
     why: whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
@@ -366,7 +394,7 @@ function requestRow(
     // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
     allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
     ...(whileStop === undefined ? {} : { stopped: whileStop }),
-    ...(saidAsks.some((one) => hasHidden(one.scope)) ? { hidden: HIDDEN_CHARACTERS } : {}),
+    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
   };
 }
 
@@ -694,6 +722,13 @@ const accessScreen: Screen<AccessState> = {
       if (row === undefined || row["paired"] === true || (typeof row["agent"] === "string" && row["agent"] !== "")) return undefined;
       return unpairedMark(agentName(text(row["label"])).name, pairedNames);
     };
+    // The configuration an agent's launch grants come from, by the agent they are given to (D10).
+    const configurationOf = (principal: string): string | undefined => {
+      const row = agentRows.find((one) => text(one["id"]) === principal);
+      const found = row === undefined ? "" : text(row["configuration"]);
+      return found === "" ? undefined : found;
+    };
+    const held = (one: Raw): string | undefined => (one["origin"] === "launch" && one["effect"] === "ask" ? configurationOf(text(one["principal"])) : undefined);
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
@@ -705,7 +740,8 @@ const accessScreen: Screen<AccessState> = {
       ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "until" && typeof ((one["lifetime"] ?? {}) as Raw)["until"] === "string"
         ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
         : {}),
-      from: originWords(text(one["origin"])),
+      from: held(one) === undefined ? originWords(text(one["origin"])) : "its configuration allows it once you confirm it",
+      ...(held(one) === undefined ? {} : { confirm: held(one)! }),
       ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
       effect: text(one["effect"]),
       lifetime: lifetimeOf(one["lifetime"]),
@@ -892,11 +928,27 @@ const accessScreen: Screen<AccessState> = {
       ...(agentsNote === undefined ? {} : { agentsNote }),
       recent: list(status["recent"]).map((one) => recentRow(one, label, markOf)),
       yamDrivers,
+      ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
+      ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
       ...(unreached === undefined ? {} : { unreached }),
       ...(selected === undefined ? {} : { selected }),
     };
   },
 };
+
+/** A batch of input as the broker says it, or nothing when it says none. */
+function inputOf(raw: unknown): AccessState["input"] {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const one = raw as Raw;
+  if (typeof one["at"] !== "string") return undefined;
+  return { by: text(one["by"]), ...(typeof one["agent"] === "string" && one["agent"] !== "" ? { agent: one["agent"] } : {}), applications: strings(one["applications"]), at: one["at"] };
+}
+
+/** What may still be down for a session, in words with what to do (design §8). */
+function stillHeldRow(one: Raw): { session: string; words: string; at: string } {
+  const held = heldWords(strings(one["keys"]), strings(one["buttons"]));
+  return { session: text(one["session"]), words: `${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. Press and let go of each.`, at: text(one["at"]) };
+}
 
 /** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */
 function countsOf(state: {
@@ -1092,6 +1144,14 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
         }),
       };
     }
+    case "input.dispatched": {
+      const input = inputOf(event);
+      return input === undefined ? state : { ...state, input };
+    }
+    case "display.held": {
+      const row = stillHeldRow(event as Raw);
+      return { ...state, stillHeld: [...(state.stillHeld ?? []).filter((one) => one.session !== row.session), row] };
+    }
     case "control.changed": {
       const target = text(event["target"]);
       if (target === "" || event["released"] === undefined) return state;
@@ -1107,13 +1167,15 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
  * the cockpit's status line: the five the design names, and Access that could
  * not be checked (W2U-24).
  */
+/** How long the chip says "controlling" after a batch of input (design §16.2). */
+export const INPUT_SHOWN_MS = 10_000;
+
 export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked";
 
 /**
  * Which state the chip is in. "Controlling" is an agent holding a target: the
- * design's chip says it while input was sent in the last ten seconds, and
- * agents send input only from wave 3 (`input.dispatched`); until then,
- * holding is what controlling means.
+ * design's chip says it while input was sent in the last ten seconds
+ * (`input.dispatched`), and while an agent holds a target.
  *
  * Access that did not load (W2-26) is none of the quiet two: what was answered
  * — a stop, a hold, a request — still shows, and otherwise the chip says the
@@ -1134,10 +1196,27 @@ export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped
  * was out; in the small window that left no Stop at all. It is unchecked, and
  * says Yam is still checking.
  */
-export function chipOf(state: AccessState | undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string } {
+export function chipOf(
+  state: AccessState | undefined,
+  now: number = Date.now(),
+): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number } {
   if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
   if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
+  /*
+   * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
+   * a display session holds nothing, so an agent clicking and typing on the
+   * whole screen left the chip at "1 agent". `until` is when it stops saying
+   * so, for a renderer to draw it again then.
+   */
+  const sent = state.input === undefined ? Number.NaN : Date.parse(state.input.at);
+  if (state.input !== undefined && now - sent < INPUT_SHOWN_MS) {
+    const who = state.agents.find((one) => one.id === state.input!.agent || one.connections?.some((each) => each.id === state.input!.agent) === true);
+    const agent = who?.name ?? agentName(state.input.by).name;
+    const target = state.input.applications.length === 0 ? "your screen" : state.input.applications.join(", ");
+    const words = who?.paired === true ? `${agent} is using ${target}` : `${agent} (not paired) in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent, target, until: sent + INPUT_SHOWN_MS };
+  }
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
   if (controlling !== undefined) {
     // What it is using, as the model named it (W2U-75): never the key the broker files a hold under.

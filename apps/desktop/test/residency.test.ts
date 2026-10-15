@@ -87,6 +87,16 @@ describe("the tray and notifications (design §16.2)", () => {
     expect(plain?.body).toBe("It wants to start git status. Open Yam to answer; nothing is allowed until you do.");
   });
 
+  it("says a batch's line without what it cannot show, and that it left them out (CA-K05)", () => {
+    const said = notificationFor({
+      kind: "access.requested",
+      label: "cursor (MCP)",
+      request: { status: "pending", preview: [`type into xterm: “ls\nrm -rf ~ ${String.fromCodePoint(0x202e)}txt”`], asks: [{ permission: "input.keyboard", scope: ["xterm"] }] },
+    });
+    expect(said?.body).toContain("It wants to type into xterm: “lsrm -rf ~ txt”.");
+    expect(said?.body).toContain("characters this notification cannot show");
+  });
+
   it("names the agent and what it wants, marks a name it only gives itself, and says how many more (W2-36)", () => {
     const paired = notificationFor({ kind: "access.requested", label: "Claude Code (MCP) · ~/proj", request: { status: "pending", agent: "a_claude", preview: ["start npm run build"] } });
     expect(paired).toEqual({ title: "Claude Code asks you", body: "It wants to start npm run build. Open Yam to answer; nothing is allowed until you do." });

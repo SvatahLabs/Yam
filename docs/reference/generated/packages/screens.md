@@ -53,8 +53,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
-| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked";` | The chip's states (PA-09, design §16.2), the same in the app's top bar and |
-| `chipOf` | function | `export function chipOf(state: AccessState \| undefined): { kind: ChipKind; words: string; count: number; agent?: string; target?: string }` | Which state the chip is in. "Controlling" is an agent holding a target: the |
+| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked";` |  |
+| `chipOf` | function | `export function chipOf(` | Which state the chip is in. "Controlling" is an agent holding a target: the |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
 | `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person |
@@ -101,6 +101,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
+| `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
 | `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |

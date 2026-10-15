@@ -1106,3 +1106,70 @@ describe("another copy's stop and resume (W3A-57)", () => {
     expect(stoppedThere.stop, "another copy's stop of its own agent was taken for this copy's").toEqual(running.stop);
   });
 });
+
+/*
+ * The whole screen as a person sees it (design §8, §16.2; CA-K05). A display
+ * session holds nothing, so an agent clicking and typing on the screen left
+ * the chip at "1 agent"; and what a screen helper could not let go of was
+ * only a line in Recent.
+ */
+describe("an agent on the screen, in the chip and on Access (CA-K05)", () => {
+  const AT = "2026-10-14T12:00:00.000Z";
+  const sent = { kind: "input.dispatched", session: "s_1", by: "cursor (MCP)", applications: ["gedit"], at: AT };
+
+  it("says controlling for ten seconds after input, naming the application, and when it stops saying so", async () => {
+    const state = applyAccessEvent(await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os }), sent);
+    const now = Date.parse(AT);
+    const chip = chipOf(state, now + 2_000);
+    expect(chip.kind).toBe("controlling");
+    expect(chip.words).toContain("gedit");
+    expect(chip.until).toBe(now + 10_000);
+    // After ten seconds, what the input said is gone (this fixture's agent still holds a target, which says so on its own).
+    expect(chipOf(state, now + 10_000).until).toBeUndefined();
+    expect(chipOf(state, now + 10_000).words).not.toContain("gedit");
+    // Input that reached no application it could name is the screen.
+    expect(chipOf(applyAccessEvent(state, { ...sent, applications: [] }), now + 1).target).toBe("your screen");
+  });
+
+  it("reads the last input and what may still be held from the status, and from the stream", async () => {
+    const loaded = await load({
+      status: { ...FIXTURE.status, input: { session: "s_1", by: "cursor (MCP)", applications: ["xterm"], at: AT }, stillHeld: [{ session: "s_1", keys: ["Shift_L"], buttons: ["1"], at: AT }] },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(loaded.input?.applications).toEqual(["xterm"]);
+    expect(loaded.stillHeld).toHaveLength(1);
+    expect(loaded.stillHeld![0]!.words).toMatch(/^[A-Z].* may still be held down: an agent's screen helper could not let go\. Press and let go of each\.$/);
+    const later = applyAccessEvent(loaded, { kind: "display.held", session: "s_2", keys: ["Control_L"], buttons: [], at: AT });
+    expect(later.stillHeld?.map((one) => one.session)).toEqual(["s_1", "s_2"]);
+  });
+});
+
+/*
+ * What an agent's configuration allows waits for a person to confirm it once
+ * (D10; CA-K05). The broker lists it as asking, and no view offered the
+ * confirmation: only `yam access confirm cfg_…`, with an id a person had to
+ * find in `yam access agents --json`.
+ */
+describe("what a configuration allows, held until it is confirmed (D10; CA-K05)", () => {
+  const status = { ...FIXTURE.status, grants: (FIXTURE.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask" } : one)) };
+
+  it("names the configuration a Confirm confirms, and says it waits for one", async () => {
+    const state = await load({ status, agents: FIXTURE.agents, os: FIXTURE.os });
+    const held = state.grants.find((one) => one.id === "g_launch_1")!;
+    expect(held.confirm).toBe("cfg_claude");
+    expect(held.from).toBe("its configuration allows it once you confirm it");
+    // Confirmed — allowed as it is — there is nothing to confirm.
+    const plain = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(plain.grants.find((one) => one.id === "g_launch_1")!.confirm).toBeUndefined();
+  });
+
+  it("confirms the configuration of the permission chosen on Access", async () => {
+    const service = fakeService({ access: { status, agents: FIXTURE.agents, os: FIXTURE.os } });
+    const outcome = await action("access.confirm").run(service, { selected: "g_launch_1" });
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    expect(service.calls.filter((one) => one.method === "postAccessConfirmations").map((one) => one.args)).toEqual([[{ configuration: "cfg_claude" }]]);
+    // A permission no configuration allows names none.
+    expect((await action("access.confirm").run(service, { selected: "g_docs" })).ok).toBe(false);
+  });
+});

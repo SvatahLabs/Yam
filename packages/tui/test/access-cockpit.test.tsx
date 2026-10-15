@@ -1551,6 +1551,57 @@ describe("a request whose scope has hidden characters (W2U-35)", () => {
   });
 });
 
+/* ── a batch on the screen: what it would do (design §7.1; CA-K05) ─────────── */
+
+/*
+ * A request for a batch of input names the applications it would touch in its
+ * asks; what it would type, and where, is in its preview, which no view drew:
+ * a person allowed "Use gedit" and not the words that would be typed into it.
+ * Every line is drawn whole, a hidden character as its mark, and read before
+ * Allow like an ask.
+ */
+describe("a request for a batch of input on the screen (CA-K05)", () => {
+  const RLO = String.fromCodePoint(0x202e);
+  const BATCH = {
+    ...REQUEST,
+    id: "ar_batch",
+    asks: [
+      { permission: "input.pointer", scope: ["gedit"] },
+      { permission: "input.keyboard", scope: ["gedit"] },
+    ],
+    preview: ["click in gedit", `type into gedit: “rm -rf ~ ${RLO}txt.eman”`, "press ctrl+s in gedit"],
+    batch: "b_1",
+  };
+  const INVISIBLE = new RegExp(`[${String.fromCodePoint(0x202a)}-${String.fromCodePoint(0x202e)}]`, "u");
+
+  it("draws what it would do in the overlay, every line, the hidden character as its mark", async () => {
+    const one = await cockpit("session", QUIET, { columns: 80, rows: 24 });
+    one.service.emit({ kind: "access.requested", request: BATCH });
+    await settle(150);
+    const seen = [...overlayOf(one.frame())];
+    for (let row = 0; row < 8; row += 1) {
+      await one.press("j");
+      seen.push(...overlayOf(one.frame()));
+    }
+    const read = squash(seen.join("\n"));
+    expect(seen.join("\n")).not.toMatch(INVISIBLE);
+    expect(read).toContain(squash("it would · click in gedit"));
+    expect(read).toContain(squash("· type into gedit: “rm -rf ~ ⟨U+202E⟩txt.eman”"));
+    expect(read).toContain(squash("· press ctrl+s in gedit"));
+  });
+
+  it("draws the same in Access's inspector, and nothing more for a request that is not a batch", async () => {
+    const { paneModel } = await import("../src/rows.js");
+    const { screenById } = await import("@svatah/yam-screens");
+    const state = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [BATCH] }, agents: PERSON.agents, os: PERSON.os } }));
+    const said = paneModel(state).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n");
+    expect(said).toContain("it would");
+    expect(said).toContain("type into gedit: “rm -rf ~ ⟨U+202E⟩txt.eman”");
+    const plain = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [REQUEST] }, agents: PERSON.agents, os: PERSON.os } }));
+    expect(paneModel(plain).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n")).not.toContain("it would");
+  });
+});
+
 /* ── a name that is, or looks like, a paired agent's (design §7.1; W2U-32) ─── */
 
 describe("a request from a client using a paired agent's name, or a lookalike (W2U-32)", () => {

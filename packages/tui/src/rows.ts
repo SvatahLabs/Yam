@@ -1149,7 +1149,7 @@ function surfaces(state: SurfaceView): PaneModel {
           cells: [
             text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
             pill(one.pill, 10),
-            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : one.controller}`, { width: 22 }),
+            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 }),
           ],
           select: { selected: one.sessionId, ref: undefined },
         })),
@@ -1369,6 +1369,10 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
       empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
       lines: [
+        // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone.
+        ...(state.stillHeld ?? []).flatMap((held) =>
+          wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+        ),
         // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
         ...(state.unreached === undefined
           ? []
@@ -1395,7 +1399,7 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               text(one.name, { width: 14 }),
               text(`${one.effect === "allow" ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
-              dim(one.suspended ? "paused" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
+              dim(one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
             ],
             select: { selected: one.id },
           },
@@ -1471,6 +1475,13 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
               // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
               ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
               ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
+              // A batch on the screen: what it would do, every line whole, read before Allow like an ask (CA-K05).
+              ...(request.would ?? []).map((line, at) => ({
+                ...kv(at === 0 ? "it would" : "", visibleScope(line)),
+                key: `would-${String(at)}`,
+                wrap: true as const,
+                ask: { request: requestKey(request), at: request.said.length + at },
+              })),
               // That what it asks for has hidden characters, in words (W2U-35).
               ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
               { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },

@@ -387,7 +387,7 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
                       <Breakable text={row.name} />
                     </span>
                     {row.controller === undefined ? null : (
-                      <span className="sv-flow-meta">in use by {row.heldByYou ? "you" : row.controller}</span>
+                      <span className="sv-flow-meta">in use by {row.heldByYou ? "you" : (row.controllerSaid ?? row.controller)}</span>
                     )}
                   </span>
                 ),
@@ -486,6 +486,20 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
               </li>
             );
           })}
+          {/*
+            The whole screen, where Yam can control it (CA-K05): for agents, which
+            reach it through the decision point; Session does not connect you to
+            the screen you are already using, so it says who it is for and how.
+          */}
+          {ready.has("display") ? (
+            <li key="display" id="surfaces-ready-display">
+              <span className="sv-kind-name">The whole screen</span>
+              <Pill tone="pass" label="for agents" />
+              <span className="sv-muted">
+                An agent you connect with the computer profile can see and use it, application by application, as you allow it on Access.
+              </span>
+            </li>
+          ) : null}
         </ul>
       )}
 

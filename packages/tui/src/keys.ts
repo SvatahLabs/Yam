@@ -282,6 +282,8 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "R", action: "access.resume", label: "Let agents act again" },
     // Where a permission says what to do about it, checking again once it is done (W3A-88), as the app's Check again.
     { key: "c", action: "access.os-recheck", label: "Check this computer's permissions again" },
+    // What an agent's configuration allows waits for this once (D10; CA-K05): last, so a narrow footer gives it up first.
+    { key: "C", action: "access.confirm", label: "Confirm the agent's configuration" },
   ],
   api: [
     { key: "Enter", action: "api.send", label: "Send the request", footer: "send" },

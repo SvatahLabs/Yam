@@ -553,6 +553,28 @@ describe("a person and an agent share one target (T16, SF-13)", () => {
     expect(nobody.sessions[0]!.control).toBe("Nobody");
   });
 
+  /*
+   * W3A-82 (W3A-21's rest): Session named a holder nobody paired as if it
+   * were the paired agent whose name it gives itself, while Access, a request
+   * and the chip all mark it. Session reads which agents are paired, when an
+   * agent holds a session, and marks it the same way.
+   */
+  it("says the whole screen, ready, is for agents: Session does not connect a person to it (CA-K05)", async () => {
+    const state = await load({ targets: ok({ adapters: [...(ADAPTERS as unknown[]), { adapter: "display", registered: true, available: true, platform: ["linux"] }], targets: [] }), sessions: ONE_SESSION });
+    const row = state.groups.flatMap((group) => group.adapters).find((one) => one.adapter === "display")!;
+    expect(row.pill).toEqual({ tone: "pass", label: "for agents" });
+  });
+
+  it("marks a holder that is an agent nobody paired, as Access does (W3A-82)", async () => {
+    const agents = { agents: [{ id: "p_cursor", label: "cursor (MCP)", holder: "cursor (MCP)", paired: false, connected: true }, { id: "p_claude", label: "Claude Code (MCP)", holder: "Claude Code (MCP)", paired: true, connected: true }] };
+    const service = (holder: string) => fakeService({ surface: { targets: ok({ adapters: ADAPTERS, targets: [] }), sessions: heldBy(holder) }, access: { agents } });
+    const unpaired = await loadSurface(service("cursor (MCP)"));
+    expect(unpaired.sessions[0]!.control).toBe("cursor (MCP) (not paired) controls");
+    expect(unpaired.sessions[0]!.controllerSaid).toBe("cursor (MCP) (not paired)");
+    const paired = await loadSurface(service("Claude Code (MCP)"));
+    expect(paired.sessions[0]!.control).toBe("Claude Code (MCP) controls");
+  });
+
   it("a target somebody else holds is the busy state, naming them and the handoff", async () => {
     const state = await connected({ sessions: heldBy("agent-1"), capabilities: CAPS, snapshot: SNAP });
     expect(state.problem?.kind).toBe("busy");

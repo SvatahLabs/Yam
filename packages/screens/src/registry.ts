@@ -1567,8 +1567,25 @@ const ACCESS_ACTIONS: readonly Action[] = [
       cli: "yam access confirm <configuration>",
       needs: [{ name: "configuration", label: "Which configuration", placeholder: "cfg_…" }],
       async run(service, args) {
-        const configuration = argText(args, "configuration");
-        if (configuration === undefined) return refused("Name the configuration.");
+        /*
+         * Or the permission chosen on Access (CA-K05): what an agent's
+         * configuration allows, held until it is confirmed, names the
+         * configuration through the agent it was given to.
+         */
+        let configuration = argText(args, "configuration");
+        const chosen = argText(args, "selected");
+        if (configuration === undefined && chosen !== undefined) {
+          try {
+            const status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+            const grant = (Array.isArray(status["grants"]) ? (status["grants"] as Array<Record<string, unknown>>) : []).find((one) => one["id"] === chosen);
+            const agents = ((await service.getAccessAgents()) ?? {}) as { agents?: Array<Record<string, unknown>> };
+            const agent = (agents.agents ?? []).find((one) => grant !== undefined && one["id"] === grant["principal"]);
+            if (grant?.["origin"] === "launch" && typeof agent?.["configuration"] === "string") configuration = agent["configuration"];
+          } catch {
+            // Said below, as for no configuration at all.
+          }
+        }
+        if (configuration === undefined) return refused("Choose what an agent's configuration allows on Access, or name the configuration.");
         return await accessCall(() => service.postAccessConfirmations({ configuration }), `Confirmed ${configuration}.`);
       },
     },

@@ -145,6 +145,7 @@ export {
   NOT_PAIRED_NAME,
   applyAccessEvent,
   chipOf,
+  INPUT_SHOWN_MS,
   everythingSentence,
   unpairedMark,
   type AccessState,

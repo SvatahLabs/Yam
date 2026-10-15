@@ -16,7 +16,7 @@
  */
 import { openSetting } from "../open-setting.js";
 import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
-import { HIDDEN_CHARACTERS, agentName, hasHidden, said, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
+import { HIDDEN_CHARACTERS, INPUT_SHOWN_MS, agentName, hasHidden, heldWords, said, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -251,8 +251,11 @@ function describe(
           const parts = said(one.permission, one.scope);
           return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
         });
-  const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) ? `\n    ${HIDDEN_CHARACTERS}` : "";
-  return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${words}${hidden}`;
+  // A batch on the screen: what it would do, every line whole, its hidden characters marked (CA-K05).
+  const batch = (request.asks ?? []).some((one) => one.permission.startsWith("input.") || one.permission.startsWith("clipboard.")) ? request.preview : [];
+  const would = batch.map((line, at) => `\n    ${at === 0 ? "it would:" : "         "} ${visibleScope(line)}`).join("");
+  const hidden = (request.asks ?? []).some((one) => one.scope.some(hasHidden)) || batch.some(hasHidden) ? `\n    ${HIDDEN_CHARACTERS}` : "";
+  return `${request.id}  ${who}${asks.join("; ")}  (risk ${request.risk})${would}${words}${hidden}`;
 }
 
 export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
@@ -897,6 +900,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    */
   const silentMs = Number(process.env["YAM_WATCH_SILENT_MS"]) > 0 ? Number(process.env["YAM_WATCH_SILENT_MS"]) : 3 * VIEW_HEARTBEAT_MS;
   const silent = new Set<string>();
+  /** When each agent last sent input to the screen, by copy and name: said when it starts, not at every batch (CA-K05). */
+  const inputAt = new Map<string, number>();
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
     const decoder = new TextDecoder();
@@ -929,8 +934,26 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         buffer = buffer.slice(at + 2);
         const data = block.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
         if (data === undefined) continue;
-        const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[] };
+        const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[]; by?: string; applications?: string[]; keys?: string[]; buttons?: string[] };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
+        /*
+         * What the chip says on the other views (design §16.2; CA-K05): an
+         * agent that starts using the screen, and what a screen helper may
+         * have left down — the one thing a person must then do by hand.
+         */
+        if (!json && event.kind === "input.dispatched") {
+          const key = `${broker.url}\u0000${event.by ?? ""}`;
+          const before = inputAt.get(key);
+          inputAt.set(key, Date.now());
+          if (before === undefined || Date.now() - before >= INPUT_SHOWN_MS) {
+            const apps = event.applications ?? [];
+            io.out(`${agentName(event.by ?? "").name} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. Stop it with yam stop.`);
+          }
+        }
+        if (!json && event.kind === "display.held") {
+          const held = heldWords(event.keys ?? [], event.buttons ?? []);
+          io.out(`${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. Press and let go of each.`);
+        }
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {
           const agents = await agentsOn(broker);

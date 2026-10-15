@@ -164,6 +164,12 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
     // Broken only between its arguments; one wider than a row carries on behind ↪ (W2U-15).
     wrapArguments(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
   });
+  // A batch on the screen: what it would do, every line whole and read before Allow like an ask (CA-K05).
+  const would = "it would ";
+  (request.would ?? []).forEach((line, at) => {
+    const first = `${at === 0 ? would : " ".repeat(would.length)}· `;
+    wrap(visibleScope(line), width - first.length).forEach((text, row) => rows.push({ text: `${row === 0 ? first : " ".repeat(first.length)}${text}`, kind: "ask", ask: asks.length + at }));
+  });
   // That it has them, in words, under the asks (W2U-35).
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
   rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
@@ -204,6 +210,14 @@ export function App(props: AppProps): React.JSX.Element {
    */
   const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.service, {})) as AccessState, [props.service]);
   const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
+  /* The chip says "controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
+  const [, redrawChip] = useState(0);
+  const chipUntil = chipOf(access).until;
+  useEffect(() => {
+    if (chipUntil === undefined) return undefined;
+    const timer = setTimeout(() => redrawChip((n) => n + 1), Math.max(0, chipUntil - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [chipUntil]);
   /** Access events, counted as they arrive, so a load of the Access screen can tell one overtook it. */
   const accessEvents = useRef(0);
   /**

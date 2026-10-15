@@ -206,8 +206,8 @@ function useArrivalGuard(id: string): () => boolean {
  * scrolling they are. Keyed by the request, its copy of Yam and its id: one
  * that takes another's place is read afresh, from its start.
  */
-function useAsksRead(key: string, total: number): { readonly listRef: (list: HTMLUListElement | null) => void; readonly unread: number } {
-  const [list, setList] = useState<HTMLUListElement | null>(null);
+function useAsksRead(key: string, total: number): { readonly listRef: (list: HTMLElement | null) => void; readonly unread: number } {
+  const [list, setList] = useState<HTMLElement | null>(null);
   const [read, setRead] = useState<{ readonly key: string; readonly asks: ReadonlySet<number> }>({ key, asks: new Set() });
   const shown = useRef("");
   useLayoutEffect(() => {
@@ -341,20 +341,45 @@ function Decisions(props: {
 }
 
 /** What a request wants, every ask whole; why it matters; the agent's own words, quoted and labelled; and the everything sentence. */
-function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLUListElement | null) => void }): React.JSX.Element {
+function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLElement | null) => void }): React.JSX.Element {
   const { request } = props;
   const everything = everythingSentence(request);
   return (
     <>
+      <div ref={props.listRef}>
       <div id={`${props.idPrefix}-wants`} className="sv-request-wants">
         <span className="sv-request-src">Wants to</span>
-        <ul className="sv-asks" ref={props.listRef}>
+        <ul className="sv-asks">
           {request.said.map((ask, at) => (
             <li key={at} data-ask={at}>
               <Ask ask={ask} />
             </li>
           ))}
         </ul>
+      </div>
+      {/* A batch on the screen: what it would do, every line whole, and read before Allow like an ask (CA-K05). */}
+      {request.would === undefined ? null : (
+        <div id={`${props.idPrefix}-would`} className="sv-request-wants">
+          <span className="sv-request-src">It would</span>
+          <ul className="sv-asks">
+            {request.would.map((line, at) => (
+              <li key={at} data-ask={request.said.length + at}>
+                <span className="sv-ask-scope" data-yours="true" dir="ltr">
+                  {scopePieces(line).map((piece, index) =>
+                    piece.hidden === undefined ? (
+                      <Fragment key={index}>{piece.text}</Fragment>
+                    ) : (
+                      <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
+                        {piece.text}
+                      </span>
+                    ),
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       </div>
       {/* What it asks for has characters a person could not see, each drawn as a mark: said in words, under it (W2U-35). */}
       {request.hidden === undefined ? null : (
@@ -410,7 +435,7 @@ export function RequestPanel(props: {
 }): React.JSX.Element | null {
   const request = props.state.requests[0];
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
-  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
+  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   /*
@@ -691,6 +716,13 @@ export function AccessChip(props: {
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
 }): React.JSX.Element {
   const chip = chipOf(props.state);
+  /* "Controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (chip.until === undefined) return undefined;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, chip.until - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [chip.until]);
   const chipRef = useRef<HTMLSpanElement | null>(null);
   const wordsRef = useRef<HTMLSpanElement | null>(null);
   const shown = useFitted(chip, chipRef, wordsRef);
@@ -821,6 +853,12 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             back, and lasting ones are paused until you let agents act again.
           </div>
         ) : null}
+        {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}
+        {(state.stillHeld ?? []).map((one) => (
+          <div key={one.session} className="sv-access-warn" id={`access-held-${one.session}`} role="status">
+            {one.words}
+          </div>
+        ))}
 
         <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
           {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}
@@ -983,7 +1021,21 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 header: "",
                 cell: (row) =>
                   // What a configuration allows has no Take back: where it is changed instead, said where the button would be (W2U-74).
-                  row.takeBack !== undefined ? (
+                  row.confirm !== undefined ? (
+                    // Held until the person confirms the configuration once (D10; CA-K05): Confirm, and where else it is changed.
+                    <>
+                      <Button
+                        id={rowId("access-confirm", row.id)}
+                        label="Confirm"
+                        title={`Let ${row.name} do what its configuration allows, without asking each time`}
+                        disabled={!lowering("access.confirm")}
+                        onPress={() => props.onAction("access.confirm", { configuration: row.confirm })}
+                      />{" "}
+                      <span className="sv-muted" id={rowId("access-take-back", row.id)}>
+                        {row.takeBack}
+                      </span>
+                    </>
+                  ) : row.takeBack !== undefined ? (
                     <span className="sv-muted" id={rowId("access-take-back", row.id)}>
                       {row.takeBack}
                     </span>
@@ -1173,7 +1225,7 @@ export function AccessInspector(
   const { state } = props;
   const request = chosenRequest(state, props.params);
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
-  const { listRef, unread } = useAsksRead(requestKey(request), request?.said.length ?? 0);
+  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
   /*
    * Access that did not load is not Access with nothing in it (W2-26): no
    * "nothing is waiting", no "nothing decided" — the model's sentence, which

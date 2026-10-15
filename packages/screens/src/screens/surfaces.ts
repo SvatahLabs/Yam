@@ -108,6 +108,11 @@ export interface SurfaceSessionRow {
   readonly selected: boolean;
   /** Who holds this target, when anyone does (SF-13, T16). */
   readonly controller?: string;
+  /**
+   * Who holds it, as a person reads it: the holder, marked when it is an
+   * agent nobody paired (W3A-82), as every other place that names one is.
+   */
+  readonly controllerSaid?: string;
   /** Whether that is this desktop. */
   readonly heldByYou: boolean;
   /** "You control" / "agent-1 controls" / "Nobody" — never a bare colour. */
@@ -184,6 +189,8 @@ export interface SurfaceSessionView {
   readonly capabilities: Readonly<Record<string, boolean>>;
   /** Who holds this target (SF-13, T16). */
   readonly controller?: string;
+  /** The holder, marked when it is an agent nobody paired (W3A-82). */
+  readonly controllerSaid?: string;
   readonly heldByYou: boolean;
   readonly control: string;
 }
@@ -442,8 +449,13 @@ function sessionPill(status: string): Pill {
   }
 }
 
-/** An adapter's readiness → its pill: ready, or the honest word for not (CA-X03). */
-function adapterPill(available: boolean, registered: boolean): Pill {
+/**
+ * An adapter's readiness → its pill: ready, or the honest word for not (CA-X03).
+ * The whole screen, ready, is for agents (CA-K05): Session does not connect a
+ * person to the screen they are already using, so it says who it is for.
+ */
+function adapterPill(available: boolean, registered: boolean, adapter = ""): Pill {
+  if (available && adapter === "display") return { tone: "pass", label: "for agents" };
   if (available) return { tone: "pass", label: "ready" };
   if (!registered) return { tone: "skip", label: "not in this copy" };
   return { tone: "abort", label: "not ready" };
@@ -557,7 +569,7 @@ function adapterRows(result: Record<string, unknown> | undefined): SurfaceAdapte
       ...(typeof row["reason"] === "string" ? { reason: row["reason"] } : {}),
       prerequisites: Array.isArray(row["prerequisites"]) ? (row["prerequisites"] as string[]) : [],
       ...(typeof row["install"] === "string" ? { install: row["install"] } : {}),
-      pill: adapterPill(available, registered),
+      pill: adapterPill(available, registered, adapter),
     };
   });
 }
@@ -583,6 +595,7 @@ function targetRows(result: Record<string, unknown> | undefined): SurfaceTargetR
 function sessionRows(
   result: Record<string, unknown> | undefined,
   selected?: string,
+  unpaired: ReadonlySet<string> = new Set(),
 ): SurfaceSessionRow[] {
   const sessions = result?.["sessions"];
   if (!Array.isArray(sessions)) return [];
@@ -604,14 +617,14 @@ function sessionRows(
       ...(typeof row["createdAt"] === "string" ? { createdAt: row["createdAt"] } : {}),
       pill: sessionPill(status),
       selected: sessionId === selected,
-      ...(typeof row["controller"] === "string" ? { controller: row["controller"] } : {}),
+      ...(typeof row["controller"] === "string" ? { controller: row["controller"], controllerSaid: unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"] } : {}),
       heldByYou: row["controller"] === DESKTOP_HOLDER,
       control:
         typeof row["controller"] !== "string"
           ? "Nobody"
           : row["controller"] === DESKTOP_HOLDER
             ? "You control"
-            : `${row["controller"]} controls`,
+            : `${unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"]} controls`,
     };
   });
 }
@@ -950,7 +963,27 @@ export async function loadSurface(
     const adapters = adapterRows(targetsResult);
     const found = targetRows(targetsResult);
     const groups = platformGroups(adapters, found);
-    const rows = sessionRows(succeededResult(sessions), params.selected);
+    /*
+     * Which holders are agents nobody paired (W3A-82): the same mark Access
+     * puts beside them. Read only when an agent holds a session, only to mark
+     * it, and never waited on for long: a view that may not list agents, or a
+     * broker slow to answer it, marks none rather than holding Session back.
+     */
+    const listedSessions = succeededResult(sessions)?.["sessions"];
+    const heldByAnAgent = Array.isArray(listedSessions) && listedSessions.some((one) => typeof (one as Record<string, unknown>)?.["controller"] === "string" && (one as Record<string, unknown>)["controller"] !== DESKTOP_HOLDER);
+    const unpaired = heldByAnAgent
+      ? await Promise.race([
+          (async (): Promise<Set<string>> => {
+            const listed = ((await service.getAccessAgents()) ?? {}) as { agents?: Array<Record<string, unknown>> };
+            return new Set((listed.agents ?? []).filter((one) => one["paired"] !== true && typeof one["holder"] === "string").map((one) => one["holder"] as string));
+          })().catch(() => new Set<string>()),
+          new Promise<Set<string>>((done) => {
+            const timer = setTimeout(() => done(new Set()), 1_500);
+            (timer as { unref?: () => void }).unref?.();
+          }),
+        ])
+      : new Set<string>();
+    const rows = sessionRows(succeededResult(sessions), params.selected, unpaired);
     const anyConnectable = adapters.some((one) => one.available);
 
     const discoveryError =
@@ -1004,6 +1037,7 @@ export async function loadSurface(
         pill: chosen.pill,
         capabilities,
         ...(chosen.controller === undefined ? {} : { controller: chosen.controller }),
+        ...(chosen.controllerSaid === undefined ? {} : { controllerSaid: chosen.controllerSaid }),
         heldByYou: chosen.heldByYou,
         control: chosen.control,
       };
@@ -1014,7 +1048,7 @@ export async function loadSurface(
        */
       if (chosen.controller !== undefined && !chosen.heldByYou) {
         // In the broker's own words for it, so the catalogue says who has it and offers to take it (W2U-56).
-        const held = `"${chosen.controller}" holds this target. Take control to act on it.`;
+        const held = `"${chosen.controller}"${chosen.controllerSaid !== chosen.controller ? " (not paired)" : ""} holds this target. Take control to act on it.`;
         problem ??= said(
           { kind: "busy", message: held, nextAction: "Take control to act on it", nextActionId: "surface.take-control" },
           "CONTROL_BUSY",

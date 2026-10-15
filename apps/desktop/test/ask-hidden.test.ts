@@ -98,8 +98,8 @@ async function scopes(page: Page): Promise<Array<{ text: string; isolated: boole
   );
 }
 
-async function open(size: { width: number; height: number }): Promise<Page> {
-  host.set("ask-hidden", project({ access: ACCESS }));
+async function open(size: { width: number; height: number }, access: Record<string, unknown> = ACCESS): Promise<Page> {
+  host.set("ask-hidden", project({ access }));
   const context = await browser.newContext({ viewport: size, reducedMotion: "reduce" });
   await context.addInitScript(bridgeScript());
   const page = await context.newPage();
@@ -144,4 +144,53 @@ describe("an ask's hidden characters are drawn as marks, in order, isolated (W2U
       await page.context().close();
     }, 120_000);
   }
+});
+
+/*
+ * A batch of input on the screen (CA-K05): its asks name the applications, and
+ * what it would type, and where, is in its preview, which the app did not
+ * draw — a person allowed "Use gedit" and not the words typed into it. Every
+ * line is drawn, isolated, its hidden characters as marks.
+ */
+describe("a batch's lines, drawn whole with their hidden characters as marks (CA-K05)", () => {
+  const BATCH = {
+    ...ACCESS,
+    status: {
+      ...(ACCESS.status as Record<string, unknown>),
+      requests: [
+        {
+          id: "ar_batch",
+          principal: "p_bidi",
+          batch: "b_1",
+          asks: [
+            { permission: "input.pointer", scope: ["gedit"] },
+            { permission: "input.keyboard", scope: ["gedit"] },
+          ],
+          preview: ["click in gedit", `type into gedit: “rm -rf ~ ${RLO}txt.eman”`],
+          risk: "high",
+          status: "pending",
+          createdAt: "2026-09-09T18:41:30.000Z",
+          expiresAt: "2026-09-09T18:51:30.000Z",
+        },
+      ],
+    },
+  };
+
+  it(`in the panel and the inspector, at ${SEE_SIZES[0]!.width}×${SEE_SIZES[0]!.height}`, async () => {
+    const page = await open(SEE_SIZES[0]!, BATCH);
+    await page.locator("#request-panel-would").waitFor({ timeout: 30_000 });
+    const panel = await page.locator("#request-panel-would").innerText();
+    await goTo(page, "access");
+    await page.locator("#inspector-request-would").waitFor({ timeout: 30_000 });
+    const inspector = await page.locator("#inspector-request-would").innerText();
+    for (const said of [panel, inspector]) {
+      // innerText puts a newline between lines: each line is what must carry no hidden character.
+      for (const line of said.split("\n")) expect(line).not.toMatch(HIDDEN);
+      expect(said).toContain("click in gedit");
+      expect(said).toContain("type into gedit: “rm -rf ~ ⟨U+202E⟩txt.eman”");
+    }
+    const problems = (await scopes(page)).filter((one) => !one.isolated || one.backwards.length > 0).map((one) => one.text);
+    expect(problems).toEqual([]);
+    await page.context().close();
+  }, 120_000);
 });
