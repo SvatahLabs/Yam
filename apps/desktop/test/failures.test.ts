@@ -28,6 +28,11 @@ import type { FakeResponses, FakeService } from "@svatah/yam-screens";
  * not succeed in 10000ms" on 2 of 7 runs here, 0 of 12 with the read bounded.
  */
 const poll = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 10_000 });
+/*
+ * A broker that does not answer is said so only once Yam's service has given
+ * its read of Access ten seconds (W3A-45): those two polls wait thirty, as a
+ * loaded Linux leg needed (W3B-04, again).
+ */
 
 /** What a raw message is made of; none of it may be on the screen. */
 const RAW = [/\/Users\//, /\/var\/folders/, /browserType/, /Executable/, /ENOENT/, /ECONNREFUSED/, /127\.0\.0\.1/, /\bat \S+:\d+/, /TypeError/, /net::ERR_/, /ms-playwright/, /\bfailed:/, /AXIsProcessTrusted/, /answered \d{3}/, /INVALID_ARGUMENT/];
@@ -166,7 +171,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
     const { page } = await open("fail-broker", project({ access: { status: down, agents: down, os: down } }));
     await goTo(page, "access");
-    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("could not check who may use your computer");
+    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => ""), { timeout: 30_000 }).toContain("could not check who may use your computer");
     await expectNoRaw(page);
     expect(await page.locator("#screen-error-fix").innerText()).toBe("Start it again");
     host.set("fail-broker", project());
@@ -184,7 +189,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
     const { page, fake } = await open("fail-broker-stop", project({ access: { status: down, agents: down, os: down } }));
     await goTo(page, "access");
-    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("could not check who may use your computer");
+    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => ""), { timeout: 30_000 }).toContain("could not check who may use your computer");
     await expect.poll(async () => await page.locator("#access-chip-stop").isVisible(), { timeout: 10_000 }).toBe(true);
     await expect.poll(async () => await page.locator("#action-access-stop").isVisible(), { timeout: 10_000 }).toBe(true);
     expect(await page.locator("#action-access-stop").isEnabled()).toBe(true);
