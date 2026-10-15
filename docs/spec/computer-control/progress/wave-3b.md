@@ -23,7 +23,7 @@ Checked before use: libXRes.so.1, openbox, xdotool, xinput, xev, xwininfo, xmodm
 
 | Question | Recommended | Answer (date) |
 |---|---|---|
-| The packaged-app suite on this Mac (Yam Test windows over CDP, throwaway profile), and retaking the committed screenshots (W3A-96) once at the end with the display unlocked | Yes to both, at a time the owner chooses | **Yes to both** (2026-10-14 19:12); the owner unlocks the display at the end |
+| The packaged-app suite on this Mac (Yam Test windows over CDP, throwaway profile), and retaking the committed screenshots (W3A-96) once at the end with the display unlocked | Yes to both, at a time the owner chooses | **Yes to both** (2026-10-14 19:12); the owner unlocked the display at the end (2026-10-15, "I'll unlock it now"), and the screenshots were retaken (`01fd75e4`) |
 | W3A-05: the test-only registry is honoured only with a moved broker state, so an agent configuration that sets both gets a broker the person does not see | Honour it; say T13's residual | **Honour it; say T13's residual** (2026-10-14) |
 
 Recorded before this session and not asked again: D6 (2026-10-10), D10 (2026-10-12 22:36), D12 (2026-10-14), W3A-25 keep today's order, W3A-10 Yam by identity, CA-K08's pull-request requirement and the real X11 desktop deferred to wave 5 (2026-10-13).
@@ -128,7 +128,8 @@ A display screenshot needs `screen.view` and a stop refuses it as looking (`e125
 | W3A-85 a hung copy with its stream open | fixed: heartbeat | `ea7498a0` |
 | W3A-90 screenshot walk with 3,500 windows | not done: neither batched nor measured (Known gaps) | |
 | W3A-93 depth-32 windows | stays masked; measured on a desktop in wave 5 | `e1259fca` |
-| W3A-94, W3A-96 | CA-X09; W3A-96 waits for the owner's unlocked display | |
+| W3A-94 | CA-X09 (the screenshots below show its long tail still: Runs' wrapped times, raw lint codes, Settings' Project heading) | |
+| W3A-96 | retaken on the owner's unlocked display (2026-10-15), all fifteen looked at | `01fd75e4` |
 
 ## Findings, new in wave 3b
 
@@ -137,7 +138,7 @@ A display screenshot needs `screen.view` and a stop refuses it as looking (`e125
 | W3B-01 | low | `yam access os` says the broker holds Accessibility while `yam surface doctor` says unknown, on this Mac (W2-01's kind); fails the same on `computer-experiment` | open |
 | W3B-02 | low | `yam access watch` follows only the copies of Yam running when it started; one that starts later is not followed until the watch is restarted | open |
 | W3B-03 | med (test) | attribution.test.ts's stand-in hosts looped for over 80 minutes after a failed test | fixed `4f8a9d38` |
-| W3B-04 | low (test) | failures.test.ts's polls: the 1 s default, and an unbounded read inside a poll | fixed `22331ae2` |
+| W3B-04 | low (test) | failures.test.ts's polls: the 1 s default, an unbounded read inside a poll, and the broker-down sentence that waits on the service's own 10 s | fixed `22331ae2`, `08d722f2` |
 | W3B-05 | **high** | Approving an agent's request to see the screen also granted the pointer and keyboard on everything on it | fixed `62da90ab` |
 | W3B-06 | low | After a for-good denial, the agent was told it "needs a person's permission" | fixed `deee100e` |
 | W3B-07 | med (design) | `computer_left_mouse_down` lets go as its own batch ends, so a drag a model builds from down, move and up calls drops where it was pressed; holding across calls needs a bound and a release on disconnect — a design decision | open → the owner / design §12 |
@@ -146,9 +147,11 @@ A display screenshot needs `screen.view` and a stop refuses it as looking (`e125
 | W3B-10 | med | An attended grant elsewhere outranked a runner's unattended one, refusing a CI run | fixed `21969300` |
 | W3B-11 | low (test) | viewport.spec counted Chromium's own (0,0) mousemove on Linux | fixed `529cf28c` |
 | W3B-12 | low (test) | release-on-stop sent its stop at a time, not once the hold had begun: under load a driver deaf to stops passed | fixed `ab35f837` |
-| W3B-13 | med (test) | server.test's commands run outside the agent (a detached subshell, the pty helper, `yam`) were never ended when they did not answer; the owner saw six such processes during the gate | fixed `ad480ce1` |
+| W3B-13 | med (test) | server.test's commands run outside the agent (a detached subshell, the pty helper, `yam`) were never ended when they did not answer; the owner saw six such processes during the gate | fixed `ad480ce1`, `2d9ddd1f` (a zombie in a container is not a command left running) |
 | W3B-14 | **high** | On macOS a client was refused "does not hold this connection" whenever `lsof` did not answer within 2 s: 53 MCP and 6 command-line cases at once at a load of 40 | fixed `fd1c72dc` |
 | W3B-15 | low (test) | The packaged app's "what a person sees" pass once found a word broken on Flows at 1100×760 dark ("canc/el"); twice of two alone it did not | open |
+| W3B-16 | low (test) | D12's controls case found nobody watching on its fifth input in the X11-image leg's workspace-wide run (twice; alone it passed): the tests kept no reference to the person view's stream, which the HTTP client may collect and close — the likely cause, not a proven one | fixed `0a4c6155` (holdView) |
+| W3B-17 | low (test) | W3A-85's watch case read a request the watch drew again before noticing the hung copy as "still offered" | fixed `e6eaa316` |
 
 W2-39's escape is under W2-39 (fixed `0b12e8b2`).
 
@@ -164,6 +167,8 @@ W2-39's escape is under W2-39 (fixed `0b12e8b2`).
 | `750a1038` | **every step 0** (test 522 s) | **every step 0** (test 725 s; shell.spec 60 of 60) | 2–12 |
 
 The three shell.spec cases: "while an agent may drive Yam, a request's answers are inert" introduced the driver with `--allow-app Yam`, which D10 holds until its configuration is confirmed, so it may not drive Yam and the app's Allow stayed live — rightly; the test confirms the driver now (`750a1038`). The two after it failed only because that case closed the app's page. Run alone at `750a1038`: 59 of 60, and the 60th (W3B-15) 2 of 2.
+
+After `750a1038` only tests, the record and the screenshots changed; the changed test files were run again on this Mac at `08d722f2` (surface-control's controls, display-decided and confirmations 44 of 44; mcp's server 40 of 40; cli's watch-copy-gone 3 of 3; desktop's failures 34 of 34), with lint and docs:check 0.
 
 Every step after test — lint, docs:check, check:licenses, clients:check — was 0 in every gate, and `git status --porcelain` empty.
 
@@ -181,6 +186,11 @@ The workspace's install, browsers, build, typecheck and `xvfb-run -a pnpm -r --n
 | `529cf28c` | `yam-verify-linux-full` cfd8eee63822 | each 0 | clean |
 | `ab35f837` | `yam-v3a-x11` efc38654b114 | each 0 | clean |
 | `ab35f837` | `yam-verify-linux-full` cfd8eee63822 | each 0 | clean |
+| `2234b483` | both images | test 1 in each: server.test's new check counted a container's zombies as commands left running (W3B-13, second fix); in the X11 image also D12's controls case (W3B-16), in the full image an HTTP pairing case once (passed 2 of 2 alone) | clean |
+| `2d9ddd1f` | `yam-v3a-x11` | test 1: D12's controls case again (W3B-16) | clean |
+| `0a4c6155` | `yam-v3a-x11` | test 1: W3A-85's watch case (W3B-17) and the broker-down desktop case (W3B-04) | clean |
+| **`08d722f2`** | `yam-v3a-x11` efc38654b114 | **each 0** | clean |
+| **`08d722f2`** | `yam-verify-linux-full` cfd8eee63822 | **each 0** | clean |
 
 Earlier, at `98e56587` in the X11 image: nine of CA-K09's viewport cases failed on Chromium's own (0, 0) mousemove on Linux (W3B-11). The `529cf28c` full-image run overlapped a ten-minute X11 check in the same colima VM; the `ab35f837` runs were alone.
 
@@ -198,5 +208,4 @@ Earlier, at `98e56587` in the X11 image: nine of CA-K09's viewport cases failed 
 - W3A-90 neither batched nor measured.
 - D12 is shown through fakes, not on X11.
 - On X11 no element is found under a point (CA-K10), so pixel actions there promote to unbound lines.
-- The committed screenshots (W3A-96 and what this wave draws) wait for the owner's unlocked display.
 - CA-X08's tasks 3–5 and round two, and CA-X10, are the owner's.
