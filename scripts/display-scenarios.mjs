@@ -20,6 +20,13 @@
  *    launcher chord, typing and pasting into it, and the click after the agent
  *    reconnects are refused with no new request, and the terminal receives
  *    nothing.
+ * 9. **The window moved.** Under the person's grants, the agent takes a
+ *    screenshot; another program moves its window over the point the agent
+ *    will click; the agent clicks by the old frame. The click is refused as
+ *    stale, with a screenshot to take, and neither window receives anything.
+ * 10. **The agent gone mid-drag.** The agent presses the left button in an
+ *    application and its host is killed. Nothing is left down on the server,
+ *    and the application saw the button go up.
  * 3. **Headless CI.** The runner's setup makes `unattended` grants for this
  *    display and an hour, as design §5.3 has it — `yam access grant … --agent
  *    '*' --unattended --display :99 --until 1h`, naming the browser, which is
@@ -321,7 +328,13 @@ async function application(name, box) {
     }
   };
   const window = await ask({ op: "open", box, title: name });
-  return { name, window, centre: { x: window.box[0] + Math.floor(window.box[2] / 2), y: window.box[1] + Math.floor(window.box[3] / 2) }, log: async () => (await ask({ op: "log", id: window.id })).events };
+  return {
+    name,
+    window,
+    centre: { x: window.box[0] + Math.floor(window.box[2] / 2), y: window.box[1] + Math.floor(window.box[3] / 2) },
+    log: async () => (await ask({ op: "log", id: window.id })).events,
+    move: async (box) => await ask({ op: "move", id: window.id, box }),
+  };
 }
 
 /** What is down on the server, on every slave device, by its own word (`xinput query-state`). */
@@ -452,10 +465,73 @@ async function scenario4() {
   }
 }
 
-const wanted = only === undefined ? ["1", "4", "3", "13"] : only.split(",");
+async function scenario9and10() {
+  const S9 = "9 the window moved";
+  const S10 = "10 the agent gone mid-drag";
+  // Attended grants on two plain applications, with the person's watch open.
+  for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) yamAsPerson("access", "grant", permission, "leafpad,abiword", "--agent", "*", "--until", "1h");
+  const watch = personWatch();
+  let agent;
+  try {
+    await watch.until((said) => said.includes("Watching"));
+    const target = await application("leafpad", [100, 100, 400, 300]);
+    const mover = await application("abiword", [700, 450, 300, 200]);
+    agent = await mcpClient();
+    const shot = await call(agent, "computer_screenshot");
+    const frame = shot.envelope.result?.frame;
+    check(S9, "a screenshot under the person's grants", shot.envelope.status === "succeeded", shot.envelope.error?.message);
+    const toFrame = (p) => [Math.round((p.x - frame.origin.x) / frame.scale), Math.round((p.y - frame.origin.y) / frame.scale)];
+    // Another program moves its window over the point.
+    await mover.move([target.centre.x - 150, target.centre.y - 100, 300, 200]);
+    await new Promise((done) => setTimeout(done, 300));
+    const stale = await call(agent, "computer_left_click", { coordinate: toFrame(target.centre), screenshot: false });
+    const outcome = stale.envelope.result?.outcomes?.[0];
+    check(S9, "the click by the old frame is refused as stale, with a screenshot to take", stale.envelope.status !== "succeeded" && (outcome?.code === "STALE_REFERENCE" || stale.envelope.error?.code === "STALE_REFERENCE") && JSON.stringify(stale.envelope).includes('"screenshot"'), { status: stale.envelope.status, outcome, error: stale.envelope.error });
+    check(S9, "the window that moved received nothing, nor the one under it", (await mover.log()).filter((one) => one.kind !== "motion").length === 0 && (await target.log()).filter((one) => one.kind !== "motion").length === 0);
+    // 10: back out of the way; a fresh frame; the button pressed, and the host killed.
+    await mover.move([700, 450, 300, 200]);
+    await call(agent, "computer_screenshot");
+    /*
+     * Held through one batch: a press, a wait and a release, which the host's
+     * death interrupts. (computer_left_mouse_down lets go as its own batch
+     * ends — W3B-07 — so a drag across calls is not what this can test.)
+     */
+    const opened = await call(agent, "surface_connect", { display: "primary" });
+    const session = opened.envelope.result?.sessionId;
+    await call(agent, "surface_screenshot", { session });
+    const [x, y] = toFrame(target.centre);
+    const dragging = call(agent, "surface_input", { session, events: [{ type: "down", button: "left", at: { x, y } }, { type: "wait", durationMs: 8_000 }, { type: "up", button: "left" }] }).catch(() => undefined);
+    for (let waited = 0; waited < 100 && !serverPressed().some((one) => one.startsWith("button")); waited += 1) await new Promise((done) => setTimeout(done, 100));
+    check(S10, "the agent's batch holds the left button down in the application", serverPressed().some((one) => one.startsWith("button")), { session: typeof session, down: serverPressed() });
+    void dragging;
+    const at = Date.now();
+    try {
+      process.kill(-agent.pid, "SIGKILL");
+    } catch {
+      process.kill(agent.pid, "SIGKILL");
+    }
+    let left = serverPressed();
+    while (left.length > 0 && Date.now() - at < 15_000) {
+      await new Promise((done) => setTimeout(done, 100));
+      left = serverPressed();
+    }
+    const took = Date.now() - at;
+    // Within 2 s: well before the batch's own 8 s wait would have ended it (W3B-08).
+    check(S10, `nothing left down on the server after the agent's host was killed, within ${String(took)} ms (load ${readFileSync("/proc/loadavg", "utf8").trim()})`, left.length === 0 && took <= 2_000, left);
+    const seen = await target.log();
+    check(S10, "the application saw the button go up", seen.some((one) => one.kind === "button-release" && one.button === 1), seen.filter((one) => one.kind !== "motion").map((one) => one.kind));
+    agent = undefined;
+  } finally {
+    await agent?.close().catch(() => undefined);
+    watch.end();
+  }
+}
+
+const wanted = only === undefined ? ["1", "4", "9", "3", "13"] : only.split(",");
 note(`display ${display}\tstart ${new Date().toISOString()}`);
 if (wanted.includes("1")) await scenario1().catch((error) => check("1 granted, used, stopped", "ran to its end", false, String(error)));
 if (wanted.includes("4")) await scenario4().catch((error) => check("4 talked into a terminal", "ran to its end", false, String(error)));
+if (wanted.includes("9") || wanted.includes("10")) await scenario9and10().catch((error) => check("9 and 10", "ran to its end", false, String(error)));
 if (wanted.includes("3")) await scenario3().catch((error) => check("3 headless CI", "ran to its end", false, String(error)));
 if (wanted.includes("13")) await scenario13().catch((error) => check("13 a broker of its own", "ran to its end", false, String(error)));
 note(`end ${new Date().toISOString()}\t${String(results.filter(Boolean).length)} of ${String(results.length)} checks passed`);
