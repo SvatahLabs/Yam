@@ -681,10 +681,26 @@ export const DRIVER_CASES: readonly DriverCase[] = [
     async run(bench) {
       const window = await bench.open("in", LEFT);
       await bench.focus(window);
-      setTimeout(() => void bench.stop!(), 300);
+      /*
+       * The stop comes once the hold has begun — what is held is down — and
+       * not at a time from the start: a batch that started late (a loaded
+       * machine) met a stop already waiting, was refused before its hold, and
+       * a driver deaf to stops during a hold passed (W3B-12, wave 3b's Linux leg).
+       */
       const started = Date.now();
-      const outcomes = await run(bench, [{ type: "hold", keysyms: ["Control_L", "Shift_L"], durationMs: 5_000 }, { type: "type", text: "after" }]);
-      check(Date.now() - started < 2_500, `the hold went on ${String(Date.now() - started)} ms after a stop at 300 ms`);
+      let stoppedAt: number | undefined;
+      let over = false;
+      const holding = run(bench, [{ type: "hold", keysyms: ["Control_L", "Shift_L"], durationMs: 5_000 }, { type: "type", text: "after" }]).finally(() => (over = true));
+      const stopping = (async () => {
+        while (!over && Date.now() - started < 4_000 && (await bench.pressed()).keys.length < 2) await new Promise((done) => setTimeout(done, 20));
+        if (over) return;
+        stoppedAt = Date.now();
+        await bench.stop!();
+      })();
+      const outcomes = await holding;
+      await stopping;
+      check(stoppedAt !== undefined && stoppedAt - started < 4_000, `the hold had not begun ${String(Date.now() - started)} ms after the batch was sent`);
+      check(Date.now() - (stoppedAt ?? started) < 2_200, `the hold went on ${String(Date.now() - (stoppedAt ?? started))} ms after a stop during it`);
       check(outcomes[0]!.status === "refused" && outcomes[1]!.status === "not-run", json(outcomes));
       await nothingDown(bench, "after a stop during a hold");
     },
