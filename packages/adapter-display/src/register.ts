@@ -8,12 +8,17 @@
  */
 import { hasAdapter, registerAdapter, registerAdapterProbe } from "@svatah/yam-surface";
 import { displayReadiness } from "./readiness.js";
-import { createDisplaySurface } from "./surface.js";
+import { createDisplaySurface, type DisplaySurfaceOptions } from "./surface.js";
 
 export const DISPLAY_ADAPTER = "display";
 
-export function registerDisplayAdapter(): void {
+/**
+ * Register the adapter. `options` is for a test that drives a display session
+ * through the broker with a fake driver; a person's Yam passes none, and
+ * gets the platform's own.
+ */
+export function registerDisplayAdapter(options: DisplaySurfaceOptions = {}): void {
   if (hasAdapter(DISPLAY_ADAPTER)) return;
-  registerAdapter(DISPLAY_ADAPTER, () => createDisplaySurface());
+  registerAdapter(DISPLAY_ADAPTER, () => createDisplaySurface(options));
   registerAdapterProbe(DISPLAY_ADAPTER, () => displayReadiness());
 }

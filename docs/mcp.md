@@ -293,6 +293,7 @@ surface an agent explores through, and the file that comes out.
 | `--allow-app <name>` | a running application an agent may drive, by process name; repeatable, or comma-separated; `'*'` for any but Yam, which only its own name allows. None by default |
 | `--allow-file-urls` | let an agent open `file:` pages |
 | `--allow-upload` | let an agent put a file from this machine into a page |
+| `--grant <permission>[=<scope>]` | grant the agent a permission from the catalogue, with its scope (`input.pointer=gedit,xterm`; `*` when none is given); repeatable. Computer control granted this way, and what `--allow-program` and `--allow-app` allow, waits for a person to confirm this configuration once (`yam access confirm`, or the Access screen): until then Yam asks the person, or refuses when nobody is watching |
 | `--http` | serve Streamable HTTP on loopback instead of stdio, for a client that cannot start a program; prints the URL and a bearer token |
 | `--port <n>` | the port for `--http`; a free one by default |
 | `--token <t>` | the bearer token for `--http`; generated per process by default |

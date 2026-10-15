@@ -67,11 +67,13 @@
  * display.
  */
 export const X11_HELPER = String.raw`
-import ctypes, json, os, select, signal, stat, sys, time, base64, unicodedata
+import ctypes, hashlib, json, os, select, signal, stat, sys, time, base64, unicodedata
 
 CONFIG = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 STATE = CONFIG.get("state")
-PRINCIPAL = CONFIG.get("principal")
+# Who the helper acts for — the agent's connection, its configuration, its paired record — so a stop naming any of them
+# stops it (design §8); the broker names them all.
+PRINCIPALS = CONFIG.get("principals") or ([CONFIG["principal"]] if CONFIG.get("principal") else [])
 LINGER = float(CONFIG.get("lingerMs", 0)) / 1000.0
 MAX_EVENTS = 50
 MAX_HOLD_MS = 10000
@@ -186,17 +188,79 @@ if not dpy:
     sys.exit(2)
 root = x11.XDefaultRootWindow(dpy)
 
-if CONFIG.get("releaseOnly") is not None and xtst is not None:
-    # A replacement, started only to let go of what a hung or dead helper held (design §8).
+def start_of(pid):
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as f:
+            text = f.read().decode("utf-8", "replace")
+        return text[text.rindex(")") + 2:].split()[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+def release_noted():
+    """What a helper noted pressed and left down when it died with its owner (W3A-30), on this display: let go of here,
+    as any client of the server may, and the note removed. A note whose helper still runs is its owner's to deal with."""
+    if not CONFIG.get("state"):
+        return []
+    folder = os.path.join(CONFIG["state"], "x11-pressed")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    released = []
+    for one in names:
+        if not one.endswith(".json"):
+            continue
+        path = os.path.join(folder, one)
+        try:
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                continue  # not a note any helper wrote: never opened (W2U-38)
+            with open(path) as f:
+                left = json.load(f)
+        except (OSError, ValueError):
+            continue
+        pid = left.get("pid") if isinstance(left, dict) else None
+        if not isinstance(pid, int) or pid == os.getpid():
+            continue
+        if pid > 0 and start_of(pid) is not None and start_of(pid) == left.get("start"):
+            continue
+        if left.get("display") != display_name:
+            continue
+        for b in reversed(left.get("buttons") or []):
+            xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
+        for kc in reversed(left.get("keys") or []):
+            xtst.XTestFakeKeyEvent(dpy, int(kc), 0, 0)
+        x11.XSync(dpy, 0)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        released.append({"pid": pid, "keys": left.get("keys") or [], "buttons": left.get("buttons") or [], "names": left.get("names") or []})
+    return released
+
+if xtst is not None:
     proto(xtst.XTestFakeButtonEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
     proto(xtst.XTestFakeKeyEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+
+if CONFIG.get("releaseOnly") is not None and xtst is not None:
+    # A replacement, started only to let go of what a hung or dead helper held (design §8).
     held = CONFIG["releaseOnly"]
     for b in reversed(held.get("buttons") or []):
         xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
     for kc in reversed(held.get("keys") or []):
         xtst.XTestFakeKeyEvent(dpy, int(kc), 0, 0)
     x11.XSync(dpy, 0)
+    if CONFIG.get("note"):
+        try:
+            os.unlink(CONFIG["note"])  # the dead helper's own note of the same presses, now let go of (W3A-30)
+        except OSError:
+            pass
     say({"hello": True, "ok": True, "releasedOnly": held})
+    sys.exit(0)
+
+if CONFIG.get("releaseLeft") and xtst is not None:
+    # Started only to let go of what helpers that died with their owner noted pressed (W3A-30): by the broker as it
+    # starts, and by yam stop.
+    say({"hello": True, "ok": True, "releasedLeft": release_noted()})
     sys.exit(0)
 
 have_xtest = False
@@ -340,6 +404,52 @@ def process_start(pid):
     except (OSError, ValueError, IndexError):
         return None
 
+FINGERPRINTS = {}
+SPAN = 1 << 20
+
+def fingerprint(pid):
+    """The executable's fingerprint, by contents (W3A-10): the SHA-256 of its size and its first and last mebibyte, as
+    executableFingerprint in @svatah/yam-surface computes it. Read through /proc/<pid>/exe, so it is the file the process
+    runs, wherever it lies; kept per file, so each executable is read once."""
+    try:
+        fd = os.open("/proc/%d/exe" % pid, os.O_RDONLY)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        key = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        if key in FINGERPRINTS:
+            return FINGERPRINTS[key]
+        h = hashlib.sha256(("yam-executable-v1\n%d\n" % st.st_size).encode())
+        h.update(os.pread(fd, min(SPAN, st.st_size), 0))
+        if st.st_size > SPAN:
+            begin = max(SPAN, st.st_size - SPAN)
+            h.update(os.pread(fd, st.st_size - begin, begin))
+        value = h.hexdigest()[:32]
+        if len(FINGERPRINTS) > 512:
+            FINGERPRINTS.clear()
+        FINGERPRINTS[key] = value
+        return value
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+def ancestry_of(pid):
+    """Every process a process descends from, as pid@start, itself first: what the app and the broker started is
+    theirs (CA-K05). Read from /proc, never from what a process says of itself."""
+    chain = []
+    while isinstance(pid, int) and pid > 0 and len(chain) < 64:
+        try:
+            with open("/proc/%d/stat" % pid, "rb") as f:
+                text = f.read().decode("utf-8", "replace")
+            rest = text[text.rindex(")") + 2:].split()
+            chain.append("%d@%s" % (pid, rest[19]))
+            pid = int(rest[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return chain
+
 def identity(pid):
     if pid is None:
         return None
@@ -356,6 +466,12 @@ def identity(pid):
             one["name"] = f.read().strip()
     except OSError:
         pass
+    print_ = fingerprint(pid)
+    if print_ is not None:
+        one["fingerprint"] = print_
+    chain = ancestry_of(pid)
+    if chain:
+        one["ancestors"] = chain
     return one
 
 def opaque(window, attrs):
@@ -661,32 +777,73 @@ WHY = {
     "out-of-scope": ("OUT_OF_SCOPE", "That window belongs to an application you were not allowed to use."),
 }
 
-def matches(owner, matcher):
+def names_of(owner):
+    """The names a scope may name a process by: its executable's file name and its process name, lower case."""
+    out = []
+    if owner.get("executable"):
+        out.append(os.path.basename(owner["executable"]).lower())
+    if owner.get("name"):
+        out.append(owner["name"].lower())
+    return out
+
+def named(owner, matcher):
+    if not matcher:
+        return False
+    if owner.get("executable") is not None and owner.get("executable") in (matcher.get("executables") or []):
+        return True
+    wanted = matcher.get("names") or []
+    return any(one in wanted for one in names_of(owner))
+
+def matches(owner, matcher, sensitive=None):
     if owner is None:
         return False
-    if matcher.get("all"):
+    if named(owner, matcher.get("except")):
+        return False
+    if owner["pid"] in (matcher.get("pids") or []) or named(owner, matcher):
         return True
-    if owner["pid"] in (matcher.get("pids") or []):
-        return True
-    return owner.get("executable") is not None and owner.get("executable") in (matcher.get("executables") or [])
+    # * never covers the sensitive set (design §10.2): only a grant that names the application does.
+    return bool(matcher.get("all")) and not named(owner, sensitive)
+
+def within(chain, roots):
+    for r in roots or []:
+        for one in chain or []:
+            if one == "%d@%s" % (r["pid"], r.get("start")) or (r.get("start") is None and one.startswith("%d@" % r["pid"])):
+                return True
+    return False
 
 def excluded(owner, rule):
+    """No grant covers it (design §10.2), by identity (W3A-10): a pid or an executable the rule names, a file name never
+    driven, an executable that is one of Yam's by its contents wherever it lies, or a process descended from one of
+    Yam's other than one the broker started for a session."""
     if owner is None:
         return False
     if owner["pid"] in (rule.get("pids") or []):
         return True
-    return owner.get("executable") is not None and owner.get("executable") in (rule.get("executables") or [])
+    if owner.get("executable") is not None and owner.get("executable") in (rule.get("executables") or []):
+        return True
+    if any(one in (rule.get("names") or []) for one in names_of(owner)):
+        return True
+    if owner.get("fingerprint") is not None and owner.get("fingerprint") in (rule.get("fingerprints") or []):
+        return True
+    return within(owner.get("ancestors"), rule.get("trees")) and not within(owner.get("ancestors"), rule.get("treeExcept"))
 
-def covers(row, matcher, rule):
+def covers(row, matcher, rule, sensitive=None):
     if row is None or row.get("owner") is None:
         return "unattributable"
     if excluded(row["owner"], rule):
         return "excluded"
-    if not matches(row["owner"], matcher):
+    if not matches(row["owner"], matcher, sensitive):
         return "out-of-scope"
     return None
 
 AlreadyGrabbed, GrabSuccess = 1, 0
+
+# What an agent is told of a grab (W3A-02): the system does not say which program holds one, so a menu the application in
+# scope opened is refused as any other program's grab would be, and it is said so.
+HELD_POINTER = ("Something has taken the pointer for itself, often an open menu, and the system does not say which program "
+                "holds it, so Yam cannot tell where a click would go. Nothing was sent. A menu that takes the pointer cannot be "
+                "used this way, even the application's own: choose another way through the application, or ask the person "
+                "to close it.")
 
 def grab_held(kind):
     # Another client's active grab answers ours AlreadyGrabbed (or frozen); ours, if it takes, is let go at once.
@@ -709,12 +866,12 @@ HELD_FOR = {
     "out-of-scope": "The keys held for that %s would go to the window that has the keyboard, which belongs to an application you were not allowed to use. Nothing was sent.",
 }
 
-def judge(windows, owners, matcher, rule, typed=None, carrying=None):
+def judge(windows, owners, matcher, rule, typed=None, carrying=None, sensitive=None):
     """Refuses the event unless the scope covers the application of every one of these windows: the deepest first, where
     the event lands."""
     extra = {} if typed is None else {"typed": typed}
     for window in reversed(windows):
-        why = covers({"owner": owners.of(window)}, matcher, rule)
+        why = covers({"owner": owners.of(window)}, matcher, rule, sensitive)
         if why is not None:
             if carrying is not None:
                 raise Refused(WHY[why][0], HELD_FOR[why] % carrying)
@@ -723,7 +880,7 @@ def judge(windows, owners, matcher, rule, typed=None, carrying=None):
 
 def check_pointer(x, y, guard, expect, past=None):
     if not PRESSED_BUTTONS and grab_held("pointer"):
-        raise Refused("HELD_BY_ANOTHER_PROGRAM", "Another program is holding the pointer, so Yam cannot tell where a click would go. Nothing was sent.")
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", HELD_POINTER)
     chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
@@ -731,7 +888,7 @@ def check_pointer(x, y, guard, expect, past=None):
         raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
     owners = Owners()
     windows, app, on_frame = reached(chain, wm_client(owners), owners)
-    judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {})
+    judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {}, sensitive=guard.get("sensitive"))
     if on_frame:
         raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
     if expect is not None:
@@ -796,7 +953,7 @@ def check_keys(guard, typed=None, at=None, carrying=None):
             reason += " Typed %d characters first." % typed
         raise Refused("OUT_OF_SCOPE" if target is None else "UNATTRIBUTABLE", reason, **extra)
     windows, receiver = target
-    judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying)
+    judge(windows, Owners(), guard.get("keyboard") or {}, guard.get("excluded") or {}, typed, carrying, guard.get("sensitive"))
     return receiver
 
 # ── passive grabs (W3A-37) ─────────────────────────────────────────────────
@@ -1002,27 +1159,73 @@ REMAPPED = {}          # keycode -> original keysyms row
 # owner before it is injected, and every release after, so a helper that hangs
 # or dies leaves its owner knowing what to let go of. An X server keeps a dead
 # client's XTEST presses down while any other client is connected (W3A-29).
+#
+# And on disk (W3A-30): what is down is noted beside the keymap note before each press, so if this helper and its owner
+# die together — an out-of-memory kill, a crash of the process group — whoever comes next lets go of it: the next helper
+# as it starts, the broker as it starts, or yam stop, each through a helper of its own (release_noted above).
+def key_name(kc):
+    try:
+        sym = x11.XkbKeycodeToKeysym(dpy, kc, 0, 0)
+        name = x11.XKeysymToString(sym) if sym else None
+        return name.decode() if name else "key %d" % kc
+    except Exception:
+        return "key %d" % kc
+
+def pressed_note():
+    return os.path.join(STATE, "x11-pressed", "%d.json" % os.getpid()) if STATE else None
+
+MY_START = process_start(os.getpid())
+
+def note_pressed():
+    note = pressed_note()
+    if note is None:
+        return
+    try:
+        if not PRESSED_KEYS and not PRESSED_BUTTONS:
+            try:
+                os.unlink(note)
+            except FileNotFoundError:
+                pass
+            return
+        os.makedirs(os.path.dirname(note), mode=0o700, exist_ok=True)
+        keys, buttons = sorted(set(PRESSED_KEYS)), sorted(set(PRESSED_BUTTONS))
+        body = {"pid": os.getpid(), "start": MY_START, "display": display_name, "keys": keys, "buttons": buttons,
+                "names": [key_name(kc) for kc in keys] + ["button %d" % b for b in buttons]}
+        temporary = note + ".tmp"
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(body))
+        os.replace(temporary, note)
+    except OSError:
+        pass  # a state that cannot hold the note: the owner's mirror still knows
+
 def fake_key(kc, down):
     if down:
-        say({"p": "k%d" % kc})
-    xtst.XTestFakeKeyEvent(dpy, kc, 1 if down else 0, 0)
-    if down:
+        say({"p": "k%d" % kc, "n": key_name(kc)})
         PRESSED_KEYS.append(kc)
-    elif kc in PRESSED_KEYS:
+        note_pressed()
+        xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
+        return
+    xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
+    if kc in PRESSED_KEYS:
         PRESSED_KEYS.remove(kc)
         if kc not in PRESSED_KEYS:
             say({"r": "k%d" % kc})
+        note_pressed()
 
 def fake_button(button, down):
     if down:
-        say({"p": "b%d" % button})
-    xtst.XTestFakeButtonEvent(dpy, button, 1 if down else 0, 0)
-    if down:
+        say({"p": "b%d" % button, "n": "button %d" % button})
         PRESSED_BUTTONS.append(button)
-    elif button in PRESSED_BUTTONS:
+        note_pressed()
+        xtst.XTestFakeButtonEvent(dpy, button, 1, 0)
+        return
+    xtst.XTestFakeButtonEvent(dpy, button, 0, 0)
+    if button in PRESSED_BUTTONS:
         PRESSED_BUTTONS.remove(button)
         if button not in PRESSED_BUTTONS:
             say({"r": "b%d" % button})
+        note_pressed()
 
 def release_all():
     keys = list(PRESSED_KEYS)
@@ -1034,6 +1237,7 @@ def release_all():
     del PRESSED_KEYS[:]
     del PRESSED_BUTTONS[:]
     x11.XSync(dpy, 0)
+    note_pressed()
     if keys or buttons:
         say({"r": "*"})
     restore_keymap()
@@ -1140,7 +1344,7 @@ def stopped_by_file():
         return True
     if state.get("global"):
         return True
-    return PRINCIPAL is not None and PRINCIPAL in (state.get("agents") or [])
+    return any(one in (state.get("agents") or []) for one in PRINCIPALS)
 
 def write_stop(by):
     """Widen the stop on disk as writeStop does: never narrow it."""
@@ -1704,6 +1908,7 @@ def hello():
         "python": sys.version.split()[0], "isolated": bool(sys.flags.isolated), "executable": sys.executable,
         "screen": {"width": screen_size()[0], "height": screen_size()[1], "depth": x11.XDefaultDepth(dpy, 0)},
         "keymapLeftBehind": LEFT_BEHIND,
+        "pressedLeftBehind": PRESSED_LEFT,
     }
 
 def register():
@@ -1721,6 +1926,8 @@ def register():
 
 RECORD = register()
 LEFT_BEHIND = restore_left_behind()
+# What a helper that died with its owner left down on this display (W3A-30): let go of before anything else.
+PRESSED_LEFT = release_noted() if have_xtest else []
 
 def finish(code=0):
     release_all()

@@ -127,13 +127,13 @@ export function notReadyWords(row: { readonly adapter: string; readonly register
     case "ax":
       return "Needs permission to use this Mac's accessibility features.";
     /*
-     * The whole screen is in no way to connect a person is offered before wave
-     * 3b: no one may open a display session in this version (CA-K01), so the
-     * line says when, not what to install.
+     * The whole screen (CA-K05): on a computer Yam has no driver for, it says
+     * so; on Linux, what is missing is the X server's or this computer's —
+     * readiness rows name extensions and libraries, which are not a person's
+     * words — so the line says where to see which.
      */
     case "display":
-      // Its own reason is in a person's words already, and says which: this computer, or this version.
-      return /this kind of computer/i.test(row.reason ?? "") ? "Not on this kind of computer yet." : "Comes in a later version of Yam.";
+      return /this kind of computer/i.test(row.reason ?? "") ? "Not on this kind of computer yet." : "Needs something this computer does not have yet: yam surface doctor says what.";
     default:
       return "Needs something this computer does not have yet.";
   }

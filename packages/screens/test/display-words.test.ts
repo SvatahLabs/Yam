@@ -15,10 +15,13 @@ describe("the whole screen, in words (CA-K01)", () => {
     expect(sessionKindWord("display", "display")).toBe("Screen");
   });
 
-  it("says it is not on this kind of computer where the adapter says so, and when it comes where it does not", () => {
+  it("says it is not on this kind of computer where the adapter says so, and where to see what is missing where it does not (CA-K05)", () => {
     const row = { adapter: "display", registered: true, platform: ["linux"] };
     expect(notReadyWords({ ...row, reason: "Yam cannot control the whole screen on this kind of computer yet." })).toBe("Not on this kind of computer yet.");
-    expect(notReadyWords({ ...row, reason: "Controlling the whole screen is not available in this version of Yam." })).toBe("Comes in a later version of Yam.");
-    expect(notReadyWords({ ...row, reason: "Controlling the whole screen is not available in this version of Yam." }, "darwin")).toBe("Not on this kind of computer.");
+    // A readiness row's own sentence names a library: the line says where to see it, never "a later version".
+    const missing = notReadyWords({ ...row, reason: "The X Resource client library (libXRes.so.1) is not installed, so Yam cannot tell which app owns a window: every window is refused and hidden." });
+    expect(missing).toBe("Needs something this computer does not have yet: yam surface doctor says what.");
+    expect(missing).not.toMatch(/version|libXRes|X Resource/);
+    expect(notReadyWords({ ...row, reason: "There is no display to reach here: DISPLAY is not set." }, "darwin")).toBe("Not on this kind of computer.");
   });
 });

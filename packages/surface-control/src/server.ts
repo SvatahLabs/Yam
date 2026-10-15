@@ -69,14 +69,16 @@ import {
   previewOf,
   sessionUse,
   visibleTo,
+  isDisplaySession,
   type AccessPointContext,
 } from "./access-point.js";
-import { namesPrincipal, normalizeScope } from "./decide.js";
+import { heldUntilConfirmed, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, writePolicy } from "./policy.js";
+import { confirmedConfigurations, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, writePolicy } from "./policy.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
-import { AuditBudget, AuditLog, auditArgs } from "./audit.js";
+import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
+import { YamIdentity } from "./display-access.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
@@ -363,7 +365,28 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown): void => {
     const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
     if (connection.principal.kind === "person" && !mutation) return;
-    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string } };
+    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string }; result?: { outcomes?: unknown } };
+    /*
+     * One input batch, one entry (design §9; PA-13): the session, the frame,
+     * and each event's point, application and outcome — typed text and
+     * printable keys as their length — whatever came of it, a refusal too.
+     */
+    if (operation === "input") {
+      const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number }>) : [];
+      audit.append({
+        kind: "input",
+        principal: auditPrincipal(connection),
+        operation: {
+          name: "input",
+          ...(typeof args["session"] === "string" ? { session: args["session"] } : {}),
+          ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }),
+          ...(typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
+          events: inputAuditEvents(args, outcomes, { typedText }),
+        },
+        outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
+      });
+      return;
+    }
     audit.append({
       kind: "operation",
       principal: auditPrincipal(connection),
@@ -417,6 +440,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       requests.forgetAgent(agent);
       views.broadcast("agent.left", { agent });
       record("access", { event: "agent.left", agent });
+      /*
+       * When an agent's connection ends, its batches are cancelled, its
+       * presses released and its display session closed (design §8): closing
+       * the session closes its helper's standard input, and the helper lets
+       * go of everything before it ends.
+       */
+      for (const call of running.get(agent) ?? []) call.abort();
+      for (const row of sessions.list()) {
+        const entry = sessions.get(row.sessionId);
+        if (entry?.owner?.id !== agent || !isDisplaySession(entry)) continue;
+        void DISPATCH.close(context, { session: row.sessionId }).catch(() => undefined);
+      }
     },
     onAgentConnected: (agent) => {
       // The paired agent it is, by its record, as the agents list says it: a view tells it from a client giving its name by this (W2-13).
@@ -429,8 +464,54 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       return found === undefined ? undefined : { id: found.id, name: found.name };
     },
   });
+  /*
+   * Yam, by identity (W3A-10): its executables' fingerprints, learnt from the
+   * app's own connection and kept in this state, and the processes it runs as
+   * itself — this broker among them (CA-K05).
+   */
+  const yam = new YamIdentity(stateDir);
+  /*
+   * What a helper held and nothing could let go of (design §8): a release-only
+   * replacement that was itself stopped is killed after five seconds, and the
+   * person is told, in words, what may still be down — on the Access screen
+   * and in `yam access watch` — until the session closes.
+   */
+  const stillHeld = new Map<string, { keys: readonly string[]; buttons: readonly string[]; at: string }>();
+  context.display = {
+    stateDir,
+    onStillHeld: (session, held) => {
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      stillHeld.set(session, { ...held, at });
+      views.broadcast("display.held", { session, keys: held.keys, buttons: held.buttons, at });
+      record("access", { event: "display.held", session, keys: held.keys, buttons: held.buttons });
+    },
+  };
+  /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker. */
+  const launchedForSessions = async (): Promise<Array<{ pid: number; start?: string }>> => {
+    const out: Array<{ pid: number; start?: string }> = [...principals.launchedAll()];
+    for (const row of sessions.list()) {
+      for (const pid of sessions.get(row.sessionId)?.surface.launchedProcesses?.() ?? []) {
+        const facts = await table.read(pid).catch(() => undefined);
+        out.push(facts === undefined ? { pid } : { pid, start: facts.start });
+      }
+    }
+    return out;
+  };
+  /** The processes a live person view runs under, up to the first the account did not start: its terminal among them (§10.2). */
+  const viewHosts = async (): Promise<number[]> => {
+    const pids = new Set<number>();
+    for (const view of views.list()) {
+      if (view.pid === undefined || view.kind === "app") continue;
+      const chain = table.chain === undefined ? [] : await table.chain(view.pid, 16).catch(() => []);
+      for (const one of chain) if (one.pid > 1) pids.add(one.pid);
+    }
+    return [...pids];
+  };
   const access: AccessPointContext = {
     principals,
+    yam,
+    launchedForSessions,
+    viewHosts,
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,
@@ -698,6 +779,11 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * §10.2) — drawn so by the views from a person's status, and refused here to
    * the app's channel (W2U-69).
    */
+  /** Every connected agent's launch grants as they stand: held as *ask* until its configuration is confirmed (D10). */
+  const heldLaunchGrants = (): Grant[] => {
+    const confirmed = confirmedConfigurations(stateDir);
+    return principals.liveLaunchGrantsByConfiguration().flatMap((one) => heldUntilConfirmed(one.grants, one.configuration !== undefined && confirmed.has(one.configuration)));
+  };
   const yamDriversNow = async (): Promise<string[]> => {
     const now = (options.now ?? Date.now)();
     const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
@@ -713,7 +799,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     const seesOrDrives = (permission: Permission): boolean =>
       permission === "app.drive" || permission === "web.attach" || permissionByName(permission)?.computerControl === true;
     const naming: Grant[] = [];
-    for (const grant of [...readPolicy(stateDir).grants, ...requests.grants(), ...principals.liveLaunchGrants()]) {
+    for (const grant of [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()]) {
       if (seesOrDrives(grant.permission) && grant.effect === "allow" && live(grant) && (await namesYam(table, grant))) naming.push(grant);
     }
     // A session on Yam that is closed drives nothing.
@@ -761,6 +847,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       views: views.counts(),
       holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder, ...heldOn(one.targetKey) })),
       shares: shares.list(),
+      // What may still be down, by session, because nothing could let go of it (design §8).
+      stillHeld: [...stillHeld].filter(([session]) => sessions.get(session) !== undefined).map(([session, held]) => ({ session, ...held })),
       recent: audit
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
@@ -880,7 +968,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
        * knew them. Connected ones only, as who may drive Yam reads them: what
        * a configuration allows ends when its agent disconnects.
        */
-      const launched = everything ? principals.liveLaunchGrants() : principals.launchGrantsFor(connection);
+      const launched = everything
+        ? heldLaunchGrants()
+        : heldUntilConfirmed(principals.launchGrantsFor(connection), agent !== undefined && confirmedConfigurations(stateDir).has(agent.configuration));
       const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants()].filter((grant) => everything || mine(grant) || forScripts(grant));
       /*
        * Stopped as the decision point stops it: by its connection, its
@@ -896,6 +986,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             kind: connection.principal.kind,
             label: connection.principal.label,
             ...(agent === undefined ? {} : { id: agent.id }),
+            // Its own configuration, by fingerprint: what a person confirms for it (§5.3, D10), and what it can tell them to.
+            ...(agent === undefined ? {} : { configuration: agent.configuration }),
             ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
           },
           stopped,
@@ -1208,8 +1300,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     /*
      * Confirm an agent configuration's launch grants, once (PA-06, design
      * §5.3): recorded against its fingerprint, which a changed flag, directory
-     * or host changes. No flag grants computer control yet (wave 3b), so
-     * nothing is held back for want of one; the record is kept for when it does.
+     * or host changes. Until then what its flags grant of computer control,
+     * programs and applications is asked about, not allowed (D10).
      */
     confirm: async (connection, input) => {
       const configuration = typeof input["configuration"] === "string" ? input["configuration"] : "";
@@ -1547,6 +1639,18 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const seen = checked.get(request.socket) ?? new Set<string>();
         seen.add(answer.connection.token);
         checked.set(request.socket, seen);
+        /*
+         * The app's own connection, judged the app by its executable's real
+         * path and the build beside it (§3.3): Yam's executable, whose
+         * fingerprint is Yam wherever a copy of it lies, and a process whose
+         * descendants are Yam's (W3A-10).
+         */
+        const proven = answer.connection.principal;
+        if (proven.kind === "person" && proven.channel === "app" && proven.process !== undefined) {
+          yam.learn(proven.process.executable);
+          const facts = await table.read(proven.process.pid).catch(() => undefined);
+          yam.root({ pid: proven.process.pid, ...(facts === undefined ? {} : { start: facts.start }) });
+        }
         send(200, {
           connection: answer.connection.token,
           principal: answer.connection.principal,
@@ -1632,6 +1736,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             connection.principal.channel ?? "terminal",
             { requests: requests.list({ status: "pending" }) },
             asked === "cockpit" ? "cockpit" : "watch",
+            connection.principal.process?.pid,
           );
           return;
         }
@@ -1827,6 +1932,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           views.broadcast("control.changed", { session: args["session"], action: args["action"], by: connection.principal.label });
         }
         if (succeeded && operation === "screenshot") views.broadcast("screenshot.taken", { session: args["session"], by: connection.principal.label });
+        /*
+         * Input dispatched, once a batch (design §16.4): what the chip's
+         * "controlling" state is drawn from, for ten seconds after it (§16.2),
+         * with the applications it reached — those its grants covered.
+         */
+        if (operation === "input") {
+          const outcomes = ((answer as { result?: { outcomes?: Array<{ status: string; application?: string }> } } | null)?.result?.outcomes ?? []);
+          if (outcomes.some((one) => one.status === "succeeded")) {
+            views.broadcast("input.dispatched", {
+              session: args["session"],
+              by: connection.principal.label,
+              ...(owner === undefined ? {} : { agent: owner }),
+              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
+            });
+          }
+        }
         send(200, answer);
       } catch (error) {
         /*

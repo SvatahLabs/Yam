@@ -9,7 +9,9 @@ export type EventKind =
   | "snapshot.taken"
   | "lease.acquired"
   | "lease.released"
-  | "lease.refused";
+  | "lease.refused"
+  /** One per input batch on a display session (computer-control design §16.4), with each event's outcome. */
+  | "input.dispatched";
 
 export interface SessionEvent {
   eventId: string;

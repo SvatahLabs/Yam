@@ -15,8 +15,9 @@ import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome
 import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
 import type { GuardSet } from "./scope.js";
+import type { InputPlan, PlannedApplication } from "@svatah/yam-surface";
 import type { DisplayDriver, DriverBatch, DriverEvent, Expectation } from "./driver.js";
-import type { DisplayPoint, Monitor } from "./types.js";
+import type { DisplayPoint, Monitor, WindowInfo } from "./types.js";
 
 export interface ResolveContext {
   readonly monitors: readonly Monitor[];
@@ -194,6 +195,144 @@ export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext)
     }
   }
   return { batch: { events: resolved, guard: ctx.guard, typingDelayMs: TYPING_DELAY_MS } };
+}
+
+/** Every permission a batch could need beyond pointing and typing, all given: for planning, which asks rather than refuses. */
+const EVERYTHING: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {}, system: true, clipboardRead: true, clipboardWrite: true };
+
+/** What one event needs beyond pointing and typing, as `resolveOne` would refuse it without. */
+function needsOf(event: InputEvent, held: string[]): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
+  const out = new Set<"input.system" | "clipboard.read" | "clipboard.write">();
+  const add = (chord: readonly string[]): void => {
+    for (const one of chordNeeds(withHeld(held, chord))) out.add(one);
+  };
+  switch (event.type) {
+    case "click":
+    case "down":
+    case "up":
+      if ((event.button ?? "left") === "middle") out.add("clipboard.read");
+      break;
+    case "type":
+      if (held.length > 0) for (const ch of new Set(event.text)) add([ch === " " ? "space" : ch]);
+      break;
+    case "key":
+      for (const chord of parseKeys(event.keys)) add(chord);
+      break;
+    case "keyDown": {
+      const keysym = parseChord(event.key)[0]!;
+      add([keysym]);
+      if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
+      break;
+    }
+    case "keyUp": {
+      const keysym = parseChord(event.key)[0]!;
+      const at = held.indexOf(keysym);
+      if (at !== -1) held.splice(at, 1);
+      break;
+    }
+    case "hold":
+      add(parseKeys(event.keys)[0] ?? []);
+      break;
+    default:
+      break;
+  }
+  return [...out];
+}
+
+/** Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. */
+export interface PlanContext extends Omit<ResolveContext, "guard"> {
+  /** The window with the keyboard now: where key events before any pointer event go. */
+  readonly focused?: WindowInfo;
+  /** What is under a display point now: for a pointer event that names no point, where the pointer is. */
+  readonly under?: (point: DisplayPoint) => Promise<WindowInfo | undefined>;
+  /** Where the pointer is now, in display units. */
+  readonly pointer?: () => Promise<DisplayPoint>;
+}
+
+/**
+ * What a batch would do, resolved before anything is sent (design §12.1), for
+ * the decision point: the application under every point — from the frame the
+ * batch points into, as the driver will check it — the application with the
+ * keyboard for each key event (the focused one before any pointer event; the
+ * one a pointer event lands on after it), what each event needs beyond
+ * pointing and typing, and the text it types. A batch that would be refused
+ * before anything is sent — no screenshot to point into, a point off the
+ * frame, an unknown key — is answered refused here too, before anything is
+ * asked.
+ */
+export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">> {
+  const resolved = resolveBatch(events, { ...ctx, guard: EVERYTHING });
+  if ("refused" in resolved) {
+    const { index, code, message, next, details } = resolved.refused;
+    return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
+  }
+  const applications: PlannedApplication[] = [];
+  const indexOf = (window: WindowInfo | undefined): number | null => {
+    const owner = window?.owner;
+    if (owner === undefined) return null;
+    const known = applications.findIndex((one) => one.pid === owner.pid && one.start === owner.start);
+    if (known !== -1) return known;
+    applications.push({
+      pid: owner.pid,
+      ...(owner.start === undefined ? {} : { start: owner.start }),
+      ...(owner.executable === undefined ? {} : { executable: owner.executable }),
+      ...(owner.name === undefined ? {} : { name: owner.name }),
+      ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
+      ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
+    });
+    return applications.length - 1;
+  };
+  const at = async (point: DisplayPoint | undefined): Promise<number | null> => {
+    if (point !== undefined) return indexOf(ctx.frame === undefined ? await ctx.under?.(point) : windowAt(ctx.frame.windows, point));
+    const now = await ctx.pointer?.();
+    return now === undefined ? null : indexOf(await ctx.under?.(now));
+  };
+  let keyboard: number | null = indexOf(ctx.focused);
+  const held: string[] = [];
+  const planned: Array<InputPlan["events"][number]> = [];
+  for (const [index, event] of events.entries()) {
+    const driven = resolved.batch.events[index]!;
+    const needs = needsOf(event, held);
+    const base = { index, type: event.type, needs };
+    switch (driven.type) {
+      case "move":
+      case "click":
+      case "down":
+      case "up":
+      case "scroll": {
+        const pointer = await at(driven.at);
+        const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
+        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}) });
+        // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
+        if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
+        break;
+      }
+      case "drag": {
+        const from = await at(driven.from);
+        const to = await at(driven.to);
+        planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}) });
+        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto.
+        planned.push({ ...base, pointer: to });
+        keyboard = to;
+        break;
+      }
+      case "type":
+        planned.push({ ...base, keyboard, text: driven.text });
+        break;
+      case "key":
+        planned.push({ ...base, keyboard, keys: (event as Extract<InputEvent, { type: "key" }>).keys });
+        break;
+      case "keyDown":
+      case "keyUp":
+      case "hold":
+        planned.push({ ...base, keyboard, keys: "key" in event ? event.key : (event as Extract<InputEvent, { type: "hold" }>).keys });
+        break;
+      case "wait":
+        planned.push(base);
+        break;
+    }
+  }
+  return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications, events: planned };
 }
 
 /** Typing is paced (design §12.1). */

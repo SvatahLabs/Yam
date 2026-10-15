@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectToBroker } from "@svatah/yam";
 import { accessBroker, callBroker, discoverBroker, stopPath, type BrokerAddress } from "@svatah/yam-surface-control";
+import { confirmAddress } from "./fixtures/confirm.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -98,7 +99,11 @@ const agent = (): BrokerAddress => {
   };
 };
 type Answer = { status: string; error?: { code: string }; result?: { sessionId?: string } };
-const openTerminal = async (address: BrokerAddress): Promise<Answer> => (await callBroker(address, "connect", { app: "bash", adapter: "process" })) as Answer;
+const openTerminal = async (address: BrokerAddress): Promise<Answer> => {
+  // Its configuration confirmed, so --allow-program starts bash (D10): this file is about the stop.
+  await confirmAddress(address, state);
+  return (await callBroker(address, "connect", { app: "bash", adapter: "process" })) as Answer;
+};
 
 /** `yam access …` in a terminal of its own, as a person types it. */
 function asPerson(args: readonly string[], terminal = true): Promise<{ out: string; code: number | null }> {

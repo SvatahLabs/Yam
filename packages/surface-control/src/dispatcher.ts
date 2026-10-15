@@ -1,6 +1,7 @@
-import type { AgentSurface } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
+import type { InputEvent, InputResult } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
-import { SurfaceError } from "@svatah/yam-surface";
+import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
 import { ACTION_FORMS } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
@@ -64,6 +65,15 @@ export interface DispatchContext {
   screenshots?: ScreenshotStore;
   /** This call's cancellation: a stop aborts an agent's call at its next cancellation point (design §8). */
   signal?: AbortSignal;
+  /**
+   * What a display session is opened with (computer-control design §6, §8):
+   * the broker's state, where its helper registers, notes what it presses and
+   * reads the stop; and who to tell when what a helper held may still be down.
+   */
+  display?: {
+    readonly stateDir: string;
+    readonly onStillHeld?: (session: string, held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+  };
 }
 
 /**
@@ -253,8 +263,10 @@ export async function dispatchConnect(
     url?: string;
     app?: string;
     attach?: string;
-    /** The whole screen (computer-control design §10.1); refused in this version. */
+    /** The whole screen (computer-control design §10.1), opened as the decision point admitted it. */
     display?: string;
+    /** Set by the broker from the decision point — never by the caller: how the display session opens. */
+    displayOpen?: { readonly id: string; readonly principals?: readonly string[] };
     /** Adapter-specific launch details (design.md; T22). */
     launch?: {
       bundle?: string;
@@ -305,16 +317,25 @@ export async function dispatchConnect(
       );
     }
     /*
-     * The decision point refuses a display session before anything is
-     * dispatched (`displayNotYet`, CA-K01); this is the second wall, for a
-     * dispatcher reached some other way. Nothing opens a display session in
-     * this version: the broker governs it in wave 3b (CA-K05).
+     * A display session opens only as the decision point admitted it
+     * (CA-K05): it hands the dispatcher how — the display, and who a stop of
+     * this agent names. A dispatcher reached some other way has none, and is
+     * refused, as wave 3a refused everyone.
      */
-    if (input.display !== undefined || input.adapter === DISPLAY_ADAPTER) {
-      return displayRefusal(requestId, undefined);
+    const onDisplay = input.display !== undefined || input.adapter === DISPLAY_ADAPTER;
+    if (onDisplay && (input.displayOpen === undefined || ctx.display === undefined)) {
+      return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", "A session on the whole screen opens only through Yam's decision point. Nothing was done.", { kind: "grant", permissions: ["screen.view"] });
     }
-    const adapterName = input.adapter ?? "playwright";
-    if (input.registeredAdapters) {
+    const adapterName = onDisplay ? DISPLAY_ADAPTER : (input.adapter ?? "playwright");
+    /*
+     * The whole screen is not refused by the platform table: on a computer
+     * Yam has no driver for, the adapter says so itself, in a person's words
+     * ("…cannot control the whole screen on this kind of computer yet").
+     */
+    if (input.registeredAdapters && onDisplay && !input.registeredAdapters.includes(DISPLAY_ADAPTER)) {
+      return refusedEnvelope(requestId, undefined, "ADAPTER_NOT_REGISTERED", `Adapter "${DISPLAY_ADAPTER}" is not registered.`, { adapter: DISPLAY_ADAPTER });
+    }
+    if (input.registeredAdapters && !onDisplay) {
       const readiness = checkAdapterReadiness(adapterName, input.registeredAdapters);
       if (!readiness.available) {
         return refusedEnvelope(
@@ -356,7 +377,7 @@ export async function dispatchConnect(
       ...(input.attach === undefined ? {} : { attach: input.attach }),
       ...(input.display === undefined ? {} : { display: input.display }),
     });
-    const label = input.url !== undefined ? pageName(input.url) : input.attach !== undefined ? pageName(input.attach) : input.app;
+    const label = input.url !== undefined ? pageName(input.url) : input.attach !== undefined ? pageName(input.attach) : onDisplay ? "The whole screen" : input.app;
     const sessionId = ctx.sessions.create(surface, adapterName, {
       mode,
       ...(targetId === undefined ? {} : { targetId }),
@@ -375,7 +396,16 @@ export async function dispatchConnect(
      * a packaged application's renderer reachable through the same operation
      * as any other web target.
      */
-    await surface.open({
+    if (onDisplay) {
+      if (surface.openDisplay === undefined) throw new UnsupportedError("This build cannot open a session on the whole screen.");
+      const shared = ctx.display!;
+      await surface.openDisplay({
+        id: input.displayOpen!.id,
+        stateDir: shared.stateDir,
+        ...(input.displayOpen!.principals === undefined ? {} : { principals: input.displayOpen!.principals }),
+        ...(shared.onStillHeld === undefined ? {} : { onStillHeld: (held) => shared.onStillHeld!(sessionId, held) }),
+      });
+    } else await surface.open({
       ...(input.url === undefined ? {} : { baseUrl: input.url }),
       ...(input.app === undefined ? {} : { processName: input.app }),
       ...(input.attach === undefined ? {} : { attach: { cdpUrl: input.attach } }),
@@ -433,6 +463,8 @@ export async function dispatchSnapshot(
     root?: string;
     maxNodes?: number;
     interactiveOnly?: boolean;
+    /** Set by the broker for a display session: what the principal may see (design §10.1). */
+    guard?: DisplayGuardSet;
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -440,6 +472,18 @@ export async function dispatchSnapshot(
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
+  }
+  /*
+   * The windows of the whole screen, each the principal may not see listed as
+   * not shared (§10.1): by the guard set the broker made, and only by it.
+   */
+  if (isDisplay(entry)) {
+    try {
+      const snap = entry.surface.displaySnapshot === undefined || input.guard === undefined ? await entry.surface.snapshot() : await entry.surface.displaySnapshot(input.guard);
+      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, truncated: false }, Date.now() - start), input.session);
+    } catch (err) {
+      return handleError(ctx, requestId, input.session, err, Date.now() - start);
+    }
   }
   try {
     const snap = await entry.surface.snapshot({
@@ -1111,45 +1155,110 @@ export async function dispatchRequest(
 /** The display adapter's name (computer-control design §2). */
 export const DISPLAY_ADAPTER = "display";
 
-/**
- * What a person reads when anything asks to control the screen in this version
- * (CA-K01, the owner's answer of 2026-10-12: no one, a proven person included,
- * until wave 3b puts the display behind the decision point).
- */
-export const DISPLAY_NOT_YET =
-  "Controlling the whole screen is not available in this version of Yam. Nothing was done.";
-
-/** `UNSUPPORTED_OPERATION` for a display session, and nothing to retry. */
-export function displayRefusal(requestId: string, session: string | undefined): Record<string, unknown> {
-  const envelope = refusedEnvelope(requestId, session, "UNSUPPORTED_OPERATION", DISPLAY_NOT_YET, { kind: "display" }) as {
-    error: Record<string, unknown>;
-  } & Record<string, unknown>;
-  return { ...envelope, error: { ...envelope.error, next: { kind: "do-not-retry" } } };
+/** Whether a session is on the whole screen (computer-control design §10.1). */
+function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
+  return entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:");
 }
 
 /**
- * Input on a display session (design §12.1). Refused in this version, before
- * any adapter is reached; the decision point refuses it first (CA-K01).
+ * A batch's envelope status (design §12.1): the first event that did not
+ * succeed says it, as the computer-use convention has it — run in order, stop
+ * at the first failure, answer every event — with every outcome in the result.
+ */
+function batchEnvelope(requestId: string, session: string, result: InputResult, elapsed: number): Record<string, unknown> {
+  const first = result.outcomes.find((one) => one.status === "refused" || one.status === "failed");
+  if (first === undefined) return successEnvelope(requestId, session, result, elapsed);
+  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION"]);
+  // A driver's own codes (OUT_OF_SCOPE, EXCLUDED, …) stay on the outcome; the envelope's is the contract's.
+  const code: ErrorCode = known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
+  const envelope = (first.status === "refused" ? refusedEnvelope(requestId, session, code, first.reason ?? "Refused.") : failedEnvelope(requestId, session, code, first.reason ?? "Failed.")) as Record<string, unknown> & { error: Record<string, unknown> };
+  return {
+    ...envelope,
+    result,
+    error: { ...envelope.error, ...(first.next === undefined ? {} : { next: first.next, retryable: true }), details: { ...(first.details ?? {}), event: first.index, ...(first.code === undefined ? {} : { outcome: first.code }) } },
+    timing: { totalMs: elapsed },
+  };
+}
+
+/**
+ * Input on a display session (computer-control design §12.1). The decision
+ * point has resolved the batch, decided it as one, and handed over the guard
+ * set the principal's grants make (`guard`); the session runs it, each event
+ * checked against that set where it is injected. Holds and leases are by the
+ * display (§10.1), so two principals cannot inject into one at once.
  */
 export async function dispatchInput(
-  _ctx: DispatchContext,
-  input: { session?: string },
+  ctx: DispatchContext,
+  input: {
+    session: string;
+    frame?: string;
+    events: InputEvent[];
+    screenshot?: boolean;
+    secrets?: readonly string[];
+    holder?: string;
+    deadlineMs?: number;
+    guard?: DisplayGuardSet;
+  },
 ): Promise<Record<string, unknown>> {
-  return displayRefusal(makeRequestId(), typeof input.session === "string" ? input.session : undefined);
+  const requestId = makeRequestId();
+  const start = Date.now();
+  declare(ctx, input.session, input.secrets);
+  const entry = ctx.sessions.get(input.session);
+  if (!entry) return sessionNotFound(requestId, input.session);
+  if (!isDisplay(entry) || typeof entry.surface.input !== "function") {
+    return refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", "This session takes no input by point: use act on its elements.", { adapter: entry.adapter });
+  }
+  if (input.guard === undefined) {
+    return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Input on the whole screen goes only through Yam's decision point. Nothing was sent.", { kind: "grant", permissions: ["input.pointer", "input.keyboard"] });
+  }
+  const begun = beginMutation(ctx, input, requestId, "input");
+  if ("refusal" in begun) return begun.refusal;
+  const { mutation } = begun;
+  try {
+    const store = ctx.screenshots ?? defaultScreenshotStore();
+    const path = input.screenshot === true ? store.next() : undefined;
+    const result = await entry.surface.input(
+      { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
+      { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
+    );
+    if (path !== undefined && result.frame !== undefined) store.seal(path);
+    const ok = result.outcomes.every((one) => one.status === "succeeded");
+    mutation.end(ok ? "succeeded" : "failed");
+    ctx.events?.emit({
+      sessionId: input.session,
+      kind: "input.dispatched",
+      operationName: "input",
+      data: {
+        ...(input.frame === undefined ? {} : { frame: input.frame }),
+        outcomes: result.outcomes.map((one) => ({ index: one.index, type: one.type, status: one.status, ...(one.application === undefined ? {} : { application: one.application }) })),
+      },
+    });
+    const envelope = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start);
+    return maybeRedact(ctx, envelope, input.session);
+  } catch (err) {
+    mutation.end("failed");
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
+  }
 }
 
 export async function dispatchScreenshot(
   ctx: DispatchContext,
-  input: { session: string; path?: string },
+  input: {
+    session: string;
+    path?: string;
+    display?: string;
+    region?: [number, number, number, number];
+    maxLongEdge?: number;
+    maxPixels?: number;
+    /** Set by the broker for a display session: what the principal may see (design §11.4). */
+    guard?: DisplayGuardSet;
+  },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
-  }
-  if (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:")) {
-    return displayRefusal(requestId, input.session);
   }
   try {
     /*
@@ -1160,6 +1269,27 @@ export async function dispatchScreenshot(
      */
     const store = ctx.screenshots ?? defaultScreenshotStore();
     const outPath = store.next();
+    if (isDisplay(entry)) {
+      /*
+       * The whole screen, masked by what the principal may see before anything
+       * is written (§11.4): only through the guard set the broker made.
+       */
+      if (entry.surface.screenshotFrame === undefined || input.guard === undefined) {
+        return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "A screenshot of the whole screen goes only through Yam's decision point. Nothing was captured.", { kind: "grant", permissions: ["screen.view"] });
+      }
+      const frame = await entry.surface.screenshotFrame(
+        outPath,
+        {
+          ...(input.display === undefined ? {} : { display: input.display }),
+          ...(input.region === undefined ? {} : { region: input.region }),
+          ...(input.maxLongEdge === undefined ? {} : { maxLongEdge: input.maxLongEdge }),
+          ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
+        },
+        { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
+      );
+      store.seal(outPath);
+      return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+    }
     await entry.surface.screenshot(outPath);
     store.seal(outPath);
     const elapsed = Date.now() - start;

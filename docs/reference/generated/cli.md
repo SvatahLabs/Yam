@@ -667,7 +667,7 @@ Exit codes: 0 ok
 ```text
 yam surface connect [--url <url> | --app <name> | --attach <endpoint> | --display <id>] [--adapter <name>] [--headed] [--json]
 
-Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running. --display, the whole screen, is not available in this version.
+Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running. --display is the whole screen, on Linux: opened only where a person allowed an agent to see it.
 
   --url <url>          the URL to connect to; launches a browser
   --app <name>         an application that is already running, by process name

@@ -153,11 +153,17 @@ export interface PrincipalsOptions {
 const INTERPRETER = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|python\d*(\.\d+)?)(\.exe)?$/i;
 
 /**
- * An agent's configuration (design §5.3): its server's flags and project, its
- * client's name, its working directory, and the programs that started it with
- * interpreters skipped. A reconnected copy of the same agent has the same one.
- * The environment it was started with is not in it: macOS lets no process read
- * another's, and on Linux it holds values that change with every start.
+ * An agent's configuration (design §5.3): its server's flags — `--grant`
+ * among them — and project, its client's name (a paired agent's record), its
+ * transport, its working directory, and the programs that started it with
+ * interpreters skipped. A reconnected copy of the same agent has the same one,
+ * and a person's confirmation of it (D10) holds across restarts; a changed
+ * flag, directory or host is another configuration. The environment it was
+ * started with is not in it: macOS lets no process read another's, and on
+ * Linux it holds values that change with every start. Of what Yam reads there,
+ * `YAM_BROKER_STATE_DIR` moves the broker — whose confirmations are its own —
+ * and `YAM_AGENT_KEY` pairs the agent, which is in it as the record. §5.3 says
+ * so.
  */
 export function configurationOf(input: {
   readonly client: string;
@@ -178,6 +184,8 @@ export function configurationOf(input: {
       allowApps: sorted(input.launch.allowApps),
       allowFileUrls: input.launch.allowFileUrls === true,
       allowUpload: input.launch.allowUpload === true,
+      // `--grant` is a flag like the rest (§5.3): a changed one is another configuration, to be confirmed again.
+      ...((input.launch.grants ?? []).length === 0 ? {} : { grants: sorted(input.launch.grants) }),
     },
     project: input.project ?? null,
     cwd: input.chain[0]?.cwd ?? null,
@@ -337,6 +345,13 @@ export class Principals {
     return [...this.agents.values()].filter((one) => one.live).flatMap((one) => one.grants);
   }
 
+  /** The same, by the configuration that made them: what a person's confirmation is recorded against (D10). */
+  liveLaunchGrantsByConfiguration(): Array<{ readonly configuration?: string; readonly grants: readonly Grant[] }> {
+    return [...this.agents.values()]
+      .filter((one) => one.live)
+      .map((one) => ({ ...(one.principal.configuration === undefined ? {} : { configuration: one.principal.configuration }), grants: one.grants }));
+  }
+
   /** A name a person can read for a grant's principal: an agent, a configuration, every script. */
   labelFor(principal: string): string {
     if (principal === "unattributed") return "every script";
@@ -426,6 +441,16 @@ export class Principals {
     })();
     this.pending.add(job);
     void job.finally(() => this.pending.delete(job));
+  }
+
+  /** Every program the broker launched for any agent, by pid and start: what a session started is not Yam's (CA-K05). */
+  launchedAll(): Array<{ pid: number; start: string }> {
+    return [...this.agents.values()].flatMap((one) =>
+      [...one.launched].map((tag) => {
+        const at = tag.indexOf("@");
+        return { pid: Number(tag.slice(0, at)), start: tag.slice(at + 1) };
+      }),
+    );
   }
 
   /** A connection is gone; its agent stops being live but is still remembered. */

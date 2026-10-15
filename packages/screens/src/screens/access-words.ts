@@ -283,3 +283,45 @@ export function originWords(origin: string): string {
       return origin === "" ? "" : "set elsewhere";
   }
 }
+
+/** A key the screen helper pressed, as a person names it (design §8): never the system's own name for it. */
+const KEY_WORDS: Readonly<Record<string, string>> = {
+  shift_l: "Shift",
+  shift_r: "Shift",
+  control_l: "Ctrl",
+  control_r: "Ctrl",
+  alt_l: "Alt",
+  alt_r: "Alt",
+  meta_l: "Alt",
+  meta_r: "Alt",
+  super_l: "the Super key",
+  super_r: "the Super key",
+  iso_level3_shift: "AltGr",
+  caps_lock: "Caps Lock",
+  return: "Enter",
+  space: "the space bar",
+  tab: "Tab",
+  escape: "Esc",
+  backspace: "Backspace",
+  delete: "Delete",
+};
+const BUTTON_WORDS: Readonly<Record<string, string>> = { "1": "the left mouse button", "2": "the middle mouse button", "3": "the right mouse button" };
+
+/**
+ * What may still be held down, in a person's words (design §8; CA-K05): a
+ * helper that could not let go — its release-only replacement stopped as
+ * well — leaves keys and buttons down, and the person is told which, to
+ * press and let go of each.
+ */
+export function heldWords(keys: readonly string[], buttons: readonly string[]): string {
+  const names = [
+    ...keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : "a key")),
+    ...buttons.map((one) => {
+      const number = one.replace(/^button\s*/i, "");
+      return BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
+    }),
+  ];
+  const unique = [...new Set(names)];
+  if (unique.length === 0) return "nothing Yam can name";
+  return unique.length === 1 ? unique[0]! : `${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]!}`;
+}

@@ -95,6 +95,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
 | `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its |
+| `heldWords` | function | `export function heldWords(keys: readonly string[], buttons: readonly string[]): string` | What may still be held down, in a person's words (design §8; CA-K05): a |
 | `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
 | `HIDDEN_CHARACTERS` | variable | `HIDDEN_CHARACTERS ` | What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. |
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |

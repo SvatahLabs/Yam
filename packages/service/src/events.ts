@@ -94,6 +94,8 @@ export const ACCESS_EVENT_KINDS = [
   "control.changed",
   "input.dispatched",
   "screenshot.taken",
+  /** What a screen helper held may still be down: nothing could let go of it (computer-control design §8). */
+  "display.held",
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number];
 

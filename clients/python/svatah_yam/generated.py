@@ -100,7 +100,7 @@ ENDPOINTS = [
     {"id": "putFlowsByFile", "verb": "put", "path": "/flows/{file}"},
 ]
 
-EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken"]
+EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken", "display.held"]
 
 
 class ServiceError(RuntimeError):
@@ -428,7 +428,7 @@ class GeneratedClient:
         return self._call("post", f"/sessions/{session}/describe", body=body)
 
     def post_sessions_by_session_input(self, session, body: Any = None) -> Any:
-        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control; not available in this version)"""
+        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)"""
         return self._call("post", f"/sessions/{session}/input", body=body)
 
     def post_sessions_by_session_read(self, session, body: Any = None) -> Any:

@@ -12,6 +12,8 @@
  */
 
 export type { ObservedEvent } from "./surface.js";
+export { executableFingerprint, FINGERPRINT_SPAN } from "./fingerprint.js";
+export type { AppMatcher, DisplayGuardSet, DisplayOpen, Exclusions, InputPlan, PlannedApplication } from "./display.js";
 export type {
   AgentSurface,
   SurfaceMethod,

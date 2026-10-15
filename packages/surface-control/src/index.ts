@@ -187,8 +187,6 @@ export {
   dispatchRequest,
   dispatchScreenshot,
   dispatchInput,
-  displayRefusal,
-  DISPLAY_NOT_YET,
   DISPLAY_ADAPTER,
   type DispatchContext,
 } from "./dispatcher.js";
@@ -293,7 +291,8 @@ export {
   type LaunchPolicy,
 } from "./launch-rules.js";
 export { decide, scopeCovers, normalizeScope, launchGrants, capPolicy, type Check, type Decision, type DecisionContext } from "./decide.js";
-export { admit, reachesTheDisplay, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, type AccessPointContext, type Admission } from "./access-point.js";
+export { EXCLUDED_WINDOW, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications, type GuardContext, type JudgedApplication } from "./display-access.js";
+export { admit, reachesTheDisplay, isDisplaySession, displayIdOf, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, type AccessPointContext, type Admission } from "./access-point.js";
 /** Asking (PA-07, CA-F06). */
 export {
   AccessRequests,

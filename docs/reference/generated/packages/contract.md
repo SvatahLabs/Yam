@@ -52,6 +52,12 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch |
 | `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `LINUX_APPLICATIONS` | variable | `LINUX_APPLICATIONS: readonly LinuxApplication[] = [` |  |
+| `LINUX_NEVER_EXECUTABLES` | variable | `LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Linux, lower case (§10.2's hard exclusions). |
+| `LINUX_SENSITIVE_EXECUTABLES` | variable | `LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. |
+| `linuxApplication` | function | `export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Linux X11: the names a scope may name |
+| `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
+| `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
 | `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |
 | `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |
 | `NextKind` | typealias | `export type NextKind = (typeof NEXT_KINDS)[number];` |  |

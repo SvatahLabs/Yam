@@ -35,6 +35,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { confirmAgent } from "./fixtures/confirm.js";
 
 /*
  * These cases judge real processes through the broker's own process table, so
@@ -99,6 +100,13 @@ afterAll(async () => {
   rmSync(state, { recursive: true, force: true });
 });
 
+
+/** An agent whose configuration a person has confirmed (D10), so what its flags allow is allowed: this file tests something else. */
+const ready = async <A extends Parameters<typeof confirmAgent>[0]>(address: A): Promise<A> => {
+  await confirmAgent(address, state);
+  return address;
+};
+
 let n = 0;
 const agent = (launch: Record<string, unknown> = {}, project?: string) => ({
   url: broker.url,
@@ -125,7 +133,7 @@ type Answer = { status: string; error?: { code: string; message: string; details
 describe.skipIf(!posix)("Yam is excluded from every agent permission (design §10.2)", () => {
   it("refuses an agent driving Yam even with --allow-app '*', and reaches no adapter", async () => {
     const before = opened.length;
-    const address = agent({ allowApps: ["*"] });
+    const address = await ready(agent({ allowApps: ["*"] }));
     const answer = (await callBroker(address, "connect", { app: "Yam", adapter: DESKTOP })) as Answer;
     expect(answer.status).toBe("refused");
     expect(answer.error?.details?.kind).toBe("excluded");
@@ -149,7 +157,7 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
     fakeYam = spawn(join(dir, "yam"), ["-e", "setTimeout(() => {}, 600_000)"], { stdio: "ignore" });
     await new Promise((done) => setTimeout(done, 300));
     try {
-      const address = agent({ allowApps: ["*"] });
+      const address = await ready(agent({ allowApps: ["*"] }));
       const answer = (await callBroker(address, "connect", { app: "Electron", adapter: DESKTOP })) as Answer;
       expect(answer.status).toBe("refused");
       expect(answer.error?.details?.kind).toBe("excluded");
@@ -157,7 +165,7 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
       expect(broker.sessions.list().filter((one) => one.adapter === DESKTOP)).toEqual([]);
 
       // A person who named Yam was asked about Yam: that is what lets it through.
-      const named = agent({ allowApps: ["Yam", "Electron"] });
+      const named = await ready(agent({ allowApps: ["Yam", "Electron"] }));
       const allowed = (await callBroker(named, "connect", { app: "Electron", adapter: DESKTOP })) as Answer;
       expect(allowed.status).toBe("succeeded");
       await callBroker(named, "close", { session: allowed.result!.sessionId! });
@@ -191,7 +199,7 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
     const other = await serve(process.execPath);
     try {
       const before = opened.length;
-      const address = agent();
+      const address = await ready(agent());
       const refused = (await callBroker(address, "connect", { attach: `http://127.0.0.1:${String(yam.port)}` })) as Answer;
       expect(refused.status).toBe("refused");
       expect(refused.error?.details?.kind).toBe("excluded");
@@ -209,7 +217,7 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
   });
 
   it("lets an agent drive Yam when the person named it, as the self-test suite does", async () => {
-    const address = agent({ allowApps: ["Yam"] });
+    const address = await ready(agent({ allowApps: ["Yam"] }));
     const answer = (await callBroker(address, "connect", { app: "Yam", adapter: DESKTOP })) as Answer;
     expect(answer.status).toBe("succeeded");
     await callBroker(address, "close", { session: answer.result!.sessionId! });
@@ -219,7 +227,7 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
 
 describe.skipIf(!posix)("script in a page needs a person's permission (D2)", () => {
   it("refuses an agent's evaluate before it reaches the page, and lets an unattributed client through (D4)", async () => {
-    const address = agent();
+    const address = await ready(agent());
     const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Answer).result!.sessionId!;
     acted.length = 0;
     const refused = (await callBroker(address, "act", { session, action: "evaluate", args: { script: "1" } })) as Answer;
@@ -239,7 +247,7 @@ describe.skipIf(!posix)("script in a page needs a person's permission (D2)", () 
 describe.skipIf(!posix)("a program an agent starts gets no variable that makes it another program (design §4)", () => {
   it("refuses PATH, a loader variable and YAM_* in the environment it supplies, and starts nothing", async () => {
     const before = opened.length;
-    const address = agent({ allowPrograms: ["bash"] });
+    const address = await ready(agent({ allowPrograms: ["bash"] }));
     for (const env of [{ PATH: "/tmp/evil" }, { LD_PRELOAD: "/tmp/x.so" }, { YAM_PRINCIPAL: "p_person" }, { NODE_OPTIONS: "--require /tmp/x" }]) {
       const answer = (await callBroker(address, "connect", { app: "bash", adapter: "process", launch: { env } })) as Answer;
       expect(answer.status, JSON.stringify(env)).toBe("refused");
@@ -270,10 +278,10 @@ describe.skipIf(!posix)("operations outside the broker ask it (design §4, POST 
   };
 
   it("lets an agent whose server was started on a project run it, and nothing else", async () => {
-    const onProject = agent({}, "/home/me/proj");
+    const onProject = await ready(agent({}, "/home/me/proj"));
     expect((await ask(onProject, "project.run", "/home/me/proj")).effect).toBe("allow");
     expect((await ask(onProject, "project.run", "/home/me/other")).effect).toBe("deny");
-    const elsewhere = agent();
+    const elsewhere = await ready(agent());
     expect((await ask(elsewhere, "project.run", "/home/me/proj")).effect).toBe("deny");
     await goodbyeBroker(onProject);
     await goodbyeBroker(elsewhere);
@@ -374,7 +382,7 @@ describe.skipIf(!posix)("what a grant covers is what the person read (PA-07, W1B
         createdAt: "2026-10-10T00:00:00Z",
       },
     ]);
-    const address = agent();
+    const address = await ready(agent());
     try {
       const session = ((await callBroker(address, "connect", { url: "https://example.com/" })) as Answer).result!.sessionId!;
       const before = acted.length;
@@ -433,7 +441,7 @@ describe.skipIf(!posix)("what only a person may do is refused to anyone else, an
       });
       expect(response.status, `${method} ${path}`).toBe(403);
     };
-    const an = agent();
+    const an = await ready(agent());
     const plain = { url: broker.url, token, hello: { kind: "unattributed" as const, transport: "cli" as const } };
     await attempt(an, "POST", "/access/requests/ar_selfapproved/approve");
     await attempt(an, "GET", "/access/log");
@@ -480,7 +488,7 @@ describe.skipIf(!posix)("what only a person may do is refused to anyone else, an
       ["GET", "/access/log"],
       ["POST", "/access/broker/adopt"],
     ];
-    const an = agent();
+    const an = await ready(agent());
     const plain = { url: broker.url, token, hello: { kind: "unattributed" as const, transport: "cli" as const } };
     for (const who of [an, plain]) {
       for (const [method, path] of routes) {

@@ -774,7 +774,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
        */
       "/sessions/{session}/input": {
         post: {
-          summary: "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)",
+          summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)",
           security: bearer,
           parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
           requestBody: json({ type: "object" }),

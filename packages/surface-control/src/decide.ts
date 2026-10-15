@@ -20,7 +20,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { ErrorNext, Grant, Permission, Principal } from "@svatah/yam-contract";
-import { permissionByName } from "@svatah/yam-contract";
+import { PERMISSION_NAMES, permissionByName } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -45,6 +45,18 @@ export interface Check {
   readonly batch?: string;
   /** What the call declared secret: kept out of every record of this check (W1B-22). */
   readonly secrets?: readonly string[];
+  /**
+   * For a check about an application on a display (computer-control design
+   * §4, §10.2; CA-K05): the names a scope may name it by — its executable's
+   * file name, the system's name for its process, a person's name for it —
+   * its executable's real path for `exe:` scopes, and its sensitive category
+   * when it has one, which no wildcard covers.
+   */
+  readonly application?: { readonly names: readonly string[]; readonly executable?: string; readonly sensitive?: string };
+  /** A hard exclusion no grant lifts, not even one that names it (Linux's authentication prompts and screen locks). */
+  readonly hard?: true;
+  /** The display a computer-control check is on, as the window system names it (`:99`): an unattended grant covers only its own (§5.2). */
+  readonly display?: string;
 }
 
 export interface DecisionContext {
@@ -205,11 +217,12 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
       return required.every((arg, at) => check.args?.[at] === arg);
     }
     case "app.drive":
+      return scope.toLowerCase() === check.target.trim().toLowerCase();
     case "screen.view":
     case "input.pointer":
     case "input.keyboard":
     case "window.manage":
-      return scope.toLowerCase() === check.target.trim().toLowerCase();
+      return applicationCovered(scope, check);
     case "file.upload": {
       // Both by their real paths: the file the adapter will read, and the folder as it is (on macOS `/tmp` is `/private/tmp`).
       const target = realPath(normalize(check.target));
@@ -226,11 +239,33 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
   }
 }
 
+/**
+ * Whether an application scope entry covers a check on the display (design §4,
+ * §10.1; CA-K05). An entry names an application as a person sees it, or by
+ * platform identity (`exe:<real path>`); `display:<id>` is the whole of one
+ * display — everything on it a wildcard covers. A check whose target is a
+ * display itself (`display:<id>`: opening a session on it, a screenshot of it)
+ * is covered by any entry: an agent that may see one application on a
+ * display may open a session on that display, and its screenshot shows that
+ * application alone.
+ */
+function applicationCovered(scope: string, check: Check): boolean {
+  const target = check.target.trim();
+  if (target.startsWith("display:")) return true;
+  if (scope.startsWith("display:")) return check.display === undefined || scope === `display:${check.display}` || scope === "display:primary";
+  if (scope.startsWith("exe:")) return check.application?.executable !== undefined && scope.slice(4) === check.application.executable;
+  const wanted = scope.toLowerCase();
+  return wanted === target.toLowerCase() || (check.application?.names.includes(wanted) ?? false);
+}
+
+/** Whether an entry covers a check only as a wildcard does: `*`, a pattern, or a whole display. */
+export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || entry.trim().startsWith("display:");
+
 /** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
 function specificity(grant: Grant): number {
   if (grant.scope.length === 0) return 0;
-  if (grant.scope.every((one) => one === "*")) return 1;
-  if (grant.scope.some(isWildcard)) return 2;
+  if (grant.scope.every((one) => one === "*" || one.trim().startsWith("display:"))) return 1;
+  if (grant.scope.some(wildcardEntry)) return 2;
   return 3;
 }
 
@@ -300,6 +335,21 @@ function denied(
   };
 }
 
+/**
+ * Whether a grant is in force for a call now (design §5.1, §5.2): *once*
+ * approves exactly the batch it was asked for; a grant for a time ends on
+ * time (PA-17); and an unattended grant covers only its display, until its
+ * time (§5.3; D6) — on another display, or after it, it is no grant at all,
+ * and the call is decided as if it had never been made.
+ */
+export function grantLive(grant: Grant, at: { readonly batch?: string; readonly display?: string; readonly now?: number }): boolean {
+  if (grant.lifetime.kind === "once" && (at.batch === undefined || grant.lifetime.batch !== at.batch)) return false;
+  if (grant.lifetime.kind === "until" && at.now !== undefined && !(Date.parse(grant.lifetime.until) > at.now)) return false;
+  if (grant.attendance === "attended") return true;
+  const { display, until } = grant.attendance.unattended;
+  return at.display !== undefined && at.display === display && (at.now === undefined || Date.parse(until) > at.now);
+}
+
 /** Whether `principal` may use `check.permission` on `check.target` (design §5.2). */
 export function decide(principal: Principal, check: Check, context: DecisionContext): Decision {
   const control = COMPUTER_CONTROL.has(check.permission);
@@ -337,21 +387,25 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * What no grant covers (§10.2), unless a person named it — and a wildcard is
    * never naming it.
    */
-  const live = (grant: Grant): boolean =>
-    // *Once* approves exactly the call it was asked for; a time-boxed grant ends on time (§5.1, PA-17).
-    (grant.lifetime.kind !== "once" || (check.batch !== undefined && grant.lifetime.batch === check.batch)) &&
-    (grant.lifetime.kind !== "until" || context.now === undefined || Date.parse(grant.lifetime.until) > context.now);
+  const live = (grant: Grant): boolean => grantLive(grant, { ...(check.batch === undefined ? {} : { batch: check.batch }), ...(check.display === undefined ? {} : { display: check.display }), ...(context.now === undefined ? {} : { now: context.now }) });
   const candidates = context.grants.filter(
     (grant) =>
       grant.permission === check.permission &&
       live(grant) &&
       namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
-      grant.scope.some((entry) => scopeCovers(check.permission, entry, check)),
+      grant.scope.some((entry) => scopeCovers(check.permission, entry, check)) &&
+      /*
+       * The sensitive set (design §10.2): a terminal, a browser, a program
+       * that runs code — covered only by a grant that names it. `*` and a whole
+       * display never do; a deny still does, since refusing is never wider
+       * than the person meant.
+       */
+      (check.application?.sensitive === undefined || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))),
   );
   if (check.excluded !== undefined) {
-    const named = candidates.find(
-      (grant) => grant.effect === "allow" && grant.scope.some((entry) => !isWildcard(entry) && scopeCovers(check.permission, entry, check)),
-    );
+    const named = check.hard === true
+      ? undefined
+      : candidates.find((grant) => grant.effect === "allow" && grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check)));
     if (named === undefined) {
       return denied(check, "excluded", `${check.excluded} Nothing was done.`, { kind: "do-not-retry" });
     }
@@ -373,6 +427,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
     grant?.effect ?? (principal.kind === "unattributed" ? (control ? "deny" : "allow") : agentDefault(check));
 
   if (effect === "allow") {
+    // An unattended grant that is live here covers its display without a person watching (§5.2); every other needs one.
     if (control && grant !== undefined && grant.attendance === "attended" && !context.personViewLive) {
       return denied(check, "unattended", "This needs a person watching, and nobody is. Nothing was done.", NOBODY_TO_ASK, grant);
     }
@@ -386,6 +441,24 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    */
   if (effect === "ask" && context.personViewLive) {
     return { effect: "ask", message: todaysRefusal(check), ...(grant === undefined ? {} : { grant }) };
+  }
+  /*
+   * What its configuration allows and nobody has confirmed (D10): said so,
+   * and what would change it — a person confirming the configuration — rather
+   * than the flag the configuration already has.
+   */
+  if (effect === "ask" && grant?.reason === UNCONFIRMED) {
+    const configuration = context.configuration ?? principal.configuration;
+    return {
+      ...denied(check, "grant", "This agent's configuration allows this, and a person has not confirmed that configuration yet. Nothing was done.", {
+        kind: "tell-person",
+        sentence:
+          configuration === undefined
+            ? "My configuration allows this, and it is waiting for you to confirm it in Yam's Access screen."
+            : `My configuration allows this, and it is waiting for you to confirm it: run yam access confirm ${configuration} in a terminal of your own, or confirm it in Yam's Access screen.`,
+      }, grant),
+      asked: true,
+    } as Decision;
   }
   if (effect === "ask") return { ...denied(check, "grant", todaysRefusal(check), NOBODY_TO_ASK, grant), asked: true } as Decision;
   return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, grant);
@@ -415,6 +488,7 @@ export function launchGrants(principal: string, policy: LaunchPolicy, root: stri
     createdAt: now,
   });
   const out: Grant[] = [];
+  for (const one of parseGrantFlags(policy.grants ?? [])) out.push(grant(one.permission, one.scope));
   if ((policy.allowPrograms ?? []).length > 0) out.push(grant("program.start", [...policy.allowPrograms!]));
   if ((policy.allowApps ?? []).length > 0) out.push(grant("app.drive", [...policy.allowApps!]));
   if (policy.allowFileUrls === true) out.push(grant("web.open", ["file:"]));
@@ -424,6 +498,43 @@ export function launchGrants(principal: string, policy: LaunchPolicy, root: stri
     out.push(grant("project.edit", [root]));
   }
   return out;
+}
+
+/**
+ * `--grant <permission>[=<scope>[,<scope>…]]`, as the grants it makes (design
+ * §5.3): a permission the catalogue names, and its scope, `*` when none is
+ * given. A flag that names no permission grants nothing.
+ */
+export function parseGrantFlags(flags: readonly string[]): Array<{ permission: Permission; scope: string[] }> {
+  const out: Array<{ permission: Permission; scope: string[] }> = [];
+  for (const flag of flags) {
+    const at = flag.indexOf("=");
+    const permission = (at === -1 ? flag : flag.slice(0, at)).trim();
+    if (!(PERMISSION_NAMES as readonly string[]).includes(permission)) continue;
+    const scope = at === -1 ? ["*"] : flag.slice(at + 1).split(",").map((one) => one.trim()).filter((one) => one !== "");
+    if (scope.length > 0) out.push({ permission: permission as Permission, scope });
+  }
+  return out;
+}
+
+/**
+ * What a configuration's launch grants are held to until a person confirms it
+ * (design §5.3, PA-06; D10, the owner's answer of 2026-10-12): computer
+ * control, a program started, an application driven. Each such grant is
+ * *ask* until then — asked of a person with a view live, refused with
+ * nobody to ask — so an allowed program reaches the screen only with the
+ * person's confirmation. The rest — `file:` pages, uploads, the project the
+ * server was started on — are as they were.
+ */
+export const CONFIRMED_ONLY = new Set<Permission>([...COMPUTER_CONTROL, "program.start", "app.drive"]);
+
+/** The reason an unconfirmed launch grant carries, so a refusal can say what would change it. */
+export const UNCONFIRMED = "its configuration is not confirmed";
+
+/** A configuration's launch grants as they stand: held as *ask* until confirmed (D10). */
+export function heldUntilConfirmed(grants: readonly Grant[], confirmed: boolean): Grant[] {
+  if (confirmed) return [...grants];
+  return grants.map((one) => (one.origin === "launch" && one.effect === "allow" && CONFIRMED_ONLY.has(one.permission) ? { ...one, effect: "ask" as const, reason: UNCONFIRMED } : one));
 }
 
 /** A nested server's flags, capped at its parent's: it cannot hand out more than it was given. */
@@ -447,5 +558,11 @@ export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPoli
     allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim())) || parentApps.includes(one.toLowerCase())),
     allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
     allowUpload: child.allowUpload === true && parent.allowUpload === true,
+    // A nested server's `--grant`s: only what its parent's grant too — the same entry, or every scope of that permission.
+    grants: parseGrantFlags(child.grants ?? []).flatMap((mine) => {
+      const theirs = parseGrantFlags(parent.grants ?? []).filter((one) => one.permission === mine.permission);
+      const scope = mine.scope.filter((entry) => theirs.some((one) => one.scope.includes("*") ? !YAM_NAMES.test(entry.trim()) : one.scope.includes(entry)));
+      return scope.length === 0 ? [] : [`${mine.permission}=${scope.join(",")}`];
+    }),
   };
 }

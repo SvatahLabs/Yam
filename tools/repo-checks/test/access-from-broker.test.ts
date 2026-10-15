@@ -12,7 +12,7 @@
  * is what both renderers draw.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -98,6 +98,19 @@ afterAll(async () => {
 
 let n = 0;
 const person = () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
+
+/** Confirm an agent's configuration in this file's broker state, as a person does once (design §5.3; D10). */
+async function confirmHere(address: Parameters<typeof accessBroker>[0]): Promise<void> {
+  const status = (await accessBroker(address, "GET", "/access")).body as { you?: { configuration?: string } };
+  const dir = join(root, "state", "access");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+  const path = join(dir, "confirmations.json");
+  const kept = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { confirmations: unknown[] }).confirmations : [];
+  writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: [...kept, { configuration: status.you?.configuration, by: "a test, as the person", at: new Date().toISOString() }] })}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
 const agent = (name: string, launch: Record<string, unknown> = {}) => ({
   url: broker.url,
   token,
@@ -119,6 +132,8 @@ async function personsAccess(): Promise<AccessState> {
 describe("what an agent is using, said as a person reads it (W2U-75)", () => {
   it("names an app by its name and a page by its address, on the chip and in Access", async () => {
     const claude = agent("Claude Code", { allowApps: ["TextEdit"] });
+    // Its configuration confirmed, so --allow-app drives TextEdit (D10): this test is about how Access names it.
+    await confirmHere(claude);
     await helloBroker(claude);
     const opened = async (args: Record<string, unknown>): Promise<string> => {
       const answer = (await callBroker(claude, "connect", args)) as { result?: { sessionId?: string } };
@@ -153,6 +168,7 @@ describe("a paired agent, listed once (W2U-76)", () => {
     expect(made.status, JSON.stringify(made.body)).toBe(200);
     const paired = made.body as { agent: { id: string }; credential: string };
     const codex = { url: broker.url, token, instance: `agent-codex-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "codex-cli" }, pid: 102, credential: paired.credential, launch: { allowApps: ["Notes"] } } };
+    await confirmHere(codex);
     const zed = { url: broker.url, token, instance: `agent-zed-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "zed" }, pid: 202 } };
     const connection = ((await helloBroker(codex)).principal as { id: string }).id;
     await helloBroker(zed);

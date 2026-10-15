@@ -24,6 +24,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
 import { discoverBroker } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { confirmClient } from "./fixtures/confirm.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -93,6 +94,8 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
     const client = new Client({ name: "typist", version: "0" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    // Its configuration confirmed, so --allow-program starts bash (D10): this test is about what the audit keeps.
+    await confirmClient(client);
     const tool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
       const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }> };
       return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
@@ -145,6 +148,7 @@ describe.skipIf(!posix)("a secret an agent types is kept nowhere (PA-13)", () =>
     const client = new Client({ name: "addresser", version: "0" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+    await confirmClient(client);
     const tool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
       const result = (await client.callTool({ name, arguments: args })) as { content: Array<{ type: string; text?: string }> };
       return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;

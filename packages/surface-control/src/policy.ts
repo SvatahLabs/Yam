@@ -197,3 +197,21 @@ export function forgetPaired(stateDir: string, id: string): boolean {
   );
   return true;
 }
+
+/**
+ * The configurations a person has confirmed (design §5.3, PA-06):
+ * `<state>/access/confirmations.json`, written by `yam access confirm`. Read
+ * at every decision, as the policy is; owner-only, or none count — an
+ * unconfirmed configuration is only asked about, never allowed more.
+ */
+export function confirmedConfigurations(stateDir: string): Set<string> {
+  const path = join(stateDir, "access", "confirmations.json");
+  if (!existsSync(path)) return new Set();
+  if (ownersOnly(dirname(path), 0o700) !== undefined || ownersOnly(path, 0o600) !== undefined) return new Set();
+  try {
+    const kept = JSON.parse(readFileSync(path, "utf8")) as { confirmations?: Array<{ configuration?: unknown }> };
+    return new Set((kept.confirmations ?? []).map((one) => one.configuration).filter((one): one is string => typeof one === "string"));
+  } catch {
+    return new Set();
+  }
+}

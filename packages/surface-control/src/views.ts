@@ -26,6 +26,8 @@ export const ACCESS_EVENT_KINDS = [
   "control.changed",
   "input.dispatched",
   "screenshot.taken",
+  /** What a helper held may still be down: nothing could let go of it (computer-control design §8). */
+  "display.held",
 ] as const;
 export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
 
@@ -39,6 +41,8 @@ export interface PersonView {
   /** Which view it is: the app, the cockpit, or `yam access watch` (design §16.1's `views`). */
   readonly kind: "app" | "cockpit" | "watch";
   readonly since: string;
+  /** The process that holds it, when the broker read one: the terminal it runs in is no agent's to reach (§10.2). */
+  readonly pid?: number;
 }
 
 export class PersonViews {
@@ -61,13 +65,13 @@ export class PersonViews {
   }
 
   /** Open a stream to a person; answers its view. */
-  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>, kind?: "cockpit" | "watch"): PersonView {
+  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>, kind?: "cockpit" | "watch", pid?: number): PersonView {
     response.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-store",
       connection: "keep-alive",
     });
-    const view: PersonView = { id: this.next++, channel, kind: channel === "app" ? "app" : (kind ?? "watch"), since: new Date().toISOString() };
+    const view: PersonView = { id: this.next++, channel, kind: channel === "app" ? "app" : (kind ?? "watch"), since: new Date().toISOString(), ...(pid === undefined ? {} : { pid }) };
     this.streams.set(response, view);
     response.on("close", () => this.streams.delete(response));
     this.write(response, "access.snapshot", first);

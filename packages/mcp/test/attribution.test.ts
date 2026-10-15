@@ -28,6 +28,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
 import { callBroker } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
+import { confirmClient, confirmConfiguration } from "./fixtures/confirm.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -73,6 +74,8 @@ async function agentServer(name: string) {
   const client = new Client({ name, version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+  // Its configuration confirmed, so --allow-program starts bash (D10): this file is about who the agent is.
+  await confirmClient(client);
   const tool = async (tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const result = (await client.callTool({ name: tool, arguments: args })) as { content: Array<{ type: string; text?: string }> };
     return JSON.parse(result.content.find((one) => one.type === "text")?.text ?? "{}") as Record<string, unknown>;
@@ -210,13 +213,28 @@ describe.skipIf(!posix)("a shell an agent was given is the agent (PA-02)", () =>
       const state = String(process.env["YAM_BROKER_STATE_DIR"]);
       writeFileSync(join(dir, "type.json"), JSON.stringify({ value: `export YAM_BROKER_STATE_DIR=${q(state)}; ${escalation(target.session, out)}\n` }));
       const yam = `${q(process.execPath)} ${q(CLI)} surface`;
+      /*
+       * The host's server allows bash with --allow-program, which waits for a
+       * person to confirm its configuration (D10): the host's shell says which
+       * configuration it is, and this test confirms it, as the person would,
+       * before the shell goes on.
+       */
+      const status = join(dir, "status.json");
+      const confirmed = join(dir, "confirmed");
       const script =
+        `${q(process.execPath)} ${q(CLI)} access status --json > ${q(status)}; ` +
+        `while [ ! -e ${q(confirmed)} ]; do sleep 0.1; done; ` +
         `${yam} connect --app bash --adapter process --json > ${q(join(dir, "connect.json"))}; ` +
         `S=$(${q(process.execPath)} -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result.sessionId)' ${q(join(dir, "connect.json"))}); ` +
         `${yam} act --session "$S" --action type --input ${q(join(dir, "type.json"))} --json > /dev/null; ` +
         `while [ ! -s ${q(out)} ]; do sleep 0.1; done; ` +
         `${yam} close --session "$S" --json > /dev/null`;
-      await hostRun(script);
+      const running = hostRun(script);
+      const configuration = ((await waitForJson(status)) as { you?: { configuration?: string } }).you?.configuration;
+      if (configuration === undefined) throw new Error("the host's shell did not say its configuration");
+      confirmConfiguration(state, configuration);
+      writeFileSync(confirmed, "");
+      await running;
       refusedAs(await waitForJson(out), "host-agent");
       expect(await target.holder()).toBe("the person");
     } finally {

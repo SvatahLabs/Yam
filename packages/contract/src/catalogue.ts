@@ -509,8 +509,8 @@ const screenshotOutputSchema = resultEnvelopeSchema.extend({
 /**
  * Input on a display session (computer-control design §12.1, CA-K01): a batch
  * of up to fifty pointer and key events, resolved against the decision point
- * as a whole and then run in order, each checked again where it is injected.
- * No one may run one in this version (CA-K05).
+ * as a whole and then run in order, each checked again where it is injected
+ * (CA-K05).
  */
 const inputInputSchema = z.object({
   session: sessionIdSchema,
@@ -571,7 +571,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { name: "url", type: "string", required: false, description: "URL to connect to" },
         { name: "app", type: "string", required: false, description: "Drive an application that is already running, by process name" },
         { name: "attach", type: "string", required: false, description: "Join a browser that is already running, by its DevTools endpoint" },
-        { name: "display", type: "string", required: false, description: "The whole screen: primary, or a display id (not available in this version)" },
+        { name: "display", type: "string", required: false, description: "The whole screen: primary, or a display such as :99" },
         { name: "adapter", type: "string", required: false, description: "Adapter to use (playwright, bidi, appium, uia, ax, atspi, http, process, display)" },
         { name: "headed", type: "boolean", required: false, description: "Run in headed mode" },
         { name: "launch", type: "string", required: false, description: "How to start the target, as JSON: {\"args\":[…],\"path\":\"…\",\"env\":{…},\"size\":[w,h]}" },
@@ -590,7 +590,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
       annotations: { title: "Connect to a surface", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     service: { method: "POST", path: "/sessions" },
-    // `screen.view` for a display (design §10.1, CA-K05); refused to everyone in this version.
+    // `screen.view` for a display (design §4, §10.1, CA-K05): decided on the display itself, `display:<id>`.
     permissions: ["web.open", "web.attach", "program.start", "app.drive", "http.request", "screen.view"],
     inputSchema: connectInputSchema,
     outputSchema: connectOutputSchema,

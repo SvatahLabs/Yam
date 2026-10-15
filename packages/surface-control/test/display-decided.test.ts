@@ -1,0 +1,480 @@
+/**
+ * The display, through the decision point (CA-K05; computer-control design §4,
+ * §5.2, §7.1, §10.2, §12.1, §12.4).
+ *
+ * Wave 3a refused every call that would reach the display, for everyone,
+ * before any check was asked (CA-K01). That wall is gone: a display connect
+ * and a display screenshot need `screen.view`, `input` needs `input.pointer`
+ * and `input.keyboard` on each application it would touch, and one request
+ * covers a batch. These are 3a's cases, held now to the decision point's
+ * refusals — checked by what reached the display surface, never only by what
+ * a refusal said — and its grants.
+ *
+ * The display here is a fake surface: two applications side by side (an
+ * editor, and a terminal, which is in the sensitive set), and a log of every
+ * call that reached it. The guard set it is handed is recorded, so a test
+ * reads what the broker made of the grants.
+ *
+ * Shown failing (k05/shown-failing.md): with `admitDisplay`'s input branch
+ * answering `{ args }` at once, "refuses input without a grant…" sees the
+ * batch reach `input`; with the sensitive filter taken out of `decide`, "*
+ * does not cover a terminal" runs the click; with `isYam`'s fingerprint line
+ * removed, "a copy of Yam's executable at another path" runs it; with
+ * `grantLive`'s display test removed, "an unattended grant covers only its
+ * display" runs on :98.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import { executableFingerprint } from "@svatah/yam-surface";
+import {
+  accessBroker,
+  callBroker,
+  createAdapterFactory,
+  generateToken,
+  openAccessEvents,
+  reachesTheDisplay,
+  startBroker,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+/** Every adapter the factory was asked for, and every call that reached a display surface. */
+const made: string[] = [];
+const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown }> = [];
+
+const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
+const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+/** A third application, set per test: what is on the right of the screen when a test puts it there. */
+let right: InputPlan["applications"][number] = TERMINAL;
+
+function displaySurface(): AgentSurface {
+  let display = "primary";
+  const note = (method: string, extra: Partial<(typeof called)[number]> = {}): void => void called.push({ method, ...extra });
+  return {
+    kind: "display",
+    capabilities: () => ({}),
+    open: async () => note("open"),
+    openDisplay: async (options: { id: string }) => {
+      display = options.id;
+      note("openDisplay");
+    },
+    displayName: () => display,
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    displaySnapshot: async (guard: DisplayGuardSet) => {
+      note("displaySnapshot", { guard });
+      return { ref: "s0", nodes: [], text: "display", tokensEstimate: 1, hash: "h" };
+    },
+    act: async () => note("act"),
+    read: async () => note("read"),
+    check: async () => note("check"),
+    describe: async () => note("describe"),
+    screenshot: async () => note("screenshot"),
+    screenshotFrame: async (_path: string, _request: unknown, options: { guard?: DisplayGuardSet }) => {
+      note("screenshotFrame", options.guard === undefined ? {} : { guard: options.guard });
+      return { id: "f_1", display, origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 800, takenAt: new Date().toISOString(), masked: [] };
+    },
+    // The editor on the left with the keyboard; on the right, the terminal or whatever the test put there.
+    resolveInput: async (request: { events: Array<{ type: string; at?: { x: number }; text?: string; keys?: string }> }): Promise<InputPlan> => {
+      note("resolveInput");
+      const applications = [EDITOR, right];
+      let keyboard = 0;
+      const events = request.events.map((event, index) => {
+        if (event.type === "click" || event.type === "move") {
+          const pointer = (event.at?.x ?? 0) < 640 ? 0 : 1;
+          keyboard = pointer;
+          return { index, type: event.type, pointer, needs: [] };
+        }
+        if (event.type === "key") return { index, type: event.type, keyboard, needs: event.keys === "super" ? (["input.system"] as const) : [], keys: event.keys! };
+        return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
+      });
+      return { frame: "f_1", display, applications, events };
+    },
+    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet }) => {
+      note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
+      const events = request.events as Array<{ type: string }>;
+      return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
+    },
+  } as unknown as AgentSurface;
+}
+
+function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
+  return {
+    pid,
+    parent,
+    start: `t${pid}`,
+    executable: "/usr/bin/node",
+    command: ["node"],
+    session: 10,
+    group: pid,
+    terminal: 34816,
+    foreground: pid,
+    stdinTerminal: true,
+    stdoutTerminal: true,
+    ...extra,
+  };
+}
+
+/**
+ * The person's terminal (30), a script on a pipe (40), an agent's server (100)
+ * under a host of its own (90) — not the shell the person's terminal runs in,
+ * whose subtree would then be the agent's — and the app (600) with its
+ * service (601).
+ */
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(40, 10, { stdinTerminal: false, stdoutTerminal: false }),
+  proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = {
+  verifies: true,
+  read: async (pid) => byPid.get(pid),
+  ownsConnection: async (pid) => byPid.has(pid),
+};
+
+let broker: RunningBroker;
+let token: string;
+let state: string;
+let root: string;
+let appExecutable: string;
+let clock = Date.parse("2026-10-14T20:00:00Z");
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-display-decided-"));
+  // The app, as a build in a folder of the test's own: how the app's channel is proven (principals.test.ts).
+  root = mkdtempSync(join(tmpdir(), "yam-display-decided-app-"));
+  const bundle = join(root, "Yam Test.app");
+  mkdirSync(join(bundle, "Contents", "MacOS"), { recursive: true });
+  mkdirSync(join(bundle, "Contents", "Resources"), { recursive: true });
+  appExecutable = join(bundle, "Contents", "MacOS", "Yam Test");
+  writeFileSync(appExecutable, "the app's own executable");
+  writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
+  byPid.set(600, proc(600, 1, { executable: appExecutable, session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  byPid.set(601, proc(601, 600, { executable: appExecutable, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    now: () => clock,
+    askWaitMs: 1_500,
+    registeredAdapters: ["playwright", "display"],
+    factory: createAdapterFactory(
+      async (name: string) => {
+        made.push(name);
+        if (name === "display") return displaySurface();
+        return { ...displaySurface(), kind: "web" } as AgentSurface;
+      },
+      () => ["playwright", "display"],
+    ),
+  });
+});
+afterAll(async () => {
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
+});
+
+let n = 0;
+const PRINCIPALS = {
+  "an agent": () => ({ url: broker.url, token, instance: `agent-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "an agent" }, pid: 100, launch: { allowApps: ["*"] } } }),
+  "the person's terminal": () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } }),
+  "the person on the app": () => ({ url: broker.url, token, instance: `app-${(n += 1)}`, hello: { kind: "person" as const, channel: "app" as const, transport: "service" as const, pid: 601 } }),
+  "an unattributed script": () => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed" as const, transport: "cli" as const, pid: 40 } }),
+} as const;
+/** The person's terminal, one connection for the whole file. */
+let person: ReturnType<(typeof PRINCIPALS)["the person's terminal"]> | undefined;
+const me = (): ReturnType<(typeof PRINCIPALS)["the person's terminal"]> => (person ??= PRINCIPALS["the person's terminal"]());
+
+type Answer = { status: string; sessionId?: string; result?: Record<string, unknown>; error?: { code: string; message: string; next?: { kind: string; sentence?: string }; details?: { kind?: string; accessRequest?: { id: string } } } };
+
+const grant = async (body: Record<string, unknown>): Promise<string> => {
+  const answer = await accessBroker(me(), "POST", "/access/grants", { until: "1h", ...body });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  return (answer.body as { grant: { id: string } }).grant.id;
+};
+const revokeAll = async (): Promise<void> => {
+  const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string }> };
+  for (const one of listed.grants.filter((g) => g.origin === "policy")) await accessBroker(me(), "DELETE", `/access/grants/${one.id}`);
+};
+/** A person view, live while the test needs one: attended grants count only then (D6). */
+const watching = async (): Promise<() => void> => {
+  const stop = new AbortController();
+  const response = await openAccessEvents(me(), stop.signal, "watch");
+  expect(response.status).toBe(200);
+  return () => stop.abort();
+};
+const reset = (): void => {
+  made.length = 0;
+  called.length = 0;
+};
+const reached = (method: string) => called.filter((one) => one.method === method);
+
+describe("what a display call needs, and nothing reaches the display without it (CA-K05)", () => {
+  it.each(["an agent", "an unattributed script"] as const)("refuses %s a display connect without a grant, before any adapter is made", async (who) => {
+    reset();
+    for (const args of [{ display: ":99" }, { adapter: "display" }, { display: ":99", adapter: "display" }]) {
+      const answer = (await callBroker(PRINCIPALS[who](), "connect", args)) as Answer;
+      expect(answer.status, `${JSON.stringify(args)}: ${JSON.stringify(answer)}`).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      // Not the wall's sentence: the decision point's, with a next step.
+      expect(answer.error?.message).not.toMatch(/not available in this version/);
+      expect(answer.error?.next?.kind).toBeDefined();
+    }
+    expect(made).toEqual([]);
+    expect(called).toEqual([]);
+  });
+
+  it.each(["the person's terminal", "the person on the app"] as const)("opens a display session for %s, recorded", async (who) => {
+    reset();
+    const answer = (await callBroker(PRINCIPALS[who](), "connect", { display: ":99" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+    expect(made).toEqual(["display"]);
+    expect(reached("openDisplay")).toHaveLength(1);
+  });
+
+  it("refuses input without a grant: the batch is resolved, decided, and never reaches the display", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      // One request for the batch, with the person view live; nothing was sent.
+      expect(answer.error?.details?.accessRequest?.id).toMatch(/^ar_/);
+      expect(reached("resolveInput")).toHaveLength(1);
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("runs input with a grant, and hands the display the guard set the grants make", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      const ran = reached("input");
+      expect(ran).toHaveLength(1);
+      const guard = ran[0]!.guard!;
+      expect(guard.pointer.names).toContain("gedit");
+      expect(guard.pointer.all).toBeUndefined();
+      expect(guard.keyboard.names).toContain("gedit");
+      // The sensitive set travels with it, and Yam's identity: its fingerprint, and the broker as a root.
+      expect(guard.sensitive?.names).toContain("xterm");
+      expect(guard.excluded.trees?.some((one) => one.pid === process.pid)).toBe(true);
+      expect(guard.system).toBeUndefined();
+      // A screenshot shows what the grants of screen.view cover, and needs one.
+      const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("screenshotFrame")[0]?.guard?.view.names).toContain("gedit");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("* does not cover a terminal: a click on it is asked about, and nothing is sent (design §10.2)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const onEditor = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(onEditor.status, JSON.stringify(onEditor)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.pointer.all).toBe(true);
+      reset();
+      const onTerminal = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(onTerminal.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      // What the agent is told names no sensitive application (§7.3).
+      expect(onTerminal.error?.message).not.toMatch(/xterm|terminal/i);
+      // Naming it covers it.
+      for (const permission of ["input.pointer"]) await grant({ permission, scope: ["xterm"], agent: "*" });
+      reset();
+      const named = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(named.status, JSON.stringify(named)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.pointer.names).toContain("xterm");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("refuses Yam by identity: a copy of Yam's executable at another path, under *, and nothing is asked (W2-39, W3A-10)", async () => {
+    await revokeAll();
+    // The app's own connection teaches the broker Yam's executable (§3.3).
+    await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
+      right = { pid: 900, start: "t900", executable: "/tmp/elsewhere/renamed", name: "renamed", fingerprint: executableFingerprint(appExecutable)!, ancestors: ["900@t900", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.details?.kind).toBe("excluded");
+      expect(answer.error?.next?.kind).toBe("do-not-retry");
+      expect(answer.error?.details?.accessRequest).toBeUndefined();
+      expect(reached("input")).toEqual([]);
+      // And the guard set the driver gets names that fingerprint, so a copy that appears later is refused there too.
+      reset();
+      const elsewhere = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(elsewhere.status, JSON.stringify(elsewhere)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.excluded.fingerprints).toContain(executableFingerprint(appExecutable));
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("an attended grant needs a person watching; an unattended one covers only its display, until its time (D6)", async () => {
+    await revokeAll();
+    const agent = PRINCIPALS["an agent"]();
+    await grant({ permission: "screen.view", scope: ["gedit"], agent: "*", unattended: { display: ":99", until: "1h" } });
+    await grant({ permission: "input.pointer", scope: ["gedit"], agent: "*", unattended: { display: ":99", until: "1h" } });
+    // No person view is live in this test.
+    const on99 = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+    expect(on99.status, JSON.stringify(on99)).toBe("succeeded");
+    reset();
+    const click = { type: "click", at: { x: 100, y: 100 } };
+    expect(((await callBroker(agent, "input", { session: on99.sessionId, events: [click] })) as Answer).status).toBe("succeeded");
+    expect(reached("input")).toHaveLength(1);
+    // On another display it is no grant at all, and nobody can be asked.
+    const on98 = (await callBroker(agent, "connect", { display: ":98" })) as Answer;
+    expect(on98.status).toBe("refused");
+    expect(on98.error?.next?.kind).toBe("tell-person");
+    // After its time, neither.
+    clock += 2 * 3_600_000;
+    reset();
+    const late = (await callBroker(agent, "input", { session: on99.sessionId, events: [click] })) as Answer;
+    expect(late.status).toBe("refused");
+    expect(reached("input")).toEqual([]);
+    await revokeAll();
+  });
+
+  it("asks once for a batch, and Allow once approves that batch alone (design §5.1, §7.1)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "secret plan" }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      // The person sees one request for the batch: the application, and every character it would type.
+      let pending: Array<{ id: string; preview: string[]; asks: Array<{ permission: string; scope: string[] }> }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("secret plan")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toContain("type into gedit: “secret plan”");
+      expect(pending[0]!.asks.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      expect((await first).status).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      // The same batch again is asked again: once was spent; one event more is another batch.
+      reset();
+      const again = (await callBroker(agent, "input", { ...batch, events: [...batch.events, { type: "type", text: "!" }] })) as Answer;
+      expect(again.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("keeps the input batch in the audit as one entry: points, applications, outcomes, typed text as its length", async () => {
+    const log = (await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; operation?: { events?: Array<Record<string, unknown>> } }> };
+    const batches = log.entries.filter((one) => one.kind === "input");
+    expect(batches.length).toBeGreaterThan(0);
+    const typed = batches.flatMap((one) => one.operation?.events ?? []).filter((one) => one["type"] === "type");
+    expect(typed).toContainEqual(expect.objectContaining({ length: 11, outcome: "succeeded" }));
+    expect(typed.every((one) => one["text"] === undefined)).toBe(true);
+    expect(JSON.stringify(log)).not.toContain("secret plan");
+    expect(batches.flatMap((one) => one.operation?.events ?? []).some((one) => Array.isArray(one["at"]))).toBe(true);
+  });
+
+  it("during a stop of everyone, refuses a display connect, input and a screenshot to all but the person on the app (W3A-17)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const mine = (await callBroker(me(), "connect", { display: ":99" })) as Answer;
+      await accessBroker(me(), "POST", "/access/stop", {});
+      reset();
+      for (const [who, address] of [["an agent", agent], ["the person's terminal", me()], ["an unattributed script", PRINCIPALS["an unattributed script"]()]] as const) {
+        const session = who === "an agent" ? opened.sessionId : mine.sessionId;
+        for (const [operation, args] of [
+          ["connect", { display: ":99" }],
+          ["input", { session, events: [{ type: "click", at: { x: 100, y: 100 } }] }],
+          ["screenshot", { session }],
+        ] as const) {
+          const answer = (await callBroker(address, operation, args)) as Answer;
+          expect(answer.status, `${who} ${operation}: ${JSON.stringify(answer)}`).toBe("refused");
+        }
+      }
+      expect(reached("input")).toEqual([]);
+      expect(reached("screenshotFrame")).toEqual([]);
+      const app = (await callBroker(PRINCIPALS["the person on the app"](), "connect", { display: ":99" })) as Answer;
+      expect(app.status, JSON.stringify(app)).toBe("succeeded");
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("still opens a page for the same principals, so the rule is the display's and not everything's", async () => {
+    reset();
+    const answer = (await callBroker(PRINCIPALS["the person's terminal"](), "connect", { url: "https://example.com/" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+    expect(made).toEqual(["playwright"]);
+  });
+
+  it("says which calls reach the display: a display connect, and input, a screenshot or a snapshot of a display session", () => {
+    const sessions = new Map<string, { adapter: string; targetId?: string }>([
+      ["s_display", { adapter: "display", targetId: "display:primary" }],
+      ["s_target", { adapter: "atspi", targetId: "display:primary" }],
+      ["s_page", { adapter: "playwright" }],
+    ]);
+    const ctx = { sessions: { get: (id: string) => sessions.get(id) } } as unknown as Parameters<typeof reachesTheDisplay>[0];
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_target" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "snapshot", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_page" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_gone" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "input", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "input", { session: "s_page" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "connect", { display: "primary" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "connect", { url: "https://example.com/" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "connect", { app: "TextEdit", adapter: "atspi" })).toBe(false);
+  });
+});

@@ -128,6 +128,7 @@ export {
   exactly,
   hasHidden,
   heldName,
+  heldWords,
   relative,
   said,
   scopeArguments,

@@ -1,15 +1,19 @@
 /**
- * Nothing reaches the display before wave 3b, through the command line and
- * the service (CA-K01; the owner's answer of 2026-10-12).
+ * The display, through the command line and the service (CA-K05; wave 3a's
+ * CA-K01 held the same clients to a wall).
  *
  * The command line and the service route every catalogue operation without a
- * list of their own, so `input` and `connect --display` reach the broker as
- * soon as they are in the catalogue. The broker refuses them before anything
- * is dispatched; this is that refusal as a person reads it from each client:
- * an unattributed script on pipes, the command line attributed to an agent
- * (`YAM_PRINCIPAL`, as the broker sets it on what it starts for one), and the
- * service. The audit says who asked, so the attribution is checked and not
- * assumed. A broker and a registry of this file's own (PA-21).
+ * list of their own, so `input` and `connect --display` reach the broker. Wave
+ * 3a refused them for everyone before anything was dispatched; wave 3b decides
+ * them: without a grant each is refused by the decision point, with its
+ * sentence and a next step, from each client — an unattributed script on
+ * pipes, the command line attributed to an agent (`YAM_PRINCIPAL`, as the
+ * broker sets it on what it starts for one), and the service. The audit says
+ * who asked, so the attribution is checked and not assumed. With a grant that
+ * names scripts, a script's display connect reaches the display adapter, which
+ * on a computer it has no driver for says so in a person's words. And "not
+ * available in this version" is said nowhere. A broker and a registry of this
+ * file's own (PA-21).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -17,7 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DISPLAY_NOT_YET, discoverBroker, helloBroker } from "@svatah/yam-surface-control";
+import { discoverBroker, helloBroker, writePolicy } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "bin.js");
@@ -30,7 +34,7 @@ let batch: string;
 
 beforeAll(async () => {
   before = process.env["YAM_BROKER_STATE_DIR"];
-  root = mkdtempSync(join(tmpdir(), "yam-display-not-yet-cli-"));
+  root = mkdtempSync(join(tmpdir(), "yam-display-decided-cli-"));
   state = join(root, "state");
   process.env["YAM_BROKER_STATE_DIR"] = state;
   await connectToBroker(io, { registry: join(root, "registry") });
@@ -70,7 +74,9 @@ const CASES: ReadonlyArray<readonly string[]> = [
   ["surface", "input", "--session", "s_anything", "--input", "BATCH", "--json"],
 ];
 
-function run(args: readonly string[], env: NodeJS.ProcessEnv): { code: number | null; answer: { status?: string; error?: { code?: string; message?: string } } } {
+type CliAnswer = { status?: string; error?: { code?: string; message?: string; next?: { kind?: string } } };
+
+function run(args: readonly string[], env: NodeJS.ProcessEnv): { code: number | null; answer: CliAnswer } {
   const ran = spawnSync(process.execPath, [CLI, ...args.map((one) => (one === "BATCH" ? batch : one))], { encoding: "utf8", env, timeout: 60_000 });
   const text = `${ran.stdout}`.trim();
   let answer = {};
@@ -82,13 +88,67 @@ function run(args: readonly string[], env: NodeJS.ProcessEnv): { code: number | 
   return { code: ran.status, answer };
 }
 
-describe("the command line and the service refuse the display (CA-K01)", () => {
-  it.each(CASES)("refuses an unattributed script: yam %s %s %s %s", (...args) => {
+/** The two display calls a script can make without a session: both need `screen.view` on the display. */
+const CONNECTS = CASES.slice(0, 2);
+const NOT_YET = /not available in this version/;
+
+describe("the command line and the service, through the decision point (CA-K05)", () => {
+  it.each(CONNECTS)("refuses an unattributed script without a grant: yam %s %s %s %s", (...args) => {
     const { code, answer } = run(args, process.env);
     expect(answer.status, JSON.stringify(answer)).toBe("refused");
-    expect(answer.error?.code).toBe("UNSUPPORTED_OPERATION");
-    expect(answer.error?.message).toBe(DISPLAY_NOT_YET);
+    expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+    expect(answer.error?.message).not.toMatch(NOT_YET);
+    expect(answer.error?.next?.kind).toBeDefined();
     expect(code).not.toBe(0);
+  });
+
+  it("answers input on a session nobody opened as no such session, and never as not available", () => {
+    const { code, answer } = run(CASES[2]!, process.env);
+    expect(answer.status, JSON.stringify(answer)).toBe("failed");
+    expect(answer.error?.code).toBe("SESSION_NOT_FOUND");
+    expect(answer.error?.message).not.toMatch(NOT_YET);
+    expect(code).not.toBe(0);
+  });
+
+  /*
+   * A grant that names scripts (design §3.5: an unattributed script reaches
+   * the display only where one does), unattended for the display this broker
+   * reaches and an hour, so no person view is needed: the connect is decided
+   * and reaches the adapter. Where the adapter has no driver — macOS and
+   * Windows, wave 4 — it says so in a person's words.
+   */
+  it("with a grant naming scripts, reaches the display adapter, which says in a person's words what this computer can do", () => {
+    const display = process.env["DISPLAY"] ?? "";
+    const id = display === "" ? "primary" : display;
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    writePolicy(state, [
+      {
+        id: "g_scripts_see_the_screen",
+        principal: "unattributed",
+        permission: "screen.view",
+        scope: ["*"],
+        effect: "allow",
+        lifetime: { kind: "until", until },
+        attendance: { unattended: { display: id, until } },
+        origin: "policy",
+        createdBy: "You (terminal)",
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    try {
+      const { answer } = run(CONNECTS[0]!.map((one) => (one === "primary" ? id : one)), process.env);
+      expect(answer.error?.message ?? "").not.toMatch(NOT_YET);
+      if (process.platform !== "linux") {
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        expect(answer.error?.code).toBe("UNSUPPORTED_OPERATION");
+        expect(answer.error?.message).toMatch(/cannot control the whole screen on this kind of computer yet/);
+      } else {
+        // On Linux the decision point lets it through to the adapter; whether a screen answers is this computer's.
+        expect(answer.error?.code ?? "", JSON.stringify(answer)).not.toBe("PERMISSION_REQUIRED");
+      }
+    } finally {
+      writePolicy(state, []);
+    }
   });
 
   it("refuses the command line attributed to an agent, and the audit says it was the agent", async () => {
@@ -101,13 +161,14 @@ describe("the command line and the service refuse the display (CA-K01)", () => {
     });
     const agent = (principal as { id: string; kind: string });
     expect(agent.kind).toBe("agent");
-    for (const args of CASES) {
+    for (const args of CONNECTS) {
       const { answer } = run(args, { ...process.env, YAM_PRINCIPAL: agent.id });
       expect(answer.status, `${args.join(" ")}: ${JSON.stringify(answer)}`).toBe("refused");
-      expect(answer.error?.message).toBe(DISPLAY_NOT_YET);
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(answer.error?.message).not.toMatch(NOT_YET);
     }
     const byTheAgent = operations().filter((one) => one.principal.kind === "agent" && ["connect", "input"].includes(one.operation.name));
-    expect(byTheAgent.map((one) => one.outcome)).toEqual(Array(CASES.length).fill("refused UNSUPPORTED_OPERATION"));
+    expect(byTheAgent.map((one) => one.outcome)).toEqual(Array(CONNECTS.length).fill("refused PERMISSION_REQUIRED"));
   });
 
   it("refuses the service's routes, POST /sessions with a display and POST /sessions/:session/input", async () => {
@@ -139,12 +200,14 @@ describe("the command line and the service refuse the display (CA-K01)", () => {
       for (const [path, body] of [
         ["/sessions", { display: "primary" }],
         ["/sessions", { adapter: "display" }],
-        ["/sessions/s_anything/input", { events: [{ type: "key", keys: "ctrl+a" }] }],
       ] as const) {
         const answer = await post(path, body);
         expect(answer.status, `${path} ${JSON.stringify(body)}: ${JSON.stringify(answer)}`).toBe("refused");
-        expect(answer.error?.message).toBe(DISPLAY_NOT_YET);
+        expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+        expect(answer.error?.message).not.toMatch(NOT_YET);
       }
+      const input = await post("/sessions/s_anything/input", { events: [{ type: "key", keys: "ctrl+a" }] });
+      expect(input.error?.message ?? "").not.toMatch(NOT_YET);
     } finally {
       service.kill("SIGTERM");
     }

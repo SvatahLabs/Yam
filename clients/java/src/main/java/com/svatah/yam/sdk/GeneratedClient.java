@@ -137,7 +137,8 @@ public class GeneratedClient {
       "agent.left",
       "control.changed",
       "input.dispatched",
-      "screenshot.taken"
+      "screenshot.taken",
+      "display.held"
   );
 
   private final String url;
@@ -539,7 +540,7 @@ public class GeneratedClient {
     return call("post", "/sessions/" + segment(session) + "/describe", body, "application/json");
   }
 
-  /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control; not available in this version) */
+  /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch) */
   public String postSessionsBySessionInput(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/input", body, "application/json");
   }

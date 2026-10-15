@@ -30,8 +30,16 @@ export interface ProcessIdentity {
   readonly executable?: string;
   /** When it started, in the OS's own unit: with the pid, what tells it from a later process with the same pid. */
   readonly start?: string;
-  /** Its name as the OS has it (`comm`), for a person to read; never a basis for a decision. */
+  /**
+   * Its name as the OS has it (`comm`): what a person reads, and one of the
+   * names a scope may name it by on Linux, as the OS keeps it — never what a
+   * window calls itself.
+   */
   readonly name?: string;
+  /** Its executable's fingerprint, by contents (`executableFingerprint`): how a copy of Yam at another path is still Yam (W3A-10). */
+  readonly fingerprint?: string;
+  /** Every process it descends from, as `pid@start`, itself first: how what Yam started is Yam's (CA-K05). */
+  readonly ancestors?: readonly string[];
 }
 
 /**

@@ -28,6 +28,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `ApiRequest` | typealias | `type ApiRequest = z.infer<typeof apiRequestSchema>;` |  |
 | `ApiResponse` | typealias | `type ApiResponse = z.infer<typeof apiResponseSchema>;` |  |
 | `APPIUM_ANDROID_ROLE_MAP` | variable | `APPIUM_ANDROID_ROLE_MAP: Readonly<Record<string, string>> ` | Appium native Android class → ARIA role (REQ-ADP-5). |
+| `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these, by identity. |
 | `ATSPI_ROLE_MAP` | variable | `ATSPI_ROLE_MAP: Readonly<Record<string, string>> ` | AT-SPI role names, onto the same vocabulary (T23, SF-23). |
 | `AX_ROLE_MAP` | variable | `AX_ROLE_MAP: Readonly<Record<string, string>> ` | macOS Accessibility `AXRole` → ARIA role (REQ-ADP-7). |
 | `AX_WINDOW_CHROME_SUBROLES` | variable | `AX_WINDOW_CHROME_SUBROLES: ReadonlySet<string> = new Set([` | The window's own buttons — close, minimise, zoom, full screen, collapse. |
@@ -48,13 +49,19 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `DataError` | class | `export class DataError extends SurfaceError` | A value was missing or of the wrong type (type validation, `{data.*}` lookups). |
 | `DEFAULT_PAGE_WAIT_MS` | variable | `DEFAULT_PAGE_WAIT_MS = 10_000` | How long a page wait waits when the caller does not say. |
 | `DialogError` | class | `export class DialogError extends SurfaceError` | A dialog was expected and absent, unexpected and present, or could not be handled. |
+| `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `DisplayOpen` | interface | `export interface DisplayOpen` | What a display session is opened with, by the broker (design §6, §8). |
 | `ElementDescription` | typealias | `type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
 | `estimateTokens` | function | `export function estimateTokens(text: string): number` | A rough token estimate for `Snapshot.tokensEstimate`, used to keep grounding |
+| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not |
+| `executableFingerprint` | function | `export function executableFingerprint(path: string): string \| undefined` | The fingerprint of the file at `path`, or nothing when it cannot be read. |
 | `executableOf` | function | `export function executableOf(launch: LaunchConfig, platform: string): string \| undefined` | The executable a `pgrep -f` / `taskkill` addresses, for either shape. |
 | `failureClassOf` | function | `export function failureClassOf(error: unknown): FailureClass` | The failure class for any thrown value (LLD §8.4). |
 | `FALLBACK_ROLE` | variable | `FALLBACK_ROLE = "generic"` | What an unmapped source role becomes. |
+| `FINGERPRINT_SPAN` | variable | `FINGERPRINT_SPAN = 1 << 20` | How much of each end of a file the fingerprint reads. |
 | `hasAdapter` | function | `export function hasAdapter(name: string): boolean` |  |
+| `InputPlan` | interface | `export interface InputPlan` | What a batch would do, resolved before anything is sent (design §12.1): |
 | `INTERACTIVE_ROLES` | variable | `INTERACTIVE_ROLES: ReadonlySet<string> = new Set([` | The roles that are worth acting on (LLD §2.2, §11). |
 | `isInteractiveRole` | function | `export function isInteractiveRole(role: string): boolean` |  |
 | `isPageWait` | function | `export function isPageWait(args: ActArgs \| undefined): boolean` | Whether `args` ask for a page wait at all. |
@@ -78,6 +85,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `ObservedEvent` | typealias | `export type ObservedEvent ` | One thing a person did in the driven session (Draft 2.23, REQ-REC-13). |
 | `PageWaitOptions` | interface | `export interface PageWaitOptions` |  |
 | `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the |
+| `PlannedApplication` | interface | `export interface PlannedApplication` | A process that owns something a batch would touch, as the window system and the OS say who it is. |
 | `Predicate` | typealias | `type Predicate = z.infer<typeof predicateSchema>;` |  |
 | `processIdsOf` | function | `export async function processIdsOf(` | The process ids of this executable, right now. |
 | `quitApplication` | function | `export async function quitApplication(` | Stop it: the graceful route, then a signal, then a harder one. |

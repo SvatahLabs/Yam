@@ -13,7 +13,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `applicationOf` | function | `export function applicationOf(window: WindowInfo \| undefined): string \| undefined` | The application a window counts as: its owner, by pid and start; nothing when it has none. |
-| `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these by identity. |
+| `AppMatcher` | interface | `interface AppMatcher` | Which applications a permission covers: every one, or these, by identity. |
 | `BenchCannot` | class | `export class BenchCannot extends Error` | A bench that cannot arrange what a case needs here: the case is skipped, saying why, not failed. |
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X |
@@ -24,31 +24,34 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `chordKey` | function | `export function chordKey(chord: Chord): string` | A chord as a comparable string: modifiers in a fixed order, then the key, lower case. |
 | `chordNeeds` | function | `export function chordNeeds(chord: Chord): Array<"input.system" \| "clipboard.read" \| "clipboard.write">` | What a chord needs beyond the keyboard (design §12.1): `input.system`, `clipboard.read`, `clipboard.write`. |
 | `countColour` | function | `export function countColour(image: RawImage, rgb: readonly [number, number, number]): number` | How many pixels of an image are exactly this colour (a canary's, in a test). |
-| `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
-| `createDisplaySurface` | function | `export function createDisplaySurface(): DisplaySurface` |  |
+| `covers` | function | `export function covers(window: WindowInfo \| undefined, matcher: AppMatcher, excluded: Exclusions, sensitive?: GuardSet["sensitive"]): Refusal \| undefined` | Whether a permission covers a window's application (design §12.4): attributed, not excluded, in scope. |
+| `createDisplaySurface` | function | `export function createDisplaySurface(options: DisplaySurfaceOptions = {}): DisplaySurface` |  |
 | `cropImage` | function | `export function cropImage(image: RawImage, x: number, y: number, width: number, height: number): RawImage` | The region `[x, y, width, height]` of an image, copied. |
 | `decodePng` | function | `export function decodePng(png: Uint8Array): RawImage` | Decode a PNG to raw RGBA, or refuse it and say why. |
 | `DEFAULT_MAX_LONG_EDGE` | variable | `DEFAULT_MAX_LONG_EDGE = 1568` | The `computer` profile's defaults (design §11.2). |
 | `DEFAULT_MAX_PIXELS` | variable | `DEFAULT_MAX_PIXELS = 1_150_000` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` |  |
-| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session will offer: pointing and keys, a screenshot, and |
+| `DISPLAY_CAPABILITIES` | variable | `DISPLAY_CAPABILITIES: Capabilities ` | What a display session offers: pointing and keys, a screenshot, and which |
 | `displayConfiguration` | function | `export function displayConfiguration(monitors: readonly Monitor[]): string` | The display configuration a frame belongs to (design §11.3): every |
 | `DisplayDriver` | interface | `export interface DisplayDriver extends FrameSource` |  |
 | `DisplayPoint` | interface | `export interface DisplayPoint` | A point in display units. |
 | `displayReadiness` | function | `export async function displayReadiness(options: DisplayReadinessOptions = {}): Promise<AdapterProbeAnswer>` | The display adapter's answer for this host. |
 | `DisplayReadinessOptions` | interface | `export interface DisplayReadinessOptions` |  |
 | `DisplaySurface` | class | `export class DisplaySurface implements AgentSurface` |  |
+| `DisplaySurfaceOptions` | interface | `export interface DisplaySurfaceOptions` |  |
 | `DRIVER_CASES` | variable | `DRIVER_CASES: readonly DriverCase[] = [` |  |
 | `DriverBatch` | interface | `export interface DriverBatch` |  |
 | `DriverBench` | interface | `export interface DriverBench` | What a case is run against. `in` and `out` are two applications the window |
 | `DriverCase` | interface | `export interface DriverCase` |  |
 | `DriverEvent` | typealias | `export type DriverEvent ` | One event as a driver runs it: display units, keysyms. |
+| `DriverFactory` | typealias | `export type DriverFactory = (options: DisplayOpen & { readonly display: string }) => DisplayDriver;` | How a session's driver is made: the X11 driver on Linux; a test hands in a fake. |
 | `DriverOutcome` | typealias | `export type DriverOutcome = InputOutcome;` | What each event came to: the schema's outcome. |
 | `EmbeddedWindow` | interface | `export interface EmbeddedWindow` | A window another process made inside a top-level window (W3A-11). |
 | `encodePng` | function | `export function encodePng(image: RawImage): Buffer` | Encode raw RGBA as a PNG. |
+| `endHelpersStillHolding` | function | `export async function endHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly python?: readonly string[]; readonly script?: stri` | What `yam stop` does for a helper the broker cannot reach (design §8; |
 | `EventRate` | class | `export class EventRate` | At most fifty events in any second (design §12.1). |
 | `EVENTS_PER_SECOND` | variable | `EVENTS_PER_SECOND = 50` | Events a second, across calls (design §12.1). |
-| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by process identity. |
+| `Exclusions` | interface | `interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not |
 | `Expectation` | interface | `export interface Expectation` | What the frame recorded under a point (design §11.3): the application, or |
 | `fakeBench` | function | `export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) => new FakeDriver(screen)): DriverBench` | A bench over a fake screen (CA-K03): two applications the "window system" |
 | `FakeDriver` | class | `export class FakeDriver implements DisplayDriver` | The fake driver: the guard and the release paths, as the X11 helper has them. |
@@ -65,7 +68,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FrameRefused` | class | `export class FrameRefused extends Error` |  |
 | `FrameSource` | interface | `export interface FrameSource` | What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. |
 | `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out (design §11.1): kept ten |
-| `GuardSet` | interface | `export interface GuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `GuardSet` | typealias | `export type GuardSet = DisplayGuardSet;` | What the driver checks every event against (design §12.4), sent with each batch. |
 | `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
 | `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
@@ -79,13 +82,13 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `MASKED_REGIONS_MAX` | variable | `MASKED_REGIONS_MAX = 64` | At most this many masked rectangles in a frame: past it, the area is cut on a coarser grid. |
 | `MaskedRegion` | interface | `export interface MaskedRegion` |  |
 | `maskImage` | function | `export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" \| "e` | Mask `image`, a capture whose top-left is `origin` in display units, by the |
-| `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher): boolean` |  |
+| `matches` | function | `export function matches(owner: ProcessIdentity \| undefined, matcher: AppMatcher, sensitive?: GuardSet["sensitive"]): boolean` |  |
 | `Mismatch` | class | `export class Mismatch extends Error` |  |
 | `MODIFIER_KEYSYMS` | variable | `MODIFIER_KEYSYMS ` | The four modifiers a chord may hold, as keysyms. |
 | `ModifierName` | typealias | `export type ModifierName = keyof typeof MODIFIER_KEYSYMS;` |  |
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
 | `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1). One per X screen in this version. |
-| `NOT_IN_THIS_VERSION` | variable | `NOT_IN_THIS_VERSION = "Controlling the whole screen is not available in this version of Yam."` | Every refusal to open a display session in this version (the owner's answer of 2026-10-12). |
+| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name and its process name, lower case. |
 | `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: macOS and Windows are a later wave (CA-D01–CA-D03). |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
 | `onlyIn` | function | `export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet` | A guard set that lets the batch use `in` and nothing else. |
@@ -94,6 +97,8 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `OUTCOME_CODES` | variable | `OUTCOME_CODES ` | Why an event was refused or failed, as the outcome's `code`. |
 | `parseChord` | function | `export function parseChord(text: string): Chord` | `ctrl+shift+t` → `["Control_L", "Shift_L", "t"]`; `+` alone, or a trailing `++`, is the plus key. |
 | `parseKeys` | function | `export function parseKeys(text: string): Chord[]` | `ctrl+a Delete` → two chords. Spaces separate chords; `space` names the space bar. |
+| `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent (design §12.1), for |
+| `PlanContext` | interface | `export interface PlanContext extends Omit<ResolveContext, "guard">` | Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. |
 | `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
 | `PointerButtonName` | typealias | `export type PointerButtonName = "left" \| "right" \| "middle";` |  |
 | `ProcessIdentity` | interface | `export interface ProcessIdentity` | A process, as the operating system says who it is — never as a window says. |
@@ -102,17 +107,20 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `rectangles` | function | `export function rectangles(bitmap: Uint8Array, width: number, height: number): Box[]` | The set pixels of a bitmap as disjoint rectangles: each row's runs, a run |
 | `Refusal` | typealias | `export type Refusal = "unattributable" \| "excluded" \| "out-of-scope" \| "translucent";` | Why a window may not be revealed or reached, or nothing when it may. |
 | `refusedOutcomes` | function | `export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[]` | The outcomes of a batch refused before anything was sent. |
-| `registerDisplayAdapter` | function | `export function registerDisplayAdapter(): void` |  |
+| `registerDisplayAdapter` | function | `export function registerDisplayAdapter(options: DisplaySurfaceOptions = {}): void` | Register the adapter. `options` is for a test that drives a display session |
 | `Released` | interface | `export interface Released` | What a release let go of. |
+| `releaseLeftPressed` | function | `export async function releaseLeftPressed(options: { readonly stateDir: string; readonly display?: string; readonly python?: readonly string[]; readonly script?:` | Let go of what helpers that died with their owner noted pressed on a display |
 | `resolveBatch` | function | `export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext): Resolved` | Resolve a batch, or refuse it before anything is sent. |
 | `ResolveContext` | interface | `export interface ResolveContext` |  |
 | `Resolved` | typealias | `export type Resolved = { readonly batch: DriverBatch } \| { readonly refused: Refusal };` |  |
 | `ResolveRefusal` | interface | `export interface Refusal` |  |
-| `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
+| `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded" \| "sensitive">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
 | `runCase` | function | `export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }>` | Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. |
 | `runInput` | function | `export async function runInput(` | Resolve and run one batch on a driver (design §12.1): what a display |
 | `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
 | `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to |
+| `SETTLE_GAP_MS` | variable | `SETTLE_GAP_MS = 100` |  |
+| `SETTLE_MAX_MS` | variable | `SETTLE_MAX_MS = 1_000` | How long a screen may take to settle after a batch (design §12.5), and how far apart its two looks are. |
 | `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more (design §11.3). |
 | `staleness` | function | `export function staleness(` | Whether a frame point may be used now (design §11.3): the same display |
 | `STOP_CHORD_KEY` | variable | `STOP_CHORD_KEY = normal(STOP_CHORD)` | The stop chord: pressing it stops every agent, the one pressing it included. |

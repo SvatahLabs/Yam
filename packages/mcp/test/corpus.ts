@@ -14,7 +14,7 @@
  */
 import { expect } from "vitest";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { DISPLAY_NOT_YET, SURFACE_TOOL_NAMES } from "@svatah/yam-surface-control";
+import { SURFACE_TOOL_NAMES } from "@svatah/yam-surface-control";
 
 /** The text a tool answered with, parsed when it is JSON. */
 export function answer(result: unknown): Record<string, unknown> {
@@ -58,15 +58,17 @@ export const MCP_CORPUS: readonly CorpusCase[] = [
   },
   {
     /*
-     * Nothing reaches the display before wave 3b (CA-K01): `surface_input` is
-     * the `computer` profile's, which no server offers until CA-K06, and no
-     * `computer_*` tool is listed; a display connect, by `display` or by the
-     * display adapter with no target, is refused by the broker with a
-     * sentence a person can read. Shown failing without the fix: before
-     * `display` was in surface_connect's schema, the SDK dropped it and the
-     * call opened a blank browser, `succeeded`.
+     * The display, through the decision point (CA-K05; wave 3a's CA-K01 held
+     * this case to a wall). Without the `computer` profile no tool points or
+     * types: `surface_input` and the `computer_*` tools are that profile's
+     * (CA-K06). A display connect, by `display` or by the display adapter with
+     * no target, is decided: without a grant it is refused by the decision
+     * point, with a next step, and "not available in this version" is said
+     * nowhere. Shown failing without the fix of CA-K01: before `display` was
+     * in surface_connect's schema, the SDK dropped it and the call opened a
+     * blank browser, `succeeded`.
      */
-    name: "no tool reaches the display: surface_input and computer_* are on no list, and a display connect is refused",
+    name: "the display is decided: no tool points without the computer profile, and a display connect without a grant is refused",
     async run(client) {
       const names = (await client.listTools()).tools.map((one) => one.name);
       expect(names).not.toContain("surface_input");
@@ -74,8 +76,9 @@ export const MCP_CORPUS: readonly CorpusCase[] = [
       for (const args of [{ display: "primary" }, { adapter: "display" }, { display: "primary", adapter: "display" }]) {
         const envelope = answer(await client.callTool({ name: "surface_connect", arguments: args }));
         expect(status(envelope), JSON.stringify(envelope)).toBe("refused");
-        expect(errorCode(envelope)).toBe("UNSUPPORTED_OPERATION");
-        expect((envelope["error"] as { message?: string }).message).toBe(DISPLAY_NOT_YET);
+        expect(errorCode(envelope)).toBe("PERMISSION_REQUIRED");
+        expect((envelope["error"] as { message?: string }).message).not.toMatch(/not available in this version/);
+        expect((envelope["error"] as { next?: { kind?: string } }).next?.kind).toBeDefined();
       }
     },
   },

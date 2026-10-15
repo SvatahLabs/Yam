@@ -21,14 +21,15 @@
  *   only when it resets, as its last client leaves (W3A-01, W3A-29). A helper
  *   whose owner goes away lets go itself, before it disconnects.
  *
- * In this version nothing reaches it through the broker (CA-K01); tests
- * construct it.
+ * The broker is its owner (CA-K05): a display session makes one, hands it
+ * the guard set its grants make with every batch, and closes it when the
+ * session closes or its agent goes.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { accessSync, constants, existsSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
-import { NOT_IN_THIS_VERSION } from "../words.js";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type HitTest, type Released, type StopChord } from "../driver.js";
 import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
 import { X11_HELPER } from "./x11-helper.js";
@@ -62,12 +63,20 @@ export interface X11DriverOptions {
   readonly stateDir?: string;
   /** The agent the helper acts for, so a stop of that agent alone stops it. */
   readonly principal?: string;
+  /** Every name a stop of that agent may give it: its connection, its configuration, its paired record. */
+  readonly principals?: readonly string[];
   readonly python?: readonly string[];
   readonly watchdogMs?: number;
   /** Tests: how long the helper stays connected after letting go on its standard input closing. */
   readonly lingerMs?: number;
   /** Tests: the helper's program, changed to show a rule failing without it. */
   readonly script?: string;
+  /**
+   * Told when what a helper held may still be down (design §8): a release-only
+   * replacement that was itself stopped is killed after five seconds without
+   * letting go, and the person is told, in words, what may be held.
+   */
+  readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
 }
 
 export interface X11Hello {
@@ -107,6 +116,8 @@ class Helper {
   readonly pending = new Map<number, Pending>();
   /** What the helper has said it pressed and not yet released: "k<keycode>", "b<button>" (design §8). */
   readonly mirror = new Set<string>();
+  /** What each of those is called, as the helper named it: "Shift_L", "button 1". */
+  readonly names = new Map<string, string>();
   /** The event of the running batch the helper last said it started. */
   current = 0;
   private next = 1;
@@ -182,11 +193,17 @@ class Helper {
     }
     if (typeof message["p"] === "string") {
       this.mirror.add(message["p"]);
+      if (typeof message["n"] === "string") this.names.set(message["p"], message["n"]);
       return;
     }
     if (typeof message["r"] === "string") {
-      if (message["r"] === "*") this.mirror.clear();
-      else this.mirror.delete(message["r"]);
+      if (message["r"] === "*") {
+        this.mirror.clear();
+        this.names.clear();
+      } else {
+        this.mirror.delete(message["r"]);
+        this.names.delete(message["r"]);
+      }
       return;
     }
     if (message["event"] !== undefined) {
@@ -264,24 +281,41 @@ export class X11Driver implements DisplayDriver {
    * server keeps a dead client's XTEST presses while any other client is
    * connected (W3A-01, W3A-29), so killing a hung helper is not enough.
    */
-  private releaseFor(python: string, mirror: ReadonlySet<string>): Promise<void> {
+  private releaseFor(python: string, gone: Helper): Promise<void> {
+    const mirror = gone.mirror;
     const keys = [...mirror].filter((one) => one.startsWith("k")).map((one) => Number(one.slice(1)));
     const buttons = [...mirror].filter((one) => one.startsWith("b")).map((one) => Number(one.slice(1)));
-    const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons } };
+    const named = (prefix: string): string[] => [...mirror].filter((one) => one.startsWith(prefix)).map((one) => gone.names.get(one) ?? one);
+    // The dead helper's own note of the same presses (W3A-30), which the replacement removes once it has let go.
+    const note = this.options.stateDir === undefined || gone.pid === undefined ? undefined : join(this.options.stateDir, "x11-pressed", `${String(gone.pid)}.json`);
+    const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons }, ...(note === undefined ? {} : { note }) };
     return new Promise<void>((done) => {
       const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
-      const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
-      child.once("exit", () => {
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        child.kill("SIGKILL");
+      }, this.releaseOnlyMs);
+      child.once("exit", (code) => {
         clearTimeout(timer);
-        this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+        if (killed || code !== 0) {
+          // It did not let go: the person is told what may still be held (design §8).
+          this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
+        } else {
+          this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+        }
         done();
       });
       child.once("error", () => {
         clearTimeout(timer);
+        this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
         done();
       });
     });
   }
+
+  /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
+  releaseOnlyMs = 5_000;
 
   /** The display this driver drives. */
   get display(): string | undefined {
@@ -333,6 +367,7 @@ export class X11Driver implements DisplayDriver {
         ...(this.display === undefined ? {} : { display: this.display }),
         ...(this.options.stateDir === undefined ? {} : { state: this.options.stateDir }),
         ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
+        ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
       };
       const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], {
@@ -343,7 +378,7 @@ export class X11Driver implements DisplayDriver {
       const helper = new Helper(child, this.options.watchdogMs ?? WATCHDOG_MS, (gone) => {
         if (this.helper === gone) this.helper = undefined;
         // A helper that hung or died holding something: a replacement lets go of it (design §8; W3A-01).
-        if (gone.mirror.size > 0) this.lettingGo = this.releaseFor(python, gone.mirror);
+        if (gone.mirror.size > 0) this.lettingGo = this.releaseFor(python, gone);
       });
       helper.onEvent = (event) => {
         if (event["event"] === "stop-chord") this.stopListener?.();
@@ -502,6 +537,135 @@ export class X11Driver implements DisplayDriver {
   }
 }
 
+/** A pressed-set note a helper left (W3A-30). */
+interface PressedNote {
+  readonly path: string;
+  readonly pid: number;
+  readonly start?: string;
+  readonly display?: string;
+  readonly keys: readonly number[];
+  readonly buttons: readonly number[];
+  readonly names: readonly string[];
+}
+
+/** The notes of what helpers pressed, in a broker's state: plain files only, never a pipe a stop could hang on (W2U-38). */
+function pressedNotes(stateDir: string): PressedNote[] {
+  const folder = join(stateDir, "x11-pressed");
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return [];
+  }
+  const notes: PressedNote[] = [];
+  for (const name of names.filter((one) => one.endsWith(".json"))) {
+    const path = join(folder, name);
+    try {
+      if (!lstatSync(path).isFile()) continue;
+      const note = JSON.parse(readFileSync(path, "utf8")) as Partial<PressedNote>;
+      if (typeof note.pid !== "number") continue;
+      notes.push({
+        path,
+        pid: note.pid,
+        ...(typeof note.start === "string" ? { start: note.start } : {}),
+        ...(typeof note.display === "string" ? { display: note.display } : {}),
+        keys: Array.isArray(note.keys) ? note.keys : [],
+        buttons: Array.isArray(note.buttons) ? note.buttons : [],
+        names: Array.isArray(note.names) ? note.names : [],
+      });
+    } catch {
+      // Unreadable: a later reading may manage.
+    }
+  }
+  return notes;
+}
+
+/** A process's start and state from /proc, or nothing when it is gone. */
+function procStat(pid: number): { readonly start: string; readonly state: string } | undefined {
+  try {
+    const text = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+    const rest = text.slice(text.lastIndexOf(")") + 2).split(" ");
+    return { state: rest[0] ?? "", start: rest[19] ?? "" };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Let go of what helpers that died with their owner noted pressed on a display
+ * (W3A-30): a helper started only for that, as a new client of the X server
+ * may release any key or button. Run by the broker as it starts and by `yam
+ * stop`; the next helper does the same as it starts. Answers what was let go
+ * of, by name.
+ */
+export async function releaseLeftPressed(options: { readonly stateDir: string; readonly display?: string; readonly python?: readonly string[]; readonly script?: string }): Promise<Array<{ pid: number; names: string[] }>> {
+  if (process.platform !== "linux") return [];
+  const notes = pressedNotes(options.stateDir);
+  const displays = new Set(notes.map((one) => one.display).filter((one): one is string => one !== undefined && (options.display === undefined || one === options.display)));
+  const python = findPython(options.python);
+  if (python === undefined || displays.size === 0) return [];
+  const released: Array<{ pid: number; names: string[] }> = [];
+  for (const display of displays) {
+    const answer = await new Promise<string>((done) => {
+      const child = spawn(python, ["-I", "-c", options.script ?? X11_HELPER, JSON.stringify({ display, state: options.stateDir, releaseLeft: true })], {
+        env: helperEnvironment(display),
+        cwd: "/",
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      let out = "";
+      child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+      const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        done(out);
+      });
+      child.once("error", () => {
+        clearTimeout(timer);
+        done("");
+      });
+    });
+    try {
+      const hello = JSON.parse(answer.split("\n")[0] ?? "{}") as { releasedLeft?: Array<{ pid: number; names?: string[] }> };
+      for (const one of hello.releasedLeft ?? []) released.push({ pid: one.pid, names: one.names ?? [] });
+    } catch {
+      // Nothing said: nothing let go of that it could name.
+    }
+  }
+  return released;
+}
+
+/**
+ * What `yam stop` does for a helper the broker cannot reach (design §8;
+ * W3A-30, W3A-31): every trigger has signalled the helpers already, and a
+ * helper that heard lets go and removes its note. One that still holds
+ * something after `graceMs` — hung, or stopped with SIGSTOP, which no signal
+ * but SIGKILL reaches — is ended, by its pid and start, and what it noted is
+ * let go of. This runs in the stopping process, so it needs nothing of a
+ * broker whose own loop may be blocked.
+ */
+export async function endHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly python?: readonly string[]; readonly script?: string } = {}): Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }> {
+  if (process.platform !== "linux") return { ended: [], released: [] };
+  const holding = pressedNotes(stateDir).filter((one) => one.keys.length > 0 || one.buttons.length > 0);
+  if (holding.length === 0) return { ended: [], released: [] };
+  const stopped = (note: PressedNote): boolean => procStat(note.pid)?.state === "T";
+  // A helper stopped with SIGSTOP cannot let go, and is not waited for.
+  if (!holding.every(stopped)) await new Promise((done) => setTimeout(done, options.graceMs ?? 500));
+  const ended: number[] = [];
+  for (const note of pressedNotes(stateDir)) {
+    if (note.keys.length === 0 && note.buttons.length === 0) continue;
+    const now = procStat(note.pid);
+    if (now === undefined || now.start !== note.start) continue; // gone: nothing to end; its note is let go of below
+    try {
+      process.kill(note.pid, "SIGKILL");
+      ended.push(note.pid);
+    } catch {
+      // Gone meanwhile.
+    }
+  }
+  if (ended.length > 0) await new Promise((done) => setTimeout(done, 50));
+  return { ended, released: await releaseLeftPressed({ stateDir, ...(options.python === undefined ? {} : { python: options.python }), ...(options.script === undefined ? {} : { script: options.script }) }) };
+}
+
 /** One row of the X11 readiness (design §13.6). */
 const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
 
@@ -520,7 +684,16 @@ export async function x11Readiness(options: { readonly display?: string; readonl
     python === undefined
       ? row("python", false, "No python3 in /usr/bin, /usr/local/bin or /bin.", "Install Python 3 from your system's packages (Debian and Ubuntu: python3). Yam runs its screen helper with the system's own, never one found on PATH.")
       : row("python", true, `${python}, run in isolated mode`);
-  const done = (): AdapterProbeAnswer => ({ present: false, reason: NOT_IN_THIS_VERSION, checks: [...checks, helperRow] });
+  /*
+   * Available when every row is: the screen answers, it can be pointed at and
+   * typed on, it can tell which application owns a window, and there is a
+   * helper to do it with. Otherwise the first row that is not says why.
+   */
+  const done = (): AdapterProbeAnswer => {
+    const all = [...checks, helperRow];
+    const missing = all.find((one) => !one.ok);
+    return missing === undefined ? { present: true, checks: all } : { present: false, reason: missing.detail, checks: all };
+  };
   if (display === undefined || display === "") {
     checks.push(row("x-server", false, NO_DISPLAY, "Run Yam inside an X11 desktop session, or point DISPLAY at an X server."));
     checks.push(row("xtest", false, "Not checked: there is no display.", undefined, "unknown"));

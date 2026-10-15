@@ -39,6 +39,7 @@ import {
 } from "../src/http.js";
 import { AGENT_KEY_HEADER, forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { MCP_CORPUS, answer } from "./corpus.js";
+import { confirmClient } from "./fixtures/confirm.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /* The server is its own binary now (PK-05). */
@@ -589,6 +590,8 @@ describe("each HTTP MCP session is its own agent (computer-control design §3.5,
       });
       const client = new Client({ name: "twin", version: "0" });
       await client.connect(transport);
+      // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who each session is.
+      await confirmClient(client);
       const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
         result: { sessionId: string };
       };
@@ -652,6 +655,8 @@ describe("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)
       });
       const client = new Client({ name: "same-name", version: "0" });
       await client.connect(transport);
+      // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who each session is.
+      await confirmClient(client);
       const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
         result: { sessionId: string };
       };

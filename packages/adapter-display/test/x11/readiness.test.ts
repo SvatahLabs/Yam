@@ -80,8 +80,10 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
   it("names every row, and each says what this X server has", async () => {
     const answer = await x11Readiness({ display: display! });
     note(`readiness on ${display!}\t${JSON.stringify(answer.checks?.map((one) => [one.name, one.ok, one.detail]))}`);
-    expect(answer.present).toBe(false);
-    expect(answer.reason).toMatch(/not available in this version/);
+    // Available where every row is (CA-K05): a reason only where one is not, and never "not in this version".
+    expect(answer.present).toBe(haveXRes);
+    if (!haveXRes) expect(answer.reason).toMatch(/libXRes\.so\.1/);
+    expect(answer.reason ?? "").not.toMatch(/version/);
     const rows = Object.fromEntries((answer.checks ?? []).map((one) => [one.name, one]));
     expect(Object.keys(rows).sort()).toEqual(["python", "x-resource", "x-server", "xtest"]);
     expect(rows["x-server"]!.ok).toBe(true);

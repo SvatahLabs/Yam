@@ -1,0 +1,197 @@
+/**
+ * Confirmations (PA-06, design §5.3; D10, the owner's answer of 2026-10-12;
+ * CA-K05).
+ *
+ * What a configuration's flags grant of computer control (`--grant`), and what
+ * `--allow-program` and `--allow-app` allow, is held as asking until a person
+ * confirms that configuration once. Unconfirmed, with nobody to ask, it is
+ * refused with a sentence that says what would change it; with a person view
+ * live, it is a request rather than an act. Confirmed, it holds for the same
+ * configuration — the same flags, directory and host — when the agent comes
+ * back, and not for a changed one. A server started inside an agent's tree
+ * grants nothing its parent lacks.
+ *
+ * Shown failing (k05/shown-failing.md): with `heldUntilConfirmed` answering
+ * the grants as they are, the unconfirmed program starts and the unconfirmed
+ * `--grant input.pointer=*` runs the click; with `--grant` left out of
+ * `configurationOf`, a changed `--grant` keeps the confirmation.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSurface, InputPlan } from "@svatah/yam-surface";
+import { accessBroker, callBroker, capPolicy, createAdapterFactory, generateToken, goodbyeBroker, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
+
+const reached: string[] = [];
+
+function surface(kind: "display" | "native"): AgentSurface {
+  return {
+    kind,
+    capabilities: () => ({}),
+    open: async () => void reached.push("open"),
+    openDisplay: async () => void reached.push("openDisplay"),
+    displayName: () => ":99",
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    act: async () => undefined,
+    read: async () => undefined,
+    check: async () => undefined,
+    describe: async () => undefined,
+    screenshot: async () => undefined,
+    resolveInput: async (): Promise<InputPlan> => ({
+      frame: "f_1",
+      display: ":99",
+      applications: [{ pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200"] }],
+      events: [{ index: 0, type: "click", pointer: 0, needs: [] }],
+    }),
+    input: async () => {
+      reached.push("input");
+      return { outcomes: [{ index: 0, type: "click", status: "succeeded" as const }], verified: false as const };
+    },
+  } as unknown as AgentSurface;
+}
+
+const proc = (pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts => ({
+  pid,
+  parent,
+  start: `t${pid}`,
+  executable: "/usr/bin/node",
+  command: ["node"],
+  session: 10,
+  group: pid,
+  terminal: 34816,
+  foreground: pid,
+  stdinTerminal: true,
+  stdoutTerminal: true,
+  ...extra,
+});
+const off = { terminal: 0, stdinTerminal: false, stdoutTerminal: false };
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, ...off }),
+  proc(100, 90, { session: 90, ...off }),
+  proc(101, 90, { session: 90, ...off }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+const table: ProcessTable = { verifies: true, read: async (pid) => byPid.get(pid), ownsConnection: async (pid) => byPid.has(pid) };
+
+let broker: RunningBroker;
+let token: string;
+let state: string;
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-confirmations-"));
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    askWaitMs: 300,
+    registeredAdapters: ["process", "display"],
+    factory: createAdapterFactory(async (name: string) => surface(name === "display" ? "display" : "native"), () => ["process", "display"]),
+  });
+});
+afterAll(async () => {
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+});
+
+let n = 0;
+const person = () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
+const agent = (launch: Record<string, unknown>, pid = 100) => ({
+  url: broker.url,
+  token,
+  instance: `agent-${(n += 1)}`,
+  hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "an agent" }, pid, launch },
+});
+type Answer = { status: string; sessionId?: string; error?: { code: string; message: string; next?: { kind: string; sentence?: string }; details?: { accessRequest?: { id: string } } } };
+
+const FLAGS = { allowPrograms: ["bash"], grants: ["input.pointer=*", "screen.view=*"] };
+const HELD = "This agent's configuration allows this, and a person has not confirmed that configuration yet. Nothing was done.";
+
+/** The configuration a connected agent has, as a person's agent list says it. */
+async function configurationOf(id: string): Promise<string> {
+  const agents = (await accessBroker(person(), "GET", "/access/agents")).body as { agents: Array<{ id: string; configuration?: string }> };
+  return agents.agents.find((one) => one.id === id)!.configuration!;
+}
+
+describe("a configuration's flags, held until a person confirms it (D10)", () => {
+  it("refuses what an unconfirmed --allow-program allows, saying what would change it, and starts nothing", async () => {
+    reached.length = 0;
+    const address = agent(FLAGS);
+    const answer = (await callBroker(address, "connect", { adapter: "process", app: "bash" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("refused");
+    expect(answer.error?.message).toBe(HELD);
+    expect(answer.error?.next?.kind).toBe("tell-person");
+    expect(answer.error?.next?.sentence).toMatch(/yam access confirm cfg_[0-9a-f]+/);
+    expect(reached).toEqual([]);
+    await goodbyeBroker(address);
+  });
+
+  it("makes an unconfirmed --grant input.pointer=* a request rather than input, with a person watching", async () => {
+    const watch = new AbortController();
+    await openAccessEvents(person(), watch.signal, "watch");
+    try {
+      const address = agent(FLAGS);
+      // screen.view=* is held too: opening the display session is asked about, and refused once the wait is over.
+      const opened = (await callBroker(address, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("refused");
+      expect(opened.error?.details?.accessRequest?.id).toMatch(/^ar_/);
+      expect(reached).not.toContain("openDisplay");
+      await goodbyeBroker(address);
+    } finally {
+      watch.abort();
+    }
+  });
+
+  it("holds a confirmation for the same configuration across a reconnect, and not for a changed one", async () => {
+    const first = agent(FLAGS);
+    const hello = (await callBroker(first, "sessions", {})) as unknown;
+    expect(hello).toBeDefined();
+    const id = (((await accessBroker(first, "GET", "/access")).body as { you: { id: string } }).you.id);
+    const configuration = await configurationOf(id);
+    const confirmed = await accessBroker(person(), "POST", "/access/confirmations", { configuration });
+    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+    reached.length = 0;
+    expect(((await callBroker(first, "connect", { adapter: "process", app: "bash" })) as Answer).status).toBe("succeeded");
+    await goodbyeBroker(first);
+    // The same flags, directory and host: the same configuration, still confirmed.
+    const again = agent(FLAGS);
+    expect(((await callBroker(again, "connect", { adapter: "process", app: "bash" })) as Answer).status).toBe("succeeded");
+    await goodbyeBroker(again);
+    // A changed --grant is another configuration, and asked about again.
+    const changed = agent({ ...FLAGS, grants: ["input.pointer=gedit"] });
+    const answer = (await callBroker(changed, "connect", { adapter: "process", app: "bash" })) as Answer;
+    expect(answer.status).toBe("refused");
+    expect(answer.error?.message).toBe(HELD);
+    await goodbyeBroker(changed);
+  });
+
+  it("lets a confirmed --grant input.pointer=* run input with a person watching", async () => {
+    const watch = new AbortController();
+    await openAccessEvents(person(), watch.signal, "watch");
+    try {
+      const address = agent(FLAGS);
+      const id = (((await accessBroker(address, "GET", "/access")).body as { you: { id: string } }).you.id);
+      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
+      const opened = (await callBroker(address, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reached.length = 0;
+      const clicked = (await callBroker(address, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }] })) as Answer;
+      expect(clicked.status, JSON.stringify(clicked)).toBe("succeeded");
+      expect(reached).toEqual(["input"]);
+      await goodbyeBroker(address);
+    } finally {
+      watch.abort();
+    }
+  });
+
+  it("lets a nested server grant nothing its parent lacks", () => {
+    const parent = { allowPrograms: ["bash"], grants: ["input.pointer=gedit", "screen.view=*"] };
+    expect(capPolicy({ grants: ["input.pointer=*", "input.keyboard=*", "screen.view=gedit,Yam"] }, parent).grants).toEqual(["screen.view=gedit"]);
+    expect(capPolicy({ grants: ["input.pointer=gedit"] }, parent).grants).toEqual(["input.pointer=gedit"]);
+  });
+});

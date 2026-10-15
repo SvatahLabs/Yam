@@ -93,10 +93,27 @@ const scratch = (): string => {
 type Answer = { status?: string; error?: { code?: string; message?: string } };
 const shapeOf = (answer: Answer) => ({ status: answer.status, code: answer.error?.code, message: answer.error?.message });
 
-/** What the oracle says each path must answer. */
-function expectAs(answer: Answer, expected: (typeof FIXTURE.cases)[number]["expect"], path: string, name: string): void {
+/**
+ * What D10 changed (the owner's answer of 2026-10-12; design §5.3, §18):
+ * what `--allow-program` and `--allow-app` allow is held as asking until a
+ * person confirms the configuration. With no person view, as here, a case the
+ * oracle allowed by one of those flags is refused, with this sentence; every
+ * refusal the oracle holds is unchanged, byte for byte. Confirmed, it is
+ * allowed again: "D10, confirmed" below.
+ */
+const D10_HELD = "This agent's configuration allows this, and a person has not confirmed that configuration yet. Nothing was done.";
+const heldByD10 = (one: (typeof FIXTURE.cases)[number]): boolean =>
+  one.expect === null && ((one.policy.allowPrograms ?? []).length > 0 || (one.policy.allowApps ?? []).length > 0);
+
+/** What the oracle says each path must answer, as D10 left it. */
+function expectAs(answer: Answer, one: (typeof FIXTURE.cases)[number], path: string): void {
+  const { expect: expected, name } = one;
+  if (heldByD10(one)) {
+    expect(shapeOf(answer), `${path}: "${name}" (held by D10)`).toEqual({ status: "refused", code: "PERMISSION_REQUIRED", message: D10_HELD });
+    return;
+  }
   if (expected === null) {
-    expect(answer.error?.code, `${path}: "${name}" was refused`).not.toBe("PERMISSION_REQUIRED");
+    expect(answer.error?.code, `${path}: "${name}" was refused: ${JSON.stringify(answer.error)}`).not.toBe("PERMISSION_REQUIRED");
     return;
   }
   expect(shapeOf(answer), `${path}: "${name}"`).toEqual(expected);
@@ -113,6 +130,12 @@ describe("the launch-refusal fixture (design §18)", () => {
   });
 });
 
+describe("D10: what the fixture allowed by --allow-program and --allow-app", () => {
+  it("is exactly the two cases a flag allowed a program or an application, and nothing the oracle refuses", () => {
+    expect(FIXTURE.cases.filter(heldByD10).map((one) => one.name)).toEqual(["a terminal's program, allowed", "a running application, allowed"]);
+  });
+});
+
 describe("1. through MCP", () => {
   it("gives every case its e5cd7c2 answer", async () => {
     for (const one of FIXTURE.cases) {
@@ -124,7 +147,7 @@ describe("1. through MCP", () => {
         const tool = one.operation === "connect" ? "surface_connect" : "surface_act";
         const result = (await client.callTool({ name: tool, arguments: argsOf(one) })) as { content: Array<{ text?: string }> };
         const answer = JSON.parse(result.content[0]?.text ?? "{}") as Answer & Record<string, unknown>;
-        expectAs(answer, one.expect, "MCP", one.name);
+        expectAs(answer, one, "MCP");
         const opened = (answer as { result?: { sessionId?: string } }).result?.sessionId;
         if (opened !== undefined) await client.callTool({ name: "surface_close", arguments: { session: opened } });
       } finally {
@@ -146,7 +169,7 @@ describe("3. through a raw broker call with an agent's identity", () => {
         hello: { kind: "agent" as const, transport: "stdio" as const, embedded: true, client: { name: "raw-agent" }, launch: one.policy },
       };
       const answer = (await callBroker(address, one.operation, argsOf(one))) as Answer & { result?: { sessionId?: string } };
-      expectAs(answer, one.expect, "raw /op", one.name);
+      expectAs(answer, one, "raw /op");
       if (answer.result?.sessionId !== undefined) await callBroker(address, "close", { session: answer.result.sessionId });
       // Leaving, as a server does when its client goes: its host stops lending its name.
       await goodbyeBroker(address);
@@ -215,7 +238,7 @@ describe.skipIf(!posix)("2. through the command line attributed to an agent", ()
       const file = join(dir, outputs.get(one.name)!);
       expect(existsSync(file), `no answer for "${one.name}" in ${readdirSync(dir).join(", ")}`).toBe(true);
       const answer = JSON.parse(readFileSync(file, "utf8")) as Answer & { result?: { sessionId?: string } };
-      expectAs(answer, one.expect, "attributed CLI", one.name);
+      expectAs(answer, one, "attributed CLI");
       if (answer.result?.sessionId !== undefined) {
         const broker = await connectToBroker(io);
         await callBroker(broker, "close", { session: answer.result.sessionId });

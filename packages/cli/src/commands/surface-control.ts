@@ -21,6 +21,7 @@
  * Arguments that come from the caller's own machine — `--input` reading a file
  * or stdin — are read here, where that file and that stdin exist.
  */
+import { releaseLeftPressed } from "@svatah/yam-adapter-display";
 import { VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 import { copyFileSync, readFileSync, rmSync } from "node:fs";
@@ -40,6 +41,7 @@ import {
   SURFACE_CLI_SUBCOMMANDS,
   acquireStartLock,
   brokerState,
+  brokerStateDir,
   brokerEnvironment,
   callBroker,
   createAdapterFactory,
@@ -503,6 +505,13 @@ async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
     pid: process.pid,
     startedAt: new Date().toISOString(),
   });
+  /*
+   * What a screen helper noted pressed and left down when it died with the
+   * broker before this one (design §8; W3A-30): let go of as this broker
+   * starts, by a helper started for nothing else, so it does not stay down
+   * until a person presses it or the X server resets.
+   */
+  void releaseLeftPressed({ stateDir: brokerStateDir() }).catch(() => undefined);
   /*
    * The lock covers the decision and the publication, not the lifetime. Until
    * the descriptor exists there is nothing for another client to find, and that

@@ -1,0 +1,132 @@
+/**
+ * What the broker hands a display session, and what it asks of one
+ * (computer-control design §10–§12; CA-K05).
+ *
+ * The broker may not import an adapter (LLD §1), and the display adapter may
+ * not import the broker, so the two meet here, in the surface every adapter
+ * implements: the guard set the decision point makes from a principal's
+ * grants, and the plan of a batch — what it would touch — that the decision
+ * point decides on before anything is sent (§12.1).
+ */
+
+/** Which applications a permission covers: every one, or these, by identity. */
+export interface AppMatcher {
+  /** `*`: every application but the exclusions and the sensitive set. */
+  readonly all?: boolean;
+  readonly pids?: readonly number[];
+  /** Executables by real path (`exe:<path>`). */
+  readonly executables?: readonly string[];
+  /** Applications by the names the operating system gives them: an executable's file name, a process name; lower case. */
+  readonly names?: readonly string[];
+  /** What a grant refuses (`deny`), whatever else covers it: by name and by executable. */
+  readonly except?: { readonly names?: readonly string[]; readonly executables?: readonly string[] };
+}
+
+/**
+ * What no grant covers (design §10.2), by identity — what a program is, not
+ * where it lies (W3A-10, the owner's answer of 2026-10-13):
+ *
+ * - `pids`, `executables`: these processes, these executables by real path;
+ * - `names`: executables never driven, by file name (Linux's authentication
+ *   prompts and screen locks);
+ * - `fingerprints`: an executable that is one of Yam's, by its contents
+ *   (`executableFingerprint`), wherever it lies — a copy at another path is
+ *   Yam;
+ * - `trees`: every process descended from one of these (by pid and start),
+ *   except those under `treeExcept` — what the app and the broker started
+ *   for themselves, and not what the broker started for a session.
+ */
+export interface Exclusions {
+  readonly pids?: readonly number[];
+  readonly executables?: readonly string[];
+  readonly names?: readonly string[];
+  readonly fingerprints?: readonly string[];
+  readonly trees?: ReadonlyArray<{ readonly pid: number; readonly start?: string }>;
+  readonly treeExcept?: ReadonlyArray<{ readonly pid: number; readonly start?: string }>;
+}
+
+/**
+ * What the driver checks every event against (design §12.4), sent with each
+ * batch and each screenshot. The decision point makes it from the principal's
+ * live grants.
+ */
+export interface DisplayGuardSet {
+  /** `screen.view`: what a screenshot reveals. */
+  readonly view: AppMatcher;
+  /** `input.pointer`: what a pointer event may land on. */
+  readonly pointer: AppMatcher;
+  /** `input.keyboard`: what a key event or a typed character may reach. */
+  readonly keyboard: AppMatcher;
+  /** The hard exclusions, by identity: Yam's own processes among them. */
+  readonly excluded: Exclusions;
+  /** The sensitive set (§10.2): what `all` does not cover; a matcher's names, executables and pids still do. */
+  readonly sensitive?: { readonly names?: readonly string[]; readonly executables?: readonly string[] };
+  /** `input.system`: the reserved chords may be pressed. */
+  readonly system?: boolean;
+  /** `clipboard.read`: paste chords, and the X11 middle click. */
+  readonly clipboardRead?: boolean;
+  /** `clipboard.write`: copy and cut chords. */
+  readonly clipboardWrite?: boolean;
+}
+
+/** A process that owns something a batch would touch, as the window system and the OS say who it is. */
+export interface PlannedApplication {
+  readonly pid: number;
+  readonly start?: string;
+  /** Its executable's real path. */
+  readonly executable?: string;
+  /** Its name, as the OS keeps it (`comm`). */
+  readonly name?: string;
+  /** Its executable's fingerprint (`executableFingerprint`). */
+  readonly fingerprint?: string;
+  /** Every process it descends from, as `pid@start`, itself first. */
+  readonly ancestors?: readonly string[];
+}
+
+/**
+ * What a batch would do, resolved before anything is sent (design §12.1):
+ * the application under each point, the one that has the keyboard for keys,
+ * what each event needs beyond pointing and typing, and the text it types. The
+ * broker decides on this, asks once for it, and makes the guard set from what
+ * it was allowed; the driver checks each event again where it injects it.
+ */
+export interface InputPlan {
+  /** The frame the batch's points are in: the one it named, or the latest. */
+  readonly frame?: string;
+  /** The display the session drives, as the window system names it (X11: `:99`). */
+  readonly display: string;
+  readonly applications: readonly PlannedApplication[];
+  readonly events: ReadonlyArray<{
+    readonly index: number;
+    readonly type: string;
+    /** For a pointer event: the application under its point, by index into `applications`; `null` when nothing attributable is there. */
+    readonly pointer?: number | null;
+    /** For a key event, or a pointer event's modifiers: the application with the keyboard; `null` when none Yam can name. */
+    readonly keyboard?: number | null;
+    /** What it needs beyond pointing and typing. */
+    readonly needs: ReadonlyArray<"input.system" | "clipboard.read" | "clipboard.write">;
+    /** What it types: `type`'s text, `key`'s keys. */
+    readonly text?: string;
+    readonly keys?: string;
+  }>;
+  /** A batch refused before anything else is asked: no screenshot to point into, a point off the display, an unknown key. */
+  readonly refused?: {
+    readonly index: number;
+    readonly code: string;
+    readonly message: string;
+    readonly next?: { readonly kind: "screenshot" };
+    readonly details?: Readonly<Record<string, unknown>>;
+  };
+}
+
+/** What a display session is opened with, by the broker (design §6, §8). */
+export interface DisplayOpen {
+  /** `primary`, or an X display name such as `:99`. */
+  readonly id: string;
+  /** The broker's state: where the helper registers, notes what it presses, and reads the stop. */
+  readonly stateDir: string;
+  /** The names a stop of the agent the session acts for may give it — its connection, configuration and paired record — so a stop of that agent alone stops it. */
+  readonly principals?: readonly string[];
+  /** Told when what a helper held may still be down, because nothing could let go of it (§8). */
+  readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+}

@@ -21,6 +21,7 @@ import type {
   SurfaceAction,
   SurfaceKind,
 } from "@svatah/yam-schema";
+import type { DisplayGuardSet, DisplayOpen, InputPlan } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -125,19 +126,45 @@ export interface AgentSurface {
    */
   targetProcesses?(): Promise<readonly number[]>;
   /**
-   * Optional: run an input batch on a display session (computer-control design
-   * §12.1, CA-K01). Only the `display` adapter has it, with the `pointer` and
-   * `keyboard` capabilities. The broker resolves the batch against the
-   * decision point first and hands the guard set to the driver with it; in
-   * this version nothing reaches it through the broker (wave 3b, CA-K05).
+   * Optional: open a session on a display (computer-control design §10.1,
+   * CA-K05). Only the `display` adapter has it. The broker names the display,
+   * its own state — where the helper registers, notes what it presses and
+   * reads the stop (§8) — and the agent it acts for.
    */
-  input?(request: InputRequest, options?: { signal?: AbortSignal }): Promise<InputResult>;
+  openDisplay?(options: DisplayOpen): Promise<void>;
+  /**
+   * Optional: what an input batch would do, resolved before anything is sent
+   * (design §12.1): the application under each point, the one with the
+   * keyboard, what each event needs and what it types. The decision point
+   * decides on it and asks once for the batch; nothing is injected here.
+   */
+  resolveInput?(request: InputRequest): Promise<InputPlan>;
+  /**
+   * Optional: run an input batch on a display session (computer-control design
+   * §12.1). Only the `display` adapter has it, with the `pointer` and
+   * `keyboard` capabilities. The broker resolves the batch against the
+   * decision point first and hands the guard set it made from the grants
+   * with it; the driver checks each event against it where it injects it
+   * (§12.4). `screenshotPath`, when the batch asks for a fresh frame (§12.5),
+   * is where the broker's store wants it.
+   */
+  input?(request: InputRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string }): Promise<InputResult>;
   /**
    * Optional: a masked, scaled screenshot of a display with the frame it is in
    * (design §11). The broker chooses `path`, in its own store (§11.5); the
-   * image is masked on raw pixels before it is written.
+   * image is masked on raw pixels, by the guard set's `view`, before it is
+   * written.
    */
-  screenshotFrame?(path: string, request: FrameRequest, options?: { signal?: AbortSignal }): Promise<Frame>;
+  screenshotFrame?(path: string, request: FrameRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet }): Promise<Frame>;
+  /** Optional: where the pointer is, in display units (`computer_cursor_position`). */
+  cursor?(): Promise<{ readonly x: number; readonly y: number } | undefined>;
+  /** Optional: the display a display session drives, as the window system names it (X11: `:99`), for attendance (§5.2). */
+  displayName?(): string | undefined;
+  /**
+   * Optional: the windows of a display session, as §10.1 lists them, each one
+   * the guard set's `view` does not cover listed only as not shared.
+   */
+  displaySnapshot?(guard: DisplayGuardSet): Promise<Snapshot>;
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */

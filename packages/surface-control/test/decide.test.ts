@@ -45,7 +45,7 @@ const ctx = (grants: Grant[] = [], extra: Partial<DecisionContext> = {}): Decisi
 const check = (permission: Permission, target: string, extra: Partial<Check> = {}): Check => ({ permission, target, ...extra });
 const effect = (principal: Principal, c: Check, context: DecisionContext): string => {
   const decision = decide(principal, c, context);
-  return decision.effect === "allow" ? "allow" : `deny:${decision.kind}`;
+  return decision.effect === "allow" ? "allow" : decision.effect === "ask" ? "ask" : `deny:${decision.kind}`;
 };
 
 interface Row {
@@ -117,7 +117,17 @@ const ROWS: Row[] = [
   // ── attendance, asking and the stop ─────────────────────────────────────
   { when: "computer control needs someone watching", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])]), expect: "deny:unattended" },
   { when: "computer control runs while someone watches", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"])], { personViewLive: true }), expect: "allow" },
-  { when: "an unattended grant runs with nobody watching", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })]), expect: "allow" },
+  { when: "an unattended grant runs with nobody watching, on its display", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":99" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "allow" },
+  // D6 (CA-K05): an unattended grant covers only its display, until its time; elsewhere, or after, it is no grant at all.
+  { when: "an unattended grant does not cover another display", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":98" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "deny:grant" },
+  { when: "an unattended grant does not cover a call that names no display", principal: AGENT, check: check("input.pointer", "TextEdit"), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T01:00:00Z") }), expect: "deny:grant" },
+  { when: "an unattended grant ends at its time", principal: AGENT, check: check("input.pointer", "TextEdit", { display: ":99" }), context: ctx([grant("p_agent", "input.pointer", ["TextEdit"], { attendance: { unattended: { display: ":99", until: "2026-10-05T02:00:00Z" } } })], { now: Date.parse("2026-10-05T02:00:01Z") }), expect: "deny:grant" },
+  // §10.2 (CA-K05): `*` and a whole display never cover the sensitive set; naming it does, and a deny always does.
+  { when: "* does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["*"])], { personViewLive: true }), expect: "ask" },
+  { when: "a whole display does not cover a sensitive application", principal: AGENT, check: check("input.pointer", "xterm", { display: ":99", application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["display::99"])], { personViewLive: true }), expect: "ask" },
+  { when: "naming a sensitive application covers it", principal: AGENT, check: check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" } }), context: ctx([grant("p_agent", "input.pointer", ["xterm"])], { personViewLive: true }), expect: "allow" },
+  { when: "an application is named by its executable's file name, or by exe: and its real path", principal: AGENT, check: check("input.pointer", "GNOME Terminal", { application: { names: ["gnome-terminal-server", "gnome terminal"], executable: "/usr/libexec/gnome-terminal-server" } }), context: ctx([grant("p_agent", "input.pointer", ["exe:/usr/libexec/gnome-terminal-server"])], { personViewLive: true }), expect: "allow" },
+  { when: "a never-driven application is excluded even when named", principal: AGENT, check: check("input.pointer", "a password prompt", { application: { names: ["gcr-prompter"] }, excluded: "That would reach a window no agent may use.", hard: true }), context: ctx([grant("p_agent", "input.pointer", ["gcr-prompter"])], { personViewLive: true }), expect: "deny:excluded" },
   { when: "a stop refuses an agent's program", principal: AGENT, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { stopped: { global: true, agents: [] } }), expect: "deny:stopped" },
   { when: "a stop of one agent refuses its shell too", principal: SHELL, check: check("program.start", "bash"), context: ctx([PROGRAM_GRANT], { actingFor: "p_agent", stopped: { global: false, agents: ["p_agent"] } }), expect: "deny:stopped" },
   { when: "a stop of one agent leaves another", principal: OTHER_AGENT, check: check("program.start", "bash"), context: ctx([grant("p_other", "program.start", ["bash"])], { stopped: { global: false, agents: ["p_agent"] } }), expect: "allow" },
@@ -192,6 +202,7 @@ describe("launch grants and nested servers (design §3.5, §5.3)", () => {
       allowApps: [],
       allowFileUrls: false,
       allowUpload: false,
+      grants: [],
     });
     expect(capPolicy({ allowPrograms: ["bash", "python3"] }, { allowPrograms: ["bash"] }).allowPrograms).toEqual(["bash"]);
     // A parent's '*' does not cover Yam, so a nested server cannot name it into being (design §10.2).

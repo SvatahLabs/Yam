@@ -633,7 +633,7 @@ export class FakeDriver implements DisplayDriver {
     // Every window the event reaches, the deepest first, is judged by the application that made it: the
     // event is delivered to the deepest and carried up to the others (design §12.4; W3A-11).
     for (const one of [...chain].reverse()) {
-      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.pointer, guard.excluded);
+      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.pointer, guard.excluded, guard.sensitive);
       if (refusal !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], WHY[refusal][1]));
     }
     if (window === undefined) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, "There is no application window there. Nothing was sent."));
@@ -674,7 +674,7 @@ export class FakeDriver implements DisplayDriver {
     const chain = this.keyChain();
     if (chain.length === 0) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, said("No application window has the keyboard."), extra));
     for (const one of [...chain].reverse()) {
-      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.keyboard, guard.excluded);
+      const refusal = covers(this.ownerOf(this.infoOf(one)), guard.keyboard, guard.excluded, guard.sensitive);
       if (refusal !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], said(WHY[refusal][1]), extra));
     }
   }

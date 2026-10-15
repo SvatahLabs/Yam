@@ -69,7 +69,8 @@ function capped(value: unknown): unknown {
   return value;
 }
 
-export type AuditKind = "decision" | "operation" | "access" | "retention-cut";
+/** `input` is one batch on a display session (design §9): its events, each with where it was aimed, its application and its outcome. */
+export type AuditKind = "decision" | "operation" | "access" | "retention-cut" | "input";
 
 export interface AuditEntry {
   readonly seq: number;
@@ -140,6 +141,49 @@ export function auditArgs(operation: string, args: Record<string, unknown>, opti
     if (typeof launch.path === "string") out["program"] = scrub(launch.path);
   }
   return out;
+}
+
+/**
+ * One input batch's events, as the audit keeps them (design §9; PA-13): each
+ * event's type, the point it was aimed at, the application that received it
+ * and its outcome; typed text and printable keys as their length — a secret
+ * typed key by key would otherwise be kept one key at a time (W1B-12) — and
+ * named keys and chords by name, unless they would type a declared secret.
+ * The text itself only when the person turned typed text on, and never when
+ * the call declared a secret.
+ */
+export function inputAuditEvents(
+  args: Record<string, unknown>,
+  outcomes: ReadonlyArray<{ readonly index: number; readonly status: string; readonly application?: string; readonly code?: string; readonly typed?: number }>,
+  options: { typedText?: boolean } = {},
+): Array<Record<string, unknown>> {
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  const declared = secrets.length > 0;
+  const keep = (text: string): Record<string, unknown> =>
+    options.typedText === true && !declared ? { text, length: [...text].length } : { length: [...text].length, secret: declared };
+  const keyed = (keys: string): Record<string, unknown> =>
+    keys.split(/\s+/).every((one) => isPrintableKey(one)) ? { keys: { printable: true, ...keep(keys.replace(/\s+/g, "")) } } : { keys: withoutSecrets(keys, secrets) };
+  const events = Array.isArray(args["events"]) ? (args["events"] as Array<Record<string, unknown>>) : [];
+  return events.map((event, index) => {
+    const outcome = outcomes.find((one) => one.index === index);
+    const point = (value: unknown): number[] | undefined => {
+      const one = value as { x?: unknown; y?: unknown } | undefined;
+      return typeof one?.x === "number" && typeof one.y === "number" ? [one.x, one.y] : undefined;
+    };
+    const at = point(event["at"]) ?? point(event["from"]);
+    return {
+      type: String(event["type"] ?? "?"),
+      ...(at === undefined ? {} : { at }),
+      ...(point(event["to"]) === undefined ? {} : { to: point(event["to"]) }),
+      ...(typeof event["button"] === "string" ? { button: event["button"] } : {}),
+      ...(typeof event["count"] === "number" ? { count: event["count"] } : {}),
+      ...(typeof event["text"] === "string" ? keep(event["text"]) : {}),
+      ...(typeof event["keys"] === "string" ? keyed(event["keys"]) : typeof event["key"] === "string" ? keyed(event["key"]) : {}),
+      ...(outcome?.application === undefined ? {} : { app: outcome.application }),
+      outcome: outcome === undefined ? "unknown" : `${outcome.status}${outcome.code === undefined ? "" : ` ${outcome.code}`}`,
+      ...(outcome?.typed === undefined ? {} : { typed: outcome.typed }),
+    };
+  });
 }
 
 export interface AuditOptions {

@@ -87,7 +87,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postSessionsBySessionCheck", verb: "post", path: "/sessions/{session}/check", summary: "Check a predicate against the surface (SF-11)" },
   { id: "postSessionsBySessionControl", verb: "post", path: "/sessions/{session}/control", summary: "Take, release or report who holds a target (T16, SF-13)" },
   { id: "postSessionsBySessionDescribe", verb: "post", path: "/sessions/{session}/describe", summary: "Describe a specific element on the surface (SF-10)" },
-  { id: "postSessionsBySessionInput", verb: "post", path: "/sessions/{session}/input", summary: "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)" },
+  { id: "postSessionsBySessionInput", verb: "post", path: "/sessions/{session}/input", summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)" },
   { id: "postSessionsBySessionRead", verb: "post", path: "/sessions/{session}/read", summary: "Read a value from the surface (SF-11)" },
   { id: "postSessionsBySessionRequest", verb: "post", path: "/sessions/{session}/request", summary: "Send an HTTP request on an HTTP surface (T15, SF-04)" },
   { id: "postSessionsBySessionScreenshot", verb: "post", path: "/sessions/{session}/screenshot", summary: "Take a screenshot of the current surface (SF-11)" },
@@ -100,7 +100,7 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
 ];
 
 /** Every event kind the stream carries (LLD §13.5). */
-export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken"] as const;
+export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken", "display.held"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface ServiceConnection {
@@ -486,7 +486,7 @@ export class GeneratedClient {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/describe`, { body, });
   }
 
-  /** `POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control; not available in this version) */
+  /** `POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch) */
   async postSessionsBySessionInput(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/input`, { body, });
   }

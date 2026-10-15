@@ -409,6 +409,7 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           ...(options.allowApps === undefined ? {} : { allowApps: options.allowApps }),
           ...(options.allowFileUrls === undefined ? {} : { allowFileUrls: options.allowFileUrls }),
           ...(options.allowUpload === undefined ? {} : { allowUpload: options.allowUpload }),
+          ...(options.grants === undefined ? {} : { grants: options.grants }),
         },
         ...(root === undefined ? {} : { project: root }),
         ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
@@ -1735,7 +1736,13 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   return EXIT.ok;
 }
 
-/** `--allow-program` (repeatable) and `--allow-file-urls`, as a launch policy (SF-15). */
+/**
+ * `--allow-program` (repeatable) and `--allow-file-urls`, as a launch policy
+ * (SF-15); and `--grant <permission>[=<scope>[,<scope>…]]` (repeatable;
+ * design §5.3, PA-06). Every grant of computer control, and what
+ * `--allow-program` and `--allow-app` allow, is held as asking until a person
+ * confirms this configuration (`yam access confirm`; D10).
+ */
 export function policyFrom(args: ParsedArgs): LaunchPolicy {
   const list = (name: string): string[] =>
     stringOptions(args, name)
@@ -1744,7 +1751,10 @@ export function policyFrom(args: ParsedArgs): LaunchPolicy {
       .filter((one) => one !== "");
   const programs = list("allow-program");
   const apps = list("allow-app");
+  // A grant's scope is itself a list, so `--grant` is split on its own and never on its commas.
+  const grants = stringOptions(args, "grant").map((one) => one.trim()).filter((one) => one !== "");
   return {
+    ...(grants.length === 0 ? {} : { grants }),
     ...(programs.length === 0 ? {} : { allowPrograms: programs }),
     ...(apps.length === 0 ? {} : { allowApps: apps }),
     ...(boolOption(args, "allow-file-urls") ? { allowFileUrls: true } : {}),

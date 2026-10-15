@@ -75,7 +75,7 @@ const box = (b: Box): string => `${String(b.x)},${String(b.y)},${String(b.width)
 export async function takeFrame(
   source: FrameSource,
   request: FrameRequest,
-  guard: Pick<GuardSet, "view" | "excluded">,
+  guard: Pick<GuardSet, "view" | "excluded" | "sensitive">,
   options: {
     readonly retries?: number;
     /** A test's pause between the listing and the grab, where a canary maps. */

@@ -25,6 +25,14 @@ export interface LaunchPolicy {
   readonly allowApps?: readonly string[];
   readonly allowFileUrls?: boolean;
   readonly allowUpload?: boolean;
+  /**
+   * `--grant <permission>[=<scope>[,<scope>…]]` (computer-control design §5.3,
+   * PA-06): what the person who configures the server grants its agent beyond
+   * the flags above — computer control among it. Held as *ask* until a person
+   * confirms the configuration (`yam access confirm`), as `--allow-program` and
+   * `--allow-app` now are (D10).
+   */
+  readonly grants?: readonly string[];
 }
 
 /** Why an agent may not open this page, or `undefined` when it may. */

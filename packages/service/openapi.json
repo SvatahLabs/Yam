@@ -2131,7 +2131,7 @@
     },
     "/sessions/{session}/input": {
       "post": {
-        "summary": "Point, click, scroll, press keys and type on a display session (computer control; not available in this version)",
+        "summary": "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)",
         "security": [
           {
             "bearerAuth": []
@@ -2247,7 +2247,7 @@
     "/events": {
       "get": {
         "summary": "The event stream (WebSocket)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`, `display.held`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []
@@ -2263,7 +2263,7 @@
     "/events/sse": {
       "get": {
         "summary": "The event stream (server-sent events)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`, `display.held`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []

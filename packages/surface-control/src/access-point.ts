@@ -21,13 +21,16 @@ import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, ty
 import type { AgentSurface } from "@svatah/yam-surface";
 import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
-import { DISPLAY_ADAPTER, displayRefusal } from "./dispatcher.js";
-import { decide, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { DISPLAY_ADAPTER } from "./dispatcher.js";
+import { inputRequestSchema } from "@svatah/yam-schema";
+import type { DisplayGuardSet } from "@svatah/yam-surface";
+import { YamIdentity, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications } from "./display-access.js";
+import { UNCONFIRMED, decide, heldUntilConfirmed, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
-import { readPolicy } from "./policy.js";
+import { confirmedConfigurations, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
@@ -55,6 +58,12 @@ export interface AccessPointContext {
   readonly stop?: () => StopState;
   /** The audit, which every decision is written to (design §9). */
   readonly audit?: AuditLog;
+  /** Yam, by identity (W3A-10): what the guard set excludes as Yam's, whatever a grant says. */
+  readonly yam?: YamIdentity;
+  /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker (CA-K05). */
+  readonly launchedForSessions?: () => Promise<Array<{ pid: number; start?: string }>>;
+  /** The processes no agent may reach as hosts of a person's view: the terminals a live cockpit or `yam access watch` runs in (§10.2). */
+  readonly viewHosts?: () => Promise<number[]>;
 }
 
 /** Who a connection is, as the audit records it (design §9). */
@@ -73,7 +82,7 @@ export const STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was don
 
 /** An agent's operations a stop refuses: everything that acts, as against looking (design §8; see progress). */
 function actsWhileStopped(operation: BrokerOperation, args: Record<string, unknown>): boolean {
-  return operation === "connect" || operation === "act" || operation === "request" || (operation === "control" && args["action"] === "take");
+  return operation === "connect" || operation === "act" || operation === "request" || operation === "input" || (operation === "control" && args["action"] === "take");
 }
 
 /**
@@ -86,7 +95,13 @@ function actsWhileStopped(operation: BrokerOperation, args: Record<string, unkno
  */
 function touchesTheDisplay(entry: SessionEntry | undefined): boolean {
   const target = entry?.targetId ?? "";
-  return target.startsWith("app:") || target.startsWith("attach:");
+  // And a session on the display itself (W3A-17), whose acts are `input`.
+  return target.startsWith("app:") || target.startsWith("attach:") || target.startsWith("display:");
+}
+
+/** Whether a session is on the whole screen (computer-control design §10.1). */
+export function isDisplaySession(entry: SessionEntry | undefined): entry is SessionEntry {
+  return entry !== undefined && (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:"));
 }
 
 /** `ACCESS_STOPPED`, and nothing to retry until a person resumes. */
@@ -473,8 +488,11 @@ function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, 
 /** The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals. */
 export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string } {
   const policy = readPolicy(ctx.stateDir);
+  // A configuration's launch grants, held as *ask* until a person confirms it (§5.3, D10).
+  const configuration = ctx.principals.agentOf(connection)?.configuration;
+  const launch = heldUntilConfirmed(ctx.principals.launchGrantsFor(connection), configuration !== undefined && confirmedConfigurations(ctx.stateDir).has(configuration));
   return {
-    grants: [...policy.grants, ...ctx.principals.launchGrantsFor(connection), ...(ctx.requests?.grants() ?? [])],
+    grants: [...policy.grants, ...launch, ...(ctx.requests?.grants() ?? [])],
     ...(policy.ok ? {} : { policyProblem: policy.reason }),
   };
 }
@@ -489,8 +507,8 @@ export async function decideFor(
   return await decideCheck(ctx, connection, { permission, target });
 }
 
-/** One check, decided for this connection with everything that might apply. */
-export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check): Promise<Decision> {
+/** One check, decided for this connection with everything that might apply; recorded unless `quietly`. */
+export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision> {
   const excluded = await exclusionOf(check, ctx.table);
   const { grants } = grantsFor(ctx, connection);
   const agent = ctx.principals.agentOf(connection);
@@ -504,7 +522,7 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
   });
   // Every access decision, with its source (design §9), and never a secret the call declared (W1B-22).
-  ctx.audit?.append({
+  if (!quietly) ctx.audit?.append({
     kind: "decision",
     principal: auditPrincipal(connection),
     decision: {
@@ -550,8 +568,11 @@ export function previewOf(check: Check): string {
       return `join the browser at ${check.target}`;
     case "web.script":
       return `run its own script in ${check.target}`;
-    case "app.drive":
     case "screen.view":
+      // A display itself: what opening a session on it, and a screenshot of it, would show.
+      if (check.target.startsWith("display:")) return "see what is on your screen";
+      return `use ${check.target}`;
+    case "app.drive":
     case "input.pointer":
     case "input.keyboard":
       return `use ${check.target}`;
@@ -793,18 +814,260 @@ function asDeny(decision: Decision): Extract<Decision, { effect: "deny" }> {
 /**
  * Whether a call would reach the display (computer-control design §10–§12):
  * a connect that names a display or the display adapter — with a target or
- * none, since the broker opens a connect that names no target and `checksFor`
- * asks nothing of one — any `input`, and a screenshot of a display session.
+ * none, since the broker opens a connect that names no target — `input` on a
+ * display session, and a screenshot or a snapshot of one. In wave 3a every
+ * such call was refused here for everyone; from wave 3b each is decided
+ * (`admitDisplay`), and this says which calls that is.
  */
 export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
-  if (operation === "input") return true;
   if (operation === "connect") return args["display"] !== undefined || args["adapter"] === DISPLAY_ADAPTER;
-  if (operation === "screenshot") {
+  if (operation === "input" || operation === "screenshot" || operation === "snapshot") {
     const session = sessionOf(args);
-    const entry = session === undefined ? undefined : ctx.sessions.get(session);
-    return entry !== undefined && (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:"));
+    return isDisplaySession(session === undefined ? undefined : ctx.sessions.get(session));
   }
   return false;
+}
+
+/** The display a call names, as the window system names it: `primary` is the broker's own. */
+export function displayIdOf(id: string): string {
+  return id === "primary" ? (process.env["DISPLAY"] ?? "") || "primary" : id;
+}
+
+/** The names a stop of this connection's agent may give it, for the helper to hear one (design §8). */
+function stopNames(ctx: AccessPointContext, connection: Connection): string[] {
+  const agent = ctx.principals.agentOf(connection);
+  return agent === undefined ? [] : [...new Set([agent.id, agent.configuration, ...(agent.paired === undefined ? [] : [agent.paired])])];
+}
+
+/** The guard set for a connection on a display, from its live grants (design §12.4). */
+async function guardOf(
+  ctx: AccessPointContext,
+  connection: Connection,
+  display: string,
+  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean } } = {},
+): Promise<DisplayGuardSet> {
+  const agent = ctx.principals.agentOf(connection);
+  return guardFor({
+    principal: connection.principal,
+    ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
+    ...(agent === undefined ? {} : { configuration: agent.configuration }),
+    grants: grantsFor(ctx, connection).grants,
+    personViewLive: ctx.personViewLive(),
+    display,
+    ...(extra.batch === undefined ? {} : { batch: extra.batch }),
+    now: (ctx.now ?? Date.now)(),
+    ...(extra.allowed === undefined ? {} : { allowed: extra.allowed }),
+    yam: ctx.yam ?? new YamIdentity(ctx.stateDir),
+    except: (await ctx.launchedForSessions?.()) ?? [],
+    pids: (await ctx.viewHosts?.()) ?? [],
+  });
+}
+
+/** A refusal of a whole batch before anything was sent: the envelope, and every event's outcome. */
+function batchRefusal(
+  session: string | undefined,
+  events: readonly unknown[],
+  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION",
+  message: string,
+  extra: { next?: ErrorNext | { kind: "screenshot" }; details?: Record<string, unknown>; retryable?: boolean; index?: number } = {},
+): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, code, message, extra.details) as { error: Record<string, unknown> } & Record<string, unknown>;
+  const at = extra.index ?? 0;
+  const outcomes = events.map((event, index) => {
+    const type = typeof (event as { type?: unknown })?.type === "string" ? String((event as { type: string }).type) : "?";
+    return index === at ? { index, type, status: "refused", code, reason: message } : { index, type, status: "not-run" };
+  });
+  return {
+    ...envelope,
+    result: { outcomes, verified: false },
+    error: { ...envelope.error, ...(extra.retryable === undefined ? {} : { retryable: extra.retryable }), ...(extra.next === undefined ? {} : { next: extra.next }) },
+  };
+}
+
+/**
+ * Decide a batch's checks as one, and ask once for it (design §7.1, §12.1):
+ * allowed when every check is; refused at once when one is refused in a way
+ * no answer changes — excluded, stopped, denied; otherwise one request names
+ * every application it would touch and everything it would type, and *Allow
+ * once* approves this batch alone, by the hash of who asks, the session, the
+ * frame and the events (§5.1).
+ */
+async function decideBatch(
+  ctx: AccessPointContext,
+  connection: Connection,
+  checks: readonly Check[],
+  batchArgs: { session: string; frame: string | null; events: readonly unknown[] },
+  preview: readonly string[],
+  secrets: readonly string[],
+  reason: string | undefined,
+): Promise<{ readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" } } | { readonly refused: Record<string, unknown> }> {
+  const agent = ctx.principals.agentOf(connection);
+  const batch = agent === undefined ? undefined : batchOf(agent.id, "input", batchArgs);
+  const ask = (check: Check): Check => (batch === undefined ? check : { ...check, batch });
+  const decideAll = async (): Promise<Decision[]> => {
+    const out: Decision[] = [];
+    for (const check of checks) out.push(await decideCheck(ctx, connection, ask(check)));
+    return out;
+  };
+  const allowedOf = (decisions: readonly Decision[]): Set<Permission> => new Set(checks.filter((_, at) => decisions[at]!.effect === "allow").map((one) => one.permission));
+  const consume = (decisions: readonly Decision[]): void => {
+    for (const one of decisions) if (one.effect === "allow" && one.grant !== undefined) ctx.requests?.consume(one.grant);
+  };
+  const refuse = (decision: Extract<Decision, { effect: "deny" }>, check: Check, request?: AccessRequest): { refused: Record<string, unknown> } => ({
+    refused: batchRefusal(batchArgs.session, batchArgs.events, decision.code, decision.message, {
+      next: decision.next,
+      details: { kind: decision.kind, permissions: [check.permission], ...requestDetails(request) },
+      retryable: decision.asked === true,
+    }),
+  });
+  const decisions = await decideAll();
+  if (decisions.every((one) => one.effect === "allow")) {
+    consume(decisions);
+    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }) };
+  }
+  // Refused in a way no answer changes: excluded, stopped, or what a person denied.
+  const final = decisions.findIndex((one) => one.effect === "deny" && one.asked !== true);
+  if (final !== -1) return refuse(decisions[final] as Extract<Decision, { effect: "deny" }>, checks[final]!);
+  const first = decisions.findIndex((one) => one.effect !== "allow");
+  if (agent === undefined || ctx.requests === undefined) return refuse(asDeny(decisions[first]!), checks[first]!);
+  const waiting = checks.filter((_, at) => decisions[at]!.effect !== "allow");
+  const made = ctx.requests.ask(
+    {
+      agent: agent.id,
+      configuration: agent.configuration,
+      label: agent.label,
+      ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+      ...(agent.server === undefined ? {} : { server: agent.server }),
+    },
+    {
+      asks: batchAsks(waiting),
+      ...(batch === undefined ? {} : { batch }),
+      preview: [...preview],
+      ...(secrets.length === 0 ? {} : { secrets: [...secrets] }),
+      ...(reason === undefined ? {} : { reason }),
+    },
+  );
+  const request = "request" in made ? made.request : made.waiting;
+  // What the agent is told names no application: one in the sensitive set or the exclusions is not said (§7.3).
+  const asked = `Yam asked the person to let ${agent.name} use what this would touch on the screen${request === undefined ? "" : ` (request ${request.id})`}. Nothing was done.`;
+  const waitRefusal = (message: string, next: ErrorNext, retryable: boolean, about?: AccessRequest): { refused: Record<string, unknown> } => ({
+    refused: batchRefusal(batchArgs.session, batchArgs.events, "PERMISSION_REQUIRED", message, {
+      next,
+      retryable,
+      details: { kind: "grant", permissions: [...new Set(waiting.map((one) => one.permission))], ...requestDetails(about) },
+    }),
+  });
+  if (decisions.some((one) => one.effect === "deny")) {
+    // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
+    const nobody = decisions.find((one) => one.effect === "deny") as Extract<Decision, { effect: "deny" }>;
+    return waitRefusal(nobody.message, nobody.next, true, request);
+  }
+  if ("refused" in made) {
+    return waitRefusal(made.refused, made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" }, made.why === "quota", made.waiting);
+  }
+  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  if (answered.status === "approved") {
+    const again = await decideAll();
+    if (again.every((one) => one.effect === "allow")) {
+      consume(again);
+      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" } };
+    }
+    const still = again.findIndex((one) => one.effect !== "allow");
+    return refuse(asDeny(again[still]!), checks[still]!, answered);
+  }
+  if (answered.status === "denied") return waitRefusal("The person said no. Nothing was done.", { kind: "do-not-retry" }, false, answered);
+  return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
+}
+
+/**
+ * The display, decided (computer-control design §4, §10–§12; CA-K05): what
+ * wave 3a refused here for everyone now goes through the decision point.
+ *
+ * - A connect that names a display, or the display adapter, needs
+ *   `screen.view` on that display, and opens with the names a stop of its
+ *   agent may give it.
+ * - A screenshot of a display session needs the same, and is masked by what
+ *   the principal's `screen.view` grants cover.
+ * - A snapshot of one lists what those grants cover, and every other window
+ *   as not shared.
+ * - `input` is resolved first, its checks decided as one and asked about
+ *   once, and run under the guard set the principal's grants make.
+ *
+ * Answers nothing for a call that does not reach the display.
+ */
+async function admitDisplay(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Admission | undefined> {
+  if (!reachesTheDisplay(ctx, operation, args)) return undefined;
+  const session = sessionOf(args);
+  if (operation === "connect") {
+    const id = typeof args["display"] === "string" ? args["display"] : "primary";
+    const display = displayIdOf(id);
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    /*
+     * Named as the window system names it from here on, so one hold covers a
+     * display however a session named it — `primary` or `:99` (§10.1) — and
+     * two sessions on it cannot inject at once.
+     */
+    const admitted: Record<string, unknown> = { ...args, display, displayOpen: { id: display, principals: stopNames(ctx, connection) } };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  const entry = ctx.sessions.get(session!)!;
+  const display = entry.surface.displayName?.() ?? "primary";
+  if (operation === "snapshot") return { args: { ...args, guard: await guardOf(ctx, connection, display) } };
+  if (operation === "screenshot") {
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display) };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  // input: resolved first (§12.1), every check decided as one, asked about once.
+  const parsed = inputRequestSchema.safeParse({
+    ...(args["frame"] === undefined ? {} : { frame: args["frame"] }),
+    events: args["events"],
+    ...(args["screenshot"] === undefined ? {} : { screenshot: args["screenshot"] }),
+  });
+  const events = Array.isArray(args["events"]) ? (args["events"] as unknown[]) : [];
+  if (!parsed.success) {
+    return { refused: batchRefusal(session, events, "INVALID_ARGUMENT", "A batch is one to fifty events, each a pointer or key event as the input operation describes them. Nothing was sent.") };
+  }
+  if (entry.surface.resolveInput === undefined) {
+    return { refused: batchRefusal(session, events, "UNSUPPORTED_OPERATION", "This session cannot take input on the screen. Nothing was sent.") };
+  }
+  const plan = await entry.surface.resolveInput(parsed.data);
+  if (plan.refused !== undefined) {
+    const { index, code, message, next, details } = plan.refused;
+    const known = ["INVALID_ARGUMENT", "STALE_REFERENCE"] as const;
+    const as = (known as readonly string[]).includes(code) ? (code as (typeof known)[number]) : "INVALID_ARGUMENT";
+    return { refused: batchRefusal(session, events, as, message, { index, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }), retryable: as === "STALE_REFERENCE" }) };
+  }
+  const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
+  // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
+  for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
+  const except = (await ctx.launchedForSessions?.()) ?? [];
+  const apps = judgeApplications(plan, yam, except);
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  const decided = await decideBatch(
+    ctx,
+    connection,
+    batchChecks(plan, apps),
+    { session: session!, frame: plan.frame ?? null, events: parsed.data.events },
+    batchPreview(plan, apps, secrets),
+    secrets,
+    typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
+  );
+  if ("refused" in decided) return { refused: decided.refused };
+  const guard = await guardOf(ctx, connection, display, {
+    ...(decided.batch === undefined ? {} : { batch: decided.batch }),
+    allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
+  });
+  // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
+  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard };
+  return decided.access === undefined ? { args: admitted } : { args: admitted, access: decided.access };
 }
 
 /** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
@@ -815,19 +1078,10 @@ export async function admit(
   args: Record<string, unknown>,
 ): Promise<Admission> {
   const principal: Principal = connection.principal;
+  // What only the broker hands the dispatcher — the guard set, how a display opens — never comes from a caller.
+  const { guard: _guard, displayOpen: _displayOpen, ...clean } = args;
+  args = clean;
   const session = sessionOf(args);
-
-  /*
-   * Nothing reaches the display in this version (CA-K01; the owner's answer
-   * of 2026-10-12): not an agent, not a script, not the person on any
-   * channel. Wave 3b puts the display behind this decision point, with
-   * attendance and the audit (CA-K05); until then every call that would open
-   * a display session, run input, or look at a display is refused here,
-   * before a check is asked or anything is dispatched.
-   */
-  if (reachesTheDisplay(ctx, operation, args)) {
-    return { refused: displayRefusal(makeRequestId(), session) };
-  }
 
   /*
    * A stopped agent acts on nothing until a person resumes (PA-08, design
@@ -852,12 +1106,42 @@ export async function admit(
    * person takes any target (§8 step 5).
    */
   const onTheApp = principal.kind === "person" && principal.channel === "app";
-  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request") && touchesTheDisplay(session === undefined ? undefined : ctx.sessions.get(session))) {
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request" || operation === "input") && touchesTheDisplay(entry)) {
+    return { refused: stoppedRefusal(session) };
+  }
+  /*
+   * And looking at the display, or opening a session on it, during a stop of
+   * everyone (W3A-17; W2U-70: a display screenshot is looking at the screen),
+   * for anyone but the person on the app channel: the decision point refuses
+   * `screen.view` then too, and this says so before a request is made.
+   */
+  if (stop?.global === true && !onTheApp && reachesTheDisplay(ctx, operation, args) && operation !== "snapshot") {
     return { refused: stoppedRefusal(session) };
   }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;
-  for (const check of checksFor(operation, args)) {
+  const display = await admitDisplay(ctx, connection, operation, args);
+  if (display !== undefined) {
+    if ("refused" in display) return display;
+    args = display.args;
+    access = display.access;
+  }
+  /*
+   * What a flag allows and nobody has confirmed is decided last (D10): where
+   * another check of the same call is refused anyway — a program no flag
+   * names, beside one a flag names — that refusal is the call's, word for
+   * word as before D10, and nothing is asked about the held one. Looked at
+   * first and not recorded; the loop below records what it decides.
+   */
+  const asked = display === undefined ? checksFor(operation, args) : [];
+  const held = new Set<Check>();
+  for (const check of asked.length > 1 ? asked : []) {
+    const quiet = await decideCheck(ctx, connection, check, true);
+    if (quiet.effect !== "allow" && quiet.grant?.reason === UNCONFIRMED) held.add(check);
+  }
+  const checks = [...asked.filter((one) => !held.has(one)), ...asked.filter((one) => held.has(one))];
+  for (const check of checks) {
     const answered = await decideAsking(ctx, connection, check, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
     access = answered.access ?? access;
@@ -887,6 +1171,7 @@ async function admitAgent(
       ...(typeof args["adapter"] === "string" ? { adapter: args["adapter"] } : {}),
       ...(typeof args["app"] === "string" ? { app: args["app"] } : {}),
       ...(typeof args["attach"] === "string" ? { attach: args["attach"] } : {}),
+      ...(typeof args["display"] === "string" ? { display: args["display"] } : {}),
     });
     if (target !== undefined) {
       for (const row of ctx.sessions.list()) {

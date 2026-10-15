@@ -253,6 +253,144 @@ export const SENSITIVE_APPLICATIONS = [
   },
 ] as const;
 
+/* ── applications on Linux X11, by what the X server says owns a window ───── */
+
+/**
+ * How an application is known on Linux X11 (design §4, §10.2; CA-K05).
+ *
+ * The X server gives a window's owner as a process (the X Resource
+ * extension), and the operating system gives that process's executable and
+ * its name (`/proc/<pid>/exe`, `/proc/<pid>/comm`) — never a class or a title
+ * a client writes on its own window. So an application is named on X11 by its
+ * executable's file name, or by the name the system keeps for the process,
+ * and a person's name for it ("Chrome", "GNOME Terminal") is this table's
+ * row. `exe:<path>` names one executable by its real path.
+ *
+ * A row's `category`, when it has one, puts it in the sensitive set (§10.2):
+ * covered only by a grant that names it. A row with `never` is a hard
+ * exclusion on Linux: no grant covers it. Anything not in the table is an
+ * ordinary application, named by its executable's file name, which `*`
+ * covers. The table is matched by file name, so a copy of a terminal renamed
+ * to something no row lists is not in the sensitive set: the design's threat
+ * model says so (T4), and an addition here is a reviewed change.
+ */
+export interface LinuxApplication {
+  /** What a person calls it: what a request and a refusal say. */
+  readonly name: string;
+  /** The executable file names and process names it runs as, lower case. */
+  readonly executables: readonly string[];
+  readonly category?: (typeof SENSITIVE_APPLICATIONS)[number]["category"];
+  /** A hard exclusion: never driven, whatever is granted. */
+  readonly never?: true;
+}
+
+export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
+  // Terminals.
+  { name: "GNOME Terminal", executables: ["gnome-terminal", "gnome-terminal-server", "gnome-terminal.real"], category: "terminals" },
+  { name: "Konsole", executables: ["konsole"], category: "terminals" },
+  { name: "xterm", executables: ["xterm", "uxterm"], category: "terminals" },
+  { name: "kitty", executables: ["kitty"], category: "terminals" },
+  { name: "Alacritty", executables: ["alacritty"], category: "terminals" },
+  { name: "WezTerm", executables: ["wezterm", "wezterm-gui"], category: "terminals" },
+  { name: "Ghostty", executables: ["ghostty"], category: "terminals" },
+  { name: "Warp", executables: ["warp", "warp-terminal"], category: "terminals" },
+  { name: "Tilix", executables: ["tilix"], category: "terminals" },
+  { name: "Terminator", executables: ["terminator"], category: "terminals" },
+  { name: "rxvt", executables: ["rxvt", "urxvt", "urxvtd", "rxvt-unicode"], category: "terminals" },
+  { name: "XFCE Terminal", executables: ["xfce4-terminal"], category: "terminals" },
+  { name: "LXTerminal", executables: ["lxterminal"], category: "terminals" },
+  { name: "MATE Terminal", executables: ["mate-terminal"], category: "terminals" },
+  { name: "st", executables: ["st"], category: "terminals" },
+  { name: "foot", executables: ["foot", "footclient"], category: "terminals" },
+  { name: "Console", executables: ["kgx", "gnome-console"], category: "terminals" },
+  // Programs that run code: editors with terminals, IDEs, file managers that open programs.
+  { name: "Visual Studio Code", executables: ["code", "code-oss", "codium", "vscodium"], category: "runs code" },
+  { name: "Cursor", executables: ["cursor"], category: "runs code" },
+  { name: "JetBrains IDEs", executables: ["idea", "pycharm", "webstorm", "goland", "clion", "rider", "phpstorm", "rubymine", "datagrip", "studio"], category: "runs code" },
+  { name: "Zed", executables: ["zed", "zeditor"], category: "runs code" },
+  { name: "Files", executables: ["nautilus"], category: "runs code" },
+  { name: "Dolphin", executables: ["dolphin"], category: "runs code" },
+  { name: "Thunar", executables: ["thunar"], category: "runs code" },
+  { name: "Nemo", executables: ["nemo"], category: "runs code" },
+  { name: "PCManFM", executables: ["pcmanfm", "pcmanfm-qt"], category: "runs code" },
+  { name: "Caja", executables: ["caja"], category: "runs code" },
+  // Browsers: an address bar opens local files and script addresses, and a drop puts a file into a page.
+  { name: "Chrome", executables: ["chrome", "google-chrome", "google-chrome-stable"], category: "browsers" },
+  { name: "Chromium", executables: ["chromium", "chromium-browser", "headless_shell", "chrome-headless-shell"], category: "browsers" },
+  { name: "Firefox", executables: ["firefox", "firefox-esr", "firefox-bin"], category: "browsers" },
+  { name: "Edge", executables: ["msedge", "microsoft-edge", "microsoft-edge-stable"], category: "browsers" },
+  { name: "Brave", executables: ["brave", "brave-browser"], category: "browsers" },
+  { name: "Epiphany", executables: ["epiphany", "epiphany-browser"], category: "browsers" },
+  // Credentials.
+  { name: "1Password", executables: ["1password"], category: "credentials" },
+  { name: "Bitwarden", executables: ["bitwarden"], category: "credentials" },
+  { name: "KeePassXC", executables: ["keepassxc"], category: "credentials" },
+  { name: "Passwords and Keys", executables: ["seahorse"], category: "credentials" },
+  // System settings.
+  { name: "Settings", executables: ["gnome-control-center", "systemsettings", "systemsettings5", "xfce4-settings-manager", "mate-control-center"], category: "system settings" },
+  // The operating system's shell.
+  { name: "GNOME Shell", executables: ["gnome-shell"], category: "operating system shell" },
+  { name: "KRunner", executables: ["krunner"], category: "operating system shell" },
+  { name: "Plasma", executables: ["plasmashell"], category: "operating system shell" },
+  { name: "rofi", executables: ["rofi"], category: "operating system shell" },
+  { name: "dmenu", executables: ["dmenu"], category: "operating system shell" },
+  // Never driven (§10.2): what asks for a password or locks the screen.
+  {
+    name: "an authentication prompt",
+    executables: ["polkit-gnome-authentication-agent-1", "polkit-kde-authentication-agent-1", "polkit-mate-authentication-agent-1", "lxpolkit", "lxqt-policykit-agent", "xfce-polkit", "mate-polkit"],
+    never: true,
+  },
+  { name: "a password prompt", executables: ["gcr-prompter", "gcr4-ssh-askpass", "ssh-askpass", "pinentry", "pinentry-gnome3", "pinentry-gtk-2", "pinentry-qt"], never: true },
+  {
+    name: "the screen lock",
+    executables: ["gnome-screensaver", "xscreensaver", "xscreensaver-auth", "light-locker", "i3lock", "slock", "xsecurelock", "xlock", "kscreenlocker_greet", "cinnamon-screensaver", "mate-screensaver", "xfce4-screensaver"],
+    never: true,
+  },
+];
+
+const fileName = (path: string): string => {
+  const parts = path.replace(/\\/g, "/").split("/");
+  return parts[parts.length - 1] ?? "";
+};
+
+/**
+ * What a process is as an application on Linux X11: the names a scope may name
+ * it by (its executable's file name, the system's name for the process, and a
+ * person's name for it), the name a person reads, and whether it is in the
+ * sensitive set or never driven. By the executable and the process name the
+ * operating system gives — never by what a window calls itself.
+ */
+export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }): {
+  readonly name: string;
+  readonly names: readonly string[];
+  readonly category?: LinuxApplication["category"];
+  readonly never?: true;
+} {
+  const file = owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase();
+  const comm = (owner.name ?? "").toLowerCase();
+  const row = LINUX_APPLICATIONS.find((one) => one.executables.includes(file) || (comm !== "" && one.executables.includes(comm)));
+  const names = [...new Set([file, comm, ...(row === undefined ? [] : [row.name.toLowerCase()])].filter((one) => one !== ""))];
+  return {
+    name: row?.name ?? (file !== "" ? fileName(owner.executable!) : owner.name ?? "an application"),
+    names,
+    ...(row?.category === undefined ? {} : { category: row.category }),
+    ...(row?.never === true ? { never: true as const } : {}),
+  };
+}
+
+/** Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. */
+export function linuxNamesFor(entry: string): string[] {
+  const wanted = entry.trim().toLowerCase();
+  const row = LINUX_APPLICATIONS.find((one) => one.name.toLowerCase() === wanted || one.executables.includes(wanted));
+  return [...new Set([wanted, ...(row === undefined ? [] : row.executables)])];
+}
+
+/** The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. */
+export const LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables);
+
+/** The executable names never driven on Linux, lower case (§10.2's hard exclusions). */
+export const LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
+
 /** Chords the operating system or window manager consumes; they need `input.system`. */
 export const OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const;
 

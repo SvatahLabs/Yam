@@ -26,6 +26,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { confirmAgent } from "./fixtures/confirm.js";
 
 /**
  * The desktop adapter this host's broker accepts. The fake surface stands in
@@ -123,6 +124,13 @@ afterAll(async () => {
   rmSync(state, { recursive: true, force: true });
 });
 
+
+/** An agent whose configuration a person has confirmed (D10), so what its flags allow is allowed: this file tests something else. */
+const ready = async <A extends Parameters<typeof confirmAgent>[0]>(address: A): Promise<A> => {
+  await confirmAgent(address, state);
+  return address;
+};
+
 let n = 0;
 const agent = (pid: number, name: string) => ({
   url: broker.url,
@@ -161,8 +169,8 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
    * and its list shows the first agent's session.
    */
   it("refuses a second agent acting on, reading or capturing the first's session, until a person shares it", async () => {
-    const first = agent(100, "first");
-    const second = agent(200, "second");
+    const first = await ready(agent(100, "first"));
+    const second = await ready(agent(200, "second"));
     const opened = await op(first, "connect", { url: "https://example.com/" });
     expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
     const session = opened.result!.sessionId!;
@@ -207,8 +215,8 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
    * call on the session is refused and what it held there is released.
    */
   it("lets a person list and revoke a share, and the agent is refused from then on (W1B-18)", async () => {
-    const first = agent(100, "sharer");
-    const second = agent(200, "sharee");
+    const first = await ready(agent(100, "sharer"));
+    const second = await ready(agent(200, "sharee"));
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
     const surface = `surface-${opening}`;
     const sharee = await idOf(second);
@@ -350,7 +358,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     };
 
     // An agent that is not paired: past the hour, or always, is refused, whatever names Yam — and nothing is allowed.
-    const unpaired = agent(300, "asks-for-yam");
+    const unpaired = await ready(agent(300, "asks-for-yam"));
     const byName = await ask(unpaired, { permission: "app.drive", scope: ["Yam"] });
     for (const until of ["3650d", "2h", "61m", "always"]) {
       const refused = await approve(byName, until);
@@ -412,7 +420,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     await accessBroker(person(), "DELETE", `/access/grants/${(wildcard.body as { grant: { id: string } }).grant.id}`);
 
     // The way it comes about: an agent asks to use Yam, and a person allows the bundle until it disconnects.
-    const asker = agent(300, "uses-yam");
+    const asker = await ready(agent(300, "uses-yam"));
     const asked = await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "input.keyboard", scope: ["Yam"] }], reason: "test Yam" });
     const request = (asked.body as { request: { id: string } }).request.id;
     expect((await accessBroker(person(), "POST", `/access/requests/${request}/approve`, { until: "disconnect" })).status).toBe(200);
@@ -431,7 +439,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
    */
   it("makes the app's answers inert while a session on Yam is shared with an agent (W2-12)", async () => {
     const drivers = async (): Promise<unknown> => ((await accessBroker(person(), "GET", "/access")).body as { yamDrivers?: unknown }).yamDrivers;
-    const sharee = agent(200, "yam-sharee");
+    const sharee = await ready(agent(200, "yam-sharee"));
     const id = await idOf(sharee);
     const open = async (args: Record<string, unknown>): Promise<string> => (await op(person(), "connect", args)).result!.sessionId!;
     const unshare = async (session: string): Promise<number> => (await accessBroker(person(), "DELETE", `/access/shares/${session}/${id}`)).status;
@@ -541,7 +549,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
     expect(await drivers()).toEqual([]);
 
     // An agent's session on Yam, by its name and by the process another name turned out to be.
-    const opener = agent(300, "opens-yam");
+    const opener = await ready(agent(300, "opens-yam"));
     for (const app of ["Yam", "Electron"]) {
       const grant = await nameYam("*");
       const opened = await op(opener, "connect", { app, adapter: DESKTOP });
@@ -733,7 +741,7 @@ describe("sessions belong to whoever opened them (PA-15)", () => {
   });
 
   it("leaves a person and an unattributed client as they are (D4), and the owner sees every one of its own", async () => {
-    const first = agent(100, "owner");
+    const first = await ready(agent(100, "owner"));
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
     expect((await op(unattributed(), "snapshot", { session })).status).toBe("succeeded");
     const byPerson = await op(person(), "act", { session, action: "navigate", args: { url: "https://example.com/next" } });
@@ -772,7 +780,7 @@ describe("the inert rule at the broker (W2U-69)", () => {
      * server too (W2U-07), and every other case here asks from the server at 300.
      */
     byPid.set(320, proc(320, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
-    const asker = agent(320, "asks-the-app");
+    const asker = await ready(agent(320, "asks-the-app"));
     const ask = async (scope: string): Promise<string> =>
       ((await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: [scope] }], reason: "the inert rule" })).body as { request: { id: string } }).request.id;
     try {
@@ -824,7 +832,7 @@ describe("holds and leases are kept per target (PA-15)", () => {
    * for every session): the second session's act goes through around the hold.
    */
   it("a hold taken through one session on an application holds the other session on it too", async () => {
-    const first = agent(100, "holder");
+    const first = await ready(agent(100, "holder"));
     const one = (await op(first, "connect", { app: "TextEdit", adapter: DESKTOP })).result!.sessionId!;
     const two = (await op(first, "connect", { app: "textedit", adapter: DESKTOP })).result!.sessionId!;
     expect(one).not.toBe(two);
@@ -852,7 +860,7 @@ describe("everything expires (PA-17)", () => {
    * nothing, the hold test by removing the coordination store's limit.
    */
   it("closes a session idle past its limit, and keeps one in use", async () => {
-    const first = agent(100, "idler");
+    const first = await ready(agent(100, "idler"));
     const idle = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
     const busy = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
     clock += LIMITS.sessionIdleMs / 2;
@@ -866,7 +874,7 @@ describe("everything expires (PA-17)", () => {
   });
 
   it("closes a session past its absolute limit, however busy", async () => {
-    const first = agent(100, "busy");
+    const first = await ready(agent(100, "busy"));
     const session = (await op(first, "connect", { url: "https://example.com/" })).result!.sessionId!;
     for (let used = 0; used <= LIMITS.sessionMaxMs; used += LIMITS.sessionIdleMs / 2) {
       clock += LIMITS.sessionIdleMs / 2;
@@ -876,7 +884,7 @@ describe("everything expires (PA-17)", () => {
   });
 
   it("releases a hold nobody renews past its limit, so another can take the target", async () => {
-    const first = agent(100, "keeper");
+    const first = await ready(agent(100, "keeper"));
     const session = (await op(first, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
     expect((await op(first, "control", { session, action: "take" })).status).toBe("succeeded");
     clock += LIMITS.holdMaxMs - 1;
@@ -903,6 +911,7 @@ describe("everything expires (PA-17)", () => {
     });
     try {
       const keeper = { ...agent(100, "minute"), url: limited.url };
+      await confirmAgent(keeper, own);
       const session = (await op(keeper, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
       expect((await op(keeper, "control", { session, action: "take" })).status).toBe("succeeded");
       at += 61_000;

@@ -37,6 +37,7 @@ import {
   urlsIn,
 } from "../src/server.js";
 import { MCP_CORPUS } from "./corpus.js";
+import { confirmClient } from "./fixtures/confirm.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");
@@ -81,6 +82,8 @@ async function connect(
   const client = new Client({ name: clientName, version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+  // What its flags allow is what this file tests, not D10's wait for a person: its configuration is confirmed (design §5.3).
+  if ((policy.allowPrograms ?? []).length > 0) await confirmClient(client);
   return {
     client,
     built,
@@ -667,6 +670,8 @@ describe("a paired agent over stdio (PA-16, CA-U07)", () => {
       const client = new Client({ name: "stdio-twin", version: "0" });
       await client.connect(transport);
       try {
+        // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who it is.
+        await confirmClient(client, state);
         const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as { result: { sessionId: string } };
         const taken = answer(await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } })) as { result: { holder: string } };
         await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });

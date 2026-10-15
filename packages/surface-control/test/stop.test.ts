@@ -36,6 +36,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { confirmAgent } from "./fixtures/confirm.js";
 
 /** Lets a reading that waits on a named pipe go, a while on (W2U-38). */
 const OPEN_PIPES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "open-pipes.mjs");
@@ -209,6 +210,13 @@ afterAll(async () => {
   rmSync(state, { recursive: true, force: true });
 });
 
+
+/** An agent whose configuration a person has confirmed (D10), so what its flags allow is allowed: this file tests something else. */
+const ready = async <A extends Parameters<typeof confirmAgent>[0]>(address: A): Promise<A> => {
+  await confirmAgent(address, state);
+  return address;
+};
+
 let n = 0;
 const agent = (pid: number, name: string, url = () => broker.url) => ({
   get url() {
@@ -234,8 +242,8 @@ describe("what a stop does in the broker (design §8)", () => {
    * file: the stopped agent's connect is opened.
    */
   it("refuses a stopped agent ACCESS_STOPPED, and leaves another agent alone", async () => {
-    const one = agent(100, "stopped-one");
-    const other = agent(200, "other-one");
+    const one = await ready(agent(100, "stopped-one"));
+    const other = await ready(agent(200, "other-one"));
     const stopped = await accessBroker(unattributed(), "POST", "/access/stop", { agent: await idOf(one) });
     expect(stopped.status).toBe(200);
     const refused = await op(one, "connect", { url: "https://example.com/" });
@@ -257,11 +265,11 @@ describe("what a stop does in the broker (design §8)", () => {
    * introduction connected `bash` at once.
    */
   it("keeps one stopped agent stopped when it comes back as a new connection, until a person resumes it", async () => {
-    const first = agent(100, "comes-back");
+    const first = await ready(agent(100, "comes-back"));
     const id = await idOf(first);
     expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
     // The same process and configuration, introduced again.
-    const again = agent(100, "comes-back");
+    const again = await ready(agent(100, "comes-back"));
     expect(await idOf(again)).not.toBe(id);
     expect((await op(again, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
     const other = await op(agent(200, "not-stopped"), "connect", { url: "https://example.com/" });
@@ -285,7 +293,7 @@ describe("what a stop does in the broker (design §8)", () => {
     const watching = new AbortController();
     const view = await openAccessEvents(person(), watching.signal);
     expect(view.status).toBe(200);
-    const one = agent(100, "waiter");
+    const one = await ready(agent(100, "waiter"));
     const opened = await op(one, "connect", { url: "https://example.com/" });
     const session = opened.result!.sessionId!;
     const before = reached.length;
@@ -317,7 +325,7 @@ describe("what a stop does in the broker (design §8)", () => {
    * the app's notice came as the app (W2-09) and so arrived later.
    */
   it("leaves a stop lifted that a person resumed before the trigger's notice of it came (W2-48)", async () => {
-    const one = agent(100, "resumed-before-notice");
+    const one = await ready(agent(100, "resumed-before-notice"));
     // The trigger writes the stop first, as `yam stop` and the app's Stop do.
     const written = writeStop(state, { by: "You (Yam)" }).at!;
     expect((await resume()).status).toBe(200);
@@ -346,7 +354,7 @@ describe("what a stop does in the broker (design §8)", () => {
    * 17. A stop is done before a resume lifts it (design §8).
    */
   it("does a stop it had not yet done before a person's resume lifts it, though the trigger's notice comes later (W2U-29)", async () => {
-    const one = agent(100, "resumed-at-once");
+    const one = await ready(agent(100, "resumed-at-once"));
     const entries = (): string[] =>
       (existsSync(join(state, "audit")) ? readdirSync(join(state, "audit")).sort() : [])
         .filter((name) => name.endsWith(".jsonl"))
@@ -384,7 +392,7 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   it("is resumed only by a person", async () => {
-    const one = agent(100, "resumer");
+    const one = await ready(agent(100, "resumer"));
     await accessBroker(one, "POST", "/access/stop", {});
     expect((await resume(one)).status).toBe(403);
     expect((await resume(unattributed())).status).toBe(403);
@@ -397,7 +405,7 @@ describe("what a stop does in the broker (design §8)", () => {
     await accessBroker(unattributed(), "POST", "/access/stop", {});
     await broker.close();
     broker = await start();
-    const one = agent(100, "after-restart");
+    const one = await ready(agent(100, "after-restart"));
     expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
     expect((await resume()).status).toBe(200);
     expect((await op(one, "connect", { url: "https://example.com/" })).status).toBe("succeeded");
@@ -411,7 +419,7 @@ describe("what a stop does in the broker (design §8)", () => {
    * agent could act again, and it stayed stopped.
    */
   it("resumes one stopped agent after the broker restarted, its configuration with it", async () => {
-    const one = agent(100, "resumed-after-restart");
+    const one = await ready(agent(100, "resumed-after-restart"));
     const id = await idOf(one);
     expect((await accessBroker(unattributed(), "POST", "/access/stop", { agent: id })).status).toBe(200);
     await broker.close();
@@ -430,7 +438,7 @@ describe("what a stop does in the broker (design §8)", () => {
    * decision point reads the file. Shown failing the same way.
    */
   it("is in force the moment the file is written, whoever wrote it", async () => {
-    const one = agent(100, "file-written");
+    const one = await ready(agent(100, "file-written"));
     writeStop(state, { by: "yam stop" });
     expect((await op(one, "connect", { url: "https://example.com/" })).error?.code).toBe("ACCESS_STOPPED");
     if (process.platform !== "win32") {
@@ -445,7 +453,7 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   it("cancels a stopped agent's running call, which says its outcome is unknown, and passes the adapter its signal", async () => {
-    const one = agent(100, "running");
+    const one = await ready(agent(100, "running"));
     const session = (await op(one, "connect", { url: "https://example.com/" })).result!.sessionId!;
     const running = op(one, "act", { session, action: "navigate", args: { url: "https://example.com/slow" } });
     while (slowAct === undefined) await new Promise((done) => setTimeout(done, 5));
@@ -462,7 +470,7 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   it("releases agents' holds so the person can take any target, and revokes what they were allowed for a while", async () => {
-    const one = agent(100, "holder");
+    const one = await ready(agent(100, "holder"));
     const session = (await op(one, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
     expect((await op(one, "control", { session, action: "take" })).status).toBe("succeeded");
     // A time-boxed approval for this agent, the way an answered request makes one.
@@ -511,7 +519,7 @@ describe("what a stop does in the broker (design §8)", () => {
     expect(logged() - before, "everyone's stop").toBe(1);
     expect((await resume()).status).toBe(200);
 
-    const one = agent(100, "once-alone");
+    const one = await ready(agent(100, "once-alone"));
     const id = await idOf(one);
     before = logged();
     writeStop(state, { agent: id, by: "yam stop" });
@@ -523,10 +531,10 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   it("does all of one agent's stop that it only finds on disk, its configuration included (W1B-13)", async () => {
-    const one = agent(100, "from-disk");
+    const one = await ready(agent(100, "from-disk"));
     const id = await idOf(one);
     // The same agent, introduced again, holds a target: the stop names the first connection.
-    const twin = agent(100, "from-disk");
+    const twin = await ready(agent(100, "from-disk"));
     const session = (await op(twin, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
     expect((await op(twin, "control", { session, action: "take" })).status).toBe("succeeded");
     const made = (await accessBroker(one, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["python3"] }], reason: "x" })).body as {
@@ -564,7 +572,8 @@ describe("what a stop does in the broker (design §8)", () => {
       const made = (await accessBroker(person(), "POST", "/access/agents", { name: `paired, stopped by ${trigger}` })).body as { agent: { id: string }; credential: string };
       const record = made.agent.id;
       const address = agent(100, "whatever its client says");
-      const one = { ...address, hello: { ...address.hello, credential: made.credential } };
+      // Paired, its configuration is keyed by its record: that is the one a person confirms (D10).
+      const one = await ready({ ...address, hello: { ...address.hello, credential: made.credential } });
       // A hold, an approval for an hour, and a call running when the stop comes.
       const held = (await op(one, "connect", { app: "Notes", adapter: DESKTOP })).result!.sessionId!;
       expect((await op(one, "control", { session: held, action: "take" })).status).toBe("succeeded");
@@ -601,7 +610,7 @@ describe("what a stop does in the broker (design §8)", () => {
   });
 
   it("suspends a persistent grant while stopped, and it holds again after resume", async () => {
-    const one = agent(100, "persistent");
+    const one = await ready(agent(100, "persistent"));
     const id = await idOf(one);
     writePolicy(state, [
       {
@@ -679,11 +688,11 @@ describe("what a stop does in the broker (design §8)", () => {
    * the policy, was only suspended by the stop, and held again after Resume.
    */
   it("takes back a person's own grants for a while at a stop, from the policy too, and only suspends a lasting one (W2U-06)", async () => {
-    const one = agent(100, "allowed-for-a-while");
+    const one = await ready(agent(100, "allowed-for-a-while"));
     const id = await idOf(one);
     const configuration = await configurationOf(id);
     const made = (await accessBroker(person(), "POST", "/access/agents", { name: "allowed always" })).body as { agent: { id: string }; credential: string };
-    const address = agent(100, "allowed always");
+    const address = await ready(agent(100, "allowed always"));
     const paired = { ...address, hello: { ...address.hello, credential: made.credential } };
     // For a while, to every principal a grant can name: a connection, a configuration, every agent, and scripts.
     const forAWhile = [
@@ -758,7 +767,7 @@ describe("what a stop does in the broker (design §8)", () => {
    * which name principals this stop did not stop.
    */
   it("takes back only the stopped agent's grants for a while when one agent is stopped (W2U-06)", async () => {
-    const stopped = agent(100, "stopped-alone-for-a-while");
+    const stopped = await ready(agent(100, "stopped-alone-for-a-while"));
     const id = await idOf(stopped);
     const theirs = [
       await grantAsPerson({ permission: "program.start", scope: ["python3"], agent: id, until: "1h" }),

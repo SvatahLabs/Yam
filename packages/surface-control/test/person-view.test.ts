@@ -27,6 +27,7 @@ import {
   type ProcessTable,
   type RunningBroker,
 } from "../src/index.js";
+import { confirmAgent } from "./fixtures/confirm.js";
 
 const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
 function fakeSurface(kind: "web" | "desktop" = "web"): AgentSurface {
@@ -94,6 +95,16 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+
+/** This file's broker state. */
+const STATE_DIR = (): string => join(root, "state");
+
+/** An agent whose configuration a person has confirmed (D10), so what its flags allow is allowed: this file tests something else. */
+const ready = async <A extends Parameters<typeof confirmAgent>[0]>(address: A): Promise<A> => {
+  await confirmAgent(address, STATE_DIR());
+  return address;
+};
+
 let n = 0;
 const person = () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } });
 const agent = (pid: number, name: string, launch: Record<string, unknown> = {}, transport: "stdio" | "http" = "stdio") => ({
@@ -126,8 +137,8 @@ const status = async (address: Address): Promise<{ grants: Grant[] }> => {
  */
 describe("what an agent's configuration allows, in a person's status (PA-06; W2U-74)", () => {
   it("is listed for every agent still connected, to a person; to an agent, only its own", async () => {
-    const claude = agent(100, "Claude Code", { allowPrograms: ["git"] });
-    const cursor = agent(200, "cursor", {}, "http");
+    const claude = await ready(agent(100, "Claude Code", { allowPrograms: ["git"] }));
+    const cursor = await ready(agent(200, "cursor", {}, "http"));
     const claudeId = await idOf(claude);
     await idOf(cursor);
     const launched = (grants: readonly Grant[]): string[][] => grants.filter((one) => one.origin === "launch").map((one) => [one.principal, one.permission, one.scope.join(", ")]);
@@ -157,7 +168,7 @@ describe("what an agent's configuration allows, in a person's status (PA-06; W2U
  */
 describe("what is held, in a person's status (W2U-75)", () => {
   it("carries the session each hold is on, as it was opened; one whose session closed, its key alone", async () => {
-    const claude = agent(100, "Claude Code", { allowApps: ["TextEdit"] });
+    const claude = await ready(agent(100, "Claude Code", { allowApps: ["TextEdit"] }));
     const opened = async (args: Record<string, unknown>): Promise<string> => {
       const answer = (await callBroker(claude, "connect", args)) as { result?: { sessionId?: string } };
       expect(answer.result?.sessionId, JSON.stringify(answer)).toBeDefined();

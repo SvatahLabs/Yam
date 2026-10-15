@@ -71,7 +71,7 @@ function meet(a: Box, b: Box): Box | undefined {
  * Mask `image`, a capture whose top-left is `origin` in display units, by the
  * window table (bottom first) and the guard's `view` and exclusions.
  */
-export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" | "excluded">): Masked {
+export function maskImage(image: RawImage, origin: { readonly x: number; readonly y: number }, windows: readonly WindowInfo[], guard: Pick<GuardSet, "view" | "excluded" | "sensitive">): Masked {
   const { width, height } = image;
   // Which window is on top at each pixel: its index; the root; or what another application made inside one.
   const top = new Int32Array(width * height).fill(ROOT);

@@ -9,6 +9,36 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **An agent reaches the whole screen only through Yam's decision point, only
+  where you allowed it, and only while you can see it (Linux X11).** A session
+  on a display needs permission to see the screen; `input` needs permission to
+  point and to type in each application it would touch, and a reserved
+  shortcut, a paste or the X11 middle click its own; one request covers a
+  whole batch — every application and every character it would type — and
+  *Allow once* allows that batch alone. What `*` allows never covers a
+  terminal, a browser, a program that runs code, a password manager, your
+  settings or your desktop's shell; Yam's own windows are refused by what Yam
+  is, not where it lies — a copy of Yam's executable elsewhere is still Yam —
+  and so are password prompts and screen locks. A grant made for when nobody
+  watches covers only its display, until its time. macOS and Windows still say
+  Yam cannot control the whole screen there yet (computer control, wave 3b).
+- **What `--allow-program` and `--allow-app` allow now waits for you to confirm
+  the agent's configuration once.** So does what the new `--grant
+  <permission>[=<scope>]` allows. Until you confirm it (`yam access confirm`,
+  or the Access screen), Yam asks you when you are there and refuses with a
+  sentence that says so when you are not; a refusal for anything the flags do
+  not allow is the same as before, word for word. A changed flag, folder or
+  host is a configuration to confirm again; a server started inside another
+  agent's tree grants nothing that agent lacks. The configuration's
+  fingerprint does not cover the environment it was started with, which no
+  process can read reliably: the design says why.
+- **`yam stop` lets go of what a stuck screen helper held.** A helper that still
+  holds a key or a button after a stop — hung, or stopped outright — is ended,
+  and what it held is let go of, without the broker; and what a helper noted
+  pressed when it died with its broker is let go of by the next helper, or by
+  the next broker as it starts. When nothing could let go, Yam says what may
+  still be held.
+
 - **An agent you pair keeps its name, and only it can be allowed always.**
   `yam access agents --pair "<name>"`, or *Pair an agent* on Session, gives an
   agent a record and a credential its MCP configuration carries
@@ -191,17 +221,16 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
-- **The whole screen is a surface in the contract, and no one can open it
-  yet.** `connect` names a fourth target, `display`; `input` is an operation
+- **The whole screen is a surface in the contract, behind the decision
+  point.** `connect` names a fourth target, `display`; `input` is an operation
   (`yam surface input`, `POST /sessions/:session/input`, and `surface_input`
   in an MCP `computer` profile no server offers yet); `screenshot` can carry
   a frame; and four capability flags — `pointer`, `keyboard`, `clipboard`,
   `hitTest` — say what a display session will offer. The new
   `@svatah/yam-adapter-display` package holds frames, scaling, masking, a PNG
-  codec and the Linux X11 driver, each proven by tests that construct it. The
-  broker refuses a display connect, any input and a display screenshot for
-  everyone, a person included, before anything is dispatched, with a sentence
-  saying it is not available in this version (computer control, wave 3a).
+  codec and the Linux X11 driver (computer control, wave 3a). The broker
+  decides a display connect, input and a display screenshot as it decides
+  everything else (wave 3b; see Security).
   The release set gains the package: `node scripts/publish.mjs` now
   prints the 37 exact `npm publish` commands.
 

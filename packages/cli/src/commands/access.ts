@@ -36,6 +36,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { connectToBroker } from "./surface-control.js";
+import { endHelpersStillHolding } from "@svatah/yam-adapter-display";
 import { WHY_GONE, WHY_SILENT, WHY_UNREADABLE, openedWithin, unreachedSentence, waitingKey, type Unreached } from "../follow-brokers.js";
 
 /** The `access` subcommands, by the word after `yam access`. */
@@ -462,7 +463,7 @@ export async function triggerStop(
    * tells the brokers as the app when the person made the stop in Yam.
    */
   hello?: BrokerAddress["hello"],
-): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }> }> {
+): Promise<{ written: string; brokers: number; told: number; failed: Array<{ stateDir: string; reason: string }>; ended: number[]; released: string[] }> {
   let written = new Date().toISOString();
   const failed: Array<{ stateDir: string; reason: string }> = [];
   /** When the stop was written into each state that took it. */
@@ -510,6 +511,16 @@ export async function triggerStop(
   failed.push(...unreadable);
   for (const one of registered) stopIn(one.stateDir);
   await Promise.all(signalling);
+  /*
+   * A screen helper that was signalled and still holds a key or a button —
+   * hung, or stopped with SIGSTOP, which no other signal reaches — is ended
+   * here, by its pid and start, and what it noted pressed is let go of by a
+   * helper started for nothing else (design §8; W3A-30, W3A-31). This needs
+   * no broker: a broker whose own loop is blocked cannot end its helper, and
+   * one that died with it is not there to. Alongside telling the brokers,
+   * and done before this answers.
+   */
+  const ending = Promise.all([...wroteAt.keys()].map((dir) => endHelpersStillHolding(dir).catch(() => ({ ended: [], released: [] }))));
   const brokers = withOwnBroker(registered);
   /*
    * Each broker is told when its stop was written, where it was (W2-48): a
@@ -524,7 +535,15 @@ export async function triggerStop(
       return briefly(accessBroker(hello === undefined ? one.address : { ...one.address, hello }, "POST", "/access/stop", body));
     }),
   );
-  return { written, brokers: brokers.length, told: answers.filter((one) => one?.status === 200).length, failed };
+  const freed = await ending;
+  return {
+    written,
+    brokers: brokers.length,
+    told: answers.filter((one) => one?.status === 200).length,
+    failed,
+    ended: freed.flatMap((one) => one.ended),
+    released: freed.flatMap((one) => one.released.flatMap((each) => each.names)),
+  };
 }
 
 async function stop(agent: string | undefined, json: boolean, io: CommandIo): Promise<ExitCode> {
@@ -534,7 +553,16 @@ async function stop(agent: string | undefined, json: boolean, io: CommandIo): Pr
   if (json) {
     io.out(
       JSON.stringify(
-        { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) },
+        {
+          ok: whole,
+          stopped: agent ?? "every agent",
+          at: done.written,
+          brokers: done.brokers,
+          told: done.told,
+          ...(done.ended.length === 0 ? {} : { endedHelpers: done.ended.length }),
+          ...(done.released.length === 0 ? {} : { letGo: done.released }),
+          ...(whole ? {} : { failed: done.failed }),
+        },
         null,
         2,
       ),
@@ -544,6 +572,8 @@ async function stop(agent: string | undefined, json: boolean, io: CommandIo): Pr
       `${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}` +
         `${done.brokers > 1 ? `, on ${String(done.brokers)} brokers` : ""}. A person resumes them with yam access resume.`,
     );
+    // A screen helper that had stopped answering was ended, and what it held let go of (design §8).
+    if (done.released.length > 0) io.out(`Let go of what an agent's screen helper still held: ${done.released.join(", ")}.`);
     for (const one of done.failed) io.err(`The stop could not be written into ${one.stateDir}: ${one.reason}`);
   }
   return whole ? EXIT.ok : EXIT.failed;
