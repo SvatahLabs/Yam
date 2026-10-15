@@ -221,10 +221,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **`yam-mcp --profile computer` lists the seventeen `computer_*` tools.** An
+  agent built for computer use drives the whole screen through them — a
+  screenshot, clicks, a drag, scrolling, typing, keys and chords, a zoom —
+  each through Yam's decision point, each returning the settled screen. Calls
+  one agent makes at once run in the order they came instead of refusing each
+  other. `--profile` now decides which tools a server lists: no `computer_*`
+  tool without `computer`, and the operation tools with `automation` — which a
+  project with no `--profile` turns on, as before (computer control, wave 3b;
+  Linux X11).
 - **The whole screen is a surface in the contract, behind the decision
   point.** `connect` names a fourth target, `display`; `input` is an operation
   (`yam surface input`, `POST /sessions/:session/input`, and `surface_input`
-  in an MCP `computer` profile no server offers yet); `screenshot` can carry
+  in the MCP server's `computer` profile); `screenshot` can carry
   a frame; and four capability flags — `pointer`, `keyboard`, `clipboard`,
   `hitTest` — say what a display session will offer. The new
   `@svatah/yam-adapter-display` package holds frames, scaling, masking, a PNG

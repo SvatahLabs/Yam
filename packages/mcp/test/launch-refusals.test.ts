@@ -185,8 +185,15 @@ function hostRun(policy: LaunchPolicy, script: string): Promise<void> {
     ...(policy.allowFileUrls === true ? ["--allow-file-urls"] : []),
     ...(policy.allowUpload === true ? ["--allow-upload"] : []),
   ];
+  /*
+   * From a directory of its own: the directory is part of the configuration
+   * (D10), and another file of this suite (attribution.test.ts) confirms a host
+   * with --allow-program bash from the package's — in the policy every file
+   * here shares. Run after it, this file's "held by D10" case was allowed.
+   */
+  const cwd = scratch();
   return new Promise((done, fail) => {
-    const host = spawn(process.execPath, [HOST, MCP, script, ...flags], { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const host = spawn(process.execPath, [HOST, MCP, script, ...flags], { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     let errors = "";
     host.stderr.on("data", (chunk) => (errors += String(chunk)));
     host.on("exit", (code) => (code === 0 ? done() : fail(new Error(`host exited ${code}: ${errors}`))));

@@ -54,7 +54,7 @@ import type { EventStore } from "@modelcontextprotocol/sdk/server/streamableHttp
 import { LATEST_PROTOCOL_VERSION, type JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { boolOption, numberOption, stringOption, EXIT } from "@svatah/yam-bindings-cli";
 import type { CommandIo, ExitCode, ParsedArgs } from "@svatah/yam-bindings-cli";
-import { agentHolder, buildMcpServer, policyFrom, type McpServerOptions } from "./server.js";
+import { agentHolder, buildMcpServer, policyFrom, profilesFrom, type McpServerOptions } from "./server.js";
 
 /**
  * The protocol revision this transport was written and tested against.
@@ -170,6 +170,9 @@ const MCP_PATH = "/mcp";
 export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttpMcp> {
   const token = options.token ?? randomBytes(24).toString("base64url");
   const sessions = new Map<string, Held>();
+  // `profile` as a list (design §14.2); one that names no profile lists nothing more than `surface`.
+  const listed = profilesFrom(options.profile, options.root !== undefined);
+  const profiles = "unknown" in listed ? undefined : listed;
   const allowedOrigins = [...(options.allowedOrigins ?? [])];
 
   const send = (response: ServerResponse, code: number, body: unknown): void => {
@@ -281,9 +284,10 @@ export async function startHttpMcp(options: HttpMcpOptions): Promise<RunningHttp
        * own key, if it was given one, is nobody's: every session is its own
        * agent, and none is the one who started the server.
        */
-      const { agentKey: _serverKey, ...shared } = options;
+      const { agentKey: _serverKey, profile: _profile, ...shared } = options;
       const presented = request.headers[AGENT_KEY_HEADER];
-      const built = await buildMcpServer({ ...shared, transport: "http", ...(typeof presented === "string" && presented !== "" ? { agentKey: presented } : {}) });
+      // The tools each session lists: this server's profiles (design §14.2), the same for every session.
+      const built = await buildMcpServer({ ...shared, ...(profiles === undefined ? {} : { profiles }), transport: "http", ...(typeof presented === "string" && presented !== "" ? { agentKey: presented } : {}) });
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         eventStore: createEventStore(),
@@ -419,9 +423,15 @@ export async function httpMcpCommand(args: ParsedArgs, io: CommandIo): Promise<E
    */
   const root = args.command[0];
   const origins = stringOption(args, "allow-origin");
+  const asked = profilesFrom(stringOption(args, "profile"), root !== undefined);
+  if ("unknown" in asked) {
+    io.err(`"${asked.unknown}" is not a tool profile; use surface, computer or automation, comma-separated.`);
+    return EXIT.usage;
+  }
   const running = await startHttpMcp({
     ...(root === undefined ? {} : { root }),
     io,
+    ...(stringOption(args, "profile") === undefined ? {} : { profile: stringOption(args, "profile")! }),
     ...policyFrom(args),
     ...(numberOption(args, "port") === undefined ? {} : { port: numberOption(args, "port")! }),
     ...(stringOption(args, "token") === undefined ? {} : { token: stringOption(args, "token")! }),

@@ -123,21 +123,55 @@ function declare(ctx: DispatchContext, session: string, secrets: readonly string
 export const DEFAULT_HOLDER = "this client";
 
 /**
+ * One agent, one queue (computer-control design §12.1; CA-K06). MCP hosts
+ * call tools in parallel, and a second mutation on a target while the first
+ * one's lease was in flight was refused `CONTROL_BUSY` naming its holder —
+ * even when that holder was the caller itself, so an agent was refused by its
+ * own previous call. Calls from one holder to one target now wait for each
+ * other, in the order they arrived, within the running call's deadline; a
+ * call from anyone else, or from a caller that names no holder, is refused as
+ * before.
+ */
+const turns = new Map<string, Promise<void>>();
+
+/** Wait for the calls of this holder on this target that came first; answers how to give the turn up, or nothing when the wait ran out. */
+async function waitTurn(key: string, untilMs: number): Promise<(() => void) | undefined> {
+  const before = turns.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((done) => (release = done));
+  const chained = before.then(() => mine);
+  turns.set(key, chained);
+  const left = untilMs - Date.now();
+  const waited = await Promise.race([before.then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), Math.max(0, left)).unref())]);
+  const end = (): void => {
+    release();
+    if (turns.get(key) === chained) turns.delete(key);
+  };
+  if (!waited) {
+    // Its place is given up once the calls before it are done, so a later one does not wait on it.
+    void before.then(end);
+    return undefined;
+  }
+  return end;
+}
+
+/**
  * Take the target for one mutation (SF-13, SF-14).
  *
- * Every mutation goes through here — `act` and `request` alike — so the rules
- * are applied once: refused while somebody else holds control, refused while
- * another mutation is in flight, and on the operation record from dispatch to
+ * Every mutation goes through here — `act`, `request` and `input` alike — so
+ * the rules are applied once: refused while somebody else holds control,
+ * refused while another holder's mutation is in flight, queued behind this
+ * holder's own (CA-K06), and on the operation record from dispatch to
  * outcome so a caller that lost its connection can ask what became of it. The
  * first cut had `request` check control and nothing else, which left the lease
  * and the record to `act` alone.
  */
-function beginMutation(
+async function beginMutation(
   ctx: DispatchContext,
   input: { session: string; holder?: string; deadlineMs?: number },
   requestId: string,
   operationName: string,
-): { refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } } {
+): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } }> {
   const coordination = ctx.coordination;
   if (!coordination) return { mutation: { end: () => undefined } };
   // By target, not session: two sessions on one application contend as one (PA-15).
@@ -145,8 +179,19 @@ function beginMutation(
   const me = input.holder ?? DEFAULT_HOLDER;
   const held = heldByAnother(ctx, input.session, input.holder, requestId, operationName);
   if (held !== undefined) return { refusal: held };
+  // This holder's own calls first, in arrival order, within the running one's deadline. A caller
+  // that names no holder is nobody this broker can tell apart, and is refused while one runs, as before.
+  const left = coordination.leaseLeftMs(targetKey);
+  const until = Date.now() + (left ?? input.deadlineMs ?? 30_000);
+  const turn = input.holder === undefined ? () => undefined : await waitTurn(`${targetKey}\u0000${me}`, until);
+  if (turn === undefined) {
+    return {
+      refusal: refusedEnvelope(requestId, input.session, "CONTROL_BUSY", "Your previous call on this target is still running past its time. Wait for it, then call again.", { holder: me }),
+    };
+  }
   const lease = coordination.acquireLease(input.session, targetKey, me, input.deadlineMs);
   if (!lease.acquired) {
+    turn();
     ctx.events?.emit({
       sessionId: input.session,
       kind: "lease.refused",
@@ -175,6 +220,7 @@ function beginMutation(
       end(outcome) {
         coordination.releaseLease(targetKey, outcome);
         coordination.completeOperation(record.operationId, outcome);
+        turn();
       },
     },
   };
@@ -480,7 +526,9 @@ export async function dispatchSnapshot(
   if (isDisplay(entry)) {
     try {
       const snap = entry.surface.displaySnapshot === undefined || input.guard === undefined ? await entry.surface.snapshot() : await entry.surface.displaySnapshot(input.guard);
-      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, truncated: false }, Date.now() - start), input.session);
+      // Where the pointer is, in display units: what `computer_cursor_position` answers in a screenshot's space (§14.3).
+      const cursor = await entry.surface.cursor?.().catch(() => undefined);
+      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, truncated: false, ...(cursor === undefined ? {} : { cursor }) }, Date.now() - start), input.session);
     } catch (err) {
       return handleError(ctx, requestId, input.session, err, Date.now() - start);
     }
@@ -673,7 +721,7 @@ export async function dispatchAct(
     }
   }
 
-  const begun = beginMutation(ctx, input, requestId, input.action);
+  const begun = await beginMutation(ctx, input, requestId, input.action);
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
 
@@ -1120,7 +1168,7 @@ export async function dispatchRequest(
     );
   }
   // A request is a mutation, and takes the target like one (SF-13, SF-14).
-  const begun = beginMutation(ctx, input, requestId, "request");
+  const begun = await beginMutation(ctx, input, requestId, "request");
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
   try {
@@ -1211,7 +1259,7 @@ export async function dispatchInput(
   if (input.guard === undefined) {
     return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Input on the whole screen goes only through Yam's decision point. Nothing was sent.", { kind: "grant", permissions: ["input.pointer", "input.keyboard"] });
   }
-  const begun = beginMutation(ctx, input, requestId, "input");
+  const begun = await beginMutation(ctx, input, requestId, "input");
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
   try {

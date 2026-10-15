@@ -62,6 +62,9 @@ export interface CoordinationStore {
 
   getLease(targetKey: string): Lease | undefined;
 
+  /** How long a target's running lease has before its deadline, on this store's clock; nothing when none runs. */
+  leaseLeftMs(targetKey: string): number | undefined;
+
   /** Take a target, or say who already has it (SF-13). */
   takeControl(
     targetKey: string,
@@ -203,6 +206,12 @@ export function createCoordinationStore(options: CoordinationOptions = {}): Coor
 
     getLease(targetKey) {
       return leases.get(targetKey);
+    },
+
+    leaseLeftMs(targetKey) {
+      const lease = leases.get(targetKey);
+      if (lease === undefined || lease.outcome !== undefined) return undefined;
+      return Math.max(0, lease.acquiredAt + lease.deadlineMs - now());
     },
 
     takeControl(targetKey, holder) {

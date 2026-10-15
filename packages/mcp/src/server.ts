@@ -43,7 +43,8 @@ import { lintPlan, renderPlan } from "@svatah/yam-compiler";
 import { TrajectoryWriter } from "@svatah/yam-trajectory";
 
 import type { ElementDescription, ReadKind, Ref } from "@svatah/yam-schema";
-import { SURFACE_ACTIONS } from "@svatah/yam-schema";
+import { INPUT_EVENTS_MAX, SURFACE_ACTIONS, inputEventSchema } from "@svatah/yam-schema";
+import { registerComputerTools } from "./computer.js";
 import { formatDiagnostic } from "@svatah/yam-spec";
 import {
   boolOption,
@@ -267,12 +268,40 @@ export interface McpServerOptions extends LaunchPolicy {
    */
   readonly brokerRegistry?: string;
   /**
+   * The tool profiles this server offers (design §14.2; CA-K06): `surface`
+   * always — today's surface tools with `access_status` and `access_request`;
+   * `computer` adds `surface_input` and the seventeen `computer_*` tools;
+   * `automation` the `yam_*` tools for the project it was started on. With
+   * none named, `surface`, and `automation` when a project is given — today's
+   * behaviour.
+   */
+  readonly profiles?: readonly McpProfileName[];
+  /**
    * A paired agent's credential (PA-16, CA-U07), presented when this server
    * introduces its agent to the broker. Over stdio, the `YAM_AGENT_KEY` its
    * configuration gives it; over HTTP, each MCP session's own header — never
    * the HTTP server's environment, which is the person's.
    */
   readonly agentKey?: string;
+}
+
+/** The profiles a server can offer (design §14.2). */
+export type McpProfileName = "surface" | "computer" | "automation";
+const PROFILE_NAMES: readonly McpProfileName[] = ["surface", "computer", "automation"];
+
+/**
+ * `--profile surface,computer`, as the profiles a server offers (§14.2): a
+ * comma-separated list, `surface` always among them; with none named,
+ * `surface`, and `automation` when a project is given, as before. A name that
+ * is no profile is said, never ignored: a client given fewer tools than its
+ * configuration asked for would not know why.
+ */
+export function profilesFrom(text: string | undefined, project: boolean): McpProfileName[] | { readonly unknown: string } {
+  if (text === undefined || text.trim() === "") return project ? ["surface", "automation"] : ["surface"];
+  const named = text.split(",").map((one) => one.trim().toLowerCase()).filter((one) => one !== "");
+  const unknown = named.find((one) => !(PROFILE_NAMES as readonly string[]).includes(one));
+  if (unknown !== undefined) return { unknown };
+  return [...new Set<McpProfileName>(["surface", ...(named as McpProfileName[])])];
 }
 
 /**
@@ -687,7 +716,14 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     }
   };
 
-  if (root !== undefined) {
+  /*
+   * Which tools this server lists (design §14.2; CA-K06): a client sees only
+   * what its profile includes. `--profile` only labelled the client record;
+   * every server listed every tool it had.
+   */
+  const profiles = new Set<McpProfileName>(options.profiles ?? (root === undefined ? ["surface"] : ["surface", "automation"]));
+
+  if (root !== undefined && profiles.has("automation")) {
     server.registerTool(
       "yam_compile",
       {
@@ -1591,7 +1627,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
       const kept = isPng ? png : png.replace(/\.png$/, ".txt");
       if (!isPng) renameSync(png, kept);
-      const answered = text({ ...result, result: { path: kept } });
+      // A display session's frame stays with the path: where the image sits, its scale, what was not shared (design §11).
+      const answered = text({ ...result, result: { ...((result["result"] as Record<string, unknown> | undefined) ?? {}), path: kept } });
       if (!isPng) {
         return { ...answered, content: [...answered.content, { type: "text" as const, text: bytes.toString("utf8") }] };
       }
@@ -1610,6 +1647,52 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       };
     },
   );
+
+  if (profiles.has("computer")) {
+    /*
+     * `surface_input`, the operation itself (design §12.1): a batch of up to
+     * fifty pointer and key events on a session, decided by the broker as one
+     * and asked about once. The `computer` profile's, with the seventeen
+     * computer-use tools mapped onto it.
+     */
+    server.registerTool(
+      "surface_input",
+      {
+        title: "Point and type on the screen",
+        description:
+          "Run a batch of pointer and key events on a display session from surface_connect {display: \"primary\"}: " +
+          "points in a screenshot's pixels (`frame` names which; the latest by default). Yam asks the person once for " +
+          "the whole batch when it needs to, runs the events in order, and stops at the first that is refused. " +
+          "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first.",
+        annotations: { title: "Point and type on the screen", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+        inputSchema: {
+          session: z.string().min(1).describe("A display session from surface_connect"),
+          frame: z.string().min(1).optional().describe("The screenshot every point is in, by its frame id"),
+          events: z.array(inputEventSchema).min(1).max(INPUT_EVENTS_MAX).describe("Up to fifty events, run in order"),
+          screenshot: z.boolean().optional().describe("Return a fresh screenshot once the screen settles"),
+          secrets: z.array(z.string().min(1)).optional().describe("Values that must never be echoed or recorded, such as a password you type"),
+          intent: OPTIONAL_INTENT,
+        },
+      },
+      async ({ session, frame, events, screenshot, secrets }) => {
+        const result = await call("input", {
+          session,
+          ...(frame === undefined ? {} : { frame }),
+          events,
+          ...(screenshot === undefined ? {} : { screenshot }),
+          ...(secrets === undefined ? {} : { secrets }),
+          holder: holderName(),
+        });
+        const path = (result["result"] as { path?: unknown } | undefined)?.path;
+        const answered = text(result);
+        if (typeof path !== "string" || !existsSync(path)) return answered;
+        const bytes = readFileSync(path);
+        rmSync(path, { force: true });
+        return { ...answered, content: [...answered.content, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" }] };
+      },
+    );
+    registerComputerTools(server, { call, text, holder: holderName });
+  }
 
   if (trajectory) {
     server.registerTool(
@@ -1660,12 +1743,19 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
    * no project at all.
    */
   const root = args.command[0];
+  // The tools it lists (design §14.2): a profile that is no profile is said, and nothing starts.
+  const profiles = profilesFrom(stringOption(args, "profile"), root !== undefined);
+  if ("unknown" in profiles) {
+    io.err(`"${profiles.unknown}" is not a tool profile; use surface, computer or automation, comma-separated.`);
+    return EXIT.usage;
+  }
   const key = process.env[AGENT_KEY_VARIABLE];
   // Read once and out of the environment: nothing this server starts is handed the credential.
   delete process.env[AGENT_KEY_VARIABLE];
   const built = await buildMcpServer({
     ...(root === undefined ? {} : { root }),
     io,
+    profiles,
     // Its own process, started by its host over stdio: the host is its parent (design §3.4).
     transport: "stdio",
     // A paired agent's credential, from the configuration its host started it with (PA-16).

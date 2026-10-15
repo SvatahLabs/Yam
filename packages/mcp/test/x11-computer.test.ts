@@ -1,0 +1,196 @@
+/**
+ * The seventeen, end to end, on an X server (computer-control design §14.3;
+ * CC-14; CA-K06; verification contract step 6).
+ *
+ * An unmodified MCP SDK client — the workspace's `@modelcontextprotocol/sdk`,
+ * its own transports, nothing of Yam's — drives an X client of the
+ * repository's own (packages/adapter-display/test/x11/oracle-client.py, which
+ * imports nothing of Yam's) through `computer_*` tools alone, over stdio and
+ * over Streamable HTTP. What reached the window is read from that client's own
+ * log of what the X server delivered, and what is down from the server
+ * (`xinput query-state`): never from what a tool answered.
+ *
+ * The person's grants are made the way CI's runner setup makes them (design
+ * §5.3): `screen.view`, `input.pointer` and `input.keyboard` on the oracle's
+ * application, for every agent, unattended for this display and an hour —
+ * written into this suite's own broker state, which the person's policy is.
+ *
+ * Runs only on an X server of its own (`node scripts/display-conformance.mjs`,
+ * which sets YAM_X11_SUITE=1): it moves the pointer and presses keys on the
+ * whole server.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { writePolicy, type Grant } from "@svatah/yam-surface-control";
+import { startHttpMcp } from "../src/http.js";
+import { OracleClient, serverPressed, x11Here, type OracleEvent } from "./fixtures/x11-oracle.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const here = x11Here();
+const io = { out: () => undefined, err: () => undefined };
+
+type Content = { type: string; text?: string; data?: string; mimeType?: string };
+type ToolAnswer = { content: Content[]; isError?: boolean };
+type Envelope = {
+  status: string;
+  result?: { outcomes?: Array<{ status: string; code?: string }>; frame?: { id: string; width: number; height: number; origin: { x: number; y: number }; scale: number; masked: unknown[] } };
+  error?: { code?: string; next?: { kind: string } };
+};
+
+const envelopeOf = (answer: ToolAnswer): Envelope => JSON.parse(answer.content.find((one) => one.type === "text")?.text ?? "{}") as Envelope;
+
+let oracle: OracleClient;
+let window: { id: string; box: number[] };
+const closers: Array<() => Promise<void>> = [];
+
+beforeAll(async () => {
+  if (!here.ready) return;
+  const display = here.display!;
+  oracle = await OracleClient.start(display);
+  window = await oracle.ask<{ id: string; box: number[] }>({ op: "open", box: [100, 100, 400, 300], colour: 0x2266aa, title: "the oracle" });
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  const grant = (permission: Grant["permission"]): Grant => ({
+    id: `g_x11_computer_${permission.replace(/\./g, "_")}`,
+    principal: "agent:*",
+    permission,
+    // The oracle's application, as the system names it: its executable's file name (python3.12, say).
+    scope: [basename(readlinkSync(`/proc/${String(oracle.pid)}/exe`))],
+    effect: "allow",
+    lifetime: { kind: "until", until },
+    attendance: { unattended: { display, until } },
+    origin: "policy",
+    createdBy: "the runner's setup",
+    createdAt: new Date().toISOString(),
+  });
+  writePolicy(String(process.env["YAM_BROKER_STATE_DIR"]), [grant("screen.view"), grant("input.pointer"), grant("input.keyboard")]);
+}, 60_000);
+
+afterAll(async () => {
+  for (const close of closers.splice(0)) await close().catch(() => undefined);
+  if (here.ready) {
+    await oracle.end();
+    writePolicy(String(process.env["YAM_BROKER_STATE_DIR"]), []);
+  }
+});
+
+async function stdioClient(): Promise<Client> {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "computer"],
+    cwd: ROOT,
+    stderr: "ignore",
+    env: process.env as Record<string, string>,
+  });
+  const client = new Client({ name: "generic-computer-client", version: "0" });
+  await client.connect(transport);
+  closers.push(() => client.close());
+  return client;
+}
+
+async function httpClient(): Promise<Client> {
+  const served = await startHttpMcp({ io, profile: "computer" });
+  closers.push(() => served.close());
+  const client = new Client({ name: "generic-computer-client", version: "0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(served.url), { requestInit: { headers: { authorization: `Bearer ${served.token}` } } }));
+  closers.push(() => client.close());
+  return client;
+}
+
+const use = async (client: Client, name: string, args: Record<string, unknown> = {}): Promise<ToolAnswer> => (await client.callTool({ name, arguments: args })) as ToolAnswer;
+const logged = async (): Promise<OracleEvent[]> => (await oracle.ask<{ events: OracleEvent[] }>({ op: "log", id: window.id })).events;
+
+describe.skipIf(!here.ready)(`the seventeen on an X server (CA-K06)${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
+  it.each([
+    ["stdio", stdioClient],
+    ["Streamable HTTP", httpClient],
+  ] as const)("drives the oracle through computer_* alone, over %s", async (_, open) => {
+    const client = await open();
+    await oracle.ask({ op: "clear" });
+    // Before any screenshot, a coordinate is refused with the screenshot it needs.
+    const early = envelopeOf(await use(client, "computer_left_click", { coordinate: [200, 200], screenshot: false }));
+    expect(early.status).toBe("refused");
+    expect(JSON.stringify(early)).toContain("screenshot");
+    expect(await logged()).toEqual([]);
+
+    const shot = await use(client, "computer_screenshot");
+    expect(shot.isError, JSON.stringify(shot.content[0])).toBeFalsy();
+    expect(shot.content.some((one) => one.type === "image" && one.mimeType === "image/png")).toBe(true);
+    // The rest of the screen is not shared, and the result says so in words.
+    expect(shot.content.some((one) => one.type === "text" && /Regions Yam did not share/.test(one.text ?? ""))).toBe(true);
+    const frame = envelopeOf(shot).result!.frame!;
+    // A point on the display, in the screenshot's pixels.
+    const point = (x: number, y: number): [number, number] => [Math.round((x - frame.origin.x) / frame.scale), Math.round((y - frame.origin.y) / frame.scale)];
+    const near = (event: { x?: number; y?: number } | undefined, x: number, y: number): boolean =>
+      event !== undefined && Math.abs((event.x ?? -99) - x) <= Math.ceil(frame.scale) && Math.abs((event.y ?? -99) - y) <= Math.ceil(frame.scale);
+
+    const clicked = await use(client, "computer_left_click", { coordinate: point(200, 180) });
+    expect(envelopeOf(clicked).status, JSON.stringify(envelopeOf(clicked))).toBe("succeeded");
+    // Its settled screenshot comes back with it.
+    expect(clicked.content.some((one) => one.type === "image")).toBe(true);
+    await use(client, "computer_double_click", { coordinate: point(220, 190), screenshot: false });
+    await use(client, "computer_right_click", { coordinate: point(240, 200), screenshot: false });
+    await use(client, "computer_left_click_drag", { start_coordinate: point(150, 150), coordinate: point(300, 250), screenshot: false });
+    for (const direction of ["up", "down", "left", "right"]) await use(client, "computer_scroll", { coordinate: point(200, 200), scroll_direction: direction, scroll_amount: 2, screenshot: false });
+    await use(client, "computer_type", { text: "Hello, Yam! 42", screenshot: false });
+    await use(client, "computer_type", { text: "é ß 日本", screenshot: false });
+    await use(client, "computer_key", { text: "ctrl+a", screenshot: false });
+    await use(client, "computer_key", { text: "Enter", repeat: 2, screenshot: false });
+
+    const events = await logged();
+    const presses = events.filter((one) => one.kind === "button-press");
+    // The first click landed where it was aimed, on the display (the window's box starts at 100,100).
+    expect(presses[0]?.button).toBe(1);
+    expect(near(presses[0], 200, 180), JSON.stringify(presses[0])).toBe(true);
+    // The drag pressed where it started and let go where it ended.
+    const released = events.filter((one) => one.kind === "button-release" && one.button === 1);
+    expect(presses.some((one) => one.button === 1 && near(one, 150, 150))).toBe(true);
+    expect(released.some((one) => near(one, 300, 250))).toBe(true);
+    // The click, the double click's two and the drag's: four presses of the left button; one right; one wheel press per notch, four directions.
+    expect(presses.filter((one) => one.button === 1)).toHaveLength(4);
+    expect(presses.filter((one) => one.button === 3)).toHaveLength(1);
+    for (const wheel of [4, 5, 6, 7]) expect(presses.filter((one) => one.button === wheel), `wheel ${String(wheel)}`).toHaveLength(2);
+    const typed = events.filter((one) => one.kind === "key-press" && one.char !== undefined).map((one) => one.char).join("");
+    expect(typed).toContain("Hello, Yam! 42");
+    expect(typed).toContain("é ß 日本");
+    // Enter twice, by its alias; ctrl+a as a chord.
+    expect(events.filter((one) => one.kind === "key-press" && one.keysym === "Return")).toHaveLength(2);
+    expect(events.some((one) => one.kind === "key-press" && one.keysym === "a")).toBe(true);
+
+    // The pointer, in the screenshot's space, is where the last pointer event left it.
+    const cursor = envelopeOf(await use(client, "computer_cursor_position")) as unknown as { result: { cursor: { x: number; y: number } } };
+    expect(cursor.result.cursor).toEqual({ x: point(200, 200)[0], y: point(200, 200)[1] });
+
+    // Nothing is left down on the server.
+    expect(serverPressed(here.display!)).toEqual({ keys: [], buttons: [] });
+  }, 180_000);
+
+  it("refuses a click on what no grant names, and nothing reaches it", async () => {
+    const client = await stdioClient();
+    await use(client, "computer_screenshot");
+    await oracle.ask({ op: "clear" });
+    // The root, outside every window: no application to grant.
+    const outside = envelopeOf(await use(client, "computer_left_click", { coordinate: [900, 700], screenshot: false }));
+    expect(outside.status).toBe("refused");
+    expect(await logged()).toEqual([]);
+    expect(serverPressed(here.display!)).toEqual({ keys: [], buttons: [] });
+  }, 120_000);
+
+  it("runs two calls one client sends at once, in the order they came", async () => {
+    const client = await stdioClient();
+    await use(client, "computer_screenshot");
+    await oracle.ask({ op: "clear" });
+    const [first, second] = await Promise.all([
+      use(client, "computer_left_click", { coordinate: [150, 150], screenshot: false }),
+      use(client, "computer_right_click", { coordinate: [160, 160], screenshot: false }),
+    ]);
+    expect(envelopeOf(first).status).toBe("succeeded");
+    expect(envelopeOf(second).status).toBe("succeeded");
+    const presses = (await logged()).filter((one) => one.kind === "button-press").map((one) => one.button);
+    expect(presses).toEqual([1, 3]);
+  }, 120_000);
+});

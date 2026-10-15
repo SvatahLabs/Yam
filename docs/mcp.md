@@ -182,6 +182,39 @@ expose one (REQ-SURF-5), which is what makes an agent's exploration compilable:
 a reference points at an element a snapshot described, and a description is what
 candidates and fingerprints are synthesised from.
 
+## The computer tools
+
+With `--profile computer`, the server also lists `surface_input` and the
+seventeen `computer_*` tools, which drive the whole screen the way a model
+trained on Anthropic's computer-use tool expects. Without that profile no
+server lists any of them. Linux on X11 only for now: on macOS and Windows a
+call is refused with a sentence that says so.
+
+```jsonc
+{ "mcpServers": { "yam": { "command": "npx", "args": ["-y", "@svatah/yam-mcp", "--profile", "computer"] } } }
+```
+
+| Tool | |
+|---|---|
+| `computer_screenshot` | The whole screen, scaled to fit the model's limits; what Yam did not share is painted over and listed in words beside it. Every coordinate after it is in this screenshot's pixels |
+| `computer_zoom` | A region of the last screenshot, closer; coordinates stay in the last full screenshot's space |
+| `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | A click at a coordinate, or where the pointer is; `text` holds keys to keep down |
+| `computer_left_click_drag` | Press at `start_coordinate`, let go at `coordinate`; refused part-way, it is cancelled where it began and drops nothing |
+| `computer_mouse_move`, `computer_left_mouse_down`, `computer_left_mouse_up` | The pointer and the left button, one step at a time |
+| `computer_scroll` | `scroll_direction` and `scroll_amount` notches, at a coordinate or where the pointer is |
+| `computer_type`, `computer_key`, `computer_hold_key` | Text as typed; a key or a chord (`ctrl+s`, `Return`) `repeat` times; a key held for a time |
+| `computer_wait` | Nothing, for a time |
+| `computer_cursor_position` | Where the pointer is, in the last screenshot's pixels |
+
+Every tool that changes something returns a fresh screenshot once the screen
+settles, unless it is called with `"screenshot": false`. A coordinate before
+any screenshot is refused with one to take. Calls one agent makes at once run
+one after another, in the order they came; another agent's are refused while
+one runs. Each goes through Yam's decision point like any other call: what an
+agent may see and touch is what you allowed, application by application (`yam
+access`, or the Access screen), and a call that touches something new asks
+you first.
+
 ## The operation tools
 
 They run **the same functions the command line runs**, and they are **offered
@@ -294,6 +327,7 @@ surface an agent explores through, and the file that comes out.
 | `--allow-file-urls` | let an agent open `file:` pages |
 | `--allow-upload` | let an agent put a file from this machine into a page |
 | `--grant <permission>[=<scope>]` | grant the agent a permission from the catalogue, with its scope (`input.pointer=gedit,xterm`; `*` when none is given); repeatable. Computer control granted this way, and what `--allow-program` and `--allow-app` allow, waits for a person to confirm this configuration once (`yam access confirm`, or the Access screen): until then Yam asks the person, or refuses when nobody is watching |
+| `--profile <names>` | which tools the server lists, comma-separated: `surface` (always), `computer` (`surface_input` and the seventeen `computer_*` tools), `automation` (the operation tools; with a project and no `--profile`, on by default). A name that is no profile is refused at start, exit 64 |
 | `--http` | serve Streamable HTTP on loopback instead of stdio, for a client that cannot start a program; prints the URL and a bearer token |
 | `--port <n>` | the port for `--http`; a free one by default |
 | `--token <t>` | the bearer token for `--http`; generated per process by default |

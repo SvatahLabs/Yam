@@ -48,6 +48,9 @@ const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown 
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+/** How long the display takes over a batch, set per test; and the batches it finished, in order. */
+let slowInput = 0;
+const finished: string[] = [];
 /** A third application, set per test: what is on the right of the screen when a test puts it there. */
 let right: InputPlan["applications"][number] = TERMINAL;
 
@@ -96,6 +99,9 @@ function displaySurface(): AgentSurface {
     },
     input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
+      // Slow enough that a second call arrives while the first runs (one agent, one queue).
+      if (slowInput > 0) await new Promise((done) => setTimeout(done, slowInput));
+      finished.push(JSON.stringify(request.events));
       const events = request.events as Array<{ type: string }>;
       return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
     },
@@ -447,6 +453,42 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(app.status, JSON.stringify(app)).toBe("succeeded");
     } finally {
       await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * One agent, one queue (design §12.1; CA-K06): an MCP host calls tools in
+   * parallel, and the agent's second call was refused CONTROL_BUSY by its own
+   * first. Shown failing with `waitTurn` answering at once: the second call is
+   * refused, naming the agent itself.
+   */
+  it("runs two calls one agent sends at once, in the order they came, and refuses another agent's meanwhile", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      slowInput = 300;
+      finished.length = 0;
+      const first = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }] }) as Promise<Answer>;
+      await new Promise((resolved) => setTimeout(resolved, 50));
+      const second = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 2, y: 2 } }] }) as Promise<Answer>;
+      await new Promise((resolved) => setTimeout(resolved, 50));
+      // Another agent, on the same display, while the first agent's call holds it.
+      const other = { ...PRINCIPALS["an agent"](), hello: { ...PRINCIPALS["an agent"]().hello, client: { name: "another agent" } } };
+      const theirs = (await callBroker(other, "connect", { display: ":99" })) as Answer;
+      const busy = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      const [one, two] = await Promise.all([first, second]);
+      expect(one.status, JSON.stringify(one)).toBe("succeeded");
+      expect(two.status, JSON.stringify(two)).toBe("succeeded");
+      expect(finished.slice(0, 2)).toEqual([JSON.stringify([{ type: "click", at: { x: 1, y: 1 } }]), JSON.stringify([{ type: "click", at: { x: 2, y: 2 } }])]);
+      expect(busy.status, JSON.stringify(busy)).toBe("refused");
+      expect(busy.error?.code).toBe("CONTROL_BUSY");
+    } finally {
+      slowInput = 0;
       done();
       await revokeAll();
     }

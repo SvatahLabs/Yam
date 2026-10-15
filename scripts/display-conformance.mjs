@@ -24,6 +24,11 @@
  * ready for the suite. An injecting helper runs only on a server the run was
  * given: never a display a person is using (working rule 6).
  *
+ * Then `packages/mcp`'s end-to-end (`test/x11-computer.test.ts`, CA-K06): an
+ * unmodified MCP SDK client drives an oracle window through the seventeen
+ * `computer_*` tools alone, over stdio and Streamable HTTP, with a broker of
+ * its own.
+ *
  * `--large` names a 2560×1600 server for the scaled cases. CA-K08 (wave 3b)
  * makes this a CI leg; until then it is run by hand, in Docker (progress/
  * wave-3a.md says how).
@@ -67,7 +72,7 @@ if (missing.length === 0) {
     if (wm !== "none" && !running) missing.push(`a window manager on ${display} (${wm}), and none says it is running`);
   }
 }
-if (!existsSync(join(ROOT, "packages", "adapter-display", "dist", "index.js")) || !existsSync(join(ROOT, "packages", "cli", "dist", "bin.js"))) {
+if (["adapter-display/dist/index.js", "cli/dist/bin.js", "mcp/dist/bin.js"].some((one) => !existsSync(join(ROOT, "packages", one)))) {
   missing.push("a build: run pnpm -r build first");
 }
 if (missing.length > 0) {
@@ -85,4 +90,5 @@ const env = {
   ...(report === undefined ? {} : { YAM_X11_REPORT: resolve(report) }),
 };
 const suite = spawnSync("pnpm", ["exec", "vitest", "run", "test/x11"], { cwd: join(ROOT, "packages", "adapter-display"), env, stdio: "inherit" });
-process.exit(suite.status === 0 ? 0 : 1);
+const computer = spawnSync("pnpm", ["exec", "vitest", "run", "test/x11-computer.test.ts"], { cwd: join(ROOT, "packages", "mcp"), env, stdio: "inherit" });
+process.exit(suite.status === 0 && computer.status === 0 ? 0 : 1);
