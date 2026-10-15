@@ -31,9 +31,11 @@ import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surfa
 import { executableFingerprint } from "@svatah/yam-surface";
 import {
   accessBroker,
+  CONNECTION_HEADER,
   callBroker,
   createAdapterFactory,
   generateToken,
+  helloBroker,
   openAccessEvents,
   reachesTheDisplay,
   startBroker,
@@ -51,6 +53,8 @@ const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: 
 /** How long the display takes over a batch, set per test; and the batches it finished, in order. */
 let slowInput = 0;
 const finished: string[] = [];
+/** Whether each batch's cancellation signal had fired when it ended. */
+const cancelledInput: boolean[] = [];
 /** A third application, set per test: what is on the right of the screen when a test puts it there. */
 let right: InputPlan["applications"][number] = TERMINAL;
 
@@ -97,10 +101,19 @@ function displaySurface(): AgentSurface {
       });
       return { frame: "f_1", display, applications, events };
     },
-    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet }) => {
+    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal }) => {
       note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
-      // Slow enough that a second call arrives while the first runs (one agent, one queue).
-      if (slowInput > 0) await new Promise((done) => setTimeout(done, slowInput));
+      // Slow enough that a second call arrives while the first runs (one agent, one queue); a cancelled one ends at once.
+      if (slowInput > 0) {
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, slowInput);
+          options.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            done();
+          });
+        });
+      }
+      cancelledInput.push(options.signal?.aborted === true);
       finished.push(JSON.stringify(request.events));
       const events = request.events as Array<{ type: string }>;
       return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
@@ -503,6 +516,43 @@ describe("what a display call needs, and nothing reaches the display without it 
    * first. Shown failing with `waitTurn` answering at once: the second call is
    * refused, naming the agent itself.
    */
+  /*
+   * A caller that goes away mid-call cancels it (design §8). In wave 3b's
+   * scenario 10 a batch holding a button ran on to its end — 8 s — after its
+   * agent's host was killed: nothing told the broker until the agent's record
+   * lapsed.
+   */
+  it("cancels a batch whose caller went away, rather than running it to its end", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      slowInput = 5_000;
+      cancelledInput.length = 0;
+      const { connection } = await helloBroker(agent);
+      const gone = new AbortController();
+      const started = Date.now();
+      const sent = fetch(`${agent.url}/op`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        body: JSON.stringify({ operation: "input", args: { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }] } }),
+        signal: gone.signal,
+      }).catch(() => undefined);
+      await new Promise((resolved) => setTimeout(resolved, 300));
+      gone.abort();
+      await sent;
+      for (let tries = 0; tries < 100 && cancelledInput.length === 0; tries += 1) await new Promise((resolved) => setTimeout(resolved, 20));
+      expect(cancelledInput).toEqual([true]);
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      slowInput = 0;
+      done();
+      await revokeAll();
+    }
+  });
+
   it("runs two calls one agent sends at once, in the order they came, and refuses another agent's meanwhile", async () => {
     await revokeAll();
     const done = await watching();

@@ -1880,6 +1880,17 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         const owner = principals.agentOf(connection)?.id;
         const call = new AbortController();
         if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
+        /*
+         * A caller that goes away mid-call cancels it (design §8): a batch
+         * holding a button for its agent ran on to its end after the agent's
+         * host was killed — 8 s, its own wait — because the broker counts an
+         * agent gone only when its connection record lapses (wave 3b's
+         * scenario 10, in the X11 image). The answer's connection closing
+         * before it is written is the caller gone.
+         */
+        response.once("close", () => {
+          if (!response.writableEnded) call.abort();
+        });
         const cancelled = new Promise<Record<string, unknown>>((done) =>
           call.signal.addEventListener("abort", () =>
             done(
@@ -1887,7 +1898,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
                 makeRequestId(),
                 typeof args["session"] === "string" ? args["session"] : undefined,
                 "OUTCOME_UNKNOWN",
-                "Agents were stopped while this was running; whether it took effect is unknown.",
+                response.destroyed ? "The caller went away while this was running; whether it took effect is unknown." : "Agents were stopped while this was running; whether it took effect is unknown.",
               ),
             ),
           ),
