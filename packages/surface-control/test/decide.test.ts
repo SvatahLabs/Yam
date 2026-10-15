@@ -294,3 +294,26 @@ describe("what an agent is told when a person refused it (W3B-06)", () => {
     expect(refused.effect === "deny" ? refused.message : "").not.toMatch(/A person refused this/);
   });
 });
+
+/*
+ * W3B-09 (wave 3b's scenarios in sequence, in the X11 image): after the person
+ * denied a terminal for good, the agent's screenshots of the whole display
+ * were refused "A person refused this: see these windows on your screen" —
+ * a denial naming one application refused the display. It refuses that
+ * application, whose window the guard set masks.
+ */
+describe("a denial of one application on the whole display (W3B-09)", () => {
+  const onDisplay = check("screen.view", "display::99", { display: ":99" });
+  it("does not refuse a check on the display, which the guard set masks it from", () => {
+    const grants = [grant("p_agent", "screen.view", ["*"]), grant("p_agent", "screen.view", ["xterm"], { effect: "deny" })];
+    expect(effect(AGENT, onDisplay, ctx(grants, { personViewLive: true }))).toBe("allow");
+  });
+  it("refuses it when everything on it is denied", () => {
+    expect(effect(AGENT, onDisplay, ctx([grant("p_agent", "screen.view", ["*"], { effect: "deny" })], { personViewLive: true }))).toBe("deny:grant");
+  });
+  it("still refuses the application itself", () => {
+    const grants = [grant("p_agent", "screen.view", ["*"]), grant("p_agent", "screen.view", ["xterm"], { effect: "deny" })];
+    expect(effect(AGENT, check("screen.view", "xterm", { application: { names: ["xterm"], sensitive: "terminals" }, display: ":99" }), ctx(grants, { personViewLive: true }))).toBe("deny:grant");
+  });
+});
+

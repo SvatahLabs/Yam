@@ -458,10 +458,19 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
     }
   }
 
-  const deny = candidates.find((grant) => grant.effect === "deny");
+  /*
+   * A denial that names one application refuses that application, not the
+   * whole display: a check on the display (`display:<id>` — opening a session
+   * on it, a screenshot of it) is refused only by a denial of everything on
+   * it, and the guard set masks the application a person denied (W3B-09:
+   * after a terminal was denied for good, every screenshot was refused).
+   */
+  const wholeDisplay = check.target.trim().startsWith("display:");
+  const deciding = wholeDisplay ? candidates.filter((grant) => grant.effect !== "deny" || grant.scope.some(wildcardEntry)) : candidates;
+  const deny = deciding.find((grant) => grant.effect === "deny");
   if (deny !== undefined) return denied(check, "grant", refusedByAPerson(check), { kind: "do-not-retry" }, deny);
 
-  const ranked = [...candidates].sort(
+  const ranked = [...deciding].sort(
     (a, b) =>
       specificity(b) - specificity(a) ||
       (a.effect === "ask" ? 0 : 1) - (b.effect === "ask" ? 0 : 1) ||
