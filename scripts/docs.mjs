@@ -203,6 +203,32 @@ page(
     "\n",
 );
 
+/*
+ * The whole screen (CA-K08, CC-15): its rows come from the X11 leg's runs, not
+ * from this page's one host, which cannot drive it. `scripts/display-evidence.mjs`
+ * derives `docs/spec/computer-control/evidence/display.json` from the leg's
+ * summaries and says what ran them; nothing is typed here.
+ */
+function displayRows() {
+  const path = join(ROOT, "docs", "spec", "computer-control", "evidence", "display.json");
+  if (!existsSync(path)) return [];
+  const display = JSON.parse(readFileSync(path, "utf8"));
+  const cell = (text) => String(text ?? "—").replace(/\|/g, "\\|");
+  return [
+    "## The whole screen",
+    "",
+    "Computer control: an agent sees the screen and uses the pointer and keyboard,",
+    "through Yam's decision point. These rows come from runs of CI's",
+    "`display-conformance-x11` leg's steps, derived by `node scripts/display-evidence.mjs`",
+    "from `docs/spec/computer-control/evidence/display.json`; each says what ran it.",
+    "",
+    "| Platform | Status | Evidence, or the reason |",
+    "|---|---|---|",
+    ...display.rows.map((one) => `| ${cell(one.platform)} | ${one.status === "validated" ? "**validated**" : cell(one.status)} | ${cell(one.evidence)} |`),
+    "",
+  ];
+}
+
 /* ── 5. the support matrix, from the coverage report ─────────────────────── */
 
 /*
@@ -291,6 +317,7 @@ if (existsSync(coveragePath)) {
     "artifacts of that run. *Not available on this host* above means this page's",
     "host.",
     "",
+    ...displayRows(),
     "## Interfaces",
     "",
     "One journey, run through each. The counts are checks passed and reached beside",

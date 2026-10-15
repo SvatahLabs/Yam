@@ -6,6 +6,7 @@
  *
  *   node scripts/display-conformance.mjs [--wm openbox|none] [--display :99]
  *                                        [--large :98] [--report <file.tsv>]
+ *                                        [--summary <file.json>]
  *
  * It runs `packages/adapter-display`'s X11 tests — the driver conformance
  * suite, fault injection, the stop chord, masking's canaries, the guard, a
@@ -29,12 +30,15 @@
  * `computer_*` tools alone, over stdio and Streamable HTTP, with a broker of
  * its own.
  *
- * `--large` names a 2560×1600 server for the scaled cases. CA-K08 (wave 3b)
- * makes this a CI leg; until then it is run by hand, in Docker (progress/
- * wave-3a.md says how).
+ * `--large` names a 2560×1600 server for the scaled cases. `--summary` writes
+ * what ran — each suite's passed, failed and skipped cases, the server's size
+ * and depth, the window manager — for `scripts/display-evidence.mjs`, which
+ * the support matrix's display rows are derived from. CI's
+ * `display-conformance-x11` leg runs it (CA-K08).
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,6 +52,7 @@ const wm = option("wm");
 const display = option("display") ?? process.env.DISPLAY;
 const large = option("large");
 const report = option("report");
+const summary = option("summary");
 
 const missing = [];
 const run = (command, argv, env = {}) => spawnSync(command, argv, { encoding: "utf8", env: { ...process.env, ...env } });
@@ -89,6 +94,37 @@ const env = {
   ...(large === undefined ? {} : { YAM_X11_DISPLAY_LARGE: large }),
   ...(report === undefined ? {} : { YAM_X11_REPORT: resolve(report) }),
 };
-const suite = spawnSync("pnpm", ["exec", "vitest", "run", "test/x11"], { cwd: join(ROOT, "packages", "adapter-display"), env, stdio: "inherit" });
-const computer = spawnSync("pnpm", ["exec", "vitest", "run", "test/x11-computer.test.ts"], { cwd: join(ROOT, "packages", "mcp"), env, stdio: "inherit" });
-process.exit(suite.status === 0 && computer.status === 0 ? 0 : 1);
+const scratch = mkdtempSync(join(tmpdir(), "yam-display-conformance-"));
+/** One suite, as vitest runs it, and what it says it ran (its JSON report, beside the console's). */
+const runSuite = (name, pkg, files) => {
+  const json = join(scratch, `${name}.json`);
+  const ran = spawnSync("pnpm", ["exec", "vitest", "run", ...files, "--reporter=default", "--reporter=json", `--outputFile.json=${json}`], { cwd: join(ROOT, "packages", pkg), env, stdio: "inherit" });
+  let counts = { passed: 0, failed: 0, skipped: 0 };
+  try {
+    const read = JSON.parse(readFileSync(json, "utf8"));
+    counts = { passed: read.numPassedTests ?? 0, failed: read.numFailedTests ?? 0, skipped: (read.numPendingTests ?? 0) + (read.numTodoTests ?? 0) };
+  } catch {
+    // No report: a suite that did not start. Its exit code says it failed.
+  }
+  return { suite: name, exit: ran.status, ...counts };
+};
+const suites = [runSuite("the X11 driver", "adapter-display", ["test/x11"]), runSuite("the seventeen over MCP", "mcp", ["test/x11-computer.test.ts"])];
+rmSync(scratch, { recursive: true, force: true });
+if (summary !== undefined) {
+  const info = run("xdpyinfo", [], { DISPLAY: display }).stdout;
+  writeFileSync(
+    summary,
+    `${JSON.stringify(
+      {
+        ranAt: new Date().toISOString(),
+        host: { platform: process.platform, arch: process.arch, node: process.version },
+        display: { name: display, size: /dimensions:\s+(\S+)/.exec(info)?.[1], depth: Number(/depth of root window:\s+(\d+)/.exec(info)?.[1]) },
+        windowManager: wm ?? "unstated",
+        suites,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+process.exit(suites.every((one) => one.exit === 0) ? 0 : 1);
