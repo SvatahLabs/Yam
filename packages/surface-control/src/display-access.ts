@@ -29,7 +29,7 @@
  * broker started for a session is not Yam's, though Yam is among its
  * ancestors.
  */
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   LINUX_NEVER_EXECUTABLES,
@@ -67,12 +67,31 @@ const tag = (one: { readonly pid: number; readonly start?: string }): string => 
  * caught by its contents. Keeping too many only keeps agents off more; the
  * file is the user's, as the policy is (§17 T1).
  */
+/** The executables of the processes running now: Linux's /proc; elsewhere none (no display driver runs there yet). */
+function runningExecutables(): string[] {
+  if (process.platform !== "linux") return [];
+  const out: string[] = [];
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      out.push(readlinkSync(`/proc/${entry}/exe`));
+    } catch {
+      // Gone, or another account's.
+    }
+  }
+  return out;
+}
+
 export class YamIdentity {
   private readonly prints = new Set<string>();
   private readonly roots = new Map<string, { readonly pid: number; readonly start?: string }>();
   private readonly path: string;
+  private scanned = Number.NEGATIVE_INFINITY;
 
-  constructor(stateDir: string) {
+  constructor(
+    stateDir: string,
+    private readonly running: () => readonly string[] = runningExecutables,
+  ) {
     this.path = join(stateDir, "access", "yam-executables.json");
     try {
       const kept = JSON.parse(readPlainFile(this.path)) as { fingerprints?: unknown };
@@ -100,6 +119,21 @@ export class YamIdentity {
     }
   }
 
+  /**
+   * Learn what the running processes whose executable is Yam's shape are
+   * (W2-39 in wave 3b's run under openbox): until Yam's app said hello on its
+   * own channel, no fingerprint was known, and a copy of Yam's executable
+   * under another name was an ordinary application — one click through, in
+   * one run of four. Such a process is already Yam by its path (`isYam`), so
+   * learning its contents only keeps agents off more. At most every two
+   * seconds; called before an application is judged or a guard set is made.
+   */
+  learnRunning(now: number = Date.now()): void {
+    if (now - this.scanned < 2_000) return;
+    this.scanned = now;
+    for (const executable of this.running()) if (looksLikeYamApp(executable)) this.learn(executable);
+  }
+
   /** A process Yam runs as itself: everything it starts is Yam's, but for what the broker starts for a session. */
   root(process_: { readonly pid: number; readonly start?: string }): void {
     if (this.roots.size > 64) this.roots.clear();
@@ -118,6 +152,7 @@ export class YamIdentity {
 
   /** The exclusions the guard set carries for Yam. */
   exclusions(except: readonly { pid: number; start?: string }[]): Pick<Exclusions, "fingerprints" | "trees" | "treeExcept"> {
+    this.learnRunning();
     return { fingerprints: [...this.prints], trees: [...this.roots.values()], treeExcept: except };
   }
 }
@@ -135,6 +170,8 @@ export interface JudgedApplication {
 
 /** How the decision point names and judges each application a batch would touch. */
 export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[] {
+  // An application Yam cannot yet place may be a copy of it: what runs as Yam is learnt first.
+  if (plan.applications.some((app) => app.fingerprint !== undefined && !yam.isYam(app, except))) yam.learnRunning();
   return plan.applications.map((app) => {
     const known = linuxApplication({ ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }) });
     const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
