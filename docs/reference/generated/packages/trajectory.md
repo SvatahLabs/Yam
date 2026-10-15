@@ -26,7 +26,7 @@ Trajectory capture and compile to proposals
 | `sentenceForCheck` | function | `export function sentenceForCheck(` | `The sign in button should be visible`, and the page and URL forms. |
 | `sentenceForRead` | function | `export function sentenceForRead(` | `Remember the value of the username field as usernameFieldValue`. |
 | `TrajectoryCall` | typealias | `export type TrajectoryCall = z.infer<typeof trajectoryCallSchema>;` |  |
-| `trajectoryCallSchema` | variable | `trajectoryCallSchema = z.enum(["snapshot", "act", "read", "check"])` | Which surface call a line records. |
+| `trajectoryCallSchema` | variable | `trajectoryCallSchema = z.enum(["snapshot", "act", "read", "check", "input"])` | Which surface call a line records. |
 | `TrajectoryLine` | typealias | `export type TrajectoryLine = z.infer<typeof trajectoryLineSchema>;` |  |
 | `trajectoryLineSchema` | variable | `trajectoryLineSchema = z` |  |
 | `TrajectoryWriter` | class | `export class TrajectoryWriter` | Append-only, one JSON object per line, flushed per call. |

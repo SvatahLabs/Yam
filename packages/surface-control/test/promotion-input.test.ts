@@ -1,0 +1,157 @@
+/**
+ * A session of pixel actions, promoted, holds no coordinate (computer-control
+ * CC-13, design §15; CA-K07, requirements scenario 7's P0 half).
+ *
+ * `input` on a display session records one promotion step per event that ran:
+ * what the event was — a click and its button, a scroll's direction, a key —
+ * and the application that received it, and never where. The frame and the
+ * point stay in the session's `input.dispatched` event, which is where a
+ * person reads them. Typed text follows `act`'s secret rule (SF-15).
+ *
+ * The display here is a stand-in surface: it answers every event as received
+ * by one application, so what is checked is what the broker keeps, not what a
+ * driver did. What the compiler makes of these steps is checked end to end in
+ * packages/cli/test/pixels-to-a-flow.test.ts, which may reach the real display
+ * adapter and the compiler; this package may reach neither.
+ *
+ * Shown failing (the CA-K07 commit): with `inputStep` copying the event
+ * (`{ ...event }`) instead of naming what it keeps, and its `type` case
+ * keeping `event.text`, all three fail — the points found in every step, and
+ * the text kept.
+ */
+import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { coordinatesIn, type InputEvent } from "@svatah/yam-schema";
+import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
+import {
+  createAdapterFactory,
+  createCoordinationStore,
+  createEventStore,
+  createPromotionStore,
+  createRedactionPolicy,
+  createSessionStore,
+  dispatchConnect,
+  dispatchEvents,
+  dispatchInput,
+  type DispatchContext,
+} from "../src/index.js";
+
+/** Everything allowed, as a guard set the decision point would make: the dispatcher only hands it on. */
+const GUARD = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } as unknown as DisplayGuardSet;
+
+/** A display that says every event reached the editor; the last, when `failLast`, failed. */
+function displaySurface(options: { failLast?: boolean } = {}): AgentSurface {
+  return {
+    kind: "display",
+    capabilities: () => ({}),
+    open: async () => undefined,
+    openDisplay: async () => undefined,
+    displayName: () => ":99",
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    act: async () => undefined,
+    read: async () => undefined,
+    check: async () => undefined,
+    describe: async () => undefined,
+    screenshot: async () => undefined,
+    input: async (request: { events: InputEvent[] }) => ({
+      outcomes: request.events.map((one, index) =>
+        options.failLast === true && index === request.events.length - 1
+          ? { index, type: one.type, status: "failed" as const, application: "gedit", reason: "The helper stopped answering." }
+          : { index, type: one.type, status: "succeeded" as const, application: "gedit" },
+      ),
+      cursor: { x: 412, y: 86 },
+      verified: false as const,
+    }),
+  } as unknown as AgentSurface;
+}
+
+async function displaySession(surface: AgentSurface): Promise<{ ctx: DispatchContext; session: string; state: string }> {
+  const state = mkdtempSync(join(tmpdir(), "yam-promotion-input-"));
+  const ctx: DispatchContext = {
+    sessions: createSessionStore(),
+    coordination: createCoordinationStore(),
+    events: createEventStore(),
+    promotion: createPromotionStore(),
+    redaction: createRedactionPolicy(),
+    display: { stateDir: state },
+  };
+  const connected = (await dispatchConnect(ctx, {
+    display: ":99",
+    displayOpen: { id: ":99" },
+    adapterFactory: createAdapterFactory(async () => surface, () => ["display"]),
+  } as never)) as { status: string; result: { sessionId: string } };
+  expect(connected.status, JSON.stringify(connected)).toBe("succeeded");
+  return { ctx, session: connected.result.sessionId, state };
+}
+
+/** Every kind of pointer event, each with its points; keys; and text. */
+const PIXEL_ACTIONS: InputEvent[] = [
+  { type: "move", at: { x: 412, y: 86 } },
+  { type: "click", at: { x: 412, y: 86 }, button: "left", count: 2, modifiers: ["shift"] },
+  { type: "down", at: { x: 413, y: 87 } },
+  { type: "up", at: { x: 414, y: 88 } },
+  { type: "drag", from: { x: 415, y: 89 }, to: { x: 716, y: 391 } },
+  { type: "scroll", at: { x: 1001, y: 702, space: "display", display: ":99" }, direction: "down", amount: 3 },
+  { type: "click" },
+  { type: "key", keys: "ctrl+s" },
+  { type: "wait", durationMs: 100 },
+];
+
+describe("promoting a session of pixel actions (CC-13, CA-K07)", () => {
+  it("writes no coordinate into any promotion step, and keeps what each event was", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface());
+    try {
+      const ran = await dispatchInput(ctx, { session, frame: "f_1", events: PIXEL_ACTIONS, guard: GUARD });
+      expect(ran["status"], JSON.stringify(ran)).toBe("succeeded");
+      const answer = (await dispatchEvents(ctx, { session })) as { result: { steps: Array<{ call: string; args: Record<string, unknown> }> } };
+      const steps = answer.result.steps;
+      expect(steps.map((one) => one.call)).toEqual(PIXEL_ACTIONS.map(() => "input"));
+      expect(coordinatesIn(steps)).toEqual([]);
+      // Not a number from any point, whatever key it might hide under.
+      const text = JSON.stringify(steps);
+      for (const n of [412, 86, 413, 87, 414, 88, 415, 89, 716, 391, 1001, 702]) expect(text).not.toMatch(new RegExp(`\\b${String(n)}\\b`));
+      expect(text).not.toContain("f_1");
+      // What each was, and where it went by application.
+      expect(steps[1]!.args).toEqual({ type: "click", button: "left", count: 2, modifiers: ["shift"], application: "gedit" });
+      expect(steps[5]!.args).toEqual({ type: "scroll", direction: "down", amount: 3, application: "gedit" });
+      expect(steps[7]!.args).toEqual({ type: "key", keys: "ctrl+s", application: "gedit" });
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  it("withholds typed text as act withholds a value typed into an undescribed field, and a declared secret's keys", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface());
+    try {
+      await dispatchInput(ctx, { session, events: [{ type: "type", text: "ada@example.test" }], guard: GUARD });
+      await dispatchInput(ctx, { session, events: [{ type: "type", text: "hunter2" }, { type: "key", keys: "h" }, { type: "key", keys: "Return" }], secrets: ["hunter2"], guard: GUARD });
+      const steps = ctx.promotion!.list(session);
+      expect(steps.map((one) => one.args)).toEqual([
+        { type: "type", value: "[REDACTED]", application: "gedit" },
+        { type: "type", value: "[REDACTED]", application: "gedit" },
+        { type: "key", keys: "[REDACTED]", application: "gedit" },
+        { type: "key", keys: "Return", application: "gedit" },
+      ]);
+      const everything = JSON.stringify(await dispatchEvents(ctx, { session }));
+      expect(everything).not.toContain("hunter2");
+      expect(everything).not.toContain("ada@example.test");
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  it("records an event that failed, with why", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface({ failLast: true }));
+    try {
+      await dispatchInput(ctx, { session, events: [{ type: "click", at: { x: 5, y: 5 } }, { type: "click", at: { x: 6, y: 6 } }], guard: GUARD });
+      const steps = ctx.promotion!.list(session);
+      expect(steps.map((one) => one.error)).toEqual([undefined, "The helper stopped answering."]);
+      expect(coordinatesIn(steps)).toEqual([]);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});

@@ -75,6 +75,8 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `COMPILER_TIERS` | variable | `COMPILER_TIERS = [0, 1, 2, 3] as const` |  |
 | `Config` | typealias | `export type Config = z.infer<typeof configSchema>;` |  |
 | `configSchema` | variable | `configSchema = z` |  |
+| `CoordinateFinding` | interface | `export interface CoordinateFinding` | One coordinate found, by where it is in the value and what it looked like. |
+| `coordinatesIn` | function | `export function coordinatesIn(value: unknown, path = "$"): CoordinateFinding[]` | Every coordinate in `value`, with where it is. Empty: none. |
 | `COORDS_CANDIDATE_KIND` | variable | `COORDS_CANDIDATE_KIND = "coords" as const` | Last resort: the element's box centre. |
 | `DEFAULT_CONFIG` | variable | `DEFAULT_CONFIG: Omit<Config, "project"> ` | The default configuration `yam init` writes; also the base a partial config merges onto. |
 | `DEFAULT_IGNORE_ATTRIBUTES` | variable | `DEFAULT_IGNORE_ATTRIBUTES = ["data-yam-eval"]` | The default of `bindings.ignoreAttributes` (LLD §3.5, §16, Draft 2.3). |
@@ -146,6 +148,7 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Plan` | typealias | `export type Plan = z.infer<typeof planSchema>;` |  |
 | `planHash` | function | `export function planHash(plan: Record<string, unknown>): string` | Hash of a plan's *content* (REQ-COMP-7, REQ-AUTO-3). |
 | `planSchema` | variable | `planSchema = z` |  |
+| `POINT_KEYS` | variable | `POINT_KEYS: ReadonlySet<string> = new Set([` | The keys whose value is a place when it is a pair of numbers. |
 | `PointerButton` | typealias | `export type PointerButton = z.infer<typeof pointerButtonSchema>;` |  |
 | `pointerButtonSchema` | variable | `pointerButtonSchema = z.enum(["left", "right", "middle"])` |  |
 | `Predicate` | typealias | `export type Predicate = z.infer<typeof predicateSchema>;` |  |

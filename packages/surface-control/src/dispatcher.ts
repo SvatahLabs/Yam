@@ -2,7 +2,7 @@ import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
 import type { InputEvent, InputResult } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
-import { ACTION_FORMS } from "@svatah/yam-schema";
+import { ACTION_FORMS, REDACTED_VALUE } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
 import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { ErrorCode } from "@svatah/yam-contract";
@@ -22,6 +22,7 @@ import {
   addSecretLiteral,
   createRedactionPolicy,
   forgetSecrets,
+  isPrintableKey,
   redactObject,
   withholdFieldValues,
   withholdSecrets,
@@ -1281,12 +1282,95 @@ export async function dispatchInput(
         outcomes: result.outcomes.map((one) => ({ index: one.index, type: one.type, status: one.status, ...(one.application === undefined ? {} : { application: one.application }) })),
       },
     });
+    for (const outcome of result.outcomes) {
+      const event = input.events[outcome.index];
+      const step = event === undefined ? undefined : inputStep(event, outcome, input.secrets);
+      if (step !== undefined) ctx.promotion?.record(input.session, step);
+    }
     const envelope = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start);
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");
     return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
+}
+
+/**
+ * What promotion keeps of one input event (CC-13, design §15; CA-K07).
+ *
+ * A promoted session is compiled into a proposal a person reviews and a flow
+ * replays, and no coordinate ever enters a flow: a point is where something
+ * was on one screen once, and a replay that clicked it would click whatever
+ * is there now. So the step is built from what the event *was* — its type,
+ * button, keys, the application that received it — by naming each field it
+ * keeps, never by copying the event and deleting the points, so a field a
+ * later event type adds is left out until somebody decides it is not a
+ * place. The frame and the point stay in the session's `input.dispatched`
+ * event, where a person reading Activity sees them.
+ *
+ * An event that was refused or never ran did nothing, and is not a step; one
+ * that failed is, with why, as a trajectory records what happened.
+ *
+ * Typed text follows `act`'s rule (SF-15): a value typed with nothing to say
+ * what it went into is withheld whole, as act's `type` without a described
+ * field is (`failClosed`), and the compiler makes it a `secret` input. On a
+ * display nothing describes the field the keyboard is in in this wave, so
+ * typed text never reaches a promotion. With secrets declared, a key that
+ * types a character is withheld too, so a secret cannot be read back key by
+ * key (PA-13).
+ */
+function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], secrets: readonly string[] | undefined): Parameters<PromotionStore["record"]>[1] | undefined {
+  if (outcome.status !== "succeeded" && outcome.status !== "failed") return undefined;
+  const declared = (secrets ?? []).length > 0;
+  const keys = (value: string): string => (declared && value.split(/\s+/).some(isPrintableKey) ? REDACTED_VALUE : value);
+  const kept: Record<string, unknown> = { type: event.type };
+  switch (event.type) {
+    case "click":
+      if (event.button !== undefined) kept["button"] = event.button;
+      if (event.count !== undefined) kept["count"] = event.count;
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "down":
+    case "up":
+      if (event.button !== undefined) kept["button"] = event.button;
+      break;
+    case "drag":
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "scroll":
+      kept["direction"] = event.direction;
+      kept["amount"] = event.amount;
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "type": {
+      const withheld = withholdSecrets({ value: event.text }, { ...(secrets === undefined ? {} : { secrets }), failClosed: true });
+      kept["value"] = withheld?.["value"];
+      break;
+    }
+    case "key":
+      kept["keys"] = keys(event.keys);
+      if (event.repeat !== undefined) kept["repeat"] = event.repeat;
+      break;
+    case "keyDown":
+    case "keyUp":
+      kept["key"] = keys(event.key);
+      break;
+    case "hold":
+      kept["keys"] = keys(event.keys);
+      kept["durationMs"] = event.durationMs;
+      break;
+    case "wait":
+      kept["durationMs"] = event.durationMs;
+      break;
+    case "move":
+      break;
+  }
+  if (outcome.application !== undefined) kept["application"] = outcome.application;
+  return {
+    call: "input",
+    args: kept,
+    ...(outcome.status === "failed" ? { error: outcome.reason ?? "The event did not run to the end." } : {}),
+  };
 }
 
 export async function dispatchScreenshot(

@@ -100,22 +100,27 @@ export function compileTrajectory(
    * words, which is a line a person can rewrite.
    */
   const review: Array<{ intent: string; why: string }> = [];
+  // By step, not by intent: two events under one intent are two lines, each with its own reason (CC-21).
+  const whyOf = new Map<DraftStep, string>();
   const accepted: DraftStep[] = [];
 
   for (const draft of drafts) {
     if (draft.sentence === undefined) {
-      review.push({ intent: draft.intent, why: draft.why ?? "no sentence could be drafted" });
+      const why = draft.why ?? "no sentence could be drafted";
+      review.push({ intent: draft.intent, why });
+      whyOf.set(draft, why);
       continue;
     }
     const problem = tier1Refusal(draft.sentence, storyName, draft.secretInput);
     if (problem !== undefined) {
       review.push({ intent: draft.intent, why: problem });
+      whyOf.set(draft, problem);
       continue;
     }
     accepted.push(draft);
   }
 
-  const flow = renderFlow(storyName, drafts, accepted, review);
+  const flow = renderFlow(storyName, drafts, accepted, whyOf);
 
   /*
    * The plan fragment, from the draft that was just written — so the `story` on
@@ -216,7 +221,8 @@ function group(lines: readonly TrajectoryLine[]): DraftStep[] {
     const draft = draftFor(line);
     if (draft === undefined) continue;
     const last = out[out.length - 1];
-    if (last !== undefined && last.intent === draft.intent) {
+    // A display session's events are a step each (CC-21): see `DraftStep.alone`.
+    if (last !== undefined && last.intent === draft.intent && draft.alone !== true && last.alone !== true) {
       out[out.length - 1] = { ...draft, seq: [...last.seq, ...draft.seq] };
       continue;
     }
@@ -337,7 +343,7 @@ function renderFlow(
   storyName: string,
   drafts: readonly DraftStep[],
   accepted: readonly DraftStep[],
-  review: ReadonlyArray<{ intent: string; why: string }>,
+  whyOf: ReadonlyMap<DraftStep, string>,
 ): string {
   const acceptedSet = new Set(accepted);
   const lines = [
@@ -357,7 +363,7 @@ function renderFlow(
       lines.push(`  ${draft.sentence}`);
       continue;
     }
-    const why = review.find((one) => one.intent === draft.intent)?.why ?? "could not be phrased";
+    const why = whyOf.get(draft) ?? "could not be phrased";
     lines.push(
       `  // review: ${draft.sentence ?? "(no sentence)"}`,
       `  //   ${why}`,

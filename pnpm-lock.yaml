@@ -1447,6 +1447,9 @@ importers:
       '@svatah/yam-surface-control':
         specifier: workspace:*
         version: link:../../packages/surface-control
+      '@svatah/yam-trajectory':
+        specifier: workspace:*
+        version: link:../../packages/trajectory
       '@svatah/yam-tui':
         specifier: workspace:*
         version: link:../../packages/tui

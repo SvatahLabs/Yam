@@ -234,6 +234,7 @@ export {
 } from "./config.js";
 
 export { proposalSchema, type Proposal } from "./proposal.js";
+export { POINT_KEYS, coordinatesIn, type CoordinateFinding } from "./coordinates.js";
 
 export { PUBLISHED_SCHEMAS, publishedSchema, type PublishedSchema } from "./registry.js";
 

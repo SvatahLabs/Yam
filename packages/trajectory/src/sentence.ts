@@ -50,6 +50,13 @@ export interface DraftStep {
   readonly snapshotHash?: string;
   /** The `secret` input a withheld value became, which the story must declare. */
   readonly secretInput?: string;
+  /**
+   * A step of its own, never folded into the one before (CC-21). One `input`
+   * call is up to fifty events under one intent, or none: grouping them by
+   * intent would keep the last and drop a click on a button for the click
+   * on a canvas after it.
+   */
+  readonly alone?: boolean;
 }
 
 /**
@@ -294,6 +301,8 @@ export function draftFor(line: TrajectoryLine): DraftStep | undefined {
       : { element: { phrase: phraseFor(line.describe), describe: line.describe } }),
   } as const;
 
+  if (line.call === "input") return draftForInput(line, base);
+
   /*
    * A call that threw is a step nobody should replay. It is kept as a comment
    * with the error, because a trajectory records what happened (LLD §13.4) and
@@ -350,4 +359,45 @@ export function draftFor(line: TrajectoryLine): DraftStep | undefined {
   return sentence === undefined
     ? { ...base, why: `no sentence pattern for check(${String(predicate["kind"] ?? "?")})` }
     : { ...base, sentence };
+}
+
+/** What a pixel action is called in the line a person writes in its place. */
+const INPUT_WORDS: Readonly<Record<string, string>> = {
+  click: "a click",
+  down: "a button pressed",
+  up: "a button released",
+  move: "a pointer move",
+  drag: "a drag",
+  scroll: "a scroll",
+  type: "typing",
+  key: "a key",
+  keyDown: "a key pressed",
+  keyUp: "a key released",
+  hold: "a key held",
+  wait: "a wait",
+};
+
+/**
+ * An event on a display session, as a step (computer-control CC-13, design
+ * §15).
+ *
+ * The broker records what the event was and never where it was (no point
+ * reaches a trajectory), and a flow never replays a point: so an event is a
+ * line for a person to write — a `// review:` comment saying what it was and
+ * in which application — and never a sentence with a place in it.
+ */
+function draftForInput(
+  line: TrajectoryLine,
+  base: Omit<DraftStep, "sentence" | "why">,
+): DraftStep {
+  const args = (line.args ?? {}) as Record<string, unknown>;
+  const type = String(args["type"] ?? "");
+  const what = INPUT_WORDS[type] ?? "an input event";
+  const where = typeof args["application"] === "string" ? ` in ${args["application"]}` : "";
+  if (line.error !== undefined) return { ...base, alone: true, why: `${what}${where} that failed: ${line.error}` };
+  return {
+    ...base,
+    alone: true,
+    why: `${what}${where} on the screen: a flow names what it acts on, never a point, so write this step by what it was for`,
+  };
 }
