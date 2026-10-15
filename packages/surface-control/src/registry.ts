@@ -18,7 +18,7 @@
  */
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { isProcessAlive } from "./broker.js";
 import { readPlainFile } from "./plain-file.js";
 
@@ -35,9 +35,32 @@ export function canonicalStateDir(platform: NodeJS.Platform = process.platform):
   return join(home, ".local", "state", "yam");
 }
 
-/** The registry: beside the canonical state, wherever any broker's state is. */
-export function registryDir(platform: NodeJS.Platform = process.platform): string {
-  return join(canonicalStateDir(platform), "brokers");
+/**
+ * A test's own registry (W3A-05, the owner's answer of 2026-10-12, and of
+ * 2026-10-14 on what it costs): `YAM_TEST_REGISTRY`, honoured only while
+ * `YAM_BROKER_STATE_DIR` moves the broker's state and only when the registry
+ * is inside that state — or `1`, its `registry` folder. A suite's brokers then stay out of the account's
+ * registry, and the person's views and stops never see them — which is the
+ * point, and also what an agent configuration that sets both variables gets:
+ * a broker the person does not see. Design §17 T13 says so: the same
+ * same-user residual as T1, where an agent's shell can already edit the
+ * policy. Without the two, every broker the command line starts is in the
+ * account's registry, as W1B-01 has it.
+ */
+export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const state = env["YAM_BROKER_STATE_DIR"];
+  const asked = env["YAM_TEST_REGISTRY"];
+  if (state === undefined || state === "" || asked === undefined || asked === "") return undefined;
+  const root = resolve(state);
+  // `1`: a registry in whatever state this broker has, so a suite whose files each move the state still never reaches the account's.
+  if (asked === "1") return join(root, "registry");
+  const dir = resolve(asked);
+  return dir.startsWith(`${root}${sep}`) ? dir : undefined;
+}
+
+/** The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`). */
+export function registryDir(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string {
+  return testRegistryDir(env) ?? join(canonicalStateDir(platform), "brokers");
 }
 
 export interface RegisteredBroker {

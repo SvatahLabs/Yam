@@ -267,7 +267,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `RegisteredBroker` | interface | `export interface RegisteredBroker` |  |
 | `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
 | `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
-| `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform): string` | The registry: beside the canonical state, wherever any broker's state is. |
+| `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string` | The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`). |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
 | `renamePaired` | function | `export function renamePaired(stateDir: string, id: string, name: string): boolean` | Rename a paired agent; whether there was one. |
@@ -310,6 +310,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
+| `testRegistryDir` | function | `export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string \| undefined` | A test's own registry (W3A-05, the owner's answer of 2026-10-12, and of |
 | `Until` | typealias | `export type Until = "once" \| "disconnect" \| "always" \| { readonly until: string };` |  |
 | `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
 | `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |

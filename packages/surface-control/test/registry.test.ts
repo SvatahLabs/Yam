@@ -38,19 +38,46 @@ describe("the registry's place (design §6)", () => {
    */
   it("comes from the account record, whatever HOME, XDG_STATE_HOME and APPDATA say", () => {
     const was = { home: process.env["HOME"], xdg: process.env["XDG_STATE_HOME"], appdata: process.env["APPDATA"] };
-    const expected = registryDir();
+    // The account's registry: what a broker joins when no test names one of its own (below).
+    const account = (): string => registryDir(process.platform, { ...process.env, YAM_TEST_REGISTRY: undefined });
+    const expected = account();
     try {
       process.env["HOME"] = "/tmp/elsewhere";
       process.env["XDG_STATE_HOME"] = "/tmp/elsewhere/state";
       process.env["APPDATA"] = "/tmp/elsewhere/appdata";
-      expect(registryDir()).toBe(expected);
-      expect(registryDir().startsWith(userInfo().homedir)).toBe(true);
+      expect(account()).toBe(expected);
+      expect(account().startsWith(userInfo().homedir)).toBe(true);
       expect(canonicalStateDir()).not.toContain("elsewhere");
     } finally {
       for (const [name, value] of [["HOME", was.home], ["XDG_STATE_HOME", was.xdg], ["APPDATA", was.appdata]] as const) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
+    }
+  });
+});
+
+/*
+ * W3A-05 (the owner's answers of 2026-10-12 and 2026-10-14): a test's own
+ * registry, honoured only while YAM_BROKER_STATE_DIR moves the state and only
+ * inside it. Shown failing by honouring YAM_TEST_REGISTRY alone: the first and
+ * third cases fail.
+ */
+describe("a test's own registry (W3A-05)", () => {
+  const state = "/tmp/yam-state-of-a-suite";
+  it("is not honoured without a broker state of the test's own", () => {
+    expect(registryDir("linux", { YAM_TEST_REGISTRY: `${state}/registry` })).toBe(join(canonicalStateDir("linux"), "brokers"));
+  });
+
+  it("is honoured inside that state, so a suite's brokers stay out of the account's registry", () => {
+    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: `${state}/registry` })).toBe(`${state}/registry`);
+    // `1` is the state's own registry, wherever a test file moved the state.
+    expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1" })).toBe(`${state}/registry`);
+  });
+
+  it("is not honoured outside it: a registry elsewhere, the state itself, or one that climbs out of it", () => {
+    for (const elsewhere of ["/tmp/other/registry", state, `${state}/../escape`]) {
+      expect(registryDir("linux", { YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: elsewhere }), elsewhere).toBe(join(canonicalStateDir("linux"), "brokers"));
     }
   });
 });

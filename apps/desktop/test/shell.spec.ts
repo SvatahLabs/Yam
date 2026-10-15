@@ -335,6 +335,8 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
        * the suite's broker, as `yam stop --registry` does.
        */
       YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry"),
+      // And its broker joins that registry instead of the account's (W3A-05): it is inside the suite's own state.
+      YAM_TEST_REGISTRY: join(BROKER_STATE_DIR, "registry"),
       YAM_A11Y: "1",
       // The packaged application carries its own CLI; this points at the
       // workspace's so a rebuild is picked up without repackaging.

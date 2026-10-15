@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { connectToBroker } from "@svatah/yam";
-import { discoverBroker, isProcessAlive, registeredBrokers, stopPath } from "@svatah/yam-surface-control";
+import { discoverBroker, isProcessAlive, registeredBrokers, registryDir, stopPath } from "@svatah/yam-surface-control";
 import { buildMcpServer } from "../src/server.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -190,7 +190,15 @@ describe.skipIf(!posix)("a broker of its own (PA-21, scenario 13)", () => {
       await new Promise((done) => setTimeout(done, 50));
     }
     const broker = discoverBroker(state)!;
-    const listed = (dir?: string): Array<{ pid: number; stateDir: string; canonical: boolean }> =>
+    /*
+     * The registry the person's own views and stops read, for this broker:
+     * the account's — or, in this suite, the test's own inside the broker's
+     * state (W3A-05), which this file's configuration names so that no test
+     * broker joins the owner's real one. Either way not the one its command
+     * line named.
+     */
+    const account = registryDir(process.platform, { ...process.env, YAM_BROKER_STATE_DIR: state });
+    const listed = (dir: string = account): Array<{ pid: number; stateDir: string; canonical: boolean }> =>
       registeredBrokers(dir).map((one) => ({ pid: one.pid, stateDir: one.stateDir, canonical: one.canonical }));
     expect(listed(), "the person's yam access status and yam stop would not find it").toContainEqual({ pid: broker.pid, stateDir: state, canonical: false });
     expect(listed(elsewhere)).toContainEqual({ pid: broker.pid, stateDir: state, canonical: false });

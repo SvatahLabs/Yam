@@ -297,11 +297,15 @@ describe("every launch carries a profile and a broker of its own (W2-10, W2U-40)
     try {
       expect(profile.env?.["YAM_BROKER_STATE_DIR"]?.startsWith(profile.dir)).toBe(true);
       expect(profile.env?.["YAM_STOP_REGISTRY"]?.startsWith(profile.dir)).toBe(true);
+      // And a registry of its own inside its broker's state (W3A-05): the app's broker never joins the account's.
+      expect(profile.env?.["YAM_TEST_REGISTRY"]?.startsWith(profile.env?.["YAM_BROKER_STATE_DIR"] ?? "?")).toBe(true);
       expect(profile.openEnv).toEqual([
         "--env",
         `YAM_BROKER_STATE_DIR=${profile.env?.["YAM_BROKER_STATE_DIR"]}`,
         "--env",
         `YAM_STOP_REGISTRY=${profile.env?.["YAM_STOP_REGISTRY"]}`,
+        "--env",
+        `YAM_TEST_REGISTRY=${profile.env?.["YAM_TEST_REGISTRY"]}`,
       ]);
     } finally {
       profile.remove();

@@ -13,6 +13,13 @@ import { defineConfig } from "vitest/config";
  */
 const BROKER_STATE_DIR = `${tmpdir()}/yam-broker-mcp-${String(process.pid)}`;
 process.env["YAM_BROKER_STATE_DIR"] = BROKER_STATE_DIR;
+/*
+ * And a registry of this run's own (W3A-05): a broker the command line starts
+ * here joins one inside whatever broker state it has — this run's, or a test
+ * file's own — rather than the account's, which only a person's own Yam reads.
+ */
+const TEST_REGISTRY = "1";
+process.env["YAM_TEST_REGISTRY"] = TEST_REGISTRY;
 
 export default defineConfig({
   test: {
@@ -35,7 +42,7 @@ export default defineConfig({
      * broker a run then spawns finds "a broker is already running" and exits 0,
      * which the caller reports as "exited with 0 instead of starting".
      */
-    env: { YAM_BROKER_STATE_DIR: BROKER_STATE_DIR },
+    env: { YAM_BROKER_STATE_DIR: BROKER_STATE_DIR, YAM_TEST_REGISTRY: TEST_REGISTRY },
     /* …and it dies with the run, so ten runs are not ten brokers. */
     globalSetup: ["../../scripts/vitest-broker.mjs"],
   },

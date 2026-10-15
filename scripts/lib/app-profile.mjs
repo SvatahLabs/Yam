@@ -192,7 +192,8 @@ export function throwawayProfile(options = {}) {
       { mode: 0o600 },
     );
   }
-  const env = { YAM_BROKER_STATE_DIR: join(dir, "broker"), YAM_STOP_REGISTRY: join(dir, "stop-registry") };
+  // And a registry of its own inside that state (W3A-05): the app's broker never joins the account's.
+  const env = { YAM_BROKER_STATE_DIR: join(dir, "broker"), YAM_STOP_REGISTRY: join(dir, "stop-registry"), YAM_TEST_REGISTRY: join(dir, "broker", "registry") };
 
   /** The directory as a path on a command line, not as the start of another one's name. */
   const names = (command) => command.includes(`${dir}/`) || command.includes(`${dir} `) || command.endsWith(dir);
