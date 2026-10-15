@@ -317,3 +317,19 @@ describe("a denial of one application on the whole display (W3B-09)", () => {
   });
 });
 
+/*
+ * W3B-10 (wave 3b's scenarios in sequence): the runner's unattended grant for
+ * this display, and an attended grant a person made earlier on another
+ * application, both cover a check on the whole display; with nobody
+ * watching, the attended one was chosen and the CI run refused.
+ */
+describe("a grant that holds now, before one that does not (W3B-10)", () => {
+  it("lets the runner's unattended grant open the display beside an attended grant elsewhere", () => {
+    const until = "2099-01-01T00:00:00.000Z";
+    const grants = [
+      grant("p_agent", "screen.view", ["leafpad"]),
+      grant("p_agent", "screen.view", ["chromium"], { attendance: { unattended: { display: ":99", until } }, lifetime: { kind: "until", until } }),
+    ];
+    expect(effect(AGENT, check("screen.view", "display::99", { display: ":99" }), ctx(grants))).toBe("allow");
+  });
+});

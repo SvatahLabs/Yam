@@ -470,10 +470,19 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   const deny = deciding.find((grant) => grant.effect === "deny");
   if (deny !== undefined) return denied(check, "grant", refusedByAPerson(check), { kind: "do-not-retry" }, deny);
 
+  /*
+   * Of grants as narrow and as permissive as each other, one that holds now —
+   * unattended, or attended while a person watches — before one that does not
+   * (W3B-10: for a check on the whole display every grant covers, and an
+   * attended grant on another application outranked the runner's unattended
+   * one, refusing a CI run "nobody is watching").
+   */
+  const holdsNow = (grant: Grant): number => (grant.attendance !== "attended" || context.personViewLive ? 1 : 0);
   const ranked = [...deciding].sort(
     (a, b) =>
       specificity(b) - specificity(a) ||
       (a.effect === "ask" ? 0 : 1) - (b.effect === "ask" ? 0 : 1) ||
+      holdsNow(b) - holdsNow(a) ||
       ORIGIN_RANK[b.origin] - ORIGIN_RANK[a.origin],
   );
   const grant = ranked[0];
