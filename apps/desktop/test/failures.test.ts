@@ -19,6 +19,16 @@ import { Answered, bridgeScript, buildRenderer, startHost, type SeeHost } from "
 import { BROWSER_MISSING, PERSON_REQUEST, SEE_NOW, connect, goTo, ok, project, refusedEnvelope, SURFACE_EMPTY } from "./see/states.js";
 import type { FakeResponses, FakeService } from "@svatah/yam-screens";
 
+/*
+ * W3B-04: a poll at vitest's 1 s default failed under load in the Linux leg
+ * (1933 ms, where 419–597 ms run alone). Each waits as long as the case
+ * beside it already did. And a read inside one is bounded: `innerText()`
+ * waits for its element on Playwright's own clock, so one read made before
+ * the screen was drawn could outlast the poll's whole budget — "Matcher did
+ * not succeed in 10000ms" on 2 of 7 runs here, 0 of 12 with the read bounded.
+ */
+const poll = <T>(read: () => T | Promise<T>) => expect.poll(read, { timeout: 10_000 });
+
 /** What a raw message is made of; none of it may be on the screen. */
 const RAW = [/\/Users\//, /\/var\/folders/, /browserType/, /Executable/, /ENOENT/, /ECONNREFUSED/, /127\.0\.0\.1/, /\bat \S+:\d+/, /TypeError/, /net::ERR_/, /ms-playwright/, /\bfailed:/, /AXIsProcessTrusted/, /answered \d{3}/, /INVALID_ARGUMENT/];
 
@@ -94,15 +104,15 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("a browser that was never installed: the sentence, Install the browser, and it installs", async () => {
     const { page, fake } = await open("fail-browser-missing", refusedConnect(BROWSER_MISSING));
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("browser Yam drives is not installed");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("browser Yam drives is not installed");
     await expectNoRaw(page);
-    await expect.poll(async () => await page.locator("#status-fix").innerText()).toBe("Install the browser");
+    await poll(async () => await page.locator("#status-fix").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Install the browser");
     // And where Connect was pressed, not only on the status line at the bottom of the window.
-    await expect.poll(async () => await page.locator("#connect-failure-sentence").innerText()).toContain("browser Yam drives is not installed");
+    await poll(async () => await page.locator("#connect-failure-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("browser Yam drives is not installed");
     expect(await page.locator("#connect-failure-fix").innerText()).toBe("Install the browser");
     await page.locator("#status-fix").click();
-    await expect.poll(() => fake.calls.some((one) => one.method === "postBrowserInstall")).toBe(true);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The browser is installed");
+    await poll(() => fake.calls.some((one) => one.method === "postBrowserInstall")).toBe(true);
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The browser is installed");
     await page.context().close();
   }, 120_000);
 
@@ -110,7 +120,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const { page } = await open("fail-details", refusedConnect(BROWSER_MISSING));
     await connect(page);
     await page.locator("#status-context-details").click();
-    await expect.poll(async () => await page.locator("#status-context-details-dialog").innerText()).toContain("Executable doesn't exist at /Users/person/Library/Caches/ms-playwright");
+    await poll(async () => await page.locator("#status-context-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Executable doesn't exist at /Users/person/Library/Caches/ms-playwright");
     await page.context().close();
   }, 120_000);
 
@@ -120,7 +130,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
       refusedConnect(real("browserClosed").said),
     );
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The browser closed before Yam could use it");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The browser closed before Yam could use it");
     expect(await page.locator("#status-fix").count()).toBe(0);
     await expectNoRaw(page);
     await page.context().close();
@@ -129,7 +139,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("an address that does not answer: the sentence, and no raw text", async () => {
     const { page } = await open("fail-unreachable-page", refusedConnect(real("addressUnresolved").said));
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The address did not answer");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The address did not answer");
     await expectNoRaw(page);
     await page.context().close();
   }, 120_000);
@@ -137,7 +147,7 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("an app that is not open: the sentence, and no raw text", async () => {
     const { page } = await open("fail-app-not-running", refusedConnect(real("appNotRunning").said));
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("That app is not open");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("That app is not open");
     await expectNoRaw(page);
     await page.context().close();
   }, 120_000);
@@ -145,10 +155,10 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
   it("macOS has not allowed Yam: the sentence, Open the setting, and it asks for that setting", async () => {
     const { page, fake } = await open("fail-permission", refusedConnect(real("axDenied").said, "PERMISSION_REQUIRED"));
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("macOS has not let Yam use other apps yet");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("macOS has not let Yam use other apps yet");
     await expectNoRaw(page);
     await page.locator("#status-fix").click();
-    await expect.poll(() => fake.calls.find((one) => one.method === "postAccessOsByPermission")?.args).toEqual(["accessibility", { open: true }]);
+    await poll(() => fake.calls.find((one) => one.method === "postAccessOsByPermission")?.args).toEqual(["accessibility", { open: true }]);
     await page.context().close();
   }, 120_000);
 
@@ -156,12 +166,12 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
     const { page } = await open("fail-broker", project({ access: { status: down, agents: down, os: down } }));
     await goTo(page, "access");
-    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toContain("could not check who may use your computer");
+    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("could not check who may use your computer");
     await expectNoRaw(page);
     expect(await page.locator("#screen-error-fix").innerText()).toBe("Start it again");
     host.set("fail-broker", project());
     await page.locator("#screen-error-fix").click();
-    await expect.poll(async () => await page.locator("#screen-error").count()).toBe(0);
+    await poll(async () => await page.locator("#screen-error").count()).toBe(0);
     await page.context().close();
   }, 120_000);
 
@@ -174,13 +184,13 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const down = new Answered(502, { error: "connect ECONNREFUSED 127.0.0.1:53175" });
     const { page, fake } = await open("fail-broker-stop", project({ access: { status: down, agents: down, os: down } }));
     await goTo(page, "access");
-    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toContain("could not check who may use your computer");
+    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("could not check who may use your computer");
     await expect.poll(async () => await page.locator("#access-chip-stop").isVisible(), { timeout: 10_000 }).toBe(true);
     await expect.poll(async () => await page.locator("#action-access-stop").isVisible(), { timeout: 10_000 }).toBe(true);
     expect(await page.locator("#action-access-stop").isEnabled()).toBe(true);
     await expectNoRaw(page);
     await page.locator("#action-access-stop").click();
-    await expect.poll(() => fake.calls.some((one) => one.method === "postAccessStop")).toBe(true);
+    await poll(() => fake.calls.some((one) => one.method === "postAccessStop")).toBe(true);
     await page.context().close();
   }, 120_000);
 
@@ -199,14 +209,14 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     await page.clock.setFixedTime(new Date(Date.parse(SEE_NOW) + 5_000));
     await page.waitForTimeout(300);
     await page.locator("#request-panel-allow-disconnect").click();
-    await expect.poll(() => fake.calls.some((one) => one.method === "postAccessRequestsByIdApprove")).toBe(true);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("no longer waiting");
+    await poll(() => fake.calls.some((one) => one.method === "postAccessRequestsByIdApprove")).toBe(true);
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("no longer waiting");
     expect(await page.locator("#status-context").innerText()).not.toContain("That did not work");
     expect(await page.locator("#status-context").innerText()).not.toContain("ar_7f3c");
     await expectNoRaw(page);
     expect(await page.locator("#status-fix").innerText()).toBe("Open Access");
     await page.locator("#status-fix").click();
-    await expect.poll(async () => await page.locator("#crumb-screen").innerText()).toBe("Access");
+    await poll(async () => await page.locator("#crumb-screen").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Access");
     await page.context().close();
   }, 120_000);
 
@@ -214,11 +224,11 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
     const { page } = await open("fail-service", project());
     await page.route("**/s/fail-service/**", (route) => route.abort("connectionrefused"));
     await goTo(page, "flows");
-    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toContain("Yam's service has stopped");
+    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Yam's service has stopped");
     await expectNoRaw(page);
     expect(await page.locator("#screen-error-fix").innerText()).toBe("Start Yam's service again");
     await page.locator("#screen-error-fix").click();
-    await expect.poll(async () => await page.evaluate(() => (window as unknown as { __bridgeCalls: unknown[][] }).__bridgeCalls.map((one) => one[0]))).toContain("openProject");
+    await poll(async () => await page.evaluate(() => (window as unknown as { __bridgeCalls: unknown[][] }).__bridgeCalls.map((one) => one[0]))).toContain("openProject");
     await page.context().close();
   }, 120_000);
 
@@ -228,10 +238,10 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
       project(),
       "Could not open /Users/person/Projects/checkout: ENOENT: no such file or directory, open '/Users/person/Projects/checkout/yam.config.yaml'",
     );
-    await expect.poll(async () => await page.locator("#project-error-sentence").innerText()).toContain("not a Yam project");
+    await poll(async () => await page.locator("#project-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toContain("not a Yam project");
     await expectNoRaw(page);
     await page.locator("#project-error-choose").click();
-    await expect.poll(async () => await page.evaluate(() => (window as unknown as { __bridgeCalls: unknown[][] }).__bridgeCalls.map((one) => one[0]))).toContain("pickFile");
+    await poll(async () => await page.evaluate(() => (window as unknown as { __bridgeCalls: unknown[][] }).__bridgeCalls.map((one) => one[0]))).toContain("pickFile");
     await page.context().close();
   }, 120_000);
 
@@ -241,10 +251,10 @@ describe("each failure says what happened and what to do (EX-05, CA-X05)", () =>
       refusedConnect("TypeError: Cannot read properties of undefined (reading 'nodes')\n    at dispatch (/Users/person/yam/dist/dispatcher.js:120:5)"),
     );
     await connect(page);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("That did not work");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("That did not work");
     await expectNoRaw(page);
     await page.locator("#status-context-details").click();
-    await expect.poll(async () => await page.locator("#status-context-details-dialog").innerText()).toContain("TypeError");
+    await poll(async () => await page.locator("#status-context-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("TypeError");
     await page.context().close();
   }, 120_000);
 });
@@ -297,8 +307,8 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
       }),
     );
     await connectTo(page, TYPED);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("Connected to 127.0.0.1:59999/callback, in a window you can see.");
-    await expect.poll(async () => await page.locator("#surfaces-sessions").innerText()).toContain("Page · 127.0.0.1:59999/callback");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Connected to 127.0.0.1:59999/callback, in a window you can see.");
+    await poll(async () => await page.locator("#surfaces-sessions").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Page · 127.0.0.1:59999/callback");
     expect(await shown(page)).not.toMatch(SECRET);
     await page.context().close();
   }, 120_000);
@@ -306,7 +316,7 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
   it("refused: Details, and what Copy copies, keep the broker's words but not the password or the token", async () => {
     const { page } = await open("address-refused", refusedConnect(REFUSED));
     await connectTo(page, TYPED);
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toContain("The address did not answer");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toContain("The address did not answer");
     expect(await shown(page)).not.toMatch(SECRET);
     for (const button of ["#status-context-details", "#connect-failure-details"]) {
       const { shown: said, copied } = await detailsOf(page, button);
@@ -394,8 +404,8 @@ describe("a secret the session declared is not drawn when its request fails (W2U
     await page.locator("#surfaces-sessions tbody tr").first().click();
     await page.locator("#surfaces-http-url").fill("/items");
     await page.locator("#action-surface-request").click();
-    await expect.poll(async () => await page.locator("#surfaces-last-result").count()).toBe(1);
-    await expect.poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
+    await poll(async () => await page.locator("#surfaces-last-result").count()).toBe(1);
+    await poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
     expect(await shown(page), "on the screen").not.toContain(SECRET);
     await page.locator("#surfaces-result-details").click();
     expect(await page.locator("#surfaces-result-raw").innerText(), "the Last action card's Details").not.toContain(SECRET);
@@ -429,11 +439,11 @@ describe("a service's answer is said in words, never shown raw (W2U-57)", () => 
       throw new Answered(500, { statusCode: 500, code: "BLOCK_AS_IMPLICIT_KEY", error: "Internal Server Error", message: "Nested mappings are not allowed in compact mappings at line 1, column 10:\n\nproject: x\n         ^\n" });
     };
     await goTo(page, "flows");
-    await expect.poll(async () => await page.locator("#screen-error-sentence").innerText()).toBe("A file in this project is not valid YAML: line 1, column 10. Fix it there, then try again.");
+    await poll(async () => await page.locator("#screen-error-sentence").innerText({ timeout: 1_000 }).catch(() => "")).toBe("A file in this project is not valid YAML: line 1, column 10. Fix it there, then try again.");
     expect(await page.locator("#screen-error-fix").innerText()).toBe("Try again");
     await expectNoJson(page);
     await page.locator("#screen-error-details").click();
-    await expect.poll(async () => await page.locator("#screen-error-details-dialog").innerText()).toContain("BLOCK_AS_IMPLICIT_KEY");
+    await poll(async () => await page.locator("#screen-error-details-dialog").innerText({ timeout: 1_000 }).catch(() => "")).toContain("BLOCK_AS_IMPLICIT_KEY");
     await page.context().close();
   }, 120_000);
 
@@ -457,12 +467,12 @@ describe("a service's answer is said in words, never shown raw (W2U-57)", () => 
      * first flow was still shown, Edit opened that one, the chosen flow's load
      * closed it, and on the Linux leg's load the fill waited out its 30 s.
      */
-    await expect.poll(async () => await page.locator("#flows-editor").innerText(), { timeout: 30_000 }).toContain("Guards and compensation, end to end");
+    await expect.poll(async () => await page.locator("#flows-editor").innerText({ timeout: 1_000 }).catch(() => ""), { timeout: 30_000 }).toContain("Guards and compensation, end to end");
     await page.locator("#flows-edit").click();
     await expect.poll(async () => await page.locator("#flows-editor-text").inputValue(), { timeout: 30_000 }).toContain("Guards and compensation, end to end");
     await page.locator("#flows-editor-text").fill("story: Edited\n");
     await page.locator("#action-flows-save").click();
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe("The disk is full, so Yam could not save that. Free some space, then save again.");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe("The disk is full, so Yam could not save that. Free some space, then save again.");
     await expectNoJson(page);
     await page.context().close();
   }, 120_000);
@@ -493,7 +503,7 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
       const said = real(one.name);
       const { page } = await open(`kind-${one.name}`, refusedConnect(said.said, said.code));
       await connect(page);
-      await expect.poll(async () => await status(page)).toBe(one.sentence);
+      await poll(async () => await status(page)).toBe(one.sentence);
       expect(await fixes(page)).toEqual(one.fix);
       await expectNoRaw(page);
       await page.context().close();
@@ -517,7 +527,7 @@ describe("each failure is said for what it is, as a person meets it (W2U-58)", (
     await page.locator("#surfaces-sessions tbody tr").first().click();
     await page.locator("#surfaces-http-url").fill("/items?token=SEKRET_TOKEN_123");
     await page.locator("#action-surface-request").click();
-    await expect.poll(async () => await status(page)).toBe("The API did not answer. Check its address, and that what serves it is running.");
+    await poll(async () => await status(page)).toBe("The API did not answer. Check its address, and that what serves it is running.");
     expect(await fixes(page)).toEqual([]);
     await page.context().close();
   }, 120_000);
@@ -611,9 +621,9 @@ describe("Session's alert and Last action card say what happened in words (W2U-5
 
   /** The alert's sentence, its fix, what its Details shows, and the Last action card's line, if there is one — after nothing raw is on the screen. */
   async function alertOf(page: Page): Promise<{ sentence: string; fix: string[]; details: string; summary: string | undefined }> {
-    await expect.poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
+    await poll(async () => await page.locator("[id^=surfaces-problem-]").count()).toBeGreaterThan(0);
     expect(await shown(page), "the broker's own words on the screen").not.toMatch(RAW_WORDS);
-    await expect.poll(async () => await page.locator("#surfaces-problem-sentence").count()).toBe(1);
+    await poll(async () => await page.locator("#surfaces-problem-sentence").count()).toBe(1);
     const sentence = await page.locator("#surfaces-problem-sentence").innerText();
     const fix = await page.locator("#surfaces-problem-action").allInnerTexts();
     await page.locator("#surfaces-problem-details").click();
@@ -691,7 +701,7 @@ describe("a program that cannot start is a failed connect, said in words (W2U-60
     await page.locator("#surfaces-url").fill("nosuchprogram-v2u");
     await page.locator("#action-surface-connect").click();
     const sentence = 'This computer has no program called "nosuchprogram-v2u". Check its name, then connect again.';
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe(sentence);
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe(sentence);
     expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
     expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
     const text = await shown(page);
@@ -706,7 +716,7 @@ describe("a program that cannot start is a failed connect, said in words (W2U-60
     await page.locator("#surfaces-url").fill("/Users/person/bin/needs-interp");
     await page.locator("#action-surface-connect").click();
     const sentence = '"needs-interp" runs with "python3.9", which this computer does not have. Install it, or change the script\'s first line, then connect again.';
-    await expect.poll(async () => await page.locator("#status-context").innerText()).toBe(sentence);
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe(sentence);
     expect(await page.locator("#connect-failure-sentence").innerText()).toBe(sentence);
     expect(await page.locator("#surfaces-sessions tbody tr").count()).toBe(0);
     expect(await shown(page)).not.toMatch(/couldn't execute|\/usr\/local\/bin|is run with/);
