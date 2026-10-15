@@ -798,7 +798,9 @@ jobs:
   # under a window manager (openbox) and once with none; then requirements
   # scenarios 3 (`unattended` grants for this display and an hour, made by the
   # runner's setup, as design §5.3 has it) and 13 (a broker of an agent's own)
-  # through `scripts/display-scenarios.mjs`, on this runner's throwaway account.
+  # through `scripts/display-scenarios.mjs`, with 1 (granted from the person's
+  # `yam access watch`, used, stopped by `^x`) and 4 (a terminal, denied for
+  # good), on this runner's throwaway account.
   #
   # Not yet required on pull requests, and not yet run on a real X11 desktop:
   # the owner deferred both to wave 5 (2026-10-13). Its steps were run as
@@ -889,9 +891,9 @@ jobs:
           fi
           exit "$code"
 
-      # Scenarios 3 and 13 use the account's own Yam, which on a runner is
-      # nobody's: the runner owner's setup makes the unattended grants.
-      - name: Scenarios 3 and 13
+      # Scenarios 1, 4, 3 and 13 use the account's own Yam, which on a runner
+      # is nobody's: the runner owner's setup makes scenario 3's unattended grants.
+      - name: Scenarios 1, 4, 3 and 13
         timeout-minutes: 10
         shell: bash
         run: |
