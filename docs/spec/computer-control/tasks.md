@@ -83,6 +83,7 @@ Requirements in scope: CC-05–CC-09, CC-13, CC-14, CC-21, PA-06 (confirmations)
 - [ ] **CA-K08 · P0 · CI — The X11 leg.** Requirements: CC-15, `SF-21`. A CI leg on Xvfb running the driver conformance, the MCP end-to-end, fault injection, scenario 3 with `unattended` grants bound to the leg's display and an hour, and scenario 13; support-matrix rows for the display surface per platform, derived from runs. **Done:** the leg is required on pull requests; blocked platforms carry the host's sentence. *(The owner deferred "required on pull requests" and the real X11 desktop of design §8 to wave 5 on 2026-10-13: nothing is pushed under the publish policy, and there is no Linux desktop here. Wave 3b writes the leg and runs its steps in the X11 image locally.)* Depends: CA-K06, CA-K07.
 - [ ] **CA-K09 · P1 · Web — Points inside a page.** Requirement: CC-12 (web). Viewport frames for web sessions and point input through the page's own mouse and keyboard, governed by `web.open` and needing no OS permission. **Done:** a canvas click by point reaches the canvas; the same call on a native session without an input grant is refused. Depends: CA-K05.
 - [ ] **CA-K10 · P1 · Promotion — Pixels become steps.** Requirement: CC-21. Hit-test evidence on every input event; re-grounding to sentences with unverified bindings or unbound lines; the trajectory's `call` vocabulary and the compiler's reading of it. **Done:** requirements scenario 7's P1 half passes. Depends: CA-K07.
+- [ ] **CA-X10 · P0 · Research — Tried by three people who have never seen Yam.** Requirement: EX-08. Owner-run: the owner holds it, not an implement session. CA-X08's protocol (progress/wave-2u.md) with three people who have never seen Yam, on the packaged app at this wave's head or later; the first-use path and the core tasks, thinking aloud; findings filed as W<wave>-<nn>, each with a task. **Done:** the three sessions are held and recorded with their dates and numbers, and each failure is a recorded finding with a task in a later wave. Filed from W2U-01 (by the owner's answer of 2026-10-11 there is one person, the owner, for CA-X08). Depends: CA-X08.
 
 **Wave 3b gate:** on Linux X11, an agent controls the computer through MCP only where granted and only while watched, is refused everywhere else, can be stopped within budget with nothing left pressed, and leaves an audit that verifies — all shown by CI, not asserted.
 
@@ -144,4 +145,4 @@ Requirements in scope: CC-05–CC-09, CC-13, CC-14, CC-21, PA-06 (confirmations)
 | EX-05 (experience) | CA-X05, CA-X09 |
 | EX-06 (experience) | CA-X06, CA-X09 |
 | EX-07 (experience) | CA-X07 |
-| EX-08 (experience) | CA-X08, CA-V05 |
+| EX-08 (experience) | CA-X08, CA-X10, CA-V05 |
