@@ -24,6 +24,15 @@ async function recorded(surface: PlaywrightSurface, type?: string): Promise<Reco
   return type === undefined ? all : all.filter((one) => one.type === type);
 }
 
+/*
+ * What the page received before this, forgotten: Chromium on Linux sends a
+ * page one trusted mousemove at (0, 0) of its own after it loads, which the
+ * oracle logged as if a refused batch had reached it (wave 3b's Linux leg).
+ */
+async function forget(surface: PlaywrightSurface): Promise<void> {
+  await surface.act("evaluate", undefined, { expression: "window.oracle.clear()" });
+}
+
 test.describe("a page's frame is its viewport (design §11.1)", () => {
   test("a screenshot answers a frame at the viewport's top-left, in CSS pixels, sized as the image is", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
@@ -151,6 +160,7 @@ test.describe("what a page refuses, before anything is sent", () => {
     test(`${what}: refused, with the rest not run, and nothing reaches the page`, async ({ openSurface }) => {
       const surface = await openSurface("own", "/oracle");
       await surface.screenshotFrame(shot());
+      await forget(surface);
       const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }, ...events] });
       expect(ran.outcomes[0]).toEqual({ index: 0, type: "click", status: "not-run" });
       expect(ran.outcomes[1]).toMatchObject({ index: 1, status: "refused", code });
@@ -161,6 +171,7 @@ test.describe("what a page refuses, before anything is sent", () => {
 
   test("a point before any screenshot is refused with a screenshot as the next step", async ({ openSurface }) => {
     const surface = await openSurface("own", "/oracle");
+    await forget(surface);
     const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }] });
     expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
     expect(ran.outcomes[0]?.reason).toBe("There is no screenshot to point into yet. Take a screenshot, then point into it. Nothing was sent.");
@@ -174,6 +185,7 @@ test.describe("what a page refuses, before anything is sent", () => {
     expect(unknown.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
     // The viewport changes size under the frame.
     await (surface as unknown as { page(): { setViewportSize(size: { width: number; height: number }): Promise<void> } }).page().setViewportSize({ width: 1000, height: 700 });
+    await forget(surface);
     const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 100, y: 100 } }] });
     expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
     expect(ran.outcomes[0]?.reason).toMatch(/viewport changed size/);
