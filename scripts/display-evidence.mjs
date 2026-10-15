@@ -69,6 +69,9 @@ if (scenariosPath !== undefined) {
 }
 const scenarioNames = [...new Set(scenarios.map((one) => one.scenario))];
 
+/** "1, 3 and 4". */
+const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+
 const managers = new Set(runs.map((one) => one.windowManager));
 const clean = runs.every((one) => one.failed === 0 && one.exits.every((code) => code === 0) && one.passed > 0);
 const both = managers.has("none") && [...managers].some((one) => one !== "none" && one !== "unstated");
@@ -84,7 +87,7 @@ const linux = {
     `${where} — the X11 suite and the seventeen over MCP, ${counts}` +
     (scenarios.length === 0
       ? "; requirements scenarios 3 and 13 not run"
-      : `; requirements scenarios ${scenarioNames.map((one) => one.split(" ")[0]).join(" and ")}: ${String(scenarios.filter((one) => one.passed).length)} of ${String(scenarios.length)} checks passed`) +
+      : `; requirements scenarios ${listed(scenarioNames.map((one) => Number(one.split(" ")[0])).sort((a, b) => a - b).map(String))}: ${String(scenarios.filter((one) => one.passed).length)} of ${String(scenarios.length)} checks passed`) +
     (both ? "" : "; not run both under a window manager and without one"),
   ranAt: runs.map((one) => one.ranAt).sort().at(-1),
 };

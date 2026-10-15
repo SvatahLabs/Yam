@@ -46,7 +46,7 @@ and each row says what ran it.
 
 | Platform | Status | Evidence, or the reason |
 |---|---|---|
-| linux (X11) | **validated** | CI's display-conformance-x11 steps as written, run by wave 3b at d9f28982 in Docker (image yam-v3a-x11, efc38654b114; arm64 under colima, not GitHub's x86_64) — the X11 suite and the seventeen over MCP, no window manager: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); openbox: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); requirements scenarios 3 and 13: 19 of 19 checks passed |
+| linux (X11) | **validated** | CI's display-conformance-x11 steps as written, run by wave 3b at cae429a2 in Docker (image yam-v3a-x11, efc38654b114; arm64 under colima, not GitHub's x86_64) — the X11 suite and the seventeen over MCP, no window manager: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); openbox: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); requirements scenarios 1, 3, 4, 9, 10 and 13: 44 of 44 checks passed |
 | linux (Wayland) | not available | Yam cannot control the whole screen on this kind of computer yet. On Linux, the whole screen is X11's for now. |
 | macOS | not available | Yam cannot control the whole screen on this kind of computer yet. |
 | Windows | not available | Yam cannot control the whole screen on this kind of computer yet. |
