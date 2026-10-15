@@ -41,10 +41,10 @@
  *    person's Access state as not Yam's usual one, its agent's request
  *    reaches the person's `yam access watch`, and `yam stop` stops it.
  *
- * Both use the account's own Yam — its usual state and its registry, which is
- * what a person's views follow — so this refuses to run unless
- * `YAM_THROWAWAY_ACCOUNT=1` says the account is one nobody uses: a container,
- * or a CI runner. Never on a computer a person uses.
+ * Every broker here has a state and a stop registry of the run's own
+ * (`ownBroker()`): the person's views follow that registry, and scenario 13's
+ * agent's broker, in a folder of its own, joins it — as an agent's broker joins
+ * the account's on a person's computer. Nothing here reaches a person's Yam.
  *
  * Exit 0 when every scenario passed, 1 when one did not, 2 when this host
  * cannot run them.
@@ -54,6 +54,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSy
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
@@ -78,12 +79,8 @@ const cannot = (why) => {
 };
 
 if (process.platform !== "linux") cannot(`they need Linux and an X server; this is ${process.platform}`);
-if (process.env["YAM_THROWAWAY_ACCOUNT"] !== "1") {
-  cannot("they use this account's own Yam — its usual state and its registry — so they run only where YAM_THROWAWAY_ACCOUNT=1 says nobody uses the account: a container or a CI runner");
-}
-if (process.env["YAM_BROKER_STATE_DIR"] !== undefined || process.env["YAM_TEST_REGISTRY"] !== undefined) {
-  cannot("YAM_BROKER_STATE_DIR or YAM_TEST_REGISTRY is set, and these scenarios are about the account's own Yam");
-}
+// A broker of the run's own, and a stop registry its views and stops keep to (W2U-40).
+ownBroker();
 if (spawnSync("xdpyinfo", ["-display", display], { encoding: "utf8" }).status !== 0) cannot(`no X server answers on ${display}`);
 
 const env = { ...process.env, DISPLAY: display };
@@ -122,10 +119,9 @@ const check = (scenario, what, ok, seen) => {
  */
 async function mcpClient(extraEnv = {}) {
   const folder = mkdtempSync(join(tmpdir(), "yam-display-agent-"));
-  // The SDK gives a server a minimal environment unless told: Yam's variables go with it (W2-18).
-  writeFileSync(join(folder, "env.json"), JSON.stringify({ ...env, ...extraEnv }));
+  // Yam's variables, this run's broker or the agent's own, go with it to its server (W2-18).
   const host = join(ROOT, "scripts", "lib", "display-agent.mjs");
-  spawnSync("sh", ["-c", `setsid "$0" "$1" "$2" > /dev/null 2>&1 < /dev/null &`, process.execPath, host, folder], { env });
+  spawnSync("sh", ["-c", `setsid "$0" "$1" "$2" > /dev/null 2>&1 < /dev/null &`, process.execPath, host, folder], { env: { ...env, ...extraEnv } });
   for (let waited = 0; waited < 300 && !existsSync(join(folder, "ready")); waited += 1) await new Promise((done) => setTimeout(done, 100));
   if (!existsSync(join(folder, "ready"))) throw new Error("the agent's host did not connect");
   const host_ = JSON.parse(readFileSync(join(folder, "ready"), "utf8"));

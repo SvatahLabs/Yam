@@ -262,9 +262,11 @@ export interface McpServerOptions extends LaunchPolicy {
    */
   readonly transport?: "stdio" | "http";
   /**
-   * The broker registry a broker this server starts joins (PA-21). For tests
-   * only: the `yam-mcp` command never sets it, so a broker an agent's
-   * configuration starts is always in the account's own registry.
+   * A broker registry a broker this server starts joins as well as the
+   * account's (PA-21; `yam surface broker --registry`, which never takes a
+   * broker out of the account's own). The `yam-mcp` command sets it from
+   * `YAM_STOP_REGISTRY`, a run's own registry, so that run's views and stops
+   * reach a broker its MCP servers start (wave 3b's scenario 13).
    */
   readonly brokerRegistry?: string;
   /**
@@ -1760,6 +1762,8 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
     transport: "stdio",
     // A paired agent's credential, from the configuration its host started it with (PA-16).
     ...(key === undefined || key === "" ? {} : { agentKey: key }),
+    // A run's own registry, beside the account's: its stops and views reach a broker this starts.
+    ...((process.env["YAM_STOP_REGISTRY"] ?? "") === "" ? {} : { brokerRegistry: process.env["YAM_STOP_REGISTRY"]! }),
     ...policyFrom(args),
     ...(stringOption(args, "trajectory") === undefined
       ? {}

@@ -266,7 +266,7 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(script).toMatch(/display-conformance\.mjs --wm none --display :99 --large :98/);
     expect(script).toMatch(/display-conformance\.mjs --wm openbox --display :99 --large :98/);
     expect(script).toContain("_NET_SUPPORTING_WM_CHECK");
-    expect(script).toContain("YAM_THROWAWAY_ACCOUNT=1 node scripts/display-scenarios.mjs --display :99");
+    expect(script).toContain("node scripts/display-scenarios.mjs --display :99");
     // The support matrix's display rows, derived from the run's own summaries.
     expect(script).toContain("--summary reports/display-x11-none.json");
     expect(script).toContain("--summary reports/display-x11-openbox.json");

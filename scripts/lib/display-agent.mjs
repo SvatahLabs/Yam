@@ -16,12 +16,14 @@
  *
  * It takes calls as files: `<folder>/call-<n>.json` holds `{ name, arguments }`
  * (or `{ close: true }`), and it answers `<folder>/answer-<n>.json` with the
- * tool's content. `<folder>/ready` says it is connected; `<folder>/env.json`
- * is the environment its server gets (W2-18).
+ * tool's content. `<folder>/ready` says it is connected. Its server gets this
+ * process's environment, Yam's variables in it (W2-18): the broker its parent
+ * chose, or one of its own.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { ownBroker } from "./app-profile.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const folder = process.argv[2];
@@ -35,9 +37,9 @@ const write = (name, value) => {
   renameSync(`${path}.tmp`, path);
 };
 
-const env = JSON.parse(readFileSync(join(folder, "env.json"), "utf8"));
+ownBroker();
 const client = new Client({ name: "a generic agent", version: "0" });
-await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "computer"], cwd: ROOT, stderr: "ignore", env }));
+await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "computer"], cwd: ROOT, stderr: "ignore", env: { ...process.env } }));
 write("ready", { pid: process.pid, parent: process.ppid });
 
 const until = Date.now() + 10 * 60_000;

@@ -800,7 +800,7 @@ jobs:
   # runner's setup, as design §5.3 has it) and 13 (a broker of an agent's own)
   # through `scripts/display-scenarios.mjs`, with 1 (granted from the person's
   # `yam access watch`, used, stopped by `^x`) and 4 (a terminal, denied for
-  # good), on this runner's throwaway account.
+  # good), and 9 and 10, each on a broker of the run's own.
   #
   # Not yet required on pull requests, and not yet run on a real X11 desktop:
   # the owner deferred both to wave 5 (2026-10-13). Its steps were run as
@@ -891,14 +891,14 @@ jobs:
           fi
           exit "$code"
 
-      # Scenarios 1, 4, 3 and 13 use the account's own Yam, which on a runner
-      # is nobody's: the runner owner's setup makes scenario 3's unattended grants.
+      # On a broker and a stop registry of the run's own; the runner owner's
+      # setup makes scenario 3's unattended grants.
       - name: Scenarios 1, 4, 3 and 13
         timeout-minutes: 10
         shell: bash
         run: |
           set +e
-          YAM_THROWAWAY_ACCOUNT=1 node scripts/display-scenarios.mjs --display :99 --report reports/display-scenarios.tsv
+          node scripts/display-scenarios.mjs --display :99 --report reports/display-scenarios.tsv
           code=$?
           set -e
           if [ "$code" = "2" ]; then
