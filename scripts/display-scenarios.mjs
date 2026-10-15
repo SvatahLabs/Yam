@@ -432,7 +432,8 @@ async function scenario4() {
     check(S, "a click on the terminal is asked about, naming it, though * was granted; denied for good, refused", first.raised !== undefined && /xterm/.test(first.said) && first.envelope.status === "refused", { raised: first.raised, status: first.envelope.status, said: first.said.slice(0, 300) });
     const quietly = async (what, name, args) => {
       const asked = await askedOf(agent, watch, name, args, undefined);
-      check(S, `${what}: refused, with no new request`, asked.envelope.status === "refused" && asked.raised === undefined, { status: asked.envelope.status, raised: asked.raised, error: asked.envelope.error?.message });
+      // And told the person refused it, not that it needs a person (W3B-06).
+      check(S, `${what}: refused, with no new request, saying a person refused it`, asked.envelope.status === "refused" && asked.raised === undefined && /^A person refused this/.test(asked.envelope.error?.message ?? ""), { status: asked.envelope.status, raised: asked.raised, error: asked.envelope.error?.message });
     };
     await quietly("the click again", "computer_left_click", { coordinate: toFrame(terminal.centre), screenshot: false });
     // The terminal given the keyboard by something else (a person, a page): what the agent types or pastes is the terminal's.

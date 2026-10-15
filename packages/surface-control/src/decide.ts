@@ -297,6 +297,20 @@ function todaysRefusal(check: Check): string {
   }
 }
 
+/**
+ * What an agent is told when a person refused it (W3B-06). A permission with a
+ * sentence of its own keeps it, byte for byte (§18). The others' sentence was
+ * the one for nobody having decided — "This needs a person's permission" —
+ * which, after a person denied a terminal for good, invited the agent to ask
+ * again.
+ */
+function refusedByAPerson(check: Check): string {
+  const sentence = todaysRefusal(check);
+  if (!sentence.startsWith("This needs a person's permission: ")) return sentence;
+  const what = sentence.slice("This needs a person's permission: ".length).replace(/\.$/, "");
+  return `A person refused this: ${what}. Nothing was done, and asking again will not change it.`;
+}
+
 /** The catalogue's default for an agent, made concrete for this target (design §4). */
 function agentDefault(check: Check): "allow" | "ask" | "deny" {
   switch (check.permission) {
@@ -412,7 +426,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   }
 
   const deny = candidates.find((grant) => grant.effect === "deny");
-  if (deny !== undefined) return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, deny);
+  if (deny !== undefined) return denied(check, "grant", refusedByAPerson(check), { kind: "do-not-retry" }, deny);
 
   const ranked = [...candidates].sort(
     (a, b) =>

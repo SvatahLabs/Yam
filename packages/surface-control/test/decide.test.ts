@@ -275,3 +275,22 @@ describe("an upload is judged by its real path (W1B-33)", () => {
     expect(decision.effect).toBe("deny");
   });
 });
+
+/*
+ * W3B-06 (wave 3b's scenario 4): after the person denied a terminal for good,
+ * the agent's clicks on it were refused "This needs a person's permission:
+ * move and click your pointer in these applications." — the sentence for
+ * nobody having decided, which invites asking again.
+ */
+describe("what an agent is told when a person refused it (W3B-06)", () => {
+  it("says a person refused it, for a permission whose default sentence asks for one", () => {
+    const refused = decide(AGENT, check("input.pointer", "xterm", { application: { names: ["xterm"], sensitive: "terminals" }, display: ":99" }), ctx([grant("p_agent", "input.pointer", ["xterm"], { effect: "deny" })]));
+    expect(refused).toMatchObject({ effect: "deny", kind: "grant" });
+    expect(refused.effect === "deny" ? refused.message : "").toBe("A person refused this: move and click your pointer in these applications. Nothing was done, and asking again will not change it.");
+  });
+
+  it("keeps a permission's own sentence word for word (§18)", () => {
+    const refused = decide(AGENT, check("program.start", "bash"), ctx([grant("p_agent", "program.start", ["bash"], { effect: "deny" })]));
+    expect(refused.effect === "deny" ? refused.message : "").not.toMatch(/A person refused this/);
+  });
+});
