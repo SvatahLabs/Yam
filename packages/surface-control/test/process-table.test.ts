@@ -163,3 +163,41 @@ describe("Windows: Win32_Process says who started whom (W1A-04)", () => {
     expect(parseWindowsProcesses("not json")).toEqual([]);
   });
 });
+
+/*
+ * W3B-14 (wave 3b's macOS gate at a load of 40): `lsof` that did not answer in
+ * time was taken as proof that the process does not hold the connection, and
+ * fifty-three MCP cases were refused their introduction at once.
+ */
+describe("what lsof's answer says of a connection (W3B-14)", () => {
+  it("is the process's when lsof lists it, not its when lsof exits 1 listing nothing, and nothing either way when lsof did not answer", async () => {
+    const { ownsFromLsof } = await import("../src/process-table.js");
+    expect(ownsFromLsof({ ended: "exited", code: 0, stdout: "p42\nf20\nn127.0.0.1:50000->127.0.0.1:4000\n" }, 4000)).toBe(true);
+    expect(ownsFromLsof({ ended: "exited", code: 1, stdout: "" }, 4000)).toBe(false);
+    expect(ownsFromLsof({ ended: "exited", code: 0, stdout: "p42\nf20\nn127.0.0.1:50000->127.0.0.1:5000\n" }, 4000)).toBe(false);
+    expect(ownsFromLsof({ ended: "other", code: -1, stdout: "" }, 4000)).toBeUndefined();
+    expect(ownsFromLsof({ ended: "exited", code: 2, stdout: "" }, 4000)).toBeUndefined();
+  });
+
+  it("tells a command whose time ran out from one that exited 1", async () => {
+    const { runAnswer } = await import("../src/process-table.js");
+    expect(await runAnswer("/bin/sh", ["-c", "sleep 5"], 200)).toMatchObject({ ended: "other" });
+    expect(await runAnswer("/bin/sh", ["-c", "exit 1"], 2_000)).toMatchObject({ ended: "exited", code: 1 });
+  });
+
+  it.runIf(process.platform === "darwin")("answers a live connection of this process's as its own, and as not another's", async () => {
+    const { createServer, connect } = await import("node:net");
+    const server = createServer(() => undefined);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const serverPort = (server.address() as { port: number }).port;
+    const socket = connect(serverPort, "127.0.0.1");
+    await new Promise((done) => socket.once("connect", done));
+    try {
+      expect(await darwinProcessTable.ownsConnection(process.pid, socket.localPort!, serverPort)).toBe(true);
+      expect(await darwinProcessTable.ownsConnection(1, socket.localPort!, serverPort)).toBe(false);
+    } finally {
+      socket.destroy();
+      await new Promise((done) => server.close(done));
+    }
+  });
+});

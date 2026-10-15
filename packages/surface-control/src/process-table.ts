@@ -237,6 +237,25 @@ export const linuxProcessTable: ProcessTable = {
 
 /* ── macOS ─────────────────────────────────────────────────────────────────── */
 
+/** What `lsof`'s answer says of a socket: the process's, not its (exit 1 lists nothing), or nothing either way. */
+export function ownsFromLsof(answer: { readonly ended: "exited" | "other"; readonly code: number; readonly stdout: string }, serverPort: number): boolean | undefined {
+  if (answer.ended !== "exited") return undefined;
+  if (answer.stdout.includes(`->127.0.0.1:${String(serverPort)}`)) return true;
+  return answer.code === 0 || answer.code === 1 ? false : undefined;
+}
+
+/** How a command ended, and what it printed: exited with a status, or killed (its time ran out) or never started. */
+export function runAnswer(command: string, args: readonly string[], timeout: number): Promise<{ readonly ended: "exited" | "other"; readonly code: number; readonly stdout: string }> {
+  return new Promise((done) => {
+    execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
+      const failed = error as (Error & { code?: unknown; killed?: boolean; signal?: string | null }) | null;
+      if (failed === null) return done({ ended: "exited", code: 0, stdout: String(stdout) });
+      const exited = typeof failed.code === "number" && failed.killed !== true && (failed.signal ?? null) === null;
+      done({ ended: exited ? "exited" : "other", code: exited ? (failed.code as number) : -1, stdout: String(stdout ?? "") });
+    });
+  });
+}
+
 function run(command: string, args: readonly string[], timeout = 2000): Promise<string | undefined> {
   return new Promise((done) => {
     execFile(command, [...args], { timeout, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
@@ -568,9 +587,21 @@ export const darwinProcessTable: ProcessTable = {
     }
     return ((await darwinHelper.ask(pid, true, limit)) ?? []).map(darwinFacts);
   },
-  async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean> {
-    const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"]);
-    return out !== undefined && out.includes(`->127.0.0.1:${serverPort}`);
+  /*
+   * W3B-14: `lsof` that did not answer in time was taken as proof that the
+   * process does not own the socket, and the broker refused it "The process you
+   * named does not hold this connection" — fifty-three MCP cases at once in
+   * wave 3b's gate at a load of 40. Now `lsof`'s answer decides: its exit
+   * status 1 with nothing listed is "not this process's", a listed socket is
+   * its own, and one that did not answer twice — the second time with eight
+   * seconds — is "cannot tell", which an introduction takes as unverified and a
+   * verified connection's next request still refuses.
+   */
+  async ownsConnection(pid: number, clientPort: number, serverPort: number): Promise<boolean | undefined> {
+    const args = ["-nP", `-iTCP@127.0.0.1:${clientPort}`, "-a", "-p", String(pid), "-Fn"];
+    let answer = await runAnswer("/usr/sbin/lsof", args, 2_000);
+    if (answer.ended !== "exited") answer = await runAnswer("/usr/sbin/lsof", args, 8_000);
+    return ownsFromLsof(answer, serverPort);
   },
   async listenerOf(port: number): Promise<number | undefined> {
     const out = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fp"]);
