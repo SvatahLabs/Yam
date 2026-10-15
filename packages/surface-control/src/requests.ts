@@ -403,7 +403,15 @@ export class AccessRequests {
             : { kind: "until", until: until.until };
     const asks = new Map<string, { permission: Permission; scope: string[] }>();
     for (const one of kept.request.asks) {
-      const bundle = USE_APPLICATION.includes(one.permission) ? USE_APPLICATION : [one.permission];
+      /*
+       * *Use an application* (D7) is a bundle for an application: seeing it,
+       * pointing and typing in it. A whole display is no application — its
+       * scope covers every one on it — so seeing it is all that is allowed:
+       * "see everything on the screen" became pointing and typing in every
+       * application there (W3B-05, wave 3b's scenario 1).
+       */
+      const whole = one.scope.some((entry) => entry.trim().startsWith("display:"));
+      const bundle = USE_APPLICATION.includes(one.permission) && !whole ? USE_APPLICATION : [one.permission];
       for (const permission of bundle) asks.set(`${permission}\u0000${one.scope.join("\u0000")}`, { permission, scope: [...one.scope] });
     }
     const grants: Grant[] = [...asks.values()].map((one) => ({

@@ -421,6 +421,39 @@ describe("what a display call needs, and nothing reaches the display without it 
     }
   });
 
+  /*
+   * W3B-05 (wave 3b's scenario 1 in the X11 image): the person allowed the
+   * agent's first screenshot — "see everything on the screen named :99" —
+   * and the approval made input.pointer and input.keyboard grants on the
+   * whole display too, *Use an application*'s bundle applied to no
+   * application: every click and keystroke after it ran without a request.
+   */
+  it("allows what the person read when they allow a display session: seeing it, and no input (W3B-05)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const opening = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
+      let pending: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.asks.some((ask) => ask.scope.includes("display::99")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      const approved = (await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "disconnect" })).body as { grants?: Array<{ permission: string; scope: string[] }> };
+      expect(approved.grants?.map((one) => one.permission)).toEqual(["screen.view"]);
+      const opened = await opening;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const click = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(click.status, JSON.stringify(click)).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
   it("keeps the input batch in the audit as one entry: points, applications, outcomes, typed text as its length", async () => {
     const log = (await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; operation?: { events?: Array<Record<string, unknown>> } }> };
     const batches = log.entries.filter((one) => one.kind === "input");
