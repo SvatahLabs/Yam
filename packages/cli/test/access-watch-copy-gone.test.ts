@@ -159,7 +159,13 @@ describe("yam access watch and a copy of Yam that goes away (W3A-55)", () => {
       await view.seen("stopped answering", mark);
       const after = view.output().slice(mark);
       expect(after).toContain("can no longer reach");
-      expect(after, "what waited on the hung copy is still offered").not.toContain("ar_on_the_copy");
+      /*
+       * Offered no more once the watch says the copy is gone. Before it, the
+       * watch may draw the request again (a loaded run's Linux leg did, W3B-17);
+       * what matters is what follows the notice.
+       */
+      const since = after.slice(after.indexOf("can no longer reach"));
+      expect(since, "what waited on the hung copy is still offered").not.toContain("ar_on_the_copy");
     } finally {
       if (was === undefined) delete process.env["YAM_WATCH_SILENT_MS"];
       else process.env["YAM_WATCH_SILENT_MS"] = was;
