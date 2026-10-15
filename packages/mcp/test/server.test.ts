@@ -748,12 +748,19 @@ function outside(command: string, out: string, args: readonly string[]): string 
   return readFileSync(out, "utf8");
 }
 
-/** A process and its descendants, by `ps`, that are still running. */
+/**
+ * A process and its descendants, by `ps`, that are still running. A zombie is
+ * not: in a container whose first process never reaps (`sleep infinity`), a
+ * detached subshell that answered and exited stays listed as one, and was
+ * counted as left running (wave 3b's Linux leg).
+ */
 function treeOf(root: number): number[] {
-  const rows = (spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "")
+  const rows = (spawnSync("ps", ["-axo", "pid=,ppid=,stat="], { encoding: "utf8" }).stdout ?? "")
     .split("\n")
-    .map((one) => one.trim().split(/\s+/).map(Number))
-    .filter((one) => one.length === 2 && one.every(Number.isInteger));
+    .map((one) => one.trim().split(/\s+/))
+    .filter((one) => one.length >= 3 && !one[2]!.startsWith("Z"))
+    .map((one) => [Number(one[0]), Number(one[1])])
+    .filter((one) => one.every(Number.isInteger));
   const found: number[] = rows.some(([pid]) => pid === root) ? [root] : [];
   for (let at = 0; at < found.length; at += 1) for (const [pid, parent] of rows) if (parent === found[at] && !found.includes(pid!)) found.push(pid!);
   return found;
