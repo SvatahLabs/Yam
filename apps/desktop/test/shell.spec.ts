@@ -2124,6 +2124,22 @@ async function introduceAgent(name: string, launch: Record<string, unknown> = {}
 }
 
 /**
+ * Confirm an agent's configuration as a person does once (D10): its own status
+ * names it, and the confirmation is written into this suite's broker state as
+ * the confirm route writes it (the state is the suite's own).
+ */
+async function confirmAgent(connection: string): Promise<void> {
+  const status = await brokerFetch("/access", { connection });
+  const configuration = (status["you"] as { configuration?: string } | undefined)?.configuration;
+  if (configuration === undefined) throw new Error(`no configuration in the agent's status: ${JSON.stringify(status)}`);
+  const dir = join(BROKER_STATE_DIR, "access");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, "confirmations.json");
+  const kept = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { confirmations: unknown[] }).confirmations : [];
+  writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: [...kept, { configuration, by: "the suite, as the person", at: new Date().toISOString() }] })}\n`, { mode: 0o600 });
+}
+
+/**
  * The agent asks, once, with a reason; answers the request's id.
  *
  * Every agent this suite introduces is this process, which the broker takes
@@ -2296,6 +2312,12 @@ test("while an agent may drive Yam, a request's answers are inert and point to a
   await goTo("session", "Session");
   // Its server's flags name Yam (`--allow-app Yam`): it may drive this window, so it could click Allow.
   const driver = await introduceAgent("e2e-yam-driver", { allowApps: ["Yam"] });
+  /*
+   * Once its configuration is confirmed (D10, wave 3b): until then what the
+   * flag allows is held as asking, it may not drive Yam, and the app's answers
+   * stay live — which is right, and failed this case as written before D10.
+   */
+  await confirmAgent(driver);
   const asker = await introduceAgent("e2e-asker-inert");
   const request = await raise(asker, "id");
   await expect(page.locator("#request-panel")).toContainText("check id", { timeout: 30_000 });
