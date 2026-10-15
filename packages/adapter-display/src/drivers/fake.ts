@@ -50,6 +50,12 @@ export interface FakeWindowSpec {
   readonly border?: { readonly width: number; readonly colour: readonly [number, number, number] };
   /** A shaped window: the parts of its box it covers, in display units. Elsewhere in its box what is below it shows, and is reached. */
   readonly shape?: readonly Box[];
+  /**
+   * What the window's accessibility says is where, in display units: the
+   * element `hitTest` answers for a point inside one, the last listed on top
+   * (design §15). A window with none is an unlabelled region, as a canvas is.
+   */
+  readonly elements?: ReadonlyArray<{ readonly box: Box; readonly role: string; readonly name?: string; readonly description?: string }>;
 }
 
 /** A window on the fake screen: its spec, its id, and whether it is mapped. */
@@ -508,7 +514,13 @@ export class FakeDriver implements DisplayDriver {
     const top = this.infoOf(chain[0]!);
     // What answers for the point: the deepest window another application made, if one is there.
     const other = [...chain].reverse().find((one) => !sameApplication(one.owner, chain[0]!.owner));
-    return { window: other === undefined ? top : this.infoOf(other), decoration: !contains(top.bounds, point) };
+    const answering = other ?? chain[0]!;
+    const found = [...(answering.elements ?? [])].reverse().find((one) => contains(one.box, point));
+    const element =
+      found === undefined
+        ? undefined
+        : { role: found.role, ...(found.name === undefined ? {} : { name: found.name }), ...(found.description === undefined ? {} : { description: found.description }) };
+    return { window: other === undefined ? top : this.infoOf(other), decoration: !contains(top.bounds, point), ...(element === undefined ? {} : { element }) };
   }
 
   async grabStop(onStop: () => void): Promise<StopChord> {

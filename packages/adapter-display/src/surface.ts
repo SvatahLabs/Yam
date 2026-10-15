@@ -20,7 +20,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { platform as hostPlatform } from "node:os";
-import type { Capabilities, Frame, FrameRequest, InputRequest, InputResult, SessionInit, SessionState, Snapshot, SurfaceAction } from "@svatah/yam-schema";
+import type { Capabilities, Frame, FrameRequest, InputRequest, SessionInit, SessionState, Snapshot, SurfaceAction } from "@svatah/yam-schema";
 import {
   NO_CAPABILITIES,
   SessionError,
@@ -30,6 +30,7 @@ import {
   type DisplayGuardSet,
   type DisplayOpen,
   type InputPlan,
+  type InputRun,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
 import type { DisplayDriver } from "./driver.js";
@@ -220,7 +221,7 @@ export class DisplaySurface implements AgentSurface {
    * injected. With `screenshot`, the screen is let settle and a fresh frame
    * comes back with the result (§12.5).
    */
-  async input(request: InputRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string } = {}): Promise<InputResult> {
+  async input(request: InputRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string } = {}): Promise<InputRun> {
     const driver = this.ready();
     const guard = options.guard ?? NOTHING;
     const monitors = await driver.monitors();

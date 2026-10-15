@@ -265,3 +265,59 @@ describe("a withheld secret becomes an input, never text (SF-15)", () => {
     expect(compiled.proposal.story).toBeDefined();
   });
 });
+
+/*
+ * A display session's events (computer-control CC-13, CC-21; CA-K07,
+ * CA-K10). The broker records what each was and what hit-testing found, never
+ * where; the compiler makes a pointer event on an element that element's
+ * sentence with an unverified binding, and one on an unlabelled region a line
+ * to write, each its own step whatever the intent.
+ */
+describe("events on the screen become steps, never points (CC-13, CC-21)", () => {
+  const input = (seq: number, args: Record<string, unknown>, intent?: string): TrajectoryLine =>
+    ({ seq, at: `2026-10-14T00:00:0${String(seq)}.000Z`, call: "input", args, ...(intent === undefined ? {} : { intent }) }) as TrajectoryLine;
+  const save = { role: "button", name: "Save", description: "Save the document" };
+
+  it("re-grounds a click on an element to its sentence, and a click on nothing labelled to a line to write", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "click", application: "gedit", element: save }),
+        input(2, { type: "click", application: "mypaint" }),
+        input(3, { type: "click", count: 2, application: "gedit", element: save }),
+        input(4, { type: "click", button: "right", application: "gedit", element: save }),
+        input(5, { type: "key", keys: "ctrl+s", application: "gedit" }),
+        input(6, { type: "type", value: "[REDACTED]", application: "gedit" }),
+        input(7, { type: "wait", durationMs: 100 }),
+        input(8, { type: "drag", application: "mypaint" }),
+      ],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Pixels" },
+    );
+    const flow = compiled.proposal.flow;
+    expect(flow).toMatch(/^ {2}Click the Save button$/m);
+    expect(flow).toMatch(/^ {2}Double-click the Save button$/m);
+    expect(flow).toMatch(/^ {2}Right-click the Save button$/m);
+    expect(flow.match(/a pixel action on an unlabelled region in mypaint/g)).toHaveLength(2);
+    expect(flow).toContain("typing in gedit");
+    // A sub-second pause is pacing, not a step; every other event is a step of its own under one (absent) intent.
+    expect(compiled.steps.total).toBe(7);
+    // One binding, for the one element, unverified, keyed by its application.
+    expect(compiled.proposal.bindings.map((one) => one.id)).toEqual(["proposed.gedit.save-button"]);
+    const entry = compiled.proposal.bindings[0]!.entries[0]!;
+    expect(entry.verified).toBe(false);
+    expect(entry.context).toMatchObject({ platform: "desktop", pattern: "gedit" });
+    expect(entry.fingerprint.box).toEqual([0, 0, 0, 0]);
+    expect(entry.candidates[0]).toMatchObject({ by: "role", role: "button", name: "Save" });
+  });
+
+  it("says a failed event failed, and folds nothing into the step before", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "click", application: "gedit", element: save }, "save it"),
+        { ...input(2, { type: "click", application: "gedit", element: save }, "save it"), error: "The helper stopped answering." },
+      ],
+      { now: "2026-10-14T00:00:00.000Z" },
+    );
+    expect(compiled.steps.total).toBe(2);
+    expect(compiled.proposal.flow).toContain("a click in gedit that failed: The helper stopped answering.");
+  });
+});

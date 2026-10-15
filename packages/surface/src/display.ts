@@ -1,3 +1,5 @@
+import type { InputResult } from "@svatah/yam-schema";
+
 /**
  * What the broker hands a display session, and what it asks of one
  * (computer-control design §10–§12; CA-K05).
@@ -82,6 +84,42 @@ export interface PlannedApplication {
   /** Every process it descends from, as `pid@start`, itself first. */
   readonly ancestors?: readonly string[];
 }
+
+/**
+ * An element hit-testing found under a point (design §15): its role, name and
+ * description, as AT-SPI's `getAccessibleAtPoint`, the page's
+ * `elementFromPoint` or their kin give them. Never its box: what promotion
+ * makes of it is a sentence and a binding, never a place (CC-13).
+ */
+export interface HitElement {
+  readonly role: string;
+  readonly name?: string;
+  readonly description?: string;
+}
+
+/**
+ * The evidence of one input event (design §15; CC-13, CC-21): the frame, the
+ * display point, and — for an event that reached an application — the
+ * application, its window and the element where hit-testing found one. The
+ * broker keeps it in the session's `input.dispatched` event and makes
+ * promotion steps from it; it is never returned to the agent. For an event
+ * that did not run, only what the agent itself sent: the frame and the
+ * point, nothing of a window it may not see (§10.1, §11.4).
+ */
+export interface InputHit {
+  readonly index: number;
+  readonly frame?: string;
+  /** Display units. */
+  readonly point?: { readonly x: number; readonly y: number };
+  /** As the outcome names it: the platform's name for the receiving process. */
+  readonly application?: string;
+  /** The receiving window's id, as the window system names it. */
+  readonly window?: string;
+  readonly element?: HitElement;
+}
+
+/** What a display session's `input` answers the broker: the result, and the evidence beside it. */
+export type InputRun = InputResult & { readonly hits?: readonly InputHit[] };
 
 /**
  * What a batch would do, resolved before anything is sent (design §12.1):

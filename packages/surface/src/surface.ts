@@ -11,7 +11,6 @@ import type {
   Frame,
   FrameRequest,
   InputRequest,
-  InputResult,
   Predicate,
   ReadKind,
   Ref,
@@ -21,7 +20,7 @@ import type {
   SurfaceAction,
   SurfaceKind,
 } from "@svatah/yam-schema";
-import type { DisplayGuardSet, DisplayOpen, InputPlan } from "./display.js";
+import type { DisplayGuardSet, DisplayOpen, InputPlan, InputRun } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -148,7 +147,7 @@ export interface AgentSurface {
    * (§12.4). `screenshotPath`, when the batch asks for a fresh frame (§12.5),
    * is where the broker's store wants it.
    */
-  input?(request: InputRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string }): Promise<InputResult>;
+  input?(request: InputRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string }): Promise<InputRun>;
   /**
    * Optional: a masked, scaled screenshot of a display with the frame it is in
    * (design §11). The broker chooses `path`, in its own store (§11.5); the

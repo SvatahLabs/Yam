@@ -195,6 +195,41 @@ describe("what reaches the driver", () => {
     expect(result.verified).toBe(false);
   });
 
+  /*
+   * Hit-test evidence (design §15; CA-K10): what was under each event, kept
+   * beside the result for the broker and never in the outcome. An event that
+   * reached an application has its application, window and element; one that
+   * was refused keeps the frame and the point the agent sent, and nothing of
+   * the window it may not touch — shown failing with `hitsOf`'s status test
+   * taken out, when the mail window's id and its "Send" button appear.
+   */
+  it("keeps the frame, the point, the application, the window and the element for each event, and nothing of a window refused", async () => {
+    const screen = new FakeScreen();
+    const editor = screen.open({ owner: { ...EDITOR, name: "editor" }, bounds: { x: 0, y: 0, width: 640, height: 800 }, elements: [{ box: { x: 10, y: 10, width: 100, height: 30 }, role: "button", name: "Save" }] });
+    const mail = screen.open({ owner: { ...MAIL, name: "mail" }, bounds: { x: 640, y: 0, width: 640, height: 800 }, elements: [{ box: { x: 650, y: 10, width: 100, height: 30 }, role: "button", name: "Send" }] });
+    const driver = new FakeDriver(screen);
+    const region = screen.monitor.bounds;
+    const plan = planFrame(region, { maxLongEdge: 1280, maxPixels: 2_000_000 });
+    const record: FrameRecord = { frame: makeFrame({ display: "primary", region, plan, masked: [] }), configuration: displayConfiguration([screen.monitor]), windows: screen.table(), takenAtMs: Date.now() };
+    const ctx: ResolveContext = { monitors: [screen.monitor], frame: record, guard: { view: { pids: [10] }, pointer: { pids: [10] }, keyboard: { pids: [10] }, excluded: {} } };
+
+    const ran = await runInput(driver, [{ type: "click", at: { x: 20, y: 20 } }, { type: "click", at: { x: 400, y: 400 } }, { type: "key", keys: "ctrl+s" }], ctx);
+    expect(ran.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
+    expect(ran.hits).toEqual([
+      { index: 0, frame: record.frame.id, point: { x: 20, y: 20 }, application: "editor", window: editor, element: { role: "button", name: "Save" } },
+      { index: 1, frame: record.frame.id, point: { x: 400, y: 400 }, application: "editor", window: editor },
+      { index: 2, frame: record.frame.id, application: "editor", window: editor },
+    ]);
+    // The outcomes themselves carry nothing new.
+    for (const one of ran.outcomes) expect(Object.keys(one).filter((key) => !["index", "type", "status", "application", "typed"].includes(key))).toEqual([]);
+
+    const refused = await runInput(driver, [{ type: "click", at: { x: 700, y: 20 } }], ctx);
+    expect(refused.outcomes[0]!.status).toBe("refused");
+    expect(refused.hits).toEqual([{ index: 0, frame: record.frame.id, point: { x: 700, y: 20 } }]);
+    expect(JSON.stringify(refused.hits)).not.toContain(mail);
+    expect(JSON.stringify(refused.hits)).not.toContain("Send");
+  });
+
   it("carries what the frame recorded under the point, so a window moved in is refused stale", async () => {
     const { screen, driver, ctx, mail } = setup({ pointer: { all: true } });
     screen.move(mail, { x: 100, y: 100, width: 300, height: 300 });

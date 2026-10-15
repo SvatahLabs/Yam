@@ -1,4 +1,4 @@
-import type { AgentSurface, DisplayGuardSet } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet, InputHit } from "@svatah/yam-surface";
 import type { InputEvent, InputResult } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
 import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
@@ -1266,10 +1266,12 @@ export async function dispatchInput(
   try {
     const store = ctx.screenshots ?? defaultScreenshotStore();
     const path = input.screenshot === true ? store.next() : undefined;
-    const result = await entry.surface.input(
+    // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
+    const { hits, ...result } = await entry.surface.input(
       { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
       { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
     );
+    const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
     if (path !== undefined && result.frame !== undefined) store.seal(path);
     const ok = result.outcomes.every((one) => one.status === "succeeded");
     mutation.end(ok ? "succeeded" : "failed");
@@ -1279,12 +1281,12 @@ export async function dispatchInput(
       operationName: "input",
       data: {
         ...(input.frame === undefined ? {} : { frame: input.frame }),
-        outcomes: result.outcomes.map((one) => ({ index: one.index, type: one.type, status: one.status, ...(one.application === undefined ? {} : { application: one.application }) })),
+        outcomes: result.outcomes.map((one) => ({ index: one.index, type: one.type, status: one.status, ...(one.application === undefined ? {} : { application: one.application }), ...evidenceOf(hitOf(one.index)) })),
       },
     });
     for (const outcome of result.outcomes) {
       const event = input.events[outcome.index];
-      const step = event === undefined ? undefined : inputStep(event, outcome, input.secrets);
+      const step = event === undefined ? undefined : inputStep(event, outcome, input.secrets, hitOf(outcome.index));
       if (step !== undefined) ctx.promotion?.record(input.session, step);
     }
     const envelope = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start);
@@ -1293,6 +1295,24 @@ export async function dispatchInput(
     mutation.end("failed");
     return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
+}
+
+/**
+ * One event's evidence as the session's `input.dispatched` event keeps it
+ * (design §15; CA-K10): the frame, the display point, and for an event that
+ * reached an application its window and the element there. A person reads it
+ * in Activity. The adapter already kept every other window out of it: an
+ * event that did not run carries only the frame and the point the agent sent.
+ */
+function evidenceOf(hit: InputHit | undefined): Record<string, unknown> {
+  if (hit === undefined) return {};
+  return {
+    ...(hit.frame === undefined ? {} : { frame: hit.frame }),
+    ...(hit.point === undefined ? {} : { point: { x: hit.point.x, y: hit.point.y } }),
+    ...(hit.application === undefined ? {} : { application: hit.application }),
+    ...(hit.window === undefined ? {} : { window: hit.window }),
+    ...(hit.element === undefined ? {} : { element: hit.element }),
+  };
 }
 
 /**
@@ -1319,7 +1339,7 @@ export async function dispatchInput(
  * types a character is withheld too, so a secret cannot be read back key by
  * key (PA-13).
  */
-function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], secrets: readonly string[] | undefined): Parameters<PromotionStore["record"]>[1] | undefined {
+function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], secrets: readonly string[] | undefined, hit?: InputHit): Parameters<PromotionStore["record"]>[1] | undefined {
   if (outcome.status !== "succeeded" && outcome.status !== "failed") return undefined;
   const declared = (secrets ?? []).length > 0;
   const keys = (value: string): string => (declared && value.split(/\s+/).some(isPrintableKey) ? REDACTED_VALUE : value);
@@ -1365,7 +1385,18 @@ function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], 
     case "move":
       break;
   }
-  if (outcome.application !== undefined) kept["application"] = outcome.application;
+  const application = outcome.application !== undefined && outcome.application !== "" ? outcome.application : hit?.application;
+  if (application !== undefined) kept["application"] = application;
+  /*
+   * The element hit-testing found under a pointer event (CC-21): its role,
+   * name and description, which the compiler turns into the sentence for it
+   * and an unverified binding. Never its window, the frame or the point:
+   * those are where, and stay in the session's event.
+   */
+  if (hit?.element !== undefined && outcome.status === "succeeded") {
+    const { role, name, description } = hit.element;
+    kept["element"] = { role, ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) };
+  }
   return {
     call: "input",
     args: kept,

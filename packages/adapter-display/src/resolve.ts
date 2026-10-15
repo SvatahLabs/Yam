@@ -11,12 +11,12 @@
  * anything is wrong, nothing is sent: the first event that is wrong is
  * refused and every other is `not-run`.
  */
-import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome, InputResult } from "@svatah/yam-schema";
+import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
 import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
 import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
 import type { GuardSet } from "./scope.js";
-import type { InputPlan, PlannedApplication } from "@svatah/yam-surface";
-import type { DisplayDriver, DriverBatch, DriverEvent, Expectation } from "./driver.js";
+import type { InputHit, InputPlan, InputRun, PlannedApplication } from "@svatah/yam-surface";
+import type { DisplayDriver, DriverBatch, DriverEvent, Expectation, HitTest } from "./driver.js";
 import type { DisplayPoint, Monitor, WindowInfo } from "./types.js";
 
 export interface ResolveContext {
@@ -374,17 +374,82 @@ export async function runInput(
   events: readonly InputEvent[],
   ctx: ResolveContext & { readonly rate?: EventRate },
   signal?: AbortSignal,
-): Promise<InputResult> {
+): Promise<InputRun> {
   if (ctx.rate !== undefined && !ctx.rate.take(events.length)) {
     const refusal: Refusal = { index: 0, code: "RATE_LIMITED", message: `More than ${String(EVENTS_PER_SECOND)} events in a second. Wait a moment and send the rest. Nothing was sent.` };
     return { outcomes: refusedOutcomes(events, refusal), verified: false };
   }
   const resolved = resolveBatch(events, ctx);
   if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
+  const looked = await lookUnder(driver, resolved.batch.events);
   const outcomes = await driver.run(resolved.batch, signal);
   const pointer = await driver.pointer().catch(() => undefined);
   const cursor = pointer === undefined ? undefined : ctx.frame === undefined ? pointer : toFrame(ctx.frame.frame, pointer);
-  return { outcomes, verified: false, ...(cursor === undefined ? {} : { cursor }) };
+  return { outcomes, verified: false, ...(cursor === undefined ? {} : { cursor }), hits: hitsOf(outcomes, looked, ctx.frame?.frame.id) };
+}
+
+/** What was under one event before the batch ran: its point and the hit-test there, or the window with the keyboard. */
+interface Looked {
+  readonly point?: DisplayPoint;
+  readonly hit?: HitTest;
+  readonly keyboard?: WindowInfo;
+}
+
+const POINTER_EVENTS = new Set(["move", "click", "down", "up", "drag", "scroll"]);
+
+/**
+ * Hit-test every pointer event's point before the batch runs (design §15;
+ * CC-13, CC-21), as the batch was resolved: a point an event names, or, for
+ * one that names none, where the pointer will be after the events before it.
+ * Before and not after: an event may change what is under the next one — a
+ * click opens a menu — and the evidence is of what the agent pointed at. A
+ * key event's is the window with the keyboard, before any click moves it.
+ */
+async function lookUnder(driver: DisplayDriver, events: readonly DriverEvent[]): Promise<Looked[]> {
+  let pointer = await driver.pointer().catch(() => undefined);
+  let keyboard = await driver.focused().catch(() => undefined);
+  const out: Looked[] = [];
+  for (const event of events) {
+    if (!POINTER_EVENTS.has(event.type)) {
+      out.push(keyboard === undefined ? {} : { keyboard });
+      continue;
+    }
+    const point = event.type === "drag" ? event.from : "at" in event && event.at !== undefined ? event.at : pointer;
+    if (event.type === "drag") pointer = event.to;
+    else if (point !== undefined) pointer = point;
+    if (point === undefined) {
+      out.push({});
+      continue;
+    }
+    const hit = await driver.hitTest(point).catch(() => undefined);
+    // A click gives its window the keyboard, as the batch's plan assumes (`planBatch`).
+    if ((event.type === "click" || event.type === "down" || event.type === "up") && hit?.window !== undefined) keyboard = hit.window;
+    out.push({ point, ...(hit === undefined ? {} : { hit }) });
+  }
+  return out;
+}
+
+/**
+ * The evidence beside each outcome (design §15). An event that reached an
+ * application has its application, its window and the element there; one
+ * that was refused or never ran keeps only the frame and the point the agent
+ * sent — the window under it may be one the agent may not see, and nothing of
+ * it is kept (§10.1, §11.4).
+ */
+function hitsOf(outcomes: readonly InputOutcome[], looked: readonly Looked[], frame: string | undefined): InputHit[] {
+  return outcomes.map((outcome) => {
+    const one = looked[outcome.index] ?? {};
+    const base = { index: outcome.index, ...(frame === undefined ? {} : { frame }), ...(one.point === undefined ? {} : { point: { x: one.point.x, y: one.point.y } }) };
+    if (outcome.status !== "succeeded") return base;
+    const window = one.hit?.window ?? one.keyboard;
+    const application = outcome.application !== undefined && outcome.application !== "" ? outcome.application : window?.owner?.name;
+    return {
+      ...base,
+      ...(application === undefined ? {} : { application }),
+      ...(window === undefined ? {} : { window: window.id }),
+      ...(one.hit?.element === undefined ? {} : { element: one.hit.element }),
+    };
+  });
 }
 
 /** A key name a person typed, as the table reads it; for a test of the aliases. */

@@ -28,7 +28,7 @@
  * again where it injects it, against the guard set it is handed (§12.4).
  */
 import type { InputOutcome } from "@svatah/yam-schema";
-import type { AdapterProbeAnswer } from "@svatah/yam-surface";
+import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import type { FrameSource } from "./capture.js";
 import type { GuardSet } from "./scope.js";
 import type { DisplayPoint, WindowInfo } from "./types.js";
@@ -105,6 +105,15 @@ export interface HitTest {
   readonly window?: WindowInfo;
   /** The point is on a window manager's decorations, not on the application. */
   readonly decoration?: boolean;
+  /**
+   * The element under the point, where the platform's accessibility found one
+   * (design §15: AT-SPI's `getAccessibleAtPoint` on Linux). The X11 driver
+   * answers none in this wave: its helper speaks to the X server only, and
+   * asking AT-SPI is not built yet, so every pixel action on X11 promotes to
+   * a line for a person to write (CC-21). The fake driver answers the
+   * elements a test gives its windows.
+   */
+  readonly element?: HitElement;
 }
 
 /** Whether the stop chord is registered where this driver runs (design §8). */

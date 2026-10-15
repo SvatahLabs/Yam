@@ -396,7 +396,8 @@ function bindingsFor(
 
   for (const draft of accepted) {
     if (draft.element === undefined) continue;
-    const page = pageOf(draft.url);
+    // A display session's element is keyed by its application, not a URL (CC-21).
+    const page = draft.context === undefined ? pageOf(draft.url) : elementId(draft.context.page);
     const id = `${app}.${page}.${elementId(draft.element.phrase)}`;
     const existing = byId.get(id);
     if (existing !== undefined) {
@@ -414,7 +415,7 @@ function bindingsFor(
       entries: [
         {
           context: {
-            pattern: patternOf(draft.url),
+            pattern: draft.context?.pattern ?? patternOf(draft.url),
             /*
              * The page's structural hash at the moment of the call, not the
              * element's context hash.
@@ -429,7 +430,7 @@ function bindingsFor(
              * with the narrow one. Another reason these are `verified: false`.
              */
             hash: draft.snapshotHash ?? canonicalHash(describe),
-            platform: "web",
+            platform: draft.context?.platform ?? "web",
           },
           candidates: candidatesFor(describe),
           fingerprint: {
@@ -532,9 +533,17 @@ function notesFor(
   accepted: number,
 ): string[] {
   const looks = lines.filter((line) => line.call === "snapshot").length;
+  const pixels = lines.filter((line) => line.call === "input").length;
   return [
     `${lines.length} trajectory line(s) → ${drafts.length} step(s); ` +
       `${accepted} compile at Tier 1.`,
+    ...(pixels === 0
+      ? []
+      : [
+          `${pixels} event(s) on the screen: none is kept as a point, and a flow never replays one (CC-13). ` +
+            "A pointer event on an element hit-testing found is that element's sentence with an unverified " +
+            "binding; one on an unlabelled region is a line to write (CC-21).",
+        ]),
     `${looks} snapshot call(s) are not steps: an agent taking a snapshot is looking, ` +
       "and a replay resolves whatever it needs.",
     "Every binding is `verified: false`: no run has confirmed any of them, and the " +

@@ -14,6 +14,16 @@
  * coordinate, by the repository check's own definition (`coordinatesIn`),
  * while the session's own event keeps the points a person reads in Activity.
  *
+ * And the P1 half (CC-21, CA-K10): "with CC-21, it says 'Click the Save
+ * button' with an unverified binding and has one unbound line for the
+ * canvas". The editor's accessibility, here the fake screen's, labels a Save
+ * button; the drawing program's canvas is labelled by nothing. Every event's
+ * hit-test evidence — frame, display point, application, window, element —
+ * is in the session's event and none of it in the agent's answer. On X11 no
+ * element is found in this wave (AT-SPI is not asked yet), so there every
+ * pixel action is the canvas's case. Shown failing with `inputStep` keeping
+ * no element: the button's click became a second unbound line.
+ *
  * This package may reach the display adapter and the compiler; the broker's
  * own test of the same steps, without either, is
  * packages/surface-control/test/promotion-input.test.ts. A broker of this
@@ -82,7 +92,14 @@ const agent = () => ({ url: broker.url, token, instance: `agent-${String((n += 1
 beforeAll(async () => {
   state = mkdtempSync(join(tmpdir(), "yam-pixels-to-a-flow-"));
   screen = new FakeScreen();
-  screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 640, height: 800 }, title: "notes.txt", colour: [240, 240, 240] });
+  // The editor's accessibility labels its Save button; the drawing program's canvas is labelled by nothing.
+  screen.open({
+    owner: EDITOR,
+    bounds: { x: 0, y: 0, width: 640, height: 800 },
+    title: "notes.txt",
+    colour: [240, 240, 240],
+    elements: [{ box: { x: 100, y: 40, width: 80, height: 32 }, role: "button", name: "Save", description: "Save the current document" }],
+  });
   screen.open({ owner: PAINT, bounds: { x: 640, y: 0, width: 640, height: 800 }, title: "Untitled drawing", colour: [255, 255, 255] });
   token = generateToken();
   broker = await startBroker({
@@ -110,7 +127,7 @@ afterAll(async () => {
 type Answer = { status: string; sessionId?: string; result?: Record<string, unknown>; error?: { code: string; message: string } };
 
 /** A session of pixel actions, through the decision point, and what it promotes to. */
-async function pixelSession(events: unknown[]): Promise<{ steps: unknown[]; dispatched: unknown[] }> {
+async function pixelSession(events: unknown[]): Promise<{ steps: unknown[]; dispatched: unknown[]; answer: Answer }> {
   const me = agent();
   const opened = (await callBroker(me, "connect", { display: ":99" })) as Answer;
   expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
@@ -121,8 +138,11 @@ async function pixelSession(events: unknown[]): Promise<{ steps: unknown[]; disp
   expect(ran.status, JSON.stringify(ran)).toBe("succeeded");
   const read = (await callBroker(me, "events", { session })) as { result: { steps: unknown[]; events: Array<{ kind: string; data?: unknown }> } };
   await callBroker(me, "close", { session });
-  return { steps: read.result.steps, dispatched: read.result.events.filter((one) => one.kind === "input.dispatched").map((one) => one.data) };
+  return { steps: read.result.steps, dispatched: read.result.events.filter((one) => one.kind === "input.dispatched").map((one) => one.data), answer: ran };
 }
+
+/** One event's evidence, as the session's event keeps it. */
+type Evidence = { index: number; status: string; application?: string; frame?: string; point?: { x: number; y: number }; window?: string; element?: { role: string; name?: string; description?: string } };
 
 describe("pixels to a flow: the proposal holds no coordinate (scenario 7, P0; CC-13)", () => {
   it("promotes a session of clicks, a drag, a scroll and a key by point, and no coordinate reaches the steps or the proposal", async () => {
@@ -146,5 +166,64 @@ describe("pixels to a flow: the proposal holds no coordinate (scenario 7, P0; CC
 
     // The points stay where a person reads them: the session's own event.
     expect(dispatched).toHaveLength(1);
+  });
+});
+
+describe("pixels become steps (scenario 7, P1; CC-21, CA-K10)", () => {
+  it("keeps hit-test evidence on every event in the session's event, and none of it in the agent's answer", async () => {
+    const { dispatched, answer } = await pixelSession([
+      { type: "click", at: { x: 120, y: 50 } },
+      { type: "click", at: { x: 900, y: 400 } },
+      { type: "key", keys: "ctrl+s" },
+    ]);
+    const outcomes = (dispatched[0] as { outcomes: Evidence[] }).outcomes;
+    const [button, canvas, key] = outcomes;
+    // The frame, the display point, the application and its window, and the element where one was found.
+    expect(button).toMatchObject({ status: "succeeded", application: "gedit", point: { x: 120, y: 50 }, element: { role: "button", name: "Save", description: "Save the current document" } });
+    expect(button!.frame).toMatch(/\S/);
+    expect(button!.window).toBe(screen.windows[0]!.id);
+    expect(canvas).toMatchObject({ status: "succeeded", application: "mypaint", point: { x: 900, y: 400 }, window: screen.windows[1]!.id });
+    expect(canvas!.element).toBeUndefined();
+    expect(key).toMatchObject({ status: "succeeded", application: "mypaint" });
+    expect(key!.point).toBeUndefined();
+    // The agent gets the outcome schema's fields and nothing of the evidence.
+    const result = answer.result as { outcomes: Array<Record<string, unknown>> } & Record<string, unknown>;
+    expect(result["hits"]).toBeUndefined();
+    for (const one of result.outcomes) {
+      expect(Object.keys(one).filter((key_) => !["index", "type", "status", "application", "typed", "code", "reason", "next", "details"].includes(key_))).toEqual([]);
+    }
+  });
+
+  it("gives a click on a labelled button that button's sentence with an unverified binding, and a canvas click an unbound line", async () => {
+    const { steps } = await pixelSession([
+      { type: "click", at: { x: 120, y: 50 } },
+      { type: "click", at: { x: 900, y: 400 } },
+    ]);
+    // The step keeps the element's role, name and description: never its window, its box or the point.
+    expect((steps[0] as { args: unknown }).args).toEqual({ type: "click", application: "gedit", element: { role: "button", name: "Save", description: "Save the current document" } });
+    expect((steps[1] as { args: unknown }).args).toEqual({ type: "click", application: "mypaint" });
+
+    const compiled = compileTrajectory(steps.map((one) => trajectoryLineSchema.parse(one)), { now: "2026-10-14T00:00:00.000Z", storyName: "Pixels to a flow" });
+    const flow = compiled.proposal.flow;
+    // "Click the Save button", as a step Tier 1 compiles, in the plan fragment too.
+    expect(flow).toMatch(/^ {2}Click the Save button$/m);
+    expect(compiled.steps).toMatchObject({ total: 2, compiled: 1 });
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual(["Click the Save button"]);
+    // Its binding: from the element's description, unverified, keyed by the application.
+    expect(compiled.proposal.bindings).toHaveLength(1);
+    const binding = compiled.proposal.bindings[0]!;
+    expect(binding.phrases).toEqual(["the Save button"]);
+    expect(binding.entries[0]!.verified).toBe(false);
+    expect(binding.entries[0]!.context).toMatchObject({ platform: "desktop", pattern: "gedit" });
+    expect(binding.entries[0]!.candidates).toContainEqual(expect.objectContaining({ by: "role", role: "button", name: "Save" }));
+    expect(binding.entries[0]!.fingerprint.attrs).toEqual({ description: "Save the current document" });
+    // The canvas: one unbound line, noted as a pixel action on an unlabelled region.
+    const unbound = flow.split("\n").filter((line) => line.includes("a pixel action on an unlabelled region"));
+    expect(unbound).toHaveLength(1);
+    expect(unbound[0]).toContain("in mypaint");
+    expect(compiled.review).toHaveLength(1);
+    // And still no coordinate anywhere (P0).
+    expect(coordinatesIn(compiled.proposal)).toEqual([]);
+    expect(coordinatesIn(steps)).toEqual([]);
   });
 });

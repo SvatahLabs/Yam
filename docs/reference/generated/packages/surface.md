@@ -61,7 +61,10 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `FALLBACK_ROLE` | variable | `FALLBACK_ROLE = "generic"` | What an unmapped source role becomes. |
 | `FINGERPRINT_SPAN` | variable | `FINGERPRINT_SPAN = 1 << 20` | How much of each end of a file the fingerprint reads. |
 | `hasAdapter` | function | `export function hasAdapter(name: string): boolean` |  |
+| `HitElement` | interface | `export interface HitElement` | An element hit-testing found under a point (design §15): its role, name and |
+| `InputHit` | interface | `export interface InputHit` | The evidence of one input event (design §15; CC-13, CC-21): the frame, the |
 | `InputPlan` | interface | `export interface InputPlan` | What a batch would do, resolved before anything is sent (design §12.1): |
+| `InputRun` | typealias | `export type InputRun = InputResult & { readonly hits?: readonly InputHit[] };` | What a display session's `input` answers the broker: the result, and the evidence beside it. |
 | `INTERACTIVE_ROLES` | variable | `INTERACTIVE_ROLES: ReadonlySet<string> = new Set([` | The roles that are worth acting on (LLD §2.2, §11). |
 | `isInteractiveRole` | function | `export function isInteractiveRole(role: string): boolean` |  |
 | `isPageWait` | function | `export function isPageWait(args: ActArgs \| undefined): boolean` | Whether `args` ask for a page wait at all. |

@@ -155,3 +155,55 @@ describe("promoting a session of pixel actions (CC-13, CA-K07)", () => {
     }
   });
 });
+
+/*
+ * Hit-test evidence (design §15; CA-K10): the display hands it beside the
+ * result. The broker keeps it in the session's `input.dispatched` event —
+ * frame, point, application, window, element — puts the element's role, name
+ * and description in the promotion step, and returns none of it to the agent.
+ * Shown failing with `dispatchInput` handing `hits` back in the envelope
+ * (`{ ...result, hits }`): the agent's answer carries the window and the
+ * element's description.
+ */
+describe("hit-test evidence on every input event (CC-21, CA-K10)", () => {
+  function withEvidence(): AgentSurface {
+    const base = displaySurface() as unknown as Record<string, unknown>;
+    return {
+      ...base,
+      input: async (request: { events: InputEvent[] }) => ({
+        outcomes: request.events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })),
+        verified: false as const,
+        hits: [
+          { index: 0, frame: "f_1", point: { x: 140, y: 56 }, application: "gedit", window: "0x2a00007", element: { role: "button", name: "Save", description: "Save the document" } },
+          { index: 1, frame: "f_1", point: { x: 900, y: 400 }, application: "gedit", window: "0x2a00007" },
+        ],
+      }),
+    } as unknown as AgentSurface;
+  }
+
+  it("keeps the evidence in the session's event and the element in the step, and returns none of it", async () => {
+    const { ctx, session, state } = await displaySession(withEvidence());
+    try {
+      const answer = await dispatchInput(ctx, { session, frame: "f_1", events: [{ type: "click", at: { x: 140, y: 56 } }, { type: "click", at: { x: 900, y: 400 } }], guard: GUARD });
+      expect(answer["status"], JSON.stringify(answer)).toBe("succeeded");
+      expect(JSON.stringify(answer)).not.toMatch(/hits|0x2a00007|Save the document/);
+
+      const read = (await dispatchEvents(ctx, { session })) as { result: { events: Array<{ kind: string; data: { outcomes: unknown[] } }> } };
+      const dispatched = read.result.events.find((one) => one.kind === "input.dispatched")!;
+      expect(dispatched.data.outcomes).toEqual([
+        { index: 0, type: "click", status: "succeeded", application: "gedit", frame: "f_1", point: { x: 140, y: 56 }, window: "0x2a00007", element: { role: "button", name: "Save", description: "Save the document" } },
+        { index: 1, type: "click", status: "succeeded", application: "gedit", frame: "f_1", point: { x: 900, y: 400 }, window: "0x2a00007" },
+      ]);
+
+      const steps = ctx.promotion!.list(session);
+      expect(steps.map((one) => one.args)).toEqual([
+        { type: "click", application: "gedit", element: { role: "button", name: "Save", description: "Save the document" } },
+        { type: "click", application: "gedit" },
+      ]);
+      expect(coordinatesIn(steps)).toEqual([]);
+      expect(JSON.stringify(steps)).not.toMatch(/0x2a00007|f_1/);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+});
