@@ -411,6 +411,26 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **Allowing an agent to see your screen no longer lets it click and type
+  there.** Approving the request to open the screen also granted the pointer
+  and the keyboard on everything on it; it now grants what the request said.
+  The agent asks again, application by application, as its input reaches
+  each.
+- **A copy of Yam renamed and moved elsewhere is Yam from the start.** Before
+  Yam's app had connected to the broker, a copy of its program under another
+  name could be clicked by an agent with a grant of everything.
+- **An agent that goes away mid-action lets go at once.** A batch holding a
+  key or a button ran on to its end after its agent's host was killed; it is
+  now cancelled and what it held let go of, within moments.
+- **Denying one application hides it, rather than the whole screen.** After
+  you denied a terminal for good, an agent's screenshots of the whole screen
+  were refused; now only the terminal's windows are painted over. And an agent
+  you refused is told you refused it, rather than that it needs your
+  permission.
+- **A runner's unattended grant is used when it applies.** An attended grant
+  made earlier for another application could outrank it and refuse a CI run
+  with "nobody is watching".
+
 - **A request no longer drops out of sight.** The chip and the request panel
   could lose a request that had just arrived, or the receipt of something you
   had just allowed, for up to fifteen seconds, when an older reading of Access
