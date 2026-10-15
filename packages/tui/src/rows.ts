@@ -18,6 +18,7 @@ import type { StatusTone } from "@svatah/yam-ui-tokens";
 import { columnsOf, unmarked } from "./layout.js";
 import {
   CONNECT_KINDS,
+  NEEDS_PROJECT,
   relative,
   visibleScope,
   type SaidAsk,
@@ -543,13 +544,26 @@ function bindings(state: BindingsState): PaneModel {
   };
 }
 
+/**
+ * What a mode that writes into a project says with none here (W2U-91).
+ *
+ * A terminal has no Open button. The cockpit is opened on a folder, so the way
+ * in is the command that makes that folder a project and the cockpit started
+ * again in it — or the cockpit started in a project's folder instead.
+ */
+const projectWay = (needs: string): string =>
+  `${needs} Quit, run yam init here to make one, then yam ui again; or run yam ui in a project's folder.`;
+
 function record(state: RecordView): PaneModel {
   const decision = state.decision;
+  /* No project, and nothing already being recorded: nothing here can start (W2U-91). */
+  const noProject = !state.projectOpen && !state.capturing && state.sessionId === undefined;
   return {
     tree: {
       title: "Gateway",
-      empty: "no gateway · press ↑↓ to choose one",
-      lines: [
+      /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
+      empty: noProject ? "a gateway is chosen once a project is open" : "no gateway · press ↑↓ to choose one",
+      lines: noProject ? [] : [
         ...state.gateways.map((one) => ({
           key: one.id,
           cells: [
@@ -569,15 +583,22 @@ function record(state: RecordView): PaneModel {
       ],
     },
     main: {
-      title:
-        state.sessionId === undefined
-          ? "Record · nothing connected"
+      title: noProject
+        ? "Record · needs a project"
+        : state.sessionId === undefined
+          ? "Record · nothing being recorded"
           : state.capturing
             ? "Recording what you do"
             : "Ready to record",
-      empty:
-        state.sessionId === undefined
-          ? "press c to connect something to watch, then ^s to start capturing"
+      /*
+       * It said "press c to connect something to watch, then ^s to start
+       * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
+       * Session, and a recording is started from Flows.
+       */
+      empty: noProject
+        ? projectWay(NEEDS_PROJECT.record)
+        : state.sessionId === undefined
+          ? "nothing is being recorded · on Flows (g f), R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
             : "waiting for the first grounding",
@@ -1030,8 +1051,9 @@ function session(state: SessionState): PaneModel {
       })),
     },
     main: {
-      title: "Say · one sentence at a time",
-      empty: "nothing said yet · press i to type a sentence",
+      /* Say writes the lines of a flow, into a project (W2U-91). */
+      title: state.project ? "Say · one sentence at a time" : "Say · needs a project",
+      empty: state.project ? "nothing said yet · press i to type a sentence" : projectWay(NEEDS_PROJECT.say),
       lines: say.sentences.map((one, at) => ({
         key: `${at}:${one.text}`,
         cells: [

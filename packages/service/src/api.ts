@@ -44,6 +44,13 @@ export interface ProjectHandle {
   };
   readonly steps: { ids(): string[] };
   readonly diagnostics: ReadonlyArray<{ readonly severity: string; readonly [key: string]: unknown }>;
+  /**
+   * Whether a config file was found (W2U-91). `config.project` cannot say: a
+   * folder with none is named after itself, so the app's private workspace
+   * read as a project. Absent means a loader that does not know, and is read
+   * as a project, as it always was.
+   */
+  readonly configured?: boolean;
 }
 
 export interface CompileOutcome {

@@ -319,6 +319,10 @@ export interface SeeState {
   readonly reach?: (page: Page) => Promise<void>;
 }
 
+/* What the service answers for a folder with no config file in it: not a project (W2U-91). */
+const NOT_A_PROJECT: Raw = { ...(PROJECT.project as Raw), configured: false, flows: [], stories: [] };
+const NO_PLAN: Raw = { ...(PROJECT.plan as Raw), stories: [] };
+
 export const project = (change: Partial<FakeResponses> & Raw = {}): FakeResponses => ({ ...PROJECT, access: QUIET, surface: SURFACE_EMPTY, ...change }) as FakeResponses;
 
 /** Go to a screen as a person does: its rail row, or the palette's Go to row. */
@@ -383,6 +387,32 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => clickIf(page, "#session-mode-record"),
   },
   { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
+  /*
+   * Record and Do as the owner met them (W2U-91): the app as it opens, on a
+   * folder that is not a project, which the service says. Record said "With a
+   * project open, press Record on Flows" and offered nothing that opened one;
+   * Do offered Save as automation, which refused once pressed.
+   */
+  {
+    name: "session-record-no-project",
+    kind: "mode",
+    screen: "session",
+    responses: project({ project: NOT_A_PROJECT, plan: NO_PLAN, flows: {} }),
+    firstRun: { recents: [] },
+    shows: ["#session-record-needs-project", "#session-record-open-project"],
+    hides: ["#session-record-needs-surface", "#record-gateway", "#record-fake-gateway", "#record-human-gateway"],
+    reach: async (page) => clickIf(page, "#session-mode-record"),
+  },
+  {
+    name: "session-do-no-project",
+    kind: "one",
+    screen: "session",
+    responses: project({ project: NOT_A_PROJECT, plan: NO_PLAN, flows: {}, surface: SURFACE_ONE }),
+    firstRun: { recents: [] },
+    shows: ["#inspector-promote-open-project"],
+    hides: ["#action-surface-save-automation"],
+    reach: connect,
+  },
   { name: "session-one", kind: "one", screen: "session", responses: project({ surface: SURFACE_ONE }), reach: connect },
   { name: "session-many", kind: "many", screen: "session", responses: project({ surface: SURFACE_MANY }), reach: connect },
   /* A page open, and the form back for a second connection (W2U-89). */

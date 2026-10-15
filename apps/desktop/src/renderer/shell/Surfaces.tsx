@@ -40,6 +40,7 @@ import {
   agentTestView,
   connectArgs,
   failureWords,
+  NEEDS_PROJECT,
   notReadyWords,
   plural,
   type ConnectKind,
@@ -1066,13 +1067,27 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
           <span className="sv-mono">proposals/</span> for review. No flow is written and nothing is
           run. Every binding it proposes is <b>unverified</b> until you verify it.
         </p>
-        <div className="sv-inspector-actions">
-          <Button
-            id="action-surface-save-automation"
-            label="Save as automation"
-            onPress={() => props.onAction("surface.save-automation")}
-          />
-        </div>
+        {/*
+          With no project open, the sentence and the way to open one, not a
+          button that refuses once pressed (W2U-91): it was offered, and said
+          "none is open" only after a person had done what it was to save.
+        */}
+        {props.projectOpen === false ? (
+          <p className="sv-card" id="inspector-promote-needs-project">
+            {NEEDS_PROJECT.save}{" "}
+            {props.onOpenProject === undefined ? null : (
+              <Button id="inspector-promote-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
+            )}
+          </p>
+        ) : (
+          <div className="sv-inspector-actions">
+            <Button
+              id="action-surface-save-automation"
+              label="Save as automation"
+              onPress={() => props.onAction("surface.save-automation")}
+            />
+          </div>
+        )}
       </InspectorSection>
 
       <AgentPanel {...props} />

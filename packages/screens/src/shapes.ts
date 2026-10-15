@@ -37,6 +37,8 @@ export interface ProjectResponse {
   customSteps?: string[];
   diagnostics?: Array<{ severity?: string; code?: string; message?: string; line?: number; file?: string }>;
   gateway?: { credential?: boolean; display?: boolean };
+  /** Whether a config file was found: false for a folder that is not a project (W2U-91). */
+  configured?: boolean;
 }
 
 export interface CompileResponse {

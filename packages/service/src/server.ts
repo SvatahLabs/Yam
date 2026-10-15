@@ -190,6 +190,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     return {
       root,
       config: loaded.config,
+      // Whether this folder is a project, which `config.project` cannot say (W2U-91).
+      configured: loaded.configured !== false,
       flows: loaded.project.flows.map((flow) => flow.file),
       stories: [...loaded.project.stories.entries()].map(([name, { story, file }]) => ({
         name,

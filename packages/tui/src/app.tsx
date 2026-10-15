@@ -29,6 +29,7 @@ import {
   everythingSentence,
   failureLine,
   folderOf,
+  isProject,
   modeFrom,
   screenById,
   visibleScope,
@@ -353,8 +354,12 @@ export function App(props: AppProps): React.JSX.Element {
     void props.service
       .getProject()
       .then((answer) => {
-        const project = answer as { config?: { project?: unknown } } | undefined;
-        if (alive) setConfigured(typeof project?.config?.project === "string");
+        /*
+         * The model's rule (W2U-91): a real service names every folder after
+         * itself, so a config with a name in it was no answer, and the strip
+         * never marked anything; `configured` is the service's word for it.
+         */
+        if (alive) setConfigured(isProject(answer));
       })
       .catch(() => {
         if (alive) setConfigured(undefined);

@@ -75,6 +75,12 @@ export function openApiDocument(version: string): Record<string, unknown> {
                 type: "object",
                 properties: {
                   root: { type: "string" },
+                  configured: {
+                    type: "boolean",
+                    description:
+                      "Whether a config file was found: false for a folder that is not a project, " +
+                      "whose `config.project` is only the folder's name.",
+                  },
                   flows: { type: "array", items: { type: "string" } },
                   stories: {
                     type: "array",

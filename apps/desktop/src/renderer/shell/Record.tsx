@@ -97,7 +97,13 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
    * model-free repair can survive measures the variant rather than the healer.
    */
   const inWorkspace = a11yVariant() === 2;
-  const gateway = (
+  /*
+   * With no project open there is no recording to start (W2U-91): Session says
+   * so above this, with the way to open one, and a gateway to choose for it
+   * would be a control for something that cannot happen.
+   */
+  const noProject = !state.projectOpen && !state.capturing;
+  const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
       label="Gateway"
@@ -136,7 +142,11 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             rowKey={(row) => row.file}
             selected={state.file ?? ""}
             onSelect={(file) => props.onParams({ ...props.params, file })}
-            empty="No flow files yet. With a project open, press Record on Flows to write one from what you do."
+            empty={
+              noProject
+                ? "Flows are kept in a project, and none is open."
+                : "No flow files yet. Press Record on Flows to write one from what you do."
+            }
             columns={[
               { key: "file", header: "flow", cell: (row) => <Breakable text={row.file.split("/").pop() ?? row.file} /> },
             ]}
@@ -178,14 +188,14 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               every time the screen renders would be noise; what this is, is a
               label on the session.
             */}
-            {state.gateway === "human" ? (
+            {state.gateway === "human" && !noProject ? (
               <p id="record-human-gateway" className="sv-card">
                 <Pill tone="info" label="human gateway" /> When a step needs an element, you click it
                 in the browser that opens. No model is asked.
               </p>
             ) : null}
 
-            {state.gateway === "fake" ? (
+            {state.gateway === "fake" && !noProject ? (
               <p id="record-fake-gateway" className="sv-card">
                 <Pill tone="info" label="fake gateway" /> The groundings come from answers
                 committed with Yam, not from a model. Nothing is sent anywhere and nothing is
@@ -241,11 +251,15 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               </div>
             ) : null}
 
-            {state.capturing || state.sentences.length > 0 ? null : decision === undefined ? (
+            {state.capturing || state.sentences.length > 0 || (noProject && decision === undefined) ? null : decision === undefined ? (
               <p className="sv-empty">
                 {state.sessionId === undefined
-                  ? "No recording session yet. With a project open, press Record on Flows to write a " +
-                    "flow from what you do, or Bind targets there to bind one you already have."
+                  ? /*
+                     * Only with a project open now (W2U-91), which this said a
+                     * person needed and gave them no way to get.
+                     */
+                    "No recording session yet. Press Record on Flows to write a flow from what you " +
+                    "do, or Bind targets there to bind one you already have."
                   : "The session is running. A grounding appears here when the recorder needs a decision."}
               </p>
             ) : (

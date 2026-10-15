@@ -74,7 +74,7 @@ class FakeStdin extends EventEmitter {
 const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 60));
 
 /** Draw one screen at one size, with the colour taken back out — after an event arrived, when there is one. */
-async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike, connection: { url: string; project: string } = CONNECTION): Promise<string> {
+async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike, connection: { url: string; project: string } = CONNECTION, params: Record<string, string> = PARAMS[screen] ?? {}): Promise<string> {
   const stdout = new FakeStdout(columns, rows);
   const service = fakeService(fixtures);
   const instance = render(
@@ -82,7 +82,7 @@ async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures
       service={service}
       connection={connection}
       screen={screen}
-      params={PARAMS[screen] ?? {}}
+      params={params}
     />,
     {
       stdout: stdout as unknown as NodeJS.WriteStream,
@@ -187,7 +187,13 @@ const LINUX_NOT_READY = JSON.parse(readFileSync(join(HERE, "..", "..", "screens"
  * among them.
  */
 const TARGETS_DARWIN = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-darwin.json"), "utf8")) as unknown;
-const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string } }> = [
+/*
+ * Record, in a folder that is not a project and in one that is (W2U-91): no
+ * frame drew Record at all, so nothing read "press c to connect something to
+ * watch, then ^s to start capturing" — two keys that do neither there.
+ */
+const NOT_A_PROJECT = { ...FIXTURES, project: { ...(FIXTURES as { project?: object }).project, configured: false, flows: [], stories: [] } } as FakeResponses;
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string> }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
@@ -196,6 +202,8 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `project-path-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: FIXTURES, connection: OPENED_AT })),
   { name: "access-linux-120x40", screen: "access" as ScreenId, size: [120, 40] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_OS } } },
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
+  { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
 ];
 
@@ -270,7 +278,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   for (const extra of GOLDEN_EXTRA) {
     it(`${extra.name}`, async () => {
       const [columns, rows] = extra.size;
-      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event, extra.connection);
+      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event, extra.connection, extra.params);
       const lines = drawn.split("\n");
       expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
       for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);

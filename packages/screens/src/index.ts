@@ -12,7 +12,7 @@
  * package has no DOM, no terminal and no dependency on a runtime package —
  * `@svatah/yam-schema` for the wire shapes, and a `ScreenService` it is handed.
  */
-export { SCREEN_IDS } from "./types.js";
+export { NEEDS_PROJECT, SCREEN_IDS } from "./types.js";
 export type {
   Action,
   ActionArgs,
@@ -36,7 +36,7 @@ export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flo
 export { runScreen, applyEvent, runStateFrom, stamp, policyText } from "./screens/run.js";
 export type { RunState, RunStepRow, RunStoryRow, AuditRow, RunInspector } from "./screens/run.js";
 
-export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, loadRecord, outcomeOf } from "./screens/authoring.js";
+export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, isProject, loadRecord, outcomeOf } from "./screens/authoring.js";
 export type {
   BindingCandidate,
   BindingInspector,

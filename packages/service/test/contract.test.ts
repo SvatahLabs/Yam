@@ -104,6 +104,28 @@ describe("GET /project (LLD §13.5)", () => {
     const body = await json(await get("/project"));
     expect(body.stories[0].signature.inputs.email.type).toBe("string");
   });
+
+  /*
+   * Whether the folder is a project at all (W2U-91). The config's `project`
+   * is always there — a folder with no config file is named after itself — so
+   * it could not tell the app's private workspace from a project, and Record
+   * there offered to write a flow into a folder nobody chose.
+   */
+  it("says whether a project's config file was found", async () => {
+    expect((await json(await get("/project"))).configured).toBe(true);
+    const bare = await createService({
+      project: PROJECT,
+      token: TOKEN,
+      port: 0,
+      api: fakeApi({ loadProject: async (root) => ({ ...fakeProject(root), configured: false }) }),
+    });
+    try {
+      const response = await fetch(`${bare.url}/project`, { headers: { authorization: `Bearer ${TOKEN}` } });
+      expect((await json(response)).configured).toBe(false);
+    } finally {
+      await bare.close();
+    }
+  });
 });
 
 describe("flows (LLD §13.5)", () => {

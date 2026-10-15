@@ -62,6 +62,23 @@ export const SESSION_MODES = ["record", "say", "do"] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
 
 /**
+ * What needs a project on Session, said before a person starts it (W2U-91).
+ *
+ * Do needs none: it connects, looks and acts. Record writes a flow, Say
+ * writes the lines of one, and Save as automation writes a proposal — each
+ * into a project. With none open the owner connected a page, went to Record,
+ * and was sent to Flows "with a project open", with no way to open one. Each
+ * renderer puts its own way to open or make one beside these: the app a
+ * button, the cockpit the command. Here, not in `session.ts`, because the
+ * registry's refusal says the third and `session.ts` imports the registry.
+ */
+export const NEEDS_PROJECT = {
+  record: "Recording writes a flow into a project, and none is open.",
+  say: "A step said in words is written into a project's flow, and none is open.",
+  save: "Saving as an automation writes into a project, and none is open.",
+} as const;
+
+/**
  * What a screen was asked to show: which flow, which run, which binding.
  *
  * A screen is a function of the service and this, and of nothing else — which

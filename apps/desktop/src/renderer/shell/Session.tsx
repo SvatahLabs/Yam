@@ -19,7 +19,7 @@
  */
 import { useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
+import { NEEDS_PROJECT, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -58,6 +58,12 @@ export function ModeStrip(props: {
   readonly capturing?: boolean;
   readonly sentences?: number;
   readonly connected?: boolean;
+  /**
+   * Whether a project is open (W2U-91). Record and Say write into one, and a
+   * tab that said nothing about it was a door a person found shut only once
+   * through it; so the tab says so, before it is chosen.
+   */
+  readonly project?: boolean;
 }): React.JSX.Element {
   return (
     <div className="sv-modes-row">
@@ -84,6 +90,11 @@ export function ModeStrip(props: {
             <span className="sv-mode-live" id="session-recording">
               <span className="sv-mode-dot" aria-hidden="true" />
               {`recording · ${props.sentences ?? 0}`}
+            </span>
+          ) : null}
+          {one !== "do" && props.project === false && !(one === "record" && props.capturing === true) ? (
+            <span className="sv-mode-needs" id={`session-${one}-needs`}>
+              needs a project
             </span>
           ) : null}
           {one === "do" && props.connected === true ? (
@@ -124,6 +135,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       sentences={record.sentences?.length ?? 0}
       // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
       connected={surface.session !== undefined || surface.sessions.length > 0}
+      project={state.project}
     />
   );
   /*
@@ -149,6 +161,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
     return (
       <>
         {strip}
+        <NeedsProject {...props} mode="record" />
         <ConnectFirst {...props} mode="record" />
         <RecordScreen {...forMode} state={record} />
       </>
@@ -182,6 +195,8 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
 function ConnectFirst(
   props: ScreenProps<SessionState> & { readonly mode: "record" | "say" },
 ): React.JSX.Element | null {
+  // The project comes first, and says so in its own place (W2U-91).
+  if (needsProject(props.state)) return null;
   /*
    * What is open is open, chosen or not (W3A-51), as the mode strip and the
    * status line say (W2U-89). This asked only whether a session was chosen,
@@ -201,6 +216,40 @@ function ConnectFirst(
         variant="ghost"
         onPress={() => props.onParams({ ...props.params, mode: "do" })}
       />
+    </Alert>
+  );
+}
+
+/** Whether this state is a mode that cannot start for want of a project (W2U-91). */
+const needsProject = (state: SessionState): boolean => state.project === false && state.record.capturing !== true;
+
+/**
+ * The way in, when the way in is a project (W2U-91).
+ *
+ * The owner's first session: with no project open, Do connected a page, Record
+ * offered itself, and its pane said "No recording session yet. With a project
+ * open, press Record on Flows…" — and nothing on the screen opened or made a
+ * project. ConnectFirst sent a person to connect, which they had done. So the
+ * mode says what it needs before anything is started, and the control that
+ * gets it is beside the sentence: the top bar's Open a project, and how to make
+ * one, as the welcome window and a folder that is not a project say it.
+ */
+function NeedsProject(
+  props: ScreenProps<SessionState> & { readonly mode: "record" | "say" },
+): React.JSX.Element | null {
+  if (!needsProject(props.state)) return null;
+  return (
+    <Alert tone="abort" id={`session-${props.mode}-needs-project`}>
+      {NEEDS_PROJECT[props.mode]} To make one, run <code>yam init</code> in a folder, then open
+      it.{" "}
+      {props.onOpenProject === undefined ? null : (
+        <Button
+          id={`session-${props.mode}-open-project`}
+          label="Open a project"
+          variant="primary"
+          onPress={props.onOpenProject}
+        />
+      )}
     </Alert>
   );
 }
@@ -238,6 +287,7 @@ function SayMode(
   return (
     <div className="sv-say">
       {props.strip}
+      <NeedsProject {...props} mode="say" />
       <ConnectFirst {...props} mode="say" />
       <div className="sv-say-line" role="group" aria-label="Say what to do">
         <Field
@@ -295,7 +345,8 @@ function SayMode(
 export function SessionInspector(props: ScreenProps<SessionState>): React.JSX.Element {
   const { state } = props;
   if (state.mode === "record") return <RecordInspector {...props} state={recordOf(state)} />;
-  if (state.mode === "do") return <SurfacesInspector {...props} state={surfaceOf(state)} />;
+  // Do's inspector offers Save as automation, which writes into a project (W2U-91).
+  if (state.mode === "do") return <SurfacesInspector {...props} state={surfaceOf(state)} projectOpen={state.project} />;
   /*
    * An inspector section, as Do's and Record's are (W2U-21). It was a bare `h2`
    * at the browser's own size — 21 px, bigger than any title, flush against

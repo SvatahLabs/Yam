@@ -1368,6 +1368,16 @@ body {
   font-size: 11px;
 }
 
+/* What a mode needs before it can start, on its tab (W2U-91): said, not lit. */
+.sv-mode-needs {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.sv-mode.active .sv-mode-needs {
+  color: var(--yam-ink);
+}
+
 .sv-mode-dot {
   width: 6px;
   height: 6px;

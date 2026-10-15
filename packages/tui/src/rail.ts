@@ -79,7 +79,9 @@ export function walk(from: ScreenId, by: 1 | -1): ScreenId {
 }
 
 /** `1 Session`, and the two columns of padding that follow it. */
-const widthOf = (one: { key: string; label: string }): number => one.key.length + 1 + one.label.length + 2;
+const widthOf = (one: { key: string; label: string; shut?: boolean }): number =>
+  // A shut one is drawn in brackets (W2U-91): unmeasured, they wrapped the row once the strip could mark one.
+  one.key.length + 1 + one.label.length + 2 + (one.shut === true ? 2 : 0);
 
 /**
  * The entries that fit in `width`, keeping the current one on the row.
@@ -123,7 +125,7 @@ export function railRow(
    */
   const here = all[at] as RailEntry;
   if (widthOf(here) > room) {
-    const budget = Math.max(1, room - here.key.length - 3);
+    const budget = Math.max(1, room - here.key.length - 3 - (here.shut ? 2 : 0));
     all[at] = { ...here, label: here.label.length <= budget ? here.label : `${here.label.slice(0, Math.max(0, budget - 1))}…` };
   }
   room -= widthOf(all[at] as RailEntry);

@@ -60,6 +60,7 @@
         "useModel": false
       }
     },
+    "configured": true,
     "flows": [
       "flows/booking-compensation.flow",
       "flows/booking-workflow.flow",

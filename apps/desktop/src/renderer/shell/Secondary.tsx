@@ -61,6 +61,18 @@ export interface ScreenProps<S> {
    * screen's own state knows nothing of who decides.
    */
   readonly unavailable?: (id: string) => string | undefined;
+  /**
+   * Open a project, as the top bar's button does (W2U-91): for a screen that
+   * says it needs one, to offer the way beside the sentence rather than
+   * describe where the way is.
+   */
+  readonly onOpenProject?: () => void;
+  /**
+   * Whether a project is open, for a half that does not load one (W2U-91):
+   * Session hands Do's inspector the record half's answer, because Save as
+   * automation writes into a project and Do's own state does not know.
+   */
+  readonly projectOpen?: boolean;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

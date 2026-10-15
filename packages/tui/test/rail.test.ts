@@ -10,7 +10,8 @@ import { RAIL_ENTRIES, railRow, screenForJump, walk } from "../src/rail.js";
 import { SCREEN_IDS } from "@svatah/yam-screens";
 
 const printed = (row: ReturnType<typeof railRow>): number => {
-  const entries = row.entries.reduce((sum, one) => sum + one.key.length + 1 + one.label.length + 2, 0);
+  // A shut destination is drawn in brackets, two columns more (widgets.tsx).
+  const entries = row.entries.reduce((sum, one) => sum + one.key.length + 1 + one.label.length + 2 + (one.shut ? 2 : 0), 0);
   return 1 + entries + (row.more.left ? 1 : 0) + (row.more.right ? 1 : 0);
 };
 
@@ -123,6 +124,19 @@ describe("a destination that needs a project says so on the strip (CX-03)", () =
      * that would produce it.
      */
     expect(railRow("session", 200).entries.some((one) => one.shut)).toBe(false);
+  });
+
+  /*
+   * W2U-91: the strip never marked anything with a real service, so nobody saw
+   * that it measured an entry without its brackets — at 120 columns the row
+   * wrapped onto two and pushed the status line off the top of the frame.
+   */
+  it("never prints wider than the terminal with its brackets drawn", () => {
+    for (const entry of RAIL_ENTRIES) {
+      for (let width = 20; width <= 200; width += 1) {
+        expect(printed(railRow(entry.screen, width, false)), `${entry.screen} at ${width}`).toBeLessThanOrEqual(width);
+      }
+    }
   });
 
   it("keeps Session and Settings open, because neither is a project's", () => {

@@ -733,6 +733,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onParams: setParams,
       onFix: fix,
       unavailable,
+      // The way in, for a screen that says it needs a project (W2U-91).
+      onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -817,6 +819,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onParams: setParams,
       onFix: fix,
       unavailable,
+      // The way in, for a screen that says it needs a project (W2U-91).
+      onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };

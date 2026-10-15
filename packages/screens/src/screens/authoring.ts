@@ -566,6 +566,16 @@ export interface RecordView {
   };
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
   readonly failure?: { message: string; advice: string };
+  /**
+   * Whether a project is open, for a recording to be written into (W2U-91).
+   *
+   * The service's own answer, `configured`: a folder with no config file is
+   * not a project, whatever its name. A service that does not say — an older
+   * one, or one that did not answer — is read as having one, because "could
+   * not ask" is not "there is none", and a Record that refused on a missing
+   * answer would refuse in every project.
+   */
+  readonly projectOpen: boolean;
 }
 
 /** `{ by, value, score }` off whatever shape a candidate arrived in. */
@@ -597,6 +607,25 @@ function rowsOf(value: unknown, keys: readonly string[]): Array<{ key: string; v
 export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;
 
 /**
+ * Whether `GET /project`'s answer is a project (W2U-91, CX-03).
+ *
+ * `configured` is the service's word for it: a folder with no config file
+ * still loads, named after itself, so `config.project` alone is always there
+ * from a real service and could never say no — which is how the cockpit's
+ * strip never marked anything shut, and how the app's private workspace read
+ * as a project to Record. An answer with no configuration at all is not one
+ * either. The caller decides what an answer that never came means; this is
+ * only asked of one that did.
+ */
+export function isProject(answer: unknown): boolean {
+  const project = (typeof answer === "object" && answer !== null ? answer : {}) as ProjectResponse;
+  return project.configured !== false && typeof project.config?.project === "string";
+}
+
+/* The fallback a failed `GET /project` answers with, told apart from an answer by identity. */
+const UNANSWERED: ProjectResponse = Object.freeze({}) as ProjectResponse;
+
+/**
  * Load the **record** mode's half of a Session (TV-M04).
  *
  * The capture semantics are `REQ-REC-13`'s and unchanged: what moved is where
@@ -607,7 +636,7 @@ export async function loadRecord(
   params: ScreenParams = {},
 ): Promise<RecordLoad> {
     const sources = new Sources();
-    const project = await sources.get<ProjectResponse>("GET /project", () => service.getProject(), {});
+    const project = await sources.get<ProjectResponse>("GET /project", () => service.getProject(), UNANSWERED);
     const credential = project.gateway?.credential === true;
     const display = project.gateway?.display === true;
     const file = params.file ?? project.flows?.[0];
@@ -677,6 +706,8 @@ export async function loadRecord(
       steps: [],
       capturing: params.capturing === true,
       sentences: [],
+      // A service that did not answer is not one that said there is none.
+      projectOpen: project === UNANSWERED || isProject(project),
     };
 }
 

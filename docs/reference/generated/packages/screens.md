@@ -101,9 +101,11 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
+| `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
+| `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it (W2U-91). |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
 | `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent |
 | `NOT_PAIRED_NAME` | variable | `NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired"` | What a view says instead when that name is, or reads as, the name of an |

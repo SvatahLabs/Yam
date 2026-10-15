@@ -31,7 +31,7 @@
  * be holding.
  */
 import type { Action, ActionArgs, ActionOutcome, ScreenId, ScreenStateBase } from "./types.js";
-import { SCREEN_IDS } from "./types.js";
+import { NEEDS_PROJECT, SCREEN_IDS } from "./types.js";
 import type { ScreenService } from "./service.js";
 import { DESKTOP_HOLDER } from "./holder.js";
 import { plural } from "./load.js";
@@ -704,7 +704,14 @@ const ACTIONS_ONLY: readonly Action[] = [
     cli: "yam trajectory compile <trajectory.jsonl>",
     /* a trajectory becomes a flow, which is what recording makes. */
     modes: ["record"],
-    availableWhen: hasIn("surface", "session"),
+    /*
+     * Not offered with no project open (W2U-91): it was, and refused only once
+     * pressed — after the person had done what it was to save. The record
+     * half says whether one is open; a state without one says nothing, and is
+     * not refused on a question it was not asked.
+     */
+    availableWhen: both(hasIn("surface", "session"), (state) => half(state, "record")["projectOpen"] !== false),
+    unavailable: (state) => (half(state, "record")["projectOpen"] === false ? NEEDS_PROJECT.save : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Choose a session first.");

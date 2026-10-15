@@ -38,7 +38,7 @@ import { actionsForScreen } from "../registry.js";
 
 /** The three ways of driving one session (REQ-ADE-14). */
 /* The modes moved to `types.ts`, where `Action` can declare which it belongs to. */
-import { SESSION_MODES, type SessionMode } from "../types.js";
+import { NEEDS_PROJECT, SESSION_MODES, type SessionMode } from "../types.js";
 export { SESSION_MODES };
 export type { SessionMode };
 
@@ -96,6 +96,12 @@ export interface SessionState extends ScreenStateBase {
   readonly record: RecordView;
   /** The **say** mode's subject. */
   readonly say: SayView;
+  /**
+   * Whether a project is open (W2U-91): Record and Say write into one, and Do
+   * needs none. The record half's answer, here for the half that does not
+   * load the project — Do's Save as automation writes into one too.
+   */
+  readonly project: boolean;
 }
 
 /** `--mode`, validated against the model's own list; `do` when unsaid. */
@@ -171,10 +177,11 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
     selected ?? (surface.sessions.length === 0 ? "Nothing connected yet" : `${plural(surface.sessions.length, "session")} open`);
   switch (mode) {
     /* The mode in words where it changes what Yam does (REQ-ADE-14); "· do" said nothing, so Do says only what is connected. */
+    /* "ready to record" with no project open was not true (W2U-91). */
     case "record":
-      return record.capturing ? `${where} · recording` : `${where} · ready to record`;
+      return record.capturing ? `${where} · recording` : record.projectOpen ? `${where} · ready to record` : `${where} · recording needs a project`;
     case "say":
-      return `${where} · saying steps in words`;
+      return record.projectOpen ? `${where} · saying steps in words` : `${where} · saying steps needs a project`;
     default:
       return surface.element === undefined ? where : `${where} · ${surface.element.name ?? surface.element.role}`;
   }
@@ -186,8 +193,13 @@ function subtitleFor(mode: SessionMode, surface: SurfaceView, record: RecordView
  * where there is no Connect: they send a person to Do, which has it, and once
  * something is connected say what the mode does with it.
  */
-function statusFor(mode: SessionMode, surface: SurfaceView, said: string): string {
+function statusFor(mode: SessionMode, surface: SurfaceView, record: RecordView, said: string): string {
   if (mode === "do") return said;
+  /*
+   * The project first (W2U-91): connecting is no way in to a recording with no
+   * project to write it into, and that is the loop the owner went round.
+   */
+  if (!record.projectOpen && !record.capturing) return NEEDS_PROJECT[mode];
   return surface.session === undefined && surface.sessions.length === 0
     ? "Nothing is connected yet. Choose what to connect, in Do."
     : SESSION_MODE_WORDS[mode].explain;
@@ -222,13 +234,14 @@ export const sessionScreen: Screen<SessionState> = {
     const surfaceView = strip(surface);
     const recordView = strip(record);
     return {
-      ...sources.base("session", "Session", subtitleFor(mode, surfaceView, recordView), statusFor(mode, surfaceView, surface.status)),
+      ...sources.base("session", "Session", subtitleFor(mode, surfaceView, recordView), statusFor(mode, surfaceView, recordView, surface.status)),
       /* `base` types `screen` as any id; this screen is one of them. */
       screen: "session",
       mode,
       surface: surfaceView,
       record: recordView,
       say: sayFrom(recordView),
+      project: recordView.projectOpen,
     };
   },
 };
