@@ -87,6 +87,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `CliFlag` | interface | `interface CliFlag` |  |
 | `closeInputSchema` | variable | `closeInputSchema: z.ZodObject<` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema: z.ZodObject<` |  |
+| `codeSigner` | variable | `codeSigner: SignerOf = async (path) =>` | An executable's code signature on macOS (D12): `team:<team>/<identifier>` |
 | `configurationOf` | function | `export function configurationOf(input:` | An agent's configuration (design §5.3): its server's flags — `--grant` |
 | `connectInputSchema` | variable | `connectInputSchema: z.ZodEffects<z.ZodObject<` | What `connect` may be pointed at (SF-04, T18). |
 | `Connection` | interface | `export interface Connection` | One connection, as the broker knows it. |
@@ -94,6 +95,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `ConnectOptions` | interface | `export interface ConnectOptions` |  |
 | `connectOutputSchema` | variable | `connectOutputSchema: z.ZodObject<` |  |
 | `Control` | interface | `export interface Control` | Who holds a target, until they give it up (SF-13, T16). |
+| `Controls` | interface | `export interface Controls` | What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. |
+| `controlsFor` | function | `export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls>` | The switches, and the known program a connection is (D12; design §5.4), |
 | `CoordinationStore` | interface | `export interface CoordinationStore` |  |
 | `createAdapterFactory` | function | `export function createAdapterFactory(` |  |
 | `createCoordinationStore` | function | `export function createCoordinationStore(options: CoordinationOptions = {}): CoordinationStore` |  |
@@ -154,6 +157,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `EXCLUDED_WINDOW` | variable | `EXCLUDED_WINDOW = "That would reach a window no agent may use."` | What every refusal about a window no agent may use says: never which application it was (design §7.3). |
 | `excludedSession` | function | `export async function excludedSession(` | Whether the application an agent's new session drives is Yam, whatever name |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
+| `forgetKnown` | function | `export function forgetKnown(stateDir: string, id: string): KnownProgram \| undefined` | Remove a known program (D12); whether there was one. |
 | `forgetPaired` | function | `export function forgetPaired(stateDir: string, id: string): boolean` | Forget a paired agent: its record, its credential and every grant naming it. Whether there was one. |
 | `forgetProbes` | function | `export function forgetProbes(): void` | For a test that wants a fresh answer. |
 | `forgetSecrets` | function | `export function forgetSecrets(policy: RedactionPolicy, session: string): void` | Forget what a session declared, when it closes. |
@@ -169,7 +173,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
 | `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
 | `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
-| `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals. |
+| `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, its |
 | `GuardContext` | interface | `export interface GuardContext` | Who the guard set is made for, and how the decision point names them. |
 | `guardFor` | function | `export function guardFor(ctx: GuardContext): DisplayGuardSet` | The guard set the driver checks every event and every screenshot against |
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
@@ -191,6 +195,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
 | `judgeApplications` | function | `export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[]` | How the decision point names and judges each application a batch would touch. |
 | `JudgedApplication` | interface | `export interface JudgedApplication` | An application a batch would touch, as the decision point names and judges it. |
+| `KNOWN_ALLOWED` | variable | `KNOWN_ALLOWED = "a known program set to Allow"` | Why a grant was made for a known program: what a refusal and the audit can tell it by. |
+| `KNOWN_DENIED` | variable | `KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done."` | What a known program set to *Deny* is told. |
+| `knownFor` | function | `export async function knownFor(known: readonly KnownProgram[], subject: KnownSubject, signerOf: SignerOf = codeSigner): Promise<KnownProgram \| undefined>` | The known program a connection is (D12): *Deny* if any entry it matches |
+| `knownGrants` | function | `export function knownGrants(principal: string, entry: { readonly id: string }, switches: Partial<Record<Capability, SwitchState>>, now: string): Grant[]` | The grants a known program set to *Allow* has (D12; design §5.4): for each |
+| `KnownSubject` | interface | `export interface KnownSubject` | Who a connection is, as a known program would name it. |
 | `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. A server |
 | `LaunchPolicy` | interface | `export interface LaunchPolicy` | What a person lets an agent start and open (SF-15): the MCP server's flags, |
 | `launchRefusal` | function | `export function launchRefusal(` | Why an agent may not open this session, or `undefined` when it may. |
@@ -229,7 +238,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PENDING_PER_CONFIGURATION` | variable | `PENDING_PER_CONFIGURATION = 3` | Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). |
 | `Permission` | typealias | `type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[]` |  |
-| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS: readonly ["grant", "os", "excluded", "unattended"]` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
+| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS: readonly ["grant", "os", "excluded", "unattended", "off"]` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
 | `permissionByName` | function | `declare function permissionByName(name: string): PermissionDescriptor \| undefined;` |  |
 | `PermissionDescriptor` | interface | `interface PermissionDescriptor` |  |
 | `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
@@ -257,8 +266,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
-| `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). |
-| `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request"])` | The access operations that raise what an agent may do (W2U-69). |
+| `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). A switch |
+| `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request", "switch",` | The access operations that raise what an agent may do (W2U-69). |
 | `reachesTheDisplay` | function | `export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean` | Whether a call would reach the display (computer-control design §10–§12): |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
@@ -266,6 +275,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `readOutputSchema` | variable | `readOutputSchema: z.ZodObject<` |  |
 | `readPolicy` | function | `export function readPolicy(stateDir: string): PolicyRead` | The person's grants, or the reason there are none: the file is refused, and the defaults apply. |
 | `readStop` | function | `export function readStop(stateDir: string): StopState` | The stop state as it is on disk. No file is not stopped; a file that cannot |
+| `realPathOf` | function | `export function realPathOf(path: string): string` | A path as the operating system opens it, or as given when it cannot be resolved. |
 | `RedactionPolicy` | interface | `export interface RedactionPolicy` |  |
 | `redactObject` | function | `export function redactObject(policy: RedactionPolicy, obj: unknown, session?: string): unknown` |  |
 | `redactString` | function | `export function redactString(policy: RedactionPolicy, value: string, session?: string): string` |  |
@@ -300,8 +310,11 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `SessionStatus` | typealias | `export type SessionStatus = "connecting" \| "ready" \| "busy" \| "disconnected" \| "closed";` |  |
 | `SessionStore` | interface | `export interface SessionStore` |  |
 | `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design |
+| `setKnown` | function | `export function setKnown(stateDir: string, entry: KnownProgram): KnownProgram` | Add or change one known program (D12), by its identity: one line per identity. |
+| `setSwitch` | function | `export function setSwitch(stateDir: string, capability: Capability, state: SwitchState): void` | Set one switch (D12): what the policy keeps, and nothing else changed. |
 | `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). In |
 | `signalHelpers` | function | `export async function signalHelpers(stateDir: string, table: ProcessTable = processTableFor()): Promise<number[]>` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a |
+| `SignerOf` | typealias | `export type SignerOf = (path: string) => Promise<string \| undefined>;` | How a code signature is read: the broker's own, or a test's. |
 | `snapshotInputSchema` | variable | `snapshotInputSchema: z.ZodObject<` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema: z.ZodObject<` |  |
 | `SnapshotRecord` | interface | `export interface SnapshotRecord` |  |
@@ -317,6 +330,9 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `successEnvelope` | function | `export function successEnvelope(` |  |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS: string[]` |  |
 | `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `switchedOff` | function | `export function switchedOff(capability: Capability): string` | What a switch that is *Off* says: which one, and that no grant changes it. |
+| `Switches` | typealias | `export type Switches = Partial<Record<Capability, SwitchState>>;` |  |
+| `switchesSchema` | variable | `switchesSchema = z.record(capabilitySchema, switchStateSchema)` | What a person keeps ahead of time on Access (D12; design §5.4): a switch per |
 | `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
@@ -338,8 +354,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
-| `writePolicy` | function | `export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings, agents?: readonly PairedAgent[]): void` | Replace the person's grants, keeping their settings and paired agents unless |
+| `writePolicy` | function | `export function writePolicy(` | Replace the person's grants, keeping their settings, paired agents, |
 | `writeResume` | function | `export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState` | Resume everyone, or one agent. A person's to do; the caller has checked. |
 | `writeStop` | function | `export function writeStop(` | Stop everyone, or one agent, on disk now. Widens what is there and never |
 | `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |
-| `YamIdentity` | class | `export class YamIdentity` | Yam, by identity (W3A-10): the fingerprints of Yam's executables, and the |
+| `YamIdentity` | class | `export class YamIdentity` |  |

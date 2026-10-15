@@ -19,8 +19,8 @@
  */
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
-import type { ErrorNext, Grant, Permission, Principal } from "@svatah/yam-contract";
-import { PERMISSION_NAMES, permissionByName } from "@svatah/yam-contract";
+import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, permissionByName } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -72,6 +72,17 @@ export interface DecisionContext {
   readonly configuration?: string;
   /** Now, for grants that end at a time. */
   readonly now?: number;
+  /**
+   * The person's switches (D12; design §5.4): a capability *Off* is refused to
+   * every agent and script, whatever a grant says. One not given is *Ask*.
+   */
+  readonly switches?: Partial<Record<Capability, SwitchState>>;
+  /**
+   * The known program this principal is, when the person listed it (D12): its
+   * *Deny* refuses every capability; its *Allow* is the grants `knownGrants`
+   * makes for the capabilities that are *Allowed*, which `grants` carries.
+   */
+  readonly known?: { readonly id: string; readonly effect: KnownEffect; readonly label: string };
 }
 
 export type Decision =
@@ -85,7 +96,7 @@ export type Decision =
   | {
       readonly effect: "deny";
       readonly code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED";
-      readonly kind: "grant" | "excluded" | "unattended" | "stopped";
+      readonly kind: "grant" | "excluded" | "unattended" | "stopped" | "off";
       readonly message: string;
       readonly next: ErrorNext;
       readonly grant?: Grant;
@@ -334,7 +345,7 @@ function agentDefault(check: Check): "allow" | "ask" | "deny" {
 
 function denied(
   check: Check,
-  kind: "grant" | "excluded" | "unattended" | "stopped",
+  kind: "grant" | "excluded" | "unattended" | "stopped" | "off",
   message: string,
   next: ErrorNext,
   grant?: Grant,
@@ -398,6 +409,22 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   if (principal.kind === "person") return { effect: "allow", because: "a person" };
 
   /*
+   * What the person keeps ahead of time on Access (D12; design §5.4). A
+   * switch *Off* is a deny no grant overrides — not a grant naming the
+   * application, not an *always*, not an unattended one — for an agent and a
+   * script alike. A known program set to *Deny* is refused every capability a
+   * switch covers. Both only lower access, so they are read before anything
+   * that could raise it; a person is never held to them.
+   */
+  const capability = capabilityOf(check.permission);
+  if (capability !== undefined && context.switches?.[capability] === "off") {
+    return denied(check, "off", switchedOff(capability), { kind: "do-not-retry" });
+  }
+  if (capability !== undefined && principal.kind === "agent" && context.known?.effect === "deny") {
+    return denied(check, "grant", KNOWN_DENIED, { kind: "do-not-retry" });
+  }
+
+  /*
    * What no grant covers (§10.2), unless a person named it — and a wildcard is
    * never naming it.
    */
@@ -414,7 +441,13 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
        * display never do; a deny still does, since refusing is never wider
        * than the person meant.
        */
-      (check.application?.sensitive === undefined || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))),
+      (check.application?.sensitive === undefined || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))) &&
+      /*
+       * And what a known program's *Allow* makes (D12) never covers an
+       * application of the sensitive set driven through its accessibility
+       * interface, which `app.drive` names by the name it was asked for.
+       */
+      !(grant.reason === KNOWN_ALLOWED && check.permission === "app.drive" && sensitiveName(check.target)),
   );
   if (check.excluded !== undefined) {
     const named = check.hard === true
@@ -476,6 +509,69 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
   }
   if (effect === "ask") return { ...denied(check, "grant", todaysRefusal(check), NOBODY_TO_ASK, grant), asked: true } as Decision;
   return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, grant);
+}
+
+/* ── the switches and the known programs (D12; design §5.4) ───────────────── */
+
+/** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
+export function sensitiveName(target: string): boolean {
+  const raw = target.trim().toLowerCase();
+  const wanted = raw.replace(/^exe:/, "");
+  const file = (wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, "");
+  // A bundle identifier's last part: com.apple.Terminal is Terminal.
+  const last = wanted.startsWith("bundle:") || /^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(wanted) ? (wanted.split(".").pop() ?? wanted) : file;
+  const names = new Set([wanted, file, last]);
+  if (SENSITIVE_APPLICATIONS.some((row) => row.examples.some((one) => names.has(one.toLowerCase())))) return true;
+  return LINUX_APPLICATIONS.some((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one))));
+}
+
+/** What a switch that is *Off* says: which one, and that no grant changes it. */
+export function switchedOff(capability: Capability): string {
+  return `${CAPABILITY_WORDS[capability].name} is turned off on Access, so no agent may use it, whatever it was allowed. Nothing was done.`;
+}
+
+/** What a known program set to *Deny* is told. */
+export const KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done.";
+
+/** Why a grant was made for a known program: what a refusal and the audit can tell it by. */
+export const KNOWN_ALLOWED = "a known program set to Allow";
+
+/**
+ * The grants a known program set to *Allow* has (D12; design §5.4): for each
+ * capability the person set to *Allowed*, every permission of it, `*`, for
+ * this connection, attended. They are grants like any other, so everything
+ * that holds a grant back holds these: a stop refuses first; Yam and the hard
+ * exclusions need a grant that names them, and `*` never does; the sensitive
+ * set needs a grant naming the application, and `*` is not one; a deny, and a
+ * narrower *ask* a person made, win; with nobody watching, an attended grant
+ * allows nothing (D6). They are made at each decision from the policy and
+ * kept nowhere, so the person's change is the next call's answer, and the
+ * audit records each decision with this grant as its source.
+ */
+export function knownGrants(principal: string, entry: { readonly id: string }, switches: Partial<Record<Capability, SwitchState>>, now: string): Grant[] {
+  return (Object.keys(CAPABILITY_PERMISSIONS) as Capability[])
+    .filter((capability) => switches[capability] === "allowed")
+    .flatMap((capability) =>
+      /*
+       * Not `web.attach`: joining a browser on this computer is allowed by
+       * default and refused elsewhere, so *Allow* has no ask to lift there —
+       * and a grant of `*` would lift the refusal, and a browser is in the
+       * sensitive set.
+       */
+      CAPABILITY_PERMISSIONS[capability].filter((one) => one !== "web.attach").map((permission): Grant => ({
+        id: `g_known_${entry.id}_${permission.replace(/\W/g, "_")}`,
+        principal,
+        permission,
+        scope: ["*"],
+        effect: "allow",
+        lifetime: { kind: "disconnect" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "Access",
+        createdAt: now,
+        reason: KNOWN_ALLOWED,
+      })),
+    );
 }
 
 /* ── the launch grants an MCP server's flags make (design §5.3) ────────────── */

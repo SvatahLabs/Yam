@@ -1182,3 +1182,110 @@ describe("a request to see the whole screen, in words (CA-K05)", () => {
     expect(said("screen.view", ["gedit"]).verb).toBe("see the windows of");
   });
 });
+
+/*
+ * What Yam may control and with whom (D12, W2U-90; design §5.4, §16.1): the
+ * switches and the known programs, read from the person's status in the
+ * contract's words, and the actions that change them.
+ */
+describe("what Yam may control, and with whom (D12)", () => {
+  const STATES = {
+    off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
+    ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },
+    allowed: { label: "Allowed", sentence: "Programs you set to Allow may, without asking; every other agent asks." },
+  };
+  const NAME_NOT_ALLOWED = "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.";
+  const controls = (switches: Record<string, string>, known: unknown[] = []): Record<string, unknown> => ({
+    switches: ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"].map((capability) => ({
+      capability,
+      state: switches[capability] ?? "ask",
+      name: capability === "screen" ? "The screen" : capability.charAt(0).toUpperCase() + capability.slice(1),
+      covers: `What ${capability} covers.`,
+      permissions: [],
+    })),
+    states: STATES,
+    known,
+    unlisted: "ask",
+    nameNotAllowed: NAME_NOT_ALLOWED,
+  });
+  const withControls = (value: Record<string, unknown>, extra: Record<string, unknown> = {}): FakeResponses["access"] => ({
+    status: { ...FIXTURE.status, controls: value, ...extra },
+    agents: FIXTURE.agents,
+    os: FIXTURE.os,
+  });
+
+  it("draws each switch in the broker's words, and every agent once with what it may do", async () => {
+    const state = await load(
+      withControls(
+        controls({ screen: "off", pointer: "allowed" }, [
+          { id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "You (Yam)", setAt: "" },
+          { id: "k_claude_app", identity: { kind: "executable", path: "/Applications/Claude.app/Contents/MacOS/Claude" }, label: "Claude", effect: "deny", setBy: "You (Yam)", setAt: "" },
+        ]),
+      ),
+    );
+    expect(state.switches.map((one) => [one.capability, one.label])).toEqual([
+      ["screen", "Off"],
+      ["pointer", "Allowed"],
+      ["keyboard", "Ask"],
+      ["clipboard", "Ask"],
+      ["windows", "Ask"],
+      ["programs", "Ask"],
+      ["apps", "Ask"],
+    ]);
+    expect(state.switches[0]).toMatchObject({ name: "The screen", sentence: STATES.off.sentence });
+    expect(state.switchStates.map((one) => one.label)).toEqual(["Off", "Ask", "Allowed"]);
+    // The paired agent, by its pairing; a program by where it is, the path on hover; cursor, never paired, by its name, and never Allow.
+    expect(state.known.map((one) => [one.who, one.by, one.label, one.listed])).toEqual([
+      ["Claude Code", "its pairing", "Allow", true],
+      ["Claude", "its program", "Deny", true],
+      ["cursor", "only the name it gives itself", "Ask", false],
+    ]);
+    expect(state.known[1]!.detail).toBe("/Applications/Claude.app/Contents/MacOS/Claude");
+    expect(state.known[2]!.noAllow).toBe(NAME_NOT_ALLOWED);
+    expect(state.known[0]!.noAllow).toBeUndefined();
+    expect(state.unlisted).toBe("Anything not listed asks you first.");
+    expect(state.knownNote).toBeUndefined();
+    // No id and no permission identifier in a line a person reads (EX-04).
+    for (const one of [...state.switches.map((each) => `${each.name} ${each.label} ${each.sentence}`), ...state.known.map((each) => `${each.who} ${each.by} ${each.sentence}`)]) {
+      expect(one).not.toMatch(/\bk_|\ba_|\bp_|[a-z]+\.[a-z]+ /);
+    }
+  });
+
+  it("says so when a program is set to Allow and nothing is Allowed, and when the settings could not be read", async () => {
+    const allowing = await load(withControls(controls({}, [{ id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "", setAt: "" }])));
+    expect(allowing.knownNote).toBe("Nothing above is Allowed, so the programs you allow still ask you first.");
+    const unread = await load(withControls({ ...controls({}), problem: "Policy unreadable: …" }));
+    expect(unread.controlsNote).toMatch(/could not read your settings/);
+  });
+
+  it("draws no switch for a view that is not a person's: one nobody read is never Ask", async () => {
+    const state = await load(undefined);
+    expect(state.switches).toEqual([]);
+    expect(state.known).toEqual([]);
+    expect(action("access.switch").availableWhen(state)).toBe(false);
+    expect(action("access.known").availableWhen(state)).toBe(false);
+    expect(action("access.forget-known").availableWhen(state)).toBe(false);
+  });
+
+  it("keeps Off and Deny the person's while an agent may drive Yam, and taking a program off the list inert", async () => {
+    const state = await load(withControls(controls({}), { yamDrivers: ["yam-on-yam (MCP)"] }));
+    expect(action("access.switch").availableWhen(state)).toBe(true);
+    expect(action("access.known").availableWhen(state)).toBe(true);
+    expect(action("access.forget-known").availableWhen(state)).toBe(false);
+    expect(action("access.forget-known").unavailable?.(state)).toContain("from a terminal");
+  });
+
+  it("sends what a person chose to the broker's routes", async () => {
+    const service = fakeService({ access: withControls(controls({})) });
+    expect((await action("access.switch").run(service, { capability: "screen", state: "Off" })).ok).toBe(true);
+    expect((await action("access.known").run(service, { agent: "a_claude", effect: "allow" })).ok).toBe(true);
+    expect((await action("access.known").run(service, { name: "cursor", effect: "deny" })).ok).toBe(true);
+    expect((await action("access.forget-known").run(service, { known: "k_claude" })).ok).toBe(true);
+    expect(service.calls.filter((one) => one.method.includes("Controls")).map((one) => [one.method, ...one.args])).toEqual([
+      ["postAccessControlsSwitches", { capability: "screen", state: "off" }],
+      ["postAccessControlsKnown", { effect: "allow", agent: "a_claude" }],
+      ["postAccessControlsKnown", { effect: "deny", name: "cursor" }],
+      ["deleteAccessControlsKnownById", "k_claude"],
+    ]);
+  });
+});

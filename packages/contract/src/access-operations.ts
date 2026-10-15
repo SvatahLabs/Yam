@@ -15,7 +15,7 @@
  */
 import { z } from "zod";
 import type { CliFlag } from "./catalogue.js";
-import { accessRequestSchema, errorNextSchema, grantSchema, permissionSchema, type Permission } from "./access.js";
+import { accessRequestSchema, capabilitySchema, errorNextSchema, grantSchema, knownEffectSchema, knownProgramSchema, permissionSchema, switchStateSchema, type Permission } from "./access.js";
 
 /** Who may call an access operation (design §3.5, §14.1). */
 export type AccessCaller =
@@ -360,6 +360,73 @@ export const ACCESS_OPERATIONS: readonly AccessOperationDescriptor[] = [
     caller: "person",
     mutation: true,
     service: { method: "DELETE", path: "/access/agents/:id" },
+    inputSchema: z.object({ id: z.string() }),
+    outputSchema: ok,
+  },
+  /*
+   * D12 (the owner, 2026-10-14; design §5.4): what a person keeps ahead of
+   * time on Access — a switch per capability, and the known programs. Person
+   * only, as every change to what agents may do is; no MCP tool lists them.
+   */
+  {
+    name: "controls",
+    description: "What Yam may control, and which programs it knows: each switch, and each known program",
+    caller: "person",
+    mutation: false,
+    cli: { command: "access controls", flags: [] },
+    service: { method: "GET", path: "/access/controls" },
+    inputSchema: z.object({}),
+    outputSchema: z.object({
+      switches: z.array(z.object({ capability: capabilitySchema, state: switchStateSchema, permissions: z.array(permissionSchema) })),
+      known: z.array(knownProgramSchema),
+    }).passthrough(),
+  },
+  {
+    name: "switch",
+    description: "Turn one capability Off, to Ask, or Allowed",
+    caller: "person",
+    mutation: true,
+    cli: {
+      command: "access switch",
+      flags: [
+        flag("capability", "string", "screen, pointer, keyboard, clipboard, windows, programs or apps", true),
+        flag("state", "string", "off, ask or allowed", true),
+      ],
+    },
+    service: { method: "POST", path: "/access/controls/switches" },
+    inputSchema: z.object({ capability: capabilitySchema, state: switchStateSchema }),
+    outputSchema: ok,
+  },
+  {
+    name: "known",
+    description: "Allow, ask about or deny a known program: a paired agent, a program by its path, or a name it gives itself",
+    caller: "person",
+    mutation: true,
+    cli: {
+      command: "access known",
+      flags: [
+        flag("effect", "string", "allow, ask or deny", true),
+        flag("agent", "string", "An agent's id: a paired agent, or a connected one"),
+        flag("program", "string", "A program by its path, which Yam checks"),
+        flag("name", "string", "A name an agent gives itself: ask or deny only"),
+        flag("forget", "string", "Take a known program off the list: its id"),
+      ],
+    },
+    service: { method: "POST", path: "/access/controls/known" },
+    inputSchema: z.object({
+      effect: knownEffectSchema,
+      agent: z.string().optional(),
+      program: z.string().optional(),
+      name: z.string().min(1).max(200).optional(),
+    }),
+    outputSchema: z.object({ known: knownProgramSchema }).passthrough(),
+  },
+  {
+    name: "forget-known",
+    description: "Take a program off the known programs; it is asked about again",
+    caller: "person",
+    mutation: true,
+    service: { method: "DELETE", path: "/access/controls/known/:id" },
     inputSchema: z.object({ id: z.string() }),
     outputSchema: ok,
   },

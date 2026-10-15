@@ -224,7 +224,7 @@ decide(principal, permission, target):
   return effect
 ```
 
-Ordering by specificity rather than by effect is deliberate: a broad, unconfirmed `ask` from a configuration must not override a person's narrower `allow`, or every call re-asks and teaches the person to click *Allow* without reading. `decide` runs before the dispatcher's idempotency replay (`dispatcher.ts:536-556`), so a replayed key never skips it.
+Ordering by specificity rather than by effect is deliberate: a broad, unconfirmed `ask` from a configuration must not override a person's narrower `allow`, or every call re-asks and teaches the person to click *Allow* without reading. `decide` runs before the dispatcher's idempotency replay (`dispatcher.ts:536-556`), so a replayed key never skips it. What a person keeps ahead of time on Access — a switch per capability, and the known programs — is decided here too, after the stop and before the grants (§5.4).
 
 ### 5.3 Layers and confirmations
 
@@ -242,12 +242,68 @@ A person sees what every connected agent's configuration allows, in their status
 
 CI makes `unattended` grants as part of runner setup, bound to a display and a time: `yam access grant input.pointer '*' --agent '*' --unattended --display :99 --until 2h`. That is the runner owner's decision rather than the agent's, and a self-hosted runner does not end up with a standing grant.
 
+### 5.4 Switches and known programs (D12)
+
+What a person keeps ahead of time on Access (D12, the owner's decision of 2026-10-14 at CA-X07; built in wave 3b as W2U-90): what Yam may control, and with whom. Both are the person's policy, read where the grants are read, on every decision, so a change is the next call's answer.
+
+**Where each is stored.** In `<state>/access/policy.json`, beside the grants and the paired agents (§6): `switches`, a capability's state where the person set one (one not written is *Ask*, so an empty policy changes nothing), and `known`, one entry per identity — `{id: "k_…", identity, label, effect, setBy, setAt}`. Only a person writes either, through the broker's person-only routes (`GET /access/controls`, `POST /access/controls/switches`, `POST /access/controls/known`, `DELETE /access/controls/known/:id`): `yam access controls`, `yam access switch`, `yam access known`, and Access in the app and the cockpit. No MCP tool lists them. A policy that cannot be read reads as every switch at *Ask* and no program at *Allow*, and Access says so — never "allow everything", and never a switch nobody read drawn as *Ask*. Forgetting a paired agent removes its entry.
+
+**The switches.** Each capability is permissions of the catalogue (§4), so a switch is decided where every permission is, and nothing reaches the computer around it:
+
+| Switch | Permissions | Why |
+|---|---|---|
+| The screen | `screen.view` | seeing what is on the screen: a display session, its screenshot, the windows its snapshot names |
+| The pointer | `input.pointer` | |
+| The keyboard | `input.keyboard`, `input.system` | a reserved chord is pressed on the keyboard; a person who turned the keyboard off meant those too |
+| The clipboard | `clipboard.read`, `clipboard.write` | a clipboard chord and the X11 middle click (§12.1) |
+| Windows | `window.manage` | no operation moves a window in this version; the switch is decided when one does |
+| Programs | `program.start` | |
+| Apps | `app.drive`, `web.attach` | both reach an application already open on the person's screen, with what it is signed in to — what a stop refuses besides computer control (§8) |
+
+A page in a browser Yam starts (`web.open`, `web.script`), a file put into a page, a request to a host and a project's flows are under no switch: none reaches the screen, the pointer, the keyboard, the clipboard or a program.
+
+- ***Off*** is a deny no grant overrides: not a grant that names the application, not *always*, not an unattended grant, not *Allow once*, not a confirmed configuration's flags. It holds every agent and every script — MCP, a command line attributed to an agent, a script's raw `/op`, the service — refused `PERMISSION_REQUIRED` with `details.kind: "off"` and "*The screen* is turned off on Access, so no agent may use it, whatever it was allowed. Nothing was done." (`next: do-not-retry`). It is decided before the grants are looked at, so nothing is asked; the guard set the driver checks each event against covers nothing for it (§12.4); and acting in a session already open on an application or a browser is refused once Apps is off, as a stop refuses it (§8). It never holds a person.
+- ***Ask*** is the grants and the defaults as they are (§5.2): what this section adds is nothing.
+- ***Allowed*** lets the known programs set to *Allow* use it without a request. Every other agent asks, as it would at *Ask*.
+
+**Known programs.** An entry is an identity Yam verifies, never a name an agent declares:
+
+- a **paired agent**, by its record (§5.1): its credential is what makes a connection that agent, whatever its client calls itself;
+- an **executable**, by its real path — the agent's *host*, the program that started its MCP server, read from the operating system (§3.1) — and, on macOS, its code signature: `codesign --verify --strict` must pass, and the team and identifier it was signed with (or, for a program signed only ad hoc, the hash of its code) must be the ones recorded when the person listed it, so another program put at the same path is not that program. On macOS an executable whose signature cannot be checked can be *Ask* or *Deny*, not *Allow*. An agent over HTTP has no host (§3.5), so only its pairing names it;
+- a **name**, which is only what an agent says it is: *Ask* or *Deny*, never *Allow*. The routes, the command line and Access refuse *Allow* for a name, and for a connected agent that is not paired — all Yam knows of it is the name it gives — with "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it." A name a hand-edited policy sets to *Allow* is read as *Ask*.
+
+A connection matches every entry its identity does; *Deny* wins, then *Allow*, then *Ask*. Anything unlisted is *Ask*, and the person's to change. Scripts are not known programs: they have no identity to name. *Deny* refuses the agent every permission a switch covers (`details.kind: "grant"`, "A person set this agent to Deny on Access…"), whatever a grant says, and acting in an application session it already has.
+
+**How they combine, in `decide` (§5.2):**
+
+```
+decide(principal, permission, target):
+  if stopped …                               return refuse ACCESS_STOPPED     # first, unchanged
+  if principal.kind == "person":            return allow                      # the switches never hold a person
+  if switch(capability(permission)) == off:  return refuse PERMISSION_REQUIRED (kind "off")
+  if principal.kind == "agent" and known(principal) == deny and capability(permission):
+                                             return refuse PERMISSION_REQUIRED
+  candidates = … as before, with, for a known program set to Allow,
+               for each permission of a switch that is Allowed (web.attach aside):
+                 { principal, permission, scope ["*"], allow, attended, origin policy }
+  … as before
+```
+
+- **Grants.** *Allow* on an *Allowed* switch is a grant of `*`, made at each decision from the policy and kept nowhere, so everything that holds a grant back holds it: a deny wins; a narrower *ask* a person made wins, by specificity; Yam and the hard exclusions need a grant that names them, and `*` never does (§10.2), so the decision point refuses them `excluded` and the guard set carries Yam by identity; the sensitive set needs a grant naming the application, and `*` is not one — on the display by the application's category, and through an application's accessibility interface (`app.drive`) by the name it is asked by. `web.attach` is not given: joining a browser on this computer is allowed by default and refused elsewhere, so there is no ask to lift, and `*` would lift the refusal. *Programs* *Allowed* for an agent set to *Allow* lets it start any program without asking — a program that runs other programs runs anything (§4) — and the switch's sentence on Access is the person's to read before they choose it.
+- **Attendance (D6).** These grants are attended: with no person view live they allow nothing, and the call is refused `unattended` — not asked, and not run. Only a person makes a grant unattended (§5.2); *Off* holds an unattended grant too.
+- **Confirmations (D10).** A known program set to *Allow* is the person allowing that identity, which says more than its configuration's flags: for the permissions it is *Allowed*, the configuration's flags held as *ask* until confirmed are not asked about again. Its other held flags wait for the confirmation as before. *Off* refuses what a confirmed configuration allows; *Deny* refuses the agent whatever its configuration says.
+- **A stop** is decided first: *Allowed* never reaches anything during a stop of everyone or of that agent, and nothing of it is revoked or suspended because nothing of it is stored — on resume it is what the person left.
+- **The chip and the audit stay.** Every decision is in the audit with its source — `g_known_<entry>_<permission>` and the entry's id for what *Allow* allowed, `switch` for an *Off* refusal — and every batch of input is one `input` entry as before (§9). The chip says *controlling* as it does for any agent (§16.2).
+- **Raising and lowering.** Turning a switch *Off* and setting a program to *Deny* only lower access: the person's on any person channel, even while an agent may drive Yam. *Ask*, *Allowed*, *Allow*, and taking a program off the list (which may lift a *Deny*) may raise it: inert in the app while an agent may drive Yam, and refused there by the broker and the service (§10.2; W2U-69).
+
+The policy file is the user's own, as the grants in it are: an agent's shell can already edit it (§17 T1). What this adds is not a wall against the user's own processes but one place a person says what Yam may control and with whom.
+
 ## 6. Storage
 
 `<state>` is `brokerStateDir()` (existing, `packages/surface-control/src/broker.ts:26-54`). New files, all `0600` in `0700` directories owned by the user, written by temporary file and rename, each with a `schemaVersion`:
 
 ```
-<state>/access/policy.json        persistent grants, paired agents, settings
+<state>/access/policy.json        persistent grants, paired agents, settings, switches and known programs (§5.4)
 <state>/access/confirmations.json launch-configuration confirmations
 <state>/access/stop.json          { global: boolean, agents: string[], by, at }
 <state>/access/requests/          pending requests, so a broker restart does not lose one
@@ -687,14 +743,22 @@ interface AccessState extends ScreenStateBase {
               holder?: { program: string; path?: string; isYam: boolean }; enables: string[];
               fix?: string; canRequest: boolean; settings?: string }>;
   recent: Array<{ at: string; agent: string; summary: string; outcome: string }>;
+  switches: Array<{ capability: string; name: string; covers: string; state: "off" | "ask" | "allowed";
+                    label: string; sentence: string }>;                       // D12, §5.4
+  known: Array<{ id?: string; who: string; by: string; detail?: string; effect: "allow" | "ask" | "deny";
+                 label: string; sentence: string; listed: boolean;
+                 names: { agent?: string; program?: string; name?: string }; noAllow?: string }>;
+  unlisted: string; knownNote?: string; controlsNote?: string;
 }
 ```
+
+**What Yam may control, and with whom (D12, §5.4).** `switches` is each capability in the contract's words (`CAPABILITY_WORDS`, `SWITCH_WORDS`), which the broker gives with the status so no view restates them; `known` is every known program, every paired agent the person has not set — *Ask* — and every connected agent nobody paired, by the name it gives itself, with `noAllow` saying why it is never *Allow*. A view that is not a person's, or a broker that sent none, has none: a switch nobody read is never drawn as *Ask*. `knownNote` says so when a program is set to *Allow* and nothing is *Allowed*, so it is still asked about everything; `controlsNote`, when the policy could not be read.
 
 What an agent holds is said as a person reads it, in `holds` and on the chip: an app by its name, a page by its address, anything else by what its session was opened on. The broker files a hold under its target's key (`target:app:textedit`, `s_…:target`), and a person's status gives with each hold the session open on it — the label it was opened with, its kind and its adapter — which the model names it by; the chip had drawn the key: *Claude Code is using target:app:textedit* (W2U-75). A hold outlives a session that closes, and is then said as well as its key allows.
 
 Each agent is listed once (W2U-76). The broker lists a paired agent by its record — so one not connected now can still be renamed or forgotten — and again by each connection that presents its credential, and Access listed both: two real agents read *3 agents connected*, and a paired agent holding TextEdit was *controlling* twice. Access lists the record, with its connections under it: it is connected while any of them is, stopped by its record, a connection or that connection's configuration, and what any of them holds, may do or asks is the agent's, under the name the person gave it.
 
-Actions, each with its command (§14.1) and its `availableWhen` reason: `access.approve` (needs: until), `access.deny` (needs: once or always), `access.revoke`, `access.grant` (needs: agent, permissions, scope, until, attendance), `access.share`, `access.confirm`, `access.stop`, `access.stop-agent`, `access.resume`, `access.os-recheck`, `access.os-request` (needs: a confirmation that names the once-only prompt), `access.os-settings`, `access.forget-agent`, `access.rename-agent`, `access.export-log`, `access.adopt-broker`. Every action that raises access is unavailable when `you.channel` is `none`, with the reason. The palette fixture, the CLI's help and dispatch, and both renderers' key tables gain them together, which is what `action-parity.test.ts` and `palette-parity.test.ts` hold them to.
+Actions, each with its command (§14.1) and its `availableWhen` reason: `access.approve` (needs: until), `access.deny` (needs: once or always), `access.revoke`, `access.grant` (needs: agent, permissions, scope, until, attendance), `access.share`, `access.confirm`, `access.stop`, `access.stop-agent`, `access.resume`, `access.os-recheck`, `access.os-request` (needs: a confirmation that names the once-only prompt), `access.os-settings`, `access.forget-agent`, `access.rename-agent`, `access.export-log`, `access.adopt-broker`, and for D12 `access.switch` (needs: capability, state), `access.known` (needs: who, effect) and `access.forget-known`. Every action that raises access is unavailable when `you.channel` is `none`, with the reason; `access.switch` and `access.known` are the person's on any person channel because *Off* and *Deny* only lower access, and the renderers draw their *Ask*, *Allowed* and *Allow* inert while an agent may drive Yam, which the broker refuses then from the app (§5.4). The palette fixture, the CLI's help and dispatch, and both renderers' key tables gain them together, which is what `action-parity.test.ts` and `palette-parity.test.ts` hold them to.
 
 **Zero states**, each naming its next action, as `words.test.ts` requires:
 
@@ -743,11 +807,13 @@ Yam / Settings / Access    ● 1 request · Claude Code controlling   [ Stop ⌃
 
 **Main-process additions**, none of which widen the preload bridge: the person secret (§3.3); residency (§8) with a `Tray` where the desktop has one and a small window where it does not; the global chord; the overlay window (PA-19) — transparent, click-through, always on top, registered with the driver so hit-testing and masking skip it, `setContentProtection(true)` where that keeps it out of screenshots (macOS, Windows), hidden for the duration of a screenshot on an X11 desktop with a compositor, and reported unavailable on an X server without one (Xvfb); refusal of debugging switches in packaged builds (§10.2); and `Notification` for requests when no Yam window has focus. They call the service with the URL and token the main process already holds (`apps/desktop/src/main/service.ts`).
 
+**What Yam may control, and with whom (D12, §5.4).** Access draws two sections under Agents: *What Yam may control*, a row per switch — what it is and covers, a pill for its state, and a button for each other state — and *Known programs*, a row per program — who, how Yam knows it is who it says (its pairing, its program, or only the name it gives itself; the path a hover away), a pill for *Allow*, *Ask* or *Deny*, a button for each other setting, and *Take off the list* for one the person listed. *Allow* for a name is never offered: the button is drawn disabled with its reason, and the sentence that says why is under the list. *Anything not listed asks you first* is said above it.
+
 The primitives the screen needs and `packages/ui` lacks — a confirmation dialog and a switch — are added to the component library with its named-control rule (`packages/ui/src/named.ts`), and `AskOverlay`'s hard-coded "Connect" label (`packages/ui/src/components/session.tsx:293-295`) becomes a parameter. The checks the screen must satisfy are the ones every screen does: `apps/desktop/test/screen-rule.test.ts` lists the shell files and needs a body and an inspector for `access`; every new `shell.spec.ts` case needs its row in `evals/self/checks.yaml` (`self-catalogue.test.ts`); the screen fixtures record `/access` deterministically; and the app client is regenerated (`pnpm app:client`).
 
 ### 16.3 The cockpit and `yam access watch`
 
-The cockpit draws the same state in four regions: sections (tree), the selected section's rows (main), the selection (inspector), recent decisions (audit). Two global keys join the command table (`packages/tui/src/keys.ts:70-91`): `^x` stops every agent and `^o` opens a waiting request in an overlay with its own keys (`o` once, `t` until disconnect, `n` deny, `v` view, `Esc`). The Access screen's own keys are chosen against `COCKPIT_ONLY`: `a` approve, `d` deny, `r` revoke, `G` grant (`g` is the cockpit's), `R` resume. Decision keys work only when the cockpit is on a person channel (§3.3); otherwise the screen says why. The status line carries the chip's state on every screen, which also closes `TV-13`'s gap where the holder showed only on Session. Adding `access` to the rail rewrites the rail line of every golden frame (thirty-three today, at three sizes) and the chip changes every status line and the app's screenshot baselines; the wave that adds them regenerates all of them.
+The cockpit draws the same state in four regions: sections (tree), the selected section's rows (main), the selection (inspector), recent decisions (audit). Two global keys join the command table (`packages/tui/src/keys.ts:70-91`): `^x` stops every agent and `^o` opens a waiting request in an overlay with its own keys (`o` once, `t` until disconnect, `n` deny, `v` view, `Esc`). The Access screen's own keys are chosen against `COCKPIT_ONLY`: `a` approve, `d` deny, `r` revoke, `G` grant (`g` is the cockpit's), `R` resume, and, last so a narrow footer gives them up first, `w` and `p` (D12, §5.4): the switch or the known program the cursor is on, changed to what the person types. The main pane draws the switches and the known programs under what agents may do, each line whole, a name's *never Allow* under it. Decision keys work only when the cockpit is on a person channel (§3.3); otherwise the screen says why. The status line carries the chip's state on every screen, which also closes `TV-13`'s gap where the holder showed only on Session. Adding `access` to the rail rewrites the rail line of every golden frame (thirty-three today, at three sizes) and the chip changes every status line and the app's screenshot baselines; the wave that adds them regenerates all of them.
 
 `yam access watch` is a single-region view for a person who lives in a terminal: requests as they arrive, the same overlay keys, who is controlling what — a line when an agent starts sending input to the screen, after ten seconds without — what a screen helper may have left held down (§8), and `^x`.
 

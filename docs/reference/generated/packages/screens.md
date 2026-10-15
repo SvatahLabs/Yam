@@ -14,6 +14,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 |---|---|---|---|
 | `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
 | `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
+| `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access (D12). |
 | `Action` | interface | `export interface Action` | One action (LLD §13.7). |
 | `ActionArgs` | interface | `export interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
 | `actionById` | function | `export function actionById(id: string): Action \| undefined` | One action by id, or `undefined`. The renderers and the SDK both use this. |
@@ -103,6 +104,9 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
 | `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
 | `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
+| `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
+| `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting (D12). |
+| `KnownRow` | interface | `export interface KnownRow` | One line of the known programs (D12). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
@@ -208,6 +212,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
+| `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state (D12). |
 | `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |

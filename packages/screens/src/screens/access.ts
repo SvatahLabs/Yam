@@ -274,8 +274,144 @@ export interface AccessState extends ScreenStateBase {
     readonly short: string;
     readonly copies: ReadonlyArray<{ readonly place: string; readonly why: string }>;
   };
+  /**
+   * What Yam may control (D12; design §5.4, §16.1): a switch per capability —
+   * the screen, the pointer, the keyboard, the clipboard, windows, programs,
+   * apps — each Off, Ask or Allowed, in the contract's words as the broker
+   * gives them. Empty for a view that is not a person's, or when Access did
+   * not load: a switch nobody read is never drawn as Ask.
+   */
+  readonly switches: readonly AccessSwitch[];
+  /** The three states a switch can be in, with what each means: the choices a renderer draws. */
+  readonly switchStates: ReadonlyArray<{ readonly state: SwitchState; readonly label: string; readonly sentence: string }>;
+  /**
+   * With whom (D12): each program the person listed, each paired agent not
+   * listed yet — Ask, as anything unlisted is — and each connected agent known
+   * only by the name it gives itself, which can be Ask or Deny and never Allow.
+   */
+  readonly known: readonly KnownRow[];
+  /** What anything not listed gets, in a sentence. */
+  readonly unlisted: string;
+  /**
+   * Said beside the list when it would mislead without it (D12): a program set
+   * to Allow while nothing is Allowed is still asked about everything.
+   */
+  readonly knownNote?: string;
+  /** The policy could not be read: every switch is read as Ask and no program as Allow until it is fixed. */
+  readonly controlsNote?: string;
   /** The request in focus, the first one by default. */
   readonly selected?: string;
+}
+
+/** A switch's state (D12). */
+export type SwitchState = "off" | "ask" | "allowed";
+/** A known program's setting (D12). */
+export type KnownEffect = "allow" | "ask" | "deny";
+
+/** One switch on Access (D12). */
+export interface AccessSwitch {
+  /** The capability, as the broker and the command line name it: what an action is given. */
+  readonly capability: string;
+  /** What a person calls it: "The screen". */
+  readonly name: string;
+  /** What it covers, in a sentence. */
+  readonly covers: string;
+  readonly state: SwitchState;
+  /** Off, Ask or Allowed. */
+  readonly label: string;
+  /** What that state means. */
+  readonly sentence: string;
+}
+
+/** One line of the known programs (D12). */
+export interface KnownRow {
+  /** The entry's id, when the person listed it: what taking it off names. */
+  readonly id?: string;
+  /** Who, as a person reads it. */
+  readonly who: string;
+  /** How Yam knows it is who it says: its pairing, its program, or only its name. */
+  readonly by: string;
+  /** Where its program is, for a program: shown on hover, never in the line. */
+  readonly detail?: string;
+  readonly effect: KnownEffect;
+  /** Allow, Ask or Deny, and what it means. */
+  readonly label: string;
+  readonly sentence: string;
+  readonly listed: boolean;
+  /** What a choice for it names: a paired or connected agent, a program by its path, or a name. */
+  readonly names: { readonly agent?: string; readonly program?: string; readonly name?: string };
+  /** Why Allow is not offered for it: a name is only what an agent calls itself. */
+  readonly noAllow?: string;
+}
+
+/** A known program's setting, in a person's words (D12). */
+export const KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> = {
+  allow: { label: "Allow", sentence: "Uses what is Allowed without asking you." },
+  ask: { label: "Ask", sentence: "Asks you first." },
+  deny: { label: "Deny", sentence: "May not use this computer." },
+};
+
+const UNLISTED = "Anything not listed asks you first.";
+const NOTHING_ALLOWED = "Nothing above is Allowed, so the programs you allow still ask you first.";
+const CONTROLS_UNREAD = "Yam could not read your settings, so every switch is read as Ask and no program as Allow until it is fixed.";
+
+/**
+ * The switches and the known programs, from the person's status (D12). Each
+ * paired agent is listed — Ask until the person sets it — and each connected
+ * agent nobody paired, by the name it gives itself: Ask or Deny, never Allow.
+ */
+function controlsOf(
+  raw: unknown,
+  agents: AccessState["agents"],
+): Pick<AccessState, "switches" | "switchStates" | "known" | "unlisted" | "knownNote" | "controlsNote"> {
+  const controls = (raw ?? {}) as Raw;
+  const states = (controls["states"] ?? {}) as Record<string, Raw>;
+  const stateWords = (state: SwitchState): { label: string; sentence: string } => ({
+    label: text(states[state]?.["label"]) || state.charAt(0).toUpperCase() + state.slice(1),
+    sentence: text(states[state]?.["sentence"]),
+  });
+  const asState = (value: unknown): SwitchState => (value === "off" || value === "allowed" ? value : "ask");
+  const asEffect = (value: unknown): KnownEffect => (value === "allow" || value === "deny" ? value : "ask");
+  const switches = list(controls["switches"]).map((one) => {
+    const state = asState(one["state"]);
+    return { capability: text(one["capability"]), name: text(one["name"]), covers: text(one["covers"]), state, ...stateWords(state) };
+  });
+  const nameNotAllowed = text(controls["nameNotAllowed"]);
+  const rows: KnownRow[] = list(controls["known"]).map((one) => {
+    const identity = (one["identity"] ?? {}) as Raw;
+    const effect = asEffect(one["effect"]);
+    const kind = text(identity["kind"]);
+    return {
+      id: text(one["id"]),
+      who: text(one["label"]),
+      by: kind === "agent" ? "its pairing" : kind === "executable" ? "its program" : "only the name it gives itself",
+      ...(kind === "executable" ? { detail: text(identity["path"]) } : {}),
+      effect,
+      ...KNOWN_WORDS[effect],
+      listed: true,
+      names: kind === "agent" ? { agent: text(identity["agent"]) } : kind === "executable" ? { program: text(identity["path"]) } : { name: text(identity["name"]) },
+      ...(kind === "name" ? { noAllow: nameNotAllowed } : {}),
+    };
+  });
+  // Each paired agent the person has not set yet: Ask, as anything unlisted is.
+  for (const one of agents.filter((agent) => agent.paired)) {
+    if (rows.some((row) => row.names.agent === one.id)) continue;
+    rows.push({ who: one.name, by: "its pairing", effect: "ask", ...KNOWN_WORDS.ask, listed: false, names: { agent: one.id } });
+  }
+  // Each connected agent nobody paired, by the name it gives itself: never Allow.
+  for (const one of agents.filter((agent) => !agent.paired && agent.connected)) {
+    if (rows.some((row) => row.names.name !== undefined && row.names.name.toLowerCase() === one.name.toLowerCase())) continue;
+    rows.push({ who: one.name, by: "only the name it gives itself", effect: "ask", ...KNOWN_WORDS.ask, listed: false, names: { agent: one.id }, ...(nameNotAllowed === "" ? {} : { noAllow: nameNotAllowed }) });
+  }
+  const allowing = rows.some((row) => row.effect === "allow") && !switches.some((one) => one.state === "allowed");
+  return {
+    switches,
+    switchStates: (["off", "ask", "allowed"] as const).map((state) => ({ state, ...stateWords(state) })),
+    known: rows,
+    unlisted: UNLISTED,
+    ...(allowing ? { knownNote: NOTHING_ALLOWED } : {}),
+    ...(typeof controls["problem"] === "string" ? { controlsNote: CONTROLS_UNREAD } : {}),
+  };
 }
 
 type Raw = Record<string, unknown>;
@@ -531,6 +667,20 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
       return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "" };
     case "access.confirmed":
       return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "" };
+    /* What Yam may control and with whom (D12): a switch, and a known program, in the words Access draws them in. */
+    case "access.switched": {
+      const name = text(detail["name"]) || "a switch";
+      const state = text(detail["state"]);
+      const to = state === "off" ? "Off" : state === "allowed" ? "Allowed" : "Ask";
+      return { at, agent: short(who || "a person"), summary: `set ${name.charAt(0).toLowerCase()}${name.slice(1)} to ${to}`, outcome: "" };
+    }
+    case "access.known": {
+      const effect = text(detail["effect"]);
+      const to = effect === "allow" ? "Allow" : effect === "deny" ? "Deny" : "Ask";
+      return { at, agent: short(who || "a person"), summary: `set ${text(detail["label"]) || "a program"} to ${to}`, outcome: "" };
+    }
+    case "access.known-forgotten":
+      return { at, agent: short(who || "a person"), summary: `took ${text(detail["label"]) || "a program"} off the known programs`, outcome: "it asks first again" };
     case "audit.limited":
       return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "" };
     /* What a person did on Access, each in words (W2U-61): these fell to the line below. */
@@ -931,6 +1081,9 @@ const accessScreen: Screen<AccessState> = {
       ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
       ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
       ...(unreached === undefined ? {} : { unreached }),
+      // What Yam may control and with whom (D12): a person's only, from the status a person is given.
+      // A broker that sent none (one older than D12) has none to draw.
+      ...(person && !failed && status["controls"] !== undefined ? controlsOf(status["controls"], agents) : { switches: [], switchStates: [], known: [], unlisted: UNLISTED }),
       ...(selected === undefined ? {} : { selected }),
     };
   },

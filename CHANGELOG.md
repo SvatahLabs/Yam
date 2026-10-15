@@ -9,6 +9,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **You say on Access what Yam may control, and with whom.** Each of the
+  screen, the pointer, the keyboard, the clipboard, windows, programs and apps
+  has a switch: *Off* refuses every agent and script whatever it was allowed,
+  *Ask* is as before, and *Allowed* lets the programs you allow use it without
+  asking. Known programs are each *Allow*, *Ask* or *Deny*, and anything not
+  listed asks you first. A program is one Yam can tell from another — an agent
+  you paired, or a program by where it is and, on macOS, its signature —
+  never the name an agent gives itself, which can be *Ask* or *Deny* but not
+  *Allow*, and Yam says why. *Allowed* never reaches Yam's own windows,
+  terminals, browsers and the rest of what must be named one by one, or
+  anything while agents are stopped; it needs you watching, as any grant
+  does; and every decision and every batch is still in the access log. In the
+  app and the cockpit (`w`, `p`), and from the command line: `yam access
+  controls`, `yam access switch`, `yam access known` (W2U-90, D12).
 - **An agent reaches the whole screen only through Yam's decision point, only
   where you allowed it, and only while you can see it (Linux X11).** A session
   on a display needs permission to see the screen; `input` needs permission to

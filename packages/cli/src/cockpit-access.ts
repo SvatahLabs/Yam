@@ -215,6 +215,9 @@ export async function withPersonAccess<S extends Subscribable>(
     deleteAccessAgentsById: (agent: string) => call("DELETE", `/access/agents/${id(agent)}`),
     postAccessBrokerAdopt: (body?: unknown) => call("POST", "/access/broker/adopt", body),
     postAccessAgents: (body?: unknown) => call("POST", "/access/agents", body),
+    postAccessControlsSwitches: (body?: unknown) => call("POST", "/access/controls/switches", body),
+    postAccessControlsKnown: (body?: unknown) => call("POST", "/access/controls/known", body),
+    deleteAccessControlsKnownById: (known: string) => call("DELETE", `/access/controls/known/${id(known)}`),
     /*
      * `^x` is a trigger like `yam stop` (design §8): the stop is written into
      * every broker's state on the account, helpers signalled, then the brokers

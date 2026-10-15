@@ -203,6 +203,12 @@ export interface ScreenService {
   postAccessBrokerAdopt(body?: unknown): Promise<unknown>;
   /** `POST /access/agents` — pair an agent (PA-16, CA-U07). */
   postAccessAgents(body?: unknown): Promise<unknown>;
+  /** `POST /access/controls/switches` — turn one capability Off, to Ask, or Allowed (D12). */
+  postAccessControlsSwitches(body?: unknown): Promise<unknown>;
+  /** `POST /access/controls/known` — allow, ask about or deny a known program (D12). */
+  postAccessControlsKnown(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/controls/known/:id` — take a program off the known programs (D12). */
+  deleteAccessControlsKnownById(id: string): Promise<unknown>;
 
   /**
    * The event stream, as `GET /events/sse` carries it. Returns an unsubscribe.

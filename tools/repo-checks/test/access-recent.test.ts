@@ -64,6 +64,9 @@ const DETAILS: Readonly<Record<string, Record<string, unknown>>> = {
   "os.requested": { permission: "Accessibility", granted: true },
   "broker.adopted": { by: "You (Yam)" },
   "audit.limited": { writer: "p_cursor", until: "2026-09-09T19:40:00.000Z", perHourBytes: 1, perDayBytes: 1 },
+  "access.switched": { capability: "screen", state: "off", name: "The screen" },
+  "access.known": { known: "k_1", effect: "allow", identity: "agent", label: "cursor" },
+  "access.known-forgotten": { known: "k_1", label: "cursor" },
 };
 
 /** What one event's line says, as Access → Recent reads it from the broker's record. */

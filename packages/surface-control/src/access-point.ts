@@ -25,7 +25,9 @@ import { DISPLAY_ADAPTER } from "./dispatcher.js";
 import { inputRequestSchema } from "@svatah/yam-schema";
 import type { DisplayGuardSet } from "@svatah/yam-surface";
 import { YamIdentity, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications } from "./display-access.js";
-import { UNCONFIRMED, decide, heldUntilConfirmed, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
 import type { Connection, Principals } from "./principals.js";
 import type { ProcessFacts, ProcessTable } from "./process-table.js";
@@ -64,6 +66,36 @@ export interface AccessPointContext {
   readonly launchedForSessions?: () => Promise<Array<{ pid: number; start?: string }>>;
   /** The processes no agent may reach as hosts of a person's view: the terminals a live cockpit or `yam access watch` runs in (§10.2). */
   readonly viewHosts?: () => Promise<number[]>;
+  /** How an executable's code signature is read on macOS (D12): the system's own, or a test's. */
+  readonly signerOf?: SignerOf;
+}
+
+/** What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. */
+export interface Controls {
+  readonly switches: Partial<Record<Capability, SwitchState>>;
+  readonly known?: KnownProgram;
+}
+
+/**
+ * The switches, and the known program a connection is (D12; design §5.4),
+ * read from the person's policy at every decision, as the grants are. Only an
+ * agent is a known program: a script has no identity to name, and a person is
+ * never held to the list.
+ */
+export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls> {
+  const policy = readPolicy(ctx.stateDir);
+  if (connection.principal.kind !== "agent" || policy.known.length === 0) return { switches: policy.switches };
+  const agent = ctx.principals.agentOf(connection);
+  const known = await knownFor(
+    policy.known,
+    {
+      ...(agent?.paired === undefined ? {} : { paired: agent.paired }),
+      ...(agent?.host === undefined ? {} : { host: agent.host }),
+      ...(agent?.name === undefined ? {} : { declared: agent.name }),
+    },
+    ctx.signerOf ?? codeSigner,
+  );
+  return { switches: policy.switches, ...(known === undefined ? {} : { known }) };
 }
 
 /** Who a connection is, as the audit records it (design §9). */
@@ -430,10 +462,17 @@ export const PERSON_ONLY =
  * Lowering — deny, revoke, unshare, stop, forget — is never inert: it is never
  * an agent's way in.
  */
-export const RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request"]);
+export const RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request", "switch", "known", "forget-known"]);
 
-/** Whether this access call raises what an agent may do (W2U-69). */
+/**
+ * Whether this access call raises what an agent may do (W2U-69). A switch
+ * turned *Off* and a program set to *Deny* only lower it (D12); anything else
+ * a switch or a known program is set to may raise it, and taking a program off
+ * the list may lift a *Deny*.
+ */
 export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean {
+  if (name === "switch") return input["state"] !== "off";
+  if (name === "known") return input["effect"] !== "deny";
   return RAISING_ACCESS.has(name) && !(name === "os-request" && input["open"] === true);
 }
 
@@ -485,14 +524,30 @@ function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, 
   return { ...envelope, error: { ...envelope.error, next: decision.next } };
 }
 
-/** The grants that might apply to a connection: the person's policy, its agent's launch grants, and approvals. */
-export function grantsFor(ctx: AccessPointContext, connection: Connection): { grants: Grant[]; policyProblem?: string } {
+/**
+ * The grants that might apply to a connection: the person's policy, its
+ * agent's launch grants, and approvals — and, for a known program set to
+ * *Allow*, the grants it has for what is *Allowed* (D12).
+ */
+export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string } {
   const policy = readPolicy(ctx.stateDir);
   // A configuration's launch grants, held as *ask* until a person confirms it (§5.3, D10).
   const configuration = ctx.principals.agentOf(connection)?.configuration;
-  const launch = heldUntilConfirmed(ctx.principals.launchGrantsFor(connection), configuration !== undefined && confirmedConfigurations(ctx.stateDir).has(configuration));
+  let launch = heldUntilConfirmed(ctx.principals.launchGrantsFor(connection), configuration !== undefined && confirmedConfigurations(ctx.stateDir).has(configuration));
+  const known: Grant[] = [];
+  if (controls?.known?.effect === "allow" && connection.principal.kind === "agent") {
+    known.push(...knownGrants(connection.principal.id, controls.known, controls.switches, new Date((ctx.now ?? Date.now)()).toISOString()));
+    /*
+     * The person allowed this agent by its identity, which says more than its
+     * configuration's flags do: what those flags hold as *ask* until the
+     * configuration is confirmed (D10) is not asked again for what is
+     * *Allowed*. Only the held flags go; a person's own *ask* stays.
+     */
+    const allowed = new Set(known.map((one) => one.permission));
+    launch = launch.filter((one) => !(one.reason === UNCONFIRMED && allowed.has(one.permission)));
+  }
   return {
-    grants: [...policy.grants, ...launch, ...(ctx.requests?.grants() ?? [])],
+    grants: [...policy.grants, ...launch, ...(ctx.requests?.grants() ?? []), ...known],
     ...(policy.ok ? {} : { policyProblem: policy.reason }),
   };
 }
@@ -510,13 +565,16 @@ export async function decideFor(
 /** One check, decided for this connection with everything that might apply; recorded unless `quietly`. */
 export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision> {
   const excluded = await exclusionOf(check, ctx.table);
-  const { grants } = grantsFor(ctx, connection);
+  const controls = await controlsFor(ctx, connection);
+  const { grants } = grantsFor(ctx, connection, controls);
   const agent = ctx.principals.agentOf(connection);
   const stop = ctx.stop?.();
   const decision = decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
     grants,
     personViewLive: ctx.personViewLive(),
     now: (ctx.now ?? Date.now)(),
+    switches: controls.switches,
+    ...(controls.known === undefined ? {} : { known: { id: controls.known.id, effect: controls.known.effect, label: controls.known.label } }),
     ...(stop === undefined ? {} : { stopped: { global: stop.global, agents: stop.agents } }),
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
@@ -529,7 +587,9 @@ export async function decideCheck(ctx: AccessPointContext, connection: Connectio
       permission: check.permission,
       target: withoutSecrets(check.target, check.secrets ?? []),
       effect: decision.effect,
-      source: decision.grant?.id ?? (decision.effect === "allow" ? decision.because : "default"),
+      source: decision.grant?.id ?? (decision.effect === "allow" ? decision.because : decision.effect === "deny" && decision.kind === "off" ? "switch" : "default"),
+      // Which known program it was, when one was (D12): what the person set, and the audit keeps.
+      ...(controls.known === undefined ? {} : { known: controls.known.id }),
       ...(decision.effect === "deny" ? { code: decision.code, kind: decision.kind } : {}),
     },
   });
@@ -847,11 +907,15 @@ async function guardOf(
   extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean } } = {},
 ): Promise<DisplayGuardSet> {
   const agent = ctx.principals.agentOf(connection);
+  const controls = await controlsFor(ctx, connection);
+  // What is switched off travels with the batch too, so the driver refuses it where it injects (D12).
+  const off = (Object.keys(controls.switches) as Capability[]).filter((one) => controls.switches[one] === "off").flatMap((one) => CAPABILITY_PERMISSIONS[one]);
   return guardFor({
     principal: connection.principal,
     ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
     ...(agent === undefined ? {} : { configuration: agent.configuration }),
-    grants: grantsFor(ctx, connection).grants,
+    grants: grantsFor(ctx, connection, controls).grants,
+    ...(off.length === 0 ? {} : { off }),
     personViewLive: ctx.personViewLive(),
     display,
     ...(extra.batch === undefined ? {} : { batch: extra.batch }),
@@ -1118,6 +1182,23 @@ export async function admit(
    */
   if (stop?.global === true && !onTheApp && reachesTheDisplay(ctx, operation, args) && operation !== "snapshot") {
     return { refused: stoppedRefusal(session) };
+  }
+
+  /*
+   * And acting in a session already open on an application or a browser
+   * that was running, once the person turned Apps off or set this agent to
+   * Deny (D12): opening one is decided, and a key pressed in it asks nothing,
+   * so without this a switch turned off after the session opened would leave
+   * it driven. Looking is not acting, as for a stop.
+   */
+  if (principal.kind !== "person" && (operation === "act" || operation === "request") && entry !== undefined && /^(app|attach):/.test(entry.targetId ?? "")) {
+    const controls = await controlsFor(ctx, connection);
+    const decision = controls.switches.apps === "off"
+      ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, switches: controls.switches })
+      : controls.known?.effect === "deny"
+        ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, known: { id: controls.known.id, effect: "deny", label: controls.known.label } })
+        : undefined;
+    if (decision !== undefined && decision.effect === "deny") return { refused: refusal(decision, { permission: "app.drive", target: entry.targetId ?? "" }, session) };
   }
 
   let access: { request: AccessRequest; decision: "approved" } | undefined;

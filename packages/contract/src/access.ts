@@ -509,4 +509,102 @@ export const errorNextSchema = z.object({
 export type ErrorNext = z.infer<typeof errorNextSchema>;
 
 /** Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. */
-export const PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended"] as const;
+export const PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended", "off"] as const;
+
+/* ── what a person keeps ahead of time: switches and known programs (D12) ── */
+
+/**
+ * The capabilities Access has a switch for (D12, the owner's decision of
+ * 2026-10-14; design §5.4). Each is one or more permissions of the catalogue,
+ * so a switch is read where every permission is decided, and nothing reaches
+ * the computer around it.
+ */
+export const CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+export const capabilitySchema = z.enum(CAPABILITIES);
+
+/**
+ * Which permissions each switch covers (design §5.4). Every permission that
+ * reaches what is on the person's computer belongs to exactly one switch, and
+ * the rest — a page in a browser Yam starts, a file put into a page, a
+ * request to a host, a project's flows — to none, because none of them reaches
+ * the screen, the pointer, the keyboard, the clipboard or a program.
+ *
+ * - The keyboard is typing and the shortcuts the computer keeps for itself
+ *   (`input.system`): a reserved chord is pressed on the keyboard, and a
+ *   person who turned the keyboard off meant those too.
+ * - Apps are an application driven through its accessibility interface
+ *   (`app.drive`) and a browser that was already running (`web.attach`): both
+ *   reach an application already open on the person's screen, with what it is
+ *   signed in to, which is what a stop refuses besides computer control.
+ */
+export const CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permission[]>> = {
+  screen: ["screen.view"],
+  pointer: ["input.pointer"],
+  keyboard: ["input.keyboard", "input.system"],
+  clipboard: ["clipboard.read", "clipboard.write"],
+  windows: ["window.manage"],
+  programs: ["program.start"],
+  apps: ["app.drive", "web.attach"],
+};
+
+/** The switch a permission is under, or none. */
+export function capabilityOf(permission: string): Capability | undefined {
+  return CAPABILITIES.find((one) => (CAPABILITY_PERMISSIONS[one] as readonly string[]).includes(permission));
+}
+
+/** What each switch is called and covers, in a person's words: every view draws these and nothing restates them. */
+export const CAPABILITY_WORDS: Readonly<Record<Capability, { readonly name: string; readonly covers: string }>> = {
+  screen: { name: "The screen", covers: "See the windows on your screen." },
+  pointer: { name: "The pointer", covers: "Move and click your pointer." },
+  keyboard: { name: "The keyboard", covers: "Type, press keys, and press the shortcuts your computer keeps for itself." },
+  clipboard: { name: "The clipboard", covers: "Read what you copied, and copy over it." },
+  windows: { name: "Windows", covers: "Move, resize, minimise and close windows." },
+  programs: { name: "Programs", covers: "Start programs as you." },
+  apps: { name: "Apps", covers: "Use applications that are already open, and join a browser that is already running." },
+};
+
+/** A switch: *Off* is a deny no grant overrides; *Ask* is the grants and the defaults as they are; *Allowed* lets the programs you allow use it without asking. */
+export const SWITCH_STATES = ["off", "ask", "allowed"] as const;
+export type SwitchState = (typeof SWITCH_STATES)[number];
+export const switchStateSchema = z.enum(SWITCH_STATES);
+
+/** What each state means, in a person's words. */
+export const SWITCH_WORDS: Readonly<Record<SwitchState, { readonly label: string; readonly sentence: string }>> = {
+  off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
+  ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },
+  allowed: { label: "Allowed", sentence: "Programs you set to Allow may, without asking; every other agent asks." },
+};
+
+/** A known program's setting: *Allow*, *Ask* (what anything unlisted gets) or *Deny*. */
+export const KNOWN_EFFECTS = ["allow", "ask", "deny"] as const;
+export type KnownEffect = (typeof KNOWN_EFFECTS)[number];
+export const knownEffectSchema = z.enum(KNOWN_EFFECTS);
+
+/**
+ * Who a known program is (D12): an identity Yam verifies — a paired agent by
+ * its record, or an executable by its real path (and, on macOS, its code
+ * signature) — or a name an agent declares, which any agent can declare, so
+ * a name may be *Ask* or *Deny* and never *Allow*.
+ */
+export const knownIdentitySchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("agent"), agent: z.string().regex(/^a_[A-Za-z0-9_-]+$/) }),
+  z.object({ kind: z.literal("executable"), path: z.string().min(1), signer: z.string().optional() }),
+  z.object({ kind: z.literal("name"), name: z.string().min(1).max(200) }),
+]);
+export type KnownIdentity = z.infer<typeof knownIdentitySchema>;
+
+export const knownProgramSchema = z.object({
+  id: z.string().regex(/^k_[A-Za-z0-9_-]+$/),
+  identity: knownIdentitySchema,
+  /** What a person reads: the paired agent's name, the executable's file name, or the declared name. */
+  label: z.string(),
+  effect: knownEffectSchema,
+  setBy: z.string(),
+  setAt: z.string(),
+});
+export type KnownProgram = z.infer<typeof knownProgramSchema>;
+
+/** Why a name an agent gives itself is never *Allow* (D12): the sentence Access and the command line say. */
+export const NAME_NOT_ALLOWED =
+  "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.";

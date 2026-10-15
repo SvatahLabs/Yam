@@ -20,8 +20,14 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `accessRequestSchema` | variable | `accessRequestSchema = z.object(` |  |
 | `actInputSchema` | variable | `actInputSchema = z.object(` |  |
 | `actOutputSchema` | variable | `actOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `CAPABILITIES` | variable | `CAPABILITIES = ["screen", "pointer", "keyboard", "clipboard", "windows", "programs", "apps"] as const` | The capabilities Access has a switch for (D12, the owner's decision of |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema = z.object(` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `Capability` | typealias | `export type Capability = (typeof CAPABILITIES)[number];` |  |
+| `CAPABILITY_PERMISSIONS` | variable | `CAPABILITY_PERMISSIONS: Readonly<Record<Capability, readonly Permission[]>> ` | Which permissions each switch covers (design §5.4). Every permission that |
+| `CAPABILITY_WORDS` | variable | `CAPABILITY_WORDS: Readonly<Record<Capability, { readonly name: string; readonly covers: string }>> ` | What each switch is called and covers, in a person's words: every view draws these and nothing restates them. |
+| `capabilityOf` | function | `export function capabilityOf(permission: string): Capability \| undefined` | The switch a permission is under, or none. |
+| `capabilitySchema` | variable | `capabilitySchema = z.enum(CAPABILITIES)` |  |
 | `catalogueFingerprint` | function | `export function catalogueFingerprint(): string` | A fingerprint of the contract this build serves (T18, SF-03). |
 | `checkInputSchema` | variable | `checkInputSchema = z.object(` |  |
 | `checkOutputSchema` | variable | `checkOutputSchema = resultEnvelopeSchema.extend(` |  |
@@ -52,6 +58,13 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch |
 | `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `KNOWN_EFFECTS` | variable | `KNOWN_EFFECTS = ["allow", "ask", "deny"] as const` | A known program's setting: *Allow*, *Ask* (what anything unlisted gets) or *Deny*. |
+| `KnownEffect` | typealias | `export type KnownEffect = (typeof KNOWN_EFFECTS)[number];` |  |
+| `knownEffectSchema` | variable | `knownEffectSchema = z.enum(KNOWN_EFFECTS)` |  |
+| `KnownIdentity` | typealias | `export type KnownIdentity = z.infer<typeof knownIdentitySchema>;` |  |
+| `knownIdentitySchema` | variable | `knownIdentitySchema = z.discriminatedUnion("kind", [` | Who a known program is (D12): an identity Yam verifies — a paired agent by |
+| `KnownProgram` | typealias | `export type KnownProgram = z.infer<typeof knownProgramSchema>;` |  |
+| `knownProgramSchema` | variable | `knownProgramSchema = z.object(` |  |
 | `LINUX_APPLICATIONS` | variable | `LINUX_APPLICATIONS: readonly LinuxApplication[] = [` |  |
 | `LINUX_NEVER_EXECUTABLES` | variable | `LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables)` | The executable names never driven on Linux, lower case (§10.2's hard exclusions). |
 | `LINUX_SENSITIVE_EXECUTABLES` | variable | `LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => one.executables)` | The executable names of the sensitive set on Linux, lower case: what `*` does not cover there. |
@@ -59,6 +72,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
 | `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |
+| `NAME_NOT_ALLOWED` | variable | `NAME_NOT_ALLOWED ` | Why a name an agent gives itself is never *Allow* (D12): the sentence Access and the command line say. |
 | `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |
 | `NextKind` | typealias | `export type NextKind = (typeof NEXT_KINDS)[number];` |  |
 | `operationByCliSubcommand` | function | `export function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined` |  |
@@ -71,7 +85,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const` | Chords the operating system or window manager consumes; they need `input.system`. |
 | `Permission` | typealias | `export type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
 | `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map((one) => one.name)` |  |
-| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended"] as const` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
+| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS = ["grant", "os", "excluded", "unattended", "off"] as const` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
 | `permissionByName` | function | `export function permissionByName(name: string): PermissionDescriptor \| undefined` |  |
 | `PermissionDefault` | typealias | `export type PermissionDefault = "allow" \| "ask" \| "deny";` | What an agent gets when nothing more specific says otherwise. |
 | `PermissionDescriptor` | interface | `export interface PermissionDescriptor` |  |
@@ -96,6 +110,10 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord (design §8): every agent stops when a person presses it. The |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand)` |  |
 | `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName)` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `SWITCH_STATES` | variable | `SWITCH_STATES = ["off", "ask", "allowed"] as const` | A switch: *Off* is a deny no grant overrides; *Ask* is the grants and the defaults as they are; *Allowed* lets the programs you allow use it without asking. |
+| `SWITCH_WORDS` | variable | `SWITCH_WORDS: Readonly<Record<SwitchState, { readonly label: string; readonly sentence: string }>> ` | What each state means, in a person's words. |
+| `SwitchState` | typealias | `export type SwitchState = (typeof SWITCH_STATES)[number];` |  |
+| `switchStateSchema` | variable | `switchStateSchema = z.enum(SWITCH_STATES)` |  |
 | `targetsInputSchema` | variable | `targetsInputSchema = z.object(` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE ` | What `*` means in an application scope, said in full wherever `*` is offered |

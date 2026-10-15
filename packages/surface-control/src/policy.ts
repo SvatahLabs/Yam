@@ -16,7 +16,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { grantSchema, type Grant } from "@svatah/yam-contract";
+import { capabilitySchema, grantSchema, knownProgramSchema, switchStateSchema, type Capability, type Grant, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { z } from "zod";
 
 export const POLICY_SCHEMA_VERSION = 1;
@@ -58,16 +58,28 @@ export const pairedAgentSchema = z.object({
 });
 export type PairedAgent = z.infer<typeof pairedAgentSchema>;
 
+/**
+ * What a person keeps ahead of time on Access (D12; design §5.4): a switch per
+ * capability, and the known programs. Kept in the policy beside the grants,
+ * because the decision point reads them where it reads the grants, and only a
+ * person writes either. A switch not written is *Ask*, and a program not
+ * listed is *Ask*: an empty policy changes nothing.
+ */
+export const switchesSchema = z.record(capabilitySchema, switchStateSchema);
+export type Switches = Partial<Record<Capability, SwitchState>>;
+
 const policySchema = z.object({
   schemaVersion: z.literal(POLICY_SCHEMA_VERSION),
   grants: z.array(grantSchema),
   settings: policySettingsSchema.optional(),
   agents: z.array(pairedAgentSchema).optional(),
+  switches: switchesSchema.optional(),
+  known: z.array(knownProgramSchema).optional(),
 });
 
 export type PolicyRead =
-  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings; readonly agents: readonly PairedAgent[] }
-  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly agents: readonly []; readonly reason: string };
+  | { readonly ok: true; readonly grants: readonly Grant[]; readonly settings: PolicySettings; readonly agents: readonly PairedAgent[]; readonly switches: Switches; readonly known: readonly KnownProgram[] }
+  | { readonly ok: false; readonly grants: readonly []; readonly settings: PolicySettings; readonly agents: readonly []; readonly switches: Switches; readonly known: readonly []; readonly reason: string };
 
 export function policyPath(stateDir: string): string {
   return join(stateDir, "access", "policy.json");
@@ -90,38 +102,61 @@ function ownersOnly(path: string, mode: number): string | undefined {
 /** The person's grants, or the reason there are none: the file is refused, and the defaults apply. */
 export function readPolicy(stateDir: string): PolicyRead {
   const path = policyPath(stateDir);
-  if (!existsSync(path)) return { ok: true, grants: [], settings: {}, agents: [] };
+  if (!existsSync(path)) return { ok: true, grants: [], settings: {}, agents: [], switches: {}, known: [] };
+  /*
+   * A policy that cannot be read keeps no switch on and no program allowed
+   * (D12): every switch it had at *Off* is lost with it, so a person is told,
+   * as for the grants — "policy unreadable" on Access — never "allow everything".
+   */
   const refused = ownersOnly(dirname(path), 0o700) ?? ownersOnly(path, 0o600);
-  if (refused !== undefined) return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${refused}` };
+  if (refused !== undefined) return { ok: false, grants: [], settings: {}, agents: [], switches: {}, known: [], reason: `Policy unreadable: ${refused}` };
   try {
     const parsed = policySchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     if (!parsed.success) {
-      return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${path} is not a policy this build understands.` };
+      return { ok: false, grants: [], settings: {}, agents: [], switches: {}, known: [], reason: `Policy unreadable: ${path} is not a policy this build understands.` };
     }
-    return { ok: true, grants: parsed.data.grants, settings: parsed.data.settings ?? {}, agents: parsed.data.agents ?? [] };
+    return {
+      ok: true,
+      grants: parsed.data.grants,
+      settings: parsed.data.settings ?? {},
+      agents: parsed.data.agents ?? [],
+      switches: (parsed.data.switches ?? {}) as Switches,
+      known: parsed.data.known ?? [],
+    };
   } catch (error) {
-    return { ok: false, grants: [], settings: {}, agents: [], reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, grants: [], settings: {}, agents: [], switches: {}, known: [], reason: `Policy unreadable: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
 
 /**
- * Replace the person's grants, keeping their settings and paired agents unless
- * given new ones: owner-only, whole, atomically.
+ * Replace the person's grants, keeping their settings, paired agents,
+ * switches and known programs unless given new ones: owner-only, whole,
+ * atomically.
  */
-export function writePolicy(stateDir: string, grants: readonly Grant[], settings?: PolicySettings, agents?: readonly PairedAgent[]): void {
+export function writePolicy(
+  stateDir: string,
+  grants: readonly Grant[],
+  settings?: PolicySettings,
+  agents?: readonly PairedAgent[],
+  controls?: { readonly switches: Switches; readonly known: readonly KnownProgram[] },
+): void {
   const path = policyPath(stateDir);
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(dir, 0o700);
   const temporary = `${path}.${String(process.pid)}.${String(Date.now())}.tmp`;
-  const before = settings === undefined || agents === undefined ? readPolicy(stateDir) : undefined;
+  const before = settings === undefined || agents === undefined || controls === undefined ? readPolicy(stateDir) : undefined;
   const kept = settings ?? before!.settings;
   const paired = agents ?? before!.agents;
+  const switches = controls?.switches ?? before!.switches;
+  const known = controls?.known ?? before!.known;
   const body = {
     schemaVersion: POLICY_SCHEMA_VERSION,
     grants: grants.map((one) => grantSchema.parse(one)),
     ...(Object.keys(kept).length === 0 ? {} : { settings: policySettingsSchema.parse(kept) }),
     ...(paired.length === 0 ? {} : { agents: paired.map((one) => pairedAgentSchema.parse(one)) }),
+    ...(Object.keys(switches).length === 0 ? {} : { switches: switchesSchema.parse(switches) }),
+    ...(known.length === 0 ? {} : { known: known.map((one) => knownProgramSchema.parse(one)) }),
   };
   writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   if (process.platform !== "win32") chmodSync(temporary, 0o600);
@@ -194,8 +229,54 @@ export function forgetPaired(stateDir: string, id: string): boolean {
     policy.grants.filter((one) => one.principal !== id),
     policy.settings,
     policy.agents.filter((one) => one.id !== id),
+    // And its line among the known programs (D12): a record that is gone allows nothing.
+    { switches: policy.switches, known: policy.known.filter((one) => !(one.identity.kind === "agent" && one.identity.agent === id)) },
   );
   return true;
+}
+
+/** Set one switch (D12): what the policy keeps, and nothing else changed. */
+export function setSwitch(stateDir: string, capability: Capability, state: SwitchState): void {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) throw new Error(policy.reason);
+  const switches: Switches = { ...policy.switches, [capability]: state };
+  // *Ask* is what a switch not written is: kept out, so an empty policy stays empty.
+  if (state === "ask") delete switches[capability];
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches, known: policy.known });
+}
+
+/** Add or change one known program (D12), by its identity: one line per identity. */
+export function setKnown(stateDir: string, entry: KnownProgram): KnownProgram {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) throw new Error(policy.reason);
+  const same = (one: KnownProgram): boolean => JSON.stringify(identityKey(one)) === JSON.stringify(identityKey(entry));
+  const before = policy.known.find(same);
+  const kept: KnownProgram = before === undefined ? entry : { ...entry, id: before.id };
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches: policy.switches, known: [...policy.known.filter((one) => !same(one)), kept] });
+  return kept;
+}
+
+/** Remove a known program (D12); whether there was one. */
+export function forgetKnown(stateDir: string, id: string): KnownProgram | undefined {
+  const policy = readPolicy(stateDir);
+  if (!policy.ok) return undefined;
+  const found = policy.known.find((one) => one.id === id);
+  if (found === undefined) return undefined;
+  writePolicy(stateDir, policy.grants, policy.settings, policy.agents, { switches: policy.switches, known: policy.known.filter((one) => one.id !== id) });
+  return found;
+}
+
+/** What makes two known programs one: their identity, a name compared as a person reads it. */
+function identityKey(entry: KnownProgram): string {
+  const identity = entry.identity;
+  switch (identity.kind) {
+    case "agent":
+      return `agent:${identity.agent}`;
+    case "executable":
+      return `executable:${identity.path}`;
+    case "name":
+      return `name:${identity.name.trim().toLowerCase()}`;
+  }
 }
 
 /**

@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+/**
+ * What Yam may control and with whom, as the app draws it (D12, W2U-90;
+ * computer-control design §16.2).
+ *
+ * A switch per capability, Off, Ask or Allowed, and the known programs, Allow,
+ * Ask or Deny. A name an agent gives itself is never offered Allow from
+ * Access: the button is drawn disabled with its reason, and the sentence that
+ * says why is on the screen. While an agent may drive Yam, Off and Deny stay
+ * the person's — they only lower access — and the rest are inert.
+ *
+ * Shown failing (the W2U-90 commit says how): with the name's `noAllow` left
+ * out of the button's `disabled`, "never offers Allow for a name" sees it live.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { actionsForScreen, fakeService, screenById, type AccessState, type FakeResponses } from "@svatah/yam-screens";
+import { AccessScreen } from "../src/renderer/shell/Access.js";
+
+afterEach(cleanup);
+
+const NAME_NOT_ALLOWED =
+  "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.";
+const you = { kind: "person", label: "You (Yam)", channel: "app" };
+const agents = {
+  agents: [
+    { id: "a_claude", label: "Claude Code (MCP)", connected: true, transport: "paired", verified: false, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+    { id: "p_claude", label: "Claude Code (MCP)", connected: true, transport: "stdio", verified: true, paired: true, agent: "a_claude", holder: "Claude Code (MCP)" },
+    { id: "p_cursor", label: "cursor (MCP)", connected: true, transport: "http", verified: false, paired: false, holder: "cursor (MCP)", configuration: "cfg_cursor" },
+  ],
+};
+const controls = {
+  switches: [
+    ["screen", "off", "The screen"],
+    ["pointer", "allowed", "The pointer"],
+    ["keyboard", "ask", "The keyboard"],
+    ["clipboard", "ask", "The clipboard"],
+    ["windows", "ask", "Windows"],
+    ["programs", "ask", "Programs"],
+    ["apps", "ask", "Apps"],
+  ].map(([capability, state, name]) => ({ capability, state, name, covers: "What it covers.", permissions: [] })),
+  states: {
+    off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
+    ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },
+    allowed: { label: "Allowed", sentence: "Programs you set to Allow may, without asking; every other agent asks." },
+  },
+  known: [{ id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "You (Yam)", setAt: "" }],
+  unlisted: "ask",
+  nameNotAllowed: NAME_NOT_ALLOWED,
+};
+const load = async (extra: Record<string, unknown> = {}): Promise<AccessState> =>
+  (await screenById("access").load(
+    fakeService({
+      access: { status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [], requests: [], controls, ...extra }, agents, os: { rows: [] } } as FakeResponses["access"],
+    }),
+    {},
+  )) as AccessState;
+const shared = { params: {}, actions: actionsForScreen("access"), onParams: () => undefined } as const;
+
+describe("what Yam may control, and with whom, on Access (D12)", () => {
+  it("draws every switch with the others to choose, and sends what is chosen", async () => {
+    const pressed: Array<[string, unknown]> = [];
+    const screen = render(<AccessScreen state={await load()} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;
+    const rows = [...screen.querySelectorAll("#access-switches tbody tr")].map((one) => one.textContent ?? "");
+    expect(rows).toHaveLength(7);
+    expect(rows[0]).toContain("The screen");
+    expect(rows[0]).toContain("Off");
+    const allow = screen.querySelector<HTMLButtonElement>("#access-switch-allowed-screen")!;
+    expect(allow.disabled).toBe(false);
+    fireEvent.click(allow);
+    fireEvent.click(screen.querySelector<HTMLButtonElement>("#access-switch-off-pointer")!);
+    expect(pressed).toEqual([
+      ["access.switch", { capability: "screen", state: "allowed" }],
+      ["access.switch", { capability: "pointer", state: "off" }],
+    ]);
+  });
+
+  it("never offers Allow for a name an agent gives itself, and says why on the screen", async () => {
+    const pressed: Array<[string, unknown]> = [];
+    const screen = render(<AccessScreen state={await load()} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;
+    const text = screen.querySelector("#access-known")?.textContent ?? "";
+    expect(text).toContain("Claude Code");
+    expect(text).toContain("cursor");
+    const allow = screen.querySelector<HTMLButtonElement>("#access-known-allow-p-cursor")!;
+    expect(allow.disabled).toBe(true);
+    expect(allow.title).toBe(NAME_NOT_ALLOWED);
+    expect(screen.querySelector("#access-known-names")?.textContent).toBe(NAME_NOT_ALLOWED);
+    // Deny it can, and the paired agent may be set back to Ask.
+    fireEvent.click(screen.querySelector<HTMLButtonElement>("#access-known-deny-p-cursor")!);
+    fireEvent.click(screen.querySelector<HTMLButtonElement>("#access-known-ask-k-claude")!);
+    expect(pressed).toEqual([
+      ["access.known", { effect: "deny", agent: "p_cursor" }],
+      ["access.known", { effect: "ask", agent: "a_claude" }],
+    ]);
+  });
+
+  it("keeps Off and Deny the person's while an agent may drive Yam, and the rest inert with why", async () => {
+    const screen = render(<AccessScreen state={await load({ yamDrivers: ["yam-on-yam (MCP)"] })} {...shared} onAction={() => undefined} />).container;
+    expect(screen.querySelector<HTMLButtonElement>("#access-switch-off-pointer")!.disabled).toBe(false);
+    expect(screen.querySelector<HTMLButtonElement>("#access-known-deny-k-claude")!.disabled).toBe(false);
+    const allowed = screen.querySelector<HTMLButtonElement>("#access-switch-allowed-screen")!;
+    expect(allowed.disabled).toBe(true);
+    expect(allowed.title).toContain("can use Yam right now");
+    expect(screen.querySelector<HTMLButtonElement>("#access-forget-known-k-claude")!.disabled).toBe(true);
+  });
+
+  it("draws neither section for a broker that sent none", async () => {
+    const screen = render(<AccessScreen state={await load({ controls: undefined })} {...shared} onAction={() => undefined} />).container;
+    expect(screen.querySelector("#access-switches-section")).toBeNull();
+    expect(screen.querySelector("#access-known-section")).toBeNull();
+  });
+});

@@ -79,6 +79,9 @@ const COMMANDS: Record<string, readonly string[]> = {
   "access log": ["access", "log", "--verify"],
   "access os": ["access", "os"],
   "access agents": ["access", "agents"],
+  "access controls": ["access", "controls"],
+  "access switch": ["access", "switch", "windows", "ask"],
+  "access known": ["access", "known", "deny", "--name", "nobody in particular"],
   "access adopt-broker": ["access", "adopt-broker"],
 };
 

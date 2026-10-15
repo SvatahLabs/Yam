@@ -20,7 +20,7 @@
  * written owner-only into the user's state directory, never into the project.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
@@ -74,7 +74,8 @@ import {
 } from "./access-point.js";
 import { heldUntilConfirmed, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
-import { confirmedConfigurations, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, writePolicy } from "./policy.js";
+import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
+import { codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
@@ -82,8 +83,8 @@ import { YamIdentity } from "./display-access.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
-import type { Grant, Permission } from "@svatah/yam-contract";
-import { OPERATIONS, PERMISSION_NAMES, accessOperationByName, permissionByName } from "@svatah/yam-contract";
+import type { Capability, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
+import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, SWITCH_WORDS, accessOperationByName, permissionByName } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -213,6 +214,8 @@ export interface BrokerOptions {
    * command line is something an agent's configuration can set.
    */
   readonly register?: boolean | { readonly dir: string; readonly account?: boolean };
+  /** How an executable's code signature is read on macOS (D12): the system's `codesign`, unless a test hands in its own. */
+  readonly signerOf?: (path: string) => Promise<string | undefined>;
 }
 
 export interface RunningBroker {
@@ -514,6 +517,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     yam,
     launchedForSessions,
     viewHosts,
+    ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,
@@ -852,6 +856,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // What may still be down, by session, because nothing could let go of it (design §8).
       stillHeld: [...stillHeld].filter(([session]) => sessions.get(session) !== undefined).map(([session, held]) => ({ session, ...held })),
       ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
+      // What Yam may control, and which programs it knows (D12): drawn on Access.
+      controls: controlsNow(),
       recent: audit
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
@@ -879,7 +885,130 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     return await osMeasured.rows;
   };
 
+  /*
+   * The switches and the known programs as a person reads them (D12; design
+   * §5.4): every capability, its state — *Ask* when the person never set it —
+   * and the permissions it covers; and every known program. A policy that
+   * cannot be read is said, never shown as everything allowed.
+   */
+  const controlsNow = (): Record<string, unknown> => {
+    const policy = readPolicy(stateDir);
+    return {
+      // With the contract's words, so every view draws the same ones and none restates them.
+      switches: CAPABILITIES.map((capability) => ({
+        capability,
+        state: policy.switches[capability] ?? "ask",
+        permissions: [...CAPABILITY_PERMISSIONS[capability]],
+        name: CAPABILITY_WORDS[capability].name,
+        covers: CAPABILITY_WORDS[capability].covers,
+      })),
+      states: SWITCH_WORDS,
+      known: policy.known,
+      unlisted: "ask",
+      nameNotAllowed: NAME_NOT_ALLOWED,
+      ...(policy.ok ? {} : { problem: policy.reason }),
+    };
+  };
+
   const ACCESS_HANDLERS: Record<string, AccessHandler> = {
+    controls: async () => [200, controlsNow()],
+
+    /* Turn one capability Off, to Ask, or Allowed (D12): the next call's answer. */
+    switch: async (connection, input) => {
+      const parsed = accessOperationByName("switch")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Name a capability — ${CAPABILITIES.join(", ")} — and off, ask or allowed.`)];
+      }
+      const asked = parsed.data as { capability: Capability; state: "off" | "ask" | "allowed" };
+      try {
+        setSwitch(stateDir, asked.capability, asked.state);
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      views.broadcast("access.decided", { switch: asked, by: connection.principal.label });
+      record("access", { event: "access.switched", capability: asked.capability, state: asked.state, name: CAPABILITY_WORDS[asked.capability].name }, connection);
+      return [200, { ok: true, capability: asked.capability, state: asked.state, sentence: `${CAPABILITY_WORDS[asked.capability].name}: ${SWITCH_WORDS[asked.state].label}. ${SWITCH_WORDS[asked.state].sentence}` }];
+    },
+
+    /*
+     * Allow, ask about or deny a known program (D12). Its identity is one Yam
+     * verifies — a paired agent by its record, a program by its real path and,
+     * on macOS, its signature — or a name an agent gives itself, which may be
+     * *Ask* or *Deny* and is refused *Allow*, with why. A connected agent
+     * named by its connection is its paired record when it presented one, and
+     * otherwise only the name it gave.
+     */
+    known: async (connection, input) => {
+      const parsed = accessOperationByName("known")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say allow, ask or deny, and name the agent, the program by its path, or the name it gives itself.")];
+      }
+      const asked = parsed.data as { effect: "allow" | "ask" | "deny"; agent?: string; program?: string; name?: string };
+      const named = [asked.agent, asked.program, asked.name].filter((one) => one !== undefined).length;
+      if (named !== 1) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name one: the agent, the program by its path, or the name it gives itself.")];
+      }
+      const policy = readPolicy(stateDir);
+      let identity: KnownIdentity;
+      let label: string;
+      if (asked.agent !== undefined) {
+        const record_ = asked.agent.startsWith("a_") ? policy.agents.find((one) => one.id === asked.agent) : undefined;
+        const paired = record_ ?? policy.agents.find((one) => one.id === principals.agentOfId(asked.agent!)?.paired);
+        if (paired !== undefined) {
+          identity = { kind: "agent", agent: paired.id };
+          label = paired.name;
+        } else {
+          // Not paired: all Yam knows of it is the name it gave, which any program can give.
+          const listed = principals.agentList().find((one) => one["id"] === asked.agent);
+          if (listed === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${asked.agent}; yam access agents lists them.`)];
+          const name = principals.agentOfId(asked.agent)?.name ?? (String(listed["label"] ?? "").replace(/ \(.*$/, "").trim() || "an agent");
+          identity = { kind: "name", name };
+          label = name;
+        }
+      } else if (asked.program !== undefined) {
+        const path = realPathOf(asked.program);
+        if (!existsSync(path)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no program at ${asked.program}.`)];
+        const signer = process.platform === "darwin" ? await (options.signerOf ?? codeSigner)(path) : undefined;
+        if (asked.effect === "allow" && process.platform === "darwin" && signer === undefined) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Yam could not check the signature of ${path}, so it cannot tell that program from another put in its place. It can be Ask or Deny; pair the agent to allow it.`)];
+        }
+        identity = { kind: "executable", path, ...(signer === undefined ? {} : { signer }) };
+        label = executableLabel(path);
+      } else {
+        identity = { kind: "name", name: cleanName(asked.name!, 200) };
+        label = identity.name;
+      }
+      if (asked.effect === "allow" && identity.kind === "name") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", NAME_NOT_ALLOWED)];
+      }
+      let kept: KnownProgram;
+      try {
+        kept = setKnown(stateDir, {
+          id: `k_${randomBytes(9).toString("base64url")}`,
+          identity,
+          label,
+          effect: asked.effect,
+          setBy: connection.principal.label,
+          setAt: new Date((options.now ?? Date.now)()).toISOString(),
+        });
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      views.broadcast("access.decided", { known: kept, by: connection.principal.label });
+      record("access", { event: "access.known", known: kept.id, effect: kept.effect, identity: kept.identity.kind, label: kept.label }, connection);
+      return [200, { ok: true, known: kept }];
+    },
+
+    /* Take a program off the known programs (D12): it is asked about again, as anything unlisted is. */
+    "forget-known": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const gone = forgetKnown(stateDir, id);
+      if (gone === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no known program ${id}.`)];
+      views.broadcast("access.revoked", { known: id, by: connection.principal.label });
+      record("access", { event: "access.known-forgotten", known: id, label: gone.label }, connection);
+      return [200, { ok: true, forgotten: id }];
+    },
+
     /*
      * Share a session with an agent (PA-15): it may then use it as its own.
      * A person only; the agent is named by the id `yam access agents` lists.
@@ -1758,7 +1887,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         }
         const query = new URL(request.url ?? "/", "http://broker").searchParams;
         for (const [name, value] of query) input[name] ??= value;
-        const id = /\/(?:requests|grants|agents)\/([^/?]+)/.exec(request.url ?? "")?.[1];
+        const id = /\/(?:requests|grants|agents|known)\/([^/?]+)/.exec(request.url ?? "")?.[1];
         // `DELETE /access/shares/:session/:agent` (W1B-18): the generated clients send no query.
         const shared = /^\/access\/shares\/([^/?]+)\/([^/?]+)/.exec(request.url ?? "");
         if (shared !== null) input = { ...input, session: decodeURIComponent(shared[1]!), agent: decodeURIComponent(shared[2]!) };

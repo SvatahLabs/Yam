@@ -284,6 +284,13 @@ const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
     { key: "c", action: "access.os-recheck", label: "Check this computer's permissions again" },
     // What an agent's configuration allows waits for this once (D10; CA-K05): last, so a narrow footer gives it up first.
     { key: "C", action: "access.confirm", label: "Confirm the agent's configuration" },
+    /*
+     * What Yam may control and with whom (D12, W2U-90): the switch or the known
+     * program the cursor is on, changed to what the person types. Last, after
+     * C, so a narrow footer gives them up first; `?` lists them.
+     */
+    { key: "w", action: "access.switch", label: "Change what Yam may control" },
+    { key: "p", action: "access.known", label: "Allow, ask about or deny a program" },
   ],
   api: [
     { key: "Enter", action: "api.send", label: "Send the request", footer: "send" },

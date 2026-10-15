@@ -1035,6 +1035,37 @@ export function openApiDocument(version: string): Record<string, unknown> {
           responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },
+      "/access/controls": {
+        get: {
+          summary: "What Yam may control and which programs it knows: each switch, and each known program (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/switches": {
+        post: {
+          summary: "Turn one capability Off, to Ask, or Allowed (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/known": {
+        post: {
+          summary: "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/known/{id}": {
+        delete: {
+          summary: "Take a program off the known programs (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
       "/access/broker/adopt": {
         post: {
           summary: "Move the broker under the app (person)",

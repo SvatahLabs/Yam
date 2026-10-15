@@ -877,3 +877,67 @@ describe("Access with its inspector opened below, down to the cockpit's least si
     expect(found, "a person would see these").toEqual([]);
   });
 });
+
+/*
+ * What Yam may control and with whom (D12, W2U-90; design §16.3): the
+ * switches and the known programs in the main pane, read down to with `j`, at
+ * the goldens' sizes and the least one, held to every finding the sweep makes
+ * — the words check among them — and the two keys that change them last in
+ * Access's table, so a narrow footer gives them up first.
+ */
+describe("Access's switches and known programs (D12)", () => {
+  const CONTROLS = {
+    switches: [
+      ["screen", "off", "The screen", "See the windows on your screen."],
+      ["pointer", "allowed", "The pointer", "Move and click your pointer."],
+      ["keyboard", "allowed", "The keyboard", "Type, press keys, and press the shortcuts your computer keeps for itself."],
+      ["clipboard", "ask", "The clipboard", "Read what you copied, and copy over it."],
+      ["windows", "ask", "Windows", "Move, resize, minimise and close windows."],
+      ["programs", "ask", "Programs", "Start programs as you."],
+      ["apps", "ask", "Apps", "Use applications that are already open, and join a browser that is already running."],
+    ].map(([capability, state, name, covers]) => ({ capability, state, name, covers, permissions: [] })),
+    states: {
+      off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
+      ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },
+      allowed: { label: "Allowed", sentence: "Programs you set to Allow may, without asking; every other agent asks." },
+    },
+    known: [{ id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "You (Yam)", setAt: "2026-09-09T18:00:00.000Z" }],
+    unlisted: "ask",
+    nameNotAllowed: "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.",
+  };
+  const WITH_CONTROLS = { ...AS_PERSON, access: { ...(AS_PERSON.access ?? {}), status: { ...(AS_PERSON.access?.status as object), controls: CONTROLS } } } as FakeResponses;
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it("draws each switch and each program, a name never offered Allow, with no finding", async () => {
+    const empties = await zeroStates();
+    const found: string[] = [];
+    for (const [columns, rows] of [
+      [80, 24],
+      [120, 40],
+      [60, 16],
+    ] as const) {
+      const down = ["2", ...Array.from({ length: 40 }, () => "j")];
+      const frame = await sight("access", columns, rows, { keys: down, responses: WITH_CONTROLS });
+      for (const one of frameFindings(`access controls ${columns}x${rows}`, frame, columns, rows, empties)) found.push(`${one.key}\n    ${one.detail}`);
+      if (columns >= 80) {
+        expect(frame, `${columns}x${rows}`).toMatch(/known programs/i);
+        expect(frame).toMatch(/cursor +Ask/);
+        expect(frame).toContain("never Allow: it is only");
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+
+  it("puts w and p last among Access's keys, and neither is the cockpit's own", () => {
+    const keys = keysFor("access").map((one) => one.key);
+    expect(keys.slice(-3)).toEqual(["C", "w", "p"]);
+    expect(actionById("access.switch")).toBeDefined();
+    expect(actionById("access.known")).toBeDefined();
+  });
+});

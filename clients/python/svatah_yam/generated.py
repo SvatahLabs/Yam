@@ -22,11 +22,13 @@ from typing import Any, Iterator, Optional
 
 ENDPOINTS = [
     {"id": "deleteAccessAgentsById", "verb": "delete", "path": "/access/agents/{id}"},
+    {"id": "deleteAccessControlsKnownById", "verb": "delete", "path": "/access/controls/known/{id}"},
     {"id": "deleteAccessGrantsById", "verb": "delete", "path": "/access/grants/{id}"},
     {"id": "deleteAccessSharesBySessionByAgent", "verb": "delete", "path": "/access/shares/{session}/{agent}"},
     {"id": "deleteSessionsBySession", "verb": "delete", "path": "/sessions/{session}"},
     {"id": "getAccess", "verb": "get", "path": "/access"},
     {"id": "getAccessAgents", "verb": "get", "path": "/access/agents"},
+    {"id": "getAccessControls", "verb": "get", "path": "/access/controls"},
     {"id": "getAccessGrants", "verb": "get", "path": "/access/grants"},
     {"id": "getAccessLog", "verb": "get", "path": "/access/log"},
     {"id": "getAccessOs", "verb": "get", "path": "/access/os"},
@@ -60,6 +62,8 @@ ENDPOINTS = [
     {"id": "postAccessBrokerAdopt", "verb": "post", "path": "/access/broker/adopt"},
     {"id": "postAccessChord", "verb": "post", "path": "/access/chord"},
     {"id": "postAccessConfirmations", "verb": "post", "path": "/access/confirmations"},
+    {"id": "postAccessControlsKnown", "verb": "post", "path": "/access/controls/known"},
+    {"id": "postAccessControlsSwitches", "verb": "post", "path": "/access/controls/switches"},
     {"id": "postAccessGrants", "verb": "post", "path": "/access/grants"},
     {"id": "postAccessOsByPermission", "verb": "post", "path": "/access/os/{permission}"},
     {"id": "postAccessRequests", "verb": "post", "path": "/access/requests"},
@@ -163,6 +167,10 @@ class GeneratedClient:
         """`DELETE /access/agents/{id}` — Forget an agent and its grants (person)"""
         return self._call("delete", f"/access/agents/{id}")
 
+    def delete_access_controls_known_by_id(self, id) -> Any:
+        """`DELETE /access/controls/known/{id}` — Take a program off the known programs (person)"""
+        return self._call("delete", f"/access/controls/known/{id}")
+
     def delete_access_grants_by_id(self, id) -> Any:
         """`DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own)"""
         return self._call("delete", f"/access/grants/{id}")
@@ -182,6 +190,10 @@ class GeneratedClient:
     def get_access_agents(self) -> Any:
         """`GET /access/agents` — Every agent, connected or gone (person)"""
         return self._call("get", f"/access/agents")
+
+    def get_access_controls(self) -> Any:
+        """`GET /access/controls` — What Yam may control and which programs it knows: each switch, and each known program (person)"""
+        return self._call("get", f"/access/controls")
 
     def get_access_grants(self) -> Any:
         """`GET /access/grants` — Every grant, by agent and permission (person)"""
@@ -314,6 +326,14 @@ class GeneratedClient:
     def post_access_confirmations(self, body: Any = None) -> Any:
         """`POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person)"""
         return self._call("post", f"/access/confirmations", body=body)
+
+    def post_access_controls_known(self, body: Any = None) -> Any:
+        """`POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)"""
+        return self._call("post", f"/access/controls/known", body=body)
+
+    def post_access_controls_switches(self, body: Any = None) -> Any:
+        """`POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person)"""
+        return self._call("post", f"/access/controls/switches", body=body)
 
     def post_access_grants(self, body: Any = None) -> Any:
         """`POST /access/grants` — Grant a permission to an agent (person)"""

@@ -38,6 +38,8 @@ import {
   whileStopped,
   type AccessRequestRow,
   type AccessState,
+  type AccessSwitch,
+  type KnownRow,
   type Action,
   type ChipKind,
   type SaidAsk,
@@ -821,6 +823,156 @@ const OS_WORDS: Record<AccessState["os"][number]["state"], { tone: "pass" | "fai
   "prompt-pending": { tone: "abort", label: "waiting for your answer" },
 };
 
+/** How many switches are off, as the section's note says it: "nothing off", "1 off". */
+const offNote = (switches: readonly AccessSwitch[]): string => {
+  const off = switches.filter((one) => one.state === "off").length;
+  return off === 0 ? "nothing off" : `${String(off)} off`;
+};
+const SWITCH_TONE: Record<AccessSwitch["state"], "fail" | "neutral" | "pass"> = { off: "fail", ask: "neutral", allowed: "pass" };
+const KNOWN_TONE: Record<KnownRow["effect"], "fail" | "neutral" | "pass"> = { deny: "fail", ask: "neutral", allow: "pass" };
+
+/**
+ * What Yam may control, and with whom (D12, W2U-90; design §16.2): a switch per
+ * capability, Off, Ask or Allowed, and the known programs, Allow, Ask or Deny.
+ * Off and Deny only lower access, so they stay the person's while an agent
+ * may drive Yam; the rest are inert then, and say why. A name an agent gives
+ * itself is never offered Allow, and the sentence that says why is drawn.
+ */
+function ControlsSections(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
+  const { state } = props;
+  if (state.switches.length === 0 && state.known.length === 0) return null;
+  const inert = state.you.decides ? undefined : state.you.reason;
+  const nameNote = state.known.find((one) => one.noAllow !== undefined)?.noAllow;
+  return (
+    <>
+      <Section id="access-switches-section" title="What Yam may control" note={offNote(state.switches)}>
+        {state.controlsNote === undefined ? null : (
+          <div className="sv-access-warn" id="access-controls-unread" role="note">
+            {state.controlsNote}
+          </div>
+        )}
+        <Table<AccessSwitch>
+          id="access-switches"
+          stack
+          label="What Yam may control"
+          rows={[...state.switches]}
+          rowKey={(row) => row.capability}
+          empty="Yam could not say what it may control here. Run yam access controls in a terminal of your own to see it."
+          columns={[
+            {
+              key: "what",
+              header: "What",
+              floor: 180,
+              cell: (row) => (
+                <>
+                  <strong>{row.name}</strong> <span className="sv-muted">{row.covers}</span>
+                </>
+              ),
+            },
+            { key: "now", header: "Now", cell: (row) => <Pill tone={SWITCH_TONE[row.state]} label={row.label} /> },
+            {
+              key: "change",
+              header: "",
+              floor: 160,
+              cell: (row) => (
+                <>
+                  {state.switchStates
+                    .filter((one) => one.state !== row.state)
+                    .map((one) => (
+                      <Fragment key={one.state}>
+                        <Button
+                          id={rowId(`access-switch-${one.state}`, row.capability)}
+                          label={one.label}
+                          title={one.state !== "off" && inert !== undefined ? inert : `${row.name}: ${one.label}. ${one.sentence}`}
+                          disabled={one.state !== "off" && inert !== undefined}
+                          onPress={() => props.onAction("access.switch", { capability: row.capability, state: one.state })}
+                        />{" "}
+                      </Fragment>
+                    ))}
+                </>
+              ),
+            },
+          ]}
+        />
+      </Section>
+
+      <Section id="access-known-section" title="Known programs" note={`${state.known.filter((one) => one.listed).length} listed`}>
+        <p className="sv-access-note" id="access-known-unlisted">
+          {state.unlisted}
+        </p>
+        {state.knownNote === undefined ? null : (
+          <div className="sv-access-warn" id="access-known-note" role="note">
+            {state.knownNote}
+          </div>
+        )}
+        <Table<KnownRow>
+          id="access-known"
+          stack
+          label="Known programs"
+          rows={[...state.known]}
+          rowKey={(row) => row.id ?? `${row.names.agent ?? ""}${row.names.program ?? ""}${row.names.name ?? ""}`}
+          empty="No program is listed. Choose Pair an agent on Session, or run yam access known, to list one."
+          columns={[
+            {
+              key: "who",
+              header: "Who",
+              floor: 160,
+              cell: (row) => (
+                <span {...(row.detail === undefined ? {} : { title: row.detail })}>
+                  {row.who} <span className={row.noAllow === undefined ? "sv-muted" : "sv-request-unpaired"}>· known by {row.by}</span>
+                </span>
+              ),
+            },
+            { key: "now", header: "Now", cell: (row) => <Pill tone={KNOWN_TONE[row.effect]} label={row.label} /> },
+            {
+              key: "change",
+              header: "",
+              floor: 200,
+              cell: (row) => {
+                const key = row.id ?? row.names.agent ?? row.names.program ?? row.names.name ?? row.who;
+                const choices = (["allow", "ask", "deny"] as const).filter((one) => one !== row.effect);
+                return (
+                  <>
+                    {choices.map((effect) => {
+                      const why = effect === "allow" && row.noAllow !== undefined ? row.noAllow : effect !== "deny" ? inert : undefined;
+                      return (
+                        <Fragment key={effect}>
+                          <Button
+                            id={rowId(`access-known-${effect}`, key)}
+                            label={effect === "allow" ? "Allow" : effect === "ask" ? "Ask" : "Deny"}
+                            title={why ?? `${row.who}: ${effect === "allow" ? "uses what is Allowed without asking you" : effect === "ask" ? "asks you first" : "may not use this computer"}`}
+                            disabled={why !== undefined}
+                            {...(effect === "deny" ? { variant: "danger" as const } : {})}
+                            onPress={() => props.onAction("access.known", { effect, ...row.names })}
+                          />{" "}
+                        </Fragment>
+                      );
+                    })}
+                    {row.listed && row.id !== undefined ? (
+                      <Button
+                        id={rowId("access-forget-known", key)}
+                        label="Take off the list"
+                        title={inert ?? `${row.who} asks you first again, as anything not listed does`}
+                        disabled={inert !== undefined}
+                        onPress={() => props.onAction("access.forget-known", { known: row.id })}
+                      />
+                    ) : null}
+                  </>
+                );
+              },
+            },
+          ]}
+        />
+        {nameNote === undefined ? null : (
+          <p className="sv-access-note" id="access-known-names">
+            {nameNote}
+          </p>
+        )}
+      </Section>
+    </>
+  );
+}
+
 export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
   const { state } = props;
   const [asking, setAsking] = useState<string | undefined>(undefined);
@@ -964,6 +1116,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
             ]}
           />
         </Section>
+
+        <ControlsSections state={state} onAction={props.onAction} />
 
         <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
           <Table<AccessState["grants"][number]>

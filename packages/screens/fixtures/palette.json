@@ -395,6 +395,27 @@
       "cli": "yam access agents --rename <agent> --name <name>"
     },
     {
+      "id": "access.switch",
+      "label": "Change what Yam may control",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access switch <capability> <off|ask|allowed>"
+    },
+    {
+      "id": "access.known",
+      "label": "Allow, ask about or deny a program",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access known <allow|ask|deny> --agent <agent>"
+    },
+    {
+      "id": "access.forget-known",
+      "label": "Take a program off the known programs",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access known --forget <id>"
+    },
+    {
       "id": "access.export-log",
       "label": "Export the access log",
       "group": "Actions",

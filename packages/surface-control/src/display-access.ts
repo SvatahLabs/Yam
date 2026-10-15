@@ -316,6 +316,8 @@ export interface GuardContext {
   readonly except: readonly { pid: number; start?: string }[];
   /** Processes no agent may reach: the terminals that host a live cockpit or `yam access watch` (§10.2). */
   readonly pids?: readonly number[];
+  /** The permissions a switch the person turned *Off* covers (D12): none of them, whatever the grants say. */
+  readonly off?: readonly Permission[];
 }
 
 /**
@@ -331,8 +333,10 @@ export interface GuardContext {
  */
 export function guardFor(ctx: GuardContext): DisplayGuardSet {
   const person = ctx.principal.kind === "person";
+  const off = (permission: Permission): boolean => !person && (ctx.off?.includes(permission) ?? false);
   const matcher = (permission: Permission): AppMatcher => {
     if (person) return { all: true };
+    if (off(permission)) return {};
     const applies = ctx.grants.filter(
       (grant) =>
         grant.permission === permission &&
@@ -377,8 +381,8 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
       ...(ctx.pids === undefined || ctx.pids.length === 0 ? {} : { pids: [...ctx.pids] }),
     },
     ...(person ? {} : { sensitive: { names: [...LINUX_SENSITIVE_EXECUTABLES] } }),
-    ...(person || ctx.allowed?.system === true ? { system: true } : {}),
-    ...(person || ctx.allowed?.clipboardRead === true ? { clipboardRead: true } : {}),
-    ...(person || ctx.allowed?.clipboardWrite === true ? { clipboardWrite: true } : {}),
+    ...(person || (ctx.allowed?.system === true && !off("input.system")) ? { system: true } : {}),
+    ...(person || (ctx.allowed?.clipboardRead === true && !off("clipboard.read")) ? { clipboardRead: true } : {}),
+    ...(person || (ctx.allowed?.clipboardWrite === true && !off("clipboard.write")) ? { clipboardWrite: true } : {}),
   };
 }

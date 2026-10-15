@@ -1730,6 +1730,75 @@ const ACCESS_ACTIONS: readonly Action[] = [
     // A name is what a person reads before answering, so an agent that can click must not choose it.
     raising,
   ),
+  /*
+   * What Yam may control and with whom (D12, W2U-90). A switch Off and a
+   * program set to Deny only lower access, so they are the person's on any
+   * person channel, as a stop is; Ask and Allowed, Allow and Ask, may raise
+   * it, so the renderers draw them inert while an agent may drive Yam, and
+   * the broker refuses them then from the app (design §10.2).
+   */
+  accessAction(
+    {
+      id: "access.switch",
+      label: "Change what Yam may control",
+      cli: "yam access switch <capability> <off|ask|allowed>",
+      needs: [
+        // The switch chosen on Access answers it: the cockpit's `w` asks only what to change it to.
+        { name: "capability", label: "Which: screen, pointer, keyboard, clipboard, windows, programs or apps", placeholder: "screen", satisfiedBy: ["selected"] },
+        { name: "state", label: "Off, ask or allowed", placeholder: "ask" },
+      ],
+      async run(service, args) {
+        const capability = argText(args, "capability", "selected");
+        const state = argText(args, "state")?.toLowerCase();
+        if (capability === undefined || state === undefined) return refused("Choose what to change, and whether it is off, ask or allowed.");
+        const words = state === "off" ? "Turned off. No agent may use it, whatever it was allowed." : state === "allowed" ? "Allowed for the programs you allow; every other agent asks." : "Agents ask you first.";
+        return await accessCall(() => service.postAccessControlsSwitches({ capability, state }), words);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.known",
+      label: "Allow, ask about or deny a program",
+      cli: "yam access known <allow|ask|deny> --agent <agent>",
+      needs: [
+        { name: "agent", label: "Which agent", placeholder: "Claude Code", satisfiedBy: ["selected", "program", "name"] },
+        { name: "effect", label: "Allow, ask or deny", placeholder: "ask" },
+      ],
+      async run(service, args) {
+        const effect = argText(args, "effect")?.toLowerCase();
+        /*
+         * Or the line chosen on Access, as the cockpit chooses it: a path is a
+         * program, an agent's id an agent, anything else the name it gives.
+         */
+        const chosen = argText(args, "selected");
+        const agent = argText(args, "agent") ?? (chosen !== undefined && /^[ap]_/.test(chosen) ? chosen : undefined);
+        const program = argText(args, "program") ?? (chosen !== undefined && /^[\\/]|^[A-Za-z]:[\\/]/.test(chosen) ? chosen : undefined);
+        const name = argText(args, "name") ?? (chosen !== undefined && agent === undefined && program === undefined ? chosen : undefined);
+        if (effect === undefined || (agent === undefined && program === undefined && name === undefined)) return refused("Choose the program, and whether to allow, ask about or deny it.");
+        const who = program !== undefined ? { program } : name !== undefined ? { name } : { agent: agent! };
+        const words = effect === "allow" ? "Allowed. It uses what is Allowed without asking you." : effect === "deny" ? "Denied. It may not use this computer." : "It asks you first.";
+        return await accessCall(() => service.postAccessControlsKnown({ effect, ...who }), words);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.forget-known",
+      label: "Take a program off the known programs",
+      cli: "yam access known --forget <id>",
+      needs: [{ name: "known", label: "Which program" }],
+      async run(service, args) {
+        const id = argText(args, "known");
+        if (id === undefined) return refused("Choose the program to take off the list.");
+        return await accessCall(() => service.deleteAccessControlsKnownById(id), "Taken off the list. It asks you first, as anything not listed does.");
+      },
+    },
+    // Taking a Deny off the list lets it ask again: an agent that can click must not.
+    raising,
+  ),
   accessAction(
     {
       id: "access.export-log",

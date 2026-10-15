@@ -15,7 +15,14 @@
  * lists requests as they arrive and answers them with a key.
  */
 import { openSetting } from "../open-setting.js";
-import { ACCESS_OPERATIONS, type AccessOperationDescriptor } from "@svatah/yam-contract";
+import { ACCESS_OPERATIONS, CAPABILITY_WORDS, SWITCH_WORDS, type AccessOperationDescriptor, type Capability, type SwitchState } from "@svatah/yam-contract";
+
+/** A known program's setting, as a person reads it (D12). */
+const KNOWN_WORDS: Readonly<Record<"allow" | "ask" | "deny", string>> = {
+  allow: "Allow — uses what is Allowed without asking",
+  ask: "Ask",
+  deny: "Deny — may not use this computer",
+};
 import { HIDDEN_CHARACTERS, INPUT_SHOWN_MS, agentName, hasHidden, heldWords, said, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
@@ -78,6 +85,8 @@ function requestFor(operation: AccessOperationDescriptor, args: ParsedArgs): { p
     } else delete values["unattended"];
     delete values["display"];
   }
+  // `yam access switch <capability> <state>` (D12): the state may be given bare too.
+  if (operation.name === "switch" && values["state"] === undefined && args.command[3] !== undefined) values["state"] = args.command[3];
   let path = operation.service.path;
   for (const [name, value] of Object.entries(values)) {
     if (path.includes(`:${name}`)) {
@@ -197,6 +206,36 @@ export function accessSentence(name: string, status: number, body: unknown): str
         )
         .join("\n");
     }
+    case "controls": {
+      /*
+       * What Yam may control and with whom (D12), as Access draws it: each
+       * switch in a person's words, then each known program and what it may do.
+       */
+      const switches = (answer["switches"] ?? []) as Array<{ capability: Capability; state: SwitchState }>;
+      const known = (answer["known"] ?? []) as Array<{ id: string; label: string; effect: "allow" | "ask" | "deny"; identity: { kind: string; path?: string } }>;
+      const width = Math.max(...switches.map((one) => CAPABILITY_WORDS[one.capability].name.length), 0);
+      return [
+        ...(typeof answer["problem"] === "string" ? [`${answer["problem"]} Every switch is read as Ask, and no program as Allow, until it is fixed.`] : []),
+        "What Yam may control:",
+        ...switches.map((one) => `  ${CAPABILITY_WORDS[one.capability].name.padEnd(width)}  ${SWITCH_WORDS[one.state].label.padEnd(7)}  ${SWITCH_WORDS[one.state].sentence}`),
+        "",
+        "Known programs:",
+        ...(known.length === 0
+          ? ["  None yet. Anything not listed is asked about; yam access known allow --agent <id> lists one."]
+          : known.map((one) => `  ${one.id}  ${one.label}  ${KNOWN_WORDS[one.effect]}  (${one.identity.kind === "agent" ? "paired agent" : one.identity.kind === "executable" ? `program at ${one.identity.path ?? ""}` : "a name it gives itself"})`)),
+        "  Anything not listed: Ask.",
+      ].join("\n");
+    }
+    case "switch": {
+      const sentence = answer["sentence"];
+      return typeof sentence === "string" ? sentence : "Changed.";
+    }
+    case "known": {
+      const one = answer["known"] as { label: string; effect: "allow" | "ask" | "deny" };
+      return `${one.label}: ${KNOWN_WORDS[one.effect]}.`;
+    }
+    case "forget-known":
+      return "Taken off the list. It is asked about again, as anything not listed is.";
     case "adopt-broker":
       return String(answer["note"] ?? "The broker is going; Yam starts the next one.");
     case "approve":
@@ -290,6 +329,17 @@ export async function accessCommand(args: ParsedArgs, io: CommandIo): Promise<Ex
     const answer = await accessBroker(broker, "POST", "/access/agents", { name: pairing, ...(profile === undefined ? {} : { profile }) });
     if (json) io.out(JSON.stringify(answer.body, null, 2));
     else io.out(accessSentence("pair", answer.status, answer.body));
+    return exitFor(answer.status, answer.body);
+  }
+  /*
+   * `yam access known --forget <id>` (D12): the other route of the known
+   * programs, as `agents --forget` is of the agents.
+   */
+  const unlisting = operation.name === "known" ? stringOption(args, "forget") : undefined;
+  if (unlisting !== undefined) {
+    const answer = await accessBroker(broker, "DELETE", `/access/controls/known/${encodeURIComponent(unlisting)}`);
+    if (json) io.out(JSON.stringify(answer.body, null, 2));
+    else io.out(accessSentence("forget-known", answer.status, answer.body));
     return exitFor(answer.status, answer.body);
   }
   const renaming = operation.name === "agents" ? stringOption(args, "rename") : undefined;

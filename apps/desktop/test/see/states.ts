@@ -62,6 +62,38 @@ export const QUIET: NonNullable<FakeResponses["access"]> = {
 const PERSON_ACCESS: NonNullable<FakeResponses["access"]> = { status: personStatus(), agents: PERSON.agents, os: PERSON.os };
 
 /**
+ * What Yam may control and with whom (D12, W2U-90), as the broker answers a
+ * person: the screen off, the pointer and the keyboard allowed, the rest at
+ * Ask; Claude Code, paired, set to Allow; a program by its path set to Deny;
+ * and cursor, connected and never paired, known only by the name it gives
+ * itself — Ask, and never offered Allow, with the sentence that says why.
+ */
+const CONTROLS_STATUS: Raw = {
+  switches: [
+    ["screen", "off", "The screen", "See the windows on your screen."],
+    ["pointer", "allowed", "The pointer", "Move and click your pointer."],
+    ["keyboard", "allowed", "The keyboard", "Type, press keys, and press the shortcuts your computer keeps for itself."],
+    ["clipboard", "ask", "The clipboard", "Read what you copied, and copy over it."],
+    ["windows", "ask", "Windows", "Move, resize, minimise and close windows."],
+    ["programs", "ask", "Programs", "Start programs as you."],
+    ["apps", "ask", "Apps", "Use applications that are already open, and join a browser that is already running."],
+  ].map(([capability, state, name, covers]) => ({ capability, state, name, covers, permissions: [] })),
+  states: {
+    off: { label: "Off", sentence: "No agent may, whatever it was allowed." },
+    ask: { label: "Ask", sentence: "Agents ask you first, unless you allowed them already." },
+    allowed: { label: "Allowed", sentence: "Programs you set to Allow may, without asking; every other agent asks." },
+  },
+  known: [
+    { id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "You (Yam)", setAt: "2026-09-09T18:00:00.000Z" },
+    { id: "k_tool", identity: { kind: "executable", path: "/usr/local/bin/some-agent-host" }, label: "some-agent-host", effect: "deny", setBy: "You (Yam)", setAt: "2026-09-09T18:00:00.000Z" },
+  ],
+  unlisted: "ask",
+  nameNotAllowed:
+    "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.",
+};
+const CONTROLS: NonNullable<FakeResponses["access"]> = { status: personStatus({ requests: [], controls: CONTROLS_STATUS }), agents: PERSON.agents, os: PERSON.os };
+
+/**
  * Before the broker's first answer (W3A-45): what the service says of Access
  * while its broker has taken the connection and not answered — nothing, for
  * as long as the window looks.
@@ -532,6 +564,26 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "access-one-request", kind: "request", screen: "access", responses: project({ access: PERSON_ACCESS }), reach: async (page) => goTo(page, "access") },
   { name: "access-many-requests", kind: "many", screen: "access", responses: project({ access: MANY_REQUESTS }), reach: async (page) => goTo(page, "access") },
   { name: "access-stopped", kind: "stopped", screen: "access", responses: project({ access: STOPPED }), reach: async (page) => goTo(page, "access") },
+  {
+    name: "access-controls",
+    kind: "many",
+    screen: "access",
+    responses: project({ access: CONTROLS }),
+    shows: ["#access-switches-section", "#access-known-section", "#access-known-names"],
+    reach: async (page) => goTo(page, "access"),
+  },
+  {
+    // The same, read down to the known programs: what a person sees there, and the sentence under them.
+    name: "access-known-programs",
+    kind: "many",
+    screen: "access",
+    responses: project({ access: CONTROLS }),
+    shows: ["#access-known-section", "#access-known-names", "#access-known-allow-p-cursor"],
+    reach: async (page) => {
+      await goTo(page, "access");
+      await page.locator("#access-known-names").scrollIntoViewIfNeeded();
+    },
+  },
   /* Access on Linux: its permission row, which no state drew (W2U-65). */
   {
     name: "access-linux",

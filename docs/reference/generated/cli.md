@@ -422,6 +422,47 @@ Agents that have connected, paired or not; pair one, rename one, or forget one a
 Exit codes: 0 ok · 10 refused
 ```
 
+### `yam access controls`
+
+```text
+yam access controls [--json]
+
+What Yam may control and with whom: each switch — the screen, the pointer, the keyboard, the clipboard, windows, programs, apps — Off, Ask or Allowed, and each known program, Allow, Ask or Deny. Anything not listed is Ask.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access switch`
+
+```text
+yam access switch <screen|pointer|keyboard|clipboard|windows|programs|apps> <off|ask|allowed> [--json]
+
+Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). Allowed never covers Yam, terminals, browsers and the rest of the sensitive set, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused · 64 usage
+```
+
+### `yam access known`
+
+```text
+yam access known <allow|ask|deny> (--agent <id> | --program <path> | --name <name>) [--json]
+       yam access known --forget <id> [--json]
+
+Allow, ask about or deny a known program. --agent names a paired agent, or a connected one; --program a program by its path, which Yam checks (on macOS by its signature too). A name is only what an agent calls itself, so --name, or an agent that is not paired, can be ask or deny but never allow. --forget takes one off the list, so it is asked about again.
+
+  --agent <id>      an agent: paired, or connected
+  --program <path>  a program by its path
+  --name <name>     a name an agent gives itself: ask or deny only
+  --forget <id>     take a known program off the list
+  --json            one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused · 64 usage
+```
+
 ### `yam access adopt-broker`
 
 ```text

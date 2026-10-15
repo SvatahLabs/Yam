@@ -1415,6 +1415,45 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                 ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true }]),
               ]),
             ]),
+        /*
+         * What Yam may control, and with whom (D12, W2U-90; design §16.3): each
+         * switch, and each known program, chosen with j k and changed with
+         * `w` and `p`, which ask what to change it to. A name an agent gives
+         * itself is never Allow, and the line under it says why.
+         */
+        ...(state.switches.length === 0
+          ? []
+          : [
+              heading(`what Yam may control · ${state.switches.some((one) => one.state === "off") ? `${String(state.switches.filter((one) => one.state === "off").length)} off` : "nothing off"}`),
+              ...(state.controlsNote === undefined ? [] : wrapped(state.controlsNote, 36).map((one, at) => ({ key: `controls-unread-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] }))),
+              ...state.switches.map((one) => ({
+                key: `switch:${one.capability}`,
+                cells: [
+                  text(one.name, { width: 14 }),
+                  pill({ tone: one.state === "off" ? "fail" : one.state === "allowed" ? "pass" : "neutral", label: one.label }, 9),
+                  dim(one.covers, { grow: true }),
+                ],
+                // What it covers whole, wrapped under itself: cut, "Read what you cop…" said nothing (EX-03).
+                wrap: true,
+                select: { selected: one.capability },
+              })),
+            ]),
+        ...(state.switches.length === 0 && state.known.length === 0
+          ? []
+          : [
+              heading(`known programs · ${state.known.filter((one) => one.listed).length} listed`),
+              ...state.known.flatMap((one) => [
+                {
+                  key: `known:${one.id ?? one.names.agent ?? one.names.program ?? one.names.name ?? one.who}`,
+                  cells: [text(one.who, { width: 14 }), pill({ tone: one.effect === "deny" ? "fail" : one.effect === "allow" ? "pass" : "neutral", label: one.label }, 9), dim(`known by ${one.by}`, { grow: true })],
+                  wrap: true,
+                  select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
+                },
+                ...(one.noAllow === undefined ? [] : [{ ...kv("", "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true }]),
+              ]),
+              { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
+              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),
+            ]),
       ],
     },
     inspector: {

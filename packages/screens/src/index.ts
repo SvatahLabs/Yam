@@ -148,8 +148,13 @@ export {
   INPUT_SHOWN_MS,
   everythingSentence,
   unpairedMark,
+  KNOWN_WORDS,
   type AccessState,
   type AccessRequestRow,
+  type AccessSwitch,
+  type KnownRow,
+  type KnownEffect,
+  type SwitchState,
   type ChipKind,
 } from "./screens/access.js";
 export { foldName } from "./screens/names.js";

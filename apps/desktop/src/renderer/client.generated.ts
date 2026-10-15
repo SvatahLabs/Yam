@@ -21,11 +21,13 @@ export interface ServiceEndpoint {
 
 export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "deleteAccessAgentsById", verb: "delete", path: "/access/agents/{id}", summary: "Forget an agent and its grants (person)" },
+  { id: "deleteAccessControlsKnownById", verb: "delete", path: "/access/controls/known/{id}", summary: "Take a program off the known programs (person)" },
   { id: "deleteAccessGrantsById", verb: "delete", path: "/access/grants/{id}", summary: "Revoke a grant (person; an agent its own)" },
   { id: "deleteAccessSharesBySessionByAgent", verb: "delete", path: "/access/shares/{session}/{agent}", summary: "Take back a session shared with an agent (person)" },
   { id: "deleteSessionsBySession", verb: "delete", path: "/sessions/{session}", summary: "Close a surface session (SF-05)" },
   { id: "getAccess", verb: "get", path: "/access", summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)" },
   { id: "getAccessAgents", verb: "get", path: "/access/agents", summary: "Every agent, connected or gone (person)" },
+  { id: "getAccessControls", verb: "get", path: "/access/controls", summary: "What Yam may control and which programs it knows: each switch, and each known program (person)" },
   { id: "getAccessGrants", verb: "get", path: "/access/grants", summary: "Every grant, by agent and permission (person)" },
   { id: "getAccessLog", verb: "get", path: "/access/log", summary: "The audit, verified with ?verify=true (person)" },
   { id: "getAccessOs", verb: "get", path: "/access/os", summary: "The operating system's permissions (person)" },
@@ -59,6 +61,8 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postAccessBrokerAdopt", verb: "post", path: "/access/broker/adopt", summary: "Move the broker under the app (person)" },
   { id: "postAccessChord", verb: "post", path: "/access/chord", summary: "Say whether the app's global stop chord is registered (person, the app)" },
   { id: "postAccessConfirmations", verb: "post", path: "/access/confirmations", summary: "Confirm an agent configuration's launch grants, once (person)" },
+  { id: "postAccessControlsKnown", verb: "post", path: "/access/controls/known", summary: "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)" },
+  { id: "postAccessControlsSwitches", verb: "post", path: "/access/controls/switches", summary: "Turn one capability Off, to Ask, or Allowed (person)" },
   { id: "postAccessGrants", verb: "post", path: "/access/grants", summary: "Grant a permission to an agent (person)" },
   { id: "postAccessOsByPermission", verb: "post", path: "/access/os/{permission}", summary: "Ask the operating system for a permission (person)" },
   { id: "postAccessRequests", verb: "post", path: "/access/requests", summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)" },
@@ -142,6 +146,11 @@ export class GeneratedServiceClient {
     return await this.call("delete", `/access/agents/${encodeURIComponent(id)}`, { });
   }
 
+  /** `DELETE /access/controls/known/{id}` — Take a program off the known programs (person) */
+  async deleteAccessControlsKnownById(id: string): Promise<unknown> {
+    return await this.call("delete", `/access/controls/known/${encodeURIComponent(id)}`, { });
+  }
+
   /** `DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own) */
   async deleteAccessGrantsById(id: string): Promise<unknown> {
     return await this.call("delete", `/access/grants/${encodeURIComponent(id)}`, { });
@@ -165,6 +174,11 @@ export class GeneratedServiceClient {
   /** `GET /access/agents` — Every agent, connected or gone (person) */
   async getAccessAgents(): Promise<unknown> {
     return await this.call("get", `/access/agents`, { });
+  }
+
+  /** `GET /access/controls` — What Yam may control and which programs it knows: each switch, and each known program (person) */
+  async getAccessControls(): Promise<unknown> {
+    return await this.call("get", `/access/controls`, { });
   }
 
   /** `GET /access/grants` — Every grant, by agent and permission (person) */
@@ -330,6 +344,16 @@ export class GeneratedServiceClient {
   /** `POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person) */
   async postAccessConfirmations(body?: unknown): Promise<unknown> {
     return await this.call("post", `/access/confirmations`, { body, });
+  }
+
+  /** `POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) */
+  async postAccessControlsKnown(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/controls/known`, { body, });
+  }
+
+  /** `POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person) */
+  async postAccessControlsSwitches(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/controls/switches`, { body, });
   }
 
   /** `POST /access/grants` — Grant a permission to an agent (person) */

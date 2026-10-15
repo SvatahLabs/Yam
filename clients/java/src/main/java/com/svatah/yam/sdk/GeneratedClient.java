@@ -28,11 +28,13 @@ public class GeneratedClient {
   /** Every route, for the drift check and for a caller listing them. */
   public static final List<String> ENDPOINTS = List.of(
       "DELETE /access/agents/{id}",
+      "DELETE /access/controls/known/{id}",
       "DELETE /access/grants/{id}",
       "DELETE /access/shares/{session}/{agent}",
       "DELETE /sessions/{session}",
       "GET /access",
       "GET /access/agents",
+      "GET /access/controls",
       "GET /access/grants",
       "GET /access/log",
       "GET /access/os",
@@ -66,6 +68,8 @@ public class GeneratedClient {
       "POST /access/broker/adopt",
       "POST /access/chord",
       "POST /access/confirmations",
+      "POST /access/controls/known",
+      "POST /access/controls/switches",
       "POST /access/grants",
       "POST /access/os/{permission}",
       "POST /access/requests",
@@ -210,6 +214,11 @@ public class GeneratedClient {
     return call("delete", "/access/agents/" + segment(id), null, "application/json");
   }
 
+  /** {@code DELETE /access/controls/known/{id}} — Take a program off the known programs (person) */
+  public String deleteAccessControlsKnownById(String id) {
+    return call("delete", "/access/controls/known/" + segment(id), null, "application/json");
+  }
+
   /** {@code DELETE /access/grants/{id}} — Revoke a grant (person; an agent its own) */
   public String deleteAccessGrantsById(String id) {
     return call("delete", "/access/grants/" + segment(id), null, "application/json");
@@ -233,6 +242,11 @@ public class GeneratedClient {
   /** {@code GET /access/agents} — Every agent, connected or gone (person) */
   public String getAccessAgents() {
     return call("get", "/access/agents", null, "application/json");
+  }
+
+  /** {@code GET /access/controls} — What Yam may control and which programs it knows: each switch, and each known program (person) */
+  public String getAccessControls() {
+    return call("get", "/access/controls", null, "application/json");
   }
 
   /** {@code GET /access/grants} — Every grant, by agent and permission (person) */
@@ -398,6 +412,16 @@ public class GeneratedClient {
   /** {@code POST /access/confirmations} — Confirm an agent configuration's launch grants, once (person) */
   public String postAccessConfirmations(String body) {
     return call("post", "/access/confirmations", body, "application/json");
+  }
+
+  /** {@code POST /access/controls/known} — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) */
+  public String postAccessControlsKnown(String body) {
+    return call("post", "/access/controls/known", body, "application/json");
+  }
+
+  /** {@code POST /access/controls/switches} — Turn one capability Off, to Ask, or Allowed (person) */
+  public String postAccessControlsSwitches(String body) {
+    return call("post", "/access/controls/switches", body, "application/json");
   }
 
   /** {@code POST /access/grants} — Grant a permission to an agent (person) */

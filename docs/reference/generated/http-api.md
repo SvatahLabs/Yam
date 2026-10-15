@@ -81,6 +81,10 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/access/agents` | Pair an agent: a record with its own credential, and the configuration that carries it (person) |
 | `PATCH` | `/access/agents/{id}` | Rename an agent (person) |
 | `DELETE` | `/access/agents/{id}` | Forget an agent and its grants (person) |
+| `GET` | `/access/controls` | What Yam may control and which programs it knows: each switch, and each known program (person) |
+| `POST` | `/access/controls/switches` | Turn one capability Off, to Ask, or Allowed (person) |
+| `POST` | `/access/controls/known` | Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) |
+| `DELETE` | `/access/controls/known/{id}` | Take a program off the known programs (person) |
 | `POST` | `/access/broker/adopt` | Move the broker under the app (person) |
 | `POST` | `/decide` | Ask the decision point about an operation that runs outside the broker |
 | `GET` | `/openapi.json` | This document |

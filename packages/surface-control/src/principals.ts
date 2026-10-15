@@ -308,6 +308,8 @@ export class Principals {
         readonly live: boolean;
         readonly paired?: string;
         readonly server?: string;
+        /** The program that started its MCP server, read from the operating system: what a known program names (D12). */
+        readonly host?: string;
       }
     | undefined {
     if (connection.principal.kind !== "agent") return undefined;
@@ -328,6 +330,7 @@ export class Principals {
       live: record.live,
       ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
       ...(server === undefined ? {} : { server }),
+      ...(record.principal.host === undefined ? {} : { host: record.principal.host.executable }),
     };
   }
 
@@ -368,13 +371,15 @@ export class Principals {
   }
 
   /** One agent this broker knows, by its id. */
-  agentOfId(id: string): { readonly configuration?: string; readonly paired?: string } | undefined {
+  agentOfId(id: string): { readonly configuration?: string; readonly paired?: string; readonly name?: string } | undefined {
     const record = this.agents.get(id);
     return record === undefined
       ? undefined
       : {
           ...(record.principal.configuration === undefined ? {} : { configuration: record.principal.configuration }),
           ...(record.principal.agent === undefined ? {} : { paired: record.principal.agent }),
+          // The name its client declared: all Yam knows of an agent that is not paired (D12).
+          ...(record.principal.client?.name === undefined ? {} : { name: record.principal.client.name }),
         };
   }
 
