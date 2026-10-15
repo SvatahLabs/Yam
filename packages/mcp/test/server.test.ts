@@ -13,7 +13,7 @@
  * transports; the in-memory one just does not require a second process, and
  * spawning one would make the test measure stdio framing rather than the tools.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -702,12 +702,8 @@ describe("a paired agent over stdio (PA-16, CA-U07)", () => {
  */
 function cliOutsideAgent(...args: string[]): { stdout: string } {
   const out = join(mkdtempSync(join(tmpdir(), "yam-outside-")), "out.json");
-  const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
   const line = [process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"].map(q).join(" ");
-  spawnSync("sh", ["-c", `( CI=true ${line} > ${q(out)}.part 2>/dev/null; mv ${q(out)}.part ${q(out)} ) &`], { encoding: "utf8" });
-  const until = Date.now() + 60_000;
-  while (!existsSync(out) && Date.now() < until) spawnSync("sleep", ["0.1"]);
-  return { stdout: existsSync(out) ? readFileSync(out, "utf8") : "" };
+  return { stdout: outside(`CI=true ${line} > ${q(out)}.part 2>/dev/null; mv ${q(out)}.part ${q(out)}`, out, args) };
 }
 
 /**
@@ -716,15 +712,72 @@ function cliOutsideAgent(...args: string[]): { stdout: string } {
  */
 function cliAsPerson(...args: string[]): { stdout: string } {
   const out = join(mkdtempSync(join(tmpdir(), "yam-person-")), "out.json");
-  const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
   const pty = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
   const inner = ["/bin/sh", "-c", 'exec "$@" 2>/dev/null', "sh", process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"];
   const line = ["python3", "-I", pty, ...inner].map(q).join(" ");
-  spawnSync("sh", ["-c", `( CI=true ${line} > ${q(out)}.part; mv ${q(out)}.part ${q(out)} ) &`], { encoding: "utf8" });
+  return { stdout: outside(`CI=true ${line} > ${q(out)}.part; mv ${q(out)}.part ${q(out)}`, out, args).replace(/\r\n/g, "\n") };
+}
+
+const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
+
+/*
+ * W3B-13: a command these two started and that did not answer in time was
+ * left running — its detached subshell, the pty helper and `yam` itself, three
+ * processes re-parented to the system and never ended (seen during wave 3b's
+ * gate on this Mac, the owner's report). Each detached tree is now recorded,
+ * ended when its command does not answer within a minute — the test then
+ * fails, saying which — and checked for after every test.
+ */
+const detachedTrees = new Set<number>();
+
+/** Run `command` in a subshell left with no parent in this tree; wait for `out`; end the tree and fail if it never comes. */
+function outside(command: string, out: string, args: readonly string[]): string {
+  const started = spawnSync("sh", ["-c", `( ${command} ) > /dev/null 2>&1 < /dev/null & echo $!`], { encoding: "utf8" });
+  const root = Number(started.stdout.trim());
+  if (Number.isInteger(root) && root > 0) detachedTrees.add(root);
   const until = Date.now() + 60_000;
   while (!existsSync(out) && Date.now() < until) spawnSync("sleep", ["0.1"]);
-  return { stdout: existsSync(out) ? readFileSync(out, "utf8").replace(/\r\n/g, "\n") : "" };
+  if (!existsSync(out)) {
+    const ended = endTree(root);
+    detachedTrees.delete(root);
+    throw new Error(`yam surface ${args.join(" ")} did not answer within 60 s; its processes ${ended.join(", ")} were ended`);
+  }
+  // Answered: what is left of its tree is on its way out.
+  for (let waited = 0; waited < 50 && treeOf(root).length > 0; waited += 1) spawnSync("sleep", ["0.1"]);
+  if (treeOf(root).length === 0) detachedTrees.delete(root);
+  return readFileSync(out, "utf8");
 }
+
+/** A process and its descendants, by `ps`, that are still running. */
+function treeOf(root: number): number[] {
+  const rows = (spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout ?? "")
+    .split("\n")
+    .map((one) => one.trim().split(/\s+/).map(Number))
+    .filter((one) => one.length === 2 && one.every(Number.isInteger));
+  const found: number[] = rows.some(([pid]) => pid === root) ? [root] : [];
+  for (let at = 0; at < found.length; at += 1) for (const [pid, parent] of rows) if (parent === found[at] && !found.includes(pid!)) found.push(pid!);
+  return found;
+}
+
+/** End a process and its descendants, deepest first; answers what was running. */
+function endTree(root: number): number[] {
+  const tree = treeOf(root);
+  for (const pid of [...tree].reverse()) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Gone meanwhile.
+    }
+  }
+  return tree;
+}
+
+afterEach(() => {
+  const left = [...detachedTrees].flatMap((root) => treeOf(root));
+  for (const root of detachedTrees) endTree(root);
+  detachedTrees.clear();
+  expect(left, "a command the test started outside the agent was still running when its test ended").toEqual([]);
+});
 
 describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
   /**
