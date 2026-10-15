@@ -428,7 +428,7 @@ class GeneratedClient:
         return self._call("post", f"/sessions/{session}/describe", body=body)
 
     def post_sessions_by_session_input(self, session, body: Any = None) -> Any:
-        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)"""
+        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)"""
         return self._call("post", f"/sessions/{session}/input", body=body)
 
     def post_sessions_by_session_read(self, session, body: Any = None) -> Any:

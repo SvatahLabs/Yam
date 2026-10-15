@@ -29,6 +29,10 @@ import type {
   CheckSubject,
   Config,
   ElementDescription,
+  Frame as ViewportFrame,
+  FrameRequest,
+  InputRequest,
+  InputResult,
   Predicate,
   ReadKind,
   Ref,
@@ -56,6 +60,7 @@ import {
   waitForPage,
 } from "@svatah/yam-surface";
 import { describeElement } from "./page-script.js";
+import { ViewportInput } from "./viewport.js";
 import { PICKED_ATTRIBUTE, PICKER_SCRIPT } from "./picker.js";
 import { OBSERVED_ATTRIBUTE, OBSERVER_BINDING, OBSERVER_SCRIPT, type ScriptedAction } from "./observer.js";
 import { coordsOf, locatorFor } from "./locate.js";
@@ -182,9 +187,13 @@ export const PLAYWRIGHT_CAPABILITIES: Capabilities = {
   observe: true,
   // A page has no window frame of its own to publish.
   windowChrome: false,
-  // Computer control is the display adapter's alone (computer-control design §10).
-  pointer: false,
-  keyboard: false,
+  /*
+   * Points inside a page (computer-control CC-12, CA-K09): the page's own mouse
+   * and keyboard, in its viewport's frame. Not the clipboard, which is the
+   * computer's, and not hit-testing, which `point` brings (CA-K10).
+   */
+  pointer: true,
+  keyboard: true,
   clipboard: false,
   hitTest: false,
   screenshot: true,
@@ -235,6 +244,8 @@ export class PlaywrightSurface implements AgentSurface {
   /** The observer's handler while `observe` runs; the binding is exposed once per context. */
   private observer: ((event: ObservedEvent) => void | Promise<void>) | undefined;
   private observerExposed: BrowserContext | undefined;
+  /** The viewport's frames and the page's own mouse and keyboard (CA-K09). */
+  private readonly viewport = new ViewportInput(() => this.page());
 
   constructor(private readonly options: PlaywrightAdapterOptions = {}) {}
 
@@ -1572,6 +1583,29 @@ export class PlaywrightSurface implements AgentSurface {
         if (!space.ownsHandle(ref)) await handle.dispose().catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * A screenshot of the viewport with its frame (computer-control design
+   * §11.1, CA-K09): CSS pixels from the page's top-left, scaled to the limits
+   * asked for. The broker chooses `path`, in its own store (§11.5).
+   */
+  async screenshotFrame(path: string, request: FrameRequest = {}): Promise<ViewportFrame> {
+    return await this.viewport.screenshot(path, request);
+  }
+
+  /**
+   * Input by point inside the page (computer-control design §12.1, CA-K09):
+   * through the page's own mouse and keyboard, with points in a viewport
+   * frame. A page needs no guard set — nothing leaves it — so none is read.
+   */
+  async input(request: InputRequest, options: { signal?: AbortSignal; screenshotPath?: string } = {}): Promise<InputResult> {
+    const page = this.page();
+    const before = page.url();
+    const result = await this.viewport.run(request, options);
+    // A click that navigated leaves the references of the page before it behind, as `navigate` does.
+    if (!page.isClosed() && page.url() !== before) await this.refs().reset();
+    return result;
   }
 
   async state(): Promise<SessionState> {

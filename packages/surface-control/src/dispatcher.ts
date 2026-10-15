@@ -1210,6 +1210,18 @@ function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
 }
 
 /**
+ * Whether a session takes points inside a page (computer-control CC-12,
+ * CA-K09): a web session whose adapter runs input through the page's own
+ * mouse and keyboard, in its viewport's frame. It was opened under `web.open`,
+ * and nothing it sends leaves the page, so it needs no guard set, no operating
+ * system permission and no helper. A native application's session is neither
+ * this nor a display, and takes no input by point.
+ */
+function takesPointsInPage(entry: { adapter: string; targetId?: string; surface: { kind: string } }): boolean {
+  return !isDisplay(entry) && entry.surface.kind === "web";
+}
+
+/**
  * A batch's envelope status (design §12.1): the first event that did not
  * succeed says it, as the computer-use convention has it — run in order, stop
  * at the first failure, answer every event — with every outcome in the result.
@@ -1235,6 +1247,13 @@ function batchEnvelope(requestId: string, session: string, result: InputResult, 
  * set the principal's grants make (`guard`); the session runs it, each event
  * checked against that set where it is injected. Holds and leases are by the
  * display (§10.1), so two principals cannot inject into one at once.
+ *
+ * And inside a page (CC-12, CA-K09): a web session runs the batch through the
+ * page's own mouse and keyboard, with points in its viewport's frame, under
+ * the rules any act on the session has — whose session it is (PA-15), a stop,
+ * a hold — and no guard set, because nothing it sends leaves the page. Any
+ * other session, a native application's included, takes no input by point,
+ * whatever its grants: refused here, before its adapter is called.
  */
 export async function dispatchInput(
   ctx: DispatchContext,
@@ -1254,10 +1273,11 @@ export async function dispatchInput(
   declare(ctx, input.session, input.secrets);
   const entry = ctx.sessions.get(input.session);
   if (!entry) return sessionNotFound(requestId, input.session);
-  if (!isDisplay(entry) || typeof entry.surface.input !== "function") {
+  const inPage = takesPointsInPage(entry);
+  if ((!isDisplay(entry) && !inPage) || typeof entry.surface.input !== "function") {
     return refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", "This session takes no input by point: use act on its elements.", { adapter: entry.adapter });
   }
-  if (input.guard === undefined) {
+  if (!inPage && input.guard === undefined) {
     return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Input on the whole screen goes only through Yam's decision point. Nothing was sent.", { kind: "grant", permissions: ["input.pointer", "input.keyboard"] });
   }
   const begun = await beginMutation(ctx, input, requestId, "input");
@@ -1269,7 +1289,7 @@ export async function dispatchInput(
     // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
     const { hits, ...result } = await entry.surface.input(
       { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
-      { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
+      { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
     );
     const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
     if (path !== undefined && result.frame !== undefined) store.seal(path);
@@ -1449,6 +1469,20 @@ export async function dispatchScreenshot(
           ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
         },
         { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
+      );
+      store.seal(outPath);
+      return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+    }
+    if (takesPointsInPage(entry) && entry.surface.screenshotFrame !== undefined) {
+      // A page's viewport, with the frame a point inside it is given in (CC-12, CA-K09).
+      const frame = await entry.surface.screenshotFrame(
+        outPath,
+        {
+          ...(input.region === undefined ? {} : { region: input.region }),
+          ...(input.maxLongEdge === undefined ? {} : { maxLongEdge: input.maxLongEdge }),
+          ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
+        },
+        ctx.signal === undefined ? {} : { signal: ctx.signal },
       );
       store.seal(outPath);
       return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);

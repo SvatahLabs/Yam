@@ -2135,7 +2135,7 @@
     },
     "/sessions/{session}/input": {
       "post": {
-        "summary": "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)",
+        "summary": "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)",
         "security": [
           {
             "bearerAuth": []

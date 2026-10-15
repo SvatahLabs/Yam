@@ -1,0 +1,182 @@
+/**
+ * Points inside a page (computer-control CC-12's web half, design §11.1 and
+ * §12; CA-K09): the viewport's frame, and input through the page's own mouse
+ * and keyboard.
+ *
+ * Every positive case is read back from the page's own record of what it
+ * received — `/oracle`'s `window.oracle.events`, or the canvas page's output —
+ * which the adapter does not write. Every refusal is shown to have sent
+ * nothing: the oracle's record stays empty.
+ */
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { frameSchema, inputResultSchema } from "@svatah/yam-schema";
+import { PAGE_KEY_NAMES, pageKeyOf } from "../src/viewport.js";
+import type { PlaywrightSurface } from "../src/index.js";
+import { expect, test } from "./fixtures.js";
+
+const shot = (): string => join(mkdtempSync(join(tmpdir(), "yam-viewport-")), "frame.png");
+
+type Recorded = { type: string; isTrusted: boolean; clientX: number; clientY: number; target: string | null; button: number; detail: number; shift: boolean; ctrl: boolean; alt: boolean; key?: string; deltaX: number; deltaY: number; value?: string };
+async function recorded(surface: PlaywrightSurface, type?: string): Promise<Recorded[]> {
+  const all = JSON.parse(String((await surface.act("evaluate", undefined, { expression: "JSON.stringify(window.oracle.events)" })).value)) as Recorded[];
+  return type === undefined ? all : all.filter((one) => one.type === type);
+}
+
+test.describe("a page's frame is its viewport (design §11.1)", () => {
+  test("a screenshot answers a frame at the viewport's top-left, in CSS pixels, sized as the image is", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    const path = shot();
+    const frame = await surface.screenshotFrame(path);
+    expect(frameSchema.parse(frame)).toEqual(frame);
+    expect(frame).toMatchObject({ display: "viewport", origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 720, masked: [] });
+    // The image is the size the frame says.
+    const png = readFileSync(path);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 720]);
+  });
+
+  test("past the limits the image is scaled down, and a point in it lands where the transform says", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    const path = shot();
+    const frame = await surface.screenshotFrame(path, { maxLongEdge: 640 });
+    expect(frame).toMatchObject({ origin: { x: 0, y: 0 }, scale: 2, width: 640, height: 360 });
+    const png = readFileSync(path);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([640, 360]);
+    // (60, 70) in the frame is (120, 140) in the viewport: origin + p × scale.
+    const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 60, y: 70 } }] });
+    expect(ran.outcomes[0]?.status).toBe("succeeded");
+    expect(ran.cursor).toEqual({ x: 60, y: 70 });
+    expect((await recorded(surface, "click")).map((one) => [one.clientX, one.clientY, one.target, one.isTrusted])).toEqual([[120, 140, "target", true]]);
+  });
+
+  test("a region's frame starts at the region's top-left", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    const frame = await surface.screenshotFrame(shot(), { region: [480, 40, 360, 260] });
+    expect(frame).toMatchObject({ origin: { x: 480, y: 40 }, scale: 1, width: 360, height: 260 });
+    // (120, 16) in the region is (600, 56) in the viewport: the field.
+    await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 120, y: 16 } }] });
+    expect((await recorded(surface, "click")).map((one) => [one.clientX, one.clientY, one.target])).toEqual([[600, 56, "field"]]);
+  });
+});
+
+test.describe("input through the page's own mouse and keyboard (design §12.1)", () => {
+  test("a click by point inside the canvas reaches the canvas, and only the painted button approves", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/widgets");
+    // The canvas, where the page lays it out: the page answers its box, so the test does not guess it.
+    await surface.act("evaluate", undefined, { expression: "document.getElementById('canvas-control').scrollIntoView({ block: 'center' })" });
+    const box = JSON.parse(String((await surface.act("evaluate", undefined, { expression: "JSON.stringify(document.getElementById('canvas-control').getBoundingClientRect())" })).value)) as { left: number; top: number };
+    const frame = await surface.screenshotFrame(shot());
+    const result = async (): Promise<unknown> => (await surface.act("evaluate", undefined, { expression: "document.getElementById('canvas-result').textContent" })).value;
+    // Inside the canvas, beside the button it paints (80..240 × 35..79): nothing approved.
+    await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: Math.round(box.left + 20), y: Math.round(box.top + 20) } }] });
+    expect(await result()).toBe("");
+    // On the painted button: approved.
+    const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: Math.round(box.left + 160), y: Math.round(box.top + 57) } }] });
+    expect(inputResultSchema.parse(ran)).toEqual(ran);
+    expect(ran).toMatchObject({ outcomes: [{ index: 0, type: "click", status: "succeeded" }], verified: false });
+    expect(await result()).toBe("approved");
+  });
+
+  test("double clicks, right clicks, modifiers, drags and the wheel arrive as the page's own trusted events", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    await surface.screenshotFrame(shot());
+    const ran = await surface.input({
+      events: [
+        { type: "click", at: { x: 100, y: 100 }, count: 2 },
+        { type: "click", at: { x: 110, y: 100 }, button: "right" },
+        // Not ctrl: on macOS a control-click is a right click, and the page says so.
+        { type: "click", at: { x: 120, y: 100 }, modifiers: ["shift", "alt"] },
+        { type: "drag", from: { x: 500, y: 400 }, to: { x: 700, y: 500 } },
+        { type: "scroll", at: { x: 200, y: 400 }, direction: "down", amount: 3 },
+      ],
+    });
+    expect(ran.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded", "succeeded", "succeeded", "succeeded"]);
+    const events = await recorded(surface);
+    expect(events.every((one) => one.isTrusted)).toBe(true);
+    expect(events.filter((one) => one.type === "dblclick").map((one) => [one.clientX, one.clientY])).toEqual([[100, 100]]);
+    expect(events.filter((one) => one.type === "contextmenu").map((one) => [one.clientX, one.button])).toEqual([[110, 2]]);
+    expect(events.filter((one) => one.type === "click" && one.clientX === 120).map((one) => [one.shift, one.alt, one.ctrl])).toEqual([[true, true, false]]);
+    const downs = events.filter((one) => one.type === "mousedown" && one.target === "drop");
+    const ups = events.filter((one) => one.type === "mouseup" && one.target === "drop");
+    expect(downs.map((one) => [one.clientX, one.clientY])).toEqual([[500, 400]]);
+    expect(ups.map((one) => [one.clientX, one.clientY])).toEqual([[700, 500]]);
+    // The page's wheel event arrives in its own time: the browser does not wait for it.
+    await expect.poll(async () => (await recorded(surface, "wheel")).map((one) => [one.clientX, one.clientY, one.deltaY, one.isTrusted])).toEqual([[200, 400, 300, true]]);
+  });
+
+  test("keys by the display's names and aliases, held, pressed and released", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    await surface.screenshotFrame(shot());
+    const ran = await surface.input({
+      events: [
+        { type: "click", at: { x: 600, y: 56 } },
+        { type: "type", text: "abc" },
+        { type: "key", keys: "Left Left" },
+        { type: "key", keys: "BackSpace" },
+        { type: "keyDown", key: "shift" },
+        { type: "key", keys: "x" },
+        { type: "keyUp", key: "shift" },
+        { type: "key", keys: "End", repeat: 2 },
+        { type: "key", keys: "Return" },
+      ],
+    });
+    expect(ran.outcomes.every((one) => one.status === "succeeded")).toBe(true);
+    expect((await surface.act("evaluate", undefined, { expression: "document.getElementById('field').value" })).value).toBe("Xbc");
+    expect((await recorded(surface, "keydown")).map((one) => one.key)).toContain("Enter");
+  });
+
+  test("every key name the display knows is a key of the page's, or refused in words for one a page lacks", () => {
+    for (const name of PAGE_KEY_NAMES) {
+      try {
+        expect(pageKeyOf(name)).not.toBe("");
+      } catch (err) {
+        expect((err as Error).message, name).toMatch(/^A page's keyboard has no F(1[3-9]|2[0-4]): it has F1 to F12\. Nothing was sent\.$/);
+      }
+    }
+  });
+});
+
+test.describe("what a page refuses, before anything is sent", () => {
+  const refusals: ReadonlyArray<readonly [string, Parameters<PlaywrightSurface["input"]>[0]["events"], RegExp, string]> = [
+    ["a point in display space", [{ type: "click", at: { x: 10, y: 10, space: "display", display: "primary" } }], /A page has no display space/, "INVALID_ARGUMENT"],
+    ["a point outside the screenshot", [{ type: "click", at: { x: 5000, y: 10 } }], /is not inside the 1280×720 screenshot/, "INVALID_ARGUMENT"],
+    ["a chord the operating system keeps for itself", [{ type: "key", keys: "alt+F2" }], /the operating system keeps for itself/, "UNSUPPORTED_OPERATION"],
+    ["the stop chord", [{ type: "key", keys: "ctrl+alt+shift+Escape" }], /is the stop chord/, "UNSUPPORTED_OPERATION"],
+    ["a clipboard chord", [{ type: "key", keys: "ctrl+v" }], /reads or writes the clipboard/, "UNSUPPORTED_OPERATION"],
+    ["a key a page's keyboard lacks", [{ type: "key", keys: "F20" }], /has no F20/, "UNSUPPORTED_OPERATION"],
+    ["an unknown key", [{ type: "key", keys: "Retrun" }], /"Retrun" is not a key Yam knows\. Did you mean "return"/, "INVALID_ARGUMENT"],
+  ];
+  for (const [what, events, says, code] of refusals) {
+    test(`${what}: refused, with the rest not run, and nothing reaches the page`, async ({ openSurface }) => {
+      const surface = await openSurface("own", "/oracle");
+      await surface.screenshotFrame(shot());
+      const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }, ...events] });
+      expect(ran.outcomes[0]).toEqual({ index: 0, type: "click", status: "not-run" });
+      expect(ran.outcomes[1]).toMatchObject({ index: 1, status: "refused", code });
+      expect(ran.outcomes[1]?.reason).toMatch(says);
+      expect(await recorded(surface)).toEqual([]);
+    });
+  }
+
+  test("a point before any screenshot is refused with a screenshot as the next step", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100 } }] });
+    expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
+    expect(ran.outcomes[0]?.reason).toBe("There is no screenshot to point into yet. Take a screenshot, then point into it. Nothing was sent.");
+    expect(await recorded(surface)).toEqual([]);
+  });
+
+  test("a frame of a viewport since resized is refused, and a frame no one took is too", async ({ openSurface }) => {
+    const surface = await openSurface("own", "/oracle");
+    const frame = await surface.screenshotFrame(shot());
+    const unknown = await surface.input({ frame: "vf_nothing", events: [{ type: "click", at: { x: 100, y: 100 } }] });
+    expect(unknown.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
+    // The viewport changes size under the frame.
+    await (surface as unknown as { page(): { setViewportSize(size: { width: number; height: number }): Promise<void> } }).page().setViewportSize({ width: 1000, height: 700 });
+    const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: 100, y: 100 } }] });
+    expect(ran.outcomes[0]).toMatchObject({ status: "refused", code: "STALE_REFERENCE", next: { kind: "screenshot" } });
+    expect(ran.outcomes[0]?.reason).toMatch(/viewport changed size/);
+    expect(await recorded(surface)).toEqual([]);
+  });
+});

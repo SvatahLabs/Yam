@@ -36,6 +36,9 @@ Default web adapter: AgentSurface on Playwright
 | `OBSERVED_ATTRIBUTE` | variable | `OBSERVED_ATTRIBUTE = "data-yam-observed"` | The in-page observer (Draft 2.23, REQ-REC-13): what a person does in the |
 | `OBSERVER_BINDING` | variable | `OBSERVER_BINDING = "__yamObserved"` |  |
 | `OBSERVER_SCRIPT` | variable | `OBSERVER_SCRIPT = `(() =>` |  |
+| `PAGE_KEY_NAMES` | variable | `PAGE_KEY_NAMES: readonly string[] = Object.keys(PAGE_KEYS)` | Every name this table takes, for the test that holds it to the display's. |
+| `PAGE_REFUSED_CHORDS` | variable | `PAGE_REFUSED_CHORDS ` | The chords a page is not sent: the contract's `OS_RESERVED_CHORDS`, |
+| `pageKeyOf` | function | `export function pageKeyOf(name: string): string` | One key name as the key a page's keyboard presses, or a refusal in words. |
 | `parseAiSnapshot` | function | `export function parseAiSnapshot(text: string): SnapshotNode[]` |  |
 | `PICKED_ATTRIBUTE` | variable | `PICKED_ATTRIBUTE = "data-yam-picked"` | The attribute the picker stamps on the clicked element. |
 | `PICKER_SCRIPT` | variable | `PICKER_SCRIPT = `(id) =>` | The in-page picker: highlight what the pointer is over, resolve on click. |
@@ -57,4 +60,8 @@ Default web adapter: AgentSurface on Playwright
 | `takeSnapshot` | function | `export async function takeSnapshot(` | Take a snapshot through the session's mechanism (LLD §2.2). |
 | `ToolCall` | interface | `export interface ToolCall` |  |
 | `translate` | function | `export function translate(error: unknown): unknown` | Playwright's errors carry their cause in the message. Mapping them onto the |
+| `VIEWPORT_DISPLAY` | variable | `VIEWPORT_DISPLAY = "viewport"` | What a viewport frame names as its display (design §11.1: the Viewport space). |
+| `VIEWPORT_FRAME_TTL_MS` | variable | `VIEWPORT_FRAME_TTL_MS = 10 * 60_000` | Frames are kept ten minutes (design §11.1), and invalidated sooner by a change of page or viewport size. |
+| `ViewportInput` | class | `export class ViewportInput` | A page's frames and its input (design §11.1, §12.1): one per session, over |
 | `walkDocument` | function | `export function walkDocument(options:` |  |
+| `WHEEL_STEP_CSS_PX` | variable | `WHEEL_STEP_CSS_PX = 100` | CSS pixels one wheel click scrolls: what Chromium scrolls for one notch on Windows. |

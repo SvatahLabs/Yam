@@ -487,11 +487,11 @@ const screenshotInputSchema = z.object({
   path: z.string().optional(),
   /** A display session: which display, `primary` by default. */
   display: z.string().min(1).optional(),
-  /** A display session: `[x, y, width, height]` in display units. */
+  /** A display session: `[x, y, width, height]` in display units; a web session: in CSS pixels of its viewport. */
   region: z.tuple([z.number().int(), z.number().int(), z.number().int().positive(), z.number().int().positive()]).optional(),
-  /** A display session: the longest edge the image may have, in pixels. */
+  /** A display or web session: the longest edge the image may have, in pixels. */
   maxLongEdge: z.number().int().positive().optional(),
-  /** A display session: the most pixels the image may have. */
+  /** A display or web session: the most pixels the image may have. */
   maxPixels: z.number().int().positive().optional(),
   intent: z.string().optional(),
 });
@@ -501,7 +501,7 @@ const screenshotOutputSchema = resultEnvelopeSchema.extend({
     path: z.string(),
     width: z.number().optional(),
     height: z.number().optional(),
-    /** A display session's frame (design §11.1). */
+    /** A display session's frame, or a web session's viewport frame (design §11.1; CC-12). */
     frame: frameSchema.optional(),
   }),
 });
@@ -510,7 +510,9 @@ const screenshotOutputSchema = resultEnvelopeSchema.extend({
  * Input on a display session (computer-control design §12.1, CA-K01): a batch
  * of up to fifty pointer and key events, resolved against the decision point
  * as a whole and then run in order, each checked again where it is injected
- * (CA-K05).
+ * (CA-K05). And inside a web page (CC-12, CA-K09): through the page's own
+ * mouse and keyboard, with points in its viewport's frame, under the rules any
+ * act on the session has.
  */
 const inputInputSchema = z.object({
   session: sessionIdSchema,
@@ -907,8 +909,8 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
         { name: "session", type: "string", required: true, description: "Session ID" },
         { name: "path", type: "string", required: false, description: "Output file path" },
         { name: "display", type: "string", required: false, description: "A display session: which display (default primary)" },
-        { name: "max-long-edge", type: "number", required: false, description: "A display session: the longest edge of the image, in pixels" },
-        { name: "max-pixels", type: "number", required: false, description: "A display session: the most pixels the image may have" },
+        { name: "max-long-edge", type: "number", required: false, description: "A display or web session: the longest edge of the image, in pixels" },
+        { name: "max-pixels", type: "number", required: false, description: "A display or web session: the most pixels the image may have" },
       ],
       exitCodes: [
         { code: CLI_EXIT_CODES.OK, meaning: "Screenshot saved" },
@@ -927,7 +929,7 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
   },
   {
     name: "input",
-    description: "Point, click, scroll, press keys and type on a display session",
+    description: "Point, click, scroll, press keys and type on a display session, or inside a web page",
     mutation: true,
     requiresSession: true,
     cli: {

@@ -92,9 +92,10 @@ export const CAPABILITY_FLAGS = [
   /*
    * Computer control (computer-control design §10, CA-K01): the adapter can move
    * the pointer and press its buttons, press keys and type, read and write the
-   * clipboard, and say which window and application are under a point. Only
-   * the `display` adapter has any of them, and in this version no one may open
-   * a display session (wave 3b's decision point governs it).
+   * clipboard, and say which window and application are under a point. The
+   * `display` adapter has them for the whole screen, through the decision
+   * point (CA-K05); the Playwright adapter has `pointer` and `keyboard` inside
+   * a page, through the page's own mouse and keyboard (CC-12, CA-K09).
    */
   "pointer",
   "keyboard",

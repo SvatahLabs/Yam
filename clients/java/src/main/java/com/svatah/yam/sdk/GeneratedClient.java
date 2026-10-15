@@ -540,7 +540,7 @@ public class GeneratedClient {
     return call("post", "/sessions/" + segment(session) + "/describe", body, "application/json");
   }
 
-  /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch) */
+  /** {@code POST /sessions/{session}/input} — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) */
   public String postSessionsBySessionInput(String session, String body) {
     return call("post", "/sessions/" + segment(session) + "/input", body, "application/json");
   }

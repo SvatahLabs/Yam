@@ -775,12 +775,12 @@ export function openApiDocument(version: string): Record<string, unknown> {
       },
       /*
        * Input on a display session (computer-control design §12.1, CA-K01): a
-       * catalogue operation the service routes like every other. The broker
-       * refuses it in this version, before anything is dispatched.
+       * catalogue operation the service routes like every other, decided at
+       * the broker (CA-K05). And inside a web page (CC-12, CA-K09).
        */
       "/sessions/{session}/input": {
         post: {
-          summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch)",
+          summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)",
           security: bearer,
           parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
           requestBody: json({ type: "object" }),
