@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { TEST_PRODUCT_NAME, packagedManifest } from "../build/packaged-name.js";
+import { TEST_PRODUCT_NAME, packagedManifest, testBuildBroker } from "../build/packaged-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")) as { name: string; productName: string };
@@ -44,5 +44,34 @@ describe("the test build keeps its data apart from the person's Yam (W2U-92)", (
     const folder = packed.productName ?? packed.name;
     expect(folder.toLowerCase(), "the test build's data folder is the person's Yam folder").not.toBe(manifest.productName.toLowerCase());
     expect(folder).toBe(TEST_PRODUCT_NAME);
+  });
+});
+
+/*
+ * W3B-26 (the wave 3b verification's re-check of W2U-92): the data folder was
+ * half of it. The service the app starts, and the broker that starts, found
+ * their state by `YAM_BROKER_STATE_DIR`, which nothing set, so Yam Test opened
+ * from the Dock or Finder kept its broker, its registry and its audit in the
+ * person's own ~/Library/Application Support/yam, beside the person's Yam.
+ */
+describe("the test build's broker keeps its state apart from the person's Yam (W3B-26)", () => {
+  const userData = join("/Users", "someone", "Library", "Application Support", TEST_PRODUCT_NAME);
+
+  it("Yam Test: a broker state and a registry of its own, under its own folder", () => {
+    const state = join(userData, "broker");
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, {})).toEqual({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: " " })).toEqual({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
+  });
+
+  it("a suite that gives Yam Test its own state keeps it, and the person's Yam is left as it is", () => {
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: "/tmp/a-suite" })).toEqual({});
+    expect(testBuildBroker(manifest.productName, join("/Users", "someone", "Library", "Application Support", manifest.productName), {})).toEqual({});
+  });
+
+  it("the app sets it before anything starts: before the app is ready, and so before the service", () => {
+    const main = readFileSync(join(here, "..", "src", "main", "index.ts"), "utf8");
+    const set = main.indexOf("testBuildBroker(app.getName()");
+    expect(set, "the main process never sets the test build's broker").toBeGreaterThan(-1);
+    expect(set).toBeLessThan(main.indexOf("void app.whenReady()"));
   });
 });

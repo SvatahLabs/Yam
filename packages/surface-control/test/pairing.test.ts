@@ -23,6 +23,7 @@ import {
   createAdapterFactory,
   generateToken,
   helloBroker,
+  pairedConfiguration,
   policyPath,
   startBroker,
   type ProcessFacts,
@@ -327,5 +328,33 @@ describe("a request says which paired agent asks, by its record (W2-13)", () => 
     const waiting = ((await accessBroker(person(), "GET", "/access")).body as { requests: Array<{ id: string; agent?: string }> }).requests;
     expect(waiting.find((one) => one.id === own.id)?.agent).toBe(made.agent.id);
     expect(waiting.find((one) => one.id === twin.id)?.agent).toBeUndefined();
+  });
+});
+
+/*
+ * A broker whose state was moved (`YAM_BROKER_STATE_DIR`: a suite's, or the
+ * test build's own, W3B-26) hands out configurations that reach it. Without
+ * the variable, the agent's server found the account's broker, which never
+ * issued its credential, and joined it as an agent nobody paired: the test
+ * build's "Connect an agent" put an agent into the person's own Yam.
+ */
+describe("a configuration reaches the broker that made it (W3B-26)", () => {
+  const yam = (configuration: Record<string, unknown>): { env: Record<string, string> } =>
+    (configuration as { mcpServers: { yam: { env: Record<string, string> } } }).mcpServers.yam;
+
+  it("the account's broker: the credential alone", () => {
+    expect(yam(pairedConfiguration("k_one", undefined, {})).env).toEqual({ YAM_AGENT_KEY: "k_one" });
+  });
+
+  it("a broker whose state was moved: where its state is, and its own registry when it has one", () => {
+    expect(yam(pairedConfiguration("k_one", "computer", { YAM_BROKER_STATE_DIR: "/tmp/yam-test-state" })).env).toEqual({
+      YAM_AGENT_KEY: "k_one",
+      YAM_BROKER_STATE_DIR: "/tmp/yam-test-state",
+    });
+    expect(yam(pairedConfiguration("k_one", "computer", { YAM_BROKER_STATE_DIR: "/tmp/yam-test-state", YAM_TEST_REGISTRY: "1" })).env).toEqual({
+      YAM_AGENT_KEY: "k_one",
+      YAM_BROKER_STATE_DIR: "/tmp/yam-test-state",
+      YAM_TEST_REGISTRY: "1",
+    });
   });
 });

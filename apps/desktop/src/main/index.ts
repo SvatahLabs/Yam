@@ -31,6 +31,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
+import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { SMALL_WINDOW_TITLE, trustQuestion } from "./words.js";
@@ -700,6 +701,14 @@ async function smoke(project: string): Promise<void> {
 }
 
 /* ── lifecycle ────────────────────────────────────────────────────────────── */
+
+/*
+ * The test build's broker is its own (W3B-26): set before anything starts, so
+ * the service, its broker and every child of the app inherit it. Yam Test
+ * opened from the Dock or Finder kept its broker and audit in the person's
+ * ~/Library/Application Support/yam.
+ */
+Object.assign(process.env, testBuildBroker(app.getName(), app.getPath("userData"), process.env));
 
 /*
  * A packaged app started with a debugging switch stops here, before Chromium

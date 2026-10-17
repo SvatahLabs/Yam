@@ -113,13 +113,22 @@ export type BrokerOperation =
  * every agent is told to use, the profile the person chose, and the
  * credential, in the environment its MCP client starts the server with.
  */
-export function pairedConfiguration(credential: string, profile?: string): Record<string, unknown> {
+export function pairedConfiguration(credential: string, profile?: string, env: Readonly<Record<string, string | undefined>> = process.env): Record<string, unknown> {
+  /*
+   * A broker whose state was moved — a suite's, or the test build's own
+   * (W3B-26) — is not the one an agent's server finds by itself: the agent
+   * joined the account's broker, which never issued its credential, as an
+   * agent nobody paired. So the configuration says where this one is.
+   */
+  const state = (env["YAM_BROKER_STATE_DIR"] ?? "").trim();
+  const registry = (env["YAM_TEST_REGISTRY"] ?? "").trim();
+  const moved = state === "" ? {} : { YAM_BROKER_STATE_DIR: state, ...(registry === "" ? {} : { YAM_TEST_REGISTRY: registry }) };
   return {
     mcpServers: {
       yam: {
         command: "npx",
         args: ["-y", "@svatah/yam-mcp", ...(profile === undefined || profile === "surface" ? [] : ["--profile", profile])],
-        env: { [AGENT_KEY_VARIABLE]: credential },
+        env: { [AGENT_KEY_VARIABLE]: credential, ...moved },
       },
     },
   };
