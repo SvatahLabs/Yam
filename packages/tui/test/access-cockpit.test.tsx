@@ -1906,3 +1906,20 @@ describe("the overlay's keys and hint are whole at 60 columns (W3A-58)", () => {
     });
   }
 });
+
+/*
+ * An agent's input on the screen, as it happens (CA-K05, design §16.2; the
+ * wave 3b verification): the status line's chip says "<agent> is using
+ * <applications>" for ten seconds after a batch, from input.dispatched. The
+ * cockpit folded only access., agent. and control.changed events, so the event
+ * never reached the chip.
+ */
+describe("an agent's input on the screen, as it happens (CA-K05)", () => {
+  it("the status line's chip says the agent is using the screen, with ^x stop", async () => {
+    const one = await cockpit("flows", QUIET);
+    expect(one.frame().split("\n")[0]).toContain("2 agents connected · ^x stop");
+    one.service.emit({ kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "a_claude", applications: ["gedit"], at: new Date().toISOString() });
+    await settle(120);
+    expect(one.frame().split("\n")[0], "the chip did not follow the agent's input").toContain("Claude Code is using gedit · ^x stop");
+  });
+});

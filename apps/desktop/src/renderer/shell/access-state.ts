@@ -33,6 +33,16 @@ import { applyAccessEvent, type AccessState, type Action, type ScreenStateBase }
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
 /** The events that change more than they say — a new agent's grants, what a stop took back — so the window reads Access again on them. */
+/**
+ * The events Access is folded from: access., agent. and control.changed — and
+ * an agent's input on the screen and what a helper may still hold (CA-K05),
+ * which the chip and Access draw. Those two were left out, so the chip said an
+ * agent was using the screen only when a read every fifteen seconds fell inside
+ * the ten seconds it says so for (the wave 3b verification).
+ */
+export const isAccessKind = (kind: string): boolean =>
+  kind.startsWith("access.") || kind.startsWith("agent.") || kind === "control.changed" || kind === "input.dispatched" || kind === "display.held";
+
 const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
 
 export function useAccess(load: () => Promise<AccessState>): {
@@ -57,7 +67,7 @@ export function useAccess(load: () => Promise<AccessState>): {
   }, []);
   const follow = useCallback(
     (event: AccessEvent): void => {
-      if (!event.kind.startsWith("access.") && !event.kind.startsWith("agent.") && event.kind !== "control.changed") return;
+      if (!isAccessKind(event.kind)) return;
       apply(event);
       if (READ_AGAIN.has(event.kind)) void reload();
     },

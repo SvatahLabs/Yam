@@ -450,7 +450,8 @@ export function App(props: AppProps): React.JSX.Element {
           return;
         }
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
-        if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed") {
+        // And an agent's input on the screen and what a helper may still hold (CA-K05): the chip and Access draw both.
+        if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed" || event.kind === "input.dispatched" || event.kind === "display.held") {
           accessEvents.current += 1;
           applyAccess(event);
           /*

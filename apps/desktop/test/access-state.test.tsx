@@ -345,3 +345,54 @@ describe("another copy's resume, while this copy is stopped (W3A-57)", () => {
     expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: Agents stopped");
   });
 });
+
+/**
+ * An agent's input on the screen, as it happens (CA-K05, design §16.2; the
+ * wave 3b verification, from the re-check of W3A-57). The chip says "<agent>
+ * is using <applications>" for ten seconds after a batch, from the broker's
+ * input.dispatched — but the window folded only access., agent. and
+ * control.changed events, so the event never reached the chip: it said so only
+ * when one of the window's reads, every fifteen seconds, fell inside those ten
+ * seconds, and late. And as W3A-57 holds a stop to the copy that says it,
+ * another copy's input is not this copy's to draw: its read does not carry it.
+ */
+describe("an agent's input on the screen, as it happens (CA-K05)", () => {
+  const input = (change: Record<string, unknown> = {}): Record<string, unknown> => ({
+    kind: "input.dispatched",
+    session: "s_display",
+    by: "one (MCP)",
+    agent: "p_one",
+    applications: ["gedit"],
+    at: new Date().toISOString(),
+    ...change,
+  });
+
+  it("the small window: the chip says the agent is using the screen, with Stop", async () => {
+    const small = await mountSmall(access());
+    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+    small.fire(input());
+    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: one (not paired) in gedit"));
+    expect(small.container.querySelector("#access-chip-stop")).not.toBeNull();
+  });
+
+  it("the main window: the chip says it too", async () => {
+    const shell = await mountShell(access());
+    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+    shell.fire(input());
+    await waitFor(() => expect(shell.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip did not follow the agent's input").toBe("Access: one (not paired) in gedit"));
+  });
+
+  it("another copy's input leaves this copy's chip as this copy's read says, while the read after it is out and after", async () => {
+    const small = await mountSmall(access());
+    await waitFor(() => expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+    const loads = holdLoads(small);
+    small.fire(input({ elsewhere: true, broker: "http://127.0.0.1:49152", agent: "a_there", by: "Claude Code (MCP)" }));
+    small.fire({ kind: "display.held", elsewhere: true, broker: "http://127.0.0.1:49152", session: "s_there", keys: ["ctrl"], buttons: [], at: new Date().toISOString() });
+    await settle(30);
+    expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label"), "another copy's input turned this copy's chip").toBe("Access: 1 agent connected");
+    for (const one of loads.held.splice(0)) await act(async () => one(answered()));
+    loads.release();
+    await settle(30);
+    expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected");
+  });
+});

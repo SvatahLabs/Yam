@@ -1105,6 +1105,25 @@ describe("another copy's stop and resume (W3A-57)", () => {
     const stoppedThere = applyAccessEvent(running, { kind: "access.stopped", elsewhere: true, broker: OTHER, stop: { global: false, agents: ["p_elsewhere"] } });
     expect(stoppedThere.stop, "another copy's stop of its own agent was taken for this copy's").toEqual(running.stop);
   });
+
+  /*
+   * And another copy's input on the screen, and what its helper may still
+   * hold (CA-K05; the wave 3b verification): this copy's read carries neither,
+   * so the chip said another copy's agent was "using" the screen — "(not
+   * paired)", for an agent this copy does not list — until that read answered.
+   */
+  it("leave this copy's chip and what it says may still be held as they are; this copy's own set them", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const at = new Date().toISOString();
+    const input = { kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "a_claude", applications: ["gedit"], at };
+    const held = { kind: "display.held", session: "s_display", keys: ["ctrl"], buttons: [], at };
+    const there = applyAccessEvent(applyAccessEvent(quiet, { ...input, elsewhere: true, broker: OTHER, agent: "a_there" }), { ...held, elsewhere: true, broker: OTHER });
+    expect(chipOf(there), "another copy's input turned this copy's chip").toEqual(chipOf(quiet));
+    expect(there.stillHeld, "another copy's helper's keys were said as this copy's").toBeUndefined();
+    const here = applyAccessEvent(applyAccessEvent(quiet, input), held);
+    expect(chipOf(here)).toMatchObject({ kind: "controlling", words: "Claude Code is using gedit" });
+    expect(here.stillHeld?.map((one) => one.session)).toEqual(["s_display"]);
+  });
 });
 
 /*

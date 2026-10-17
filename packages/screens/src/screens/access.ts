@@ -1298,10 +1298,19 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       };
     }
     case "input.dispatched": {
+      /*
+       * An agent's input, and what a helper may still hold, are the copy's
+       * that says them, as a stop is (W3A-57): this copy's read carries
+       * neither for another copy, so its chip said another copy's agent was
+       * using the screen — "(not paired)", an agent it does not list — until
+       * that read answered (the wave 3b verification).
+       */
+      if (fromAnotherCopy(event)) return state;
       const input = inputOf(event);
       return input === undefined ? state : { ...state, input };
     }
     case "display.held": {
+      if (fromAnotherCopy(event)) return state;
       const row = stillHeldRow(event as Raw);
       return { ...state, stillHeld: [...(state.stillHeld ?? []).filter((one) => one.session !== row.session), row] };
     }
