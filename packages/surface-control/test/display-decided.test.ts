@@ -648,6 +648,57 @@ describe("what a display call needs, and nothing reaches the display without it 
     }
   });
 
+  /*
+   * And one that goes away while a person is asked about its batch (wave 3b's
+   * verification, in the X11 image): an agent asked to type into leafpad, its
+   * host and its MCP server were killed while the request waited, and the
+   * person then allowed it — and the batch ran, typing every character, for an
+   * agent that was gone. The broker listened for its caller going away only
+   * once the call had been admitted, and a call is admitted after the person's
+   * answer; so the session's input got a signal that had not fired, and the
+   * driver's refusal of a batch cancelled before it is sent (W3A-32) never came
+   * into it.
+   */
+  it("sends nothing of a batch whose caller went away while a person was asked, though the person then allows it", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      // Past the minute the cases before it asked the person in, so its request is not held back by their count.
+      clock += 2 * 3_600_000;
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      cancelledInput.length = 0;
+      const { connection } = await helloBroker(agent);
+      const gone = new AbortController();
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "after the agent left" }] };
+      const sent = fetch(`${agent.url}/op`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        body: JSON.stringify({ operation: "input", args: batch }),
+        signal: gone.signal,
+      }).catch(() => undefined);
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 100 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("after the agent left")));
+        if (pending.length === 0) await new Promise((resolved) => setTimeout(resolved, 20));
+      }
+      expect(pending).toHaveLength(1);
+      // The caller goes away while the person reads the request; then the person allows it.
+      gone.abort();
+      await sent;
+      await new Promise((resolved) => setTimeout(resolved, 200));
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "disconnect" });
+      for (let tries = 0; tries < 50 && reached("input").length === 0; tries += 1) await new Promise((resolved) => setTimeout(resolved, 20));
+      // Nothing is sent: the session is not asked to run it, or is asked with its cancellation already fired, which a driver refuses whole (W3A-32).
+      expect(cancelledInput, "a batch ran for a caller that had gone").not.toContain(false);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
   it("runs two calls one agent sends at once, in the order they came, and refuses another agent's meanwhile", async () => {
     await revokeAll();
     const done = await watching();

@@ -1990,8 +1990,25 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           );
           return;
         }
+        /*
+         * A caller that goes away cancels its call from the moment the call
+         * arrives (design §8; W3B-08), and a call can wait in its admission:
+         * while a person is asked about it, for up to ASK_WAIT_MS. Listened for
+         * only once the call was admitted, a caller that went away meanwhile
+         * was never noticed — the person allowed the request, and the batch ran
+         * for an agent that was gone (wave 3b's verification, in the X11 image).
+         */
+        const call = new AbortController();
+        response.once("close", () => {
+          if (!response.writableEnded) call.abort();
+        });
         const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
         const approved = "args" in admitted ? admitted.access : undefined;
+        if (call.signal.aborted && !("refused" in admitted)) {
+          // Gone while it was decided: nothing of it runs, and the log says so.
+          recordOperation(connection, operation as string, body.args ?? {}, refusedEnvelope(makeRequestId(), typeof body.args?.["session"] === "string" ? body.args["session"] : undefined, "SESSION_CLOSED", "The caller went away before this ran, so nothing of it was run."));
+          return;
+        }
         if ("refused" in admitted) {
           recordOperation(connection, operation as string, body.args ?? {}, admitted.refused);
           send(200, admitted.refused);
@@ -2021,7 +2038,6 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * waiting for it — its outcome is then unknown, and said so.
          */
         const owner = principals.agentOf(connection)?.id;
-        const call = new AbortController();
         if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
         /*
          * A caller that goes away mid-call cancels it (design §8): a batch
@@ -2029,11 +2045,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * host was killed — 8 s, its own wait — because the broker counts an
          * agent gone only when its connection record lapses (wave 3b's
          * scenario 10, in the X11 image). The answer's connection closing
-         * before it is written is the caller gone.
+         * before it is written is the caller gone: listened for as the call
+         * arrived, above.
          */
-        response.once("close", () => {
-          if (!response.writableEnded) call.abort();
-        });
         const cancelled = new Promise<Record<string, unknown>>((done) =>
           call.signal.addEventListener("abort", () =>
             done(
