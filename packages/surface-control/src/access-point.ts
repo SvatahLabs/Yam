@@ -24,7 +24,7 @@ import { makeRequestId, refusedEnvelope } from "./envelope.js";
 import { DISPLAY_ADAPTER } from "./dispatcher.js";
 import { inputRequestSchema } from "@svatah/yam-schema";
 import type { DisplayGuardSet } from "@svatah/yam-surface";
-import { YamIdentity, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications } from "./display-access.js";
+import { YamIdentity, batchAsks, batchChecks, batchHides, batchPreview, displayTarget, guardFor, judgeApplications } from "./display-access.js";
 import { UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
@@ -727,6 +727,10 @@ function hiddenPart(preview: ReturnType<typeof waitingPreview>, scope: string, s
   return words ? "words" : undefined;
 }
 
+/** A batch that declared as secret part of what the person would read beside what it types (W2-21; the wave 3b verification). */
+const HIDDEN_IN_A_BATCH =
+  'This call declared as secret part of what it asks the person to allow — an application it would touch, or the words that say what it would do there — so they would read "[secret]" in its place and approve what they cannot see. Nothing was asked, and nothing was sent.';
+
 /** What a request would allow, named for a refusal that must not repeat the secret (W2-21). */
 const WHAT_IT_ALLOWS: Partial<Record<Permission, string>> = {
   "program.start": "the program it starts",
@@ -1115,10 +1119,24 @@ async function admitDisplay(
   const except = (await ctx.launchedForSessions?.()) ?? [];
   const apps = judgeApplications(plan, yam, except);
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  const checks = batchChecks(plan, apps);
+  /*
+   * What a person allows is what they read (W2-21): a secret may hide what a
+   * batch types and presses, and nothing else. One that would hide an
+   * application, a display or the words around what it types is not asked
+   * about, as `hiddenRefusal` refuses a single call (the wave 3b verification).
+   */
+  if (batchHides(plan, apps, checks, secrets)) {
+    return {
+      refused: batchRefusal(session, events, "INVALID_ARGUMENT", HIDDEN_IN_A_BATCH, {
+        next: { kind: "do-not-retry", sentence: "Call again declaring secret only what the batch types or presses: a person allows only what they can read. A secret is for a value such as a password." },
+      }),
+    };
+  }
   const decided = await decideBatch(
     ctx,
     connection,
-    batchChecks(plan, apps),
+    checks,
     { session: session!, frame: plan.frame ?? null, events: parsed.data.events },
     batchPreview(plan, apps, secrets),
     secrets,

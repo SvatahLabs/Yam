@@ -56,7 +56,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   screen helper may have left held down is said on Access and in `yam access
   watch`; what an agent's configuration allows and waits for you to confirm
   has a Confirm on Access (`C` in the cockpit); and Session marks a holder
-  nobody paired, as Access does.
+  nobody paired, as Access does. A secret the agent declared is withheld from
+  what it types, in any case of its letters, wherever you read the request;
+  and a batch that declares as a secret an application it would touch, or the
+  words around what it types, is not asked about, since you would read
+  `[secret]` in its place.
 - **`yam stop` lets go of what a stuck screen helper held.** A helper that still
   holds a key or a button after a stop — hung, or stopped outright — is ended,
   and what it held is let go of, without the broker; and what a helper noted

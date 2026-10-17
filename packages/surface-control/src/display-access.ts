@@ -43,7 +43,7 @@ import {
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
 import { grantLive, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
-import { withoutSecrets } from "./redaction.js";
+import { withheldAt, withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
 
 /** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
@@ -244,47 +244,76 @@ const RISK: Readonly<Record<string, string>> = {
  * "[secret]" (the wave 3b verification).
  */
 export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[] {
-  const withheld = (text: string): string => withoutSecrets(text, secrets);
-  const lines: string[] = [];
+  const lines = batchLines(plan, apps).map((parts) => parts.map((part) => (part.typed === true ? withoutSecrets(part.text, secrets) : part.text)).join(""));
+  // A line a person reads once: the same line twice in a row says nothing more.
+  return lines.filter((line, at) => line !== lines[at - 1]);
+}
+
+/**
+ * Whether the secrets a batch declared would hide from the person anything
+ * but what it types and presses (design §7.1; W2-21, W2U-30): an application
+ * it would touch, a display it asks for, or the words of a line around what
+ * it types. The request's event withholds a secret wherever it is in a line
+ * and in what is asked for, so a secret declared as the application's name —
+ * in any case of its letters (W3A-72) — had the person read "type into
+ * [secret]: …" and allow the real application blind; a batch that would is
+ * not asked about (the wave 3b verification).
+ */
+export function batchHides(plan: InputPlan, apps: readonly JudgedApplication[], checks: readonly Check[], secrets: readonly string[]): boolean {
+  if (secrets.every((one) => one === "")) return false;
+  if (checks.some((check) => withheldAt(check.target, secrets).some((one) => one))) return true;
+  return batchLines(plan, apps).some((parts) => {
+    // One flag for each UTF-16 unit, as withheldAt answers: whether it is what the batch types or presses.
+    const open = parts.flatMap((part) => Array.from({ length: part.text.length }, () => part.typed === true));
+    return withheldAt(parts.map((part) => part.text).join(""), secrets).some((withheld, at) => withheld && open[at] !== true);
+  });
+}
+
+/** One line of a batch's request, in parts: what it types or presses (`typed`), which a secret may hide, and the words around it. */
+type BatchLine = ReadonlyArray<{ readonly text: string; readonly typed?: true }>;
+
+/** Every line of a batch's request, as `batchPreview` says it, before a secret is withheld. */
+function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchLine[] {
+  const lines: BatchLine[] = [];
+  const said = (text: string): BatchLine => [{ text }];
   const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
   for (const index of touched) {
     const app = apps[index]!;
-    if (app.sensitive !== undefined) lines.push(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`);
+    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
   }
   const where = (index: number | null | undefined): string => (typeof index === "number" ? apps[index]!.name : "a window Yam cannot name");
   for (const event of plan.events) {
     switch (event.type) {
       case "type":
-        lines.push(`type into ${where(event.keyboard)}: “${withheld(event.text ?? "")}”`);
+        lines.push([{ text: `type into ${where(event.keyboard)}: “` }, { text: event.text ?? "", typed: true }, { text: "”" }]);
         break;
       case "key":
       case "keyDown":
       case "hold":
-        lines.push(`press ${withheld(event.keys ?? "")} in ${where(event.keyboard)}`);
+        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
         break;
       case "keyUp":
-        lines.push(`let go of ${withheld(event.keys ?? "")} in ${where(event.keyboard)}`);
+        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
         break;
       case "move":
-        lines.push(`move the pointer over ${where(event.pointer)}`);
+        lines.push(said(`move the pointer over ${where(event.pointer)}`));
         break;
       case "scroll":
-        lines.push(`scroll in ${where(event.pointer)}`);
+        lines.push(said(`scroll in ${where(event.pointer)}`));
         break;
       case "drag":
-        lines.push(`drag in ${where(event.pointer)}`);
+        lines.push(said(`drag in ${where(event.pointer)}`));
         break;
       case "wait":
         break;
       default:
-        lines.push(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} in ${where(event.pointer)}`);
+        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} in ${where(event.pointer)}`));
     }
     for (const need of event.needs) {
-      lines.push(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard");
+      lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));
     }
   }
-  // A line a person reads once: the same line twice in a row says nothing more.
-  return lines.filter((line, at) => line !== lines[at - 1]);
+  return lines;
 }
 
 /**

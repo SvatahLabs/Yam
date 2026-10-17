@@ -659,4 +659,48 @@ describe("a secret a batch declared, in the request a person reads", () => {
       await revokeAll();
     }
   });
+
+  /*
+   * What a person allows is what they read (design §7.1; W2-21, W2U-30). A
+   * secret may hide what a batch types, and nothing else: one declared as the
+   * application's name — in any case, since W3A-72 — had the person's views
+   * read "click in [secret]" and "type into [secret]: “rm -rf ~”", and their
+   * asks "[secret]", while Allow granted the real application. A single call
+   * that declares what it asks for secret is refused and asks nothing; a
+   * batch was asked about.
+   */
+  it("may hide only what the batch types: one that hides the application or the words is refused, and nothing asked (W2-21)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = secretive("an agent that hides where it types");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const events = [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "HIDDEN rm -rf ~" }];
+      for (const secrets of [["gedit"], ["GEDIT"], ["type into"], ["edit: “HID"]]) {
+        reset();
+        const answer = (await callBroker(agent, "input", { session: opened.sessionId, secrets, events })) as Answer;
+        expect(answer.status, JSON.stringify(secrets)).toBe("refused");
+        expect(answer.error?.code, JSON.stringify(secrets)).toBe("INVALID_ARGUMENT");
+        expect(answer.error?.next?.kind).toBe("do-not-retry");
+        expect(answer.error?.details?.accessRequest).toBeUndefined();
+        expect(reached("input")).toEqual([]);
+      }
+      const asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ preview: string[] }> }).requests;
+      expect(asked.filter((one) => one.preview.some((line) => line.includes("HIDDEN") || line.includes("[secret]")))).toEqual([]);
+      // A secret it only types is withheld, and the batch asked about.
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["rm -rf"], events }) as Promise<Answer>;
+      const pending = await waitingWith("HIDDEN");
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toEqual(["click in gedit", "type into gedit: “HIDDEN [secret] ~”"]);
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
 });
