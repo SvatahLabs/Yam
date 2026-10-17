@@ -1075,6 +1075,25 @@ describe("Access when one of its reads fails (W3A-56)", () => {
     for (const said of [state.agentsNote!, chipOf(quiet).words]) expect(wordsFindings(said), said).toEqual([]);
   });
 
+  /*
+   * And what was read names no agent as one Yam does not know (the wave 3b
+   * verification, recheck-app): with the agents unread, every principal was
+   * "an agent Yam does not know" — the paired Claude Code's request ("Request
+   * from an agent Yam does not know"), its permissions and Recent — while the
+   * chip, from the status's holds, said "Claude Code is using TextEdit". Yam
+   * knows it; it could not list it just now.
+   */
+  it("the agents: what waits, what is given and Recent never call an agent one Yam does not know", async () => {
+    const state = await load({ status: FIXTURE.status, agents: down, os: FIXTURE.os });
+    const named = [...state.requests.map((one) => one.agent), ...state.requests.map((one) => one.name), ...state.grants.map((one) => one.agent), ...state.recent.map((one) => `${one.agent} ${one.summary}`)];
+    expect(named.filter((one) => one.includes("an agent Yam does not know")), "an agent Yam could not list, said as one it does not know").toEqual([]);
+    expect(state.requests[0]?.name).toBe("an agent Yam could not name just now");
+    for (const said of named) expect(wordsFindings(said), said).toEqual([]);
+    // Listed, an agent the broker does not know is still one Yam does not know.
+    const listed = await load({ status: { ...FIXTURE.status, requests: [{ ...(FIXTURE.status["requests"] as Array<Record<string, unknown>>)[0], principal: "p_gone", agent: undefined }] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(listed.requests[0]?.name).toBe("an agent Yam does not know");
+  });
+
   it("the person's status itself: nothing about what waits can be said, as before (W2-26)", async () => {
     const state = await load({ status: down, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(state.error).toMatch(/could not check who may use your computer/);

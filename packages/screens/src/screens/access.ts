@@ -536,6 +536,13 @@ function requestRow(
 
 /** An agent the broker no longer lists, or never named, in words (EX-04): its id is the log's. */
 const UNKNOWN_AGENT = "an agent Yam does not know";
+/**
+ * Any agent, while the list of agents could not be read (W3A-56; the wave 3b
+ * verification): Yam knows it, and could not list it just now. "An agent Yam
+ * does not know" named the paired agent's request, its permissions and Recent
+ * so, beside a chip that named it from the status's holds.
+ */
+const UNLISTED_AGENT = "an agent Yam could not name just now";
 
 /** Who did something, as a person reads it (CA-X07's look at the sheet): the person is "You", whichever of their views acted. */
 const whoDid = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
@@ -690,7 +697,7 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
     }
     case "agent.renamed": {
       const now = label(text(detail["agent"]));
-      return { at, agent: short(who || "a person"), summary: "renamed an agent", outcome: now === UNKNOWN_AGENT ? "" : `now called ${short(now)}` };
+      return { at, agent: short(who || "a person"), summary: "renamed an agent", outcome: now === UNKNOWN_AGENT || now === UNLISTED_AGENT ? "" : `now called ${short(now)}` };
     }
     case "agent.forgotten":
       return { at, agent: short(who || "a person"), summary: "forgot an agent, and what it was allowed", outcome: "" };
@@ -841,7 +848,8 @@ const accessScreen: Screen<AccessState> = {
       if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], as);
     }
     // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
-    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : UNKNOWN_AGENT)));
+    const unknown = agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT;
+    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : unknown)));
 
     const allLabels = listed.map((one) => text(one["label"]));
     const stop = (status["stop"] ?? {}) as Raw;
@@ -1160,7 +1168,7 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
       const row = requestRow(
         request,
-        (id) => agentOf(id)?.label ?? told ?? "an agent Yam does not know",
+        (id) => agentOf(id)?.label ?? told ?? (state.agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT),
         state.agents.map((one) => one.label),
         stoppedIn(state.stop, state.agents),
         pairedIn(state.agents),
