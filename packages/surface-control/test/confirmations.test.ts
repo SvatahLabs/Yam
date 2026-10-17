@@ -40,11 +40,15 @@ function surface(kind: "display" | "native"): AgentSurface {
     check: async () => undefined,
     describe: async () => undefined,
     screenshot: async () => undefined,
-    resolveInput: async (): Promise<InputPlan> => ({
+    // gedit on the left of the screen; on the right a terminal, which is in the sensitive set (design §10.2).
+    resolveInput: async (request: { events: Array<{ at?: { x: number } }> }): Promise<InputPlan> => ({
       frame: "f_1",
       display: ":99",
-      applications: [{ pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200"] }],
-      events: [{ index: 0, type: "click", pointer: 0, needs: [] }],
+      applications: [
+        { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200"] },
+        { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300"] },
+      ],
+      events: [{ index: 0, type: "click", pointer: (request.events[0]?.at?.x ?? 0) < 640 ? 0 : 1, needs: [] }],
     }),
     input: async () => {
       reached.push("input");
@@ -194,6 +198,45 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     const parent = { allowPrograms: ["bash"], grants: ["input.pointer=gedit", "screen.view=*"] };
     expect(capPolicy({ grants: ["input.pointer=*", "input.keyboard=*", "screen.view=gedit,Yam"] }, parent).grants).toEqual(["screen.view=gedit"]);
     expect(capPolicy({ grants: ["input.pointer=gedit"] }, parent).grants).toEqual(["input.pointer=gedit"]);
+  });
+
+  /*
+   * A parent's `*` never covers the sensitive set (design §4, §10.2), so it
+   * cannot hand on a grant that names a terminal, a browser or a program that
+   * runs code: the nested server would hold what its parent lacks. The wave 3b
+   * verification (checker "policy") found that a nested hello from the
+   * agent's own shell, declaring `--grant input.pointer=xterm` under a
+   * confirmed `--grant input.pointer=*`, clicked an xterm on Xvfb, and through
+   * `input.keyboard=xterm` typed into the person's own watch.
+   */
+  it("lets a nested server name nothing of the sensitive set its parent's '*' does not cover", () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    expect(capPolicy({ grants: ["input.pointer=xterm", "input.keyboard=Terminal", "screen.view=exe:/usr/bin/xterm", "input.keyboard=Chromium", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
+    // A parent that names the terminal itself may hand that on.
+    expect(capPolicy({ grants: ["input.pointer=xterm"] }, { grants: ["input.pointer=xterm"] }).grants).toEqual(["input.pointer=xterm"]);
+  });
+
+  it("refuses a nested server's click on a terminal its parent's confirmed '*' does not cover, before anything reaches the display", async () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      const parent = agent(star);
+      const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
+      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
+      // Started inside the parent's host (101 is beside the parent's server 100, under host 90): that agent, capped.
+      const nested = agent({ grants: ["input.pointer=xterm", "screen.view=*"] }, 101);
+      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reached.length = 0;
+      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+      expect(reached).not.toContain("input");
+      await goodbyeBroker(nested);
+      await goodbyeBroker(parent);
+    } finally {
+      watch.abort();
+    }
   });
 });
 

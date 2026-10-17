@@ -694,10 +694,18 @@ export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPoli
     allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim())) || parentApps.includes(one.toLowerCase())),
     allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
     allowUpload: child.allowUpload === true && parent.allowUpload === true,
-    // A nested server's `--grant`s: only what its parent's grant too — the same entry, or every scope of that permission.
+    /*
+     * A nested server's `--grant`s: only what its parent's grant too — the same
+     * entry, or one its parent's `*` covers. A `*` never covers Yam or the
+     * sensitive set (design §4, §10.2), so a name in either is handed on only
+     * where the parent names it too: under a parent's `*`, a nested hello
+     * naming a terminal held what its parent lacked, and a confirmed `*` was a
+     * way into every terminal (the wave 3b verification).
+     */
     grants: parseGrantFlags(child.grants ?? []).flatMap((mine) => {
       const theirs = parseGrantFlags(parent.grants ?? []).filter((one) => one.permission === mine.permission);
-      const scope = mine.scope.filter((entry) => theirs.some((one) => one.scope.includes("*") ? !YAM_NAMES.test(entry.trim()) : one.scope.includes(entry)));
+      const starCovers = (entry: string): boolean => !YAM_NAMES.test(entry.trim()) && !sensitiveName(entry);
+      const scope = mine.scope.filter((entry) => theirs.some((one) => one.scope.includes(entry) || (one.scope.includes("*") && starCovers(entry))));
       return scope.length === 0 ? [] : [`${mine.permission}=${scope.join(",")}`];
     }),
   };
