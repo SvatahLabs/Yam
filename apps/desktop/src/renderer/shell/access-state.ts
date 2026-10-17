@@ -32,7 +32,6 @@ import { applyAccessEvent, type AccessState, type Action, type ScreenStateBase }
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
-/** The events that change more than they say — a new agent's grants, what a stop took back — so the window reads Access again on them. */
 /**
  * The events Access is folded from: access., agent. and control.changed — and
  * an agent's input on the screen and what a helper may still hold (CA-K05),
@@ -43,6 +42,7 @@ type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 export const isAccessKind = (kind: string): boolean =>
   kind.startsWith("access.") || kind.startsWith("agent.") || kind === "control.changed" || kind === "input.dispatched" || kind === "display.held";
 
+/** The events that change more than they say — a new agent's grants, what a stop took back — so the window reads Access again on them. */
 const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
 
 export function useAccess(load: () => Promise<AccessState>): {
