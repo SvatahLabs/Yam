@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuditLog, GENESIS, auditArgs } from "../src/index.js";
+import { inputAuditEvents } from "../src/audit.js";
 
 /** A log of five entries, as the broker writes them. */
 function written(): { state: string; log: AuditLog; file: string; lines: string[]; done: () => void } {
@@ -294,5 +295,29 @@ describe("what the audit never keeps (design §9)", () => {
     expect(pressed).toEqual({ action: "press", key: { printable: true, length: 1, secret: true } });
     const navigated = auditArgs("act", { action: "navigate", args: { url: "https://example.com/?token=hunter2" }, secrets: ["hunter2"] });
     expect(JSON.stringify(navigated)).not.toContain("hunter2");
+  });
+});
+
+/*
+ * One input batch's keys, as the audit keeps them (design §9): a key that
+ * types a character is kept as its length, whatever its name. The display's
+ * keys are X keysym names, and `minus`, `exclam` or `KP_4` were kept by name,
+ * so a keypad PIN declared a secret was in the audit key by key (the wave 3b
+ * verification, checker "policy"). And the length is the characters typed,
+ * one a key, not the length of the key's name, which says which key it was.
+ */
+describe("an input batch's keys in the audit (PA-13)", () => {
+  it("keeps keysyms that type a character as their length, one a key, declared or not", () => {
+    const outcomes = [0, 1, 2, 3, 4].map((index) => ({ index, status: "succeeded", application: "gedit" }));
+    for (const secrets of [undefined, ["4821!"]]) {
+      const events = inputAuditEvents({ events: [{ type: "key", keys: "KP_4" }, { type: "key", keys: "KP_8" }, { type: "key", keys: "exclam" }, { type: "key", keys: "minus at" }, { type: "key", keys: "Return" }], ...(secrets === undefined ? {} : { secrets }) }, outcomes);
+      const kept = JSON.stringify(events);
+      for (const name of ["KP_4", "KP_8", "exclam", "minus", "\"at"]) expect(kept, `${name} with secrets ${JSON.stringify(secrets)}`).not.toContain(name);
+      expect(events[0]?.["keys"]).toEqual({ printable: true, length: 1, secret: secrets !== undefined });
+      expect(events[2]?.["keys"]).toEqual({ printable: true, length: 1, secret: secrets !== undefined });
+      expect(events[3]?.["keys"]).toEqual({ printable: true, length: 2, secret: secrets !== undefined });
+      // A key that types nothing is kept by its name.
+      expect(events[4]?.["keys"]).toBe("Return");
+    }
   });
 });

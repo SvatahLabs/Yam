@@ -161,8 +161,16 @@ export function inputAuditEvents(
   const declared = secrets.length > 0;
   const keep = (text: string): Record<string, unknown> =>
     options.typedText === true && !declared ? { text, length: [...text].length } : { length: [...text].length, secret: declared };
-  const keyed = (keys: string): Record<string, unknown> =>
-    keys.split(/\s+/).every((one) => isPrintableKey(one)) ? { keys: { printable: true, ...keep(keys.replace(/\s+/g, "")) } } : { keys: withoutSecrets(keys, secrets) };
+  /*
+   * Keys that type characters are kept as how many: one a key, whatever its
+   * name — the length of a name such as `exclam` would say which key it was.
+   */
+  const keyed = (keys: string): Record<string, unknown> => {
+    const pressed = keys.split(/\s+/).filter((one) => one !== "");
+    if (!pressed.every((one) => isPrintableKey(one))) return { keys: withoutSecrets(keys, secrets) };
+    const kept = options.typedText === true && !declared ? { text: keys, length: pressed.length } : { length: pressed.length, secret: declared };
+    return { keys: { printable: true, ...kept } };
+  };
   const events = Array.isArray(args["events"]) ? (args["events"] as Array<Record<string, unknown>>) : [];
   return events.map((event, index) => {
     const outcome = outcomes.find((one) => one.index === index);

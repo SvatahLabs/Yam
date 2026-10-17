@@ -183,6 +183,25 @@ describe("a secret typed key by key (PA-13, W1B-12)", () => {
 });
 
 /*
+ * The display's keys are X keysym names (design §12.2): `minus`, `exclam`,
+ * `at`, `KP_4`. Each types one character, and none was a printable key here,
+ * so a secret pressed key by key through `input` was kept by name — in the
+ * audit always, and in a promoted session's steps even with the secret
+ * declared: a keypad PIN declared a secret was in the audit as KP_4 KP_8 KP_2
+ * KP_1 (the wave 3b verification, checker "policy").
+ */
+describe("a secret pressed key by key by its X keysym names (PA-13)", () => {
+  it("withholds a keysym that types a character, however it is cased, and keeps the keys that type none", () => {
+    for (const key of ["minus", "exclam", "at", "numbersign", "dollar", "period", "comma", "slash", "asciitilde", "underscore", "space", "Exclam", "KP_4", "KP_0", "KP_Add", "KP_Decimal", "shift+exclam", "Shift+KP_1"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    for (const key of ["Return", "KP_Enter", "BackSpace", "Escape", "F5", "Page_Up", "ctrl+minus", "ctrl+KP_Add"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
+    }
+  });
+});
+
+/*
  * W1B-22, from the independent re-check of its fix (2026-10-10): an address
  * carries a secret encoded more ways than `encodeURIComponent` writes it — a
  * space as `+` in a query, hexadecimal in lower case, or encoded twice — and

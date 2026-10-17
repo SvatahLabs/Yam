@@ -171,6 +171,14 @@ export function withholdSecrets(
 /** A key code that types a character (the `KeyboardEvent.code` names adapters accept). */
 const TYPING_CODE =
   /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Numpad(?:Add|Subtract|Multiply|Divide|Decimal|Comma|Equal)|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+/**
+ * An X keysym that types one character (design §12.2): the display's keys are
+ * named so — `minus`, `exclam`, `at`, the keypad's `KP_4` — and an agent
+ * pressing a secret key by key names them so. Matched without regard to case,
+ * as the display's key table is. `KP_Enter` types none, and is not here.
+ */
+const TYPING_KEYSYM =
+  /^(?:space|spacebar|minus|equal|bracketleft|bracketright|backslash|semicolon|apostrophe|grave|comma|period|slash|exclam|at|numbersign|dollar|percent|asciicircum|ampersand|asterisk|parenleft|parenright|underscore|plus|braceleft|braceright|bar|colon|quotedbl|less|greater|question|asciitilde|kp_\d|kp_(?:add|subtract|multiply|divide|decimal|equal|separator|space))$/i;
 /** Modifiers under which a key still types a character: Shift, and Alt, Option or AltGr, which type a layout's second set. */
 const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
 
@@ -257,7 +265,7 @@ export function isPrintableKey(key: unknown): key is string {
    */
   const parts = key.split("+").map((one) => one.trim());
   const last = parts[parts.length - 1]!;
-  const types = [...last].length === 1 || TYPING_CODE.test(last) || /^space$/i.test(last);
+  const types = [...last].length === 1 || TYPING_CODE.test(last) || TYPING_KEYSYM.test(last);
   return types && parts.slice(0, -1).every((one) => TYPING_MODIFIER.test(one));
 }
 
