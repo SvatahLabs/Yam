@@ -66,6 +66,13 @@ export function said(permission: string, scope: readonly string[]): SaidAsk {
     return { verb: "see everything on the screen named", scope: ids.join(", ") };
   }
   const words = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission];
+  /*
+   * A chord's, a paste's or a copy's ask on the screen itself (a batch's
+   * `input.system`, `clipboard.*`; design §12.1): what it does is the whole
+   * sentence. Drawn "read what you copied display::99" in every view (wave
+   * 3b's verification), the broker's name for the screen read as what is read.
+   */
+  if (words !== undefined && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) return { verb: words.whole ?? words.verb, scope: "" };
   const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
   if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
   if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };

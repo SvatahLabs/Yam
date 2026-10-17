@@ -1219,6 +1219,21 @@ describe("a request to see the whole screen, in words (CA-K05)", () => {
     expect(said("screen.view", ["display:primary"])).toEqual({ verb: "see everything on your screen", scope: "" });
     expect(said("screen.view", ["gedit"]).verb).toBe("see the windows of");
   });
+
+  /*
+   * A batch's chord, paste or middle click asks on the display itself (design
+   * §12.1), and every view drew the broker's name for it after the words:
+   * "read what you copied display::99", "press shortcuts your computer keeps
+   * for itself display::99" — in yam access watch, yam access requests, the
+   * app and the cockpit (the look checker, wave 3b's verification, in the X11
+   * image). What it does is the whole sentence; the display is not a scope.
+   */
+  it("says a chord's, a paste's and a copy's ask on the screen without the broker's name for the screen", async () => {
+    const { said } = await import("../src/index.js");
+    expect(said("clipboard.read", ["display::99"])).toEqual({ verb: "read what you last copied", scope: "" });
+    expect(said("input.system", ["display::99"])).toEqual({ verb: "press shortcuts your computer keeps for itself", scope: "" });
+    expect(said("clipboard.write", ["display:primary"])).toEqual({ verb: "replace what is on your clipboard", scope: "" });
+  });
 });
 
 /*
