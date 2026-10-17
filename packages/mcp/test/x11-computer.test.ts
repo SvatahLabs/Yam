@@ -193,4 +193,60 @@ describe.skipIf(!here.ready)(`the seventeen on an X server (CA-K06)${here.ready 
     const presses = (await logged()).filter((one) => one.kind === "button-press").map((one) => one.button);
     expect(presses).toEqual([1, 3]);
   }, 120_000);
+
+  /*
+   * An MCP client cancels its call (`notifications/cancelled`, the SDK's
+   * AbortSignal) while the batch holds a key and the button: the batch is
+   * cancelled where it stands, as a caller going away cancels it over raw
+   * `/op` (CC-05: "a cancellation"). The server had no way to tell the broker:
+   * the call ran on through its own wait, let go when it had planned to, and
+   * typed what came after — the agent had been told the call was cancelled.
+   */
+  it("cancels the batch when the client cancels its call: nothing stays down, and the rest never runs", async () => {
+    const client = await stdioClient();
+    const opened = envelopeOf(await use(client, "surface_connect", { display: "primary" })) as unknown as { result: { sessionId: string } };
+    await use(client, "surface_input", { session: opened.result.sessionId, events: [{ type: "click", at: { x: 200, y: 200, space: "display", display: "primary" } }] });
+    await oracle.ask({ op: "clear" });
+    const controller = new AbortController();
+    const running = client.callTool(
+      {
+        name: "surface_input",
+        arguments: {
+          session: opened.result.sessionId,
+          events: [
+            { type: "keyDown", key: "shift" },
+            { type: "down", button: "left", at: { x: 220, y: 220, space: "display", display: "primary" } },
+            { type: "wait", durationMs: 6000 },
+            { type: "up", button: "left" },
+            { type: "keyUp", key: "shift" },
+            { type: "type", text: "late" },
+          ],
+        },
+      },
+      undefined,
+      { signal: controller.signal },
+    );
+    running.catch(() => undefined);
+    // Both down on the server, then the client cancels.
+    for (let waited = 0; waited < 5000; waited += 50) {
+      const now = serverPressed(here.display!);
+      if (now.keys.length > 0 && now.buttons.length > 0) break;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(serverPressed(here.display!).buttons).toEqual([1]);
+    controller.abort();
+    const cancelledAt = Date.now();
+    let after = serverPressed(here.display!);
+    while ((after.keys.length > 0 || after.buttons.length > 0) && Date.now() - cancelledAt < 5000) {
+      await new Promise((done) => setTimeout(done, 50));
+      after = serverPressed(here.display!);
+    }
+    // Let go well before the batch's own wait would have ended it.
+    expect(after).toEqual({ keys: [], buttons: [] });
+    expect(Date.now() - cancelledAt).toBeLessThan(2000);
+    // And past where that wait would have ended, nothing after it ran.
+    await new Promise((done) => setTimeout(done, 6500));
+    const typed = (await logged()).filter((one) => one.kind === "key-press" && one.char !== undefined).map((one) => one.char).join("");
+    expect(typed).toBe("");
+  }, 120_000);
 });

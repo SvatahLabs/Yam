@@ -365,6 +365,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    */
   const asked = new AsyncLocalStorage<{
     _meta?: { progressToken?: string | number };
+    /* The client's cancellation of this call (`notifications/cancelled`). */
+    signal?: AbortSignal;
     sendNotification: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message?: string } }) => Promise<void>;
   }>();
   const registerTool = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
@@ -455,14 +457,23 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
     broker ??= connectToBroker(io, brokerOptions);
+    /*
+     * The client's cancellation reaches the broker (CC-05): the request to it
+     * is let go, and the broker cancels the operation as it does for any
+     * caller that goes away. Without it a cancelled batch ran on to its end —
+     * through its own waits, typing what came after — while the agent had
+     * been told the call was cancelled. A cancelled call is never sent again.
+     */
+    const signal = asked.getStore()?.signal;
     try {
       introduced = asAgent(await broker);
-      return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
+      return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
     } catch (first) {
+      if (signal?.aborted === true) throw first;
       broker = connectToBroker(io, brokerOptions);
       try {
         introduced = asAgent(await broker);
-        return (await withProgress(callBroker(introduced, operation, args))) as Record<string, unknown>;
+        return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
       } catch {
         broker = undefined;
         throw first;

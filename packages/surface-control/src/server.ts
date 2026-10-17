@@ -2403,14 +2403,21 @@ export async function openAccessEvents(address: BrokerAddress, signal?: AbortSig
   });
 }
 
-/** Ask a running broker to perform one operation, as whoever `address.hello` says. */
+/**
+ * Ask a running broker to perform one operation, as whoever `address.hello` says.
+ *
+ * `signal` is the caller's own cancellation: aborted, the request is let go,
+ * and the broker, seeing its caller gone, cancels the operation where it
+ * stands (design §8, §12.1) — a batch at its next event, what it holds let go.
+ */
 export async function callBroker(
   descriptor: BrokerAddress,
   operation: BrokerOperation,
   args: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const send = async (): Promise<Response> => {
-    const { connection } = await helloBroker(descriptor);
+    const { connection } = await helloBroker(descriptor, signal);
     return await fetch(`${descriptor.url}/op`, {
       method: "POST",
       headers: {
@@ -2419,6 +2426,7 @@ export async function callBroker(
         [CONNECTION_HEADER]: connection,
       },
       body: JSON.stringify({ operation, args }),
+      ...(signal === undefined ? {} : { signal }),
     });
   };
   let response = await send();
