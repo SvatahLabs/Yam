@@ -1151,7 +1151,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 floor: 200,
                 cell: (row) => (
                   <>
-                    {row.effect === "allow" ? null : <span>not </span>}
+                    {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal. */}
+                    {row.effect === "allow" || row.confirm !== undefined ? null : <span>not </span>}
                     <Ask ask={row.said} />
                   </>
                 ),

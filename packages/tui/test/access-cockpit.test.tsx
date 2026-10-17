@@ -1945,3 +1945,16 @@ describe("C confirms the configuration of the permission chosen on Access (D10)"
     expect(one.service.calls.filter((call) => call.method === "postAccessConfirmations").map((call) => call.args)).toEqual([[{ configuration: "cfg_claude" }]]);
   });
 });
+
+/* The same on the cockpit's Access: a held configuration's permission is not drawn as a refusal (D10). */
+describe("what a configuration allows, held until confirmed, in the cockpit (D10)", () => {
+  it("says what it would allow beside C confirms it, not that it may not", async () => {
+    const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+    const one = await cockpit("access", { ...QUIET, grants });
+    const line = one.frame().split("\n").find((row) => row.includes("C confirms it")) ?? "";
+    expect(line).toContain("C confirms it");
+    // "Claude Code    not sta… C confirms it" at this width: the permission read as refused.
+    expect(line).not.toMatch(/\bnot\b/);
+    expect(line).toMatch(/\bsta/);
+  });
+});

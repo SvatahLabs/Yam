@@ -110,3 +110,21 @@ describe("what Yam may control, and with whom, on Access (D12)", () => {
     expect(screen.querySelector("#access-known-section")).toBeNull();
   });
 });
+
+/*
+ * What a configuration allows, held until a person confirms it (D10; CA-K05):
+ * the broker answers it as `ask`, and Access drew it "not move and click your
+ * pointer in gedit" beside "its configuration allows it once you confirm it"
+ * and Confirm — a refusal next to the button that allows it (the look
+ * checker, wave 3b's verification, from a real broker in the X11 image).
+ */
+describe("what a configuration allows, held until confirmed, on Access (D10)", () => {
+  it("says what it would allow, not that it may not", async () => {
+    const held = { id: "g_launch_1", principal: "p_cursor", permission: "input.pointer", scope: ["gedit"], effect: "ask", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "launch", createdBy: "configuration", createdAt: "2026-09-09T18:02:00.000Z", reason: "its configuration is not confirmed" };
+    const screen = render(<AccessScreen state={await load({ grants: [held] })} {...shared} onAction={() => undefined} />).container;
+    const row = screen.querySelector("#access-grants tbody tr")?.textContent ?? "";
+    expect(row).toContain("once you confirm it");
+    expect(row).toContain("move and click your pointer in");
+    expect(row).not.toContain("not move");
+  });
+});
