@@ -72,6 +72,11 @@ describe("per-command help (REQ-CLI-4)", () => {
     expect(out).toMatch(/Exit codes: /);
   });
 
+  // Wave 3a's wall is gone (CA-K05): `surface input` is decided by the person's grants, not refused for everyone.
+  it("says nowhere that the whole screen is not available in this version", () => {
+    for (const one of COMMANDS) expect(`${one.description} ${JSON.stringify(one.options ?? [])}`, one.name).not.toMatch(/not available in this version/i);
+  });
+
   it("refers to the session options rather than restating them", () => {
     const run = helpFor(["run"])!;
     expect(run).toContain("see `yam help session`");

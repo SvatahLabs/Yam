@@ -1159,14 +1159,14 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           .describe("Join a browser that is already running, by its DevTools endpoint"),
         /*
          * The whole screen (computer-control design §10.1). Named here so it
-         * reaches the broker, which refuses it in this version (CA-K01): left
+         * reaches the broker, whose decision point decides it (CA-K05): left
          * out, the SDK drops the key and the call became a connect that names
          * no target, which opens a blank browser and answers `succeeded`.
          */
         display: z
           .string()
           .optional()
-          .describe("The whole screen: primary, or a display id. Not available in this version."),
+          .describe("The whole screen: primary, or a display id such as :99. Seeing it needs a person's permission."),
         adapter: z
           .string()
           .optional()

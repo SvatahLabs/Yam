@@ -110,6 +110,15 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
     for (const one of tools) expect(one.description ?? "").not.toMatch(/contain|sandbox|cannot reach anything else/i);
   }, 120_000);
 
+  it("says nowhere, in a tool's description or a parameter's, that the whole screen is not available (wave 3a's wall is gone; CA-K05)", async () => {
+    for (const client of [await overStdio(["--profile", "computer"]), await overHttp("computer")]) {
+      for (const tool of (await client.listTools()).tools) {
+        const said = [tool.description ?? "", ...Object.values((tool.inputSchema?.properties ?? {}) as Record<string, { description?: string }>).map((one) => one.description ?? "")];
+        for (const one of said) expect(one, tool.name).not.toMatch(/not available in this version/i);
+      }
+    }
+  }, 120_000);
+
   it("refuses to start with a profile that is no profile, saying which", async () => {
     const { spawnSync } = await import("node:child_process");
     const ran = spawnSync(process.execPath, [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "surface,screen"], { encoding: "utf8", env: process.env, timeout: 30_000 });

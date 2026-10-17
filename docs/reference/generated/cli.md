@@ -812,7 +812,7 @@ Exit codes: 0 ok · 1 failed
 ```text
 yam surface input --session <id> --input <events.json> [--json]
 
-Point, click, scroll, press keys and type on the whole screen. Not available in this version of Yam: it is refused, and nothing is done.
+Point, click, scroll, press keys and type on the whole screen, or inside a web page: one batch of events, which runs only where the person has allowed it.
 
   --session <id>         the session
   --input <events.json>  the events, as a JSON file or - for stdin
