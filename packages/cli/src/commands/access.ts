@@ -991,7 +991,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
         buffer = buffer.slice(at + 2);
         const data = block.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
         if (data === undefined) continue;
-        const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[]; by?: string; applications?: string[]; keys?: string[]; buttons?: string[] };
+        const event = JSON.parse(data) as { kind: string; request?: Waiting; requests?: Waiting[]; by?: string; agent?: string; applications?: string[]; keys?: string[]; buttons?: string[] };
         if (json) io.out(JSON.stringify({ broker: broker.url, ...event }));
         /*
          * What the chip says on the other views (design §16.2; CA-K05): an
@@ -1004,7 +1004,14 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           inputAt.set(key, Date.now());
           if (before === undefined || Date.now() - before >= INPUT_SHOWN_MS) {
             const apps = event.applications ?? [];
-            io.out(`${agentName(event.by ?? "").name} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. Stop it with yam stop.`);
+            /*
+             * An agent nobody paired says so here too, as on the chip and in its
+             * requests (W3A-21): a client calling itself "Claude Code" was
+             * "Claude Code is using gedit" (wave 3b's verification).
+             */
+            const listed = event.agent === undefined ? undefined : (await agentsOn(broker)).get(event.agent);
+            const mark = listed !== undefined && !listed.paired ? " (not paired)" : "";
+            io.out(`${agentName(event.by ?? "").name}${mark} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. Stop it with yam stop.`);
           }
         }
         if (!json && event.kind === "display.held") {

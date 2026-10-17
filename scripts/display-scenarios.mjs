@@ -401,6 +401,9 @@ async function scenario1() {
      */
     const click = await askedOf(agent, watch, "computer_left_click", { coordinate: toFrame(editor.centre), screenshot: false }, "o");
     check(S, "a click on the editor asks to use it, naming it; allowed once, it runs", click.raised !== undefined && /gedit/.test(click.said) && click.envelope.status === "succeeded", { raised: click.raised, status: click.envelope.status, error: click.envelope.error?.message });
+    // The watch says who is using the screen, and that nobody paired it, as the chip does (W3A-21).
+    const using = await watch.until((said) => /^.* is using gedit\./m.exec(said)?.[0], 5_000);
+    check(S, "the watch says the agent nobody paired is using the editor, marked as not paired", using !== undefined && /\(not paired\) is using gedit/.test(using), using);
     const typed = await askedOf(agent, watch, "computer_type", { text: "hello", screenshot: false }, "t");
     check(S, "typing into it runs", typed.envelope.status === "succeeded", typed.envelope.error?.message);
     await new Promise((done) => setTimeout(done, 300));
