@@ -266,9 +266,15 @@ export function App(props: AppProps): React.JSX.Element {
    * the chip and the footer, and opens when they close.
    */
   const [waitingBehind, setWaitingBehind] = useState<{ id: string; broker?: string } | undefined>(undefined);
-  /** Whether a line being typed or the palette holds the keyboard now, for the stream's callback, which outlives a render. */
+  /**
+   * Whether a line being typed, the palette or `g` waiting for its letter
+   * holds the keyboard now, for the stream's callback, which outlives a
+   * render. `g` too (found re-checking W3A-18 in wave 3b): the strip prints
+   * the letters, so a person looks for one before pressing it, and a request
+   * that arrived in that pause took the letter — `g t`, Settings, allowed it.
+   */
   const typingNow = useRef(false);
-  typingNow.current = ui !== undefined && (ui.paletteOpen || ui.typing !== undefined);
+  typingNow.current = ui !== undefined && (ui.paletteOpen || ui.typing !== undefined || jumping);
   /*
    * What the overlay last drew of a request, and the requests whose every row
    * has been on screen (W2-14). An allow key answers only a request read to
@@ -409,12 +415,12 @@ export function App(props: AppProps): React.JSX.Element {
    * came just after, is no answer.
    */
   useEffect(() => {
-    if (waitingBehind === undefined || ui === undefined || ui.paletteOpen || ui.typing !== undefined) return;
+    if (waitingBehind === undefined || ui === undefined || ui.paletteOpen || ui.typing !== undefined || jumping) return;
     const which = waitingBehind;
     setWaitingBehind(undefined);
     if (access?.requests.some((one) => isThe(one, which)) !== true) return;
     setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
-  }, [waitingBehind, ui, access]);
+  }, [waitingBehind, ui, access, jumping]);
 
   /*
    * The event stream (TV-09, TV-T14).

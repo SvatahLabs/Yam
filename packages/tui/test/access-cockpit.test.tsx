@@ -1735,6 +1735,31 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
     expect(decisions(one.service)).toEqual([]);
   });
 
+  /*
+   * And between `g` and its letter (W3B, the wave 3b re-check of W3A-18): `g`
+   * is a prefix that holds the next key, and the strip prints the letters,
+   * so a person looks for one before pressing it. A request that arrived in
+   * that pause opened over the screen and took the letter: `g t`, Settings,
+   * allowed it until its agent disconnected.
+   */
+  it("waits between g and its letter, and opens guarded once the letter is pressed", async () => {
+    const one = await cockpit("flows", QUIET);
+    await one.press("g");
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(900);
+    await one.press("t");
+    await settle(150);
+    expect(decisions(one.service), "the letter after g answered the request").toEqual([]);
+    expect(plain(one.frame()).split("\n")[0]).toContain("Settings");
+    expect(overlayOf(one.frame()).join("\n")).toContain("Request from cursor");
+    // A key as it opens is no answer; one after the guard is.
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([]);
+    await settle(800);
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdApprove", "ar_new", { until: "disconnect" }]]);
+  });
+
   it("keeps the stop key and its word whole in the footer under a request at 60×16", async () => {
     const LONG = { ...REQUEST, id: "ar_long", asks: TWELVE_ASKS.asks, preview: TWELVE_ASKS.preview };
     const one = await cockpit("session", QUIET, { columns: 60, rows: 16 });
