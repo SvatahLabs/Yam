@@ -39,7 +39,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **What `--allow-program` and `--allow-app` allow now waits for you to confirm
   the agent's configuration once.** So does what the new `--grant
   <permission>[=<scope>]` allows. Until you confirm it (`yam access confirm`,
-  or the Access screen), Yam asks you when you are there and refuses with a
+  or the Access screen), Yam asks you when you are there — and what you allow
+  then goes ahead, as any answer does — and refuses with a
   sentence that says so when you are not; a refusal for anything the flags do
   not allow is the same as before, word for word. A changed flag, folder or
   host is a configuration to confirm again; a server started inside another

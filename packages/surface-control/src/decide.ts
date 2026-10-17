@@ -478,10 +478,18 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * one, refusing a CI run "nobody is watching").
    */
   const holdsNow = (grant: Grant): number => (grant.attendance !== "attended" || context.personViewLive ? 1 : 0);
+  /*
+   * A person's own *ask* comes before an *allow* as narrow. A flag held until
+   * its configuration is confirmed (D10) is not one: it is an *allow* waiting
+   * for a person, and once the person answers its request their approval
+   * decides, by its origin. Ranked first, it outranked that approval, and the
+   * call the person had just allowed was refused (the wave 3b verification).
+   */
+  const asksFirst = (grant: Grant): number => (grant.effect === "ask" && grant.reason !== UNCONFIRMED ? 0 : 1);
   const ranked = [...deciding].sort(
     (a, b) =>
       specificity(b) - specificity(a) ||
-      (a.effect === "ask" ? 0 : 1) - (b.effect === "ask" ? 0 : 1) ||
+      asksFirst(a) - asksFirst(b) ||
       holdsNow(b) - holdsNow(a) ||
       ORIGIN_RANK[b.origin] - ORIGIN_RANK[a.origin],
   );

@@ -196,3 +196,60 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     expect(capPolicy({ grants: ["input.pointer=gedit"] }, parent).grants).toEqual(["input.pointer=gedit"]);
   });
 });
+
+/*
+ * What a person allows, asked about a held flag (D10; the wave 3b
+ * verification's re-check of W3A-75, recheck-words). Unconfirmed, with a person
+ * view live, what --allow-program allows is asked about like any other call —
+ * and the person's Allow changed nothing: the held flag is an `ask` grant as
+ * narrow as the approval, and of two grants as narrow, `ask` was ranked first,
+ * so the call was refused "An agent may not start "bash" through this server.
+ * The person who configures it allows programs with --allow-program…", which
+ * it has, and told the agent "Nobody is at Yam to approve this", whoever had.
+ */
+describe("a person's answer to what a held flag allows (D10)", () => {
+  // Once first: an hour's approval holds for the next connection of the same configuration.
+  for (const until of ["once", "1h"] as const) {
+    it(`lets the program start once a person allows it (${until}), the configuration still unconfirmed`, async () => {
+      const watch = new AbortController();
+      holdView(await openAccessEvents(person(), watch.signal, "watch"));
+      try {
+        // A server of its own (101): the cases above asked for 100's as often as a minute allows.
+        const address = agent({ allowPrograms: ["bash"] }, 101);
+        reached.length = 0;
+        const first = (await callBroker(address, "connect", { adapter: "process", app: "bash" })) as Answer;
+        expect(first.status, JSON.stringify(first)).toBe("refused");
+        const request = first.error?.details?.accessRequest?.id;
+        expect(request, JSON.stringify(first)).toMatch(/^ar_/);
+        expect((await accessBroker(person(), "POST", `/access/requests/${request!}/approve`, { until })).status).toBe(200);
+        const again = (await callBroker(address, "connect", { adapter: "process", app: "bash" })) as Answer;
+        expect(again.status, JSON.stringify(again)).toBe("succeeded");
+        expect(reached).toContain("open");
+        await goodbyeBroker(address);
+      } finally {
+        watch.abort();
+      }
+    });
+  }
+
+  it("lets the display open once a person allows what a held --grant screen.view=* asks for", async () => {
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      // A host and a server of its own (92, 102): unanswered, the program's cases above ask for theirs as often as a minute allows.
+      byPid.set(92, proc(92, 1, { executable: "/usr/bin/another-agent-host", session: 92, ...off }));
+      byPid.set(102, proc(102, 92, { session: 92, ...off }));
+      const own = agent({ grants: ["screen.view=*"] }, 102);
+      const address = { ...own, hello: { ...own.hello, client: { name: "an agent that looks" } } };
+      const first = (await callBroker(address, "connect", { display: ":99" })) as Answer;
+      const request = first.error?.details?.accessRequest?.id;
+      expect(request, JSON.stringify(first)).toMatch(/^ar_/);
+      expect((await accessBroker(person(), "POST", `/access/requests/${request!}/approve`, { until: "1h" })).status).toBe(200);
+      const again = (await callBroker(address, "connect", { display: ":99" })) as Answer;
+      expect(again.status, JSON.stringify(again)).toBe("succeeded");
+      await goodbyeBroker(address);
+    } finally {
+      watch.abort();
+    }
+  });
+});
