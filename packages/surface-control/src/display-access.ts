@@ -43,6 +43,7 @@ import {
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
 import { grantLive, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
+import { withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
 
 /** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
@@ -235,9 +236,15 @@ const RISK: Readonly<Record<string, string>> = {
  * it would touch, what it would do there, and every character it would type,
  * never cut — with a declared secret withheld, which is all a secret may hide
  * there. A sensitive application's risk is said before anything else.
+ *
+ * Withheld as every answer and event withholds it (`withoutSecrets`): in any
+ * case of its letters, and however an address encodes it (W1B-22, W3A-72).
+ * It was withheld only as written here, so the request a view loads later
+ * kept "TOK3NXYZ" where its event, which `withoutSecrets` reads, said
+ * "[secret]" (the wave 3b verification).
  */
 export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[] {
-  const withheld = (text: string): string => secrets.filter((one) => one !== "").reduce((done, secret) => done.split(secret).join("[secret]"), text);
+  const withheld = (text: string): string => withoutSecrets(text, secrets);
   const lines: string[] = [];
   const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
   for (const index of touched) {

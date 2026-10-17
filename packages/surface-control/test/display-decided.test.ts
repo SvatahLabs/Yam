@@ -611,3 +611,52 @@ describe("what a display call needs, and nothing reaches the display without it 
     expect(reachesTheDisplay(ctx, "connect", { app: "TextEdit", adapter: "atspi" })).toBe(false);
   });
 });
+
+/*
+ * A secret a batch declared, in the request a person reads (W3A-72 crossed
+ * with CA-K05; the wave 3b verification's re-check, recheck-words). The
+ * request's event withholds a declared secret with `withoutSecrets` — in any
+ * case of its letters, and however an address encodes it (W1B-22, W3A-72) —
+ * and the request kept for a view that opens later, or lists what waits,
+ * withheld it only as written: an agent that declared "Tok3nXYZ" and typed
+ * "TOK3NXYZ" had the event say "[secret]" and the list "TOK3NXYZ".
+ */
+describe("a secret a batch declared, in the request a person reads", () => {
+  const waitingWith = async (marker: string): Promise<Array<{ id: string; preview: string[] }>> => {
+    let pending: Array<{ id: string; preview: string[] }> = [];
+    for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+      pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes(marker)));
+      if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+    }
+    return pending;
+  };
+
+  /** An agent of a configuration of its own: the requests the cases above leave waiting are another's, and count against theirs. */
+  const secretive = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+
+  it("is withheld from the request a view loads as from its event: in any case of its letters (W3A-72)", async () => {
+    // Past the minute in which the cases above asked for this server four times.
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = secretive("an agent that types a secret");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["Tok3nXYZ"], events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "CASES Tok3nXYZ TOK3NXYZ tok3nxyz" }] }) as Promise<Answer>;
+      const pending = await waitingWith("CASES");
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toContain("type into gedit: “CASES [secret] [secret] [secret]”");
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+});
