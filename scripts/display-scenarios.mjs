@@ -7,9 +7,10 @@
  *                                      [--only 1,4,3,13]
  *
  * 1. **Granted, used, stopped.** With the person's `yam access watch` open,
- *    an agent's first screenshot and its first click on an editor each raise a
- *    request the person allows from the watch (`t`); the editor receives the
- *    click and the text; a click on a second application is asked about and
+ *    an agent's first screenshot raises a request the person allows from the
+ *    watch (`t`); its first click on an editor raises one the person allows
+ *    once (`o`), and its typing there, asked again, until it disconnects (`t`);
+ *    the editor receives the click and the text; a click on a second application is asked about and
  *    denied (`n`), and that application receives nothing. The agent holds
  *    shift; the person presses `^x` in the watch: nothing is left down on the
  *    server, how long that took is said, and the agent's next call is refused
@@ -391,8 +392,15 @@ async function scenario1() {
     check(S, "the first screenshot asks the person, who allows it from the watch, and it is taken", shot.raised !== undefined && shot.envelope.status === "succeeded", { raised: shot.raised, status: shot.envelope.status, error: shot.envelope.error?.message });
     const frame = shot.envelope.result?.frame;
     const toFrame = (p) => [Math.round((p.x - frame.origin.x) / frame.scale), Math.round((p.y - frame.origin.y) / frame.scale)];
-    const click = await askedOf(agent, watch, "computer_left_click", { coordinate: toFrame(editor.centre), screenshot: false }, "t");
-    check(S, "a click on the editor asks to use it, naming it; allowed, it runs", click.raised !== undefined && /gedit/.test(click.said) && click.envelope.status === "succeeded", { raised: click.raised, status: click.envelope.status, error: click.envelope.error?.message });
+    /*
+     * Allowed once (`o`): the batch the person read runs. Allow once spent the
+     * grants it gave before the guard set was made, and the driver refused the
+     * click the person had just allowed — "That window belongs to an
+     * application you were not allowed to use." (the look checker, wave 3b's
+     * verification). Every other answer here was `t`, so nothing ran it.
+     */
+    const click = await askedOf(agent, watch, "computer_left_click", { coordinate: toFrame(editor.centre), screenshot: false }, "o");
+    check(S, "a click on the editor asks to use it, naming it; allowed once, it runs", click.raised !== undefined && /gedit/.test(click.said) && click.envelope.status === "succeeded", { raised: click.raised, status: click.envelope.status, error: click.envelope.error?.message });
     const typed = await askedOf(agent, watch, "computer_type", { text: "hello", screenshot: false }, "t");
     check(S, "typing into it runs", typed.envelope.status === "succeeded", typed.envelope.error?.message);
     await new Promise((done) => setTimeout(done, 300));

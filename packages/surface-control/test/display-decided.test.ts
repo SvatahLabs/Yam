@@ -450,6 +450,17 @@ describe("what a display call needs, and nothing reaches the display without it 
       await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
       expect((await first).status).toBe("succeeded");
       expect(reached("input")).toHaveLength(1);
+      /*
+       * And the guard set the display checks every event against covers what the
+       * person allowed once (the look checker, wave 3b's verification): the once
+       * grants were spent before the guard set was made, so it covered nothing
+       * of gedit and the X11 driver refused the click the person had just
+       * allowed — "That window belongs to an application you were not allowed
+       * to use." — while this fake, which does not read the guard, said it ran.
+       */
+      const once = reached("input")[0]!.guard!;
+      expect(once.pointer.names ?? []).toContain("gedit");
+      expect(once.keyboard.names ?? []).toContain("gedit");
       // A view loaded now draws the chip's "controlling" from it, for ten seconds (§16.2).
       const status = (await accessBroker(me(), "GET", "/access")).body as { input?: { session: string; at: string } };
       expect(status.input?.session).toBe(opened.sessionId);

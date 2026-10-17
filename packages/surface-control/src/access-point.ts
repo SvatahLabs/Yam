@@ -968,7 +968,10 @@ async function decideBatch(
   preview: readonly string[],
   secrets: readonly string[],
   reason: string | undefined,
-): Promise<{ readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" } } | { readonly refused: Record<string, unknown> }> {
+): Promise<
+  | { readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" }; readonly spend: () => void }
+  | { readonly refused: Record<string, unknown> }
+> {
   const agent = ctx.principals.agentOf(connection);
   const batch = agent === undefined ? undefined : batchOf(agent.id, "input", batchArgs);
   const ask = (check: Check): Check => (batch === undefined ? check : { ...check, batch });
@@ -978,7 +981,13 @@ async function decideBatch(
     return out;
   };
   const allowedOf = (decisions: readonly Decision[]): Set<Permission> => new Set(checks.filter((_, at) => decisions[at]!.effect === "allow").map((one) => one.permission));
-  const consume = (decisions: readonly Decision[]): void => {
+  /*
+   * What an *Allow once* gave is spent by the caller once the guard set is
+   * made from the grants (§12.4), not here: spent first, the guard set covered
+   * none of what the person had just allowed, and the driver refused the batch
+   * where it injects (the look checker, wave 3b's verification).
+   */
+  const spending = (decisions: readonly Decision[]): (() => void) => () => {
     for (const one of decisions) if (one.effect === "allow" && one.grant !== undefined) ctx.requests?.consume(one.grant);
   };
   const refuse = (decision: Extract<Decision, { effect: "deny" }>, check: Check, request?: AccessRequest): { refused: Record<string, unknown> } => ({
@@ -990,8 +999,7 @@ async function decideBatch(
   });
   const decisions = await decideAll();
   if (decisions.every((one) => one.effect === "allow")) {
-    consume(decisions);
-    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }) };
+    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }), spend: spending(decisions) };
   }
   // Refused in a way no answer changes: excluded, stopped, or what a person denied.
   const final = decisions.findIndex((one) => one.effect === "deny" && one.asked !== true);
@@ -1037,8 +1045,7 @@ async function decideBatch(
   if (answered.status === "approved") {
     const again = await decideAll();
     if (again.every((one) => one.effect === "allow")) {
-      consume(again);
-      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" } };
+      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" }, spend: spending(again) };
     }
     const still = again.findIndex((one) => one.effect !== "allow");
     return refuse(asDeny(again[still]!), checks[still]!, answered);
@@ -1143,10 +1150,16 @@ async function admitDisplay(
     typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
   );
   if ("refused" in decided) return { refused: decided.refused };
-  const guard = await guardOf(ctx, connection, display, {
-    ...(decided.batch === undefined ? {} : { batch: decided.batch }),
-    allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
-  });
+  let guard: DisplayGuardSet;
+  try {
+    guard = await guardOf(ctx, connection, display, {
+      ...(decided.batch === undefined ? {} : { batch: decided.batch }),
+      allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
+    });
+  } finally {
+    // Once the guard set holds what the person allowed once: spent, so the same batch again is asked again.
+    decided.spend();
+  }
   // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
   const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard };
   return decided.access === undefined ? { args: admitted } : { args: admitted, access: decided.access };
