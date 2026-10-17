@@ -625,8 +625,15 @@ async function stop(agent: string | undefined, json: boolean, io: CommandIo): Pr
       `${agent === undefined ? "Stopped every agent" : `Stopped ${agent}`}` +
         `${done.brokers > 1 ? `, on ${String(done.brokers)} brokers` : ""}. A person resumes them with yam access resume.`,
     );
-    // A screen helper that had stopped answering was ended, and what it held let go of (design §8).
-    if (done.released.length > 0) io.out(`Let go of what an agent's screen helper still held: ${done.released.join(", ")}.`);
+    /*
+     * A screen helper that had stopped answering was ended, and what it held let
+     * go of (design §8), named as Access and the watch name it: the helper's note
+     * keeps X11's names, "Shift_L" and "button 1".
+     */
+    if (done.released.length > 0) {
+      const buttons = done.released.filter((one) => /^button\s*\d+$/i.test(one));
+      io.out(`Let go of what an agent's screen helper still held: ${heldWords(done.released.filter((one) => !buttons.includes(one)), buttons)}.`);
+    }
     for (const one of done.failed) io.err(`The stop could not be written into ${one.stateDir}: ${one.reason}`);
   }
   return whole ? EXIT.ok : EXIT.failed;
