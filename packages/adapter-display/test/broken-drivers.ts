@@ -277,6 +277,16 @@ class NoStaleness extends FakeDriver {
   }
 }
 
+/** Judges the scope of what is under a point before what the frame recorded there: a window another application moved over the point is refused as out of scope, not stale. */
+class ScopeBeforeStaleness extends FakeDriver {
+  override readonly name = "scope before staleness";
+  protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
+    super.checkPointer(index, type, point, guard, undefined);
+    const chain = this.pointerChain(point);
+    this.checkStale(index, type, chain.length === 0 ? undefined : this.ownerOf(this.infoOf(chain[0]!)), expect);
+  }
+}
+
 /** Takes no notice of another program's grab. */
 class IgnoresGrabs extends FakeDriver {
   override readonly name = "ignores grabs";
@@ -475,7 +485,7 @@ class MovesBeforeChecking extends FakeDriver {
 }
 
 /** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
-export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [PointerScopeIgnored, DeafToStops, MovesBeforeChecking];
+export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [PointerScopeIgnored, DeafToStops, MovesBeforeChecking, ScopeBeforeStaleness];
 
 /** The broken fake for each case: the case must fail against it. */
 export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDriver>> = {

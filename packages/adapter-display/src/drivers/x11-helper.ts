@@ -889,22 +889,24 @@ def check_pointer(x, y, guard, expect, past=None):
     chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
-    if not chain:
-        raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
     owners = Owners()
-    windows, app, on_frame = reached(chain, wm_client(owners), owners)
-    judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {}, sensitive=guard.get("sensitive"))
-    if on_frame:
-        raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
+    windows, app, on_frame = reached(chain, wm_client(owners), owners) if chain else ([], None, False)
+    # What the frame recorded there, before whose the point now is (CC-08): a window that moved over the point is stale
+    # whoever's it is, so the agent is told to look again, not that the application its frame showed there is out of bounds.
     if expect is not None:
         if expect.get("window") is not None:
-            differs = hexid(app) != expect["window"]
+            differs = (hexid(app) if app is not None else "root") != expect["window"]
         else:
             was = expect.get("owner")
-            now = owners.of(app)
+            now = owners.of(app) if app is not None else None
             differs = (was is None) != (now is None) or (was is not None and (was["pid"] != now["pid"] or was.get("start", now.get("start")) != now.get("start")))
         if differs:
             raise Refused("STALE_REFERENCE", "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.", next={"kind": "screenshot"}, details={"kind": "frame"})
+    if not chain:
+        raise Refused("OUT_OF_SCOPE", "There is no application window there. Nothing was sent.")
+    judge(windows, owners, guard.get("pointer") or {}, guard.get("excluded") or {}, sensitive=guard.get("sensitive"))
+    if on_frame:
+        raise Refused("WINDOW_FRAME", "That point is on a window's frame, which the window manager draws. Nothing was sent.")
     return app
 
 def key_target(at=None):

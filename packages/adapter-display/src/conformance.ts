@@ -423,17 +423,30 @@ export const DRIVER_CASES: readonly DriverCase[] = [
   },
   {
     id: "stale",
-    title: "refuses a point whose application changed since the frame, and the window that moved there receives nothing",
+    title: "refuses a point whose application changed since the frame as stale, with a screenshot to take, whoever's window moved there, and that window receives nothing",
     async run(bench) {
       const mine = await bench.open("in", LEFT);
       const at = centre(mine.box);
       const expect = { owner: { pid: bench.apps.in.pid, ...(bench.apps.in.start === undefined ? {} : { start: bench.apps.in.start }) } };
       const theirs = await bench.open("out", { x: at.x - 50, y: at.y - 50, width: 100, height: 100 });
       await bench.raise(theirs);
-      await bench.clear();
-      const outcomes = await run(bench, [{ type: "click", at, button: "left", count: 1, modifiers: [], expect }], { ...onlyIn(bench), pointer: { all: true } });
-      check(outcomes[0]!.status === "refused" && outcomes[0]!.code === "STALE_REFERENCE" && outcomes[0]!.next?.kind === "screenshot" && outcomes[0]!.details?.["kind"] === "frame", json(outcomes));
-      check((await bench.received(theirs)).filter((one) => one.kind !== "motion").length === 0, "the window that moved in received a button");
+      /*
+       * The window that moved in may be one the batch may use, or, as one that
+       * pops up over an agent's target usually is, one it may not. Judged by its
+       * scope first, that click was refused OUT_OF_SCOPE with no screenshot to
+       * take — "That window belongs to an application you were not allowed to
+       * use" — of a point the agent's frame showed in an application it was
+       * allowed (CC-08; W3A-39 as wave 3b's verification found it).
+       */
+      for (const [whose, guard] of [
+        ["one the batch may use", { ...onlyIn(bench), pointer: { all: true } }],
+        ["one the batch may not use", onlyIn(bench)],
+      ] as const) {
+        await bench.clear();
+        const outcomes = await run(bench, [{ type: "click", at, button: "left", count: 1, modifiers: [], expect }], guard);
+        check(outcomes[0]!.status === "refused" && outcomes[0]!.code === "STALE_REFERENCE" && outcomes[0]!.next?.kind === "screenshot" && outcomes[0]!.details?.["kind"] === "frame", `the window that moved in is ${whose}: ${json(outcomes)}`);
+        check((await bench.received(theirs)).filter((one) => one.kind !== "motion").length === 0, `the window that moved in, ${whose}, received a button`);
+      }
     },
   },
   {

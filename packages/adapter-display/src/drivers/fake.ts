@@ -639,6 +639,9 @@ export class FakeDriver implements DisplayDriver {
     }
     const chain = this.pointerChain(point);
     const window = chain.length === 0 ? undefined : this.ownerOf(this.infoOf(chain[0]!));
+    // What the frame recorded there, before whose the point now is (CC-08): a window that moved over it is stale whoever's
+    // it is, so the agent is told to look again, not that the application its frame showed there is out of bounds.
+    this.checkStale(index, type, window, expect);
     if (window !== undefined && !contains(window.bounds, point)) {
       throw new Stop(refused(index, type, OUTCOME_CODES.decoration, "That point is on a window's frame, which the window manager draws. Nothing was sent."));
     }
@@ -649,7 +652,6 @@ export class FakeDriver implements DisplayDriver {
       if (refusal !== undefined) throw new Stop(refused(index, type, WHY[refusal][0], WHY[refusal][1]));
     }
     if (window === undefined) throw new Stop(refused(index, type, OUTCOME_CODES.outOfScope, "There is no application window there. Nothing was sent."));
-    this.checkStale(index, type, window, expect);
   }
 
   protected checkStale(index: number, type: string, window: WindowInfo | undefined, expect?: Expectation): void {
