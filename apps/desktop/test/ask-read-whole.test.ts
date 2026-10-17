@@ -129,4 +129,34 @@ describe("a request is allowed only once each ask has been on screen (W3A-20)", 
     expect(await page.locator("#request-panel-allow-disconnect").isDisabled(), "the next request counted as read").toBe(true);
     await page.context().close();
   }, 120_000);
+
+  /*
+   * What a batch would type, wider than the panel (found re-checking W3A-20
+   * in wave 3b): the line was one run of text in a box that scrolls sideways,
+   * so a word wider than the panel — a token, a path — ran past its edge, its
+   * end never on screen, and Allow was live: only how far down a line came
+   * was counted. It is drawn as an ask's arguments are, broken inside a word
+   * only when the word alone is wider than the line, and carried on indented.
+   */
+  it("draws a typed word wider than the panel whole inside it, or holds Allow", async () => {
+    const wide = { ...asking("ar_wide", ["Terminal"]) };
+    const status = wide.status as { requests: Array<Record<string, unknown>> };
+    status.requests[0] = { ...status.requests[0], batch: "b_1", preview: ["click in Terminal", `type into Terminal: “${"x".repeat(240)}END”`] };
+    const { page } = await open("read-whole-wide", wide);
+    const at = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>("#request-panel-body") ?? document.querySelector<HTMLElement>("#request-panel")!;
+      const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+      let node: Text | null = null;
+      while (walker.nextNode()) if ((walker.currentNode as Text).data.includes("END")) node = walker.currentNode as Text;
+      const range = document.createRange();
+      const end = node!.data.indexOf("END");
+      range.setStart(node!, end);
+      range.setEnd(node!, end + 3);
+      return { end: range.getBoundingClientRect().right, edge: Math.min(panel.getBoundingClientRect().right, window.innerWidth) };
+    });
+    const allow = await page.locator("#request-panel-allow-disconnect").isEnabled();
+    expect(at.end <= at.edge + 1 || !allow, `the line's end at ${String(Math.round(at.end))} px, past the panel's edge at ${String(Math.round(at.edge))}, and Allow live`).toBe(true);
+    expect(at.end, "the line's end is drawn inside the panel").toBeLessThanOrEqual(at.edge + 1);
+    await page.context().close();
+  }, 120_000);
 });

@@ -146,27 +146,41 @@ function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
       {props.ask.scope === "" ? null : (
         <>
           {" "}
-          <span className="sv-ask-scope" data-yours="true" dir="ltr">
-            {scopeArguments(props.ask.scope).map((argument, at) => (
-              <Fragment key={at}>
-                {at === 0 ? null : " "}
-                <span className="sv-ask-arg">
-                  {scopePieces(argument).map((piece, index) =>
-                    piece.hidden === undefined ? (
-                      // No break before an argument's third character: the indent is two (W2U-15).
-                      <Breakable key={index} text={piece.text} keep={index === 0 ? 2 : 0} />
-                    ) : (
-                      <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
-                        {piece.text}
-                      </span>
-                    ),
-                  )}
-                </span>
-              </Fragment>
-            ))}
-          </span>
+          <ScopeArguments text={props.ask.scope} />
         </>
       )}
+    </span>
+  );
+}
+
+/**
+ * A scope, or a line a batch would type, as the arguments a person judges
+ * (W2U-15): each a box a line breaks around, broken inside only when it alone
+ * is wider than the line, and carried on indented; each hidden character as
+ * its mark (W2U-35). A batch's "It would" lines were one run of text (found
+ * re-checking W3A-20 in wave 3b), and a typed word wider than the panel ran
+ * past its edge, its end never on screen, while Allow was live.
+ */
+function ScopeArguments(props: { readonly text: string }): React.JSX.Element {
+  return (
+    <span className="sv-ask-scope" data-yours="true" dir="ltr">
+      {scopeArguments(props.text).map((argument, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : " "}
+          <span className="sv-ask-arg">
+            {scopePieces(argument).map((piece, index) =>
+              piece.hidden === undefined ? (
+                // No break before an argument's third character: the indent is two (W2U-15).
+                <Breakable key={index} text={piece.text} keep={index === 0 ? 2 : 0} />
+              ) : (
+                <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
+                  {piece.text}
+                </span>
+              ),
+            )}
+          </span>
+        </Fragment>
+      ))}
     </span>
   );
 }
@@ -366,23 +380,7 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
           <ul className="sv-asks">
             {request.would.map((line, at) => (
               <li key={at} data-ask={request.said.length + at}>
-                <span className="sv-ask-scope" data-yours="true" dir="ltr">
-                  {scopePieces(line).map((piece, index) =>
-                    piece.hidden === undefined ? (
-                      /*
-                       * A break offered after each separator, as an ask's scope
-                       * has (W2U-14): what a batch would type — an address, a
-                       * path — was one word wider than the inspector, cut there
-                       * (the wave 3b verification).
-                       */
-                      <Breakable key={index} text={piece.text} />
-                    ) : (
-                      <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
-                        {piece.text}
-                      </span>
-                    ),
-                  )}
-                </span>
+                <ScopeArguments text={line} />
               </li>
             ))}
           </ul>
