@@ -290,6 +290,34 @@ describe("before the broker's first answer (W3A-45)", () => {
     await waitFor(() => expect(chipOf(small).label).toBe("Access: 1 request waiting"));
     expect(small.container.querySelector("#request-panel")).not.toBeNull();
   });
+
+  /*
+   * Access open when the first answer comes in (W3B-19, from the wave 3b
+   * verification's packaged run: a fresh app whose first screen was Access).
+   * The answer arrived a render before the screen's state followed it, and
+   * that render drew the whole Access screen from "still checking", which has
+   * no brokers: it threw, and the window went blank for good.
+   */
+  it("the main window's Access, open when the first answer comes in: it draws Access, and nothing throws", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const late = new Promise((done) => (answer = done));
+    const shell = await mountShell({ ...access(), status: late }, { answered: false });
+    fireEvent.click(shell.container.querySelector("#access-chip-open")!);
+    await settle(50);
+    expect(shell.container.querySelector("#workspace")?.textContent).toContain("Yam is still checking who may use your computer.");
+    const thrown: unknown[] = [];
+    const caught = (event: ErrorEvent): void => void thrown.push(event.error);
+    window.addEventListener("error", caught);
+    try {
+      await act(async () => answer(answered({ requests: [asked("ar_first")] })));
+      await settle(50);
+    } finally {
+      window.removeEventListener("error", caught);
+    }
+    expect(thrown.map(String), "drawing Access threw as its first answer came in").toEqual([]);
+    await waitFor(() => expect(shell.container.querySelector("#inspector-you"), "Access was not drawn once it answered").not.toBeNull());
+    expect(shell.container.querySelector("#workspace")?.textContent).not.toContain("Yam is still checking who may use your computer.");
+  });
 });
 
 /**

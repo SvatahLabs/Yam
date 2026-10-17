@@ -723,6 +723,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
     })();
   };
 
+  /**
+   * Whether Access is still checking (W3A-45), by the screen's state as well as
+   * the window's (W3B-19). The first answer reaches the window a render before
+   * the screen's state follows it, and that render drew the Access screen from
+   * "still checking", which has no brokers: it threw, and the window went blank.
+   */
+  const checking = (): boolean => access === undefined || state === ACCESS_CHECKING;
+
   function screenBody(): React.ReactNode {
     if (state === undefined) return null;
     const shared = {
@@ -796,7 +804,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportScreen state={state as ImportState} {...shared} />;
       case "access":
-        return access === undefined ? <AccessChecking state={state} actions={actions} onAction={(id) => void runAction(id)} /> : <AccessScreen state={state as AccessState} {...shared} />;
+        return checking() ? <AccessChecking state={state} actions={actions} onAction={(id) => void runAction(id)} /> : <AccessScreen state={state as AccessState} {...shared} />;
       case "settings":
         return <SettingsScreen state={state as SettingsState} {...shared} {...(appearance === undefined ? {} : { appearance })} />;
       default:
@@ -845,7 +853,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
       case "access":
-        if (access === undefined) return <AccessCheckingInspector />;
+        if (checking()) return <AccessCheckingInspector />;
         return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
