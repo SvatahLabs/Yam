@@ -177,6 +177,39 @@ describe("the request queue (design §7.1, §7.4)", () => {
     }
   });
 
+  /*
+   * What the agent that asked reads of it, when the broker named for it what
+   * it may not see (design §7.3; W3B-34): kept beside the request, so a broker
+   * that restarts does not hand the agent the person's words.
+   */
+  it("keeps what the agent that asked may read of a request, beside it, across a restart (W3B-34)", () => {
+    const now = { at: 4_500_000 };
+    const { state, requests, done } = queue(now);
+    try {
+      const input = {
+        asks: [{ permission: "input.pointer" as const, scope: ["xterm"] }],
+        preview: ["xterm runs commands as you: allowing it allows everything you can do.", "click in xterm"],
+        forAsker: { asks: [{ permission: "input.pointer" as const, scope: ["a window not shared with you"] }], preview: ["click in a window not shared with you"] },
+      };
+      const made = requests.ask(AGENT, input);
+      if (!("request" in made)) throw new Error("not made");
+      // The request itself is the person's.
+      expect(made.request.asks).toEqual(input.asks);
+      expect(made.request.preview).toEqual(input.preview);
+      for (const kept of [requests, new AccessRequests({ stateDir: state, now: () => now.at })]) {
+        const theirs = kept.list({ status: "pending" })[0]!;
+        expect(theirs.preview).toEqual(input.preview);
+        expect(kept.forAsker(theirs)).toEqual({ ...theirs, asks: input.forAsker.asks, preview: input.forAsker.preview });
+      }
+      // A request with nothing to withhold reads the same to both.
+      const plain = requests.ask(AGENT, ask("bash"));
+      if (!("request" in plain)) throw new Error("not made");
+      expect(requests.forAsker(plain.request)).toEqual(plain.request);
+    } finally {
+      done();
+    }
+  });
+
   it("caps an agent's reason at two hundred characters", () => {
     const now = { at: 5_000_000 };
     const { requests, done } = queue(now);

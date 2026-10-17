@@ -49,6 +49,13 @@ import { looksLikeYamApp } from "./yam-app.js";
 /** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
 export const EXCLUDED_WINDOW = "That would reach a window no agent may use.";
 
+/**
+ * What an agent reads in its own request for an application it may not see
+ * (design §7.3): what its screenshot and snapshot call such a window — not
+ * shared — and nothing that says what it is (W3B-34).
+ */
+export const NOT_SHARED_WINDOW = "a window not shared with you";
+
 /** A display's own target, for opening a session on it and for a screenshot of it. */
 export const displayTarget = (id: string): string => `display:${id}`;
 

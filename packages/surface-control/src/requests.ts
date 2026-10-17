@@ -95,6 +95,19 @@ export interface AskInput {
   readonly reason?: string;
   /** What the call it waits on declared secret: held in memory, never written, and withheld from its records (W1B-22). */
   readonly secrets?: readonly string[];
+  /**
+   * What the agent that asks reads of it, when that is less than the person
+   * reads (design §7.3): what it would touch, as the agent may see it. The
+   * broker names for a batch every application under its points, and one the
+   * agent may not see is "a window not shared with you" here.
+   */
+  readonly forAsker?: AskerView;
+}
+
+/** A request as the agent that asked it reads it (design §7.3): its asks and what it would do, with what it may not see unnamed. */
+export interface AskerView {
+  readonly asks: ReadonlyArray<{ readonly permission: Permission; readonly scope: readonly string[] }>;
+  readonly preview: readonly string[];
 }
 
 export type Asked =
@@ -153,6 +166,7 @@ interface Kept {
   readonly asker: Asker;
   readonly waiters: Set<(request: AccessRequest) => void>;
   readonly secrets?: readonly string[];
+  readonly forAsker?: AskerView;
 }
 
 export class AccessRequests {
@@ -182,13 +196,13 @@ export class AccessRequests {
     for (const name of readdirSync(this.dir)) {
       if (!name.endsWith(".json")) continue;
       try {
-        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker };
+        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker; forAsker?: AskerView };
         const request = accessRequestSchema.parse(saved.request);
         if (request.status !== "pending" || Date.parse(request.expiresAt) <= this.now()) {
           rmSync(join(this.dir, name), { force: true });
           continue;
         }
-        this.kept.set(request.id, { request, asker: saved.asker, waiters: new Set() });
+        this.kept.set(request.id, { request, asker: saved.asker, waiters: new Set(), ...(saved.forAsker === undefined ? {} : { forAsker: saved.forAsker }) });
       } catch {
         // A file this build cannot read is no request; it is left for a person to look at.
       }
@@ -204,7 +218,7 @@ export class AccessRequests {
       return;
     }
     const temporary = `${path}.${String(process.pid)}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify({ request: kept.request, asker: kept.asker })}\n`, { mode: 0o600 });
+    writeFileSync(temporary, `${JSON.stringify({ request: kept.request, asker: kept.asker, ...(kept.forAsker === undefined ? {} : { forAsker: kept.forAsker }) })}\n`, { mode: 0o600 });
     if (process.platform !== "win32") chmodSync(temporary, 0o600);
     renameSync(temporary, path);
   }
@@ -243,6 +257,19 @@ export class AccessRequests {
 
   askerOf(id: string): Asker | undefined {
     return this.kept.get(id)?.asker;
+  }
+
+  /**
+   * A request as the agent that asked it reads it (design §7.3): its status,
+   * its time and its id as they stand, and what it would touch as the agent
+   * may see it. The broker names every application under a batch's points,
+   * and an agent that read that back learnt what a masked window was — a
+   * terminal at the point it clicked (the wave 3b verification, W3B-34).
+   * The person's views read the request itself.
+   */
+  forAsker(request: AccessRequest): AccessRequest {
+    const view = this.kept.get(request.id)?.forAsker;
+    return view === undefined ? request : { ...request, asks: view.asks.map((one) => ({ permission: one.permission, scope: [...one.scope] })), preview: [...view.preview] };
   }
 
   /** What an unpaired agent's server has waiting, under every name it gave (W2U-07). */
@@ -351,7 +378,13 @@ export class AccessRequests {
       createdAt: new Date(at).toISOString(),
       expiresAt: new Date(at + REQUEST_LIFETIME_MS).toISOString(),
     });
-    const kept: Kept = { request, asker, waiters: new Set(), ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }) };
+    const kept: Kept = {
+      request,
+      asker,
+      waiters: new Set(),
+      ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }),
+      ...(input.forAsker === undefined ? {} : { forAsker: input.forAsker }),
+    };
     this.kept.set(request.id, kept);
     this.save(kept);
     // With the asker's label, so a notification can say who asks (W2-36): the request names it only by id.

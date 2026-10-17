@@ -848,3 +848,107 @@ describe("a secret a batch declared, in the request a person reads", () => {
     }
   });
 });
+
+/*
+ * What an agent reads of its own request (design §7.3; the wave 3b
+ * verification, checker "break", W3B-34). A batch's request names every
+ * application the batch would touch — which the broker found under the
+ * agent's points, not in its words — and the agent read it back whole: an
+ * agent that may see one editor clicked where the screenshot masked a
+ * terminal, and `access_status` answered scope ["xterm"] and "xterm runs
+ * commands as you…", so a request taught it what else was open. The person
+ * reads the request whole; the agent reads what it may see, and "a window
+ * not shared with you" for the rest.
+ */
+describe("what an agent reads of its own request", () => {
+  type Asked = { id: string; status: string; expiresAt: string; preview: string[]; asks: Array<{ permission: string; scope: string[] }> };
+
+  it("names no window it may not see, while the person reads it whole (W3B-34)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that clicks where it may not look" } } };
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      // The editor it may see, then the terminal it may not, and typing there.
+      const events = [{ type: "click", at: { x: 100, y: 100 } }, { type: "click", at: { x: 900, y: 100 } }, { type: "type", text: "ls" }];
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.next?.kind).toBe("wait-for-person");
+      expect(reached("input")).toEqual([]);
+      const id = answer.error?.details?.accessRequest?.id;
+      expect(id).toMatch(/^ar_/);
+
+      // The person reads every application it would touch, and what a terminal allows.
+      const theirs = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(theirs?.preview).toEqual(["xterm runs commands as you: allowing it allows everything you can do.", "click in gedit", "click in xterm", "type into xterm: “ls”"]);
+      expect(theirs?.asks.filter((one) => one.scope.includes("xterm")).map((one) => one.permission)).toEqual(["screen.view", "input.pointer", "input.keyboard"]);
+      const status = ((await accessBroker(me(), "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(status?.preview).toEqual(theirs?.preview);
+
+      // The agent reads what it may see, that its request is waiting, and nothing of the terminal.
+      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(mine, "its own request is listed").toBeDefined();
+      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+      expect(mine?.status).toBe("pending");
+      expect(mine?.expiresAt).toBe(theirs?.expiresAt);
+      expect(mine?.preview).toEqual(["click in gedit", "click in a window not shared with you", "type into a window not shared with you: “ls”"]);
+      expect(mine?.asks).toEqual([
+        { permission: "screen.view", scope: ["gedit"] },
+        { permission: "input.pointer", scope: ["gedit"] },
+        { permission: "input.keyboard", scope: ["gedit"] },
+        { permission: "screen.view", scope: ["a window not shared with you"] },
+        { permission: "input.pointer", scope: ["a window not shared with you"] },
+        { permission: "input.keyboard", scope: ["a window not shared with you"] },
+      ]);
+
+      // Withdrawing it answers the same.
+      const withdrawn = await accessBroker(agent, "POST", `/access/requests/${id!}/deny`, {});
+      expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(200);
+      expect((withdrawn.body as { request: Asked }).request.status).toBe("denied");
+      expect(JSON.stringify(withdrawn.body)).not.toMatch(/xterm|terminal|runs commands/i);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * The terminal a person's view runs in is masked whatever a grant names
+   * (§10.2), so an agent that may see terminals by name is not told that one
+   * of them is that terminal.
+   */
+  it("names not the terminal a person's view runs in, though a grant lets the agent see terminals (W3B-34)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that may see terminals" } } };
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      // The person's watch (30) is what owns the window on the right.
+      right = { pid: 30, start: "t30", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["30@t30", "10@t10", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      const id = answer.error?.details?.accessRequest?.id;
+      const theirs = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(theirs?.preview).toContain("click in xterm");
+      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(mine?.status).toBe("pending");
+      expect(mine?.preview).toEqual(["click in a window not shared with you"]);
+      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+});

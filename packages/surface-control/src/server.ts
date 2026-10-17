@@ -1157,7 +1157,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           watched: views.live() > 0,
           ...(everything ? await forAPerson() : {}),
           grants,
-          requests: requests.list().filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration)),
+          /*
+           * An agent's own, as it may read them (design §7.3): what a batch
+           * would touch that it may not see is not named — the broker found
+           * it under the agent's points, and the person reads it (W3B-34).
+           */
+          requests: requests
+            .list()
+            .filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration))
+            .map((one) => (everything ? one : requests.forAsker(one))),
         },
       ];
     },
@@ -1303,7 +1311,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         writePolicy(access.stateDir, [...kept.grants, ...refusals]);
         record("access", { event: "access.denied-always", request: answered.request.id, grants: refusals.map((one) => one.id) }, connection);
       }
-      return [200, { request: answered.request }];
+      // An agent withdrawing its own reads it as it may (§7.3; W3B-34); a person reads it whole.
+      return [200, { request: connection.principal.kind === "person" ? answered.request : requests.forAsker(answered.request) }];
     },
 
     /*

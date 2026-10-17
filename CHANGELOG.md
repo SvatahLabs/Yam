@@ -61,7 +61,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   what it types, in any case of its letters, wherever you read the request;
   and a batch that declares as a secret an application it would touch, or the
   words around what it types, is not asked about, since you would read
-  `[secret]` in its place.
+  `[secret]` in its place. You read the request whole; the agent reads its own
+  without the name of anything it may not see — in `access_status`, `yam access
+  status` and when it withdraws one, a window its screenshot masks is "a window
+  not shared with you" — so clicking where it cannot see and asking does not
+  tell it what is there.
 - **`yam stop` lets go of what a stuck screen helper held.** A helper that still
   holds a key or a button after a stop — hung, or stopped outright — is ended,
   and what it held is let go of, without the broker; and what a helper noted

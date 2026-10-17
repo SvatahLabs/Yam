@@ -23,8 +23,20 @@ import type { BrokerOperation } from "./server.js";
 import { makeRequestId, refusedEnvelope } from "./envelope.js";
 import { DISPLAY_ADAPTER } from "./dispatcher.js";
 import { inputRequestSchema } from "@svatah/yam-schema";
-import type { DisplayGuardSet } from "@svatah/yam-surface";
-import { YamIdentity, batchAsks, batchChecks, batchHides, batchPreview, displayTarget, guardFor, judgeApplications } from "./display-access.js";
+import type { DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import {
+  NOT_SHARED_WINDOW,
+  YamIdentity,
+  applicationCheck,
+  batchAsks,
+  batchChecks,
+  batchHides,
+  batchPreview,
+  displayTarget,
+  guardFor,
+  judgeApplications,
+  type JudgedApplication,
+} from "./display-access.js";
 import { UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
@@ -34,7 +46,7 @@ import type { ProcessFacts, ProcessTable } from "./process-table.js";
 import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
 import { confirmedConfigurations, readPolicy } from "./policy.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
-import { ASK_WAIT_MS, batchOf, type AccessRequests } from "./requests.js";
+import { ASK_WAIT_MS, batchOf, type AccessRequests, type AskerView } from "./requests.js";
 import { isStopped, type StopState } from "./stop.js";
 import type { AuditLog } from "./audit.js";
 import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
@@ -969,6 +981,7 @@ async function decideBatch(
   preview: readonly string[],
   secrets: readonly string[],
   reason: string | undefined,
+  forAsker?: (waiting: readonly Check[]) => Promise<AskerView | undefined>,
 ): Promise<
   | { readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" }; readonly spent: readonly Grant[] }
   | { readonly refused: Record<string, unknown> }
@@ -1017,6 +1030,7 @@ async function decideBatch(
   const first = decisions.findIndex((one) => one.effect !== "allow");
   if (agent === undefined || ctx.requests === undefined) return refuse(asDeny(decisions[first]!), checks[first]!);
   const waiting = checks.filter((_, at) => decisions[at]!.effect !== "allow");
+  const seen = await forAsker?.(waiting);
   const made = ctx.requests.ask(
     {
       agent: agent.id,
@@ -1031,6 +1045,7 @@ async function decideBatch(
       preview: [...preview],
       ...(secrets.length === 0 ? {} : { secrets: [...secrets] }),
       ...(reason === undefined ? {} : { reason }),
+      ...(seen === undefined ? {} : { forAsker: seen }),
     },
   );
   const request = "request" in made ? made.request : made.waiting;
@@ -1062,6 +1077,45 @@ async function decideBatch(
   }
   if (answered.status === "denied") return waitRefusal("The person said no. Nothing was done.", { kind: "do-not-retry" }, false, answered);
   return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
+}
+
+/**
+ * What the agent that asks for a batch reads of its request (design §7.3).
+ * The broker names every application under the batch's points and with its
+ * keyboard — the agent named none of them — and one the agent may not see,
+ * an agent that read its request back learnt what it was: a click where its
+ * screenshot was masked came back as "xterm runs commands as you…" (the wave
+ * 3b verification, W3B-34). An application it may not see — outside its
+ * `screen.view`, in the sensitive set and not named, excluded, or the
+ * terminal a person's view runs in, as its screenshot masks them — is "a
+ * window not shared with you" here. Nothing, when it may see them all: it
+ * reads the request as the person does.
+ */
+async function askerView(
+  ctx: AccessPointContext,
+  connection: Connection,
+  plan: InputPlan,
+  apps: readonly JudgedApplication[],
+  secrets: readonly string[],
+  waiting: readonly Check[],
+): Promise<AskerView | undefined> {
+  const hosts = new Set((await ctx.viewHosts?.()) ?? []);
+  const unseen = new Set<string>();
+  for (const [at, app] of apps.entries()) {
+    if (unseen.has(app.name)) continue;
+    const seen =
+      app.excluded === undefined &&
+      !hosts.has(plan.applications[at]!.pid) &&
+      (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display), true)).effect === "allow";
+    // By its name: two windows that share one, the agent may see one and not the other, and the name would say what the other is.
+    if (!seen) unseen.add(app.name);
+  }
+  if (unseen.size === 0) return undefined;
+  const shown = (app: JudgedApplication): JudgedApplication => (unseen.has(app.name) ? { name: NOT_SHARED_WINDOW, names: [] } : app);
+  return {
+    asks: batchAsks(waiting.map((check) => (check.application !== undefined && unseen.has(check.target) ? { ...check, target: NOT_SHARED_WINDOW } : check))),
+    preview: batchPreview(plan, apps.map(shown), secrets),
+  };
 }
 
 /**
@@ -1158,6 +1212,7 @@ async function admitDisplay(
     batchPreview(plan, apps, secrets),
     secrets,
     typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
+    async (waiting) => await askerView(ctx, connection, plan, apps, secrets, waiting),
   );
   if ("refused" in decided) return { refused: decided.refused };
   // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
