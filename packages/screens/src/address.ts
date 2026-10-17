@@ -74,8 +74,15 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
  * the split below reads as one word, so they were kept (the wave 3a
  * verification). Only endings that are a secret on their own or as a pair: not
  * a bare "key", "code" or "pass", which end keyword, postcode and bypass.
+ *
+ * And a secret word run together with the word before it that says whose
+ * (W3A-71's rest, the wave 3b verification): an auth, session or signing
+ * key, an auth or OAuth code, PHP's `PHPSESSID`, a database or user password
+ * (`dbpwd`, `adminpass`), a URL's or an HMAC's signature, a one-time code
+ * sent by text. Each was one word no ending knew, and kept.
  */
-const SECRET_ENDINGS = /(?:token|secret|password|passwd|passphrase|signature|credentials?|apikey|privatekey|secretkey|accesskey|sessionid)$/;
+const SECRET_ENDINGS =
+  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|secret|access|auth|session|signing|master|client|encryption|license)key|(?:auth|oauth|verification|reset|mfa|otp)code|(?:db|user|admin|root|login)pass|(?:url|hmac|request|req)sig)$/;
 
 /** Whether a query or fragment key names a secret, by its words. */
 export function secretKey(name: string): boolean {

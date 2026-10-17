@@ -97,6 +97,25 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
     expect(details).toContain("keyword=x&author=ada&postcode=n1&monkey=1&passport=p");
   });
 
+  /*
+   * W3A-71's rest (the wave 3b verification's re-check, recheck-words). The
+   * endings W3A-71 added are the secret words that are one on their own;
+   * a secret word run together with the one before it — an auth key, an
+   * OAuth code, PHP's session id, a database password — was still one word
+   * no ending knew, and kept: authkey, authcode, PHPSESSID, dbpwd. Each is a
+   * secret word with a word before it that says whose, so the endings are
+   * those pairs, and the bare "key", "code" and "pass" still end keyword,
+   * postcode and bypass and name nothing.
+   */
+  it("a secret word run together with the word before it still names a secret: authkey, authcode, PHPSESSID, dbpwd", () => {
+    const keys = ["authkey", "sessionkey", "signingkey", "masterkey", "clientkey", "authcode", "oauthcode", "PHPSESSID", "sessid", "dbpwd", "userpwd", "dbpass", "adminpass", "urlsig", "hmacsig", "smsotp", "x_authkey"];
+    const kept = ["keyword", "author", "postcode", "monkey", "passport", "barcode", "zipcode", "statuscode", "hotkey", "turkey", "bypass", "compass", "spin", "design"];
+    const url = `http://127.0.0.1:59999/callback?${[...keys.map((one, at) => `${one}=PAIRED_${String(at)}_X`), ...kept.map((one) => `${one}=v`)].join("&")}`;
+    const details = failureWords(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}`).details;
+    expect(keys.filter((_, at) => details.includes(`PAIRED_${String(at)}_X`)), "kept, though each names a secret").toEqual([]);
+    expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
+  });
+
   it("a session's problem and its last action show the broker's words without them", () => {
     const problem = problemFor("CONNECT_FAILED", REFUSED) ?? problemFor("TIMEOUT", REFUSED);
     expect(problem?.message).not.toMatch(SECRET);
