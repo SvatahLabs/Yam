@@ -984,6 +984,27 @@ describe("the approve action offers once only where it can apply (W3A-23)", () =
     expect(call.ok).toBe(true);
     expect(service.calls.filter((one) => one.method === "postAccessRequestsByIdApprove").map((one) => one.args)).toEqual([["ar_call", { until: "once" }]]);
   });
+
+  /*
+   * And two copies of Yam giving one id (W2U-10, W3A-84; found re-checking
+   * W3A-23 in wave 3b): a request named with no copy is this copy's, and was
+   * read as any copy's — the first listed. With another copy's request, made
+   * by a waiting call, listed before this copy's, asked ahead, the prompt
+   * for this copy's offered once, and once was sent for it.
+   */
+  const COPY = "http://127.0.0.1:49152";
+  const twins = { ...FIXTURE.status, requests: [{ ...pending, id: "ar_twin", batch: "sha256:5f1c", broker: COPY, elsewhere: true }, { ...pending, id: "ar_twin" }] };
+
+  it("reads a request named with no copy as this copy's, of two copies giving one id", async () => {
+    const state = await load({ status: twins, agents: FIXTURE.agents, os: FIXTURE.os });
+    const until = action("access.approve").needs!.find((one) => one.name === "until")!;
+    expect(until.labelFor?.(state, { selected: "ar_twin" }) ?? until.label, "this copy's, asked ahead").not.toContain("once");
+    expect(until.labelFor?.(state, { selected: "ar_twin", broker: COPY }) ?? until.label, "the other copy's, a waiting call's").toContain("once");
+    const service = fakeService({ access: { status: twins, agents: FIXTURE.agents, os: FIXTURE.os } });
+    const ours = await action("access.approve").run(service, { selected: "ar_twin", until: "once" });
+    expect(ours).toMatchObject({ ok: false });
+    expect(service.calls.filter((one) => one.method === "postAccessRequestsByIdApprove"), "once was sent for this copy's request asked ahead").toEqual([]);
+  });
 });
 
 /*

@@ -1342,8 +1342,14 @@ const ONCE_REFUSED =
 function onceFor(state: ScreenStateBase, args: Readonly<Record<string, unknown>>): boolean {
   const requests = (state as { requests?: ReadonlyArray<{ id: string; broker?: string; allowOnce?: boolean }> }).requests ?? [];
   const named = [args["request"], args["selected"], (state as { selected?: unknown }).selected].find((one): one is string => typeof one === "string" && one !== "");
-  const broker = typeof args["broker"] === "string" ? args["broker"] : undefined;
-  const request = requests.find((one) => one.id === named && (broker === undefined || one.broker === broker)) ?? (named === undefined ? requests[0] : undefined);
+  /*
+   * Named with no copy, a request is this copy's (W2U-10): read as any copy's,
+   * of two copies giving one id the first listed answered for both, and this
+   * copy's request asked ahead was offered once for another's waiting call
+   * (found re-checking W3A-23 in wave 3b).
+   */
+  const broker = typeof args["broker"] === "string" && args["broker"] !== "" ? args["broker"] : undefined;
+  const request = requests.find((one) => one.id === named && one.broker === broker) ?? (named === undefined ? requests[0] : undefined);
   return request?.allowOnce === true;
 }
 
@@ -1361,7 +1367,8 @@ async function waitingCall(service: ScreenService, id: string, broker: string | 
     return undefined;
   }
   const requests = Array.isArray(status["requests"]) ? (status["requests"] as Array<Record<string, unknown>>) : [];
-  const request = requests.find((one) => one["id"] === id && (broker === undefined || one["broker"] === undefined || one["broker"] === broker));
+  // This copy's when no copy is named, and that copy's when one is (W2U-10; found re-checking W3A-23 in wave 3b).
+  const request = requests.find((one) => one["id"] === id && (broker === undefined ? one["broker"] === undefined : one["broker"] === broker));
   if (request === undefined) return undefined;
   return typeof request["batch"] === "string" && request["batch"] !== "";
 }
