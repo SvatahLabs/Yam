@@ -1923,3 +1923,25 @@ describe("an agent's input on the screen, as it happens (CA-K05)", () => {
     expect(one.frame().split("\n")[0], "the chip did not follow the agent's input").toContain("Claude Code is using gedit · ^x stop");
   });
 });
+
+/*
+ * C on what a configuration allows, held until it is confirmed (D10; CA-K05):
+ * the row says "C confirms it", and the configuration is the chosen row's. C
+ * asked "Which configuration ›" for an id like cfg_… the cockpit shows nowhere
+ * (the look checker, wave 3b's verification): access.confirm takes the chosen
+ * permission, and its need did not say so, so the cockpit asked for it.
+ */
+describe("C confirms the configuration of the permission chosen on Access (D10)", () => {
+  it("confirms the chosen row's configuration without asking for its id", async () => {
+    const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+    const one = await cockpit("access", { ...QUIET, grants });
+    await one.press("2");
+    // Down to the held row, by what it says, and chosen.
+    for (let step = 0; step < 20 && !/▌[^\n]*C confirms it/.test(one.frame()); step += 1) await one.press("j");
+    expect(one.frame()).toMatch(/▌[^\n]*C confirms it/);
+    await one.press("\r");
+    await one.press("C");
+    expect(one.frame()).not.toContain("Which configuration");
+    expect(one.service.calls.filter((call) => call.method === "postAccessConfirmations").map((call) => call.args)).toEqual([[{ configuration: "cfg_claude" }]]);
+  });
+});

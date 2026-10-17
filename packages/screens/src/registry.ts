@@ -1565,7 +1565,8 @@ const ACCESS_ACTIONS: readonly Action[] = [
       id: "access.confirm",
       label: "Confirm a configuration",
       cli: "yam access confirm <configuration>",
-      needs: [{ name: "configuration", label: "Which configuration", placeholder: "cfg_…" }],
+      // Or the permission chosen on Access, which names its configuration (the cockpit's C on a held row).
+      needs: [{ name: "configuration", label: "Which configuration", placeholder: "cfg_…", satisfiedBy: ["selected"] }],
       async run(service, args) {
         /*
          * Or the permission chosen on Access (CA-K05): what an agent's
