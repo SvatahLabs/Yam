@@ -277,9 +277,15 @@ function SayMode(
   const say = props.state.say;
   const [line, setLine] = useState("");
   const [held, setHeld] = useState<string | undefined>(undefined);
+  /*
+   * With no project, nothing to write a sentence into (W2U-91): the field and
+   * Say it wait for one, so Open a project is the one thing to press (W3A-89).
+   * Say took a sentence anyway, and said it was "on the flow below".
+   */
+  const waits = needsProject(props.state);
   const submit = (): void => {
     const text = line.trim();
-    if (text === "") return;
+    if (text === "" || waits) return;
     setHeld(text);
     setLine("");
   };
@@ -295,6 +301,7 @@ function SayMode(
           label="Say what to do"
           value={line}
           placeholder="click the Sign in button"
+          disabled={waits}
           onChange={setLine}
           onSubmit={submit}
         />
@@ -302,7 +309,7 @@ function SayMode(
           id="session-say-submit"
           label="Say it"
           variant="primary"
-          disabled={line.trim() === ""}
+          disabled={line.trim() === "" || waits}
           onPress={submit}
         />
       </div>

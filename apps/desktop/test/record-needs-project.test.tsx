@@ -111,6 +111,36 @@ describe("Record and Say, with no project open (W2U-91)", () => {
   });
 });
 
+/*
+ * Say takes no sentence it has nowhere to write (the wave 3b verification,
+ * recheck-app, from the re-check of W3A-89's one primary action). With no
+ * project, Say said it needs one — and took a sentence anyway: typed, "Say
+ * it" was a second primary action beside "Open a project", and pressed, it
+ * said the sentence "is held, not run … It is on the flow below", with no
+ * flow to be on and "Nothing said yet" under it.
+ */
+describe("Say, with no project open, takes no sentence (W2U-91)", () => {
+  it("leaves nothing to say it with but Open a project, typed into or not", async () => {
+    const params = { mode: "say" };
+    const root = drawn(await loaded(NO_PROJECT, params), params);
+    const field = root.querySelector<HTMLInputElement>("#session-say");
+    if (field !== null) fireEvent.change(field, { target: { value: "click the Sign in button" } });
+    const primaries = [...root.querySelectorAll<HTMLButtonElement>(".sv-btn-primary")].filter((one) => !one.disabled).map((one) => one.id);
+    expect(primaries, "more than one thing to press, once a sentence is typed").toEqual(["session-say-open-project"]);
+    if (field !== null) fireEvent.keyDown(field, { key: "Enter" });
+    const say = root.querySelector<HTMLButtonElement>("#session-say-submit");
+    if (say !== null) fireEvent.click(say);
+    expect(root.querySelector("#session-say-held"), "a sentence was taken with no project to write it into").toBeNull();
+  });
+
+  it("with a project open, takes a sentence as before", async () => {
+    const params = { mode: "say" };
+    const root = drawn(await loaded(A_PROJECT, params), params);
+    fireEvent.change(root.querySelector("#session-say")!, { target: { value: "click the Sign in button" } });
+    expect(root.querySelector<HTMLButtonElement>("#session-say-submit")!.disabled).toBe(false);
+  });
+});
+
 describe("Do, with no project open (W2U-91)", () => {
   it("says Save as automation needs a project where its button was, with the way to open one", async () => {
     const params = { mode: "do", selected: "s_1" };
