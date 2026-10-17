@@ -167,6 +167,34 @@ describe("pixels to a flow: the proposal holds no coordinate (scenario 7, P0; CC
     // The points stay where a person reads them: the session's own event.
     expect(dispatched).toHaveLength(1);
   });
+
+  /*
+   * A secret pressed key by key, with nothing declared (W3B-39; PA-13, the
+   * wave 3b verification, checker "policy"): typed as a string it never
+   * reached a proposal, and pressed one key at a time it was in the steps
+   * whole, in order, for the compiler to write into a flow a person commits.
+   * What a promoted flow holds for such keys now: a line to write for each,
+   * as for typed text; a named key is still pressed. Shown failing with
+   * `inputStep` withholding a printable key only when secrets are declared.
+   */
+  it("promotes a secret pressed key by key, undeclared, as lines to write, and still presses a named key", async () => {
+    const { steps } = await pixelSession([
+      { type: "click", at: { x: 120, y: 400 } },
+      { type: "key", keys: "Z" },
+      { type: "key", keys: "q" },
+      { type: "key", keys: "7" },
+      { type: "key", keys: "minus" },
+      { type: "key", keys: "Return" },
+    ]);
+    expect(steps.map((one) => (one as { args: { keys?: string } }).args.keys)).toEqual([undefined, "[REDACTED]", "[REDACTED]", "[REDACTED]", "[REDACTED]", "Return"]);
+    const compiled = compileTrajectory(steps.map((one) => trajectoryLineSchema.parse(one)), { now: "2026-10-17T00:00:00.000Z", storyName: "A secret by key" });
+    const flow = compiled.proposal.flow;
+    // The named key keeps its sentence (the grammar's own reading of it is not this test's).
+    expect(flow).toContain('Press the "Return" key');
+    const written = flow.split("\n").filter((line) => line.includes("a key that types a character in gedit was withheld"));
+    expect(written).toHaveLength(4);
+    expect(flow).not.toMatch(/"(?:Z|q|7|minus)"/);
+  });
 });
 
 describe("pixels become steps (scenario 7, P1; CC-21, CA-K10)", () => {

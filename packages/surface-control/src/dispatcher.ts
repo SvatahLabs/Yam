@@ -1355,14 +1355,16 @@ function evidenceOf(hit: InputHit | undefined): Record<string, unknown> {
  * what it went into is withheld whole, as act's `type` without a described
  * field is (`failClosed`), and the compiler makes it a `secret` input. On a
  * display nothing describes the field the keyboard is in in this wave, so
- * typed text never reaches a promotion. With secrets declared, a key that
- * types a character is withheld too, so a secret cannot be read back key by
- * key (PA-13).
+ * typed text never reaches a promotion. A key that types a character is
+ * typed text one key at a time, and is withheld the same way, declared or
+ * not (PA-13; W3B-39): only with secrets declared, a secret typed as a string
+ * was withheld and the same secret pressed key by key was kept whole, in
+ * order. A named key and a shortcut (`Return`, `ctrl+s`) are kept, and an
+ * event whose keys include one that types a character is withheld whole.
  */
 function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], secrets: readonly string[] | undefined, hit?: InputHit): Parameters<PromotionStore["record"]>[1] | undefined {
   if (outcome.status !== "succeeded" && outcome.status !== "failed") return undefined;
-  const declared = (secrets ?? []).length > 0;
-  const keys = (value: string): string => (declared && value.split(/\s+/).some(isPrintableKey) ? REDACTED_VALUE : value);
+  const keys = (value: string): string => (value.split(/\s+/).some(isPrintableKey) ? REDACTED_VALUE : value);
   const kept: Record<string, unknown> = { type: event.type };
   switch (event.type) {
     case "click":

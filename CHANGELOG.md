@@ -392,8 +392,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   printable keys are kept as their length — a key that types a character counts
   as printable whatever its name, `Shift+H`, `Shift + H`, `KeyH`, `Space`,
   `NumpadAdd` or `Alt+s` — so a secret typed key by key is not kept one key at
-  a time; a key pressed in a call that declares secrets is withheld from the
-  session's steps and the trajectory too. A declared secret is withheld from
+  a time; a key that types a character is withheld from the session's steps
+  and the trajectory too: on the screen always, as typed text is there, so a
+  saved automation has a line for you to write in its place, and elsewhere in
+  a call that declares secrets. A declared secret is withheld from
   every entry and event about the call, its decisions and any request it
   makes, as written and percent-encoded in an address. It keeps 30 days
   and 100 MB unless your policy file says otherwise. An entry keeps at most

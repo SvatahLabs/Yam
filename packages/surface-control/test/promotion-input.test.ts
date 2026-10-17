@@ -143,6 +143,60 @@ describe("promoting a session of pixel actions (CC-13, CA-K07)", () => {
     }
   });
 
+  /*
+   * A secret pressed key by key with nothing declared (W3B-39; PA-13, the
+   * wave 3b verification, checker "policy"): typed as a string it was
+   * withheld, fail-closed, while pressed one key at a time it was kept whole
+   * in the steps, in order — `Z`, `q`, `7`, `minus`, … — which a promoted
+   * session compiles into a proposal a person commits. Shown failing with
+   * `inputStep` withholding a printable key only when secrets are declared.
+   */
+  it("withholds every key that types a character, declared or not, as it withholds typed text, and keeps named keys and shortcuts", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface());
+    try {
+      const secret = ["Z", "q", "7", "minus", "S", "e", "c", "r", "3", "t", "exclam", "x", "W"];
+      await dispatchInput(ctx, { session, events: secret.map((keys): InputEvent => ({ type: "key", keys })), guard: GUARD });
+      await dispatchInput(ctx, {
+        session,
+        events: [
+          { type: "key", keys: "Shift+exclam" },
+          { type: "key", keys: "KP_4" },
+          { type: "keyDown", key: "a" },
+          { type: "keyUp", key: "a" },
+          { type: "hold", keys: "b", durationMs: 100 },
+          { type: "key", keys: "a Return" },
+          { type: "key", keys: "Return" },
+          { type: "key", keys: "ctrl+s" },
+          { type: "key", keys: "ctrl+a Delete" },
+          { type: "key", keys: "KP_Enter" },
+          { type: "hold", keys: "shift", durationMs: 100 },
+        ],
+        guard: GUARD,
+      });
+      const steps = ctx.promotion!.list(session);
+      expect(steps.slice(0, secret.length).map((one) => one.args)).toEqual(secret.map(() => ({ type: "key", keys: "[REDACTED]", application: "gedit" })));
+      expect(steps.slice(secret.length).map((one) => one.args)).toEqual([
+        { type: "key", keys: "[REDACTED]", application: "gedit" },
+        { type: "key", keys: "[REDACTED]", application: "gedit" },
+        { type: "keyDown", key: "[REDACTED]", application: "gedit" },
+        { type: "keyUp", key: "[REDACTED]", application: "gedit" },
+        { type: "hold", keys: "[REDACTED]", durationMs: 100, application: "gedit" },
+        { type: "key", keys: "[REDACTED]", application: "gedit" },
+        { type: "key", keys: "Return", application: "gedit" },
+        { type: "key", keys: "ctrl+s", application: "gedit" },
+        { type: "key", keys: "ctrl+a Delete", application: "gedit" },
+        { type: "key", keys: "KP_Enter", application: "gedit" },
+        { type: "hold", keys: "shift", durationMs: 100, application: "gedit" },
+      ]);
+      // Nothing the session answers spells a key of it, by name or by character.
+      const everything = JSON.stringify(await dispatchEvents(ctx, { session }));
+      for (const name of ["minus", "exclam", "KP_4"]) expect(everything).not.toContain(name);
+      expect(everything).not.toMatch(/"keys?":"(?:Z|q|7|S|e|c|r|3|t|x|W|a|b)"/);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
   it("records an event that failed, with why", async () => {
     const { ctx, session, state } = await displaySession(displaySurface({ failLast: true }));
     try {

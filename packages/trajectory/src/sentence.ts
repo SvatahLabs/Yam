@@ -442,8 +442,9 @@ function hitElementOf(value: unknown): { role: string; name?: string; descriptio
  * built from its description, unverified — and one on a region nothing
  * labels is an unbound line, a `// review:` comment saying it was a pixel
  * action on an unlabelled region, for a person to write by what it was for.
- * A key becomes the sentence `act`'s `press` makes; typed text the broker
- * withheld, and everything else, a line to write.
+ * A named key or a shortcut becomes the sentence `act`'s `press` makes;
+ * typed text and the keys that type characters, which the broker withholds,
+ * and everything else, a line to write.
  */
 function draftForInput(
   line: TrajectoryLine,
@@ -480,8 +481,13 @@ function draftForInput(
   }
   if (type === "key") {
     const keys = args["keys"];
+    /*
+     * A key that types a character is withheld as typed text is, declared
+     * secret or not (PA-13): nothing says what it went into, and a secret
+     * pressed key by key would be in the flow in order.
+     */
     if (keys === REDACTED_VALUE || typeof keys !== "string") {
-      return { ...step, why: `a key${where} was withheld as a secret; write it with a \`secret\` input` };
+      return { ...step, why: `a key that types a character${where} was withheld, as typed text is; write it with an input, a \`secret\` one for a password` };
     }
     return { ...step, sentence: sentenceForAct("press", { key: keys }, undefined)! };
   }
