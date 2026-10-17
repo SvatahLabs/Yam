@@ -164,11 +164,18 @@ function requestRows(request: AccessRequestRow, width: number, why: string | und
     // Broken only between its arguments; one wider than a row carries on behind ↪ (W2U-15).
     wrapArguments(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
   });
-  // A batch on the screen: what it would do, every line whole and read before Allow like an ask (CA-K05).
+  /*
+   * A batch on the screen: what it would do, every line whole and read before
+   * Allow like an ask (CA-K05) — broken only between its words, and a word
+   * wider than a row carried on behind ↪, as an ask's argument is (W2U-15;
+   * found re-checking W3A-19 in wave 3b): wrapped as a sentence, a typed path
+   * went on at the next row's start, where a new word would, and "…/a Projects"
+   * read as "…/aProjects"; and a hidden character's mark could be cut in two.
+   */
   const would = "it would ";
   (request.would ?? []).forEach((line, at) => {
     const first = `${at === 0 ? would : " ".repeat(would.length)}· `;
-    wrap(visibleScope(line), width - first.length).forEach((text, row) => rows.push({ text: `${row === 0 ? first : " ".repeat(first.length)}${text}`, kind: "ask", ask: asks.length + at }));
+    wrapArguments(visibleScope(line), width - first.length).forEach((text, row) => rows.push({ text: `${row === 0 ? first : " ".repeat(first.length)}${text}`, kind: "ask", ask: asks.length + at }));
   });
   // That it has them, in words, under the asks (W2U-35).
   if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));

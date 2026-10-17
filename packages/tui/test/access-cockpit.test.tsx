@@ -1600,6 +1600,56 @@ describe("a request for a batch of input on the screen (CA-K05)", () => {
     const plain = await screenById("access").load(fakeService({ access: { status: { ...QUIET, requests: [REQUEST] }, agents: PERSON.agents, os: PERSON.os } }));
     expect(paneModel(plain).inspector.lines.map((line) => line.cells.map((cell) => cell.text).join(" ")).join("\n")).not.toContain("it would");
   });
+
+  /*
+   * Where what it would type begins and ends (W2U-15, W3A-19; found in the
+   * wave 3b re-check): the lines were wrapped as sentences, so a word wider
+   * than its row was cut at the edge and went on at the start of the next,
+   * where a new word would. "rm -rf /Users/someone/…Projects" and "rm -rf
+   * /Users/someone/… Projects" — one path, and two — were drawn as the same
+   * rows at 60 columns, and a hidden character's mark could be cut in two,
+   * "⟨U+0" and "00A⟩". A word carried on starts its next row with ↪, as an
+   * ask's argument does, and a mark is never cut.
+   */
+  const PATH = `/Users/someone/${"a".repeat(30)}`;
+  const typed = (line: string): typeof BATCH => ({ ...BATCH, preview: ["click in gedit", line] });
+  const overlayRead = async (request: typeof BATCH, size = { columns: 60, rows: 24 }): Promise<string[]> => {
+    const one = await cockpit("session", QUIET, size);
+    one.service.emit({ kind: "access.requested", request });
+    await settle(150);
+    const seen = [...overlayOf(one.frame())];
+    for (let row = 0; row < 6; row += 1) {
+      await one.press("j");
+      seen.push(...overlayOf(one.frame()));
+    }
+    return [...new Set(seen.map((row) => row.trimEnd()))];
+  };
+
+  it("draws one long path and two arguments differently, a word carried on behind ↪, at 60 columns", async () => {
+    expect(PATH.length).toBe(45);
+    const lines = (rows: string[]): string[] => rows.filter((row) => /rm -rf|aaaa|Projects/.test(row));
+    const one = lines(await overlayRead(typed(`type into gedit: “rm -rf ${PATH}Projects”`)));
+    const two = lines(await overlayRead(typed(`type into gedit: “rm -rf ${PATH} Projects”`)));
+    expect(two, `one path and two arguments drawn alike:\n${one.join("\n")}`).not.toEqual(one);
+    expect(one.join("\n")).toContain("↪Projects");
+    expect(two.join("\n")).not.toContain("↪");
+  });
+
+  it("never cuts a hidden character's mark across two rows of the overlay", async () => {
+    const rows = await overlayRead(typed(`type into gedit: “${"b".repeat(40)}\n${"c".repeat(20)}”`));
+    expect(rows.filter((row) => /⟨U\+[0-9A-F]{0,5}$/.test(row) || /^\s*↪?[0-9A-F]{0,5}⟩/.test(row)), rows.join("\n")).toEqual([]);
+    expect(rows.join("\n")).toContain("⟨U+000A⟩");
+  });
+
+  it("carries a word wider than Access's inspector onto its next row behind ↪", async () => {
+    const one = await cockpit("access", { ...QUIET, requests: [typed(`type into gedit: “rm -rf ${PATH}Projects”`)] }, { columns: 120, rows: 40 });
+    const cells = plain(one.frame())
+      .split("\n")
+      .map((row) => row.split("│").at(-2)?.trim() ?? "")
+      .filter((cell) => /aaa|Projects/.test(cell));
+    expect(cells.length, plain(one.frame())).toBeGreaterThan(1);
+    expect(cells.slice(1).filter((cell) => !cell.startsWith("↪")), cells.join("\n")).toEqual([]);
+  });
 });
 
 /* ── a name that is, or looks like, a paired agent's (design §7.1; W2U-32) ─── */
