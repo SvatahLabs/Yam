@@ -106,9 +106,12 @@ const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () =>
  * agent leaving ends what its connection was given, its configuration's too,
  * and an approval makes a permission; neither is in the event. Access on
  * screen folded the events alone and listed ended permissions, and not a new
- * one, while the chip beside it read again.
+ * one, while the chip beside it read again. And access.revoked (found
+ * re-checking W3A-49 in wave 3b): a program taken off the known programs (D12)
+ * is said with it, which the model's fold does not read — it takes back
+ * grants — and the program stayed listed as it was set.
  */
-const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed"]);
 
 /**
  * A refused action as one line: the catalogue's sentence and the command that

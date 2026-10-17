@@ -44,6 +44,31 @@ function deferred(): { promise: Promise<AccessState>; answer: (state: AccessStat
   return { promise, answer };
 }
 
+/*
+ * A program taken off the known programs elsewhere (D12; found re-checking
+ * W3A-49 in wave 3b): the broker says it as access.revoked with the program,
+ * which the model's fold does not read, and the window did not read again —
+ * the program stayed listed with its old setting until the fifteen-second read.
+ */
+describe("the window's Access reads again when a program is taken off the known programs (W3A-49, D12)", () => {
+  it("sets out a read on access.revoked", async () => {
+    const before = await loaded([]);
+    let loads = 0;
+    // One load, as the window's is: a new one each render would read again on every render.
+    const load = async (): Promise<AccessState> => {
+      loads += 1;
+      return before;
+    };
+    const { result } = renderHook(() => useAccess(load));
+    await waitFor(() => expect(result.current.access).toBeDefined());
+    // The reads a window sets out as it opens, all of them answered first.
+    await act(async () => new Promise((done) => setTimeout(done, 300)));
+    const was = loads;
+    act(() => result.current.follow({ kind: "access.revoked", known: "k_sketchy", by: "You (terminal)" }));
+    await waitFor(() => expect(loads, "no read set out after the program was taken off").toBeGreaterThan(was));
+  });
+});
+
 describe("the window's Access keeps what is newest (W2-51)", () => {
   it("does not put back a state older than a request that arrived while it loaded", async () => {
     const before = await loaded([]);

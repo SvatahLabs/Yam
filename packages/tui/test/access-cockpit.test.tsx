@@ -816,6 +816,32 @@ describe("Access on screen reads again on the events that change more than they 
     await settle(400);
     expect(plain(shown.frame()), "Access does not list the permission the answer made").toMatch(/What agents may do · 4/);
   });
+
+  /*
+   * And a program taken off the known programs elsewhere (D12; found
+   * re-checking W3A-49 in wave 3b): the broker says it as access.revoked with
+   * the program, which the model's fold does not read — it takes back grants
+   * — and which was not read again. "Sketchy Helper  Deny" stayed listed while
+   * the broker asked about it again, as anything not listed.
+   */
+  it("a program taken off the known programs elsewhere: it is no longer listed with its old setting", async () => {
+    const controls = {
+      switches: [{ capability: "screen", state: "ask", name: "The screen", covers: "See the windows on your screen.", permissions: [] }],
+      states: { off: { label: "Off", sentence: "No agent may." }, ask: { label: "Ask", sentence: "Agents ask you first." }, allowed: { label: "Allowed", sentence: "Programs you allow may." } },
+      known: [{ id: "k_sketchy", identity: { kind: "name", name: "Sketchy Helper" }, label: "Sketchy Helper", effect: "deny", setBy: "You", setAt: "2026-09-09T18:00:00.000Z" }],
+      unlisted: "ask",
+      nameNotAllowed: "A name is only what an agent calls itself.",
+    };
+    const status = { ...QUIET, controls } as Record<string, unknown>;
+    const shown = await cockpit("access", status, { columns: 120, rows: 40 });
+    await shown.press("2");
+    for (let at = 0; at < 30; at += 1) await shown.press("j");
+    expect(plain(shown.frame())).toMatch(/Sketchy Helper +Deny/);
+    status["controls"] = { ...controls, known: [] };
+    shown.service.emit({ kind: "access.revoked", known: "k_sketchy", by: "You (terminal)" });
+    await settle(400);
+    expect(plain(shown.frame()), "the program taken off the list is still listed as Deny").not.toMatch(/Sketchy Helper +Deny/);
+  });
 });
 
 /*

@@ -42,8 +42,14 @@ type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 export const isAccessKind = (kind: string): boolean =>
   kind.startsWith("access.") || kind.startsWith("agent.") || kind === "control.changed" || kind === "input.dispatched" || kind === "display.held";
 
-/** The events that change more than they say — a new agent's grants, what a stop took back — so the window reads Access again on them. */
-const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.stopped", "access.resumed"]);
+/**
+ * The events that change more than they say — a new agent's grants, what a
+ * stop took back — so the window reads Access again on them. And
+ * access.revoked (found re-checking W3A-49 in wave 3b): a program taken off
+ * the known programs (D12) is said with it, which the model's fold does not
+ * read — it takes back grants — and the program stayed listed as it was set.
+ */
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed"]);
 
 export function useAccess(load: () => Promise<AccessState>): {
   readonly access: AccessState | undefined;
