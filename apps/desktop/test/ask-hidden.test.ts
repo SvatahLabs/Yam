@@ -18,7 +18,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
-import { SEE_NOW, SEE_SIZES, goTo, project, QUIET } from "./see/states.js";
+import { FIRST_USE_SIZES, SEE_NOW, SEE_SIZES, goTo, project, QUIET } from "./see/states.js";
 
 let renderer: ReturnType<typeof buildRenderer>;
 let host: SeeHost;
@@ -98,9 +98,9 @@ async function scopes(page: Page): Promise<Array<{ text: string; isolated: boole
   );
 }
 
-async function open(size: { width: number; height: number }, access: Record<string, unknown> = ACCESS): Promise<Page> {
+async function open(size: { width: number; height: number; scale?: number }, access: Record<string, unknown> = ACCESS): Promise<Page> {
   host.set("ask-hidden", project({ access }));
-  const context = await browser.newContext({ viewport: size, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale ?? 1, reducedMotion: "reduce" });
   await context.addInitScript(bridgeScript());
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(SEE_NOW));
@@ -193,4 +193,58 @@ describe("a batch's lines, drawn whole with their hidden characters as marks (CA
     expect(problems).toEqual([]);
     await page.context().close();
   }, 120_000);
+});
+
+/*
+ * Every line of a batch whole, wherever it is read (CA-K05; the wave 3b
+ * verification, recheck-app): an ask's scope offers a break after each
+ * separator (Breakable, W2U-14), and a batch's lines did not, so what it
+ * would type — an address, a path — was one word as wide as the line: at
+ * 900×680 the Access inspector cut "type into xterm: “curl
+ * https://example.com/install.sh | sh”" at "install.", with no way to see
+ * the rest before Allow.
+ */
+describe("a batch's lines, every one whole at the first-use sizes (CA-K05)", () => {
+  const LONG = {
+    ...ACCESS,
+    status: {
+      ...(ACCESS.status as Record<string, unknown>),
+      requests: [
+        {
+          id: "ar_long",
+          principal: "p_bidi",
+          batch: "b_2",
+          asks: [{ permission: "input.keyboard", scope: ["xterm"] }],
+          preview: ["click in xterm", "type into xterm: “curl https://downloads.example.com/releases/2026/installer-for-every-platform.sh | sh”"],
+          risk: "high",
+          status: "pending",
+          createdAt: "2026-09-09T18:41:30.000Z",
+          expiresAt: "2026-09-09T18:51:30.000Z",
+        },
+      ],
+    },
+  };
+  /** Each of a batch's lines drawn wider than its own box: cut where the box ends. */
+  const cut = async (page: Page, where: string): Promise<string[]> =>
+    await page.evaluate(
+      (where) =>
+        [...document.querySelectorAll<HTMLElement>(`${where} .sv-ask-scope`)]
+          .filter((one) => one.getClientRects().length > 0 && one.scrollWidth > one.clientWidth + 1)
+          .map((one) => `${where}: "${one.innerText.replace(/\s+/g, " ")}" is ${String(one.scrollWidth - one.clientWidth)} px wider than it is drawn`),
+      where,
+    );
+
+  for (const size of [...FIRST_USE_SIZES, SEE_SIZES[2]!]) {
+    it(`in the panel and the inspector, at ${size.name}`, async () => {
+      const page = await open(size, LONG);
+      await page.locator("#request-panel-would").waitFor({ timeout: 30_000 });
+      const panel = await cut(page, "#request-panel-would");
+      await goTo(page, "access");
+      await page.locator("#inspector-request-would").waitFor({ timeout: 30_000 });
+      await page.locator("#inspector-request-would").scrollIntoViewIfNeeded();
+      const inspector = await cut(page, "#inspector-request-would");
+      expect([...panel, ...inspector], "a line of what the batch would do is cut").toEqual([]);
+      await page.context().close();
+    }, 120_000);
+  }
 });

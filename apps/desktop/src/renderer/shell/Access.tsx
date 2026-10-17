@@ -369,7 +369,13 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
                 <span className="sv-ask-scope" data-yours="true" dir="ltr">
                   {scopePieces(line).map((piece, index) =>
                     piece.hidden === undefined ? (
-                      <Fragment key={index}>{piece.text}</Fragment>
+                      /*
+                       * A break offered after each separator, as an ask's scope
+                       * has (W2U-14): what a batch would type — an address, a
+                       * path — was one word wider than the inspector, cut there
+                       * (the wave 3b verification).
+                       */
+                      <Breakable key={index} text={piece.text} />
                     ) : (
                       <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
                         {piece.text}
