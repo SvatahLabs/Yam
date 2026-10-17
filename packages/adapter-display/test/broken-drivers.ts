@@ -162,7 +162,9 @@ class TrustsClaims extends FakeDriver {
 class PidExclusionsIgnored extends FakeDriver {
   override readonly name = "exclusions by pid ignored";
   private only(guard: GuardSet): GuardSet {
-    return { ...guard, excluded: { ...(guard.excluded.executables === undefined ? {} : { executables: guard.excluded.executables }) } };
+    // Every other exclusion still holds: only the pids go.
+    const { pids: _pids, ...rest } = guard.excluded;
+    return { ...guard, excluded: rest };
   }
   protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
     super.checkPointer(index, type, point, this.only(guard), expect);
@@ -176,7 +178,9 @@ class PidExclusionsIgnored extends FakeDriver {
 class ExecutableExclusionsIgnored extends FakeDriver {
   override readonly name = "exclusions by executable ignored";
   private only(guard: GuardSet): GuardSet {
-    return { ...guard, excluded: { ...(guard.excluded.pids === undefined ? {} : { pids: guard.excluded.pids }) } };
+    // Every other exclusion still holds: only the executables go.
+    const { executables: _executables, ...rest } = guard.excluded;
+    return { ...guard, excluded: rest };
   }
   protected override checkPointer(index: number, type: string, point: DisplayPoint, guard: GuardSet, expect?: Expectation): void {
     super.checkPointer(index, type, point, this.only(guard), expect);
@@ -286,6 +290,29 @@ class ScopeBeforeStaleness extends FakeDriver {
     this.checkStale(index, type, chain.length === 0 ? undefined : this.ownerOf(this.infoOf(chain[0]!)), expect);
   }
 }
+
+/**
+ * Each takes no notice of one thing the guard set says beyond who may be used,
+ * which wave 3b's decision point puts there from a person's grants (CA-K05): the
+ * sensitive set that `*` never covers, a denial's exceptions, and Yam's own
+ * exclusions by name, by its executable's contents, and by the processes it
+ * started. A driver that ignored one passed every case.
+ */
+type Guard = DriverBatch["guard"];
+function ignoring(name: string, strip: (guard: Guard) => Guard): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = name;
+    override run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+      return super.run({ ...batch, guard: strip(batch.guard) }, signal);
+    }
+  };
+}
+const noExcept = (one: Guard["pointer"]): Guard["pointer"] => ({ ...one, except: undefined }) as Guard["pointer"];
+const IgnoresSensitive = ignoring("ignores the sensitive set", (guard) => ({ ...guard, sensitive: undefined }) as Guard);
+const IgnoresDenials = ignoring("ignores a denial", (guard) => ({ ...guard, view: noExcept(guard.view), pointer: noExcept(guard.pointer), keyboard: noExcept(guard.keyboard) }) as Guard);
+const NameExclusionsIgnored = ignoring("exclusions by name ignored", (guard) => ({ ...guard, excluded: { ...guard.excluded, names: undefined } }) as Guard);
+const FingerprintExclusionsIgnored = ignoring("exclusions by fingerprint ignored", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as Guard);
+const TreeExclusionsIgnored = ignoring("exclusions by process tree ignored", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as Guard);
 
 /** Takes no notice of another program's grab. */
 class IgnoresGrabs extends FakeDriver {
@@ -520,6 +547,11 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "drag-start": DragStartUnchecked,
   "scroll-refused": ScrollUnchecked,
   "exclusion-by-executable": ExecutableExclusionsIgnored,
+  sensitive: IgnoresSensitive,
+  denied: IgnoresDenials,
+  "exclusion-by-name": NameExclusionsIgnored,
+  "exclusion-by-fingerprint": FingerprintExclusionsIgnored,
+  "exclusion-by-tree": TreeExclusionsIgnored,
   decorations: DecorationsAsApplication,
   "chord-refused": ChordsUnchecked,
   "held-key-refused": HeldKeysUnchecked,

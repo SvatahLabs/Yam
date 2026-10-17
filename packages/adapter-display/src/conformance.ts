@@ -18,7 +18,7 @@ import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, 
 import type { OracleEvent } from "./drivers/fake.js";
 import { countColour } from "./mask.js";
 import { decodePng } from "./png.js";
-import type { GuardSet } from "./scope.js";
+import { namesOf, type GuardSet } from "./scope.js";
 import type { Box, DisplayPoint, ProcessIdentity, RawImage } from "./types.js";
 
 export type { OracleEvent } from "./drivers/fake.js";
@@ -135,6 +135,7 @@ const centre = (box: Box, dx = 0, dy = 0): DisplayPoint => ({ x: box.x + Math.fl
 const near = (a: DisplayPoint, b: DisplayPoint): boolean => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
 const presses = (events: readonly OracleEvent[]): OracleEvent[] => events.filter((one) => one.kind === "button-press");
 const typedText = (events: readonly OracleEvent[]): string => events.filter((one) => one.kind === "key-press" && one.char !== undefined).map((one) => one.char).join("");
+const pressesAndKeys = (events: readonly OracleEvent[]): OracleEvent[] => events.filter((one) => one.kind !== "motion");
 const succeeded = (outcomes: readonly DriverOutcome[]): boolean => outcomes.every((one) => one.status === "succeeded");
 
 async function nothingDown(bench: DriverBench, when: string): Promise<void> {
@@ -557,6 +558,93 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       const outcomes = await run(bench, [{ type: "click", at: centre(excluded.box), button: "left", count: 1, modifiers: [] }], guard);
       check(outcomes[0]!.status === "refused", json(outcomes));
       check((await bench.received(excluded)).length === 0, "the excluded program received the click");
+    },
+  },
+  /*
+   * What the guard set says beyond who may be used (CA-K05): the decision
+   * point puts there the sensitive set, which `*` never covers; a denial's
+   * exceptions to a grant; and Yam's exclusions, by name, by its executable's
+   * contents wherever it lies, and by the processes Yam started, but for what
+   * the broker started for a session. A driver that ignored any of them passed
+   * every case here (wave 3b's verification).
+   */
+  {
+    id: "sensitive",
+    title: "never reaches an application in the sensitive set under *, by pointer or by key",
+    async run(bench) {
+      const names = namesOf(bench.apps.out);
+      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(theirs);
+      await bench.clear();
+      const guard: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {}, sensitive: { names } };
+      const clicked = await run(bench, [{ type: "click", at: centre(theirs.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(clicked[0]!.status === "refused", `a click: ${json(clicked)}`);
+      const typed = await run(bench, [{ type: "type", text: "x" }], guard);
+      check(typed[0]!.status === "refused", `typing: ${json(typed)}`);
+      check(pressesAndKeys(await bench.received(theirs)).length === 0, "the application in the sensitive set received a press or a key");
+    },
+  },
+  {
+    id: "denied",
+    title: "never reaches an application a denial names, though a grant covers everything",
+    async run(bench) {
+      const names = namesOf(bench.apps.out);
+      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(theirs);
+      await bench.clear();
+      const allBut = { all: true, except: { names } };
+      const guard: GuardSet = { view: allBut, pointer: allBut, keyboard: allBut, excluded: {} };
+      const clicked = await run(bench, [{ type: "click", at: centre(theirs.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(clicked[0]!.status === "refused", `a click: ${json(clicked)}`);
+      const typed = await run(bench, [{ type: "type", text: "x" }], guard);
+      check(typed[0]!.status === "refused", `typing: ${json(typed)}`);
+      check(pressesAndKeys(await bench.received(theirs)).length === 0, "the denied application received a press or a key");
+    },
+  },
+  {
+    id: "exclusion-by-name",
+    title: "never reaches a program excluded by its name, whatever the scope says",
+    async run(bench) {
+      const names = namesOf(bench.apps.out);
+      if (names.length === 0) throw new BenchCannot(`${bench.name} cannot name the other application`);
+      const excluded = await bench.open("out", RIGHT);
+      await bench.clear();
+      const guard: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { names } };
+      const outcomes = await run(bench, [{ type: "click", at: centre(excluded.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check(pressesAndKeys(await bench.received(excluded)).length === 0, "the program excluded by name received the click");
+    },
+  },
+  {
+    id: "exclusion-by-fingerprint",
+    title: "never reaches a program whose executable's contents are excluded, wherever it lies",
+    async run(bench) {
+      const fingerprint = bench.apps.out.fingerprint;
+      if (fingerprint === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application's executable's contents are`);
+      const excluded = await bench.open("out", RIGHT);
+      await bench.clear();
+      const guard: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { fingerprints: [fingerprint] } };
+      const outcomes = await run(bench, [{ type: "click", at: centre(excluded.box), button: "left", count: 1, modifiers: [] }], guard);
+      check(outcomes[0]!.status === "refused", json(outcomes));
+      check(pressesAndKeys(await bench.received(excluded)).length === 0, "the program excluded by its executable's contents received the click");
+    },
+  },
+  {
+    id: "exclusion-by-tree",
+    title: "never reaches a process descended from an excluded one, and reaches it when it is one the exclusion excepts",
+    async run(bench) {
+      const out = bench.apps.out;
+      if (out.ancestors === undefined || out.start === undefined) throw new BenchCannot(`${bench.name} cannot say what the other application descends from`);
+      const window = await bench.open("out", RIGHT);
+      const tree = [{ pid: out.pid, start: out.start }];
+      await bench.clear();
+      const excluded = await run(bench, [{ type: "click", at: centre(window.box), button: "left", count: 1, modifiers: [] }], { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { trees: tree } });
+      check(excluded[0]!.status === "refused", `descended from an excluded process: ${json(excluded)}`);
+      check(pressesAndKeys(await bench.received(window)).length === 0, "a process descended from an excluded one received the click");
+      const excepted = await run(bench, [{ type: "click", at: centre(window.box), button: "left", count: 1, modifiers: [] }], { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: { trees: tree, treeExcept: tree } });
+      check(succeeded(excepted) && presses(await bench.received(window)).length === 1, `one the exclusion excepts, as the broker's own for a session: ${json(excepted)}`);
     },
   },
   {

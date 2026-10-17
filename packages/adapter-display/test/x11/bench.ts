@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { BenchCannot, type BenchWindow, type BenchWindowOptions, type DriverBench, type OracleEvent } from "../../src/conformance.js";
 import { X11Driver, findPython, type X11DriverOptions } from "../../src/drivers/x11.js";
 import type { Box, DisplayPoint, ProcessIdentity } from "../../src/types.js";
+import { executableFingerprint } from "@svatah/yam-surface";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ORACLE_CLIENT = join(HERE, "oracle-client.py");
@@ -119,7 +120,33 @@ function identity(pid: number): ProcessIdentity {
   } catch {
     // Not readable here: a case that needs it says so.
   }
-  return { pid, ...(start === undefined ? {} : { start }), ...(executable === undefined ? {} : { executable }) };
+  let name: string | undefined;
+  try {
+    name = readFileSync(`/proc/${String(pid)}/comm`, "utf8").trim();
+  } catch {
+    // Gone.
+  }
+  const fingerprint = executableFingerprint(`/proc/${String(pid)}/exe`);
+  // What it descends from, as `pid@start`, itself first, as the helper reads it (CA-K05).
+  const ancestors: string[] = [];
+  for (let at = pid; at > 0 && ancestors.length < 64; ) {
+    try {
+      const rest = readFileSync(`/proc/${String(at)}/stat`, "utf8");
+      const fields = rest.slice(rest.lastIndexOf(")") + 2).split(" ");
+      ancestors.push(`${String(at)}@${fields[19] ?? ""}`);
+      at = Number(fields[1]);
+    } catch {
+      break;
+    }
+  }
+  return {
+    pid,
+    ...(start === undefined ? {} : { start }),
+    ...(executable === undefined ? {} : { executable }),
+    ...(name === undefined ? {} : { name }),
+    ...(fingerprint === undefined ? {} : { fingerprint }),
+    ...(ancestors.length === 0 ? {} : { ancestors }),
+  };
 }
 
 /**

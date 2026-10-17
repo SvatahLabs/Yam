@@ -876,8 +876,8 @@ export function fakeBench(make: (screen: FakeScreen) => FakeDriver = (screen) =>
   const screen = new FakeScreen();
   const driver = make(screen);
   const apps = {
-    in: { pid: 1001, start: "t1001", executable: "/usr/bin/editor", name: "editor" },
-    out: { pid: 1002, start: "t1002", executable: "/usr/bin/mail", name: "mail" },
+    in: { pid: 1001, start: "t1001", executable: "/usr/bin/editor", name: "editor", fingerprint: "e".repeat(32), ancestors: ["1001@t1001", "1@t1"] },
+    out: { pid: 1002, start: "t1002", executable: "/usr/bin/mail", name: "mail", fingerprint: "f".repeat(32), ancestors: ["1002@t1002", "1@t1"] },
   };
   const hooks: Array<(event: OracleEvent) => void> = [];
   screen.onDeliver = (event) => {
