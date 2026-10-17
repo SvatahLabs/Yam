@@ -51,7 +51,7 @@ import { createPromotionStore } from "./promotion.js";
 import { brokerStateDir, isProcessAlive } from "./broker.js";
 import { createScreenshotStore } from "./screenshots.js";
 import { AGENT_KEY_VARIABLE, AGENT_SUFFIX, Principals, cleanName, type Connection, type HelloDeclaration } from "./principals.js";
-import { processTableFor, type ProcessTable } from "./process-table.js";
+import { ancestry, processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
 import {
   PERSON_ONLY,
@@ -516,7 +516,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     const pids = new Set<number>();
     for (const view of views.list()) {
       if (view.pid === undefined || view.kind === "app") continue;
-      const chain = table.chain === undefined ? [] : await table.chain(view.pid, 16).catch(() => []);
+      /*
+       * Read a process at a time where the table cannot answer the whole chain
+       * at once: Linux's cannot, and taking that as no chain left the terminal
+       * of every live view on Linux open to an agent's keys (`ancestry`).
+       */
+      const chain = await ancestry(table, view.pid, 16).catch(() => []);
       for (const one of chain) if (one.pid > 1) pids.add(one.pid);
     }
     return [...pids];

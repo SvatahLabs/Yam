@@ -314,6 +314,34 @@ describe("what a display call needs, and nothing reaches the display without it 
     }
   });
 
+  /*
+   * The terminal a person's view runs in is a hard exclusion (design §10.2):
+   * an agent that may type into it could answer its own request there. The
+   * broker hands the display every process a live view runs under. It asked
+   * the process table for the whole chain at once, which only macOS's table
+   * can answer; Linux's — like this file's — reads one process at a time, so
+   * on Linux the list was empty, and an agent granted the terminal by name
+   * typed `t` into the person's `yam access watch` and approved its own
+   * request (the wave 3b verification, checker "policy").
+   */
+  it("keeps the terminal of a live person view from an agent's input, on a table that reads one process at a time", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      // The person's watch is pid 30, under the shell 10 its terminal runs: both are excluded, whatever the grants.
+      expect(reached("input")[0]?.guard?.excluded.pids).toEqual(expect.arrayContaining([30, 10]));
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
   it("* does not cover a terminal: a click on it is asked about, and nothing is sent (design §10.2)", async () => {
     await revokeAll();
     const done = await watching();
