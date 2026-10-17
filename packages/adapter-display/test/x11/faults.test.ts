@@ -325,6 +325,56 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
     }
   }, 60_000);
 
+  /*
+   * W3A-30's note, when the helper that wrote it is a zombie (wave 3b's
+   * verification): a helper killed with its broker in a container whose first
+   * process reaps nothing — a CI job's `sleep infinity` or `tail -f`, say — is
+   * a zombie with its pid and start still in /proc, and was taken for a helper
+   * still running, "its owner's to deal with": the next broker, its helper and
+   * `yam stop` each left its Shift down, and its note, for good. Here the owner
+   * is stopped, so it can neither reap the helper nor start a replacement.
+   */
+  it("lets go of what a dead helper noted pressed though it is a zombie nobody has reaped (W3A-30)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-x11-zombie-"));
+    cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+    const bench = await x11Bench({ display });
+    let owner: ReturnType<typeof spawn> | undefined;
+    const stateOf = (pid: number): string => {
+      try {
+        const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+        return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
+      } catch {
+        return "gone";
+      }
+    };
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const box = JSON.stringify([window.box.x, window.box.y, window.box.width, window.box.height]);
+      owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--box", box], { env: { ...process.env, DISPLAY: display }, stdio: ["ignore", "pipe", "pipe"] });
+      const lines = createInterface({ input: owner.stdout! });
+      const ready = await new Promise<{ helper: number }>((done) => lines.once("line", (line) => done(JSON.parse(line) as { helper: number })));
+      await waitFor("Shift and button 1 down", down);
+      owner.kill("SIGSTOP");
+      process.kill(ready.helper, "SIGKILL");
+      await waitFor("the helper a zombie", () => stateOf(ready.helper) === "Z", 4_000);
+      const next = new X11Driver({ display, stateDir: state });
+      try {
+        await next.start();
+        const took = await waitFor("nothing down", nothingDown, 3_000).catch(() => undefined);
+        note(`fault zombie\t${took === undefined ? "still down 3000 ms after the next helper started" : `${String(took)} ms after the next helper started, nothing down`}\tload ${loadNow()}`);
+        expect(took, "still down: the zombie's note was taken for a running helper's").toBeDefined();
+      } finally {
+        await next.close();
+      }
+    } finally {
+      owner?.kill("SIGKILL");
+      spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
+      await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
+      await bench.dispose();
+    }
+  }, 60_000);
+
   /* W3A-32: a batch cancelled before it is sent is refused whole, and nothing reaches the server. */
   it("a batch whose signal was aborted before run(), or in the same tick, types nothing (W3A-32)", async () => {
     const bench = await x11Bench({ display });

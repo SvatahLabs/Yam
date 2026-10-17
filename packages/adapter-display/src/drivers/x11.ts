@@ -654,7 +654,8 @@ export async function endHelpersStillHolding(stateDir: string, options: { readon
   for (const note of pressedNotes(stateDir)) {
     if (note.keys.length === 0 && note.buttons.length === 0) continue;
     const now = procStat(note.pid);
-    if (now === undefined || now.start !== note.start) continue; // gone: nothing to end; its note is let go of below
+    // Gone, or a zombie nobody has reaped (W3A-30): nothing to end; its note is let go of below.
+    if (now === undefined || now.start !== note.start || now.state === "Z") continue;
     try {
       process.kill(note.pid, "SIGKILL");
       ended.push(note.pid);
