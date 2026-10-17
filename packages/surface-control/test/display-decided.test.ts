@@ -154,9 +154,14 @@ const TREE = [
   proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
 ];
 const byPid = new Map(TREE.map((one) => [one.pid, one]));
+/** How long each read of the table takes: a slow one holds the guard set open (W3B-45's follow-up). */
+let slowRead = 0;
 const table: ProcessTable = {
   verifies: true,
-  read: async (pid) => byPid.get(pid),
+  read: async (pid) => {
+    if (slowRead > 0) await new Promise((done) => setTimeout(done, slowRead));
+    return byPid.get(pid);
+  },
   ownsConnection: async (pid) => byPid.has(pid),
 };
 
@@ -472,6 +477,55 @@ describe("what a display call needs, and nothing reaches the display without it 
     } finally {
       done();
       await revokeAll();
+    }
+  });
+
+  /*
+   * Allow once is once, even for two batches the agent sends together (W3B-45's
+   * follow-up). The once grant was spent after the guard set was made, and the
+   * guard set reads the process table, the switches and the sessions, so a
+   * second batch the same as the first, sent while that went on, found the
+   * grant unspent and ran too. It is spent when the batch is decided, and the
+   * guard set is handed what it allowed.
+   */
+  it("Allow once runs one batch, even when the agent sends the same batch again while the first is being guarded", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "once only" }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("once only")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      // Each read of the process table now takes a while: the first batch's guard set is still being made when the second arrives.
+      slowRead = 150;
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      await new Promise((done_) => setTimeout(done_, 60));
+      const second = callBroker(agent, "input", batch) as Promise<Answer>;
+      const [one, two] = await Promise.all([first, second]);
+      expect(one.status, JSON.stringify(one)).toBe("succeeded");
+      expect(two.status, "the batch allowed once ran twice").not.toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      expect(reached("input")[0]!.guard!.pointer.names ?? []).toContain("gedit");
+    } finally {
+      slowRead = 0;
+      /*
+       * Answer what this case left waiting, and move on past the budgets it
+       * spent (three waiting from one server, four a minute, three refusals in
+       * five minutes; W2-16): the cases after it ask from the same server.
+       */
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 5 * 60_000 + 1_000;
     }
   });
 
