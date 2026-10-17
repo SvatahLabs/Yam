@@ -33,7 +33,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { DRIVER_CASES, Mismatch, runCase } from "../../src/conformance.js";
-import { X11Driver, findPython } from "../../src/drivers/x11.js";
+import { X11Driver, endHelpersStillHolding, findPython } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
 import { serverPressed, startOf, x11Bench, x11Here, xEnv } from "./bench.js";
 
@@ -455,6 +455,53 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
       expect(outcomes[2]).toMatchObject({ status: "refused", code: "ACCESS_STOPPED" });
       expect(outcomes[3]!.status).toBe("not-run");
     } finally {
+      await bench.dispose();
+    }
+  }, 60_000);
+
+  /*
+   * What `yam stop` does for a helper its owner cannot end (design §8,
+   * W3A-31): a helper stopped with SIGSTOP is ended at once, by its pid and
+   * start, and what it noted pressed is let go of — "this needs no broker: a
+   * broker whose own loop is blocked cannot end its helper". Killed while its
+   * owner's loop is blocked, the helper is a zombie until that owner reaps it,
+   * and a zombie keeps its pid and start: the release-only helper took it for
+   * a helper still running and let go of nothing, so Shift and button 1 stayed
+   * down until the owner's loop ran again — 3 s, for a broker blocked 3 s (the
+   * wave 3b verification's checker "stop").
+   */
+  it("yam stop's code ends a helper stopped with SIGSTOP and lets go of what it noted, while its owner's loop is blocked (W3A-31)", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-x11-blocked-owner-"));
+    cleanups.push(() => rmSync(state, { recursive: true, force: true }));
+    const bench = await x11Bench({ display });
+    let owner: ReturnType<typeof spawn> | undefined;
+    let helper: number | undefined;
+    try {
+      const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+      await bench.focus(window);
+      const box = JSON.stringify([window.box.x, window.box.y, window.box.width, window.box.height]);
+      // The owner presses Shift and button 1, then blocks its own loop for 8 s, as a broker busy in a synchronous call does.
+      owner = spawn(process.execPath, [join(HERE, "owner.mjs"), "--display", display, "--state", state, "--box", box, "--block", "8000"], { env: { ...process.env, DISPLAY: display }, stdio: ["ignore", "pipe", "pipe"] });
+      const lines: string[] = [];
+      createInterface({ input: owner.stdout! }).on("line", (line) => lines.push(line));
+      await waitFor("the owner ready", () => lines.some((line) => line.includes('"ready"')), 15_000);
+      helper = (JSON.parse(lines.find((line) => line.includes('"ready"'))!) as { helper: number }).helper;
+      await waitFor("Shift and button 1 down", down);
+      process.kill(helper, "SIGSTOP");
+      const stoppedAt = Date.now();
+      const ended = await endHelpersStillHolding(state);
+      const took = await waitFor("nothing down", nothingDown, 2_000).catch(() => undefined);
+      const unblockedFirst = lines.some((line) => line.includes('"unblocked"'));
+      note(`fault hung, owner blocked 8 s, yam stop's code\tended ${JSON.stringify(ended)}\t${took === undefined ? "still down 2000 ms after it" : `${String(Date.now() - stoppedAt)} ms from SIGSTOP to nothing down`}\tthe owner unblocked first: ${String(unblockedFirst)}\tload ${loadNow()}`);
+      expect(ended.ended, "the stopped helper was not ended").toEqual([helper]);
+      expect(took, "Shift and button 1 still down 2 s after yam stop's code ran, its owner still blocked").toBeDefined();
+      expect(unblockedFirst, "the owner's loop ran again first: it, not yam stop, let go").toBe(false);
+      expect(ended.released.flatMap((one) => one.names)).toEqual(expect.arrayContaining(["Shift_L", "button 1"]));
+    } finally {
+      owner?.kill("SIGKILL");
+      if (helper !== undefined && alive(helper)) process.kill(helper, "SIGKILL");
+      spawnSync("xdotool", ["keyup", "Shift_L", "mouseup", "1"], { env: { ...process.env, DISPLAY: display } });
+      await waitFor("nothing down after letting go by hand", nothingDown, 4_000);
       await bench.dispose();
     }
   }, 60_000);

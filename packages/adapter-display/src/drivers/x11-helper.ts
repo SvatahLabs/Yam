@@ -188,13 +188,18 @@ if not dpy:
     sys.exit(2)
 root = x11.XDefaultRootWindow(dpy)
 
-def start_of(pid):
+def still_running(pid, start):
+    """Whether the helper a note names still runs: that pid, with that start, and not ended. A helper that has ended
+    and that its owner has not reaped yet — a broker whose own loop is blocked, after yam stop ended its stopped helper
+    — is a zombie with the same pid and start, and its X connection is already closed: what it noted is let go of here,
+    as for any helper that is gone (W3A-31; the wave 3b verification)."""
     try:
         with open("/proc/%d/stat" % pid, "rb") as f:
             text = f.read().decode("utf-8", "replace")
-        return text[text.rindex(")") + 2:].split()[19]
+        fields = text[text.rindex(")") + 2:].split()
+        return fields[0] not in ("Z", "X") and fields[19] == start
     except (OSError, ValueError, IndexError):
-        return None
+        return False
 
 def release_noted():
     """What a helper noted pressed and left down when it died with its owner (W3A-30), on this display: let go of here,
@@ -221,7 +226,7 @@ def release_noted():
         pid = left.get("pid") if isinstance(left, dict) else None
         if not isinstance(pid, int) or pid == os.getpid():
             continue
-        if pid > 0 and start_of(pid) is not None and start_of(pid) == left.get("start"):
+        if pid > 0 and still_running(pid, left.get("start")):
             continue
         if left.get("display") != display_name:
             continue
