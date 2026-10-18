@@ -326,6 +326,8 @@ describe("the cockpit's Access board draws Access (CA-U01, W2-23)", () => {
  * answers once, not the record's `a_…` id. Copied from the board, that
  * configuration would have started a server that introduces itself as nobody.
  * So the sample is read as the JSON it is and held to what pairing gives.
+ * The board shows a person's own configuration, so it is held to what pairing
+ * gives an unmoved broker: this suite moves its own (W3B-26 adds the move).
  */
 describe("the first-use board shows the configuration pairing gives (CA-U01)", () => {
   it("names the server, its arguments and the credential's variable as pairing does", () => {
@@ -336,7 +338,7 @@ describe("the first-use board shows the configuration pairing gives (CA-U01)", (
     const shown = (JSON.parse(`{${sample!}}`) as { yam: Server }).yam;
 
     const made = pairAgent(scratch(), { name: "Claude Code", profile: "computer", by: "repo-checks" });
-    const given = (pairedConfiguration(made.credential, "computer") as { mcpServers: { yam: Server } }).mcpServers.yam;
+    const given = (pairedConfiguration(made.credential, "computer", {}) as { mcpServers: { yam: Server } }).mcpServers.yam;
 
     expect(shown.command).toBe(given.command);
     expect(shown.args).toEqual(given.args);
