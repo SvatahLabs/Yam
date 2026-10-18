@@ -303,6 +303,17 @@ export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
   { name: "st", executables: ["st"], category: "terminals" },
   { name: "foot", executables: ["foot", "footclient"], category: "terminals" },
   { name: "Console", executables: ["kgx", "gnome-console"], category: "terminals" },
+  // GNOME's terminal on Fedora 41 and later and Ubuntu 25.10, LXQt's (Lubuntu), and the drop-down and other terminals a person installs.
+  { name: "Ptyxis", executables: ["ptyxis", "ptyxis-agent"], category: "terminals" },
+  { name: "QTerminal", executables: ["qterminal"], category: "terminals" },
+  { name: "Yakuake", executables: ["yakuake"], category: "terminals" },
+  { name: "Guake", executables: ["guake"], category: "terminals" },
+  { name: "Tilda", executables: ["tilda"], category: "terminals" },
+  { name: "Terminology", executables: ["terminology"], category: "terminals" },
+  { name: "Sakura", executables: ["sakura"], category: "terminals" },
+  { name: "cool-retro-term", executables: ["cool-retro-term"], category: "terminals" },
+  { name: "Deepin Terminal", executables: ["deepin-terminal"], category: "terminals" },
+  { name: "mlterm", executables: ["mlterm"], category: "terminals" },
   // Programs that run code: editors with terminals, IDEs, file managers that open programs.
   { name: "Visual Studio Code", executables: ["code", "code-oss", "codium", "vscodium"], category: "runs code" },
   { name: "Cursor", executables: ["cursor"], category: "runs code" },

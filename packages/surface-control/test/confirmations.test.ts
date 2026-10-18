@@ -21,6 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdView } from "./fixtures/hold-view.js";
+import { linuxApplication } from "@svatah/yam-contract";
 import type { AgentSurface, InputPlan } from "@svatah/yam-surface";
 import { accessBroker, callBroker, capPolicy, createAdapterFactory, generateToken, goodbyeBroker, openAccessEvents, startBroker, type ProcessFacts, type ProcessTable, type RunningBroker } from "../src/index.js";
 
@@ -253,6 +254,33 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     // A terminal an interpreter runs — Terminator is python3.12 running a script, its process named terminator — is covered by the interpreter's name and path too.
     expect(capPolicy({ grants: ["input.pointer=python3.12", "input.keyboard=exe:/usr/bin/python3.12", "screen.view=perl"] }, star).grants).toEqual([]);
     expect(capPolicy({ grants: ["input.pointer=gnome-terminal-"] }, { grants: ["input.pointer=gnome-terminal-"] }).grants).toEqual(["input.pointer=gnome-terminal-"]);
+  });
+
+  /*
+   * And by what the distributions ship as their terminal (the wave 3b
+   * verification's second re-check of W3B-35): Ptyxis is GNOME's terminal on
+   * Fedora 41 and later and Ubuntu 25.10, QTerminal LXQt's (Lubuntu), and the
+   * drop-down and other terminals a person installs were not in the table, so
+   * `*` covered them, a nested server's `input.keyboard=ptyxis` was handed on
+   * under it, and a confirmed `*` typed into them.
+   */
+  it("knows the terminals the distributions ship, and a parent's '*' hands none of them on", () => {
+    const shipped: Array<[string, string]> = [
+      ["/usr/bin/ptyxis", "ptyxis"],
+      ["/usr/libexec/ptyxis-agent", "ptyxis-agent"],
+      ["/usr/bin/qterminal", "qterminal"],
+      ["/usr/bin/yakuake", "yakuake"],
+      ["/usr/bin/python3.12", "guake"],
+      ["/usr/bin/tilda", "tilda"],
+      ["/usr/bin/terminology", "terminology"],
+      ["/usr/bin/sakura", "sakura"],
+      ["/usr/bin/cool-retro-term", "cool-retro-term"],
+      ["/usr/bin/deepin-terminal", "deepin-terminal"],
+      ["/usr/bin/mlterm", "mlterm"],
+    ];
+    for (const [executable, name] of shipped) expect(linuxApplication({ executable, name }).category, name).toBe("terminals");
+    const star = { grants: ["input.keyboard=*"] };
+    expect(capPolicy({ grants: shipped.map(([, name]) => `input.keyboard=${name}`) }, star).grants).toEqual([]);
   });
 
   it("refuses a nested server's click on GNOME Terminal named by its process's cut name, under its parent's confirmed '*'", async () => {
