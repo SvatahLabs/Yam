@@ -469,6 +469,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   written about 450 ms after the command started, and seconds on a busy
   machine. It now writes the stop before it loads anything else, in about
   80 ms; `yam --version` answers sooner too (W3B-82).
+- **The stop chord stops at once.** Pressing Ctrl+Alt+Shift+Esc with Yam's
+  app holding it took 100–480 ms to stop an agent's input, while the app's
+  own Stop button took a few milliseconds: the app's main process sent the
+  stop only when it next woke for something else. It now sends it straight
+  away, and so does the tray's Stop, which took the same path (W3B-83).
 - **Allowing an agent to see your screen no longer lets it click and type
   there.** Approving the request to open the screen also granted the pointer
   and the keyboard on everything on it; it now grants what the request said.

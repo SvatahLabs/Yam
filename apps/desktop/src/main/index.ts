@@ -279,6 +279,23 @@ const accessStatus = async (): Promise<unknown> => {
   return (await callService(reached, "GET", "/access").catch(() => undefined))?.body;
 };
 
+/**
+ * Run work from a callback Chromium dispatches — the chord, a tray item — on
+ * Node's event loop (W3B-83; design §8's 200 ms).
+ *
+ * Such a callback runs outside that loop, and a request Node's `fetch` starts
+ * there — or Electron's `net.fetch`, which waits on the same loop — is not
+ * sent until the loop next wakes for something else: in step 7's harness (the
+ * packaged Linux app on Xvfb, a fifty-event batch running) the chord's stop
+ * reached the service 96–482 ms after the chord, 2 of 26 within the budget,
+ * while the Access screen's Stop, a request from the renderer, took 3–12 ms.
+ * Scheduling the work with `setImmediate` wakes the loop, and the stop is
+ * written 3–16 ms after the chord (20 of 20).
+ */
+function onNodeLoop(work: () => void): void {
+  setImmediate(work);
+}
+
 /** Stop every agent: the chord's, the tray's and the small window's one action (PA-08). */
 async function stopAll(from: string): Promise<void> {
   const reached = door();
@@ -311,7 +328,7 @@ async function refreshTray(): Promise<void> {
         ...(line.accelerator === undefined ? {} : { accelerator: line.accelerator, registerAccelerator: false }),
         click: () => {
           if (line.id === "open") showMainWindow();
-          else if (line.id === "stop") void stopAll("tray");
+          else if (line.id === "stop") onNodeLoop(() => void stopAll("tray"));
           else if (line.id === "resume") {
             const reached = door();
             if (reached !== undefined) void callService(reached, "POST", "/access/resume", {}).then(() => refreshTray());
@@ -358,7 +375,7 @@ function startAccess(): void {
    * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
    * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
    */
-  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => void stopAll("chord"));
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
   debug("access.chord", { registered });
   void reportChord(reached, registered).catch(() => undefined);
   if (tray === undefined && hasTray(process.platform)) {

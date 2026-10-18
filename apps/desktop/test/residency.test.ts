@@ -148,4 +148,21 @@ describe("the main process uses them (CA-U04)", () => {
     expect(main).toMatch(/reportChord\(reached, registered\)/);
     expect(main).toContain("globalShortcut.unregisterAll()");
   });
+  /*
+   * W3B-83 (design §8: every way of stopping within 200 ms). The chord and the
+   * tray call `stopAll` from a callback Chromium dispatches, outside Node's
+   * event loop, and the request it starts there waited until that loop woke
+   * for something else: in step 7's harness (the packaged Linux app on Xvfb)
+   * the stop reached the service 96–482 ms after the chord, and 3–16 ms once
+   * the callback handed the work to `setImmediate`. Electron's `net.fetch`
+   * waited as long. Where the work runs is a matter of this source, so it is
+   * read here; the timing is the harness's (fix-stopfast/w3b83-*.txt).
+   */
+  it("runs the chord's and the tray's stop on Node's event loop, not in Chromium's callback (W3B-83)", () => {
+    expect(main).toMatch(/function onNodeLoop\(work: \(\) => void\): void \{\n\s*setImmediate\(work\);\n\}/);
+    expect(main).toMatch(/globalShortcut\.register\(STOP_CHORD, \(\) => onNodeLoop\(\(\) => void stopAll\("chord"\)\)\)/);
+    expect(main).toContain('onNodeLoop(() => void stopAll("tray"))');
+    // And nowhere straight from such a callback.
+    expect(main.match(/stopAll\("(chord|tray)"\)/g)?.length).toBe(2);
+  });
 });
