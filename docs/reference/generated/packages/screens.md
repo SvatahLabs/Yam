@@ -107,6 +107,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
 | `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting (D12). |
 | `KnownRow` | interface | `export interface KnownRow` | One line of the known programs (D12). |
+| `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
@@ -192,6 +193,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
+| `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). |
 | `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |

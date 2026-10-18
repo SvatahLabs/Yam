@@ -455,6 +455,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **What may still be held down says "each" only of more than one.** With
+  Shift alone left down, Access, the cockpit, Recent and `yam access watch`
+  said "Press and let go of each."; they now say "Press and let go of it."
+  (W3B-104).
 - **A click by point in a web page, saved as an automation, names what it
   clicked.** A click on the page's Save button came out as "a pixel action on
   an unlabelled region", with nothing to find it by. Each click, press, scroll

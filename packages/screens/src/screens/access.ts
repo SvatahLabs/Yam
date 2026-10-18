@@ -25,7 +25,7 @@ import { Sources, dotted, plural } from "../load.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type { ServiceEventLike } from "../service.js";
-import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, heldWords, lifetimeWords, originWords, said, visibleScope, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, heldWords, letGoWords, lifetimeWords, originWords, said, stillHeldSentence, visibleScope, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
 import { foldName } from "./names.js";
 
 export interface AccessRequestRow {
@@ -729,7 +729,7 @@ function recentWords(raw: Raw, label: (id: string) => string): { at: string; age
     }
     case "display.held":
       // What an agent's screen helper may have left down, and what to do about it (design §8).
-      return { at, agent: "Yam", summary: `could not let go of ${heldWords(strings(detail["keys"]), strings(detail["buttons"]))} for an agent`, outcome: "press and let go of each" };
+      return { at, agent: "Yam", summary: `could not let go of ${heldWords(strings(detail["keys"]), strings(detail["buttons"]))} for an agent`, outcome: letGoWords(strings(detail["keys"]), strings(detail["buttons"])) };
     case "broker.adopted":
       return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved this copy of Yam under the app", outcome: "" };
     default:
@@ -1163,8 +1163,7 @@ function inputOf(raw: unknown): AccessState["input"] {
 
 /** What may still be down for a session, in words with what to do (design §8). */
 function stillHeldRow(one: Raw): { session: string; words: string; at: string } {
-  const held = heldWords(strings(one["keys"]), strings(one["buttons"]));
-  return { session: text(one["session"]), words: `${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. Press and let go of each.`, at: text(one["at"]) };
+  return { session: text(one["session"]), words: stillHeldSentence(strings(one["keys"]), strings(one["buttons"])), at: text(one["at"]) };
 }
 
 /** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */

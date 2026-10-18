@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
+import { actionsForScreen, applyAccessEvent, chipOf, fakeService, screenById, stillHeldSentence, wordsFindings, type AccessState, type FakeResponses } from "../src/index.js";
 
 const FIXTURE = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "access-person.json"), "utf8"),
@@ -1504,5 +1504,39 @@ describe("why a batch's request matters (W3B-54)", () => {
       ["ar_paste", "It reads or pastes what you last copied."],
       ["ar_look", "It sees these windows on your screen."],
     ]);
+  });
+});
+
+/*
+ * What may still be held, and what to do about it, for one key and for more
+ * (W3B-104): "Press and let go of each." was said of Shift alone, in Access,
+ * in Recent and in `yam access watch` (the look check's frames of what a real
+ * broker answered on Linux).
+ */
+describe("what may still be held says each only of more than one (W3B-104)", () => {
+  const AT = "2026-09-09T18:44:56.000Z";
+  const loadHeld = async (keys: string[], buttons: string[]): Promise<AccessState> =>
+    load({
+      status: {
+        ...FIXTURE.status,
+        stillHeld: [{ session: "s_1", keys, buttons, at: AT }],
+        recent: [{ at: AT, kind: "access", detail: { event: "display.held", session: "s_1", keys, buttons } }],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+  it("one key: press and let go of it", async () => {
+    const state = await loadHeld(["Shift_L"], []);
+    expect(state.stillHeld![0]!.words).toBe("Shift may still be held down: an agent's screen helper could not let go. Press and let go of it.");
+    expect(state.recent.find((one) => one.summary.startsWith("could not let go"))?.outcome).toBe("press and let go of it");
+    expect(stillHeldSentence(["Shift_L"], [])).toBe(state.stillHeld![0]!.words);
+  });
+  it("a key and a button: press and let go of each", async () => {
+    const state = await loadHeld(["Shift_L"], ["1"]);
+    expect(state.stillHeld![0]!.words).toMatch(/^Shift and the left mouse button may still be held down: .* Press and let go of each\.$/);
+    expect(state.recent.find((one) => one.summary.startsWith("could not let go"))?.outcome).toBe("press and let go of each");
+  });
+  it("the same key named twice is one: it", () => {
+    expect(stillHeldSentence(["Shift_L", "Shift_R"], [])).toMatch(/Press and let go of it\.$/);
   });
 });

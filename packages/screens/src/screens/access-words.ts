@@ -351,9 +351,27 @@ const BUTTON_WORDS: Readonly<Record<string, string>> = { "1": "the left mouse bu
  * What may still be held down, in a person's words (design §8; CA-K05): a
  * helper that could not let go — its release-only replacement stopped as
  * well — leaves keys and buttons down, and the person is told which, to
- * press and let go of each.
+ * press and let go of each (of it, where there is one).
  */
 export function heldWords(keys: readonly string[], buttons: readonly string[]): string {
+  const unique = heldNames(keys, buttons);
+  if (unique.length === 0) return "nothing Yam can name";
+  return unique.length === 1 ? unique[0]! : `${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]!}`;
+}
+
+/** What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). */
+export function letGoWords(keys: readonly string[], buttons: readonly string[]): string {
+  return `press and let go of ${heldNames(keys, buttons).length > 1 ? "each" : "it"}`;
+}
+
+/** The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). */
+export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string {
+  const held = heldWords(keys, buttons);
+  const then = letGoWords(keys, buttons);
+  return `${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. ${then.charAt(0).toUpperCase()}${then.slice(1)}.`;
+}
+
+function heldNames(keys: readonly string[], buttons: readonly string[]): string[] {
   const names = [
     ...keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : "a key")),
     ...buttons.map((one) => {
@@ -361,7 +379,5 @@ export function heldWords(keys: readonly string[], buttons: readonly string[]): 
       return BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
     }),
   ];
-  const unique = [...new Set(names)];
-  if (unique.length === 0) return "nothing Yam can name";
-  return unique.length === 1 ? unique[0]! : `${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]!}`;
+  return [...new Set(names)];
 }

@@ -23,7 +23,7 @@ const KNOWN_WORDS: Readonly<Record<"allow" | "ask" | "deny", string>> = {
   ask: "Ask",
   deny: "Deny — may not use this computer",
 };
-import { HIDDEN_CHARACTERS, INPUT_SHOWN_MS, agentName, hasHidden, heldWords, said, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
+import { HIDDEN_CHARACTERS, INPUT_SHOWN_MS, agentName, hasHidden, said, stillHeldSentence, unpairedMark, visibleScope, whileStopped } from "@svatah/yam-screens";
 import { EXIT, boolOption, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import {
   accessBroker,
@@ -1035,8 +1035,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           }
         }
         if (!json && event.kind === "display.held") {
-          const held = heldWords(event.keys ?? [], event.buttons ?? []);
-          io.out(`${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. Press and let go of each.`);
+          io.out(stillHeldSentence(event.keys ?? [], event.buttons ?? []));
         }
         // Whether a paired agent asked is read as the request arrives, before it is shown (W2-30).
         if (event.kind === "access.snapshot") {

@@ -129,6 +129,8 @@ export {
   hasHidden,
   heldName,
   heldWords,
+  letGoWords,
+  stillHeldSentence,
   relative,
   said,
   scopeArguments,
