@@ -116,6 +116,22 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
     expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
   });
 
+  /*
+   * And a second key of one kind, numbered, and the one-time codes a second
+   * factor is recovered by (the wave 3b verification's second re-check of
+   * W3B-27, check2-broker): `apikey2`, `pwd2` and `sessionkey2` ended in a
+   * digit no ending reads past, and a recovery, backup or two-factor code, an
+   * HMAC's or a private key, and a user's PIN were kept.
+   */
+  it("a numbered secret key, and a second factor's recovery code, still name a secret", () => {
+    const keys = ["apikey2", "pwd2", "sessionkey2", "authtoken1", "recoverycode", "backupcode", "twofactorcode", "tfacode", "unlockcode", "privkey", "hmackey", "userpin"];
+    const kept = ["keyword", "author", "postcode", "zipcode", "barcode", "statuscode", "monkey", "hotkey", "turkey", "spin", "page2", "item3"];
+    const url = `http://127.0.0.1:59999/callback?${[...keys.map((one, at) => `${one}=PAIRED_${String(at)}_X`), ...kept.map((one) => `${one}=v`)].join("&")}`;
+    const details = failureWords(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}`).details;
+    expect(keys.filter((_, at) => details.includes(`PAIRED_${String(at)}_X`)), "kept, though each names a secret").toEqual([]);
+    expect(details).toContain(kept.map((one) => `${one}=v`).join("&"));
+  });
+
   it("a session's problem and its last action show the broker's words without them", () => {
     const problem = problemFor("CONNECT_FAILED", REFUSED) ?? problemFor("TIMEOUT", REFUSED);
     expect(problem?.message).not.toMatch(SECRET);
