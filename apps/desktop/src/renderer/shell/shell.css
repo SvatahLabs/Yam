@@ -1652,3 +1652,13 @@ body {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+
+/*
+ * What was just allowed, a row each with Take it back (W3B-108): a row keeps
+ * its height and the panel scrolls, so the panel can end between two rows.
+ * Shrunk with the panel, the last row's text and button were cut at the small
+ * window's foot.
+ */
+#request-receipt > .sv-request-top {
+  flex: none;
+}

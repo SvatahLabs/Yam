@@ -463,6 +463,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   typing, what you copied for a paste, the reserved shortcuts for those. A
   request to see the whole screen says it sees everything on it, not "these
   windows" (W3B-103).
+- **A request's list of asks ends on a whole line in the main window too.**
+  At 200 % and at 1100×732 it ended through the middle of an ask, as the small
+  window's did before; and in the small window, what you just allowed ended on
+  a half-drawn row and Take it back. Both end between two lines now
+  (W3B-108).
 - **`C` in the cockpit confirms the configuration of the row the cursor is
   on.** It asked "Which configuration ›" for an id unless Enter had been
   pressed on the row first; and a confirmation, in the cockpit and the app,

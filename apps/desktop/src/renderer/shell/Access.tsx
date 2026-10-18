@@ -438,7 +438,8 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
  * a screen reader hears it without being interrupted.
  */
 /**
- * What is asked, in the small window, ends between two lines (W3B-98): the box
+ * What is asked ends between two lines (W3B-98; in the main window too,
+ * W3B-108), and what was just allowed between two rows: the box
  * takes the height the chip and the answers leave it, and that height fell
  * where it fell — at 380×254 through the middle of "1 more waiting on Access",
  * which the shade along the foot then half hid, and read as cut. The box is
@@ -447,25 +448,51 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
  * least, four lines, which the stylesheet keeps. Measured where the request
  * arrives, read from its start, and again when the window changes size.
  */
-function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabled: boolean, key: string): void {
+function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabled: boolean, key: string, rows?: string): void {
   useLayoutEffect(() => {
     const box = body.current;
     if (!enabled || box === null) return undefined;
     const snap = (): void => {
       box.style.maxHeight = "";
+      box.style.minHeight = "";
       // Nothing laid out (a document with no layout, as under test): nothing to end between.
       if (box.clientHeight === 0 || typeof document.createRange().getClientRects !== "function") return;
       const top = box.getBoundingClientRect().top + box.clientTop;
       const foot = top + box.clientHeight;
       let cut = foot;
+      let below = foot;
+      const across = (rect: DOMRect): void => {
+        if (rect.height > 0 && rect.top < foot - 1 && rect.bottom > foot + 1) {
+          cut = Math.min(cut, rect.top);
+          below = Math.max(below, rect.bottom);
+        }
+      };
       const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
         if ((node.textContent ?? "").trim() === "" || node.parentElement?.closest(".sv-visually-hidden") !== null) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        for (const line of range.getClientRects()) if (line.height > 0 && line.top < foot - 1 && line.bottom > foot + 1) cut = Math.min(cut, line.top);
+        for (const line of range.getClientRects()) across(line);
       }
-      if (cut < foot) box.style.maxHeight = `${String(Math.floor(cut - top))}px`;
+      // And a row of a list whole, where the box lists rows — what was just allowed, each with Take it back (W3B-108).
+      if (rows !== undefined) for (const row of box.querySelectorAll<HTMLElement>(rows)) across(row.getBoundingClientRect());
+      if (cut >= foot) return;
+      /*
+       * Shorter by the part its foot would cut; or, where that is under the
+       * least the stylesheet keeps, taller by the rest of it (W3B-108): at
+       * 200 % the main window's box was at its least, four and a half ems,
+       * and that least fell through the middle of a line.
+       */
+      const style = getComputedStyle(box);
+      // In the stylesheet's own measure: its height is the box's inside less its padding, or with its border too (W3B-108: a panel with padding showed 18 px of the next row through it).
+      const inStyle = (inside: number): number => parseFloat(style.height) + inside - box.clientHeight;
+      const least = parseFloat(style.minHeight) || 0;
+      if (inStyle(cut - top) >= least) box.style.maxHeight = `${String(Math.floor(inStyle(cut - top)))}px`;
+      else {
+        const taller = `${String(Math.ceil(inStyle(below - top)))}px`;
+        box.style.minHeight = taller;
+        box.style.maxHeight = taller;
+      }
     };
     snap();
     window.addEventListener("resize", snap);
@@ -473,8 +500,9 @@ function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabl
     return () => {
       window.removeEventListener("resize", snap);
       box.style.maxHeight = "";
+      box.style.minHeight = "";
     };
-  }, [body, enabled, key]);
+  }, [body, enabled, key, rows]);
 }
 
 export function RequestPanel(props: {
@@ -495,7 +523,8 @@ export function RequestPanel(props: {
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
   const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  useWholeLinesAtFoot(bodyRef, props.small === true && request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread > 0)}`);
+  // In the main window too (W3B-108): at 200 % its asks ended through the middle of a line, as the small window's did before W3B-98.
+  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread > 0)}\u0000${String(props.small === true)}`);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   /*
@@ -622,6 +651,9 @@ function JustAllowed(props: {
     (one) => one.origin === "approval" && one.createdAt !== undefined && Date.now() - Date.parse(one.createdAt) < RECEIPT_MS,
   );
   const [, rerender] = useState(0);
+  // What was just allowed ends on a whole row at the panel's foot (W3B-108): in the small window the last Take it back was half in sight.
+  const receiptRef = useRef<HTMLDivElement | null>(null);
+  useWholeLinesAtFoot(receiptRef, recent.length > 0, recent.map((one) => one.id).join("\u0000"), ".sv-request-top");
   useEffect(() => {
     if (recent.length === 0) return undefined;
     const timer = setTimeout(() => rerender((one) => one + 1), RECEIPT_MS);
@@ -629,7 +661,7 @@ function JustAllowed(props: {
   }, [recent.length]);
   if (recent.length === 0) return null;
   return (
-    <div className="sv-request-panel" id="request-receipt" role="region" aria-label="What you just allowed">
+    <div className="sv-request-panel" id="request-receipt" role="region" aria-label="What you just allowed" ref={receiptRef}>
       {recent.map((grant) => {
         // Allowed during a stop applies once agents may act again, and says so (W2U-12).
         const stopped = whileStopped(props.state.stop, { principals: [grant.principal], name: grant.name }, "after");
