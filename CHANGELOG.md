@@ -455,6 +455,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A batch's request says why it matters by what it would do.** Every batch
+  asks to see, point and type in each application it touches, and its line
+  under the risk said the riskiest of those, so a batch that only clicks read
+  "It types and presses keys in these apps."; it now says the riskiest of what
+  the batch does — the pointer for a click, a drag or a scroll, the keys for
+  typing, what you copied for a paste, the reserved shortcuts for those. A
+  request to see the whole screen says it sees everything on it, not "these
+  windows" (W3B-103).
 - **What may still be held down says "each" only of more than one.** With
   Shift alone left down, Access, the cockpit, Recent and `yam access watch`
   said "Press and let go of each."; they now say "Press and let go of it."

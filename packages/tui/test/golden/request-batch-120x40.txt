@@ -34,7 +34,7 @@
 │          · move and click your pointer in gedit                                                                      │
 │          · type and press keys in gedit                                                                              │
 │ it would · click in gedit                                                                                            │
-│ It types and presses keys in these apps.                                                                             │
+│ It moves and clicks your pointer in these apps.                                                                      │
 │ o once  t until it disconnects  n deny  v view  esc                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 esc back to the screen  ^x stop every agent

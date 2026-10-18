@@ -1502,7 +1502,63 @@ describe("why a batch's request matters (W3B-54)", () => {
     expect(state.requests.map((one) => [one.id, one.why])).toEqual([
       ["ar_type", "It types and presses keys in these apps."],
       ["ar_paste", "It reads or pastes what you last copied."],
-      ["ar_look", "It sees these windows on your screen."],
+      ["ar_look", "It sees everything on your screen, every window on it."],
+    ]);
+  });
+});
+
+/*
+ * W3B-103 (W3B-50's look at what a real broker on Linux asked): the why was the
+ * riskiest permission the request asks, and a batch asks the approval bundle
+ * — seeing, pointing and typing — for each application it touches, so a batch
+ * that only clicks said "It types and presses keys in these apps."; and a
+ * request to see the whole screen said "It sees these windows on your screen."
+ * The why is now the riskiest of what the batch would do, read from its lines,
+ * and the whole screen is said as everything on it.
+ */
+describe("why a batch's request matters is what it would do (W3B-103)", () => {
+  const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z", batch: "b_1" };
+  const bundle = (app: string) => ["screen.view", "input.pointer", "input.keyboard"].map((permission) => ({ permission, scope: [app] }));
+  const whys = async (requests: Array<Record<string, unknown>>): Promise<Array<[string, string]>> => {
+    const state = await load({ status: { ...FIXTURE.status, requests: requests.map((one) => ({ ...pending, ...one })) }, agents: FIXTURE.agents, os: FIXTURE.os });
+    return state.requests.map((one) => [one.id, one.why]);
+  };
+
+  it("says a click, a drag or a scroll is about the pointer, though the bundle asks for the keys", async () => {
+    expect(
+      await whys([
+        { id: "ar_click", asks: bundle("gedit"), preview: ["click in gedit"] },
+        { id: "ar_drag", asks: [...bundle("gedit"), ...bundle("xterm")], preview: ["xterm runs commands as you: allowing it allows everything you can do.", "drag in gedit", "drag in xterm"] },
+        { id: "ar_scroll", asks: bundle("gedit"), preview: ["move the pointer over gedit", "scroll in gedit"] },
+      ]),
+    ).toEqual([
+      ["ar_click", "It moves and clicks your pointer in these apps."],
+      ["ar_drag", "It moves and clicks your pointer in these apps."],
+      ["ar_scroll", "It moves and clicks your pointer in these apps."],
+    ]);
+  });
+
+  it("says typing is about the keys, a paste about what you copied, a reserved shortcut about those", async () => {
+    expect(
+      await whys([
+        { id: "ar_type", asks: bundle("gedit"), preview: ["click in gedit", "type into gedit: “click in gedit”"] },
+        { id: "ar_middle", asks: [...bundle("gedit"), { permission: "clipboard.read", scope: ["display::99"] }], preview: ["click in gedit", "paste what you last copied"] },
+        { id: "ar_super", asks: [...bundle("xterm"), { permission: "input.system", scope: ["display::99"] }], preview: ["xterm runs commands as you: allowing it allows everything you can do.", "press super in xterm", "press keys your computer keeps for itself"] },
+      ]),
+    ).toEqual([
+      ["ar_type", "It types and presses keys in these apps."],
+      ["ar_middle", "It reads or pastes what you last copied."],
+      ["ar_super", "It presses shortcuts your computer keeps for itself, such as opening a launcher."],
+    ]);
+  });
+
+  it("says a request to see the whole screen sees everything on it", async () => {
+    expect(await whys([{ id: "ar_screen", asks: [{ permission: "screen.view", scope: ["display::99"] }], preview: ["see what is on your screen"] }])).toEqual([["ar_screen", "It sees everything on your screen, every window on it."]]);
+  });
+
+  it("keeps the riskiest ask for a request that is no batch", async () => {
+    expect(await whys([{ id: "ar_prog", asks: [{ permission: "program.start", scope: ["npm run build"] }, { permission: "app.drive", scope: ["Terminal"] }], preview: ["start npm run build", "use Terminal"] }])).toEqual([
+      ["ar_prog", "A program runs as you. A program that runs other programs runs anything."],
     ]);
   });
 });

@@ -500,6 +500,24 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
 /** The permissions whose why a request says, the riskiest first. */
 const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
 
+/**
+ * What one line of a batch's request does, as the permission it uses: the
+ * lines are Yam's own (surface-control's `batchPreview`), each beginning with
+ * what the batch does. A line that is not one of them — a sensitive
+ * application's risk, said first — does nothing.
+ */
+function doneBy(line: string): string | undefined {
+  if (line === "press keys your computer keeps for itself") return "input.system";
+  if (line === "paste what you last copied") return "clipboard.read";
+  if (line === "change what is on your clipboard") return "clipboard.write";
+  if (/^(click|press the mouse button|let go of the mouse button|move the pointer over|scroll|drag) in |^move the pointer over /.test(line)) return "input.pointer";
+  if (/^(type into|press|let go of) /.test(line)) return "input.keyboard";
+  return undefined;
+}
+
+/** Why the whole screen matters: everything on it, not "these windows" (W3B-103). */
+const WHOLE_SCREEN_WHY = "It sees everything on your screen, every window on it.";
+
 /** One request as the broker keeps it, as a row: `pairedNames` are the names of the agents the person paired, as a person reads them. */
 function requestRow(
   raw: Raw,
@@ -517,7 +535,17 @@ function requestRow(
    * seeing, pointing and typing, seeing first, so every batch — a paste into a
    * terminal too — said only that it sees these windows.
    */
-  const riskiest = RISKIEST_FIRST.find((one) => permissions.includes(one)) ?? permissions[0] ?? "";
+  /*
+   * And of a batch, the riskiest of what it would do (W3B-103): it asks the
+   * approval bundle — seeing, pointing and typing — for each application it
+   * touches, so a batch that only clicks said it types and presses keys. Its
+   * lines say what it does; a request with none it can read keeps its asks.
+   */
+  const done = strings(raw["preview"]).map(doneBy).filter((one): one is string => one !== undefined);
+  const weighed = done.length > 0 && permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? done : permissions;
+  const riskiest = RISKIEST_FIRST.find((one) => weighed.includes(one)) ?? weighed[0] ?? "";
+  // Seeing the whole screen is everything on it (W3B-103): "these windows" said less than was asked.
+  const wholeScreen = riskiest === "screen.view" && list(raw["asks"]).some((one) => one["permission"] === "screen.view" && strings(one["scope"]).some((scope) => scope.startsWith("display:")));
   const reason = (raw["reason"] ?? {}) as Raw;
   const risk = text(raw["risk"]);
   const agent = label(text(raw["principal"]));
@@ -533,7 +561,7 @@ function requestRow(
     principal: text(raw["principal"]),
     said: saidAsks,
     ...(would.length === 0 ? {} : { would }),
-    why: whyOf(riskiest),
+    why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
     ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
     ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
     // By the record the broker put on the request, never by the label (W2-13); and an unpaired asker's mark says whose name it uses (W2U-32).
