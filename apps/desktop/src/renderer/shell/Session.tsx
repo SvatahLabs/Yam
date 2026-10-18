@@ -19,7 +19,7 @@
  */
 import { useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { NEEDS_PROJECT, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
+import { NEEDS_PROJECT, SESSION_MODES, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -68,7 +68,7 @@ export function ModeStrip(props: {
   return (
     <div className="sv-modes-row">
     <div className="sv-modes" role="tablist" aria-label="Session mode">
-      {(["record", "say", "do"] as const).map((one) => (
+      {SESSION_MODES.map((one) => (
         <button
           key={one}
           /*
@@ -240,8 +240,8 @@ function NeedsProject(
   if (!needsProject(props.state)) return null;
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-project`}>
-      {NEEDS_PROJECT[props.mode]} To make one, run <code>yam init</code> in a folder, then open
-      it.{" "}
+      {NEEDS_PROJECT[props.mode]} Open a folder that has one, or choose or make any other
+      folder and Yam starts a project in it.{" "}
       {props.onOpenProject === undefined ? null : (
         <Button
           id={`session-${props.mode}-open-project`}

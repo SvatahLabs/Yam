@@ -874,8 +874,32 @@ body {
 
 .sv-inspector-subject {
   margin: 0;
-  padding: 0 16px 8px;
+  padding: 0 18px 8px;
   font-size: 13px;
+}
+
+/*
+ * Every row of a section starts on its heading's 18 px line (owner's UAT,
+ * 2026-10-18). The headings, the key-value rows, the buttons and the cards
+ * did; a form's fields and a disclosure sat on the panel's edge, 18 px left
+ * of everything above them, so Do something read as two columns.
+ */
+.sv-inspector-section > .sv-field {
+  display: flex;
+  width: auto;
+  margin: 10px 18px 0;
+}
+
+.sv-inspector-section > .sv-disclosure {
+  margin: 10px 18px;
+}
+
+/* Record's way in, under the sentence that says what it does. */
+.sv-record-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 24px;
 }
 
 .sv-inspector-actions {

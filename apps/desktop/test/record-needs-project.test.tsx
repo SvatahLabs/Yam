@@ -79,7 +79,8 @@ describe("Record and Say, with no project open (W2U-91)", () => {
       expect(alert, `${mode} drew nothing saying it needs a project`).not.toBeNull();
       expect(alert!.textContent).toContain(NEEDS_PROJECT[mode]);
       // How to make one, as the welcome window and the failure catalogue say it.
-      expect(alert!.textContent).toContain("yam init");
+      // Choosing a folder starts a project in it now (`yam init` runs on its own), so it says that.
+      expect(alert!.textContent).toContain("Yam starts a project in it");
 
       const button = root.querySelector<HTMLButtonElement>(`#session-${mode}-open-project`);
       expect(button, `${mode} has no way to open a project`).not.toBeNull();

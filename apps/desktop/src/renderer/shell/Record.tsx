@@ -22,7 +22,7 @@
  *   * a failed session is an alert whose advice is written for whoever is
  *     looking at it, never a CLI flag.
  */
-import { Alert, Chooser, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, RecordLoad, ScreenParams, ScreenStateBase } from "@svatah/yam-screens";
 import { a11yVariant } from "../a11y-variant.js";
 import { Breakable, Code, EmptyInspector, GLYPH, Toolbar } from "./parts.js";
@@ -145,7 +145,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             empty={
               noProject
                 ? "Flows are kept in a project, and none is open."
-                : "No flow files yet. Press Record on Flows to write one from what you do."
+                : "No flow files yet. Record a new flow to write one from what you do."
             }
             columns={[
               { key: "file", header: "flow", cell: (row) => <Breakable text={row.file.split("/").pop() ?? row.file} /> },
@@ -252,16 +252,37 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             ) : null}
 
             {state.capturing || state.sentences.length > 0 || (noProject && decision === undefined) ? null : decision === undefined ? (
-              <p className="sv-empty">
-                {state.sessionId === undefined
-                  ? /*
-                     * Only with a project open now (W2U-91), which this said a
-                     * person needed and gave them no way to get.
-                     */
-                    "No recording session yet. Press Record on Flows to write a flow from what you " +
-                    "do, or Bind targets there to bind one you already have."
-                  : "The session is running. A grounding appears here when the recorder needs a decision."}
-              </p>
+              state.sessionId === undefined ? (
+                /*
+                 * The way in, here (owner's UAT, 2026-10-18). This said "Press
+                 * Record on Flows" and drew nothing to press: the two ways to
+                 * start were Flows' actions, and Record is where a person looks
+                 * for them. The same actions, so the same as Flows and `yam
+                 * record`.
+                 */
+                <div id="record-start">
+                  <p className="sv-empty">
+                    Record a new flow: a browser opens at the application, and each click and value
+                    you enter becomes a step. Or choose a flow on the left and bind its targets.
+                  </p>
+                  <div className="sv-record-start-actions">
+                    <Button
+                      id="record-new-flow"
+                      label="Record a new flow"
+                      variant="primary"
+                      onPress={() => props.onAction("capture.start")}
+                    />
+                    <Button
+                      id="record-bind-flow"
+                      label={state.file === undefined ? "Bind targets" : `Bind targets of ${state.file.split("/").pop() ?? state.file}`}
+                      disabled={state.file === undefined}
+                      onPress={() => props.onAction("record.start", state.file === undefined ? {} : { file: state.file })}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="sv-empty">The session is running. A grounding appears here when the recorder needs a decision.</p>
+              )
             ) : (
               <>
                 <div className="sv-panel-head">
