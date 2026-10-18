@@ -1233,3 +1233,57 @@ describe("a call past an agent's three waiting requests (W3B-60)", () => {
     }
   }, 20_000);
 });
+
+/*
+ * W3B-55's L22 (the look checker, wave 3b's verification): one ask for the
+ * person's screen was said three ways — the request "see everything on the
+ * screen named :99", the refusal "see these windows on your screen", and the
+ * agent's wait sentence "see what is on your screen" (and that for any display,
+ * `:98` too). It is said as the request says it, everywhere.
+ */
+describe("the screen asked for, said one way (W3B-55, L22)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env["DISPLAY"];
+    process.env["DISPLAY"] = ":99";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env["DISPLAY"];
+    else process.env["DISPLAY"] = was;
+  });
+
+  it("says the person's screen and another display as the request does, refused with nobody to ask and asked with someone watching", async () => {
+    clock += 11 * 60_000;
+    await revokeAll();
+    const asked: string[] = [];
+    const messageOf = async (name: string, display: string): Promise<string> => {
+      const answer = (await callBroker(own(name), "connect", { display })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      const id = answer.error?.details?.accessRequest?.id;
+      if (id !== undefined) {
+        asked.push(id);
+        await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+      }
+      return (answer.error?.message ?? "").replace(/ \(request ar_[0-9a-f]+\)/, "");
+    };
+    try {
+      expect(await messageOf("an agent nobody can ask 1", ":99")).toBe("This needs a person's permission: see everything on your screen.");
+      expect(await messageOf("an agent nobody can ask 2", ":98")).toBe("This needs a person's permission: see everything on the screen named :98.");
+      const done = await watching();
+      try {
+        expect(await messageOf("an agent someone can ask 1", "primary")).toBe("Yam asked the person to let an agent someone can ask 1 see everything on your screen. Nothing was done.");
+        expect(await messageOf("an agent someone can ask 2", ":98")).toBe("Yam asked the person to let an agent someone can ask 2 see everything on the screen named :98. Nothing was done.");
+      } finally {
+        done();
+      }
+      expect(asked).toHaveLength(4);
+    } finally {
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
+});

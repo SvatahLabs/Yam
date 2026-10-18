@@ -284,6 +284,17 @@ export function namesDisplay(entry: string, display: string): boolean {
   return entry === "display:primary" && (display === "primary" || display === primaryDisplay());
 }
 
+/**
+ * A display itself, asked for, as every view says it (W3B-55, L22): the
+ * request said "see everything on your screen", the refusal "see these
+ * windows on your screen", and the agent's wait sentence "see what is on your
+ * screen" — for any display.
+ */
+export function displayWords(target: string): string {
+  const id = target.trim().slice("display:".length);
+  return id === "primary" || id === "" ? "see everything on your screen" : `see everything on the screen named ${id}`;
+}
+
 /** Whether an entry covers a check only as a wildcard does: `*`, a pattern, or a whole display. */
 export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || entry.trim().startsWith("display:");
 
@@ -317,6 +328,7 @@ function todaysRefusal(check: Check): string {
     case "project.edit":
       return "An agent may not change this project's flows unless its server was started on the project.";
     default: {
+      if (check.permission === "screen.view" && check.target.trim().startsWith("display:")) return `This needs a person's permission: ${displayWords(check.target)}.`;
       const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
       return `This needs a person's permission: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
     }

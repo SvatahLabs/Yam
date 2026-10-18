@@ -26,7 +26,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessBroker, discoverBroker, policyPath, registerBroker, type BrokerAddress } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
-import { answerKeys } from "../src/commands/access.js";
+import { answerKeys, usingLine } from "../src/commands/access.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, "..", "dist", "bin.js");
@@ -452,4 +452,18 @@ describe("yam access watch and a copy of Yam it cannot watch (W2U-72)", () => {
       await silent.close();
     }
   }, 120_000);
+});
+
+/*
+ * W3B-55's L22 (the look checker, wave 3b's verification): the watch's line
+ * for an agent using the screen said "Stop it with yam stop." — another
+ * command, in another terminal — where the watch's own ^x stops every agent,
+ * as its keys line says.
+ */
+describe("yam access watch's line for an agent using the screen (W3B-55, L22)", () => {
+  it("names the watch's own key for a stop", () => {
+    expect(usingLine("Claude Code", "", ["gedit"])).toBe("Claude Code is using gedit. ^x stops every agent.");
+    expect(usingLine("a helper", " (not paired)", [])).toBe("a helper (not paired) is using your screen. ^x stops every agent.");
+    expect(answerKeys({}, false)).toContain("[^x] stop every agent");
+  });
 });

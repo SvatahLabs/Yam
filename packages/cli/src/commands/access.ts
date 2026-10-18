@@ -631,6 +631,15 @@ function typingWords(typists: readonly string[]): string {
 }
 
 /**
+ * The watch's line for an agent that starts using the screen, with the watch's
+ * own key for a stop (W3B-55, L22): it said "Stop it with yam stop.", another
+ * command in another terminal, where `^x` here stops every agent.
+ */
+export function usingLine(name: string, mark: string, apps: readonly string[]): string {
+  return `${name}${mark} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. ^x stops every agent.`;
+}
+
+/**
  * The keys a request is answered with, on the line under it (design §7.1,
  * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
  * binds *once* to that call by its hash and refuses it for a request an agent
@@ -1005,7 +1014,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
              */
             const listed = event.agent === undefined ? undefined : (await agentsOn(broker)).get(event.agent);
             const mark = event.agent === undefined || listed?.paired === true ? "" : listed === undefined ? " (Yam could not check that you paired it)" : " (not paired)";
-            io.out(`${agentName(event.by ?? "").name}${mark} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. Stop it with yam stop.`);
+            io.out(usingLine(agentName(event.by ?? "").name, mark, apps));
           }
         }
         if (!json && event.kind === "display.held") {

@@ -38,7 +38,7 @@ import {
   judgeApplications,
   type JudgedApplication,
 } from "./display-access.js";
-import { CONFIRMED_ONLY, UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
@@ -702,7 +702,7 @@ export function previewOf(check: Check): string {
       return `run its own script in ${check.target}`;
     case "screen.view":
       // A display itself: what opening a session on it, and a screenshot of it, would show.
-      if (check.target.startsWith("display:")) return "see what is on your screen";
+      if (check.target.startsWith("display:")) return displayWords(check.target);
       return `use ${check.target}`;
     case "app.drive":
     case "input.pointer":
