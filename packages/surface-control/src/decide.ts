@@ -20,7 +20,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
 import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
-import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, permissionByName } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import {
   APP_REFUSAL,
   ATTACH_REFUSAL,
@@ -566,6 +566,9 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
 
 /* ── the switches and the known programs (D12; design §5.4) ───────────────── */
 
+/** How long a Linux process's name is at most (`TASK_COMM_LEN` less its terminator): what /proc/<pid>/comm gives. */
+const COMM_LENGTH = 15;
+
 /** The sensitive category an application is in, by the name it is asked for (design §10.2), or nothing. */
 function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[number]["category"] | undefined {
   const raw = target.trim().toLowerCase();
@@ -576,12 +579,27 @@ function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[nu
   const names = new Set([wanted, file, last]);
   const listed = SENSITIVE_APPLICATIONS.find((row) => row.examples.some((one) => names.has(one.toLowerCase())));
   if (listed !== undefined) return listed.category;
-  return LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one))))?.category;
+  /*
+   * And by the name its process gives on Linux (/proc/<pid>/comm): the
+   * executable's file name cut to 15 characters, which an application is
+   * covered by too (`linuxApplication`'s names). `gnome-terminal-` is GNOME
+   * Terminal, and a parent's `*` handed it on to a nested server (the wave 3b
+   * verification's re-check of W3B-35).
+   */
+  const cut = (executable: string): string => executable.slice(0, COMM_LENGTH);
+  return LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one) || names.has(cut(one)))))?.category;
 }
 
 /** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
 export function sensitiveName(target: string): boolean {
-  return sensitiveCategoryOf(target) !== undefined;
+  if (sensitiveCategoryOf(target) !== undefined) return true;
+  /*
+   * An interpreter or a shell runs code, and is the executable of what it runs:
+   * Terminator is `python3.12` running a script, and is covered by that name
+   * and by `exe:/usr/bin/python3.12` (the same re-check).
+   */
+  const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
+  return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
 }
 
 /**

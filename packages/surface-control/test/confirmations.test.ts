@@ -47,8 +47,10 @@ function surface(kind: "display" | "native"): AgentSurface {
       applications: [
         { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200"] },
         { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300"] },
+        // GNOME's terminal at the far right: its process name, as /proc/<pid>/comm gives it, is cut to 15 characters.
+        { pid: 301, start: "t301", executable: "/usr/libexec/gnome-terminal-server", name: "gnome-terminal-", ancestors: ["301@t301"] },
       ],
-      events: [{ index: 0, type: "click", pointer: (request.events[0]?.at?.x ?? 0) < 640 ? 0 : 1, needs: [] }],
+      events: [{ index: 0, type: "click", pointer: ((x) => (x < 640 ? 0 : x < 1100 ? 1 : 2))(request.events[0]?.at?.x ?? 0), needs: [] }],
     }),
     input: async () => {
       reached.push("input");
@@ -233,6 +235,46 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     expect(capPolicy({ grants: ["input.pointer=xterm", "input.keyboard=Terminal", "screen.view=exe:/usr/bin/xterm", "input.keyboard=Chromium", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
     // A parent that names the terminal itself may hand that on.
     expect(capPolicy({ grants: ["input.pointer=xterm"] }, { grants: ["input.pointer=xterm"] }).grants).toEqual(["input.pointer=xterm"]);
+  });
+
+  /*
+   * By the name its process gives: a Linux process's name (/proc/<pid>/comm)
+   * is its executable's file name cut to 15 characters, and an application is
+   * covered by that name too. So `gnome-terminal-` is GNOME Terminal
+   * (`gnome-terminal-server`), `google-chrome-s` is Chrome and
+   * `gnome-control-c` is Settings, and a parent's `*` covers none of them.
+   * Nor an interpreter, by its name or its path: Terminator is `python3.12`
+   * running a script, and an application is covered by its executable's name
+   * (found by the wave 3b verification's re-check of W3B-35, check-broker).
+   */
+  it("lets a nested server name no application of the sensitive set by its process's cut name under its parent's '*'", () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    expect(capPolicy({ grants: ["input.pointer=gnome-terminal-", "input.keyboard=google-chrome-s", "screen.view=gnome-control-c", "input.pointer=gedit"] }, star).grants).toEqual(["input.pointer=gedit"]);
+    // A terminal an interpreter runs — Terminator is python3.12 running a script, its process named terminator — is covered by the interpreter's name and path too.
+    expect(capPolicy({ grants: ["input.pointer=python3.12", "input.keyboard=exe:/usr/bin/python3.12", "screen.view=perl"] }, star).grants).toEqual([]);
+    expect(capPolicy({ grants: ["input.pointer=gnome-terminal-"] }, { grants: ["input.pointer=gnome-terminal-"] }).grants).toEqual(["input.pointer=gnome-terminal-"]);
+  });
+
+  it("refuses a nested server's click on GNOME Terminal named by its process's cut name, under its parent's confirmed '*'", async () => {
+    const star = { grants: ["input.pointer=*", "input.keyboard=*", "screen.view=*"] };
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    try {
+      const parent = agent(star);
+      const id = (((await accessBroker(parent, "GET", "/access")).body as { you: { id: string } }).you.id);
+      await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
+      const nested = agent({ grants: ["input.pointer=gnome-terminal-", "screen.view=*"] }, 101);
+      const opened = (await callBroker(nested, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reached.length = 0;
+      const clicked = (await callBroker(nested, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1200, y: 100 } }] })) as Answer;
+      expect(clicked.status, JSON.stringify(clicked)).not.toBe("succeeded");
+      expect(reached).not.toContain("input");
+      await goodbyeBroker(nested);
+      await goodbyeBroker(parent);
+    } finally {
+      watch.abort();
+    }
   });
 
   it("refuses a nested server's click on a terminal its parent's confirmed '*' does not cover, before anything reaches the display", async () => {
