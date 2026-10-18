@@ -441,6 +441,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A key pressed in a session you save as an automation is a step.** It was
+  written `Press the "Tab" key`, which a flow does not take, so every key came
+  out as a line to write; it is now `Press "Tab"` (and `Press "Tab" in the
+  username field` for a key pressed on an element). A run of keys in one
+  event, such as `ctrl+a Delete` or a key pressed three times, is a line to
+  write, a Press step for each.
 - **Allowing an agent to see your screen no longer lets it click and type
   there.** Approving the request to open the screen also granted the pointer
   and the keyboard on everything on it; it now grants what the request said.

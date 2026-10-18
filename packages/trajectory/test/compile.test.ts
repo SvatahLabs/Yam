@@ -91,7 +91,9 @@ describe("each call kind becomes its canonical sentence", () => {
     expect(sentenceForAct("setChecked", { checked: false }, at)).toBe(
       "Uncheck the Sign in button",
     );
-    expect(sentenceForAct("press", { key: "Enter" }, undefined)).toBe('Press the "Enter" key');
+    // The grammar's pattern 11: `Press "<key>"`, and `Press "<key>" in the <target>` (W3B-64).
+    expect(sentenceForAct("press", { key: "Enter" }, undefined)).toBe('Press "Enter"');
+    expect(sentenceForAct("press", { key: "Tab" }, "the username field")).toBe('Press "Tab" in the username field');
     expect(sentenceForAct("navigate", { url: "/login" }, undefined)).toBe('Open "/login"');
     expect(sentenceForAct("refresh", {}, undefined)).toBe("Refresh the page");
   });
@@ -307,6 +309,29 @@ describe("events on the screen become steps, never points (CC-13, CC-21)", () =>
     expect(entry.context).toMatchObject({ platform: "desktop", pattern: "gedit" });
     expect(entry.fingerprint.box).toEqual([0, 0, 0, 0]);
     expect(entry.candidates[0]).toMatchObject({ by: "role", role: "button", name: "Save" });
+  });
+
+  /*
+   * W3B-64: a key became `Press the "Tab" key`, which no sentence pattern
+   * matches (E_NO_MATCH), so every promoted key was a line to write.
+   */
+  it("makes a named key or a shortcut a Press step the grammar takes, and a run of keys a line to write", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "key", keys: "Tab", application: "chrome" }),
+        input(2, { type: "key", keys: "ctrl+s", application: "gedit" }),
+        input(3, { type: "key", keys: "Escape" }),
+        input(4, { type: "key", keys: "ctrl+a Delete", application: "gedit" }),
+        input(5, { type: "key", keys: "Tab", repeat: 3, application: "chrome" }),
+        { seq: 6, at: "2026-10-14T00:00:06.000Z", call: "act", args: { action: "press", args: { key: "Enter" } } } as TrajectoryLine,
+      ],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Keys" },
+    );
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual(['Press "Tab"', 'Press "ctrl+s"', 'Press "Escape"', 'Press "Enter"']);
+    expect(compiled.steps).toMatchObject({ total: 6, compiled: 4 });
+    expect(compiled.proposal.flow).not.toContain("E_NO_MATCH");
+    expect(compiled.proposal.flow).toContain('keys "ctrl+a Delete" in gedit: one Press step says one key or shortcut');
+    expect(compiled.proposal.flow).toContain('"Tab" pressed 3 times in chrome: one Press step says one key or shortcut');
   });
 
   it("says a failed event failed, and folds nothing into the step before", () => {

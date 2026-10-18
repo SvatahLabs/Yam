@@ -201,7 +201,8 @@ export function sentenceForAct(
     case "scrollToBottom":
       return "Scroll to the bottom of the page";
     case "press":
-      return `Press the ${quoted(args["key"])} key`;
+      // The grammar's pattern 11 (docs/flow-language.md): `Press "Enter"`, `Press "Tab" in the username field`.
+      return phrase === undefined ? `Press ${quoted(args["key"])}` : `Press ${quoted(args["key"])} in ${at}`;
     case "navigate":
       return args["url"] === undefined ? undefined : `Open ${quoted(args["url"])}`;
     case "back":
@@ -489,7 +490,17 @@ function draftForInput(
     if (keys === REDACTED_VALUE || typeof keys !== "string") {
       return { ...step, why: `a key that types a character${where} was withheld, as typed text is; write it with an input, a \`secret\` one for a password` };
     }
-    return { ...step, sentence: sentenceForAct("press", { key: keys }, undefined)! };
+    /*
+     * One Press step says one key or shortcut. A run of them in one event —
+     * `ctrl+a Delete`, or a key repeated — would be one literal the replaying
+     * adapter cannot press, so it is a line to write, a step for each.
+     */
+    const repeat = Number(args["repeat"] ?? 1);
+    if (keys.trim().includes(" ") || repeat > 1) {
+      const said = repeat > 1 ? `${quoted(keys)} pressed ${String(repeat)} times` : `keys ${quoted(keys)}`;
+      return { ...step, why: `${said}${where}: one Press step says one key or shortcut; write a Press step for each` };
+    }
+    return { ...step, sentence: sentenceForAct("press", { key: keys.trim() }, undefined)! };
   }
   if (type === "type") {
     return { ...step, why: `typing${where}: what was typed was withheld (SF-15) and nothing says what it went into; write it with an input` };
