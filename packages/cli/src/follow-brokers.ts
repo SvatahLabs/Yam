@@ -160,13 +160,15 @@ export async function withFollowed(
   const listed = new Set(requests.map((one) => (one as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string").map((id) => keyOf("", id)));
   const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : []);
   const drivers = new Set(strings(own["yamDrivers"]));
+  // And who may type into a terminal on each (W3B-56): the cockpit's answers that allow are off while anyone may, on any copy.
+  const typists = new Set(strings(own["terminalTypists"]));
   const unreachable: Unreached[] = [...unread];
   for (const { other, read: one } of read) {
     if ("why" in one || one.answer.status !== 200) {
       unreachable.push({ stateDir: other.stateDir ?? "", canonical: other.canonical === true, why: "why" in one ? one.why : WHY_REFUSED });
       continue;
     }
-    const theirs = (one.answer.body ?? {}) as { requests?: unknown; yamDrivers?: unknown };
+    const theirs = (one.answer.body ?? {}) as { requests?: unknown; yamDrivers?: unknown; terminalTypists?: unknown };
     for (const request of Array.isArray(theirs.requests) ? (theirs.requests as Array<Record<string, unknown>>) : []) {
       if (request["status"] !== undefined && request["status"] !== "pending") continue;
       if (typeof request["id"] !== "string" || listed.has(keyOf(other.url, request["id"]))) continue;
@@ -175,11 +177,13 @@ export async function withFollowed(
       requests.push({ ...request, elsewhere: true, broker: other.url });
     }
     for (const driver of strings(theirs.yamDrivers)) drivers.add(driver);
+    for (const typist of strings(theirs.terminalTypists)) typists.add(typist);
   }
   return {
     ...own,
     requests,
     ...(Array.isArray(own["yamDrivers"]) || drivers.size > 0 ? { yamDrivers: [...drivers] } : {}),
+    ...(Array.isArray(own["terminalTypists"]) || typists.size > 0 ? { terminalTypists: [...typists] } : {}),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };
 }

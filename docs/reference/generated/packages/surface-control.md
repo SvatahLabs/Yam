@@ -337,6 +337,8 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
+| `terminalInertRefusal` | function | `export function terminalInertRefusal(typists: readonly string[]): Record<string, unknown>` | A live terminal view's raising call, refused while an agent may type into a |
+| `terminalInertSentence` | function | `export function terminalInertSentence(typists: readonly string[]): string` | Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. |
 | `testRegistryDir` | function | `export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string \| undefined` | A test's own registry (W3A-05, the owner's answer of 2026-10-12, and of |
 | `Until` | typealias | `export type Until = "once" \| "disconnect" \| "always" \| { readonly until: string };` |  |
 | `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |

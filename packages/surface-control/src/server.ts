@@ -63,6 +63,7 @@ import {
   excludedSession,
   auditPrincipal,
   inertRefusal,
+  terminalInertRefusal,
   namesYam,
   ownerOf,
   raisesAccess,
@@ -73,7 +74,7 @@ import {
   type AccessPointContext,
   type BatchAudit,
 } from "./access-point.js";
-import { heldUntilConfirmed, namesPrincipal, normalizeScope } from "./decide.js";
+import { heldUntilConfirmed, namesPrincipal, normalizeScope, terminalName, wildcardEntry } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
 import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
@@ -845,6 +846,52 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         .map((one) => principals.labelFor(one.agent)),
     ])];
   };
+  /**
+   * Who may type into a terminal right now, by the names a person knows them
+   * by (design §10.2, §16.3; W3B-56): while anyone may, the cockpit's and
+   * `yam access watch`'s answers that raise access are off — drawn so by the
+   * cockpit from a person's status, said by the watch, and refused here to
+   * a live terminal view. Any terminal counts, not only the one a view runs
+   * in: ancestry cannot prove a terminal does not host a view, since a
+   * multiplexer's server is no terminal's child. An agent may type into one:
+   * - on the display, by `input.keyboard` on a terminal a grant names, as a
+   *   terminal proving itself is judged (§3.3) — `*` and a whole display never
+   *   cover one there (§4);
+   * - through its accessibility interface, by `app.drive` on a terminal a
+   *   grant names: `*` is not one (§4, §5.4);
+   * - in an application session on a terminal it, or a script, opened, or a
+   *   person shared with it, while it is open: `app.drive` is decided as a
+   *   session opens, not at each act (W2U-27).
+   */
+  const terminalTypistsNow = (): string[] => {
+    const now = (options.now ?? Date.now)();
+    const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    const types = (grant: Grant): boolean =>
+      (grant.permission === "input.keyboard" || grant.permission === "app.drive") && grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
+    const typing = [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant) && types(grant));
+    const onTerminal = sessions.list().filter((row) => {
+      const target = sessions.get(row.sessionId)?.targetId ?? "";
+      return target.startsWith("app:") && terminalName(target.slice("app:".length));
+    });
+    const open = new Set(onTerminal.map((row) => row.sessionId));
+    return [...new Set([
+      ...typing.map((grant) => principals.labelFor(grant.principal)),
+      ...onTerminal.flatMap((row) => {
+        const owner = sessions.get(row.sessionId)?.owner;
+        if (owner === undefined || owner.kind === "person") return [];
+        return [owner.kind === "agent" && principals.agentOfId(owner.id) !== undefined ? principals.labelFor(owner.id) : owner.label];
+      }),
+      ...shares
+        .list()
+        .filter((one) => open.has(one.session))
+        .map((one) => principals.labelFor(one.agent)),
+    ])];
+  };
+  /** Whether a connection is a live cockpit's or watch's own process: what its keys send, it sends. */
+  const isTerminalView = (connection: Connection): boolean => {
+    const pid = connection.principal.process?.pid;
+    return pid !== undefined && views.list().some((view) => view.kind !== "app" && view.pid === pid);
+  };
   /*
    * What a hold is on, for a person's view to name it by (W2U-75): the session
    * open on its target — the label it was opened with (an app's name as it was
@@ -882,6 +929,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
         .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
       yamDrivers,
+      terminalTypists: terminalTypistsNow(),
     };
   };
 
@@ -1956,6 +2004,22 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           const drivers = await yamDriversNow();
           if (drivers.length > 0) {
             const refused = inertRefusal(drivers);
+            recordRefusedAccess(connection, access_.name, request.url, (refused as { requestId?: string }).requestId ?? makeRequestId());
+            send(403, refused);
+            return;
+          }
+        }
+        /*
+         * And for the terminal views (design §10.2, §16.3; W3B-56): while an
+         * agent may type into a terminal, a raising call from a live cockpit's
+         * or watch's own process may be its keys. The views draw and say them
+         * off; this refuses what reaches the broker anyway. The person's
+         * command line, and lowering access, are as they were.
+         */
+        if (connection.principal.kind === "person" && connection.principal.channel === "terminal" && raisesAccess(access_.name, input) && isTerminalView(connection)) {
+          const typists = terminalTypistsNow();
+          if (typists.length > 0) {
+            const refused = terminalInertRefusal(typists);
             recordRefusedAccess(connection, access_.name, request.url, (refused as { requestId?: string }).requestId ?? makeRequestId());
             send(403, refused);
             return;

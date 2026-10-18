@@ -83,6 +83,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the next broker as it starts. When nothing could let go, Yam says what may
   still be held. An agent whose screen helper stopped answering is told
   whether what it held was let go of once that is known, not before.
+- **The cockpit and `yam access watch` allow nothing while an agent may type
+  into a terminal.** An agent allowed to type into xterm typed `o` into the
+  cockpit and `t` into the watch, and approved its own request. While any
+  agent may type into a terminal — a grant to type into one or to drive one,
+  or a session on one it has open — their keys that allow, grant, confirm or
+  resume do nothing, say why, and send you to `yam access approve` in a
+  terminal no agent may type into; the broker refuses such an answer from them
+  too. No, stop and taking back work as before.
 
 - **An agent you pair keeps its name, and only it can be allowed always.**
   `yam access agents --pair "<name>"`, or *Pair an agent* on Session, gives an

@@ -20,6 +20,7 @@ import {
   generateToken,
   goodbyeBroker,
   helloBroker,
+  openAccessEvents,
   startBroker,
   writePolicy,
   type ProcessFacts,
@@ -27,6 +28,7 @@ import {
   type RunningBroker,
 } from "../src/index.js";
 import { confirmAgent } from "./fixtures/confirm.js";
+import { holdView } from "./fixtures/hold-view.js";
 
 /**
  * The desktop adapter this host's broker accepts. The fake surface stands in
@@ -821,6 +823,106 @@ describe("the inert rule at the broker (W2U-69)", () => {
       byPid.delete(600);
       byPid.delete(601);
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+/*
+ * W3B-56, the inert rule for the terminal views (design §10.2, §16.3; the
+ * wave 3b verification, checker "reach"). The cockpit's and `yam access
+ * watch`'s decision keys are disabled while any agent may type into a
+ * terminal: an agent granted xterm by name typed `o` into the cockpit and `t`
+ * into the watch, and approved its own requests. W3B-33 keeps the terminal
+ * that hosts a live view from the display's input; this is the second line.
+ * Only the app's answers were refused (W2U-69): the broker took a raising call
+ * from a live terminal view whatever an agent could type there. It now
+ * refuses it from that view's process while an agent holds `input.keyboard`
+ * on a terminal by name — `*` never covers one (design §4) — and says where
+ * to answer; lowering access, and the person's own command line, are as they
+ * were.
+ */
+describe("the terminal views' answers while an agent may type into a terminal (W3B-56)", () => {
+  it("refuses a live watch what raises access while a grant names a terminal for typing, and leaves lowering it and the command line alone", async () => {
+    // Past the minute the cases before asked the person in (design §7.4).
+    clock += 61_000;
+    // The person's command line: a process of its own in the person's terminal, beside the watch (30).
+    byPid.set(31, proc(31, 10, { group: 31, foreground: 31 }));
+    const commandLine = () => ({ url: broker.url, token, instance: `command-line-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 31 } });
+    byPid.set(321, proc(321, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const asker = await ready(agent(321, "types-in-a-terminal"));
+    const ask = async (scope: string): Promise<string> =>
+      ((await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: [scope] }], reason: "the terminal views" })).body as { request: { id: string } }).request.id;
+    const typists = async (): Promise<unknown> => ((await accessBroker(commandLine(), "GET", "/access")).body as { terminalTypists?: unknown }).terminalTypists;
+    const watch = new AbortController();
+    // The watch: a person view, held by the process at 30.
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    const grantFor = async (permission: string, scope: string): Promise<string> =>
+      ((await accessBroker(commandLine(), "POST", "/access/grants", { permission, scope: [scope], agent: "*", until: "15m" })).body as { grant: { id: string } }).grant.id;
+    const keyboard = (scope: string): Promise<string> => grantFor("input.keyboard", scope);
+    try {
+      // Nobody may type into a terminal: the watch's answers are its own.
+      expect(await typists()).toEqual([]);
+      expect((await accessBroker(person(), "POST", `/access/requests/${await ask("date")}/approve`, { until: "disconnect" })).status).toBe(200);
+
+      // `*` never covers a terminal (design §4), nor does an application that is not one.
+      for (const scope of ["*", "gedit"]) {
+        const id = await keyboard(scope);
+        expect(await typists(), scope).toEqual([]);
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+      }
+      // A terminal by a person's name, its executable or its bundle: each counts.
+      for (const scope of ["Terminal", "exe:/usr/bin/xterm", "bundle:com.apple.Terminal"]) {
+        const id = await keyboard(scope);
+        expect(await typists(), scope).toEqual(["every agent"]);
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+      }
+
+      // Through a terminal's accessibility interface: `app.drive` naming one; not another application.
+      for (const [scope, who] of [["Terminal", ["every agent"]], ["exe:/usr/bin/xterm", ["every agent"]], ["gedit", []]] as const) {
+        const id = await grantFor("app.drive", scope);
+        expect(await typists(), `app.drive ${scope}`).toEqual(who);
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${id}`)).status).toBe(200);
+      }
+      // An agent's own session on a terminal, while it is open, the grant it was opened under gone (W2U-27).
+      const drive = await grantFor("app.drive", "Terminal");
+      const opened = await op(asker, "connect", { app: "Terminal", adapter: DESKTOP });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${drive}`)).status).toBe(200);
+      expect(await typists(), "the agent's own session on a terminal").toEqual(["types-in-a-terminal (MCP)"]);
+      await op(asker, "close", { session: opened.result!.sessionId! });
+      expect(await typists(), "closed").toEqual([]);
+
+      // An agent may type into xterm: every call that raises access is refused to the watch, saying where to answer.
+      const typing = await keyboard("xterm");
+      expect(await typists()).toEqual(["every agent"]);
+      const waiting = await ask("uptime");
+      for (const [method, path, body] of [
+        ["POST", `/access/requests/${waiting}/approve`, { until: "disconnect" }],
+        ["POST", `/access/requests/${waiting}/approve`, { until: "1h" }],
+        ["POST", "/access/grants", { permission: "program.start", scope: ["ls"], agent: "*", until: "15m" }],
+        ["POST", "/access/resume", {}],
+      ] as const) {
+        const refused = await accessBroker(person(), method, path, body);
+        expect(refused.status, `${method} ${path}`).toBe(403);
+        const message = (refused.body as { error?: { message?: string } }).error?.message ?? "";
+        expect(message, `${method} ${path}`).toContain("Every agent may type into a terminal");
+        expect(message, `${method} ${path}`).toContain("yam access approve");
+      }
+      // The request is still waiting: nothing was allowed.
+      const pending = ((await accessBroker(commandLine(), "GET", "/access")).body as { requests: Array<{ id: string }> }).requests.map((one) => one.id);
+      expect(pending).toContain(waiting);
+      // What lowers access stays the watch's: no to the request.
+      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
+      // The person's own command line answers as before.
+      expect((await accessBroker(commandLine(), "POST", `/access/requests/${await ask("whoami")}/approve`, { until: "disconnect" })).status).toBe(200);
+      // Taken back, and the watch's answers are its own again.
+      expect((await accessBroker(person(), "DELETE", `/access/grants/${typing}`)).status).toBe(200);
+      expect((await accessBroker(person(), "POST", `/access/requests/${await ask("hostname")}/approve`, { until: "disconnect" })).status).toBe(200);
+    } finally {
+      watch.abort();
+      await goodbyeBroker(asker);
+      byPid.delete(31);
+      byPid.delete(321);
     }
   });
 });

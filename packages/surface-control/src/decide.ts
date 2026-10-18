@@ -539,16 +539,32 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
 
 /* ── the switches and the known programs (D12; design §5.4) ───────────────── */
 
-/** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
-export function sensitiveName(target: string): boolean {
+/** The sensitive category an application is in, by the name it is asked for (design §10.2), or nothing. */
+function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[number]["category"] | undefined {
   const raw = target.trim().toLowerCase();
   const wanted = raw.replace(/^exe:/, "");
   const file = (wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, "");
   // A bundle identifier's last part: com.apple.Terminal is Terminal.
   const last = wanted.startsWith("bundle:") || /^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(wanted) ? (wanted.split(".").pop() ?? wanted) : file;
   const names = new Set([wanted, file, last]);
-  if (SENSITIVE_APPLICATIONS.some((row) => row.examples.some((one) => names.has(one.toLowerCase())))) return true;
-  return LINUX_APPLICATIONS.some((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one))));
+  const listed = SENSITIVE_APPLICATIONS.find((row) => row.examples.some((one) => names.has(one.toLowerCase())));
+  if (listed !== undefined) return listed.category;
+  return LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one))))?.category;
+}
+
+/** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
+export function sensitiveName(target: string): boolean {
+  return sensitiveCategoryOf(target) !== undefined;
+}
+
+/**
+ * Whether an application, by the name it is asked for, is a terminal (design
+ * §10.2's first sensitive category): what a grant must name for an agent to
+ * type into one, since `*` never covers it (§4) — and while one may, the
+ * cockpit's and the watch's answers that raise access are off (W3B-56).
+ */
+export function terminalName(target: string): boolean {
+  return sensitiveCategoryOf(target) === "terminals";
 }
 
 /** What a switch that is *Off* says: which one, and that no grant changes it. */

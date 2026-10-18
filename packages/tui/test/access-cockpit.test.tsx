@@ -146,6 +146,28 @@ describe("the cockpit's access (CA-U05)", () => {
     expect(decisions(one.service)).toEqual([]);
   });
 
+  /*
+   * W3B-56 (the wave 3b verification, checker "reach"): an agent granted
+   * xterm typed `o` into the cockpit's terminal and approved its own request.
+   * While any agent may type into a terminal, the cockpit's keys that allow do
+   * nothing and say why, pointing to the command line; no still answers.
+   */
+  it("allows nothing with a key while an agent may type into a terminal, says why, and still takes no", async () => {
+    const terminal = { kind: "person", label: "You (terminal)", channel: "terminal" };
+    const one = await cockpit("session", { ...QUIET, you: terminal, terminalTypists: ["Claude Code (MCP)"] });
+    one.service.emit({ kind: "access.requested", request: REQUEST });
+    await settle(900);
+    const frame = one.frame().replace(/[│┃]/g, " ").replace(/\s+/g, " ");
+    expect(frame).toContain("Claude Code may type into a terminal");
+    expect(frame).toContain("yam access approve");
+    expect(one.frame()).not.toContain("o once");
+    await one.press("o");
+    await one.press("t");
+    expect(decisions(one.service)).toEqual([]);
+    await one.press("n");
+    expect(decisions(one.service)).toEqual([["postAccessRequestsByIdDeny", "ar_new", { always: false }]]);
+  });
+
   it("stops every agent on ^x, from any screen, with an overlay open or not", async () => {
     const one = await cockpit("flows", QUIET);
     one.service.emit({ kind: "access.requested", request: REQUEST });

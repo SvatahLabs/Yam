@@ -741,21 +741,33 @@ const NOT_A_PERSON =
  * §8) — so it still works, and the view keeps its Stop (W2U-24): the sentence
  * named only `yam stop`, in a terminal, while the app had dropped every one.
  */
+/** A sentence starts with a capital, though a grant to every agent is "every agent" (W3B-56). */
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 /**
  * Whether a person's view decides, by who may drive Yam (design §10.2;
  * W2U-44): the app's answers are inert while any agent may, and say why. The
- * load and a confirmation's event (W3B-43) say it alike.
+ * load and a confirmation's event (W3B-43) say it alike. And a terminal
+ * view's — the cockpit's — while any agent may type into a terminal (W3B-56).
  */
-function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yamDrivers: readonly string[]): { decides: boolean; reason?: string } {
-  const decides = person && !(channel === "app" && yamDrivers.length > 0);
-  return person && !decides
-    ? {
-        decides,
-        reason:
-          `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
-          "Answer from a terminal with yam access approve, or take back what lets it use Yam.",
-      }
-    : { decides };
+function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yamDrivers: readonly string[], typists: readonly string[] = []): { decides: boolean; reason?: string } {
+  if (person && channel === "app" && yamDrivers.length > 0) {
+    return {
+      decides: false,
+      reason:
+        `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+        "Answer from a terminal with yam access approve, or take back what lets it use Yam.",
+    };
+  }
+  if (person && channel === "terminal" && typists.length > 0) {
+    return {
+      decides: false,
+      reason:
+        `${capital(typists.map((one) => agentName(one).name).join(", "))} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
+        "No and stop still work. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type.",
+    };
+  }
+  return { decides: person };
 }
 
 const UNREACHED =
@@ -807,7 +819,15 @@ const accessScreen: Screen<AccessState> = {
     const person = you["kind"] === "person";
     const channel: AccessState["you"]["channel"] = !person ? "none" : you["channel"] === "app" ? "app" : "terminal";
     const yamDrivers = strings(status["yamDrivers"]);
-    const { decides, reason: inert } = whoDecides(person, channel, yamDrivers);
+    /*
+     * And for a terminal view (design §10.2, §16.3; W3B-56): while any agent
+     * may type into a terminal, it may type into the one this view runs in —
+     * an agent granted xterm typed `o` into the cockpit and approved its own
+     * request. Its answers that raise access are off then (`whoDecides`), and
+     * the person is sent to the command line; the broker refuses them from a
+     * live view too.
+     */
+    const { decides, reason: inert } = whoDecides(person, channel, yamDrivers, strings(status["terminalTypists"]));
     const reason = statusAnswer.failed ? UNREACHED : !person ? NOT_A_PERSON : inert;
 
     /*
@@ -1239,6 +1259,8 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
       const named = strings(event["yamDrivers"]);
       if (named.length === 0 || state.you.channel === "none") return state;
       const yamDrivers = [...new Set([...state.yamDrivers, ...named])];
+      // Who may drive Yam turns off the app's answers only; a terminal view keeps its own, inert or not (W3B-56).
+      if (state.you.channel !== "app") return { ...state, yamDrivers };
       const { decides, reason } = whoDecides(true, state.you.channel, yamDrivers);
       return { ...state, yamDrivers, you: { channel: state.you.channel, decides, ...(reason === undefined ? {} : { reason }) } };
     }

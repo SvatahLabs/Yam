@@ -36,6 +36,7 @@ import {
   readStop,
   registryDir,
   signalHelpers,
+  terminalInertSentence,
   VIEW_HEARTBEAT_MS,
   writeStop,
   type BrokerAddress,
@@ -822,6 +823,15 @@ interface Waiting {
   readonly agent?: string;
 }
 
+/** What the watch says under a request while an agent may type into a terminal (W3B-56), in the cockpit's words. */
+function typingWords(typists: readonly string[]): string {
+  const who = typists.join(", ");
+  return (
+    `${who.charAt(0).toUpperCase()}${who.slice(1)} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
+    "[n] and [^x] still work. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type."
+  );
+}
+
 /**
  * The keys a request is answered with, on the line under it (design §7.1,
  * §16.3). `[o]` only for a request a waiting call made (W2U-11): the broker
@@ -938,6 +948,29 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     return whileStopped({ global: stop.global, agents: stop.agents }, { principals: [entry.request.principal, entry.configuration ?? "", entry.request.agent ?? ""], name: agentName(entry.who).name }, when);
   };
   /*
+   * Who may type into a terminal, on every copy this watches (design §10.2,
+   * §16.3; W3B-56). While anyone may, an agent may type into this terminal,
+   * and the keys that allow — and `R` — do nothing here: an agent granted
+   * xterm typed `t` into the watch and approved its own request. Read afresh
+   * at each such key, and said under the request. Each broker refuses them
+   * from this view for its own agents, but an agent of one copy is not known
+   * to another's broker, so the watch asks every copy, as the cockpit's
+   * status does (`withFollowed`). No, `N` and `^x` still work.
+   */
+  let typing: string[] = [];
+  const typistsNow = async (): Promise<string[]> => {
+    const all = new Set<string>();
+    await Promise.all(
+      brokers.map(async (one) => {
+        const read = await briefly(accessBroker(one.address, "GET", "/access"));
+        const listed = (read?.body as { terminalTypists?: unknown } | undefined)?.terminalTypists;
+        if (Array.isArray(listed)) for (const who of listed) if (typeof who === "string") all.add(agentName(who).name);
+      }),
+    );
+    typing = [...all];
+    return typing;
+  };
+  /*
    * The request on screen, and when it took another's place (W1B-09). A key
    * answered whichever request was first when it arrived: one that replaced
    * the request the person was reading — the agent withdrew it and asked
@@ -970,13 +1003,19 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     human.out(`${describe(first.request, first)}${waiting.size > 1 ? `   (1 of ${String(waiting.size)} waiting)` : ""}`);
     const stopped = stopWords(first, "before");
     if (stopped !== undefined) human.out(`    ${stopped}`);
-    human.out(answerKeys(first.request, first.paired));
+    // While an agent may type here, the keys that allow are not offered, and why is said (W3B-56).
+    human.out(typing.length > 0 ? `  [n] no  [N] no, for good  [^x] stop every agent  [q] leave\n    ${typingWords(typing)}` : answerKeys(first.request, first.paired));
   };
   const answer = async (key: string): Promise<void> => {
     const first = shown === undefined ? undefined : waiting.get(shown);
     if (first === undefined) return;
     if (Date.now() - replacedAt < REPLACED_GUARD_MS) {
       human.out("Another request just took the place of the one you were reading. Read it, then answer.");
+      return;
+    }
+    // Nothing that allows while an agent may type here (W3B-56), asked before which allowing it would be.
+    if ((key === "o" || key === "t" || key === "A") && (await typistsNow()).length > 0) {
+      human.out(terminalInertSentence(typing));
       return;
     }
     /*
@@ -996,7 +1035,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       return;
     }
     const approve = key === "o" || key === "t" || key === "A";
-    const path = `/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
+    const path =`/access/requests/${encodeURIComponent(first.request.id)}/${approve ? "approve" : "deny"}`;
     const body = approve ? { until: key === "o" ? "once" : key === "A" ? "always" : "disconnect" } : { always: key === "N" };
     /*
      * A copy of Yam that does not answer is said in words (W3A-55): it printed
@@ -1038,8 +1077,13 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
       // The view outlives an answer or a resume that went wrong, and says so (W1B-23).
       const failed = (error: unknown): void => human.out(`That did not go through: ${error instanceof Error ? error.message : String(error)}`);
       if (key === "R") {
-        void resumeEverywhere(undefined)
-          .then((done) => human.out(done.refused ?? "Agents may act again."))
+        // Resuming raises access: not while an agent may type here (W3B-56).
+        void typistsNow()
+          .then(async (typists) => {
+            if (typists.length > 0) return human.out(terminalInertSentence(typists));
+            const done = await resumeEverywhere(undefined);
+            human.out(done.refused ?? "Agents may act again.");
+          })
           .catch(failed);
         continue;
       }
@@ -1175,6 +1219,8 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
           waiting.set(waitingKey(broker.url, event.request.id), { request: event.request, broker, ...askerOf(agents, event.request.principal) });
         }
         if (event.kind === "access.decided" && event.request !== undefined) waiting.delete(waitingKey(broker.url, event.request.id));
+        // Whether its keys that allow are off, read as a request arrives, before it is shown (W3B-56).
+        if (!json && (event.kind === "access.snapshot" || event.kind === "access.requested")) await typistsNow();
         show();
       }
     }

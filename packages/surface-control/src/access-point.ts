@@ -509,6 +509,33 @@ export function inertRefusal(drivers: readonly string[]): Record<string, unknown
 }
 
 /**
+ * A live terminal view's raising call, refused while an agent may type into a
+ * terminal (design §10.2, §16.3; W3B-56).
+ *
+ * The cockpit and `yam access watch` take their answers as keys, and an agent
+ * that may type into a terminal may type into the one they run in: ancestry
+ * cannot prove a terminal is not theirs (a multiplexer's server is nobody's
+ * child). So their answers that raise access are off, as the app's are while
+ * an agent may drive Yam, and the person is sent to the command line, which
+ * types nothing of an agent's for it. No to a request, a stop, taking back:
+ * all still work there.
+ */
+export function terminalInertRefusal(typists: readonly string[]): Record<string, unknown> {
+  return refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", terminalInertSentence(typists), { kind: "excluded", permissions: [] });
+}
+
+/** Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. */
+export function terminalInertSentence(typists: readonly string[]): string {
+  // A sentence starts with a capital, though a grant to every agent is "every agent".
+  const named = typists.join(", ");
+  const who = typists.length === 0 ? "An agent" : `${named.charAt(0).toUpperCase()}${named.slice(1)}`;
+  return (
+    `${who} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. Nothing was changed. ` +
+    "No, stop and take back still work here. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type."
+  );
+}
+
+/**
  * The access operation a request is for, by its method and route (design
  * §14.1), or nothing when it is none. `/decide` is answered on its own: every
  * caller may ask it.

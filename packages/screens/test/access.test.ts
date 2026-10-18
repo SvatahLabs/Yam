@@ -132,6 +132,31 @@ describe("the Access screen (CA-U02)", () => {
   });
 
   /*
+   * W3B-56 (the wave 3b verification, checker "reach"): the cockpit's decision
+   * keys are disabled while any agent may type into a terminal (design §10.2,
+   * §16.3) — an agent granted xterm typed `o` into the cockpit and approved its
+   * own request. Only the app's were made inert (W2U-44). The broker says who
+   * may type into a terminal; a terminal view decides nothing that raises
+   * access then, and says to answer from the command line. Lowering stays.
+   */
+  it("makes a terminal view's decision controls inert while an agent may type into a terminal, and leaves lowering to the person (W3B-56)", async () => {
+    const terminal = { kind: "person", label: "You (terminal)", channel: "terminal" };
+    const state = await load({ status: { ...FIXTURE.status, you: terminal, terminalTypists: ["Claude Code (MCP)"] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(state.you.channel).toBe("terminal");
+    expect(state.you.decides).toBe(false);
+    expect(state.you.reason).toContain("Claude Code may type into a terminal");
+    expect(state.you.reason).toContain("yam access approve");
+    for (const id of RAISING) {
+      expect(action(id).availableWhen(state), id).toBe(false);
+      expect(action(id).unavailable?.(state), id).toContain("yam access approve");
+    }
+    for (const id of LOWERING) expect(action(id).availableWhen(state), id).toBe(true);
+    // The app is not a terminal: an agent typing into one does not reach it.
+    const app = await load({ status: { ...FIXTURE.status, terminalTypists: ["Claude Code (MCP)"] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(app.you).toEqual({ channel: "app", decides: true });
+  });
+
+  /*
    * W3A-84: the fold listed a request once by its id, as a view that knew a
    * request by its id alone needed (W2U-10); the views know a request by its
    * copy and its id now (W3A-28, W3A-53, W3A-84), and another copy's request
