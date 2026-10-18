@@ -2214,3 +2214,25 @@ describe("what may still be held is a notice, not a row to choose (W3B-106)", ()
     expect(marked()).not.toBe("");
   });
 });
+
+/*
+ * W3B-107 (W3B-52 incomplete; W3B-50's sweep, access-120x40-2C): the row the
+ * cursor marks is drawn as chosen (▌) and says "C confirms it", and C there
+ * asked "Which configuration ›" unless Enter had been pressed on it first.
+ */
+describe("C confirms the configuration of the row the cursor marks (W3B-107)", () => {
+  it("without Enter first", async () => {
+    const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+    const one = await cockpit("access", { ...QUIET, grants });
+    await one.press("2");
+    for (let step = 0; step < 20 && !/▌[^\n]*C confirms it/.test(one.frame()); step += 1) await one.press("j");
+    expect(one.frame()).toMatch(/▌[^\n]*C confirms it/);
+    await one.press("C");
+    expect(one.frame()).not.toContain("Which configuration");
+    expect(one.service.calls.filter((call) => call.method === "postAccessConfirmations").map((call) => call.args)).toEqual([[{ configuration: "cfg_claude" }]]);
+    // Said whose, never by the configuration's id, which the cockpit shows nowhere.
+    await settle(150);
+    expect(plain(one.frame())).toMatch(/Confirmed [^\n]*configuration: what it allows goes ahead without asking\./);
+    expect(plain(one.frame())).not.toContain("cfg_");
+  });
+});

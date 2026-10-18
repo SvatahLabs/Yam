@@ -660,7 +660,13 @@ export function App(props: AppProps): React.JSX.Element {
       const chosen = ui.screen === "access" && (actionId === "access.approve" || actionId === "access.deny") && answers["request"] === undefined ? chosenRequest(ui.state as AccessState, ui.params) : undefined;
       const { broker: _before, ...unchosen } = ui.params as Record<string, unknown>;
       const base = chosen === undefined ? (ui.params as Record<string, unknown>) : { ...unchosen, selected: chosen.id, ...(chosen.broker === undefined ? {} : { broker: chosen.broker }) };
-      const given = { ...base, ...answers };
+      /*
+       * C confirms the configuration of the row the cursor marks (W3B-107):
+       * the row is drawn as chosen (▌) and says "C confirms it", and C asked
+       * "Which configuration ›" unless Enter had been pressed on it first.
+       */
+      const marked = ui.screen === "access" && actionId === "access.confirm" && answers["configuration"] === undefined ? selectionAt(ui, ui.focus)?.selected : undefined;
+      const given: Record<string, unknown> = { ...base, ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}), ...answers };
       /*
        * What a person allows is what they read (design §7.1; W2U-47), on every
        * path that allows. W2-42 held the `a` key alone, and only under 120

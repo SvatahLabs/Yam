@@ -463,6 +463,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   typing, what you copied for a paste, the reserved shortcuts for those. A
   request to see the whole screen says it sees everything on it, not "these
   windows" (W3B-103).
+- **`C` in the cockpit confirms the configuration of the row the cursor is
+  on.** It asked "Which configuration ›" for an id unless Enter had been
+  pressed on the row first; and a confirmation, in the cockpit and the app,
+  said "Confirmed cfg_…", an id shown nowhere — it now names whose
+  configuration it was (W3B-107).
 - **In the cockpit, what may still be held down is a notice, not a row to
   choose.** It was the first row of *What agents may do*, the cursor on it as
   on a permission, beside `r take back the permission`; the cursor now passes

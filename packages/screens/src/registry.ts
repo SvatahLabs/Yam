@@ -38,7 +38,7 @@ import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
 import { addressLabel, hideAddressSecrets } from "./address.js";
 import { refusalText } from "./failures.js";
-import { whileStopped } from "./screens/access-words.js";
+import { agentName, whileStopped } from "./screens/access-words.js";
 
 /** Most actions are available whenever their screen loaded at all. */
 const loaded = (state: ScreenStateBase): boolean => state.error === undefined;
@@ -1582,19 +1582,24 @@ const ACCESS_ACTIONS: readonly Action[] = [
          */
         let configuration = argText(args, "configuration");
         const chosen = argText(args, "selected");
+        // Whose, in the words the row used (W3B-107): "Confirmed cfg_…" put an id the cockpit shows nowhere on its message line.
+        let whose: string | undefined;
         if (configuration === undefined && chosen !== undefined) {
           try {
             const status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
             const grant = (Array.isArray(status["grants"]) ? (status["grants"] as Array<Record<string, unknown>>) : []).find((one) => one["id"] === chosen);
             const agents = ((await service.getAccessAgents()) ?? {}) as { agents?: Array<Record<string, unknown>> };
             const agent = (agents.agents ?? []).find((one) => grant !== undefined && one["id"] === grant["principal"]);
-            if (grant?.["origin"] === "launch" && typeof agent?.["configuration"] === "string") configuration = agent["configuration"];
+            if (grant?.["origin"] === "launch" && typeof agent?.["configuration"] === "string") {
+              configuration = agent["configuration"];
+              if (typeof agent["label"] === "string" && agent["label"] !== "") whose = agentName(agent["label"]).name;
+            }
           } catch {
             // Said below, as for no configuration at all.
           }
         }
         if (configuration === undefined) return refused("Choose what an agent's configuration allows on Access, or name the configuration.");
-        return await accessCall(() => service.postAccessConfirmations({ configuration }), `Confirmed ${configuration}.`);
+        return await accessCall(() => service.postAccessConfirmations({ configuration }), whose === undefined ? "Confirmed the configuration: what it allows goes ahead without asking." : `Confirmed ${whose}'s configuration: what it allows goes ahead without asking.`);
       },
     },
     raising,
