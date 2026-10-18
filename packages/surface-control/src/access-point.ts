@@ -839,7 +839,7 @@ function hiddenRefusal(session: string | undefined, permission: Permission, part
 }
 
 export type Asked =
-  | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" } }
+  | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" }; readonly spent?: Grant }
   | { readonly refused: Record<string, unknown> };
 
 /**
@@ -863,9 +863,24 @@ export async function decideAsking(
   const batch = agent === undefined ? undefined : batchOf(agent.id, operation, args);
   const asked = { ...check, ...(batch === undefined ? {} : { batch }) };
   const decision = await decideCheck(ctx, connection, asked);
+  /*
+   * An *Allow once* is spent here, with nothing awaited between the decision
+   * and the spending; one another call spent meanwhile — two calls the same,
+   * waiting on one request, or one sent as the other was decided again — is
+   * not spent twice: this call is decided from the start, and asked again.
+   * The once grant spent is handed back, for a guard set that reads the
+   * grants that are left (a screenshot allowed once was masked whole). The
+   * wave 3b verification, checker "check-driver" (W3B-45's single-check case).
+   */
+  const spent = (grant: Grant | undefined): { spent?: Grant } | undefined => {
+    if (grant === undefined) return {};
+    if (ctx.requests?.consume(grant) === false) return undefined;
+    return grant.lifetime.kind === "once" ? { spent: grant } : {};
+  };
   if (decision.effect === "allow") {
-    if (decision.grant !== undefined) ctx.requests?.consume(decision.grant);
-    return { allowed: true };
+    const used = spent(decision.grant);
+    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+    return { allowed: true, ...used };
   }
   const waitable = decision.effect === "ask" || decision.asked === true;
   if (!waitable || agent === undefined || ctx.requests === undefined) {
@@ -920,8 +935,9 @@ export async function decideAsking(
   if (answered.status === "approved") {
     const again = await decideCheck(ctx, connection, asked);
     if (again.effect === "allow") {
-      if (again.grant !== undefined) ctx.requests.consume(again.grant);
-      return { allowed: true, access: { request: answered, decision: "approved" } };
+      const used = spent(again.grant);
+      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+      return { allowed: true, access: { request: answered, decision: "approved" }, ...used };
     }
     return { refused: refusal(asDeny(again), check, session) };
   }
@@ -1259,7 +1275,10 @@ async function admitDisplay(
   if (operation === "screenshot") {
     const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
     if ("refused" in answered) return { refused: answered.refused };
-    const admitted = { ...args, guard: await guardOf(ctx, connection, display) };
+    // What the person allowed once is spent already: the guard set is handed it, for this screenshot alone.
+    const agent = ctx.principals.agentOf(connection);
+    const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
     return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
   }
   // input: resolved first (§12.1), every check decided as one, asked about once.

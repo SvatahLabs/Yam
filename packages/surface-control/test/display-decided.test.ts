@@ -538,6 +538,54 @@ describe("what a display call needs, and nothing reaches the display without it 
    * grant live and both ran: the person allowed one batch and two ran (the
    * wave 3b verification, checker "check-driver", re-checking W3B-45).
    */
+  /*
+   * A screenshot asked about alone (one check, not a batch) and allowed once
+   * (W3B-45's single-check case, the wave 3b verification, checker
+   * "check-driver"): the once grant was spent before the guard set was made,
+   * so the screenshot was masked whole; and two screenshots the same, waiting
+   * on one request, each found the grant live and both were taken.
+   */
+  it("Allow once on a screenshot shows what it allowed, once: one of two the same is taken, the other asked again", async () => {
+    await revokeAll();
+    const done = await watching();
+    const pendingFor = async (not: string[]): Promise<string | undefined> => {
+      for (let tries = 0; tries < 50; tries += 1) {
+        const all = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests.filter((one) => !not.includes(one.id));
+        if (all.length > 0) return all[0]!.id;
+        await new Promise((d) => setTimeout(d, 20));
+      }
+      return undefined;
+    };
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const connecting = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
+      const c = await pendingFor([]);
+      await accessBroker(me(), "POST", `/access/requests/${c!}/approve`, { until: "once" });
+      const opened = await connecting;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const one = callBroker(agent, "screenshot", { session: opened.sessionId }) as Promise<Answer>;
+      const two = callBroker(agent, "screenshot", { session: opened.sessionId }) as Promise<Answer>;
+      const r = await pendingFor([c!]);
+      await new Promise((d) => setTimeout(d, 200));
+      await accessBroker(me(), "POST", `/access/requests/${r!}/approve`, { until: "once" });
+      const later = await pendingFor([c!, r!]);
+      if (later !== undefined) await accessBroker(me(), "POST", `/access/requests/${later}/deny`, {});
+      const answers = await Promise.all([one, two]);
+      const taken = answers.filter((answer) => answer.status === "succeeded").length;
+      expect(taken, `the screenshot allowed once was taken ${String(taken)} times`).toBe(1);
+      expect(later, "the second screenshot is asked about again").toBeDefined();
+      expect(reached("screenshotFrame")).toHaveLength(1);
+      expect(reached("screenshotFrame")[0]!.guard!.view, "the screenshot allowed once shows the screen").not.toEqual({});
+    } finally {
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 11 * 60_000;
+    }
+  });
+
   it("Allow once runs one of two identical batches that wait on the one request, and asks again for the other", async () => {
     await revokeAll();
     const done = await watching();
