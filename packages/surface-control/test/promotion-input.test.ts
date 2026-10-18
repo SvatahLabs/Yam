@@ -158,6 +158,28 @@ describe("promoting a session of pixel actions (CC-13, CA-K07)", () => {
    * order, as only ASCII punctuation's names were known to type. What is not
    * a named key that types nothing is taken to type.
    */
+  /*
+   * And a letter under a modifier named by its keysym (the wave 3b
+   * verification's second re-check of W3B-39, check2-broker): the display
+   * driver reads `Shift_L`, `Shift_R`, `Alt_L`, `Meta_R` and `Caps_Lock` as
+   * keys of a chord (adapter-display keys.ts), so `Shift_L+p` types P, and
+   * only `shift`, `alt`, `option` and `altgr` were read as modifiers under
+   * which a key still types: a secret pressed as `Shift_L+p Shift_R+a …` was
+   * kept in the steps a letter at a time.
+   */
+  it("withholds a key under a modifier named by its keysym, and keeps a shortcut", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface());
+    try {
+      const secret = ["Shift_L+p", "Shift_R+a", "Alt_L+s", "Alt_R+s", "Meta_L+w", "Meta_R+o", "Caps_Lock+r", "capslock+d", "Shift_L+Alt_R+x"];
+      const named = ["Control_L+s", "Control_R+Shift_L+t", "Super_L+a", "Shift_L+Tab", "Shift_L+Return"];
+      await dispatchInput(ctx, { session, events: [...secret, ...named].map((keys): InputEvent => ({ type: "key", keys })), guard: GUARD });
+      const steps = ctx.promotion!.list(session);
+      expect(steps.map((one) => (one.args as { keys: string }).keys)).toEqual([...secret.map(() => "[REDACTED]"), ...named]);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
   it("withholds a key named by a keysym that types a letter beyond ASCII, and keeps the named keys", async () => {
     const { ctx, session, state } = await displaySession(displaySurface());
     try {

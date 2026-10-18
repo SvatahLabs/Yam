@@ -179,8 +179,13 @@ const TYPING_CODE =
  */
 const TYPING_KEYSYM =
   /^(?:space|spacebar|minus|equal|bracketleft|bracketright|backslash|semicolon|apostrophe|grave|comma|period|slash|exclam|at|numbersign|dollar|percent|asciicircum|ampersand|asterisk|parenleft|parenright|underscore|plus|braceleft|braceright|bar|colon|quotedbl|less|greater|question|asciitilde|kp_\d|kp_(?:add|subtract|multiply|divide|decimal|equal|separator|space))$/i;
-/** Modifiers under which a key still types a character: Shift, and Alt, Option or AltGr, which type a layout's second set. */
-const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph)$/i;
+/**
+ * Modifiers under which a key still types a character: Shift, and Alt, Option
+ * or AltGr, which type a layout's second set — by every name the display
+ * driver reads them by: `Shift_L`, `Alt_R`, `Meta_L` (an Alt there) and Caps
+ * Lock (W3B-39's second re-check: `Shift_L+p` typed P and was kept by name).
+ */
+const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph|shift_[lr]|alt_[lr]|meta_[lr]|caps_lock|capslock)$/i;
 
 /** What a withheld secret reads as. */
 const WITHHELD = "[secret]";
