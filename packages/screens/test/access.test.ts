@@ -1323,6 +1323,26 @@ describe("a request to see the whole screen, in words (CA-K05)", () => {
     expect(`${row.said.verb} ${row.said.scope}`).toBe("move and click your pointer in every app on the screen named :99");
     expect(wordsFindings(row.said.verb)).toEqual([]);
   });
+
+  /*
+   * Only a permission whose scope is apps covers every app on a screen
+   * (decide.ts scopeCovers: input.pointer, input.keyboard, window.manage). A
+   * program, an address or an app named `display:primary` is that name: W3B-46
+   * drew "start every app on your screen", "open every app on your screen"
+   * and "use the app every app on your screen" for them, and a project's
+   * flows at `display:primary` "run this project's flows" (found re-checking
+   * it a second time, wave 3b's verification).
+   */
+  it("says a permission whose scope is not apps, named like a screen, as the name it is", async () => {
+    const { said } = await import("../src/index.js");
+    for (const permission of ["program.start", "web.open", "app.drive", "http.request", "file.upload", "project.run", "project.edit"]) {
+      for (const scope of ["display:primary", "display::99"]) {
+        const one = said(permission, [scope]);
+        expect(`${one.verb} ${one.scope}`, `${permission} on ${scope}`).not.toMatch(/every app/);
+        expect(one.scope, `${permission} on ${scope}`).toBe(scope);
+      }
+    }
+  });
 });
 
 /*

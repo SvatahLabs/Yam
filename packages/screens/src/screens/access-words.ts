@@ -46,6 +46,17 @@ export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> =
   "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows." },
 };
 
+/*
+ * The permissions a `display:<id>` scope means the whole of one screen for
+ * (decide.ts scopeCovers; design §12.1): a chord's, a paste's and a copy's,
+ * and those whose scope is apps, where it covers every app there. For any
+ * other a scope `display:primary` is the program, address, app or folder of
+ * that name, and is said as asked: W3B-46 drew "start every app on your
+ * screen" for program.start on `display:primary` (found re-checking it a
+ * second time, wave 3b's verification).
+ */
+const ON_THE_SCREEN = new Set(["input.system", "clipboard.read", "clipboard.write", "input.pointer", "input.keyboard", "window.manage"]);
+
 /** One ask in words: the verb, and the scope exactly as asked. */
 export interface SaidAsk {
   readonly verb: string;
@@ -72,7 +83,7 @@ export function said(permission: string, scope: readonly string[]): SaidAsk {
    * sentence. Drawn "read what you copied display::99" in every view (wave
    * 3b's verification), the broker's name for the screen read as what is read.
    */
-  if (words !== undefined && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
+  if (words !== undefined && ON_THE_SCREEN.has(permission) && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
     if (words.whole !== undefined) return { verb: words.whole, scope: "" };
     /*
      * A permission that names apps, given on the whole screen (a grant of
