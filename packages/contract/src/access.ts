@@ -241,7 +241,16 @@ export const SENSITIVE_APPLICATIONS = [
       "Shortcuts", "PowerShell ISE", "Finder", "File Explorer", "Files", "Dolphin",
     ],
   },
-  { category: "browsers", examples: ["Safari", "Chrome", "Google Chrome", "Edge", "Microsoft Edge", "Brave Browser", "Firefox", "Arc"] },
+  {
+    category: "browsers",
+    examples: [
+      "Safari", "Chrome", "Google Chrome", "Edge", "Microsoft Edge", "Brave Browser", "Firefox", "Arc",
+      // Each by the name macOS gives it, which the accessibility adapter connects by (W3B-95's third re-check).
+      "Google Chrome Canary", "Google Chrome Beta", "Google Chrome Dev", "Microsoft Edge Beta", "Microsoft Edge Dev", "Microsoft Edge Canary",
+      "Brave Browser Beta", "Brave Browser Nightly", "Firefox Developer Edition", "Firefox Nightly", "Safari Technology Preview", "Opera", "Opera GX",
+      "Vivaldi", "Zen", "Zen Browser", "Orion", "DuckDuckGo", "Dia", "Comet", "ChatGPT Atlas", "LibreWolf", "Waterfox", "Tor Browser", "Floorp", "Thorium", "SigmaOS",
+    ],
+  },
   {
     category: "credentials",
     examples: ["1Password", "Bitwarden", "KeePassXC", "Dashlane", "LastPass", "Keychain Access", "Passwords"],

@@ -259,6 +259,17 @@ describe("`*` never covers the sensitive set, whatever the permission (W3B-95)",
     }
     expect(capPolicy({ allowApps: ["Google Chrome", "Microsoft Edge", "Brave Browser", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
   });
+
+  // And the other browsers a Mac runs, each by its own name there (the wave 3b verification's third re-check of W3B-95): `app.drive *` drove them all.
+  it("drives none of the other browsers through `app.drive *` by the names macOS gives them", () => {
+    const more = ["Google Chrome Canary", "Google Chrome Beta", "Google Chrome Dev", "Microsoft Edge Beta", "Microsoft Edge Dev", "Microsoft Edge Canary", "Brave Browser Beta", "Brave Browser Nightly", "Firefox Developer Edition", "Firefox Nightly", "Safari Technology Preview", "Opera", "Opera GX", "Vivaldi", "Zen", "Zen Browser", "Orion", "DuckDuckGo", "Dia", "Comet", "ChatGPT Atlas", "LibreWolf", "Waterfox", "Tor Browser", "Floorp", "Thorium", "SigmaOS"];
+    for (const target of more) {
+      for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"])]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")}`).not.toBe("allow");
+      }
+    }
+    expect(capPolicy({ allowApps: [...more, "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+  });
   it("hands a nested server no sensitive application under its parent's `*`, only one its parent names", () => {
     expect(capPolicy({ allowApps: ["Terminal", "xterm", "Safari", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
     expect(capPolicy({ allowApps: ["Terminal"] }, { allowApps: ["Terminal"] }).allowApps).toEqual(["Terminal"]);

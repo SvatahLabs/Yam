@@ -485,7 +485,7 @@ The sensitive set, covered only by a grant that names the application:
 |---|---|
 | Terminals | Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm, Windows Terminal, `cmd.exe`, PowerShell, GNOME Terminal, Konsole, xterm |
 | Runs code | IDEs and editors with terminals (Visual Studio Code, Cursor, JetBrains IDEs, Xcode, Zed); Script Editor, Automator, Shortcuts, PowerShell ISE; file managers that open programs (Finder, File Explorer, Files, Dolphin) |
-| Browsers | Safari, Chrome ("Google Chrome" on macOS), Edge ("Microsoft Edge"), Brave ("Brave Browser"), Firefox, Arc — an address bar opens local files and `javascript:` addresses, and a drop puts a file into a page, outside `web.*` and `file.upload` |
+| Browsers | Safari, Chrome ("Google Chrome" on macOS), Edge ("Microsoft Edge"), Brave ("Brave Browser"), Firefox, Arc, and the others a Mac runs by their own names (Opera, Vivaldi, Zen, Orion, DuckDuckGo, Dia, Comet, ChatGPT Atlas, the browsers' beta, developer and nightly builds) — an address bar opens local files and `javascript:` addresses, and a drop puts a file into a page, outside `web.*` and `file.upload` |
 | Credentials | 1Password, Bitwarden, KeePassXC, Dashlane, LastPass, Keychain Access, Passwords |
 | System settings | System Settings, Settings, Control Panel |
 | OS shell | Spotlight, Alfred, Raycast, Dock, Start menu, taskbar, Windows Search and Run, GNOME Shell's overview and `alt+F2` dialog, KRunner |
