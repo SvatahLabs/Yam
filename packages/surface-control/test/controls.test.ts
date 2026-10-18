@@ -171,7 +171,7 @@ beforeAll(async () => {
    * npm-installed agent is) and its MCP server (150).
    */
   interpreters = realpathSync(mkdtempSync(join(tmpdir(), "yam-controls-interpreters-")));
-  for (const one of ["node", "bash", "python3.12"]) writeFileSync(join(interpreters, one), "#!/bin/sh\n", { mode: 0o755 });
+  for (const one of ["node", "bash", "python3.12", "java", "pypy3", "gjs", "node-22"]) writeFileSync(join(interpreters, one), "#!/bin/sh\n", { mode: 0o755 });
   byPid.set(140, proc(140, 1, { executable: join(interpreters, "node"), command: ["node", "/opt/agents/some-other-agent.js"], session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   byPid.set(150, proc(150, 140, { session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   token = generateToken();
@@ -600,7 +600,8 @@ describe("known programs (D12)", () => {
     await clean();
     const node = join(interpreters, "node");
     // The route, as the command line, the app and the cockpit reach it: Allow refused, with why and what to do instead.
-    for (const program of [node, join(interpreters, "bash"), join(interpreters, "python3.12")]) {
+    // And the ones a first list missed (W3B-41's re-check, check-broker): a JVM runs any jar, PyPy and GNOME's gjs any script, and Fedora's node is node-22 behind a link.
+    for (const program of [node, join(interpreters, "bash"), join(interpreters, "python3.12"), join(interpreters, "java"), join(interpreters, "pypy3"), join(interpreters, "gjs"), join(interpreters, "node-22")]) {
       const refused = await known({ program, effect: "allow" });
       expect(refused.status, `${program}: ${JSON.stringify(refused.body)}`).toBe(400);
       expect((refused.body as { error: { message: string } }).error.message).toBe(RUNS_CODE_NOT_ALLOWED);

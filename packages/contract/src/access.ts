@@ -624,10 +624,11 @@ export const INTERPRETER_EXECUTABLE = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|
 
 /**
  * Shells, and the interpreters a configuration's chain keeps: each runs
- * whatever it is handed too.
+ * whatever it is handed too — a JVM any jar, PyPy and GNOME's gjs any script,
+ * and Fedora's node, which is `node-22` behind its link (W3B-41's re-check).
  */
 export const SHELL_EXECUTABLE =
-  /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript)(\.exe)?$/i;
+  /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript|java|javaw|pypy\d*(\.\d+)?|gjs|julia|dotnet|node-?\d+)(\.exe)?$/i;
 
 /** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. */
 export function runsAnyCode(executable: string): boolean {
