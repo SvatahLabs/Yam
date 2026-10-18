@@ -155,7 +155,7 @@ function eventWords(event: Record<string, unknown>): string {
     typeof keys === "string"
       ? keys
       : keys !== null && typeof keys === "object"
-        ? `${count((keys as { length?: unknown }).length, "key that types a character", "keys that type characters")}${(keys as { secret?: unknown }).secret === true ? ", a secret it declared," : ""}`
+        ? `${count((keys as { length?: unknown }).length, "key that types a character", "keys that type characters")}${(keys as { secret?: unknown }).secret === true ? ", a secret it declared," : ""}${Array.isArray((keys as { named?: unknown }).named) ? ` and ${((keys as { named: unknown[] }).named).map(String).join(", ")}` : ""}`
         : "a key";
   const button = event["button"] === "right" ? "right-" : event["button"] === "middle" ? "middle-" : "";
   const times = event["count"] === 2 ? " twice" : event["count"] === 3 ? " three times" : "";

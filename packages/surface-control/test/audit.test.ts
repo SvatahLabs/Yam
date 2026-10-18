@@ -321,3 +321,32 @@ describe("an input batch's keys in the audit (PA-13)", () => {
     }
   });
 });
+
+/*
+ * A PIN and the key that sends it, in one call — "KP_4 KP_8 KP_2 KP_1
+ * Return", or "4 8 2 1 Return" — is how an agent enters one. The audit kept a
+ * sequence as a count only when every key in it typed a character, and by
+ * name otherwise, so a PIN followed by Return was kept key by key, declared a
+ * secret or not; a promoted session's step withholds the same event whole
+ * (dispatcher's inputStep). The wave 3b verification, checker "check-driver",
+ * re-checking W3B-36.
+ */
+describe("a sequence whose keys type characters and a named key, in the audit (PA-13)", () => {
+  it("keeps no key that types a character, though the sequence ends with one that types none", () => {
+    const outcomes = [0, 1, 2].map((index) => ({ index, status: "succeeded", application: "gedit" }));
+    for (const secrets of [undefined, ["4821"]]) {
+      const events = inputAuditEvents(
+        { events: [{ type: "key", keys: "KP_4 KP_8 KP_2 KP_1 Return" }, { type: "key", keys: "4 8 2 1 Return" }, { type: "key", keys: "Tab exclam minus" }], ...(secrets === undefined ? {} : { secrets }) },
+        outcomes,
+      );
+      const kept = JSON.stringify(events);
+      for (const name of ["KP_4", "KP_1", "4 8", "exclam", "minus"]) expect(kept, `${name} with secrets ${JSON.stringify(secrets)}`).not.toContain(name);
+      // How many typed a character, and the keys that type none, by name.
+      expect(events[0]?.["keys"]).toEqual({ printable: true, length: 4, named: ["Return"], secret: secrets !== undefined });
+      expect(events[1]?.["keys"]).toEqual({ printable: true, length: 4, named: ["Return"], secret: secrets !== undefined });
+      expect(events[2]?.["keys"]).toEqual({ printable: true, length: 2, named: ["Tab"], secret: secrets !== undefined });
+    }
+    // A sequence of keys that type nothing is kept by name, as before.
+    expect(inputAuditEvents({ events: [{ type: "key", keys: "ctrl+a Delete Return" }] }, [{ index: 0, status: "succeeded" }])[0]?.["keys"]).toBe("ctrl+a Delete Return");
+  });
+});

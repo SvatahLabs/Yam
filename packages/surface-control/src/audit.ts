@@ -167,11 +167,20 @@ export function inputAuditEvents(
    * Keys that type characters are kept as how many: one a key, whatever its
    * name — the length of a name such as `exclam` would say which key it was.
    */
+  /*
+   * A sequence with a key that types none is kept so too: the keys that type
+   * none by name, the rest as how many. Kept by name whole, "KP_4 KP_8 KP_2
+   * KP_1 Return" — a PIN and the key that sends it — was in the audit key by
+   * key, declared a secret or not (the wave 3b verification, re-checking
+   * W3B-36); a promoted session's step withholds the same event whole.
+   */
   const keyed = (keys: string): Record<string, unknown> => {
     const pressed = keys.split(/\s+/).filter((one) => one !== "");
-    if (!pressed.every((one) => isPrintableKey(one))) return { keys: withoutSecrets(keys, secrets) };
-    const kept = options.typedText === true && !declared ? { text: keys, length: pressed.length } : { length: pressed.length, secret: declared };
-    return { keys: { printable: true, ...kept } };
+    const typing = pressed.filter((one) => isPrintableKey(one));
+    if (typing.length === 0) return { keys: withoutSecrets(keys, secrets) };
+    const named = pressed.filter((one) => !isPrintableKey(one)).map((one) => withoutSecrets(one, secrets));
+    const kept = options.typedText === true && !declared ? { text: keys, length: typing.length } : { length: typing.length };
+    return { keys: { printable: true, ...kept, ...(named.length === 0 ? {} : { named }), ...(options.typedText === true && !declared ? {} : { secret: declared }) } };
   };
   const events = Array.isArray(args["events"]) ? (args["events"] as Array<Record<string, unknown>>) : [];
   return events.map((event, index) => {
