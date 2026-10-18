@@ -314,6 +314,28 @@ const NameExclusionsIgnored = ignoring("exclusions by name ignored", (guard) => 
 const FingerprintExclusionsIgnored = ignoring("exclusions by fingerprint ignored", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as Guard);
 const TreeExclusionsIgnored = ignoring("exclusions by process tree ignored", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as Guard);
 
+/**
+ * Each honours an exclusion where the pointer goes and takes no notice of it
+ * for the keys, which go to whichever window holds the keyboard: an excluded
+ * window that has it — the terminal a person's view runs in, which the person
+ * was typing into — took them. Every case clicked the excluded window and
+ * none typed into it, so each passed them all (the wave 3b verification,
+ * checker "check-driver", re-checking W3B-87).
+ */
+function keysIgnoring(name: string, strip: (guard: GuardSet) => GuardSet): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = name;
+    protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+      super.checkKeys(index, type, strip(guard), typed);
+    }
+  };
+}
+const KeysIgnorePidExclusions = keysIgnoring("keys ignore exclusions by pid", (guard) => ({ ...guard, excluded: { ...guard.excluded, pids: undefined } }) as GuardSet);
+const KeysIgnoreExecutableExclusions = keysIgnoring("keys ignore exclusions by executable", (guard) => ({ ...guard, excluded: { ...guard.excluded, executables: undefined } }) as GuardSet);
+const KeysIgnoreNameExclusions = keysIgnoring("keys ignore exclusions by name", (guard) => ({ ...guard, excluded: { ...guard.excluded, names: undefined } }) as GuardSet);
+const KeysIgnoreFingerprintExclusions = keysIgnoring("keys ignore exclusions by fingerprint", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as GuardSet);
+const KeysIgnoreTreeExclusions = keysIgnoring("keys ignore exclusions by process tree", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as GuardSet);
+
 /** Takes no notice of another program's grab. */
 class IgnoresGrabs extends FakeDriver {
   override readonly name = "ignores grabs";
@@ -512,7 +534,17 @@ class MovesBeforeChecking extends FakeDriver {
 }
 
 /** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
-export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [PointerScopeIgnored, DeafToStops, MovesBeforeChecking, ScopeBeforeStaleness];
+export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
+  PointerScopeIgnored,
+  DeafToStops,
+  MovesBeforeChecking,
+  ScopeBeforeStaleness,
+  KeysIgnorePidExclusions,
+  KeysIgnoreExecutableExclusions,
+  KeysIgnoreNameExclusions,
+  KeysIgnoreFingerprintExclusions,
+  KeysIgnoreTreeExclusions,
+];
 
 /** The broken fake for each case: the case must fail against it. */
 export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDriver>> = {
