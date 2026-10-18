@@ -1453,3 +1453,36 @@ describe("what Yam may control, and with whom (D12)", () => {
     ]);
   });
 });
+
+/*
+ * W3B-54 (the look checker, wave 3b's verification, L10): a batch's request
+ * said screen.view's why — "It sees these windows on your screen." — for every
+ * batch, a paste into a terminal included. Every application a batch touches
+ * is asked for as seeing, pointing and typing, seeing first, and the why was
+ * the first of the request's asks on a list, in the request's order. It is the
+ * riskiest the request has: seeing the screen says least of what a batch does.
+ */
+describe("why a batch's request matters (W3B-54)", () => {
+  const pending = { principal: "p_cursor", risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z", batch: "b_1" };
+  const bundle = (app: string) => ["screen.view", "input.pointer", "input.keyboard"].map((permission) => ({ permission, scope: [app] }));
+
+  it("says the riskiest of what it asks, not the first", async () => {
+    const state = await load({
+      status: {
+        ...FIXTURE.status,
+        requests: [
+          { ...pending, id: "ar_type", asks: bundle("gedit"), preview: ["type into gedit: “hello”"] },
+          { ...pending, id: "ar_paste", asks: [...bundle("xterm"), { permission: "clipboard.read", scope: ["display:primary"] }], preview: ["press ctrl+v in xterm", "paste what you last copied"] },
+          { ...pending, id: "ar_look", asks: [{ permission: "screen.view", scope: ["display:primary"] }], preview: ["see what is on your screen"] },
+        ],
+      },
+      agents: FIXTURE.agents,
+      os: FIXTURE.os,
+    });
+    expect(state.requests.map((one) => [one.id, one.why])).toEqual([
+      ["ar_type", "It types and presses keys in these apps."],
+      ["ar_paste", "It reads or pastes what you last copied."],
+      ["ar_look", "It sees these windows on your screen."],
+    ]);
+  });
+});

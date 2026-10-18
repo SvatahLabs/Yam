@@ -497,6 +497,9 @@ function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): St
   };
 }
 
+/** The permissions whose why a request says, the riskiest first. */
+const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
+
 /** One request as the broker keeps it, as a row: `pairedNames` are the names of the agents the person paired, as a person reads them. */
 function requestRow(
   raw: Raw,
@@ -508,7 +511,13 @@ function requestRow(
   const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
   const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"])));
   const permissions = list(raw["asks"]).map((one) => text(one["permission"]));
-  const riskiest = permissions.find((one) => ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "screen.view", "input.pointer", "input.keyboard"].includes(one)) ?? permissions[0] ?? "";
+  /*
+   * Why it matters: the riskiest it asks, in this order, not the first in the
+   * request's (W3B-54). A batch asks for each application it touches as
+   * seeing, pointing and typing, seeing first, so every batch — a paste into a
+   * terminal too — said only that it sees these windows.
+   */
+  const riskiest = RISKIEST_FIRST.find((one) => permissions.includes(one)) ?? permissions[0] ?? "";
   const reason = (raw["reason"] ?? {}) as Raw;
   const risk = text(raw["risk"]);
   const agent = label(text(raw["principal"]));
