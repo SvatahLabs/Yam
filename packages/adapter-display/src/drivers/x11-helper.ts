@@ -850,6 +850,24 @@ HELD_POINTER = ("Something has taken the pointer for itself, often an open menu,
                 "used this way, even the application's own: choose another way through the application, or ask the person "
                 "to close it.")
 
+# Said when the pointer is still held a moment after the helper's own press or release: most often the application that
+# received it, finishing with the pointer (Chromium, after a drag or a click), not a menu (W3B-65).
+HELD_POINTER_AFTER = ("The pointer is still held, most likely by the application that received the last press or release, "
+                      "and the system does not say which program holds it, so Yam cannot tell where this would go. Nothing "
+                      "was sent. Put a short wait (about 300 ms) before this event and send it again.")
+LAST_BUTTON = [0.0]  # when the helper last pressed or released a button
+SETTLE_S = 0.5
+
+def settle_pointer():
+    """An application often holds the pointer for a moment after a press or release (Chromium's after a drag or a click):
+    before a pointer event soon after the helper's own, wait for it to let go, up to half a second after that press or
+    release (W3B-65). Outside any server grab of ours, as the application cannot let go while one is held."""
+    if PRESSED_BUTTONS:
+        return
+    until = LAST_BUTTON[0] + SETTLE_S
+    while time.time() < until and grab_held("pointer"):
+        pause(10)
+
 def grab_held(kind):
     # Another client's active grab answers ours AlreadyGrabbed (or frozen); ours, if it takes, is let go at once.
     if kind == "pointer":
@@ -885,7 +903,7 @@ def judge(windows, owners, matcher, rule, typed=None, carrying=None, sensitive=N
 
 def check_pointer(x, y, guard, expect, past=None):
     if not PRESSED_BUTTONS and grab_held("pointer"):
-        raise Refused("HELD_BY_ANOTHER_PROGRAM", HELD_POINTER)
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < 2 * SETTLE_S else HELD_POINTER)
     chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")
@@ -1226,6 +1244,7 @@ def fake_key(kc, down):
         note_pressed()
 
 def fake_button(button, down):
+    LAST_BUTTON[0] = time.time()
     if down:
         say({"p": "b%d" % button, "n": "button %d" % button})
         PRESSED_BUTTONS.append(button)
@@ -1752,6 +1771,8 @@ def drag(event, guard):
 def run_event(index, event, guard, delay_ms):
     kind = event.get("type")
     ok = {"index": index, "type": kind, "status": "succeeded"}
+    if kind in ("move", "click", "down", "up", "scroll", "drag"):
+        settle_pointer()
     if kind == "move":
         x, y, _ = point_or_current(event.get("at"))
         with Grabbed():

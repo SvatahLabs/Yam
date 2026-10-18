@@ -499,6 +499,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   as a single drag already did, the pointer goes back to where the button went
   down, Escape is pressed where the keys may go, and the button is let go of
   there. The stop keys now do the same for a single drag.
+- **A click, a drag or a scroll right after a drag in a browser is no longer
+  refused (Linux X11).** Chromium holds the pointer for a moment after a
+  release, and the next pointer event of the same batch was refused as if a
+  menu had taken the pointer. Yam now waits for it, up to half a second after
+  its own press or release, and if the pointer is still held then, says so
+  and that a short wait before the event may help.
 - **Denying one application hides it, rather than the whole screen.** After
   you denied a terminal for good, an agent's screenshots of the whole screen
   were refused; now only the terminal's windows are painted over. And an agent

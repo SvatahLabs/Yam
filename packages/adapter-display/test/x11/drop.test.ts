@@ -4,7 +4,9 @@
  * of when the batch is abandoned with the button still down (design §8,
  * "never stuck"; §12.1, "a refusal never becomes a drop"; scenario 10, "the
  * drag drops nothing"; W3B-68). Not the helper hung: its release-only
- * replacement (§8) knows nothing of where the button went down.
+ * replacement (§8) knows nothing of where the button went down. And a
+ * pointer event right after a drag, while Chromium still holds the pointer
+ * from its own release (W3B-65).
  *
  * The target is an HTML5 drag and drop in a headed Chromium: its own X
  * client, with its own drag loop, so what the page records — a trusted drop,
@@ -290,6 +292,29 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         await judged("owner killed", { escape: true });
       } finally {
         owner.kill("SIGKILL");
+      }
+    }, 60_000);
+  });
+
+  describe("a pointer event right after a drag (W3B-65)", () => {
+    it("a drag, a click, a drag and a scroll, each right after the last: all run, and the page receives both drops and the click", async () => {
+      const driver = new X11Driver({ display, stateDir: newState() });
+      try {
+        for (let round = 0; round < 3; round += 1) {
+          await sleep(500);
+          await clearSeen();
+          const drag = { type: "drag", from: src, to: dst, button: "left", modifiers: [] } as const;
+          const outcomes = await driver.run({ events: [drag, { type: "click", at: after, button: "left", count: 1, modifiers: [] }, drag, { type: "scroll", at: after, direction: "down", amount: 1, modifiers: [] }], guard: GUARD });
+          await sleep(300);
+          const got = await seen();
+          note(`drag then click, round ${String(round)}\t${JSON.stringify(outcomes)}; page ${JSON.stringify(got.map((one) => one.type))}; load ${load()}`);
+          expect(outcomes, `round ${String(round)}`).toMatchObject([{ status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }, { status: "succeeded" }]);
+          expect(got.filter((one) => one.type === "drop").length, `round ${String(round)}: the drops`).toBe(2);
+          expect(got.filter((one) => one.type === "click" && one.target === "after").length, `round ${String(round)}: the click`).toBe(1);
+        }
+        expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+      } finally {
+        await driver.close();
       }
     }, 60_000);
   });
