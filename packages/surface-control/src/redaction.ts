@@ -265,9 +265,18 @@ export function isPrintableKey(key: unknown): key is string {
    */
   const parts = key.split("+").map((one) => one.trim());
   const last = parts[parts.length - 1]!;
-  const types = [...last].length === 1 || TYPING_CODE.test(last) || TYPING_KEYSYM.test(last);
+  /*
+   * And what is not a named key that types nothing is taken to type (W3B-39's
+   * re-check): the display reads any keysym name, so `adiaeresis`, `eacute`,
+   * `Cyrillic_a` and `U00FC` each type a letter, and were kept by name.
+   */
+  const types = [...last].length === 1 || TYPING_CODE.test(last) || TYPING_KEYSYM.test(last) || !NAMED_KEY.test(last);
   return types && parts.slice(0, -1).every((one) => TYPING_MODIFIER.test(one));
 }
+
+/** The keys that type no character, by any name a driver takes: what a step may keep by name. */
+const NAMED_KEY =
+  /^(?:Return|Enter|KP_Enter|Tab|ISO_Left_Tab|BackSpace|Backspace|Delete|Del|KP_Delete|Escape|Esc|Insert|KP_Insert|Home|End|Prior|Next|Page_Up|Page_Down|PageUp|PageDown|Left|Right|Up|Down|Arrow(?:Left|Right|Up|Down)|KP_(?:Left|Right|Up|Down|Home|End|Prior|Next|Page_Up|Page_Down|Begin)|F\d{1,2}|(?:Shift|Control|Ctrl|Alt|Meta|Super|Hyper)(?:_[LR])?|Cmd|Command|Option|Win|AltGr|AltGraph|Caps_Lock|CapsLock|Num_Lock|NumLock|Scroll_Lock|ScrollLock|Print|PrintScreen|Sys_Req|Pause|Break|Menu|ContextMenu|Clear|Help|Undo|Redo|Find|Cancel|XF86\w+|Multi_key|Mode_switch|ISO_Level3_Shift)$/i;
 
 /**
  * What a call about a secret field may keep of the field's own value (SF-15).

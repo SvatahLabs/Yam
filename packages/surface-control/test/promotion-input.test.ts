@@ -151,6 +151,26 @@ describe("promoting a session of pixel actions (CC-13, CA-K07)", () => {
    * session compiles into a proposal a person commits. Shown failing with
    * `inputStep` withholding a printable key only when secrets are declared.
    */
+  /*
+   * A key's name types its letter whatever the alphabet (W3B-39's re-check,
+   * check-broker): the display helper reads any keysym name, so `adiaeresis`
+   * types ä and `Cyrillic_a` а, and they were kept whole in the steps, in
+   * order, as only ASCII punctuation's names were known to type. What is not
+   * a named key that types nothing is taken to type.
+   */
+  it("withholds a key named by a keysym that types a letter beyond ASCII, and keeps the named keys", async () => {
+    const { ctx, session, state } = await displaySession(displaySurface());
+    try {
+      const secret = ["p", "adiaeresis", "s", "eacute", "U00FC", "Cyrillic_a", "EuroSign", "ssharp", "shift+adiaeresis"];
+      const named = ["Return", "Tab", "BackSpace", "Escape", "F5", "Page_Down", "Left", "super", "XF86AudioPlay", "ctrl+Next"];
+      await dispatchInput(ctx, { session, events: [...secret, ...named].map((keys): InputEvent => ({ type: "key", keys })), guard: GUARD });
+      const steps = ctx.promotion!.list(session);
+      expect(steps.map((one) => (one.args as { keys: string }).keys)).toEqual([...secret.map(() => "[REDACTED]"), ...named]);
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
   it("withholds every key that types a character, declared or not, as it withholds typed text, and keeps named keys and shortcuts", async () => {
     const { ctx, session, state } = await displaySession(displaySurface());
     try {
