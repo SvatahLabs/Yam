@@ -314,6 +314,13 @@ export const LINUX_APPLICATIONS: readonly LinuxApplication[] = [
   { name: "cool-retro-term", executables: ["cool-retro-term"], category: "terminals" },
   { name: "Deepin Terminal", executables: ["deepin-terminal"], category: "terminals" },
   { name: "mlterm", executables: ["mlterm"], category: "terminals" },
+  // COSMIC's terminal (Pop!_OS 24.04's default), and Black Box, Tabby, Hyper, Rio and Contour (W3B-35's third re-check).
+  { name: "COSMIC Terminal", executables: ["cosmic-term"], category: "terminals" },
+  { name: "Black Box", executables: ["blackbox-terminal", "blackbox"], category: "terminals" },
+  { name: "Tabby", executables: ["tabby"], category: "terminals" },
+  { name: "Hyper", executables: ["hyper"], category: "terminals" },
+  { name: "Rio", executables: ["rio"], category: "terminals" },
+  { name: "Contour", executables: ["contour"], category: "terminals" },
   // Programs that run code: editors with terminals, IDEs, file managers that open programs.
   { name: "Visual Studio Code", executables: ["code", "code-oss", "codium", "vscodium"], category: "runs code" },
   { name: "Cursor", executables: ["cursor"], category: "runs code" },

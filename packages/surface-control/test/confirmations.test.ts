@@ -277,6 +277,14 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
       ["/usr/bin/cool-retro-term", "cool-retro-term"],
       ["/usr/bin/deepin-terminal", "deepin-terminal"],
       ["/usr/bin/mlterm", "mlterm"],
+      // COSMIC's terminal, Pop!_OS 24.04's default, and Black Box, Tabby, Hyper, Rio and Contour (the wave 3b verification's third re-check of W3B-35).
+      ["/usr/bin/cosmic-term", "cosmic-term"],
+      ["/usr/bin/blackbox-terminal", "blackbox-termin"],
+      ["/app/bin/blackbox", "blackbox"],
+      ["/opt/Tabby/tabby", "tabby"],
+      ["/opt/Hyper/hyper", "hyper"],
+      ["/usr/bin/rio", "rio"],
+      ["/usr/bin/contour", "contour"],
     ];
     for (const [executable, name] of shipped) expect(linuxApplication({ executable, name }).category, name).toBe("terminals");
     const star = { grants: ["input.keyboard=*"] };
