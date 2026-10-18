@@ -1638,8 +1638,10 @@ def let_go_of_drag(escape=True):
     went down, then Escape — only where the keys would reach an application in scope; with the keyboard following the
     pointer it would go to the window the drag was refused for (W3A-36) — and the release there. A press that never
     moved is no drag: it is let go of where it is, with everything else. With more than one button down, each is let go
-    of at its own origin, the last pressed first, Escape before the first release."""
-    drags = [one for one in reversed(DRAGS) if one["button"] in PRESSED_BUTTONS and one["moved"]]
+    of at its own origin in the order it went down, Escape before the first release: the last pressed first let a middle
+    button pressed on the drop zone go there while the left's drag was under way, and Chromium dropped (found by the
+    third round of wave 3b's re-checks)."""
+    drags = [one for one in DRAGS if one["button"] in PRESSED_BUTTONS and one["moved"]]
     del DRAGS[:]
     for at, held in enumerate(drags):
         fx, fy = held["origin"]

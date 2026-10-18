@@ -341,6 +341,49 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
     }
   });
 
+  /*
+   * And the other way round: the left drag onto the drop zone, then the middle button pressed there. Letting each go at
+   * its own origin, the last pressed first, let the middle go on the drop zone while the left's HTML5 drag was still
+   * under way, and with the stop chord (no Escape of the helper's) headed Chromium took that release as a trusted drop
+   * there (found by the third round of wave 3b's re-checks). Each is let go in the order it went down: the left at the
+   * source first, then the middle at its own origin.
+   */
+  describe("a button pressed on the drop zone after the drag reached it, stopped, drops nothing (W3B-68)", () => {
+    const later = (): DriverEvent[] => {
+      const left = heldDrag(6_000);
+      const upAt = left.length - 2; // before the long wait and the up
+      return [...left.slice(0, upAt), { type: "wait", durationMs: 50 }, { type: "down", button: "middle", at: dst }, { type: "move", at: { x: dst.x + 3, y: dst.y + 2 } }, { type: "wait", durationMs: 6_000 }, { type: "up", button: "middle", at: dst }, { type: "up", button: "left", at: dst }];
+    };
+    for (const how of ["chord", "signal"] as const) {
+      it(`stopped by ${how === "chord" ? "the stop chord" : "the signal"}: no drop, the left let go at its origin`, async () => {
+        await sleep(500);
+        await clearSeen();
+        raw.clear();
+        const driver = new X11Driver({ display, stateDir: newState() });
+        try {
+          await driver.start();
+          if (how === "chord") expect(await driver.grabStop(() => undefined)).toEqual({ registered: true });
+          const running = driver.run({ events: later(), guard: GUARD });
+          await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+          await sleep(600);
+          if (how === "chord") spawnSync("xdotool", ["key", "ctrl+alt+shift+Escape"], { env: xEnv(display) });
+          else process.kill(driver.pid!, "SIGUSR2");
+          expect((await running).find((one) => one.status === "refused")).toMatchObject({ code: "ACCESS_STOPPED" });
+        } finally {
+          await driver.close();
+        }
+        await sleep(300);
+        const got = await seen();
+        note(`drop middle after ${how}\tpage ${JSON.stringify(got)}; pointer ${JSON.stringify(pointerNow())} (origin ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}); raw ${JSON.stringify(raw.events)}; load ${load()}`);
+        expect(got.some((one) => one.type === "dragenter"), "the drag reached the drop zone before it was stopped").toBe(true);
+        expect(got.filter((one) => one.type === "drop"), "no HTML5 drop").toEqual([]);
+        const ended = got.find((one) => one.type === "dragend");
+        expect(ended === undefined || (Math.abs(ended.x - src.x) <= 2 && Math.abs(ended.y - src.y) <= 2), `the drag ended at its origin ${JSON.stringify(src)}, not at ${JSON.stringify(ended)}`).toBe(true);
+        expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+      }, 60_000);
+    }
+  });
+
   describe("a pointer event right after a drag (W3B-65)", () => {
     it("a drag, a click, a drag and a scroll, each right after the last: all run, and the page receives both drops and the click", async () => {
       const driver = new X11Driver({ display, stateDir: newState() });
