@@ -241,7 +241,7 @@ export const SENSITIVE_APPLICATIONS = [
       "Shortcuts", "PowerShell ISE", "Finder", "File Explorer", "Files", "Dolphin",
     ],
   },
-  { category: "browsers", examples: ["Safari", "Chrome", "Edge", "Firefox", "Arc"] },
+  { category: "browsers", examples: ["Safari", "Chrome", "Google Chrome", "Edge", "Microsoft Edge", "Brave Browser", "Firefox", "Arc"] },
   {
     category: "credentials",
     examples: ["1Password", "Bitwarden", "KeePassXC", "Dashlane", "LastPass", "Keychain Access", "Passwords"],

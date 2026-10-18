@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Grant, Permission, Principal } from "@svatah/yam-contract";
-import { capPolicy, decide, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
+import { capPolicy, decide, knownGrants, launchGrants, scopeCovers, type Check, type DecisionContext } from "../src/index.js";
 
 const AGENT: Principal = { id: "p_agent", kind: "agent", label: "Claude Code (MCP)", transport: "stdio" };
 const OTHER_AGENT: Principal = { id: "p_other", kind: "agent", label: "Cursor (MCP)", transport: "stdio" };
@@ -248,6 +248,16 @@ describe("`*` never covers the sensitive set, whatever the permission (W3B-95)",
       expect(effect(AGENT, xterm, watched([grant("p_agent", permission, ["xterm"])])), permission).toBe("allow");
       expect(effect(AGENT, check(permission, "gedit", { display: ":99", application: { names: ["gedit"] } }), watched([star(permission)])), permission).toBe("allow");
     }
+  });
+  it("drives no browser through `app.drive *` by the name macOS gives it, which the accessibility adapter connects by", () => {
+    // The ax adapter finds an application by its exact localizedName: Chrome is "Google Chrome" there, Edge "Microsoft Edge", Brave "Brave Browser".
+    for (const target of ["Google Chrome", "Microsoft Edge", "Brave Browser"]) {
+      for (const one of [star("app.drive"), grant("agent:*", "app.drive", ["*"]), ...knownGrants("p_agent", { id: "k_any" }, { apps: "allowed" }, "2026-10-17T00:00:00Z")]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")} (${one.reason ?? one.origin})`).not.toBe("allow");
+      }
+      expect(effect(AGENT, check("app.drive", target), ctx([grant("p_agent", "app.drive", [target])]))).toBe("allow");
+    }
+    expect(capPolicy({ allowApps: ["Google Chrome", "Microsoft Edge", "Brave Browser", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
   });
   it("hands a nested server no sensitive application under its parent's `*`, only one its parent names", () => {
     expect(capPolicy({ allowApps: ["Terminal", "xterm", "Safari", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
