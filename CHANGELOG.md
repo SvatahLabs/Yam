@@ -453,6 +453,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   server now says it is leaving before it ends, and ends after a signal too
   rather than running on; and the broker finds a server that has gone without
   a word within thirty seconds (W3B-42).
+- **Yam's answers turn off the moment a confirmation lets an agent use Yam.**
+  After `yam access confirm` made an agent one that can drive Yam, the request
+  panel kept its Allow live for about ten seconds — an Allow Yam already
+  refused. A confirmation is now told to Yam's window and the cockpit at once,
+  with who may use Yam (W3B-43).
 - **An agent that goes away mid-action lets go at once.** A batch holding a
   key or a button ran on to its end after its agent's host was killed; it is
   now cancelled and what it held let go of, within moments.

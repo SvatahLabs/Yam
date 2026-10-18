@@ -111,7 +111,7 @@ const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () =>
  * is said with it, which the model's fold does not read — it takes back
  * grants — and the program stayed listed as it was set.
  */
-const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed"]);
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
 
 /**
  * A refused action as one line: the catalogue's sentence and the command that

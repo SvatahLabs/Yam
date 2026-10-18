@@ -105,6 +105,26 @@ describe("the Access screen (CA-U02)", () => {
     for (const id of LOWERING) expect(action(id).availableWhen(state), id).toBe(true);
   });
 
+  /*
+   * W3B-43: a confirmation that makes an agent able to drive Yam was told to
+   * no view, so the app's panel kept Allow live — an Allow the broker already
+   * refused — until its next read, ten seconds later. The event carries who
+   * may drive Yam now, and the fold makes the window inert at once.
+   */
+  it("makes the app's decision controls inert the moment a confirmation lets an agent drive Yam (W3B-43)", async () => {
+    const before = await load({ status: FIXTURE.status, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(before.you.decides).toBe(true);
+    const state = applyAccessEvent(before, { kind: "access.confirmed", configuration: "cfg_0123456789abcdef0123", by: "You (terminal)", yamDrivers: ["yam-on-yam (MCP)"] });
+    expect(state.yamDrivers).toEqual(["yam-on-yam (MCP)"]);
+    expect(state.you.decides).toBe(false);
+    expect(state.you.reason).toContain("yam-on-yam can use Yam right now");
+    for (const id of RAISING) expect(action(id).availableWhen(state), id).toBe(false);
+    for (const id of LOWERING) expect(action(id).availableWhen(state), id).toBe(true);
+    // Another copy's confirmation adds its drivers to this one's: the app answers through every copy.
+    const both = applyAccessEvent(state, { kind: "access.confirmed", elsewhere: true, broker: "http://127.0.0.1:49152", configuration: "cfg_fedcba9876543210fedc", yamDrivers: ["other (MCP)"] });
+    expect(both.yamDrivers).toEqual(["yam-on-yam (MCP)", "other (MCP)"]);
+  });
+
   it("a terminal that proved itself decides even while an agent may drive Yam", async () => {
     const state = await load({ status: { ...FIXTURE.status, you: { kind: "person", label: "You (terminal)", channel: "terminal" }, yamDrivers: ["yam-on-yam (MCP)"] }, agents: FIXTURE.agents });
     expect(state.you).toEqual({ channel: "terminal", decides: true });

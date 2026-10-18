@@ -741,6 +741,23 @@ const NOT_A_PERSON =
  * §8) — so it still works, and the view keeps its Stop (W2U-24): the sentence
  * named only `yam stop`, in a terminal, while the app had dropped every one.
  */
+/**
+ * Whether a person's view decides, by who may drive Yam (design §10.2;
+ * W2U-44): the app's answers are inert while any agent may, and say why. The
+ * load and a confirmation's event (W3B-43) say it alike.
+ */
+function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yamDrivers: readonly string[]): { decides: boolean; reason?: string } {
+  const decides = person && !(channel === "app" && yamDrivers.length > 0);
+  return person && !decides
+    ? {
+        decides,
+        reason:
+          `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+          "Answer from a terminal with yam access approve, or take back what lets it use Yam.",
+      }
+    : { decides };
+}
+
 const UNREACHED =
   "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
   "Stopping every agent still works, without that check. Run yam access status in a terminal of your own to see why.";
@@ -790,15 +807,8 @@ const accessScreen: Screen<AccessState> = {
     const person = you["kind"] === "person";
     const channel: AccessState["you"]["channel"] = !person ? "none" : you["channel"] === "app" ? "app" : "terminal";
     const yamDrivers = strings(status["yamDrivers"]);
-    const decides = person && !(channel === "app" && yamDrivers.length > 0);
-    const reason = statusAnswer.failed
-      ? UNREACHED
-      : !person
-        ? NOT_A_PERSON
-        : !decides
-          ? `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
-            "Answer from a terminal with yam access approve, or take back what lets it use Yam."
-          : undefined;
+    const { decides, reason: inert } = whoDecides(person, channel, yamDrivers);
+    const reason = statusAnswer.failed ? UNREACHED : !person ? NOT_A_PERSON : inert;
 
     /*
      * Who is connected, for a view the broker will not list agents to: the MCP
@@ -1217,6 +1227,20 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
           },
         ].slice(-30),
       };
+    }
+    case "access.confirmed": {
+      /*
+       * A configuration confirmed (D10) may make its agent one that can drive
+       * Yam (W3B-43): who may, now, is in the event, so the window's answers
+       * are inert at once rather than at its next read. A confirmation only
+       * raises access, so the drivers it names join those this view knows —
+       * another copy's too, which the app answers through.
+       */
+      const named = strings(event["yamDrivers"]);
+      if (named.length === 0 || state.you.channel === "none") return state;
+      const yamDrivers = [...new Set([...state.yamDrivers, ...named])];
+      const { decides, reason } = whoDecides(true, state.you.channel, yamDrivers);
+      return { ...state, yamDrivers, you: { channel: state.you.channel, decides, ...(reason === undefined ? {} : { reason }) } };
     }
     case "access.revoked": {
       const id = text(event["grant"]);

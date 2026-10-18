@@ -421,3 +421,29 @@ describe("an agent's input on the screen, as it happens (CA-K05)", () => {
     expect(small.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected");
   });
 });
+
+/*
+ * W3B-43: a confirmation that makes an agent able to drive Yam reached no
+ * window, so the request panel's Allow stayed live for ten seconds — until the
+ * fifteen-second read — though the broker already refused it. The window folds
+ * the confirmation at once and reads Access again for the rest.
+ */
+describe("the window's Access follows a confirmation (W3B-43)", () => {
+  it("is inert the moment a confirmation lets an agent drive Yam, and reads Access again", async () => {
+    const before = await loaded([{ ...pending, id: "ar_waiting", principal: "p_one" }]);
+    const loads: Array<ReturnType<typeof deferred>> = [];
+    const load = (): Promise<AccessState> => {
+      const one = deferred();
+      loads.push(one);
+      return one.promise;
+    };
+    const { result } = renderHook(() => useAccess(load));
+    await act(async () => loads[0]!.answer(before));
+    expect(result.current.access?.you.decides).toBe(true);
+
+    act(() => result.current.follow({ kind: "access.confirmed", configuration: "cfg_0123456789abcdef0123", by: "You (terminal)", yamDrivers: ["yam-driver (MCP)"] }));
+    expect(result.current.access?.you.decides, "the panel's Allow still live").toBe(false);
+    expect(result.current.access?.yamDrivers).toEqual(["yam-driver (MCP)"]);
+    expect(loads, "no read set out after the confirmation").toHaveLength(2);
+  });
+});

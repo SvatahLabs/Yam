@@ -49,7 +49,7 @@ export const isAccessKind = (kind: string): boolean =>
  * the known programs (D12) is said with it, which the model's fold does not
  * read — it takes back grants — and the program stayed listed as it was set.
  */
-const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed"]);
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
 
 export function useAccess(load: () => Promise<AccessState>): {
   readonly access: AccessState | undefined;

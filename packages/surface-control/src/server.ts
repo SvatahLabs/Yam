@@ -1488,6 +1488,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       kept = [...kept.filter((one) => one.configuration !== configuration), { configuration, by: connection.principal.label, at }];
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
       writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: kept }, null, 2)}\n`, { mode: 0o600 });
+      // Told to the person's views with who may drive Yam now, so the app's answers are inert at once (W3B-43; W2U-44).
+      views.broadcast("access.confirmed", { configuration, by: connection.principal.label, yamDrivers: await yamDriversNow() });
       record("access", { event: "access.confirmed", configuration }, connection);
       return [200, { ok: true, configuration }];
     },

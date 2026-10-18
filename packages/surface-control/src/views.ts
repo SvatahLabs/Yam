@@ -21,6 +21,8 @@ export const ACCESS_EVENT_KINDS = [
   "access.revoked",
   "access.stopped",
   "access.resumed",
+  /** A configuration a person confirmed (D10), with who may drive Yam now (W3B-43). */
+  "access.confirmed",
   "agent.connected",
   "agent.left",
   "control.changed",

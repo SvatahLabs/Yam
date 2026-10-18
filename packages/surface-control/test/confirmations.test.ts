@@ -296,3 +296,48 @@ describe("a person's answer to what a held flag allows (D10)", () => {
     }
   });
 });
+
+/*
+ * W3B-43 (the wave 3b verification, checker "policy", W2U-44's case II): a
+ * confirmation that makes an agent able to drive Yam was recorded in the audit
+ * and told to nobody, so the app's request panel kept a live-looking Allow —
+ * which the broker already refused — until its next read of Access, ten
+ * seconds later. A confirmation is broadcast to the person's views, with who
+ * may drive Yam now, as the other access events are.
+ */
+describe("a confirmation, told to the person's views (W3B-43)", () => {
+  it("broadcasts access.confirmed with the configuration and who may drive Yam now", async () => {
+    const watch = new AbortController();
+    const response = await openAccessEvents(person(), watch.signal, "watch");
+    let said = "";
+    const reader = response.body!.getReader();
+    void (async () => {
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          said += new TextDecoder().decode(value);
+        }
+      } catch {
+        // Ended by the test.
+      }
+    })();
+    const address = agent({ grants: ["input.pointer=Yam"] }, 101);
+    try {
+      const id = (((await accessBroker(address, "GET", "/access")).body as { you: { id: string } }).you.id);
+      const configuration = await configurationOf(id);
+      expect((await accessBroker(person(), "POST", "/access/confirmations", { configuration })).status).toBe(200);
+      const event = async (): Promise<Record<string, unknown> | undefined> => {
+        for (const until = Date.now() + 3_000; Date.now() < until; await new Promise((done) => setTimeout(done, 20))) {
+          const line = said.split("\n").find((one) => one.startsWith("data:") && one.includes('"access.confirmed"'));
+          if (line !== undefined) return JSON.parse(line.slice("data:".length)) as Record<string, unknown>;
+        }
+        return undefined;
+      };
+      expect(await event()).toMatchObject({ kind: "access.confirmed", configuration, yamDrivers: ["an agent (MCP)"] });
+    } finally {
+      await goodbyeBroker(address);
+      watch.abort();
+    }
+  });
+});
