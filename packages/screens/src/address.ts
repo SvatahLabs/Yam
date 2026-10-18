@@ -79,10 +79,12 @@ const SECRET_WORDS: ReadonlySet<string> = new Set([
  * (W3A-71's rest, the wave 3b verification): an auth, session or signing
  * key, an auth or OAuth code, PHP's `PHPSESSID`, a database or user password
  * (`dbpwd`, `adminpass`), a URL's or an HMAC's signature, a one-time code
- * sent by text. Each was one word no ending knew, and kept.
+ * sent by text. Each was one word no ending knew, and kept. And a passcode,
+ * an access, text or security code, an app's, an account's, a shared or a
+ * subscription key, which the first list missed (W3B-27's re-check).
  */
 const SECRET_ENDINGS =
-  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|secret|access|auth|session|signing|master|client|encryption|license)key|(?:auth|oauth|verification|reset|mfa|otp)code|(?:db|user|admin|root|login)pass|(?:url|hmac|request|req)sig)$/;
+  /(?:token|secret|password|passwd|passphrase|signature|credentials?|sessionid|sessid|pwd|otp|(?:api|private|secret|access|auth|session|signing|master|client|encryption|license|app|account|shared|subscription)key|(?:auth|oauth|verification|reset|mfa|otp|pass|access|sms|security)code|(?:db|user|admin|root|login)pass|(?:url|hmac|request|req)sig)$/;
 
 /** Whether a query or fragment key names a secret, by its words. */
 export function secretKey(name: string): boolean {

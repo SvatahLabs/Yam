@@ -108,7 +108,7 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
    * postcode and bypass and name nothing.
    */
   it("a secret word run together with the word before it still names a secret: authkey, authcode, PHPSESSID, dbpwd", () => {
-    const keys = ["authkey", "sessionkey", "signingkey", "masterkey", "clientkey", "authcode", "oauthcode", "PHPSESSID", "sessid", "dbpwd", "userpwd", "dbpass", "adminpass", "urlsig", "hmacsig", "smsotp", "x_authkey"];
+    const keys = ["authkey", "sessionkey", "signingkey", "masterkey", "clientkey", "authcode", "oauthcode", "PHPSESSID", "sessid", "dbpwd", "userpwd", "dbpass", "adminpass", "urlsig", "hmacsig", "smsotp", "x_authkey", "passcode", "accesscode", "smscode", "securitycode", "appkey", "accountkey", "sharedkey", "subscriptionkey"];
     const kept = ["keyword", "author", "postcode", "monkey", "passport", "barcode", "zipcode", "statuscode", "hotkey", "turkey", "bypass", "compass", "spin", "design"];
     const url = `http://127.0.0.1:59999/callback?${[...keys.map((one, at) => `${one}=PAIRED_${String(at)}_X`), ...kept.map((one) => `${one}=v`)].join("&")}`;
     const details = failureWords(`page.goto: net::ERR_CONNECTION_REFUSED at ${url}`).details;
