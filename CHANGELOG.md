@@ -83,6 +83,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   the next broker as it starts. When nothing could let go, Yam says what may
   still be held. An agent whose screen helper stopped answering is told
   whether what it held was let go of once that is known, not before.
+- **Allowing an agent any application no longer lets it drive a terminal.**
+  A grant of every application — yours, a configuration's `--allow-app '*'`,
+  or one to every agent — let an agent drive Terminal, a browser, a password
+  manager or System Settings through their accessibility interfaces, typing
+  into them with nothing asked. Those need a grant that names them, as on the
+  screen; a nested server is handed one only where its parent names it.
 - **The cockpit and `yam access watch` allow nothing while an agent may type
   into a terminal.** An agent allowed to type into xterm typed `o` into the
   cockpit and `t` into the watch, and approved its own request. While any

@@ -128,6 +128,9 @@ const COMPUTER_CONTROL = new Set<Permission>([
  */
 const TOUCHES_THE_DISPLAY = new Set<Permission>(["app.drive", "web.attach"]);
 
+/** What is scoped to an application, which the sensitive set is a list of (design §10.2). */
+const APPLICATION_SCOPED = new Set<Permission>(["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"]);
+
 /** What an agent can be told to pass on when nobody can be asked (§7.3). */
 const NOBODY_TO_ASK: ErrorNext = {
   kind: "tell-person",
@@ -455,6 +458,14 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * What no grant covers (§10.2), unless a person named it — and a wildcard is
    * never naming it.
    */
+  /*
+   * The sensitive set (design §4, §10.2), by the application's category on
+   * the display, and otherwise by the name it is asked by: through its
+   * accessibility interface (`app.drive`), and on the display where a check
+   * carries no category. `app.drive *` covered Terminal (W3B-95).
+   */
+  const sensitive =
+    check.application?.sensitive !== undefined || (APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && sensitiveName(check.target));
   const live = (grant: Grant): boolean => grantLive(grant, { ...(check.batch === undefined ? {} : { batch: check.batch }), ...(check.display === undefined ? {} : { display: check.display }), ...(context.now === undefined ? {} : { now: context.now }) });
   const candidates = context.grants.filter(
     (grant) =>
@@ -468,7 +479,7 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
        * display never do; a deny still does, since refusing is never wider
        * than the person meant.
        */
-      (check.application?.sensitive === undefined || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))) &&
+      (!sensitive || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))) &&
       /*
        * And what a known program's *Allow* makes (D12) never covers an
        * application of the sensitive set driven through its accessibility
@@ -761,7 +772,8 @@ export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPoli
   return {
     allowPrograms: cap(child.allowPrograms, parent.allowPrograms, (one) => programAllowed(one, parentPrograms)),
     // A parent's '*' does not cover Yam, so it cannot hand Yam on either (design §10.2).
-    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim())) || parentApps.includes(one.toLowerCase())),
+    // Nor the sensitive set (design §4; W3B-95): a terminal is handed on only where the parent names it.
+    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim()) && !sensitiveName(one)) || parentApps.includes(one.toLowerCase())),
     allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
     allowUpload: child.allowUpload === true && parent.allowUpload === true,
     /*

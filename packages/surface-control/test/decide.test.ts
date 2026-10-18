@@ -212,6 +212,50 @@ describe("launch grants and nested servers (design §3.5, §5.3)", () => {
 });
 
 /*
+ * W3B-95 (the wave 3b verification, found fixing W3B-56): `*` means every
+ * application except the sensitive set (design §4, §5.4), through an
+ * application's accessibility interface as on the display. At the decision
+ * point a grant of `app.drive *` — a person's, a configuration's
+ * `--allow-app '*'`, or one to every agent — covered Terminal, so an agent
+ * allowed "any application" could type into a terminal, the cockpit's among
+ * them, with nothing asked. Only a known program's *Allow* was held back.
+ */
+describe("`*` never covers the sensitive set, whatever the permission (W3B-95)", () => {
+  const SENSITIVE = ["Terminal", "iTerm2", "xterm", "bundle:com.apple.Terminal", "exe:/usr/bin/xterm", "Safari", "1Password", "System Settings"];
+  const star = (permission: Permission, extra: Partial<Grant> = {}): Grant => grant("p_agent", permission, ["*"], extra);
+  it("drives no terminal, browser, password manager or settings through `app.drive *`, from a person, a configuration or a grant to every agent", () => {
+    for (const target of SENSITIVE) {
+      for (const one of [star("app.drive"), star("app.drive", { origin: "launch" }), grant("agent:*", "app.drive", ["*"]), grant("p_agent", "app.drive", ["Term*"])]) {
+        expect(effect(AGENT, check("app.drive", target), ctx([one])), `${target} under ${one.principal} ${one.scope.join(",")} (${one.origin})`).not.toBe("allow");
+      }
+    }
+    // What `--allow-app '*'` makes is `app.drive *`, and it is held to the same.
+    for (const one of launchGrants("p_agent", { allowApps: ["*"] })) expect(effect(AGENT, check("app.drive", "Terminal"), ctx([one]))).not.toBe("allow");
+  });
+  it("still lets `*` drive an ordinary application, and a grant that names a terminal drive it", () => {
+    expect(effect(AGENT, check("app.drive", "TextEdit"), ctx([star("app.drive")]))).toBe("allow");
+    expect(effect(AGENT, check("app.drive", "Terminal"), ctx([grant("p_agent", "app.drive", ["Terminal"])]))).toBe("allow");
+    expect(effect(AGENT, check("app.drive", "Terminal"), ctx([star("app.drive"), grant("p_agent", "app.drive", ["Terminal"])]))).toBe("allow");
+    // A deny of `*` still refuses a terminal: refusing is never wider than meant.
+    expect(effect(AGENT, check("app.drive", "Terminal"), ctx([grant("p_agent", "app.drive", ["Terminal"]), star("app.drive", { effect: "deny" })]))).toBe("deny:grant");
+  });
+  it("covers no application of the sensitive set on the screen by `*` though its check carries no category, by the name it is known by", () => {
+    for (const permission of ["screen.view", "input.pointer", "input.keyboard", "window.manage"] as const) {
+      const xterm = check(permission, "xterm", { display: ":99", application: { names: ["xterm"] } });
+      // Watched, so only the scope decides.
+      const watched = (grants: Grant[]): DecisionContext => ctx(grants, { personViewLive: true });
+      expect(effect(AGENT, xterm, watched([star(permission)])), permission).not.toBe("allow");
+      expect(effect(AGENT, xterm, watched([grant("p_agent", permission, ["xterm"])])), permission).toBe("allow");
+      expect(effect(AGENT, check(permission, "gedit", { display: ":99", application: { names: ["gedit"] } }), watched([star(permission)])), permission).toBe("allow");
+    }
+  });
+  it("hands a nested server no sensitive application under its parent's `*`, only one its parent names", () => {
+    expect(capPolicy({ allowApps: ["Terminal", "xterm", "Safari", "gedit"] }, { allowApps: ["*"] }).allowApps).toEqual(["gedit"]);
+    expect(capPolicy({ allowApps: ["Terminal"] }, { allowApps: ["Terminal"] }).allowApps).toEqual(["Terminal"]);
+  });
+});
+
+/*
  * W1B-19: a scope covers what it reads as, wherever it was written — an
  * agent's request, which the broker normalises before a person reads it, or
  * the person's own policy file, which it does not. Before: an empty entry
