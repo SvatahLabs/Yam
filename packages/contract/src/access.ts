@@ -639,10 +639,10 @@ export const INTERPRETER_EXECUTABLE = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|
  * and Fedora's node, which is `node-22` behind its link (W3B-41's re-check).
  * And the package runners an MCP server is started by — `uvx mcp-server-…` is
  * python under uvx, which the chain keeps — Python's free-threaded and
- * windowed builds, Electron, and `env` (W3B-41's second re-check).
+ * windowed builds, and `env` (W3B-41's second re-check).
  */
 export const SHELL_EXECUTABLE =
-  /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript|java|javaw|pypy\d*(\.\d+)?|gjs|julia|dotnet|node-?\d+|uvx?|pipx|bunx|pnpx|tsx|ts-node|electron\d*|python\d*(\.\d+)?[tdw]|pythonw|env)(\.exe)?$/i;
+  /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript|java|javaw|pypy\d*(\.\d+)?|gjs|julia|dotnet|node-?\d+|uvx?|pipx|bunx|pnpx|tsx|ts-node|python\d*(\.\d+)?[tdw]|pythonw|env)(\.exe)?$/i;
 
 /** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. */
 export function runsAnyCode(executable: string): boolean {
