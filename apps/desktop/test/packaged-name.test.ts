@@ -59,12 +59,27 @@ describe("the test build's broker keeps its state apart from the person's Yam (W
 
   it("Yam Test: a broker state and a registry of its own, under its own folder", () => {
     const state = join(userData, "broker");
-    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, {})).toEqual({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
-    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: " " })).toEqual({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, {})).toMatchObject({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: " " })).toMatchObject({ YAM_BROKER_STATE_DIR: state, YAM_TEST_REGISTRY: "1", YAM_STOP_REGISTRY: join(state, "registry") });
   });
 
   it("a suite that gives Yam Test its own state keeps it, and the person's Yam is left as it is", () => {
-    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: "/tmp/a-suite" })).toEqual({});
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: "/tmp/a-suite", YAM_TRUST_STORE: "/tmp/a-suite/trusted.json" })).toEqual({});
+    expect(testBuildBroker(manifest.productName, join("/Users", "someone", "Library", "Application Support", manifest.productName), {})).toEqual({});
+  });
+
+  /*
+   * And the projects it trusts (the wave 3b verification's re-check of W3B-26,
+   * check-broker). Opening a project asks whether its code may run, and "Trust"
+   * runs `yam trust`, which kept the answer in the person's own
+   * ~/Library/Application Support/yam/trusted-projects.json: a project trusted
+   * in Yam Test then ran its code in the person's Yam, and on their command
+   * line, with nothing asked.
+   */
+  it("Yam Test: the projects it trusts are kept under its own folder, not the person's", () => {
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, {})["YAM_TRUST_STORE"]).toBe(join(userData, "trusted-projects.json"));
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_BROKER_STATE_DIR: "/tmp/a-suite" })).toEqual({ YAM_TRUST_STORE: join(userData, "trusted-projects.json") });
+    expect(testBuildBroker(TEST_PRODUCT_NAME, userData, { YAM_TRUST_STORE: "/tmp/a-suite/trusted.json" })["YAM_TRUST_STORE"]).toBeUndefined();
     expect(testBuildBroker(manifest.productName, join("/Users", "someone", "Library", "Application Support", manifest.productName), {})).toEqual({});
   });
 
