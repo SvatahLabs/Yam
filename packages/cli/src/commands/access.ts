@@ -967,7 +967,7 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
    */
   const silentMs = Number(process.env["YAM_WATCH_SILENT_MS"]) > 0 ? Number(process.env["YAM_WATCH_SILENT_MS"]) : 3 * VIEW_HEARTBEAT_MS;
   const silent = new Set<string>();
-  /** When each agent last sent input to the screen, by copy and name: said when it starts, not at every batch (CA-K05). */
+  /** When each agent last sent input to the screen, by copy and agent: said when it starts, not at every batch (CA-K05). */
   const inputAt = new Map<string, number>();
   const listen = async (broker: BrokerAddress, response: Response | undefined): Promise<void> => {
     if (response === undefined || !response.ok || response.body === null) return;
@@ -1009,7 +1009,12 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
          * have left down — the one thing a person must then do by hand.
          */
         if (!json && event.kind === "input.dispatched") {
-          const key = `${broker.url}\u0000${event.by ?? ""}`;
+          /*
+           * By the agent, not the name it gave: a client nobody paired named
+           * as a paired agent, using the screen within ten seconds of it, was
+           * not said at all (found re-checking W3B-48).
+           */
+          const key = `${broker.url}\u0000${event.agent === undefined ? `by\u0000${event.by ?? ""}` : `agent\u0000${event.agent}`}`;
           const before = inputAt.get(key);
           inputAt.set(key, Date.now());
           if (before === undefined || Date.now() - before >= INPUT_SHOWN_MS) {

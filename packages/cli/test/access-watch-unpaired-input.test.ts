@@ -81,7 +81,7 @@ async function watching(): Promise<{ output: () => string; press: (key: string) 
 }
 
 
-async function copyWithInput(agents: unknown[]): Promise<{ port: number; close: () => Promise<void> }> {
+async function copyWithInput(agents: unknown[], inputs: ReadonlyArray<Record<string, unknown>> = [{ by: "Claude Code (MCP)", agent: "p_fake", applications: ["gedit"] }]): Promise<{ port: number; close: () => Promise<void> }> {
   const copy = createServer((request, response) => {
     const send = (body: unknown): void => {
       response.writeHead(200, { "content-type": "application/json" });
@@ -91,7 +91,7 @@ async function copyWithInput(agents: unknown[]): Promise<{ port: number; close: 
     if (request.url?.startsWith("/access/events") === true) {
       response.writeHead(200, { "content-type": "text/event-stream" });
       response.write(`data: ${JSON.stringify({ kind: "access.snapshot", requests: [] })}\n\n`);
-      setTimeout(() => response.write(`data: ${JSON.stringify({ kind: "input.dispatched", by: "Claude Code (MCP)", agent: "p_fake", applications: ["gedit"], at: new Date().toISOString() })}\n\n`), 1500);
+      inputs.forEach((input, at) => setTimeout(() => response.write(`data: ${JSON.stringify({ kind: "input.dispatched", ...input, at: new Date().toISOString() })}\n\n`), 1500 * (at + 1)));
       return undefined;
     }
     if (request.url === "/access/agents") return send({ agents });
@@ -123,4 +123,36 @@ describe("yam access watch says whether the agent using the screen is one you pa
       }
     }, 120_000);
   }
+});
+
+/*
+ * The watch says an agent's input when it starts, not at every batch (CA-K05),
+ * and it knew agents apart by the name they gave: a client nobody paired that
+ * calls itself what a paired agent is called, using another app within ten
+ * seconds of the paired one, was not said at all — the person read "Claude
+ * Code is using gedit." while it typed into a terminal (found re-checking
+ * W3B-48 in wave 3b's verification, check2-views).
+ */
+describe("yam access watch tells apart two agents that give the same name (W3B-48)", () => {
+  it.runIf(process.platform !== "win32")("an agent nobody paired, named as a paired one using the screen, is said as soon as it uses it", async () => {
+    const agents = [
+      { id: "p_real", label: "Claude Code (MCP)", paired: true, connected: true },
+      { id: "p_fake", label: "Claude Code (MCP)", paired: false, connected: true },
+    ];
+    const copy = await copyWithInput(agents, [
+      { by: "Claude Code (MCP)", agent: "p_real", applications: ["gedit"] },
+      { by: "Claude Code (MCP)", agent: "p_fake", applications: ["xterm"] },
+    ]);
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-copy-two-of-a-name", stateDir: join(root, "copy-two-of-a-name"), startedAt: new Date().toISOString() }, registry);
+    try {
+      const view = await watching();
+      await view.seen("is using xterm");
+      const lines = view.output().split("\n").filter((one) => one.includes("is using"));
+      expect(lines[0]).toMatch(/^Claude Code is using gedit\./);
+      expect(lines[1]).toMatch(/^Claude Code \(not paired\) is using xterm\./);
+    } finally {
+      unregister();
+      await copy.close();
+    }
+  }, 120_000);
 });
