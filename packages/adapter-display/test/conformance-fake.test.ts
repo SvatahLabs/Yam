@@ -9,9 +9,9 @@
  * each breaks the thing its case names and nothing else (W3A-12); a broken
  * driver whose rule many cases stand on is caught by at least one.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { DRIVER_CASES, Mismatch, runCase, type DriverCase } from "../src/conformance.js";
+import { DRIVER_CASES, Mismatch, onlyIn, runCase, type DriverCase } from "../src/conformance.js";
 import { fakeBench, type FakeDriver, type FakeScreen } from "../src/drivers/fake.js";
 import { BROKEN, CAUGHT } from "./broken-drivers.js";
 
@@ -94,4 +94,29 @@ describe("a case a slow oracle cannot beat (W3A-91)", () => {
     const failed = await runCase(slow, one).then(() => undefined, (error: unknown) => error);
     expect(failed).toBeInstanceOf(Mismatch);
   }, 30_000);
+});
+
+describe("a broken fake that stays broken however its timers fall (W3B-87)", () => {
+  it("a hold deaf to a stop does not hear one when its timers wake before its clock says they should", async () => {
+    const Deaf = CAUGHT.find((Make) => new Make(undefined as never).name === "a hold deaf to a stop")!;
+    const bench = fakeBench((screen) => new Deaf(screen));
+    const window = await bench.open("in", { x: 100, y: 100, width: 400, height: 300 });
+    await bench.focus(window);
+    let over = false;
+    const holding = bench.driver.run({ events: [{ type: "hold", keysyms: ["Control_L"], durationMs: 1_000 }, { type: "type", text: "after" }], guard: onlyIn(bench) }).finally(() => (over = true));
+    while ((await bench.pressed()).keys.length === 0) await new Promise((done) => setTimeout(done, 5));
+    // The clock stands still while the timers run on: each 10 ms wait ends before its clock says it should, as a
+    // coarse or late clock makes it do under load (Linux's coarse monotonic clock; wave 3b's Linux leg at 0e69abf2).
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await bench.stop!();
+      await new Promise((done) => setTimeout(done, 200));
+      expect({ over, down: (await bench.pressed()).keys }).toEqual({ over: false, down: ["Control_L"] });
+    } finally {
+      clock.mockRestore();
+    }
+    const outcomes = await holding;
+    expect(outcomes.map((one) => one.status)).toEqual(["succeeded", "refused"]);
+  }, 20_000);
 });

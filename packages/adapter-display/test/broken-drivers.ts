@@ -533,19 +533,21 @@ class PointerScopeIgnored extends FakeDriver {
   }
 }
 
-/** A wait or a hold does not hear a stop, and runs its full time; a cancellation still cuts it short. */
+/**
+ * A wait or a hold does not hear a stop, and runs its full time; a cancellation still cuts it short. While it
+ * waits, the screen reads as not stopped to the driver's own pause, and a stop that comes is kept for after: the
+ * stop is never in sight of a check, however the pause's laps fall (W3B-87).
+ */
 class DeafToStops extends FakeDriver {
   override readonly name = "a hold deaf to a stop";
   protected override async pause(index: number, type: string, ms: number, signal?: AbortSignal): Promise<void> {
-    const until = Date.now() + ms;
-    while (Date.now() < until) {
-      const stopped = this.screen.stopped;
-      this.screen.stopped = false;
-      try {
-        await super.pause(index, type, Math.min(10, Math.max(0, until - Date.now())), signal);
-      } finally {
-        this.screen.stopped = this.screen.stopped || stopped;
-      }
+    const screen = this.screen;
+    let stopped = screen.stopped;
+    Object.defineProperty(screen, "stopped", { configurable: true, enumerable: true, get: () => false, set: (value: boolean) => (stopped ||= value) });
+    try {
+      await super.pause(index, type, ms, signal);
+    } finally {
+      Object.defineProperty(screen, "stopped", { configurable: true, enumerable: true, writable: true, value: stopped });
     }
   }
 }
