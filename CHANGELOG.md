@@ -455,6 +455,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A flow's line in Flows wraps between words, never inside one.** A line
+  such as `scenario (onFailure=compensate:cancel booking)` has no space from
+  its `(` to `booking`, and where the Read view's edge fell in that run the
+  word under it broke — "ca/ncel" at 1100×760. A line may now also break
+  after its punctuation (`=`, `:`, `.`, `/`, `,`), so a word breaks only when
+  it alone is wider than the pane (W3B-15).
 - **A batch's request says why it matters by what it would do.** Every batch
   asks to see, point and type in each application it touches, and its line
   under the risk said the riskiest of those, so a batch that only clicks read

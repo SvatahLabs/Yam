@@ -324,7 +324,16 @@ function ReadOnlyEditor({
               </span>
             )}
           </span>
-          <span className={`sv-code-text sv-code-${line.kind}`}>{line.text || " "}</span>
+          {/*
+           * A line wraps at the pane's edge (W3A-68), and code has runs with no
+           * space in them — `(onFailure=compensate:cancel` — that a browser
+           * breaks at none of their punctuation: where the edge fell inside
+           * one, the word under it broke, "ca/ncel" (W3B-15). It may break
+           * after its punctuation too, so a word is what it needs whole.
+           */}
+          <span className={`sv-code-text sv-code-${line.kind}`}>
+            {line.text === "" ? " " : <Breakable text={line.text} />}
+          </span>
           {line.warning === undefined ? null : (
             <span className="sv-code-warning">{line.warning}</span>
           )}
