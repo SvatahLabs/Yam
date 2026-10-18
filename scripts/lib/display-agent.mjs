@@ -4,7 +4,7 @@
  * client with Yam's MCP server (`--profile computer`) under it, in a process
  * tree of its own.
  *
- *   node scripts/lib/display-agent.mjs <folder>
+ *   node scripts/lib/display-agent.mjs <folder> [<name>]
  *
  * Why a tree of its own: a broker counts everything under an agent's host as
  * the agent (PA-02, W1A-03) — a terminal it opened, a script it ran. Started
@@ -18,7 +18,9 @@
  * (or `{ close: true }`), and it answers `<folder>/answer-<n>.json` with the
  * tool's content. `<folder>/ready` says it is connected. Its server gets this
  * process's environment, Yam's variables in it (W2-18): the broker its parent
- * chose, or one of its own.
+ * chose, or one of its own. Its client gives `<name>` as its name ("a generic
+ * agent" when none is given): an agent nobody paired is its name's
+ * configuration (design §5.3), with its own budget of requests.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,6 +29,7 @@ import { ownBroker } from "./app-profile.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const folder = process.argv[2];
+const name = process.argv[3] ?? "a generic agent";
 const ESM = join(ROOT, "packages", "mcp", "node_modules", "@modelcontextprotocol", "sdk", "dist", "esm");
 const { Client } = await import(pathToFileURL(join(ESM, "client", "index.js")).href);
 const { StdioClientTransport } = await import(pathToFileURL(join(ESM, "client", "stdio.js")).href);
@@ -38,7 +41,7 @@ const write = (name, value) => {
 };
 
 ownBroker();
-const client = new Client({ name: "a generic agent", version: "0" });
+const client = new Client({ name, version: "0" });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "computer"], cwd: ROOT, stderr: "ignore", env: { ...process.env } }));
 write("ready", { pid: process.pid, parent: process.ppid });
 

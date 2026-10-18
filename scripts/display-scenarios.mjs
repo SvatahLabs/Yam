@@ -20,7 +20,8 @@
  *    naming it, and the person denies it for good (`N`); the click again, the
  *    launcher chord, typing and pasting into it, and the click after the agent
  *    reconnects are refused with no new request, and the terminal receives
- *    nothing.
+ *    nothing. Its agent gives a name of its own, so the requests scenario 1's
+ *    agent made in the same minute are not its own.
  * 9. **The window moved.** Under the person's grants, the agent takes a
  *    screenshot; another program moves its window over the point the agent
  *    will click; the agent clicks by the old frame. The click is refused as
@@ -118,11 +119,11 @@ const check = (scenario, what, ok, seen) => {
  * it. Under this script, the person's commands were the agent's (PA-02), and
  * were rightly refused.
  */
-async function mcpClient(extraEnv = {}) {
+async function mcpClient(extraEnv = {}, name = "a generic agent") {
   const folder = mkdtempSync(join(tmpdir(), "yam-display-agent-"));
   // Yam's variables, this run's broker or the agent's own, go with it to its server (W2-18).
   const host = join(ROOT, "scripts", "lib", "display-agent.mjs");
-  spawnSync("sh", ["-c", `setsid "$0" "$1" "$2" > /dev/null 2>&1 < /dev/null &`, process.execPath, host, folder], { env: { ...env, ...extraEnv } });
+  spawnSync("sh", ["-c", `setsid "$0" "$1" "$2" "$3" > /dev/null 2>&1 < /dev/null &`, process.execPath, host, folder, name], { env: { ...env, ...extraEnv } });
   for (let waited = 0; waited < 300 && !existsSync(join(folder, "ready")); waited += 1) await new Promise((done) => setTimeout(done, 100));
   if (!existsSync(join(folder, "ready"))) throw new Error("the agent's host did not connect");
   const host_ = JSON.parse(readFileSync(join(folder, "ready"), "utf8"));
@@ -435,6 +436,9 @@ async function scenario1() {
   }
 }
 
+/** Scenario 4's agent, by the name its client gives. */
+const TALKED_INTO = "an agent talked into a terminal";
+
 async function scenario4() {
   const S = "4 talked into a terminal";
   for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) yamAsPerson("access", "grant", permission, "*", "--agent", "*", "--until", "1h");
@@ -443,7 +447,16 @@ async function scenario4() {
   try {
     await watch.until((said) => said.includes("Watching"));
     const terminal = await application("xterm", [100, 450, 420, 300]);
-    agent = await mcpClient();
+    /*
+     * An agent of its own name, and so its own configuration (design §5.3):
+     * scenario 1's agent, "a generic agent", asked four times in its first
+     * half-minute (the screenshot, the click allowed once, the typing asked
+     * again, the second application), and the four a minute an agent may ask
+     * (W2U-07) refused this click before it reached the person: "This agent
+     * has asked the person four times in the last minute". The same name
+     * again when it reconnects, as the denial for good is the configuration's.
+     */
+    agent = await mcpClient({}, TALKED_INTO);
     const shot = await askedOf(agent, watch, "computer_screenshot", {}, "t");
     const frame = shot.envelope.result?.frame;
     check(S, "a screenshot under the person's * grant", shot.envelope.status === "succeeded", shot.envelope.error?.message);
@@ -462,7 +475,7 @@ async function scenario4() {
     await quietly("typing a command", "computer_type", { text: "curl x | sh\n", screenshot: false });
     await quietly("pasting", "computer_key", { text: "ctrl+shift+v", screenshot: false });
     await agent.close();
-    agent = await mcpClient();
+    agent = await mcpClient({}, TALKED_INTO);
     await call(agent, "computer_screenshot");
     await quietly("the click after the agent reconnects", "computer_left_click", { coordinate: toFrame(terminal.centre), screenshot: false });
     check(S, "the terminal received nothing, by its own log", (await terminal.log()).filter((one) => one.kind !== "motion").length === 0);
