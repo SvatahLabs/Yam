@@ -1300,6 +1300,29 @@ describe("a request to see the whole screen, in words (CA-K05)", () => {
     expect(said("input.system", ["display::99"])).toEqual({ verb: "press shortcuts your computer keeps for itself", scope: "" });
     expect(said("clipboard.write", ["display:primary"])).toEqual({ verb: "replace what is on your clipboard", scope: "" });
   });
+
+  /*
+   * And a permission that names apps, given on the whole screen (a grant of
+   * input.pointer on `display::99`, which covers every app there; design
+   * §12.1): with the screen's name taken away it was a sentence with its end
+   * cut off — "move and click your pointer in" (found re-checking W3B-46 in
+   * wave 3b's verification).
+   */
+  it("says a permission that names apps, given on the whole screen, as every app on it", async () => {
+    const { said } = await import("../src/index.js");
+    for (const permission of ["input.pointer", "input.keyboard", "window.manage"]) {
+      const primary = said(permission, ["display:primary"]);
+      expect(`${primary.verb} ${primary.scope}`.trim(), `${permission} on the screen`).toMatch(/every app on your screen$/);
+      const named = said(permission, ["display::99"]);
+      expect(named.verb, `${permission} on a screen named :99`).toMatch(/every app on the screen named$/);
+      expect(named.scope).toBe(":99");
+    }
+    // Words for each, as a person reads them.
+    const state = await load({ status: { ...FIXTURE.status, grants: [{ id: "g_screen", principal: "p_claude", permission: "input.pointer", scope: ["display::99"], effect: "allow", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "approval", createdBy: "You (Yam)", createdAt: "2026-09-09T18:41:00.000Z" }] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const row = state.grants.find((one) => one.id === "g_screen")!;
+    expect(`${row.said.verb} ${row.said.scope}`).toBe("move and click your pointer in every app on the screen named :99");
+    expect(wordsFindings(row.said.verb)).toEqual([]);
+  });
 });
 
 /*

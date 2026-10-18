@@ -72,7 +72,19 @@ export function said(permission: string, scope: readonly string[]): SaidAsk {
    * sentence. Drawn "read what you copied display::99" in every view (wave
    * 3b's verification), the broker's name for the screen read as what is read.
    */
-  if (words !== undefined && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) return { verb: words.whole ?? words.verb, scope: "" };
+  if (words !== undefined && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
+    if (words.whole !== undefined) return { verb: words.whole, scope: "" };
+    /*
+     * A permission that names apps, given on the whole screen (a grant of
+     * input.pointer on `display::99` covers every app there): its verb alone
+     * was a sentence with its end cut off, "move and click your pointer in"
+     * (found re-checking W3B-46). Said as screen.view's is, the screen named
+     * by its own id unless it is the one screen.
+     */
+    const ids = scope.map((one) => one.slice("display:".length));
+    if (ids.every((one) => one === "primary" || one === "")) return { verb: `${words.verb} every app on your screen`, scope: "" };
+    return { verb: `${words.verb} every app on the screen named`, scope: ids.join(", ") };
+  }
   const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
   if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
   if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };
