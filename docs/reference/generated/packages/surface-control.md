@@ -55,6 +55,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AuditLog` | class | `export class AuditLog` |  |
 | `auditPrincipal` | function | `export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string }` | Who a connection is, as the audit records it (design §9). |
 | `batchAsks` | function | `export function batchAsks(waiting: readonly Check[]): Array<{ permission: Permission; scope: string[] }>` | The approval bundle a request for a batch asks for (design §4, D7): *Use |
+| `BatchAudit` | interface | `export interface BatchAudit` | What a batch's one entry in the audit holds of how it was decided (design |
 | `batchChecks` | function | `export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[]` | Every check a batch needs (design §4, §12.1): `input.pointer` on each |
 | `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
 | `batchPreview` | function | `export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[]` | What a request for a batch shows a person (design §7.1): every application |
@@ -231,7 +232,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `PairedAgent` | typealias | `export type PairedAgent = z.infer<typeof pairedAgentSchema>;` |  |
 | `pairedAgentSchema` | variable | `pairedAgentSchema = z.object(` | A paired agent (PA-16, design §3.1, §6; CA-U07): a name the person gave it |
 | `pairedByCredential` | function | `export function pairedByCredential(stateDir: string, credential: string \| undefined): PairedAgent \| undefined` | The paired agent a credential names, compared in constant time; none for anything else. |
-| `pairedConfiguration` | function | `export function pairedConfiguration(credential: string, profile?: string): Record<string, unknown>` | The configuration a paired agent is given (PA-16, design §16.5): the server |
+| `pairedConfiguration` | function | `export function pairedConfiguration(credential: string, profile?: string, env: Readonly<Record<string, string \| undefined>> = process.env): Record<string, unkno` | The configuration a paired agent is given (PA-16, design §16.5): the server |
 | `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
 | `parseUntil` | function | `export function parseUntil(text: string \| undefined, now: number): Until \| { readonly invalid: string }` | Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. |
 | `parseWindowsProcesses` | function | `export function parseWindowsProcesses(text: string): WindowsRaw[]` | `ConvertTo-Json` writes one object without the array around it. |

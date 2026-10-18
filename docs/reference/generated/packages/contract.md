@@ -58,6 +58,7 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS = [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `inputInputSchema` | variable | `inputInputSchema = z.object(` | Input on a display session (computer-control design §12.1, CA-K01): a batch |
 | `inputOutputSchema` | variable | `inputOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `INTERPRETER_EXECUTABLE` | variable | `INTERPRETER_EXECUTABLE = /^(node\|nodejs\|npx\|npm\|pnpm\|yarn\|bun\|deno\|python\d*(\.\d+)?)(\.exe)?$/i` | Interpreters and the package runners that start them. A configuration's |
 | `KNOWN_EFFECTS` | variable | `KNOWN_EFFECTS = ["allow", "ask", "deny"] as const` | A known program's setting: *Allow*, *Ask* (what anything unlisted gets) or *Deny*. |
 | `KnownEffect` | typealias | `export type KnownEffect = (typeof KNOWN_EFFECTS)[number];` |  |
 | `knownEffectSchema` | variable | `knownEffectSchema = z.enum(KNOWN_EFFECTS)` |  |
@@ -100,11 +101,14 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `requestOutputSchema` | variable | `requestOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `ResultEnvelope` | typealias | `export type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema = z.object(` |  |
+| `RUNS_CODE_NOT_ALLOWED` | variable | `RUNS_CODE_NOT_ALLOWED ` | Why a program that runs whatever code it is handed is never *Allow* (D12): |
+| `runsAnyCode` | function | `export function runsAnyCode(executable: string): boolean` | Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema = z.object(` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS = [` | Covered only by a grant that names the application; no wildcard reaches them. |
 | `sessionsInputSchema` | variable | `sessionsInputSchema = z.object({})` |  |
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema = resultEnvelopeSchema.extend(` |  |
+| `SHELL_EXECUTABLE` | variable | `SHELL_EXECUTABLE ` | Shells, and the interpreters a configuration's chain keeps: each runs |
 | `snapshotInputSchema` | variable | `snapshotInputSchema = z.object(` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema = resultEnvelopeSchema.extend(` |  |
 | `STOP_CHORD` | variable | `STOP_CHORD = "ctrl+alt+shift+Escape"` | The stop chord (design §8): every agent stops when a person presses it. The |
