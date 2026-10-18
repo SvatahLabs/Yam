@@ -251,3 +251,53 @@ test("Disconnect while recording writes the recording first, and Flows shows it"
   await expect(page.locator("#toolbar-title"), "Disconnect while recording did not go to Flows").toHaveText("Flows", { timeout: 30_000 });
   await shown(page, await look(page, "disconnected"), 1);
 });
+
+test("Flows' Record records the page open in Do, and opens no browser of its own", async () => {
+  const page = await currentPage();
+  const connectA = async (): Promise<void> => {
+    await page.locator("#rail-session").click();
+    await page.locator("#surfaces-url, #surfaces-connect-another").first().waitFor({ state: "visible", timeout: 30_000 });
+    // The list redraws while a new page's tree loads, so the button is pressed again until the form is back.
+    await expect(async () => {
+      if ((await page.locator("#surfaces-url").count()) === 0) await page.locator("#surfaces-connect-another").click({ timeout: 2_000 });
+      await expect(page.locator("#surfaces-url")).toBeVisible({ timeout: 2_000 });
+    }, "Connect something else did not bring the form back").toPass({ timeout: 30_000 });
+    await page.locator("#surfaces-url").fill(sample.origin);
+    await page.locator("#action-surface-connect").click();
+    await page.locator("#surfaces-tree button").first().waitFor({ state: "visible", timeout: 60_000 });
+  };
+  await connectA();
+  await connectA();
+
+  // Two pages open: Record asks which, and records neither.
+  await page.locator("#rail-flows").click();
+  await page.locator("#action-capture-start").click();
+  await expect(page.locator("#toolbar-title"), "Flows' Record did not go to Do").toHaveText("Session", { timeout: 30_000 });
+  await expect(page.getByText(/\d pages are open\. Choose one/), "Flows' Record did not ask which page").toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#action-surface-record-stop"), "Flows' Record recorded one of two pages unasked").toHaveCount(0);
+  // As the message says: choose one under Open sessions. Closing it leaves one.
+  const rows = page.locator("#surfaces-sessions tbody tr");
+  while ((await rows.count()) > 1) {
+    const before = await rows.count();
+    await rows.first().click();
+    await page.locator("#action-surface-disconnect").click();
+    await expect(rows).toHaveCount(before - 1, { timeout: 30_000 });
+    if ((await rows.count()) > 1) await page.locator("#rail-session").click();
+  }
+
+  // One page open: Flows' Record records it, here, in Do.
+  await page.locator("#rail-flows").click();
+  await page.locator("#action-capture-start").click();
+  await expect(page.locator("#toolbar-title"), "Flows' Record did not go to Do").toHaveText("Session", { timeout: 30_000 });
+  await expect(page.locator("#action-surface-record-stop"), "Flows' Record did not record the page open in Do").toBeVisible({ timeout: 15_000 });
+  await look(page, "flows-record");
+  // A browser of its own would be a second window of this app or a Chromium the service started.
+  expect(browser.contexts()[0]?.pages().length, "Flows' Record opened a window").toBe(1);
+
+  await page.locator("#surfaces-tree button", { hasText: "link" }).first().click();
+  await page.locator("#action-surface-act").click();
+  await page.waitForTimeout(1_500);
+  await page.locator("#action-surface-record-stop").click();
+  await expect(page.locator("#toolbar-title")).toHaveText("Flows", { timeout: 30_000 });
+  await shown(page, await look(page, "flows-record-stopped"), 1);
+});

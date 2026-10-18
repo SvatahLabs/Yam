@@ -104,8 +104,12 @@ export const COMMAND_KEYS: readonly CommandKey[] = [
    * Regions keep the digits because they are the navigation every screen has,
    * and the mode cycles on a key that collides with nothing.
    */
-  { key: "m", command: "mode.next", label: "record · say · do" },
-  { key: "i", command: "say.open", label: "type a sentence (say mode)" },
+  /*
+   * Do is the one mode a strip offers now (owner's UAT, 2026-10-18), as in the
+   * app: Record is Do's own key and Say is hidden. `m` is the app's Back to Do,
+   * from the view Bind targets opens. Say's `i` went with Say.
+   */
+  { key: "m", command: "mode.next", label: "back to Do (from Bind targets)" },
   { key: "^r", command: "stream.retry", label: "retry the event stream" },
   /*
    * Stop and the waiting request, from every screen (PA-08, PA-10, design
@@ -208,12 +212,25 @@ export const COCKPIT_ONLY: readonly string[] = ["^k", "?", "1", "2", "3", "4", "
 const SCREEN_KEYS: Partial<Record<ScreenId, readonly KeyBinding[]>> = {
   session: [
     /*
+     * Record in Do (owner's UAT, 2026-10-18), as the app's toolbar has it: what
+     * you do on the page from R until S is written into flows/ as a flow. Two
+     * keys, never both drawn: Record is offered only while nothing records,
+     * and Stop recording only while something does. First in the table, so
+     * the footer, which prints a screen's keys in this order until the row is
+     * full, never cuts them: the app's Record was shed for the same reason.
+     * `a` performs the selected control's action, which is how a step is
+     * taken here.
+     */
+    { key: "R", action: "surface.record-start", label: "Record", modes: ["do"] },
+    { key: "S", action: "surface.record-stop", label: "Stop recording", modes: ["do"] },
+    { key: "a", action: "surface.act", label: "Act on the selected control", modes: ["do"] },
+    /*
      * `do` only, as the model says (P-W2-F9). Connecting from Record opened a
      * browser and left the pane saying "No session", because the session it
      * makes is the surface half's and the record half reads a different key.
      */
     { key: "c", action: "surface.connect", label: "Connect", modes: ["do"] },
-    { key: "s", action: "surface.refresh", label: "Refresh the tree", modes: ["do", "say"] },
+    { key: "s", action: "surface.refresh", label: "Refresh the tree", modes: ["do"] },
     /*
      * `do` only, as the model says. It was every mode, so `r` in Record ran an
      * action `availableWhen` then refused — a key that could only ever report

@@ -128,9 +128,12 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
       >
         {/*
           A capture has no gateway to choose: nothing is grounded by a model,
-          because the person is pointing at the element by using it.
+          because the person is pointing at the element by using it. And a
+          session that is running has its gateway already (owner's UAT,
+          2026-10-18): a chooser there changed nothing, and its long name
+          pushed the bar's ⌘K count off the end at 1280 wide.
         */}
-        {inWorkspace || state.capturing ? null : gateway}
+        {inWorkspace || state.capturing || state.sessionId !== undefined ? null : gateway}
       </Toolbar>
 
       <div className="sv-main">
@@ -262,8 +265,8 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                  */
                 <div id="record-start">
                   <p className="sv-empty">
-                    Record a new flow: a browser opens at the application, and each click and value
-                    you enter becomes a step. Or choose a flow on the left and bind its targets.
+                    Record a new flow in Do: each action you take on the page there becomes a step.
+                    Or choose a flow on the left and bind its targets.
                   </p>
                   <div className="sv-record-start-actions">
                     <Button

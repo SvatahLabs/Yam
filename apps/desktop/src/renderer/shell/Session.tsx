@@ -76,8 +76,8 @@ export function ModeStrip(props: {
   /*
    * Tabs only where there is a choice (owner's UAT, 2026-10-18). Do is the one
    * mode a strip offers now, and a strip of one tab is a label pretending to be
-   * a control. Flows' Record and Bind targets still open the record view, so
-   * from there the way back is a button.
+   * a control. Bind targets still opens the record view, so from there the
+   * way back is a button.
    */
   const tabs = SHOWN_SESSION_MODES.length > 1 ? SHOWN_SESSION_MODES : [];
   return (

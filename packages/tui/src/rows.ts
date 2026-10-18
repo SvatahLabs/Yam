@@ -622,7 +622,7 @@ function record(state: RecordView): PaneModel {
       empty: noProject
         ? projectWay(NEEDS_PROJECT.record)
         : state.sessionId === undefined
-          ? "nothing is being recorded · on Flows (g f), R records a flow from what you do"
+          ? "nothing is being bound · m goes back to Do, where R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
             : "waiting for the first grounding",
@@ -1061,7 +1061,7 @@ function data(state: DataState): PaneModel {
  */
 function session(state: SessionState): PaneModel {
   if (state.mode === "record") return record(state.record);
-  if (state.mode === "do") return surfaces(state.surface);
+  if (state.mode === "do") return surfaces(state.surface, state.recording);
 
   const say = state.say;
   return {
@@ -1116,7 +1116,7 @@ function session(state: SessionState): PaneModel {
   };
 }
 
-function surfaces(state: SurfaceView): PaneModel {
+function surfaces(state: SurfaceView, recording?: number): PaneModel {
   const session = state.session;
   const offer = state.offers.find((one) => one.chosen);
   return {
@@ -1164,7 +1164,8 @@ function surfaces(state: SurfaceView): PaneModel {
             })),
     },
     main: {
-      title: session === undefined ? "Sessions" : session.name,
+      /* Recording, where the app draws it: beside what is being recorded (owner's UAT, 2026-10-18). */
+      title: session === undefined ? "Sessions" : recording === undefined ? session.name : `● Recording · ${session.name}`,
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
       lines: [
@@ -1186,6 +1187,15 @@ function surfaces(state: SurfaceView): PaneModel {
          * off. After the sessions, so their rows keep their places; Enter does
          * nothing on it.
          */
+        ...(recording === undefined
+          ? []
+          : [
+              {
+                key: "recording",
+                cells: [text("Recording: each action you take (a) is a step. S stops and writes the flow into flows/.", { grow: true, tone: "info" as const })],
+                wrap: true,
+              },
+            ]),
         ...(state.problem === undefined
           ? []
           : [{ key: "problem", cells: [text(state.problem.line, { grow: true, tone: "abort" as const })], wrap: true }]),

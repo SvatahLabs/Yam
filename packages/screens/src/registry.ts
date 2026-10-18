@@ -228,6 +228,34 @@ async function finishRecording(service: ScreenService, session: string, from: nu
   };
 }
 
+/** What starting a recording came to: where its steps begin, or why it did not start. */
+type Started = { readonly ok: true; readonly from: number } | { readonly ok: false; readonly message: string; readonly code?: string };
+
+/**
+ * Start Do's recording of a session: take the target for the app, so every
+ * step until Stop is the person's, and note how many steps the session had
+ * taken. Taken plainly, and forced only from a holder that answers
+ * CONTROL_BUSY and only when `force`: a forced take is the handoff only a
+ * person may make (SF-13), and asking for it where nobody holds the target
+ * was refused to anyone else.
+ */
+async function startRecording(service: ScreenService, session: string, force: boolean): Promise<Started> {
+  const take = async (forced: boolean): Promise<ReturnType<typeof envelopeOf>> =>
+    envelopeOf(
+      await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, ...(forced ? { force: forced } : {}) }),
+    );
+  let taken = await take(false);
+  if (!taken.ok && taken.code === "CONTROL_BUSY" && force) taken = await take(true);
+  if (!taken.ok) {
+    return { ok: false, message: taken.message ?? "Could not take control, so nothing would be recorded as yours.", ...(taken.code === undefined ? {} : { code: taken.code }) };
+  }
+  const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+  if (!read.ok) return { ok: false, message: read.message ?? "Could not read what this session has done.", ...(read.code === undefined ? {} : { code: read.code }) };
+  return { ok: true, from: Array.isArray(read.result["steps"]) ? read.result["steps"].length : 0 };
+}
+
+const RECORDING = "Recording. Each action you take here becomes a step; press Stop recording when you are done.";
+
 const ACTIONS_ONLY: readonly Action[] = [
   /* ── surfaces: connect, disconnect, recheck (T14, SF-02, SF-04, SF-05) ───── */
   {
@@ -726,25 +754,10 @@ const ACTIONS_ONLY: readonly Action[] = [
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Connect something first: a recording is of what you do in it.");
-      /*
-       * Taken plainly, and forced only from a holder that answers CONTROL_BUSY:
-       * a forced take is the handoff only a person may make (SF-13), and asking
-       * for it where nobody holds the target was refused to anyone else.
-       */
-      const take = async (force: boolean): Promise<ReturnType<typeof envelopeOf>> =>
-        envelopeOf(
-          await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, ...(force ? { force } : {}) }),
-        );
-      let taken = await take(false);
-      if (!taken.ok && taken.code === "CONTROL_BUSY") taken = await take(true);
-      if (!taken.ok) return refused(taken.message ?? "Could not take control, so nothing would be recorded as yours.", taken.code);
-      const read = envelopeOf(await service.getSessionsBySessionEvents(session));
-      if (!read.ok) return refused(read.message ?? "Could not read what this session has done.", read.code);
-      const from = Array.isArray(read.result["steps"]) ? read.result["steps"].length : 0;
-      return ok("Recording. Each action you take here becomes a step; press Stop recording when you are done.", {
-        goTo: "session",
-        params: { selected: session, mode: "do", recording: from },
-      });
+      // Record pressed on this session is the person's handoff, so a holder is taken from.
+      const started = await startRecording(service, session, true);
+      if (!started.ok) return refused(started.message, started.code);
+      return ok(RECORDING, { goTo: "session", params: { selected: session, mode: "do", recording: started.from } });
     },
   },
   {
@@ -1032,12 +1045,14 @@ const ACTIONS_ONLY: readonly Action[] = [
     },
   },
   /**
-   * Record a flow by doing it (REQ-REC-13, Draft 2.23).
+   * Record a flow by doing it (REQ-REC-13, Draft 2.23), in Do (owner's UAT,
+   * 2026-10-18).
    *
-   * This is what "Record" means, here as at the command line: the browser opens
-   * at the application, the person drives, and the flow is written from what
-   * they did. Binding the targets of a flow that already exists is the *other*
-   * action below, and it says so.
+   * Record opened a second browser of its own, so a recording was never of the
+   * page a person had open in Do. It is Do's Record now: with one page open
+   * there, that page is recorded; otherwise Do is shown, to connect or choose
+   * one. A page someone else controls is not taken from here — Do's own Record
+   * is that handoff. `yam record` at a terminal still opens a browser.
    */
   {
     id: "capture.start",
@@ -1046,24 +1061,18 @@ const ACTIONS_ONLY: readonly Action[] = [
     screen: "flows",
     cli: "yam record",
     availableWhen: loaded,
-    async run(service, args): Promise<ActionOutcome> {
-      const value = await service.postCapture({
-        ...(typeof args["name"] === "string" ? { name: args["name"] } : {}),
-      });
-      const sessionId = (value as { sessionId?: unknown }).sessionId;
-      return ok("Recording what you do. Drive the application, then press Stop recording.", {
-        value,
-        goTo: "session",
-        /*
-         * The mode with the session (REQ-ADE-14). Session opens in `do`, and a
-         * capture that landed there would be recording into a screen showing a
-         * snapshot tree — the right session, the wrong subject.
-         */
-        params: {
-          mode: "record",
-          ...(typeof sessionId === "string" ? { sessionId, capturing: true } : {}),
-        },
-      });
+    async run(service): Promise<ActionOutcome> {
+      const toDo = (message: string): ActionOutcome => ok(message, { goTo: "session", params: { mode: "do", recording: undefined } });
+      const rows = envelopeOf(await service.getSessions()).result["sessions"];
+      const ids = (Array.isArray(rows) ? rows : [])
+        .map((one) => (one as { sessionId?: unknown }).sessionId)
+        .filter((one): one is string => typeof one === "string");
+      if (ids.length === 0) return toDo("Connect a page, then press Record: what you do on it becomes the flow.");
+      if (ids.length > 1) return toDo(`${String(ids.length)} pages are open. Choose one under Open sessions, then press Record.`);
+      const session = ids[0]!;
+      const started = await startRecording(service, session, false);
+      if (!started.ok) return toDo(`${started.message} Press Record to take it and record.`);
+      return ok(RECORDING, { goTo: "session", params: { selected: session, mode: "do", recording: started.from } });
     },
   },
   {

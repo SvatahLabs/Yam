@@ -69,8 +69,8 @@ export const SESSION_MODES = ["do", "record", "say"] as const;
  * The modes a strip offers (owner's UAT, 2026-10-18): Do alone. Record is Do's
  * own Record button now, and Say is hidden until a sentence can be grounded
  * against the open session and shown before it runs (TV-T07c). The record
- * mode stays a view: Flows' Record and Bind targets still open it, and a
- * grounding decision is answered there.
+ * mode stays a view: Bind targets still opens it, and a grounding decision
+ * is answered there. Flows' Record records in Do.
  */
 export const SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"];
 export type SessionMode = (typeof SESSION_MODES)[number];

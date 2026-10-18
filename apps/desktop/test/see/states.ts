@@ -459,9 +459,9 @@ export const SEE_STATES: readonly SeeState[] = [
     },
   },
   { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => {
-      // The record view is Flows' Record's now: Session draws no Record tab (owner's UAT, 2026-10-18).
+      // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
       await goTo(page, "flows");
-      await clickIf(page, "#action-capture-start");
+      await clickIf(page, "#action-record-start");
     } },
   /*
    * Record as most people first meet it (W2U-82): Yam's service on their own
@@ -476,9 +476,9 @@ export const SEE_STATES: readonly SeeState[] = [
     screen: "session",
     responses: project({ project: { ...(PROJECT.project as Raw), gateway: { credential: false, display: true } } }),
     reach: async (page) => {
-      // The record view is Flows' Record's now: Session draws no Record tab (owner's UAT, 2026-10-18).
+      // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
       await goTo(page, "flows");
-      await clickIf(page, "#action-capture-start");
+      await clickIf(page, "#action-record-start");
     },
   },
   /*
