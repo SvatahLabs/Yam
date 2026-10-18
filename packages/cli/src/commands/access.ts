@@ -996,10 +996,15 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
             /*
              * An agent nobody paired says so here too, as on the chip and in its
              * requests (W3A-21): a client calling itself "Claude Code" was
-             * "Claude Code is using gedit" (wave 3b's verification).
+             * "Claude Code is using gedit" (wave 3b's verification). Only an
+             * agent listed as paired goes unmarked: one gone from the list by
+             * the time it is read — it clicked and left — or a list that did
+             * not answer, left the line unmarked, and the same client was
+             * "Claude Code is using gedit" again (found re-checking W3B-48).
+             * Input with no agent is a person's own, and is not marked.
              */
             const listed = event.agent === undefined ? undefined : (await agentsOn(broker)).get(event.agent);
-            const mark = listed !== undefined && !listed.paired ? " (not paired)" : "";
+            const mark = event.agent === undefined || listed?.paired === true ? "" : listed === undefined ? " (Yam could not check that you paired it)" : " (not paired)";
             io.out(`${agentName(event.by ?? "").name}${mark} is using ${apps.length === 0 ? "your screen" : apps.join(", ")}. Stop it with yam stop.`);
           }
         }
