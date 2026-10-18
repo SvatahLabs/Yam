@@ -73,6 +73,7 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
  * so the budget lays every one of them out the same way.
  */
 export function rowsOf(line: Line, width: number): readonly Line[] {
+  if (line.fold === true && line.cells.length > 0) return folded(line, width);
   if ((line.wrap !== true && line.wrap !== "arguments") || line.cells.length === 0) return [line];
   const sizes = budget(line.cells, width);
   const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
@@ -93,6 +94,30 @@ export function rowsOf(line: Line, width: number): readonly Line[] {
     // Every row of an ask is part of it: read whole is every one of them on screen (W2U-47).
     ...(line.ask === undefined ? {} : { ask: line.ask }),
   }));
+}
+
+/**
+ * A row of a table that is never cut (W3B-96): one row where every cell fits
+ * whole, and otherwise its growing cell wrapped, with each cell after it
+ * wrapped on rows of its own under it, in the growing cell's column — so a
+ * permission and how long it lasts are both read whole at every width.
+ */
+function folded(line: Line, width: number): readonly Line[] {
+  const { fold: _fold, ...plain } = line;
+  const sizes = budget(line.cells, width);
+  const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
+  const at = grows < 0 ? line.cells.length - 1 : grows;
+  if (line.cells.every((cell, index) => columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  const before = line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
+  const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
+  const under = line.cells
+    .slice(at + 1)
+    .filter((cell) => cell.text !== "")
+    .flatMap((cell, index) => {
+      const { width: _width, ...rest } = cell;
+      return rowsOf({ key: `${line.key}~under${String(index)}`, cells: [...before, { ...rest, grow: true }], wrap: true, ...(line.ask === undefined ? {} : { ask: line.ask }) }, width);
+    });
+  return [...head, ...under];
 }
 
 /**

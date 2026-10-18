@@ -223,11 +223,15 @@ const SHORT_ROWS = 14;
  * The rows a region needs to show what is in it (W2U-51, W2U-53): two
  * borders and its title, and then a row of its list — or every row of its
  * zero state, the sentence wrapped as the frame wraps it and each action it
- * offers — and its footer's row, when it has one.
+ * offers — and its footer's row, when it has one. A row that is never cut
+ * (`fold`) wants every row it is folded onto, at the width the frame lays it
+ * out at with the scrollbar beside it (W3B-96): at 60×16 Access's list had
+ * four rows, and a permission folded onto five was read without how long it
+ * lasts however it was scrolled.
  */
 export function rowsWanted(content: PaneContent, width: number, screen: ScreenId): number {
   const footer = content.footer === undefined ? 0 : 1;
-  if (content.lines.length > 0) return 4 + footer;
+  if (content.lines.length > 0) return 3 + Math.max(1, ...content.lines.filter((line) => line.fold === true).map((line) => rowsOf(line, Math.max(1, width - 4)).length)) + footer;
   return 3 + wrap(content.empty, Math.max(1, width - 4)).length + offersOf(content, screen).length + footer;
 }
 

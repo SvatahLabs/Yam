@@ -2,17 +2,17 @@
 ‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Agents · 2 connected       │┃ 2 Waiting for you · 1                        ┃
-│ Claude Code     controlling  │┃ ▌Claude Code    start bash -c n… high risk   ┃
-│ cursor          connected    │┃ WHAT AGENTS MAY DO · 3                       ┃
-│                              │┃ Claude Code    use the a… until it disconne… ┃
-│                              │┃ Claude Code    start git  its configuration  ┃
-│                              │┃ cursor         open http… until in 1 hour    ┃
-│                              │┃               not paired — this is the name  ┃
-│                              │┃               it gives itself                ┃
-│                              │┃ SESSIONS YOU SHARED                          ┃
-│                              │┃ a session     shared with cursor             ┃
-│                              │┃               not paired — this is the name  ┃
-│                              │┃               it gives itself                ┃
+│ Claude Code     controlling  │┃ ▌Claude Code    start bash -c … high risk  ▓ ┃
+│ cursor          connected    │┃ WHAT AGENTS MAY DO · 3                     ▓ ┃
+│                              │┃ Claude Code    use the app TextEdit        ▓ ┃
+│                              │┃                until it disconnects        ▓ ┃
+│                              │┃ Claude Code    start git                   ▓ ┃
+│                              │┃                its configuration           ▓ ┃
+│                              │┃ cursor         open                        ▓ ┃
+│                              │┃                https://docs.example.com    ▓ ┃
+│                              │┃                until in 1 hour             ░ ┃
+│                              │┃               not paired — this is the     ░ ┃
+│                              │┃               name it gives itself         ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Recent                                                                     │

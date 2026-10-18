@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "ink";
@@ -1137,22 +1137,29 @@ describe("the overlay's answer to a request on another copy of Yam (W2U-10)", ()
  */
 describe("what an agent's configuration allows, in the cockpit (PA-06; W2U-74)", () => {
   /** Move the main pane's cursor to the first row saying `words`, and choose it. */
+  // The chosen line is every row drawn with the cursor's bar: a permission and how long it lasts may be two (W3B-96).
+  const chosen = (one: Awaited<ReturnType<typeof cockpit>>): string =>
+    paneOf(one.frame(), "2 Waiting for you")
+      .filter((line) => line.includes("▌"))
+      .join("\n");
   const choose = async (one: Awaited<ReturnType<typeof cockpit>>, words: string): Promise<void> => {
-    for (let moved = 0; moved < 12 && !(paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("▌")) ?? "").includes(words); moved += 1) await one.press("j");
-    expect(paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("▌")), `no row says ${words}`).toContain(words);
+    for (let moved = 0; moved < 12 && !chosen(one).includes(words); moved += 1) await one.press("j");
+    expect(chosen(one), `no row says ${words}`).toContain(words);
     await one.press("\r");
   };
 
   it("is drawn as its configuration's, and r on it says where it is changed", async () => {
     const one = await cockpit("access", PERSON.status);
-    const row = paneOf(one.frame(), "2 Waiting for you").find((line) => line.includes("its configuration"));
-    expect(row ?? "", "no row says what a configuration allows").toMatch(/Claude Code\s+start /);
+    // Beside its permission, or under it where the pane is too narrow for both whole (W3B-96).
+    const pane = paneOf(one.frame(), "2 Waiting for you");
+    const at = pane.findIndex((line) => line.includes("its configuration"));
+    expect(`${pane[at - 1] ?? ""}\n${pane[at] ?? ""}`, "no row says what a configuration allows").toMatch(/Claude Code\s+start /);
     await choose(one, "its configuration");
     await one.press("r");
     expect(squash(plain(one.frame()))).toContain(squash("Yam cannot take back what Claude Code's configuration allows: change it where Claude Code is configured."));
     expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById"), "r asked the broker to take it back").toEqual([]);
     // What a person gave, r takes back.
-    await choose(one, "open h");
+    await choose(one, "https://docs");
     await one.press("r");
     expect(one.service.calls.filter((call) => call.method === "deleteAccessGrantsById").map((call) => call.args)).toEqual([["g_docs"]]);
   });
@@ -2074,11 +2081,15 @@ describe("what a configuration allows, held until confirmed, in the cockpit (D10
   it("says what it would allow beside C confirms it, not that it may not", async () => {
     const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
     const one = await cockpit("access", { ...QUIET, grants });
-    const line = one.frame().split("\n").find((row) => row.includes("C confirms it")) ?? "";
-    expect(line).toContain("C confirms it");
-    // "Claude Code    not sta… C confirms it" at this width: the permission read as refused.
-    expect(line).not.toMatch(/\bnot\b/);
-    expect(line).toMatch(/\bsta/);
+    const rows = plain(one.frame()).split("\n");
+    const at = rows.findIndex((row) => row.includes("start git"));
+    // "Claude Code    not sta… C confirms it" at this width: the permission read as refused — and then "start g…" (W3B-96), cut but accepted here.
+    expect(at, plain(one.frame())).toBeGreaterThanOrEqual(0);
+    expect(rows[at]).not.toMatch(/\bnot\b/);
+    // Whole, beside it or under it: the row C confirms a configuration from is read to its end.
+    const held = `${rows[at] ?? ""}\n${rows[at + 1] ?? ""}`;
+    expect(held).toContain("C confirms it");
+    expect(held.split("\n").map((row) => /┃(.*?)┃/.exec(row)?.[1] ?? row).join("\n")).not.toContain("…");
   });
 
   // While the agents could not be read, Yam cannot name the configuration, and the row read "not start git" again (found re-checking W3B-51).
@@ -2089,4 +2100,74 @@ describe("what a configuration allows, held until confirmed, in the cockpit (D10
     expect(line, plain(one.frame())).toContain("start git");
     expect(line, "a held permission drawn as refused").not.toMatch(/\bnot start\b/);
   });
+});
+
+/*
+ * Every permission on Access, and how long it lasts, whole at every size the
+ * cockpit is drawn at (W3B-96; the look checker, wave 3b's verification). The
+ * row was a table row cut at the pane's edge: at 120×40 "use th…", "start
+ * g…", and "until it disconne…" at every width up to 200 columns — and C
+ * confirms a whole configuration from a row whose permission could not be
+ * read. Each row is chosen in turn and read from the frame: its rows, from
+ * the one marked chosen down to the next permission's, say the permission and
+ * its lifetime whole, and none of them is cut with "…".
+ * `YAM_TUI_FRAMES=<dir>` keeps the frames read, to be looked at.
+ */
+describe("every permission on Access and how long it lasts, whole at every size (W3B-96)", () => {
+  const held = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+  const grants = [
+    ...held,
+    { id: "g_long", principal: "p_claude", permission: "app.drive", scope: ["Visual Studio Code - Insiders"], effect: "allow", lifetime: { kind: "always" }, attendance: "attended", origin: "approval", createdBy: "You (Yam)", createdAt: "2026-09-09T18:45:00.000Z" },
+  ];
+  const expected = [
+    { said: "use the app TextEdit", lasts: "until it disconnects" },
+    { said: "start git", lasts: "C confirms it" },
+    { said: "open https://docs.example.com", lasts: "until " },
+    { said: "use the app Visual Studio Code - Insiders", lasts: "always" },
+  ];
+  const SIZES = [
+    { columns: 200, rows: 50 },
+    { columns: 160, rows: 40 },
+    { columns: 120, rows: 40 },
+    { columns: 100, rows: 30 },
+    { columns: 80, rows: 24 },
+    { columns: 60, rows: 16 },
+  ];
+  /** The focused pane's text on each row of a frame: what is between its heavy borders. */
+  const focused = (frame: string): string[] =>
+    plain(frame)
+      .split("\n")
+      .map((row) => /┃(.*?)┃/.exec(row)?.[1] ?? "")
+      .filter((row) => row !== "");
+  for (const asking of [false, true]) {
+    for (const size of SIZES) {
+      it(`${asking ? "under a request" : "with nothing waiting"}, at ${String(size.columns)}×${String(size.rows)}`, async () => {
+        const one = await cockpit("access", { ...(asking ? PERSON.status : QUIET), grants }, size);
+        await one.press("2");
+        const failures: string[] = [];
+        for (const [at, want] of expected.entries()) {
+          // Down to this permission's row, by its name's first words, and read there.
+          const first = want.said.split(" ").slice(0, 2).join(" ");
+          for (let step = 0; step < 30 && !focused(one.frame()).some((row) => row.includes("▌") && row.includes(first.slice(0, 5)) && (at !== 0 || !row.includes("Visual"))); step += 1) await one.press("j");
+          const rows = focused(one.frame()).map((row) => row.replace("▌", " "));
+          const start = focused(one.frame()).findIndex((row) => row.includes("▌"));
+          const block = [rows[start] ?? ""];
+          // The rows under it that belong to it: their name column is blank, and they are not the unpaired line.
+          for (let row = start + 1; row < rows.length && /^ {2,}\S/.test(rows[row]!) && !/not paired/.test(rows[row]!) && !/^\s*[A-Z ]+·/.test(rows[row]!); row += 1) block.push(rows[row]!);
+          const read = block.join(" ").replace(/[▐░▓]/g, " ").replace(/\s+/g, " ");
+          const dir = process.env["YAM_TUI_FRAMES"];
+          if (dir !== undefined) {
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(join(dir, `w3b96-${asking ? "asking" : "quiet"}-${String(size.columns)}x${String(size.rows)}-${String(at)}.txt`), plain(one.frame()));
+          }
+          // A word wider than its column is broken across rows, as every wrapped sentence's is.
+          const whole = (words: string): boolean => read.replace(/\s/g, "").includes(words.replace(/\s/g, ""));
+          if (!read.includes(want.said) && !whole(want.said)) failures.push(`${want.said}: read "${read.trim()}"`);
+          if (!read.includes(want.lasts) && !whole(want.lasts)) failures.push(`${want.lasts}: read "${read.trim()}"`);
+          if (block.some((row) => row.includes("…"))) failures.push(`cut: "${block.map((row) => row.trim()).join(" / ")}"`);
+        }
+        expect(failures, plain(one.frame())).toEqual([]);
+      });
+    }
+  }
 });

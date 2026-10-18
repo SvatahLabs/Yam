@@ -4,19 +4,19 @@
 │ 1 Agents · 2 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from Claude Code              │
 │ Claude Code    controlling  │┃ ▌Claude Code    start bash -c… high risk   ┃│ who           Claude Code               │
 │ cursor         connected    │┃ WHAT AGENTS MAY DO · 3                     ┃│ wants to      start bash -c npm run     │
-│                             │┃ Claude Code    use the… until it disconne… ┃│               build                     │
-│                             │┃ Claude Code    start g… its configuration  ┃│ why           high risk: A program      │
-│                             │┃ cursor         open ht… until in 1 hour    ┃│               runs as you. A program    │
-│                             │┃               not paired — this is the     ┃│               that runs other programs  │
-│                             │┃               name it gives itself         ┃│               runs anything.            │
-│                             │┃ SESSIONS YOU SHARED                        ┃│ in its words  "run the build to check   │
-│                             │┃ a session     shared with cursor           ┃│               it"                       │
+│                             │┃ Claude Code    use the app TextEdit        ┃│               build                     │
+│                             │┃                until it disconnects        ┃│ why           high risk: A program      │
+│                             │┃ Claude Code    start git                   ┃│               runs as you. A program    │
+│                             │┃                its configuration           ┃│               that runs other programs  │
+│                             │┃ cursor         open                        ┃│               runs anything.            │
+│                             │┃                https://docs.example.com    ┃│ in its words  "run the build to check   │
+│                             │┃                until in 1 hour             ┃│               it"                       │
 │                             │┃               not paired — this is the     ┃│ goes away     in 10 minutes             │
 │                             │┃               name it gives itself         ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
-│                             │┃                                            ┃│                                         │
+│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │
 │                             │┃                                            ┃│                                         │

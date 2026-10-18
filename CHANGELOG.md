@@ -590,6 +590,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   of Access gives for not being able to decide, with where you can — down to
   the cockpit's smallest size, 60×16, where a bottom pane with nothing in it
   now takes only the rows its sentence needs and the panes above get the rest.
+- **The cockpit's Access screen says each permission, and how long it lasts,
+  whole.** "What agents may do" cut both at the pane's edge: "use th… until it
+  disconne…" and "start g… C confirms it" at 120 columns, and "until it
+  disconne…" at every width up to 200 — so `C` confirmed a configuration
+  from a row you could not read. Where a row has room it is one line, as
+  before; where it does not, the permission wraps and how long it lasts goes
+  on the line under it, down to the cockpit's smallest size, 60×16 (W3B-96).
 - **The cockpit's status line keeps its title, the stop key and the size,
   whatever an agent calls itself.** An agent names itself, up to 80
   characters, and a long name in the chip — "Visual Studio Code Insiders Agent

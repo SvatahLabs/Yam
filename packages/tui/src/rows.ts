@@ -69,6 +69,14 @@ export interface Line {
    */
   readonly wrap?: boolean | "arguments";
   /**
+   * A row of a table that is never cut (W3B-96): drawn as one row where all of
+   * it fits, and where it does not, its growing cell wrapped and each cell
+   * after it on a row of its own under it, indented as a wrapped sentence is.
+   * A permission beside how long it lasts was cut at both ends, "use th…
+   * until it disconne…", at every width the cockpit's Access pane gets.
+   */
+  readonly fold?: boolean;
+  /**
    * Which ask of which waiting request this line draws (design §7.1; W2U-47).
    * A frame reports the rows it put on screen, and an allow waits until every
    * row of every ask has been there: the line says what it is, so the cockpit
@@ -1349,6 +1357,10 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
   /* This computer's permissions: their names' column, and what to do about one that is not ready (W3A-87, W3A-88). */
   const osWidth = Math.max(13, ...state.os.map((one) => columnsOf(one.permission)));
   const toDo = (row: AccessState["os"][number]): string | undefined => (row.state === "granted" || row.state === "not-applicable" || row.fix === undefined || row.fix === "" ? undefined : row.fix);
+  /* How long each permission lasts, or what holds it, in a column as wide as the widest of them (W3B-96): at 18, "until it disconne…". */
+  const lasts = (one: AccessState["grants"][number]): string =>
+    one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime;
+  const lastsWidth = Math.max(0, ...state.grants.map((one) => columnsOf(lasts(one))));
   /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
   return {
     tree: {
@@ -1395,12 +1407,14 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
         ...state.grants.flatMap((one) => [
           {
             key: `grant:${one.id}`,
+            // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.
+            fold: true,
             cells: [
               text(one.name, { width: 14 }),
               // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
               text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
-              dim(one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
+              dim(lasts(one), { width: lastsWidth }),
             ],
             select: { selected: one.id },
           },
