@@ -1084,15 +1084,26 @@ async function decideBatch(
    * what the person had just allowed, and the driver refused the batch where it
    * injects (W3B-45, the look checker).
    */
-  const spend = (decisions: readonly Decision[]): Grant[] => {
+  /*
+   * Undefined when an *Allow once* this batch was decided under had been spent
+   * meanwhile by another batch the same as this one: two such batches waiting
+   * on the one request, or one sent as the other was decided again, each
+   * found the grant live while the other's decisions were awaited, and both
+   * ran (the wave 3b verification, checker "check-driver"). The loop below
+   * is synchronous, so one batch spends all of a request's once grants or
+   * none of them.
+   */
+  const spend = (decisions: readonly Decision[]): Grant[] | undefined => {
     const spent: Grant[] = [];
     for (const one of decisions) {
       if (one.effect !== "allow" || one.grant === undefined) continue;
-      ctx.requests?.consume(one.grant);
+      if (ctx.requests?.consume(one.grant) === false) return undefined;
       if (one.grant.lifetime.kind === "once") spent.push(one.grant);
     }
     return spent;
   };
+  /* Spent by another batch: this one is decided from the start, and asked about again. */
+  const anew = () => decideBatch(ctx, connection, checks, batchArgs, preview, secrets, reason, forAsker);
   const refuse = (decision: Extract<Decision, { effect: "deny" }>, check: Check, request?: AccessRequest) => ({
     refused: batchRefusal(batchArgs.session, batchArgs.events, decision.code, decision.message, {
       next: decision.next,
@@ -1102,7 +1113,9 @@ async function decideBatch(
   });
   const decisions = await decideAll();
   if (decisions.every((one) => one.effect === "allow")) {
-    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }), spent: spend(decisions), decisions: kept() };
+    const spent = spend(decisions);
+    if (spent === undefined) return await anew();
+    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }), spent, decisions: kept() };
   }
   // Refused in a way no answer changes: excluded, stopped, or what a person denied.
   const final = decisions.findIndex((one) => one.effect === "deny" && one.asked !== true);
@@ -1153,7 +1166,9 @@ async function decideBatch(
     const again = await decideAll();
     const after = kept({ request: answered, waiting: waitingAt });
     if (again.every((one) => one.effect === "allow")) {
-      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" }, spent: spend(again), decisions: after };
+      const spent = spend(again);
+      if (spent === undefined) return await anew();
+      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" }, spent, decisions: after };
     }
     const still = again.findIndex((one) => one.effect !== "allow");
     return { ...refuse(asDeny(again[still]!), checks[still]!, answered), decisions: after };

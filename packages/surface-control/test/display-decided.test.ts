@@ -532,6 +532,53 @@ describe("what a display call needs, and nothing reaches the display without it 
   });
 
   /*
+   * Two batches the same, sent together, wait on one request (an identical
+   * request waiting is that one, §7.4). Allowed once, each was decided again
+   * under the answer with awaits between its checks, so each found the once
+   * grant live and both ran: the person allowed one batch and two ran (the
+   * wave 3b verification, checker "check-driver", re-checking W3B-45).
+   */
+  it("Allow once runs one of two identical batches that wait on the one request, and asks again for the other", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "twice waiting" }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      const second = callBroker(agent, "input", batch) as Promise<Answer>;
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("twice waiting")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      await new Promise((done_) => setTimeout(done_, 200));
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      // The batch that found the once spent is asked about again: the person says no this time.
+      let again: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && again.length === 0; tries += 1) {
+        again = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof again }).requests.filter((one) => one.id !== pending[0]!.id && one.preview.some((line) => line.includes("twice waiting")));
+        if (again.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      for (const one of again) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      const [one, two] = await Promise.all([first, second]);
+      const ran = [one, two].filter((answer) => answer.status === "succeeded").length;
+      expect(ran, `the batch allowed once ran ${String(ran)} times: ${JSON.stringify([one.status, two.status])}`).toBe(1);
+      expect(reached("input")).toHaveLength(1);
+      expect(again, "the second batch is asked about again").toHaveLength(1);
+    } finally {
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 5 * 60_000 + 1_000;
+    }
+  });
+
+  /*
    * W3B-05 (wave 3b's scenario 1 in the X11 image): the person allowed the
    * agent's first screenshot — "see everything on the screen named :99" —
    * and the approval made input.pointer and input.keyboard grants on the

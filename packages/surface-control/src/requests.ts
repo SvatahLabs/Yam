@@ -485,9 +485,16 @@ export class AccessRequests {
     return [...this.approvals];
   }
 
-  /** An *allow once* was used: it is gone (§5.1). */
-  consume(grant: Grant): void {
-    if (grant.lifetime.kind === "once") this.approvals = this.approvals.filter((one) => one.id !== grant.id);
+  /**
+   * An *allow once* was used: it is gone (§5.1). False when it was gone
+   * already — another call, decided at the same time, used it — so the caller
+   * that finds it so does not run what it allowed a second time.
+   */
+  consume(grant: Grant): boolean {
+    if (grant.lifetime.kind !== "once") return true;
+    const before = this.approvals.length;
+    this.approvals = this.approvals.filter((one) => one.id !== grant.id);
+    return this.approvals.length < before;
   }
 
   /** An agent is gone: what it was allowed until it disconnected goes with it. */
