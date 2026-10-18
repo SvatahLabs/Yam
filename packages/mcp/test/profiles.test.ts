@@ -145,6 +145,23 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
     expect(row).toMatch(/computer_left_click_drag/);
   }, 120_000);
 
+  /*
+   * W3B-59 (reach, wave 3b's verification): a window manager that brings a
+   * window forward on a click (openbox's click-to-focus) holds the press and
+   * passes it on a moment later, to whatever window is under the point then.
+   * Only computer_left_click said anything of it, and only that the click "can
+   * be handed on by the desktop"; the other clicks, the drag and surface_input
+   * said nothing.
+   */
+  it("says on every tool that clicks that the desktop may pass the click on a moment later, to the window under the point then (W3B-59)", async () => {
+    const tools = (await (await overStdio(["--profile", "computer"])).listTools()).tools;
+    const clicking = [...COMPUTER_TOOLS.filter((one) => one.maps === "input.click" || one.maps === "input.drag").map((one) => one.name), "surface_input"];
+    expect(clicking).toHaveLength(7);
+    for (const name of clicking) {
+      expect(tools.find((one) => one.name === name)?.description ?? "", name).toMatch(/a moment later, to whatever window is under the point then/);
+    }
+  }, 120_000);
+
   it("refuses to start with a profile that is no profile, saying which", async () => {
     const { spawnSync } = await import("node:child_process");
     const ran = spawnSync(process.execPath, [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--profile", "surface,screen"], { encoding: "utf8", env: process.env, timeout: 30_000 });

@@ -48,25 +48,31 @@ export interface ComputerDeps {
   holder(): string;
 }
 
-/** What each tool tells an agent: what it does, and what the screen may do meanwhile (W3A-04; openbox's replayed click). */
+/**
+ * What a window manager that brings a window forward on a click does with the
+ * click (openbox's click-to-focus; W3B-59): it holds the press and passes it
+ * on a moment later, to whatever window is under the point then.
+ */
+const PASSED_ON = (what: "click" | "press"): string =>
+  `Where the desktop brings a window forward on a ${what}, it may pass the ${what} on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.`;
+
+/** What each tool tells an agent: what it does, and what the screen may do meanwhile (W3A-04; W3B-59). */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_screenshot:
     "Take a screenshot of the whole screen. Coordinates you give the other tools are in this screenshot's pixels. " +
     "Windows Yam may not show you are painted over and listed as regions not shared.",
   computer_zoom:
     "Take a closer screenshot of a region [x0, y0, x1, y1] of the last full screenshot. Coordinates stay in the last full screenshot's pixels.",
-  computer_left_click:
-    "Click at a coordinate in the last screenshot, or where the pointer is. `text` holds keys to keep down, such as shift or ctrl+shift. " +
-    "A click that brings a window forward can be handed on by the desktop a moment later; look at the screenshot this returns before your next click.",
-  computer_right_click: "Right-click at a coordinate in the last screenshot, or where the pointer is.",
-  computer_middle_click: "Middle-click at a coordinate in the last screenshot, or where the pointer is. On Linux a middle click pastes, which needs permission to read the clipboard.",
-  computer_double_click: "Double-click at a coordinate in the last screenshot, or where the pointer is.",
-  computer_triple_click: "Triple-click at a coordinate in the last screenshot, or where the pointer is.",
-  computer_left_click_drag: "Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing.",
+  computer_left_click: `Click at a coordinate in the last screenshot, or where the pointer is. \`text\` holds keys to keep down, such as shift or ctrl+shift. ${PASSED_ON("click")}`,
+  computer_right_click: `Right-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_middle_click: `Middle-click at a coordinate in the last screenshot, or where the pointer is. On Linux a middle click pastes, which needs permission to read the clipboard. ${PASSED_ON("click")}`,
+  computer_double_click: `Double-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_triple_click: `Triple-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_left_click_drag: `Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,
   computer_mouse_move: "Move the pointer to a coordinate in the last screenshot.",
   computer_left_mouse_down:
     "Press the left mouse button where the pointer is. It is let go as this call ends, so this is a click there: the button is not held into your next call. " +
-    "To drag, use computer_left_click_drag.",
+    `To drag, use computer_left_click_drag. ${PASSED_ON("click")}`,
   computer_left_mouse_up:
     "Let go of the left mouse button where the pointer is. No call leaves the button down (computer_left_mouse_down clicks), so this has nothing to let go of. " +
     "To drag, use computer_left_click_drag.",

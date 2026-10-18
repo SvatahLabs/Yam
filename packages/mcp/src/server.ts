@@ -1674,7 +1674,9 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           "Run a batch of pointer and key events on a display session from surface_connect {display: \"primary\"}: " +
           "points in a screenshot's pixels (`frame` names which; the latest by default). Yam asks the person once for " +
           "the whole batch when it needs to, runs the events in order, and stops at the first that is refused. " +
-          "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first.",
+          "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first. " +
+          "Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; " +
+          "look at the screen again before your next click.",
         annotations: { title: "Point and type on the screen", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
         inputSchema: {
           session: z.string().min(1).describe("A display session from surface_connect"),

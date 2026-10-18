@@ -208,7 +208,9 @@ call is refused with a sentence that says so.
 | `computer_cursor_position` | Where the pointer is, in the last screenshot's pixels |
 
 Every tool that changes something returns a fresh screenshot once the screen
-settles, unless it is called with `"screenshot": false`. A coordinate before
+settles, unless it is called with `"screenshot": false`. Where the desktop
+brings a window forward on a click, it may pass the click on a moment later, to
+whatever window is under the point then; every tool that clicks says so. A coordinate before
 any screenshot is refused with one to take. Calls one agent makes at once run
 one after another, in the order they came; another agent's are refused while
 one runs. Each goes through Yam's decision point like any other call: what an
