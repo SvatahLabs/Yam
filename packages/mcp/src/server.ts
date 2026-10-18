@@ -1827,8 +1827,19 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const heartbeat = setInterval(record, 10_000);
   heartbeat.unref();
 
+  /*
+   * Until the agent goes (W3B-42). A host ends a stdio server by closing its
+   * input — the MCP SDK's client does, and signals only two seconds later —
+   * and a host that dies closes it too; the SDK's stdio transport does not
+   * close on that. With nothing else to wait for, the process ended a tenth of
+   * a second later without the goodbye below, so the broker never heard the
+   * agent leave: its display session and helper stayed open, and the app's
+   * answers inert for an agent that had gone.
+   */
   await new Promise<void>((done) => {
     transport.onclose = () => done();
+    process.stdin.once("end", () => done());
+    process.stdin.once("close", () => done());
     process.once("SIGINT", () => done());
     process.once("SIGTERM", () => done());
   });
@@ -1836,6 +1847,12 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   clearInterval(heartbeat);
   removeClient(id);
   await built.close();
+  /*
+   * And its input let go of, so the process ends once the goodbye is said: a
+   * signal took the place of ending it, and the input, still open, kept it
+   * running until its host killed it.
+   */
+  await transport.close();
   return EXIT.ok;
 }
 

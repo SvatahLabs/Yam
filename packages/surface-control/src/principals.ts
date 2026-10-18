@@ -462,9 +462,37 @@ export class Principals {
     this.byToken.delete(token);
     if (connection?.principal.kind === "agent") {
       const record = this.agents.get(connection.principal.id);
-      if (record !== undefined) {
-        record.live = false;
-        this.onAgentGone?.(connection.principal.id);
+      if (record !== undefined) this.gone(record);
+    }
+  }
+
+  /**
+   * An agent's connection has ended, by a goodbye or because its server has
+   * gone: it stops being live, and what it held until it disconnected goes
+   * (design §5.1, §8) — once, however many ways the broker hears of it.
+   */
+  private gone(record: AgentRecord): void {
+    if (!record.live) return;
+    record.live = false;
+    this.onAgentGone?.(record.principal.id);
+  }
+
+  /**
+   * Whether each agent still counted as connected is (design §5.1, §8): one
+   * whose server has gone without a goodbye — killed, or ended by its host
+   * before it could say one — is gone, as a goodbye would have made it. The
+   * broker's sweep asks every thirty seconds. Its server was read only when an
+   * introduction happened to look, and then the agent was marked gone and
+   * nothing else: no `agent.left`, its display sessions and their helpers left
+   * open, and the app's answers inert for an agent that had left (W3B-42).
+   */
+  async noticeGone(): Promise<void> {
+    for (const record of [...this.agents.values()]) {
+      if (!record.live) continue;
+      try {
+        await this.live(record);
+      } catch {
+        // A table that could not answer now says nothing about the server: read again at the next sweep.
       }
     }
   }
@@ -697,14 +725,15 @@ export class Principals {
   /**
    * Whether an agent's server is still running: the same pid with the same
    * start time, so a reused pid is not mistaken for it. An agent that is gone
-   * stops lending its host's subtree its name (§3.4 rule 3).
+   * stops lending its host's subtree its name (§3.4 rule 3), and is gone as a
+   * goodbye would have made it (W3B-42).
    */
   private async live(record: AgentRecord): Promise<boolean> {
     if (!record.live) return false;
     if (record.server === undefined) return true;
     const now = await this.table.read(record.server.pid);
     if (now === undefined || now.start !== record.server.start) {
-      record.live = false;
+      this.gone(record);
       return false;
     }
     return true;

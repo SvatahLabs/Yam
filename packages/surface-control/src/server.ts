@@ -235,7 +235,7 @@ export interface RunningBroker {
   readonly sessions: DispatchContext["sessions"];
   /** Who is connected, as the broker decided (CA-F03). */
   readonly principals: Principals;
-  /** Close every session and release every hold past its limit now (PA-17); answers the sessions closed. */
+  /** Close every session and release every hold past its limit now (PA-17), and end every agent whose server has gone (W3B-42); answers the sessions closed. */
   sweep(): Promise<string[]>;
   close(): Promise<void>;
 }
@@ -731,6 +731,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     } catch {
       // Tried again at the next sweep; `yam access log --verify` names what is wrong.
     }
+    // An agent whose server has gone without a goodbye is gone: its display sessions close, and their helpers let go (W3B-42).
+    await principals.noticeGone();
     const expired = await sessions.expireSessions();
     for (const id of expired) {
       references.invalidateSession(id);
@@ -2290,20 +2292,29 @@ export async function helloBroker(address: BrokerAddress, signal?: AbortSignal):
   return await made;
 }
 
+/**
+ * How long a goodbye waits for the broker (W3B-42): a server leaving is not
+ * held open by a broker that does not answer, which notices the server gone at
+ * its next sweep instead.
+ */
+const GOODBYE_WAIT_MS = 3_000;
+
 /** Tell a broker this identity is leaving (an MCP session closing). */
 export async function goodbyeBroker(address: BrokerAddress): Promise<void> {
   const key = identityKey(address);
   const made = connections.get(key);
   if (made === undefined) return;
   connections.delete(key);
+  const signal = AbortSignal.timeout(GOODBYE_WAIT_MS);
   try {
-    const { connection } = await made;
+    const { connection } = await Promise.race([made, new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(signal.reason as Error)))]);
     await fetch(`${address.url}/goodbye`, {
       method: "POST",
       headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection },
+      signal,
     });
   } catch {
-    // A broker that is gone has forgotten us already.
+    // A broker that is gone has forgotten us already; one that did not answer in time finds the server gone.
   }
 }
 
