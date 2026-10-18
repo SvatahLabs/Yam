@@ -86,7 +86,12 @@ describe("yam access agents --rename, --forget (CA-U02)", () => {
     expect(made.configuration.mcpServers.yam).toEqual({
       command: "npx",
       args: ["-y", "@svatah/yam-mcp", "--profile", "computer"],
-      env: { YAM_AGENT_KEY: made.credential },
+      // This suite's broker keeps its state where the test put it, so the configuration says where (W3B-26).
+      env: {
+        YAM_AGENT_KEY: made.credential,
+        YAM_BROKER_STATE_DIR: join(root, "state"),
+        ...((process.env["YAM_TEST_REGISTRY"] ?? "") === "" ? {} : { YAM_TEST_REGISTRY: process.env["YAM_TEST_REGISTRY"] }),
+      },
     });
     expect(labels()).toContain("the paired one (MCP)");
     asPerson("agents", "--forget", made.agent.id);
