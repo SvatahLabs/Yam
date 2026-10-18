@@ -6,8 +6,9 @@
  * nowhere else, so the command line, the service, the SDK and any process that
  * read `broker.json` reached the broker without them. They move here, into the
  * broker's package, unchanged — the launch-refusal fixture extracted at
- * `e5cd7c2` is what says "unchanged" — and the MCP server calls the same
- * functions earlier for a faster answer.
+ * `e5cd7c2` is what says "unchanged". The MCP server asks the broker as every
+ * other client does: its own earlier refusal of a page lacked the broker's
+ * `details` and `next` and was in no audit entry (W3B-40).
  *
  * Each message says "through this server" because each was written for the MCP
  * server, and a refusal an agent gets through a shell is the same refusal: the

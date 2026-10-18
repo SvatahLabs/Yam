@@ -56,11 +56,7 @@ import {
   type ParsedArgs,
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
-import {
-  urlRefusal,
-  urlsIn,
-  type LaunchPolicy,
-} from "@svatah/yam-surface-control";
+import type { LaunchPolicy } from "@svatah/yam-surface-control";
 import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
 import {
   DECIDED_ELSEWHERE,
@@ -143,9 +139,9 @@ export function agentHolder(clientName: string | undefined): string {
  */
 /*
  * The rules themselves moved into the broker's package (computer-control
- * CA-F04): the broker decides for every client, and this server calls the same
- * functions earlier, for a faster answer. Re-exported, because they are this
- * package's API too.
+ * CA-F04): the broker decides for every client, this server's calls included,
+ * and answers each refusal whole and recorded (W3B-40). Re-exported, because
+ * they are this package's API too.
  */
 export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } from "@svatah/yam-surface-control";
 
@@ -1336,13 +1332,15 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           refusal("INVALID_ARGUMENT", "Take a screenshot with `surface_screenshot`, which returns the image.", session),
         );
       }
-      if (action === "navigate") {
-        for (const url of urlsIn(args?.["url"])) {
-          const refused = urlRefusal(url, options);
-          if (refused !== undefined) return text(refusal("PERMISSION_REQUIRED", refused, session));
-        }
-      }
-      // An upload this server's flags do not allow is asked of the person by the broker (PA-07), as a connect is.
+      /*
+       * A page this server's flags do not allow, and an upload, are the
+       * broker's to answer (PA-07), as a connect is. MCP refused a navigation
+       * here first, with the same code and message, but without the broker's
+       * `details` and `next` and in no audit entry, so an agent through MCP
+       * was not told that the same call would never succeed, and its attempt
+       * was not recorded (the wave 3b verification, W3B-40). The broker
+       * refuses it the same, word for word, through every path.
+       */
       const before = await evidenceBefore(intent, session, ref);
       const result = await call("act", {
         session, action, ref, args, ref2, holder: holderName(),

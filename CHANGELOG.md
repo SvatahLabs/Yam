@@ -66,6 +66,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   status` and when it withdraws one, a window its screenshot masks is "a window
   not shared with you" — so clicking where it cannot see and asking does not
   tell it what is there.
+- **An agent told no through MCP is told what to do next, and the refusal is
+  recorded.** A page no flag allows — a `file:` or `javascript:` address —
+  that an agent navigates to through MCP is refused as through the command
+  line: the same words, what it needed, that the same call will not succeed,
+  and an entry in the access log.
 - **`yam stop` lets go of what a stuck screen helper held.** A helper that still
   holds a key or a button after a stop — hung, or stopped outright — is ended,
   and what it held is let go of, without the broker; and what a helper noted

@@ -13,8 +13,9 @@
  * in it that turns an allowed program into another one.
  *
  * Every client meets this: MCP, a command line an agent's shell runs, the
- * service, a raw call. The MCP server still checks earlier, with the same
- * functions, for a faster answer; it is never the only place.
+ * service, a raw call. The MCP server no longer refuses a launch or a page
+ * before asking the broker: its early refusal said less and was not recorded
+ * (W3B-40).
  */
 import { basename, resolve } from "node:path";
 import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";

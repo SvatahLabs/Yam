@@ -7,7 +7,7 @@
  * as they were at `e5cd7c2`. The rules now live in the broker, and the promise
  * is that each refusal is the same code and the same message, byte for byte:
  *
- * 1. **through MCP**, which still checks first with the same functions;
+ * 1. **through MCP**, which asks the broker as every client does (W3B-40);
  * 2. **through the command line attributed to an agent** — run by a stand-in
  *    agent host beside an MCP server configured with the case's flags, the way
  *    a host's own shell tool runs it — which reached the broker with no rules
@@ -173,6 +173,73 @@ describe("3. through a raw broker call with an agent's identity", () => {
       if (answer.result?.sessionId !== undefined) await callBroker(address, "close", { session: answer.result.sessionId });
       // Leaving, as a server does when its client goes: its host stops lending its name.
       await goodbyeBroker(address);
+    }
+  }, 300_000);
+});
+
+/*
+ * The whole refusal, not its code and message alone (the wave 3b
+ * verification, checker "policy", W3B-40). MCP refused a navigation to a page
+ * the rules refuse before the broker was asked: the same code and message, but
+ * no `details` and no `next`, so an agent through MCP was not told that the
+ * same call would never succeed, and its attempt was in no audit entry — while
+ * the command line and a raw call got the broker's refusal, recorded. Each act
+ * the fixture refuses is one envelope through MCP and through a raw call, but
+ * for its request id, and MCP's attempt is in the audit as the raw call's is.
+ */
+describe("an act the fixture refuses, whole and recorded, through MCP as through a raw call", () => {
+  type Envelope = Record<string, unknown> & { error?: { next?: unknown; details?: { accessRequest?: Record<string, unknown> } } };
+  /** The envelope but its ids: the call's, and the request each path made, which are each path's own. */
+  const whole = (answer: Envelope): Envelope => {
+    const { requestId: _id, ...rest } = answer;
+    const asked = rest.error?.details?.accessRequest;
+    if (asked === undefined) return rest;
+    const { id: _request, expiresAt: _expires, ...kept } = asked;
+    return { ...rest, error: { ...rest.error, details: { ...rest.error!.details, accessRequest: kept } } };
+  };
+  /** Every decision the audit holds for an agent by this name, as `permission target`. */
+  const decided = (name: string): string[] => {
+    const dir = join(String(process.env["YAM_BROKER_STATE_DIR"]), "audit");
+    const lines = existsSync(dir) ? readdirSync(dir).filter((one) => one.endsWith(".jsonl")).flatMap((one) => readFileSync(join(dir, one), "utf8").split("\n")) : [];
+    return lines
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as { kind?: string; principal?: { label?: string }; decision?: { permission?: string; target?: string } })
+      .filter((entry) => entry.kind === "decision" && entry.principal?.label?.includes(name) === true)
+      .map((entry) => `${String(entry.decision?.permission)} ${String(entry.decision?.target)}`);
+  };
+
+  it("is one envelope on both paths, and MCP's attempt is recorded (W3B-40)", async () => {
+    const broker = await connectToBroker(io);
+    const refused = FIXTURE.cases.filter((one) => one.operation === "act" && one.expect !== null);
+    expect(refused.map((one) => one.name)).toEqual(expect.arrayContaining(["navigating to a file: page", "navigating to a javascript: page"]));
+    for (const [at, one] of refused.entries()) {
+      const name = `whole-mcp-${String(at)}`;
+      const built = await buildMcpServer({ ...one.policy, sessionId: `whole-${one.name}`, io });
+      const client = new Client({ name, version: "0" });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+      let mcp: Envelope;
+      try {
+        const result = (await client.callTool({ name: "surface_act", arguments: argsOf(one) })) as { content: Array<{ text?: string }> };
+        mcp = JSON.parse(result.content[0]?.text ?? "{}") as Envelope;
+      } finally {
+        await client.close();
+        await built.close();
+      }
+      const address = {
+        ...broker,
+        instance: `whole-raw-${String(at)}`,
+        hello: { kind: "agent" as const, transport: "stdio" as const, embedded: true, client: { name: `whole-raw-${String(at)}` }, launch: one.policy },
+      };
+      const raw = (await callBroker(address, "act", argsOf(one))) as Envelope;
+      await goodbyeBroker(address);
+      expect(whole(mcp), `MCP and a raw call: "${one.name}"`).toEqual(whole(raw));
+      // What the early refusal left out: what it was about, and what to do next — for a page no flag allows, nothing.
+      expect(mcp.error?.details, `"${one.name}" says what it needs`).toBeDefined();
+      expect(mcp.error?.next, `"${one.name}" says what to do next`).toBeDefined();
+      if ((one.args as { action?: string }).action === "navigate") expect(mcp.error?.next).toEqual({ kind: "do-not-retry" });
+      expect(decided(name), `MCP's attempt at "${one.name}" is recorded`).toEqual(decided(`whole-raw-${String(at)}`));
+      expect(decided(name).length, `MCP's attempt at "${one.name}" is recorded`).toBeGreaterThan(0);
     }
   }, 300_000);
 });
