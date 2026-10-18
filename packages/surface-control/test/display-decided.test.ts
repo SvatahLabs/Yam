@@ -722,6 +722,13 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(finished.slice(0, 2)).toEqual([JSON.stringify([{ type: "click", at: { x: 1, y: 1 } }]), JSON.stringify([{ type: "click", at: { x: 2, y: 2 } }])]);
       expect(busy.status, JSON.stringify(busy)).toBe("refused");
       expect(busy.error?.code).toBe("CONTROL_BUSY");
+      /*
+       * What the other agent can do, and nothing it cannot (W3B-62): the
+       * sentence named "operation op_…" and said "Wait or request handoff",
+       * which no tool offers.
+       */
+      expect(busy.error?.message).not.toMatch(/op_|handoff/i);
+      expect(busy.error?.message).toMatch(/Wait for it to finish, then try again\./);
     } finally {
       slowInput = 0;
       done();

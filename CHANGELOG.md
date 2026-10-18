@@ -460,6 +460,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   panel kept its Allow live for about ten seconds — an Allow Yam already
   refused. A confirmation is now told to Yam's window and the cockpit at once,
   with who may use Yam (W3B-43).
+- **A call refused because another agent's call is running says what to do.**
+  It named the running operation's id and said "Wait or request handoff",
+  which nothing offers; it now says to wait for that call to finish, then try
+  again (`CONTROL_BUSY`; the id stays in its details).
 - **An agent that goes away mid-action lets go at once.** A batch holding a
   key or a button ran on to its end after its agent's host was killed; it is
   now cancelled and what it held let go of, within moments.

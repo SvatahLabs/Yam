@@ -204,7 +204,8 @@ async function beginMutation(
         requestId,
         input.session,
         "CONTROL_BUSY",
-        `Target is held by "${lease.holder}" (operation ${lease.operationId}). Wait or request handoff.`,
+        // What the caller can do: wait and call again. No tool asks for a handoff, and the operation's id is in details (W3B-62).
+        `Target is held by "${lease.holder}" while a call of theirs runs. Wait for it to finish, then try again.`,
         { holder: lease.holder, operationId: lease.operationId },
       ),
     };
