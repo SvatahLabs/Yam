@@ -101,6 +101,145 @@ function requestFor(operation: AccessOperationDescriptor, args: ParsedArgs): { p
   return { path, body: values };
 }
 
+/* ── a batch on the screen, as the log reads it (design §9; W3B-38, EX-04) ── */
+
+/** One `input` entry, as the broker writes it. */
+interface AuditedBatch {
+  readonly at?: string;
+  readonly principal?: { readonly kind?: string; readonly label?: string };
+  readonly decisions?: ReadonlyArray<Record<string, unknown>>;
+  readonly operation?: { readonly session?: string; readonly frame?: string; readonly events?: ReadonlyArray<Record<string, unknown>> };
+  readonly outcome?: string;
+}
+
+/** Why Yam refused, in words, by the refusal's code. */
+const REFUSED_WORDS: Readonly<Record<string, string>> = {
+  PERMISSION_REQUIRED: "it was not allowed",
+  ACCESS_STOPPED: "agents were stopped",
+  INVALID_ARGUMENT: "it was not a batch Yam could run",
+  STALE_REFERENCE: "the screen had changed since the agent last looked",
+  UNSUPPORTED_OPERATION: "the session takes no input on the screen",
+  CONTROL_BUSY: "someone else was using the screen",
+  OUTCOME_UNKNOWN: "it was cut short, and whether it took effect is not known",
+};
+const refusedWords = (code: string | undefined): string => REFUSED_WORDS[code ?? ""] ?? "Yam refused it";
+
+/** What a person answered a request, in words. */
+const ANSWER_WORDS: Readonly<Record<string, string>> = {
+  approved: "you allowed it",
+  denied: "you said no",
+  pending: "nobody had answered yet",
+  expired: "nobody answered in time",
+  cancelled: "it stopped asking",
+};
+
+/** Why a decision refused, by its kind. */
+const DENIED_WORDS: Readonly<Record<string, string>> = {
+  off: "you turned that Off",
+  stopped: "agents were stopped",
+  excluded: "that is kept from agents",
+  unattended: "that needs you watching, and nobody was",
+  grant: "nothing allows it",
+};
+
+/** When an entry was written: "17 October 2026, 14:22:07 UTC". */
+function whenWords(at: string | undefined): string {
+  const then = new Date(at ?? "");
+  if (!Number.isFinite(then.getTime())) return "At a time the log does not say";
+  const day = then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return `${day}, ${then.toISOString().slice(11, 19)} UTC`;
+}
+
+/** One event of a batch: what it did, where, and what came of it when it did not go through. */
+function eventWords(event: Record<string, unknown>): string {
+  const count = (n: unknown, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${String(n)} ${many}`);
+  const keys = event["keys"];
+  const pressed =
+    typeof keys === "string"
+      ? keys
+      : keys !== null && typeof keys === "object"
+        ? `${count((keys as { length?: unknown }).length, "key that types a character", "keys that type characters")}${(keys as { secret?: unknown }).secret === true ? ", a secret it declared," : ""}`
+        : "a key";
+  const button = event["button"] === "right" ? "right-" : event["button"] === "middle" ? "middle-" : "";
+  const times = event["count"] === 2 ? " twice" : event["count"] === 3 ? " three times" : "";
+  const typed = typeof event["text"] === "string" ? `typed “${event["text"]}”` : `typed ${count(event["length"], "character", "characters")}${event["secret"] === true ? ", a secret it declared," : ""}`;
+  const what: Readonly<Record<string, string>> = {
+    move: "moved the pointer",
+    click: `${button}clicked${times}`,
+    down: "pressed a button",
+    up: "let go of a button",
+    drag: "dragged",
+    scroll: "scrolled",
+    wait: "waited",
+    type: typed,
+    key: `pressed ${pressed}`,
+    keyDown: `held down ${pressed}`,
+    keyUp: `let go of ${pressed}`,
+    hold: `held ${pressed}`,
+  };
+  const app = typeof event["app"] === "string" && event["app"] !== "" ? ` in ${event["app"]}` : "";
+  const [status = "", code] = String(event["outcome"] ?? "").split(" ");
+  const came = status === "succeeded" ? "" : status === "refused" ? ` (refused: ${refusedWords(code)})` : status === "not-run" ? " (not run)" : status === "failed" ? " (it failed)" : " (what came of it is not known)";
+  return `${what[String(event["type"])] ?? "did something Yam has no words for"}${app}${came}`;
+}
+
+/** One decision of a batch, as a sentence: what it was about, the effect, and what decided it. */
+function decisionWords(one: Record<string, unknown>): string {
+  const permission = typeof one["permission"] === "string" ? one["permission"] : undefined;
+  if (permission === undefined) return one["source"] === "stop" ? "Agents were stopped, so nothing was decided." : "Nothing was decided.";
+  // A permission on the display as a whole (a shortcut, the clipboard) is said without the display's name.
+  const target = String(one["target"] ?? "");
+  const parts = said(permission, target.startsWith("display:") && permission !== "screen.view" ? [] : [target]);
+  const what = parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+  const source = String(one["source"] ?? "");
+  const scope = Array.isArray(one["scope"]) ? said(permission, (one["scope"] as unknown[]).map(String)).scope : "";
+  const forScope = scope === "" ? "" : `, for ${visibleScope(scope)}`;
+  const request = typeof one["request"] === "string" ? one["request"] : undefined;
+  const answer = ANSWER_WORDS[String(one["answer"] ?? "")] ?? "it was not answered";
+  switch (one["effect"]) {
+    case "allow": {
+      const by = source.startsWith("g_known_")
+        ? " because you set it to Allow among the programs Yam knows"
+        : one["origin"] === "policy"
+          ? ` by permission ${source}, which you gave${forScope}`
+          : one["origin"] === "approval"
+            ? ` by permission ${source}${forScope}`
+            : one["origin"] === "launch"
+              ? ` by permission ${source}, from how its server was started${one["confirmed"] === true ? ", which you confirmed" : ""}${forScope}`
+              : source === "a person"
+                ? ", as yours"
+                : " by default";
+      return `Allowed to ${what}${by}${request === undefined ? "" : `, after request ${request}: ${answer}`}.`;
+    }
+    case "ask":
+      return request === undefined ? `Asked you to let it ${what}: nobody was asked in time.` : `Asked you to let it ${what}, in request ${request}: ${answer}.`;
+    default: {
+      const why = DENIED_WORDS[String(one["kind"] ?? "")] ?? "nothing allows it";
+      return `Refused to let it ${what}: ${why}${request === undefined ? "" : `; request ${request}: ${answer}`}.`;
+    }
+  }
+}
+
+/**
+ * A batch of input on the screen, as `yam access log` reads it (design §9;
+ * W3B-38, EX-04): when, who, what each event did and where, what came of it,
+ * every decision and what made it, and the screenshot its points were in. The
+ * log said how many entries it had and nothing of them. The ids are the log's,
+ * for `yam access requests` and `yam access grants`.
+ */
+function batchWords(entry: AuditedBatch): string[] {
+  const principal = entry.principal ?? {};
+  const who = principal.kind === "person" ? "You" : principal.kind === "unattributed" ? "An unnamed program" : agentName(principal.label ?? "an agent").name;
+  const operation = entry.operation ?? {};
+  const session = operation.session === undefined ? "" : `, in session ${operation.session}`;
+  const events = (operation.events ?? []).map(eventWords).join("; ");
+  const [status = "", code] = String(entry.outcome ?? "").split(" ");
+  const came = status === "succeeded" ? "It went through." : status === "refused" ? `Refused: ${refusedWords(code)}.` : status === "failed" ? "It did not run to the end." : "What came of it is not known.";
+  const decided = (entry.decisions ?? []).map(decisionWords);
+  const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
+  return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)];
+}
+
 /** A sentence for a person, for the commands a person reads most. */
 export function accessSentence(name: string, status: number, body: unknown): string {
   const answer = body as Record<string, unknown>;
@@ -142,7 +281,8 @@ export function accessSentence(name: string, status: number, body: unknown): str
           : answer["verified"] === true
             ? [`${String(entries.length)} entries. The chain is intact: nothing was edited, removed, moved or cut off.`]
             : [`${String(entries.length)} entries. The chain is broken:`, ...((answer["problems"] ?? []) as Array<{ sentence: string }>).map((one) => `  ${one.sentence}`)];
-      return [...head, ...told].join("\n");
+      const batches = entries.filter((one) => one.kind === "input").map((one) => batchWords(one as AuditedBatch));
+      return [...head, ...told, ...(batches.length === 0 ? [] : ["Input on the screen, batch by batch:", ...batches.flat()])].join("\n");
     }
     case "grants": {
       const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string }>;

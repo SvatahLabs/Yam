@@ -433,12 +433,16 @@ One JSON line per entry, in `<state>/audit/YYYY-MM-DD.jsonl`:
 ```json
 {"seq":1042,"at":"2026-10-04T22:41:07.512Z","prev":"sha256:9f1…","hash":"sha256:4c0…",
  "kind":"input","principal":{"id":"p_7c1e","label":"Claude Code (MCP) · ~/proj","verified":true,"paired":"a_claude"},
- "decision":{"effect":"allow","source":"g_31d0","permission":"input.keyboard","target":"TextEdit"},
- "operation":{"name":"input","session":"s_19","requestId":"req_88","frame":"f_203"},
- "events":[{"type":"click","at":[412,288],"app":"TextEdit","element":{"role":"textbox","name":"Body"}},
-           {"type":"type","length":14,"secret":false}],
+ "decisions":[{"permission":"input.pointer","target":"TextEdit","effect":"allow","source":"g_31d0","scope":["TextEdit"],"origin":"policy"},
+              {"permission":"input.keyboard","target":"TextEdit","effect":"allow","source":"g_7a2e","scope":["TextEdit"],"origin":"approval",
+               "request":"ar_45d9","answer":"approved"}],
+ "operation":{"name":"input","session":"s_19","requestId":"req_88","frame":"f_203",
+   "events":[{"type":"click","at":[412,288],"app":"TextEdit","outcome":"succeeded"},
+             {"type":"type","length":14,"secret":false,"app":"TextEdit","outcome":"succeeded"}]},
  "outcome":"succeeded"}
 ```
+
+A batch is one entry, and holds its decisions (W3B-38): every permission it needed and what for, the effect, and the source — the grant, with the scope it names and where it came from (`policy`, `approval`, `launch` with whether the configuration is `confirmed`, a known program's `known`), `switch` for a capability turned *Off*, `stop`, or `default` — and, for what was asked, the request and the person's answer. They are not written as `decision` entries of their own, which only their place in the log tied to the batch. `frame` is the frame the batch was judged against: the one it named, or the latest when it named none. Every other decision is a `decision` entry with the same fields. `yam access log` reads each batch in words.
 
 `requestId` is the operation's own id (`req_…`, as every envelope carries today); access requests are `ar_…`. `hash = sha256(prev ‖ canonical(entry without hash))`, the first entry of a day's file chains to the last of the previous one, and a file removed by retention leaves a `retention-cut` entry naming the hash it cut from. The latest hash is also written to `<state>/audit/head`, so a truncated tail is detected as well as an edited, removed or reordered entry. `yam access log --verify` walks the chain. The chain detects corruption and careless edits; it does not stop the user's own processes from rewriting the chain and the head together, and says so.
 

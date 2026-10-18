@@ -80,6 +80,8 @@ export interface AuditEntry {
   readonly kind: AuditKind;
   readonly principal?: { readonly id: string; readonly kind: string; readonly label: string; readonly verified?: boolean; readonly actingFor?: string };
   readonly decision?: Record<string, unknown>;
+  /** An `input` batch's decisions (design §9; W3B-38): each permission it needed, what for, the effect and its source. */
+  readonly decisions?: ReadonlyArray<Record<string, unknown>>;
   readonly operation?: Record<string, unknown>;
   readonly outcome?: string;
   readonly detail?: Record<string, unknown>;

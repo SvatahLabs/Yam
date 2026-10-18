@@ -425,12 +425,15 @@ describe("known programs (D12)", () => {
       expect(reached("input")).toHaveLength(1);
       expect(reached("input")[0]?.guard?.pointer.all).toBe(true);
       expect(await pending()).toEqual([]);
-      // Every decision names the known program as its source, and the batch is one entry.
-      const log = (await accessBroker(me() as never, "GET", "/access/log")).body as { entries: Array<{ kind: string; decision?: { source?: string; permission?: string; known?: string }; operation?: { name?: string; session?: string } }> };
-      const decisions = log.entries.filter((one) => one.kind === "decision" && one.decision?.known === (set.body["known"] as { id: string }).id);
-      expect(decisions.map((one) => one.decision?.permission)).toEqual(expect.arrayContaining(["screen.view", "input.pointer", "input.keyboard"]));
-      expect(decisions.every((one) => one.decision?.source?.startsWith("g_known_"))).toBe(true);
-      expect(log.entries.filter((one) => one.kind === "input" && one.operation?.session === opened.sessionId)).toHaveLength(1);
+      // Every decision names the known program as its source, and the batch is one entry that holds its own (W3B-38).
+      type Decided = { source?: string; permission?: string; known?: string };
+      const log = (await accessBroker(me() as never, "GET", "/access/log")).body as { entries: Array<{ kind: string; decision?: Decided; decisions?: Decided[]; operation?: { name?: string; session?: string } }> };
+      const id = (set.body["known"] as { id: string }).id;
+      const batches = log.entries.filter((one) => one.kind === "input" && one.operation?.session === opened.sessionId);
+      expect(batches).toHaveLength(1);
+      const decisions = [...log.entries.filter((one) => one.kind === "decision" && one.decision?.known === id).map((one) => one.decision!), ...(batches[0]!.decisions ?? []).filter((one) => one.known === id)];
+      expect(decisions.map((one) => one.permission)).toEqual(expect.arrayContaining(["screen.view", "input.pointer", "input.keyboard"]));
+      expect(decisions.every((one) => one.source?.startsWith("g_known_"))).toBe(true);
       // What is not Allowed is still asked: the clipboard is at Ask.
       reset();
       const paste = await call(caller, "input", { session: opened.sessionId, events: [{ type: "key", keys: "ctrl+v" }] });

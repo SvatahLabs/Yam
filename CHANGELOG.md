@@ -397,7 +397,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   saved automation has a line for you to write in its place, and elsewhere in
   a call that declares secrets. A declared secret is withheld from
   every entry and event about the call, its decisions and any request it
-  makes, as written and percent-encoded in an address. It keeps 30 days
+  makes, as written and percent-encoded in an address. A batch of input on the screen is one
+  entry that holds what decided it — each permission it needed, what allowed
+  or refused it (a permission you gave and its scope, your answer to a
+  request, a switch, a stop) — and the screenshot its points were in, whether
+  or not the agent named one; `yam access log` reads each batch in words. It keeps 30 days
   and 100 MB unless your policy file says otherwise. An entry keeps at most
   512 characters of any value a caller chose, so no call can fill the log and
   have the size limit remove the days before it. A damaged day file — one

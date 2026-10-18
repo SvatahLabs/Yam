@@ -952,3 +952,125 @@ describe("what an agent reads of its own request", () => {
     }
   });
 });
+
+/*
+ * A batch in the audit, in design §9's shape (W3B-38; PA-13, the wave 3b
+ * contract's step 12). Every batch was one `input` entry with who, the
+ * session, the request id and each event's application and outcome — and no
+ * decision: each permission a batch needed was decided in an entry of its
+ * own, with its effect and source, and nothing tied it to the batch but where
+ * it lay in the log. And the frame was kept only when the caller named one,
+ * while the batch was judged against the latest whether it named one or not
+ * (the checker "policy", unframed MCP batches and the command line). Shown
+ * failing with the decisions written as entries of their own and the entry
+ * keeping the caller's frame: `decisions` undefined, the frame undefined.
+ */
+describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
+  type Entry = { seq: number; kind: string; decision?: Record<string, unknown>; decisions?: Array<Record<string, unknown>>; operation?: { name?: string; session?: string; frame?: string; requestId?: string }; outcome?: string };
+  const entries = async (): Promise<Entry[]> => ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Entry[] }).entries;
+  /** An agent of a configuration of its own, so what the cases above asked counts against theirs. */
+  const audited = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  const waitingFor = async (session: string): Promise<string> => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; batch?: string; status: string; preview: string[] }> }).requests;
+      const found = requests.find((one) => one.status === "pending" && one.preview.some((line) => line.startsWith("click in gedit")));
+      if (found !== undefined) return found.id;
+      await new Promise((done_) => setTimeout(done_, 20));
+    }
+    throw new Error(`no request for ${session}`);
+  };
+
+  it("holds the decisions that allowed it, each with the permission that allowed it and its scope, and the frame it was resolved against when it named none", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent whose batches are audited");
+      const pointer = await grant({ permission: "input.pointer", scope: ["gedit"], agent: "*" });
+      const keyboard = await grant({ permission: "input.keyboard", scope: ["gedit", "mousepad"], agent: "*" });
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const before = (await entries()).length;
+      const ran = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }] })) as Answer;
+      expect(ran.status, JSON.stringify(ran)).toBe("succeeded");
+      const added = (await entries()).slice(before);
+      // One entry for the batch, and none beside it.
+      expect(added.map((one) => one.kind)).toEqual(["input"]);
+      const entry = added[0]!;
+      expect(entry.operation?.session).toBe(opened.sessionId);
+      expect(entry.operation?.frame).toBe("f_1");
+      expect(entry.decisions).toEqual([
+        { permission: "input.pointer", target: "gedit", effect: "allow", source: pointer, scope: ["gedit"], origin: "policy" },
+        { permission: "input.keyboard", target: "gedit", effect: "allow", source: keyboard, scope: ["gedit", "mousepad"], origin: "policy" },
+      ]);
+      expect(entry.outcome).toBe("succeeded");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("holds the request it was asked about and the person's answer: allowed, and refused", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent that asks for its batches");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const session = opened.sessionId!;
+      for (const answer of ["approve", "deny"] as const) {
+        const before = (await entries()).length;
+        const call = callBroker(agent, "input", { session, events: [{ type: "click", at: { x: 100 + (answer === "deny" ? 1 : 0), y: 100 } }] }) as Promise<Answer>;
+        const request = await waitingFor(session);
+        await accessBroker(me(), "POST", `/access/requests/${request}/${answer}`, answer === "approve" ? { until: "once" } : {});
+        const ran = await call;
+        expect(ran.status).toBe(answer === "approve" ? "succeeded" : "refused");
+        const added = (await entries()).slice(before);
+        // The request and its answer are the person's entries; the batch's decisions are in its own.
+        expect(added.filter((one) => one.kind === "decision")).toEqual([]);
+        const entry = added.find((one) => one.kind === "input")!;
+        expect(entry.operation?.frame).toBe("f_1");
+        if (answer === "approve") {
+          expect(entry.decisions).toEqual([
+            { permission: "input.pointer", target: "gedit", effect: "allow", source: expect.stringMatching(/^g_/), scope: ["gedit"], origin: "approval", request, answer: "approved" },
+          ]);
+          expect(entry.outcome).toBe("succeeded");
+        } else {
+          expect(entry.decisions).toEqual([{ permission: "input.pointer", target: "gedit", effect: "ask", source: "default", request, answer: "denied" }]);
+          expect(entry.outcome).toBe("refused PERMISSION_REQUIRED");
+        }
+      }
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("holds the decision that refused it: a stop", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent that is stopped");
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await accessBroker(me(), "POST", "/access/stop", {});
+      const before = (await entries()).length;
+      const refused = (await callBroker(agent, "input", { session: opened.sessionId, frame: "f_1", events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(refused.error?.code).toBe("ACCESS_STOPPED");
+      const entry = (await entries()).slice(before).find((one) => one.kind === "input")!;
+      expect(entry.decisions).toEqual([{ effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" }]);
+      expect(entry.operation?.frame).toBe("f_1");
+      expect(entry.outcome).toBe("refused ACCESS_STOPPED");
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+});

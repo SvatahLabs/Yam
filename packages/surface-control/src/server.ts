@@ -71,6 +71,7 @@ import {
   visibleTo,
   isDisplaySession,
   type AccessPointContext,
+  type BatchAudit,
 } from "./access-point.js";
 import { heldUntilConfirmed, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
@@ -374,7 +375,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * changes, not their reads (design §9). What was done and to what, never
    * what was typed.
    */
-  const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown): void => {
+  const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown, decided?: BatchAudit): void => {
     const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
     if (connection.principal.kind === "person" && !mutation) return;
     const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string }; result?: { outcomes?: unknown } };
@@ -382,6 +383,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * One input batch, one entry (design §9; PA-13): the session, the frame,
      * and each event's point, application and outcome — typed text and
      * printable keys as their length — whatever came of it, a refusal too.
+     * With what decided it (W3B-38): each decision and its source, and the
+     * frame it was judged against — the latest, when the caller named none.
      */
     if (operation === "input") {
       const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number }>) : [];
@@ -392,9 +395,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           name: "input",
           ...(typeof args["session"] === "string" ? { session: args["session"] } : {}),
           ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }),
-          ...(typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
+          ...(decided?.frame !== undefined ? { frame: decided.frame } : typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
           events: inputAuditEvents(args, outcomes, { typedText }),
         },
+        ...(decided?.decisions === undefined ? {} : { decisions: decided.decisions }),
         outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
       });
       return;
@@ -2019,20 +2023,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           return;
         }
         if ("refused" in admitted) {
-          recordOperation(connection, operation as string, body.args ?? {}, admitted.refused);
+          recordOperation(connection, operation as string, body.args ?? {}, admitted.refused, admitted.audit);
           send(200, admitted.refused);
           return;
         }
         const gated = gate(connection, operation as BrokerOperation, admitted.args);
         if ("refused" in gated) {
-          recordOperation(connection, operation as string, body.args ?? {}, gated.refused);
+          recordOperation(connection, operation as string, body.args ?? {}, gated.refused, admitted.audit);
           send(200, gated.refused);
           return;
         }
         // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
         const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
         if (notYours !== undefined) {
-          recordOperation(connection, operation as string, body.args ?? {}, notYours);
+          recordOperation(connection, operation as string, body.args ?? {}, notYours, admitted.audit);
           send(200, notYours);
           return;
         }
@@ -2105,7 +2109,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         if (approved !== undefined && answer !== null && typeof answer === "object") {
           answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
         }
-        recordOperation(connection, operation as string, body.args ?? {}, answer);
+        recordOperation(connection, operation as string, body.args ?? {}, answer, admitted.audit);
         // What a person view shows as it happens (design §16.4): who holds what, and a screen captured.
         const succeeded = (answer as { status?: string } | null)?.status === "succeeded";
         if (succeeded && operation === "control" && (args["action"] === "take" || args["action"] === "release")) {
