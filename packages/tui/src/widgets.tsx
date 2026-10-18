@@ -14,7 +14,7 @@
 import { Box as InkBox, Text } from "ink";
 import { budget, columnsOf, sliceColumns, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
-import type { Cell, Line, PaneContent } from "./rows.js";
+import { cursorLine, type Cell, type Line, type PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
 import { colourOf } from "./panes.js";
 import { CHROME, ink, inkBg } from "./theme.js";
@@ -181,6 +181,8 @@ export interface FrameProps {
  */
 export function Frame(props: FrameProps): React.JSX.Element {
   const { box, content } = props;
+  // Drawn on the line it is on, never on a notice it passes over (W3B-106).
+  const cursor = cursorLine(content.lines, props.cursor);
   const inner = Math.max(1, box.width - 4);
   const footerRows = content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
@@ -204,14 +206,14 @@ export function Frame(props: FrameProps): React.JSX.Element {
   const narrow = laidOut(inner - 1);
   const visual = narrow.length > listRows ? laidOut(inner - 2) : narrow;
   const total = visual.length;
-  const cursorRow = visual.findIndex((one) => one.line === props.cursor);
+  const cursorRow = visual.findIndex((one) => one.line === cursor);
   /*
    * The cursor's line whole, where it fits (found fixing W3A-88): centred on
    * its first row, a sentence wrapped onto more rows than half the window was
    * drawn with its end below the frame, and `j` went on to the next line.
    */
-  const cursorEnd = visual.findLastIndex((one) => one.line === props.cursor);
-  const centred = window(cursorRow < 0 ? props.cursor : cursorRow, total, listRows);
+  const cursorEnd = visual.findLastIndex((one) => one.line === cursor);
+  const centred = window(cursorRow < 0 ? cursor : cursorRow, total, listRows);
   /*
    * And a line taller than the list read a row at a time, from its top: `j`
    * reads on through it before the cursor leaves it, `k` back.
@@ -274,7 +276,7 @@ export function Frame(props: FrameProps): React.JSX.Element {
     }
   } else {
     shown.forEach(({ row, line }, at) => {
-      const current = props.showCursor !== false && props.focused && line === props.cursor;
+      const current = props.showCursor !== false && props.focused && line === cursor;
       const width = body - (current ? 1 : 0);
       /*
        * The bar at the pane's edge, whatever is in the row (W3A-87): a row as

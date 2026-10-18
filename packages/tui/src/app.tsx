@@ -61,7 +61,7 @@ import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
 import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
 import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
 import { useAccess } from "./access-state.js";
-import { chosenRequest, requestKey } from "./rows.js";
+import { chosenRequest, cursorLine, requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
@@ -1143,8 +1143,10 @@ export function App(props: AppProps): React.JSX.Element {
     if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
       const by = input === "j" || key.downArrow ? 1 : -1;
       // A line taller than its pane is read a row at a time before the cursor leaves it (found fixing W3A-88).
-      const line = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines[ui.cursor[ui.focus]]?.key;
-      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus)));
+      const lines = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines ?? [];
+      const line = lines[cursorLine(lines, ui.cursor[ui.focus])]?.key;
+      // Past a notice in the list, never onto it (W3B-106).
+      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true));
       return;
     }
 

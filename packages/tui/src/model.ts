@@ -177,9 +177,13 @@ export function nextPane(ui: UiState): UiState {
 }
 
 /** `j`/`k` and the arrows, clamped to what the focused pane actually has. */
-export function moveCursor(ui: UiState, by: number, rows: number): UiState {
-  const at = ui.cursor[ui.focus];
-  const next = Math.max(0, Math.min(rows - 1, at + by));
+export function moveCursor(ui: UiState, by: number, rows: number, inert: (line: number) => boolean = () => false): UiState {
+  /* From the line it is drawn on, past any notice the cursor passes over (W3B-106); where there is none to go to, it stays. */
+  let at = Math.max(0, Math.min(rows - 1, ui.cursor[ui.focus]));
+  while (at < rows - 1 && inert(at)) at += 1;
+  let next = at + by;
+  while (next >= 0 && next < rows && inert(next)) next += by;
+  if (next < 0 || next >= rows) next = at;
   const { [ui.focus]: _read, ...rest } = ui.lineScroll ?? {};
   return { ...ui, cursor: { ...ui.cursor, [ui.focus]: next }, lineScroll: rest };
 }

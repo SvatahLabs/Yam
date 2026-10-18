@@ -2189,3 +2189,28 @@ describe("every permission on Access and how long it lasts, whole at every size 
     }
   }
 });
+
+/*
+ * W3B-106 (W3B-50's golden access-still-held): what a screen helper may still
+ * hold was drawn as the first row of "What agents may do", the cursor on it
+ * (▌) as on a permission, with `r take back the permission` in the footer.
+ * It is a notice: the cursor passes over it, and starts on the first
+ * permission.
+ */
+describe("what may still be held is a notice, not a row to choose (W3B-106)", () => {
+  it("the cursor never marks it, and starts on the first permission", async () => {
+    const status = { ...QUIET, stillHeld: [{ session: "s_1", keys: ["Shift_L"], buttons: [], at: "2026-09-09T18:44:56.000Z" }] };
+    const one = await cockpit("access", status);
+    await one.press("2");
+    const marked = (): string => plain(one.frame()).split("\n").filter((row) => row.includes("▌")).join("\n");
+    expect(plain(one.frame())).toContain("Shift may still be held down");
+    expect(marked()).not.toMatch(/held down|let go/);
+    expect(marked()).not.toBe("");
+    // Down and back up: never onto it.
+    await one.press("j");
+    await one.press("k");
+    await one.press("k");
+    expect(marked()).not.toMatch(/held down|let go/);
+    expect(marked()).not.toBe("");
+  });
+});

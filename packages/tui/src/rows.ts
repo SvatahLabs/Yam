@@ -90,6 +90,22 @@ export interface Line {
    * on the screen runs it.
    */
   readonly offer?: string;
+  /**
+   * A notice in a list, not a row to choose (W3B-106): the cursor passes over
+   * it — `j`, `k` and where it starts — so nothing is drawn as chosen on it
+   * and nothing a key does to the chosen row can be asked of it. What a screen
+   * helper may still hold was the first row of "What agents may do", the
+   * cursor on it, with `r take back the permission` beside it.
+   */
+  readonly inert?: true;
+}
+
+/** The line the cursor is on: `at`, or the next line after it that is not a notice, or the last one before it that is not (W3B-106). */
+export function cursorLine(lines: readonly Line[], at: number): number {
+  if (lines[at]?.inert !== true) return at;
+  for (let next = at + 1; next < lines.length; next += 1) if (lines[next]?.inert !== true) return next;
+  for (let back = at - 1; back >= 0; back -= 1) if (lines[back]?.inert !== true) return back;
+  return at;
 }
 
 /**
@@ -1382,9 +1398,9 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
       title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
       empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
       lines: [
-        // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone.
+        // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
         ...(state.stillHeld ?? []).flatMap((held) =>
-          wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+          wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
         ),
         // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
         ...(state.unreached === undefined

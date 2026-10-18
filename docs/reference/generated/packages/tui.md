@@ -50,7 +50,7 @@
 | `loadUi` | function | `export async function loadUi(` | Load a screen and build the state around it. |
 | `mainRows` | variable | `mainRows = (state: UiState["state"], now?: number): number =>` | How many rows the main pane has. |
 | `MouseEvent` | interface | `export interface MouseEvent` | One thing a person did with the mouse, in character cells, one-based as the terminal counts. |
-| `moveCursor` | function | `export function moveCursor(ui: UiState, by: number, rows: number): UiState` | `j`/`k` and the arrows, clamped to what the focused pane actually has. |
+| `moveCursor` | function | `export function moveCursor(ui: UiState, by: number, rows: number, inert: (line: number) => boolean = () => false): UiState` | `j`/`k` and the arrows, clamped to what the focused pane actually has. |
 | `moveSelection` | variable | `moveSelection = (at: number, by: number, total: number): number =>` | Where the selection goes, clamped, with nothing to wrap around to. |
 | `nextPane` | function | `export function nextPane(ui: UiState): UiState` |  |
 | `own` | function | `export function own(options: OwnOptions = {}): Owned` | Take the terminal, and answer with the way back. |
