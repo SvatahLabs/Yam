@@ -336,6 +336,37 @@ describe("a person's answer to what a held flag allows (D10)", () => {
     });
   }
 
+  /*
+   * And what a person allowed every agent before it asked (W3B-30's re-check,
+   * check-broker): a held flag is an allow waiting for a person, so it never
+   * leaves an agent with less than it would have without it. With the
+   * person's `program.start=*` for every agent, an agent with no flags started
+   * bash, and one whose configuration said `--allow-program bash` was asked:
+   * the held flag names bash, so it was narrower than the person's `*`, and
+   * ranked first.
+   */
+  it("lets the program start that a person allowed every agent, though a held flag names it", async () => {
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    const given = await accessBroker(person(), "POST", "/access/grants", { permission: "program.start", scope: ["*"], agent: "*", until: "1h" });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    try {
+      // A host and a server of their own (93, 103): the cases above asked for theirs as often as a minute allows.
+      byPid.set(93, proc(93, 1, { executable: "/usr/bin/a-third-agent-host", session: 93, ...off }));
+      byPid.set(103, proc(103, 93, { session: 93, ...off }));
+      for (const flags of [{}, { allowPrograms: ["bash"] }]) {
+        const address = agent(flags, 103);
+        reached.length = 0;
+        const answer = (await callBroker(address, "connect", { adapter: "process", app: "bash" })) as Answer;
+        expect(answer.status, `${JSON.stringify(flags)}: ${JSON.stringify(answer)}`).toBe("succeeded");
+        await goodbyeBroker(address);
+      }
+    } finally {
+      await accessBroker(person(), "DELETE", `/access/grants/${(given.body as { grant: { id: string } }).grant.id}`);
+      watch.abort();
+    }
+  });
+
   it("lets the display open once a person allows what a held --grant screen.view=* asks for", async () => {
     const watch = new AbortController();
     holdView(await openAccessEvents(person(), watch.signal, "watch"));

@@ -513,7 +513,16 @@ export function decide(principal: Principal, check: Check, context: DecisionCont
    * call the person had just allowed was refused (the wave 3b verification).
    */
   const asksFirst = (grant: Grant): number => (grant.effect === "ask" && grant.reason !== UNCONFIRMED ? 0 : 1);
-  const ranked = [...deciding].sort(
+  /*
+   * And so it never leaves an agent with less than it would have without it:
+   * where a person allowed this — by their policy or an answer — a held flag
+   * has no say, however narrow. It named bash, the person's grant said `*`
+   * for every agent, and the agent with the flag was asked where one without
+   * it went ahead (W3B-30's re-check).
+   */
+  const personAllows = deciding.some((grant) => grant.effect === "allow" && (grant.origin === "policy" || grant.origin === "approval"));
+  const weighed = personAllows ? deciding.filter((grant) => !(grant.effect === "ask" && grant.reason === UNCONFIRMED)) : deciding;
+  const ranked = [...weighed].sort(
     (a, b) =>
       specificity(b) - specificity(a) ||
       asksFirst(a) - asksFirst(b) ||
