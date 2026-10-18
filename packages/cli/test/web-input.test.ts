@@ -39,6 +39,9 @@ import {
   type RunningBroker,
 } from "@svatah/yam-surface-control";
 import { PlaywrightSurface } from "@svatah/yam-adapter-playwright";
+import { coordinatesIn } from "@svatah/yam-schema";
+import { compileTrajectory, trajectoryLineSchema } from "@svatah/yam-trajectory";
+import { createServer, type Server } from "node:http";
 import { startSampleApp, type SampleServer } from "sample-web";
 
 const DESKTOP = process.platform === "darwin" ? "ax" : process.platform === "win32" ? "uia" : "atspi";
@@ -290,6 +293,93 @@ describe("points inside a page, through the broker (CC-12, CA-K09)", () => {
     } finally {
       await op(first, "close", { session });
     }
+  }, 60_000);
+});
+
+/*
+ * Scenario 7 in a page (CC-21, CA-K10; W3B-63). A web session's click by
+ * point carries the page's hit-test, as a display session's does (design
+ * §15: "the page's `elementFromPoint`"): the control under the point, its
+ * role and name, so promotion says "Click the Save button" with an
+ * unverified binding, and a click on a canvas or on plain text is a line to
+ * write. A page of this test's own, laid out at fixed points, so the points
+ * are known without asking the page.
+ *
+ * Shown failing without it: the page answered no hit-test, so the Save click
+ * was "a pixel action on an unlabelled region (a click)" with no binding.
+ */
+const PIXELS_PAGE = `<!doctype html><html><head><title>Pixels</title></head>
+<body style="margin:0;font:16px sans-serif">
+<button id="save" style="position:absolute;left:20px;top:20px;width:120px;height:40px">Save</button>
+<button id="publish" style="position:absolute;left:160px;top:20px;width:200px;height:40px"><span id="publish-label" style="display:inline-block;width:150px">Publish now</span></button>
+<canvas id="pad" width="300" height="150" style="position:absolute;left:20px;top:100px;border:1px solid #888"></canvas>
+<p id="note" style="position:absolute;left:20px;top:300px;margin:0">Plain text, labelling nothing.</p>
+</body></html>`;
+
+describe("pixels become steps in a page (scenario 7 on the web; CC-21, CA-K10)", () => {
+  let server: Server;
+  let origin: string;
+  beforeAll(async () => {
+    server = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(PIXELS_PAGE);
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    origin = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+  });
+  afterAll(async () => {
+    await new Promise((done) => server?.close(done));
+  });
+
+  it("gives a click on a labelled button its sentence with an unverified web binding, and a canvas click an unbound line", async () => {
+    const opened = await op(person(), "connect", { url: `${origin}/pixels` });
+    expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+    const session = opened.result!.sessionId!;
+    type Read = { result: { steps: unknown[]; events: Array<{ kind: string; data?: unknown }> } };
+    let read: Read | undefined;
+    let ran: Answer | undefined;
+    try {
+      const shot = await op(person(), "screenshot", { session });
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      ran = await op(person(), "input", {
+        session,
+        frame: shot.result!.frame!.id,
+        events: [
+          // The Save button; the label inside the Publish button (the element there is the span); the canvas; plain text; a key.
+          { type: "click", at: { x: 80, y: 40 } },
+          { type: "click", at: { x: 230, y: 40 } },
+          { type: "click", at: { x: 170, y: 175 } },
+          { type: "click", at: { x: 60, y: 309 } },
+          { type: "key", keys: "Tab" },
+        ],
+      });
+      expect(ran.status, JSON.stringify(ran)).toBe("succeeded");
+      read = (await callBroker(person(), "events", { session })) as Read;
+    } finally {
+      await op(person(), "close", { session });
+    }
+    const steps = read!.result.steps.filter((one) => (one as { call?: string }).call === "input");
+    expect(steps).toHaveLength(5);
+    // The step keeps the control's role and name and the page it was on: never the point.
+    expect(steps[0]).toMatchObject({ args: { type: "click", element: { role: "button", name: "Save" } }, url: `${origin}/pixels` });
+    expect((steps[1] as { args: unknown }).args).toMatchObject({ type: "click", element: { role: "button", name: "Publish now" } });
+    expect((steps[2] as { args: { element?: unknown } }).args.element).toBeUndefined();
+    expect((steps[3] as { args: { element?: unknown } }).args.element).toBeUndefined();
+    expect(coordinatesIn(steps)).toEqual([]);
+    // The session's event keeps the frame, the point in the viewport and the element, for a person reading Activity; the agent's answer none of it.
+    const dispatched = read!.result.events.filter((one) => one.kind === "input.dispatched").map((one) => one.data as { outcomes: Array<Record<string, unknown>> });
+    expect(dispatched[0]!.outcomes[0]).toMatchObject({ status: "succeeded", point: { x: 80, y: 40 }, element: { role: "button", name: "Save" } });
+    expect((ran!.result as Record<string, unknown>)["hits"]).toBeUndefined();
+
+    const compiled = compileTrajectory(steps.map((one) => trajectoryLineSchema.parse(one)), { now: "2026-10-17T00:00:00.000Z", storyName: "Pixels to a flow" });
+    const flow = compiled.proposal.flow;
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual(["Click the Save button", "Click the Publish now button", 'Press "Tab"']);
+    expect(flow.split("\n").filter((line) => line.includes("a pixel action on an unlabelled region (a click)"))).toHaveLength(2);
+    // Bindings for a page: keyed by its path, on the web, unverified, found by role and name.
+    const save = compiled.proposal.bindings.find((one) => one.phrases.includes("the Save button"));
+    expect(save?.entries[0]).toMatchObject({ verified: false, context: { platform: "web", pattern: "/pixels" } });
+    expect(save?.entries[0]?.candidates).toContainEqual(expect.objectContaining({ by: "role", role: "button", name: "Save" }));
+    expect(coordinatesIn(compiled.proposal)).toEqual([]);
   }, 60_000);
 });
 

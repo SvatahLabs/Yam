@@ -82,8 +82,12 @@ test.describe("input through the page's own mouse and keyboard (design §12.1)",
     expect(await result()).toBe("");
     // On the painted button: approved.
     const ran = await surface.input({ frame: frame.id, events: [{ type: "click", at: { x: Math.round(box.left + 160), y: Math.round(box.top + 57) } }] });
-    expect(inputResultSchema.parse(ran)).toEqual(ran);
+    // The evidence beside the answer is the broker's, never the agent's (design §15): the rest is an InputResult.
+    const { hits, ...answer } = ran;
+    expect(inputResultSchema.parse(answer)).toEqual(answer);
     expect(ran).toMatchObject({ outcomes: [{ index: 0, type: "click", status: "succeeded" }], verified: false });
+    // A canvas is a picture: the hit-test names no element inside it, so promotion makes it a line to write (CC-21).
+    expect(hits).toEqual([{ index: 0, frame: frame.id, point: { x: Math.round(box.left + 160), y: Math.round(box.top + 57) }, url: expect.stringContaining("/widgets") }]);
     expect(await result()).toBe("approved");
   });
 

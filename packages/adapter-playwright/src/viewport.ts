@@ -26,7 +26,8 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "playwright";
 import type { DisplayPoint, Frame, FrameRequest, InputEvent, InputOutcome, InputRequest, InputResult } from "@svatah/yam-schema";
-import { DataError, UnsupportedError } from "@svatah/yam-surface";
+import { DataError, UnsupportedError, type HitElement, type InputHit, type InputRun } from "@svatah/yam-surface";
+import { elementAtPointScript, type RawHit } from "./page-script.js";
 
 /** What a viewport frame names as its display (design §11.1: the Viewport space). */
 export const VIEWPORT_DISPLAY = "viewport";
@@ -39,6 +40,8 @@ const TYPE_PACE_MS = 8;
 /** The screen settles (design §12.5): two looks this far apart that are the same, for at most `SETTLE_MAX_MS`. */
 const SETTLE_GAP_MS = 100;
 const SETTLE_MAX_MS = 1_000;
+/** How long a hit-test may take before the event goes without one: a page held by a dialog answers nothing. */
+const HIT_TEST_MS = 1_000;
 
 /* ── key names ──────────────────────────────────────────────────────────── */
 
@@ -456,7 +459,7 @@ export class ViewportInput {
    * not succeed and answering every one. `verified` is false: that the page
    * was sent an event is not proof of what it did with it (SF-11).
    */
-  async run(request: InputRequest, options: { signal?: AbortSignal; screenshotPath?: string } = {}): Promise<InputResult> {
+  async run(request: InputRequest, options: { signal?: AbortSignal; screenshotPath?: string } = {}): Promise<InputRun> {
     const events = request.events;
     const refuse = (index: number, refusal: Refusal): InputResult => ({
       outcomes: events.map((event, at): InputOutcome =>
@@ -486,6 +489,21 @@ export class ViewportInput {
       this.cursorPage = page;
     }
     const outcomes: InputOutcome[] = [];
+    /*
+     * The evidence beside each outcome (design §15; CC-13, CC-21): the frame,
+     * the point in the viewport, the page's URL and the control the page's
+     * hit-test found there. Taken just before each event is sent, so it is
+     * of what that event reached — after a click before it opened a menu, the
+     * menu's item. An event that did not succeed keeps only the frame and the
+     * point. The broker keeps it from the agent's answer.
+     */
+    const hits: InputHit[] = [];
+    const evidence = (index: number, point: Css | undefined, extra: { url?: string; element?: HitElement } = {}): InputHit => ({
+      index,
+      ...(frame === undefined ? {} : { frame: frame.frame.id }),
+      ...(point === undefined ? {} : { point: { x: point.x, y: point.y } }),
+      ...extra,
+    });
     // Read afresh each time: a stop can come while an event is being sent.
     const aborted = (): boolean => options.signal?.aborted === true;
     let stopped: InputOutcome | undefined;
@@ -508,6 +526,9 @@ export class ViewportInput {
         continue;
       }
       const typed = { count: 0 };
+      const point = this.pointOf(step);
+      const element = point === undefined ? undefined : await this.elementAt(page, point);
+      const url = page.isClosed() ? undefined : page.url();
       try {
         await this.send(page, step, typed, options.signal);
         if (aborted() && (step.type === "type" || step.type === "hold" || step.type === "wait")) {
@@ -516,15 +537,17 @@ export class ViewportInput {
           continue;
         }
         outcomes.push({ index, type, status: "succeeded" });
+        hits.push(evidence(index, point, { ...(url === undefined ? {} : { url }), ...(element === undefined ? {} : { element }) }));
       } catch (err) {
         const first = (err instanceof Error ? err.message : String(err)).split("\n")[0]!;
         stopped = { index, type, status: "failed", code: "OUTCOME_UNKNOWN", reason: `The page did not take this event: ${first}`, ...(step.type === "type" ? { typed: typed.count } : {}) };
         outcomes.push(stopped);
       }
+      if (hits[hits.length - 1]?.index !== index) hits.push(evidence(index, point));
     }
     if (stopped !== undefined) await this.release(page);
 
-    const result: InputResult = { outcomes, verified: false };
+    const result: InputRun = { outcomes, verified: false, hits };
     const inFrame = (taken: Frame): { x: number; y: number } => ({
       x: Math.round((this.cursor.x - taken.origin.x) / taken.scale),
       y: Math.round((this.cursor.y - taken.origin.y) / taken.scale),
@@ -535,6 +558,41 @@ export class ViewportInput {
       return { ...result, frame: taken, cursor: inFrame(taken) };
     }
     return frame === undefined ? result : { ...result, cursor: inFrame(frame.frame) };
+  }
+
+  /** Where a pointer step acts, in the viewport: its point, or where the mouse already is. */
+  private pointOf(step: Step): Css | undefined {
+    switch (step.type) {
+      case "move":
+        return step.at;
+      case "drag":
+        return step.from;
+      case "click":
+      case "down":
+      case "up":
+      case "scroll":
+        return step.at ?? this.cursor;
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * The control under a point (design §15: the page's `elementFromPoint`;
+   * `elementAtPoint` says which element that is), or nothing: also when the
+   * page does not answer within `HIT_TEST_MS`, as a page held by a dialog
+   * does not. A hit-test that fails costs the event its evidence, never the
+   * event.
+   */
+  private async elementAt(page: Page, at: Css): Promise<HitElement | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), HIT_TEST_MS)));
+    try {
+      const hit = (await Promise.race([page.evaluate(elementAtPointScript(at)) as Promise<RawHit | null>, late]).catch(() => null)) ?? undefined;
+      return hit === undefined ? undefined : { role: hit.role, name: hit.name, ...(hit.description === undefined ? {} : { description: hit.description }) };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Whether a pointer step's frame still describes the page in front (design §11.3, for a page). */

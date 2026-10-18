@@ -32,7 +32,6 @@ import type {
   Frame as ViewportFrame,
   FrameRequest,
   InputRequest,
-  InputResult,
   Predicate,
   ReadKind,
   Ref,
@@ -43,7 +42,7 @@ import type {
   SurfaceKind,
 } from "@svatah/yam-schema";
 import { DEFAULT_IGNORE_ATTRIBUTES } from "@svatah/yam-schema";
-import type { AgentSurface, ObservedEvent } from "@svatah/yam-surface";
+import type { AgentSurface, InputRun, ObservedEvent } from "@svatah/yam-surface";
 import {
   ActionabilityError,
   cookiesFor,
@@ -190,7 +189,9 @@ export const PLAYWRIGHT_CAPABILITIES: Capabilities = {
   /*
    * Points inside a page (computer-control CC-12, CA-K09): the page's own mouse
    * and keyboard, in its viewport's frame. Not the clipboard, which is the
-   * computer's, and not hit-testing, which `point` brings (CA-K10).
+   * computer's, and not `hitTest`, which says which window and application
+   * are under a point: a page has neither. The control under each event's
+   * point is the evidence `input` answers the broker (design §15, CA-K10).
    */
   pointer: true,
   keyboard: true,
@@ -1599,7 +1600,7 @@ export class PlaywrightSurface implements AgentSurface {
    * through the page's own mouse and keyboard, with points in a viewport
    * frame. A page needs no guard set — nothing leaves it — so none is read.
    */
-  async input(request: InputRequest, options: { signal?: AbortSignal; screenshotPath?: string } = {}): Promise<InputResult> {
+  async input(request: InputRequest, options: { signal?: AbortSignal; screenshotPath?: string } = {}): Promise<InputRun> {
     const page = this.page();
     const before = page.url();
     const result = await this.viewport.run(request, options);

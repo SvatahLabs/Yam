@@ -311,6 +311,17 @@ describe("events on the screen become steps, never points (CC-13, CC-21)", () =>
     expect(entry.candidates[0]).toMatchObject({ by: "role", role: "button", name: "Save" });
   });
 
+  // W3B-63: a click in a page carries its URL and no application; its binding is the web's, by the URL's path.
+  it("keys a page's element by its URL's path, on the web", () => {
+    const compiled = compileTrajectory(
+      [{ ...input(1, { type: "click", element: { role: "button", name: "Save" } }), url: "http://127.0.0.1:4000/pixels?x=1" } as TrajectoryLine],
+      { now: "2026-10-14T00:00:00.000Z" },
+    );
+    expect(compiled.proposal.flow).toMatch(/^ {2}Click the Save button$/m);
+    expect(compiled.proposal.bindings.map((one) => one.id)).toEqual(["proposed.pixels.save-button"]);
+    expect(compiled.proposal.bindings[0]!.entries[0]!.context).toMatchObject({ platform: "web", pattern: "/pixels" });
+  });
+
   /*
    * W3B-64: a key became `Press the "Tab" key`, which no sentence pattern
    * matches (E_NO_MATCH), so every promoted key was a line to write.

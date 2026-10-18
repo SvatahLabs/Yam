@@ -115,6 +115,8 @@ export interface InputHit {
   readonly application?: string;
   /** The receiving window's id, as the window system names it. */
   readonly window?: string;
+  /** For an event in a page: the page's URL when it was sent, where a binding for its element applies. */
+  readonly url?: string;
   readonly element?: HitElement;
 }
 

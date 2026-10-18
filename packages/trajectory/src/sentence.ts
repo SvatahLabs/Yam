@@ -459,6 +459,8 @@ function draftForInput(
   const element = hitElementOf(args["element"]);
   const describe = element === undefined ? undefined : describeHit(element);
   const phrase = describe === undefined ? undefined : phraseFor(describe);
+  // An event in a page has its URL and no application: its binding is the web's, by the URL's path, as `act`'s is.
+  const inPage = application === undefined && line.url !== undefined;
   const step: Omit<DraftStep, "sentence" | "why"> = {
     ...base,
     alone: true,
@@ -466,11 +468,15 @@ function draftForInput(
       ? {}
       : {
           element: { phrase, describe },
-          context: {
-            platform: "desktop",
-            pattern: application ?? "*",
-            page: application === undefined ? "screen" : application.replace(/[^A-Za-z0-9]+/g, " ").trim() || "screen",
-          },
+          ...(inPage
+            ? {}
+            : {
+                context: {
+                  platform: "desktop",
+                  pattern: application ?? "*",
+                  page: application === undefined ? "screen" : application.replace(/[^A-Za-z0-9]+/g, " ").trim() || "screen",
+                },
+              }),
         }),
   };
   if (line.error !== undefined) return { ...step, why: `${what}${where} that failed: ${line.error}` };

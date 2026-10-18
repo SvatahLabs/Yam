@@ -441,6 +441,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A click by point in a web page, saved as an automation, names what it
+  clicked.** A click on the page's Save button came out as "a pixel action on
+  an unlabelled region", with nothing to find it by. Each click, press, scroll
+  or drag in a page now records the control under it — its role and name, as
+  the page's accessibility gives them, never the point — so it becomes "Click
+  the Save button" with an unverified binding for that page. A click on a
+  canvas, on plain text or on a control with no name is still a line to write.
+  The session's events show the point and the control for each click; the
+  agent's answer shows neither.
 - **A key pressed in a session you save as an automation is a step.** It was
   written `Press the "Tab" key`, which a flow does not take, so every key came
   out as a line to write; it is now `Press "Tab"` (and `Press "Tab" in the

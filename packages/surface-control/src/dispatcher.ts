@@ -1332,6 +1332,7 @@ function evidenceOf(hit: InputHit | undefined): Record<string, unknown> {
     ...(hit.point === undefined ? {} : { point: { x: hit.point.x, y: hit.point.y } }),
     ...(hit.application === undefined ? {} : { application: hit.application }),
     ...(hit.window === undefined ? {} : { window: hit.window }),
+    ...(hit.url === undefined ? {} : { url: hit.url }),
     ...(hit.element === undefined ? {} : { element: hit.element }),
   };
 }
@@ -1423,6 +1424,8 @@ function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], 
   return {
     call: "input",
     args: kept,
+    // In a page, the page it was on, as `act` records it: where a binding for its element applies (CC-21).
+    ...(hit?.url === undefined || outcome.status !== "succeeded" ? {} : { url: hit.url }),
     ...(outcome.status === "failed" ? { error: outcome.reason ?? "The event did not run to the end." } : {}),
   };
 }
