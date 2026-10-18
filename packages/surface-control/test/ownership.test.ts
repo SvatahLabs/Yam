@@ -29,6 +29,7 @@ import {
 } from "../src/index.js";
 import { confirmAgent } from "./fixtures/confirm.js";
 import { holdView } from "./fixtures/hold-view.js";
+import { scopeCovers } from "../src/decide.js";
 
 /**
  * The desktop adapter this host's broker accepts. The fake surface stands in
@@ -923,6 +924,46 @@ describe("the terminal views' answers while an agent may type into a terminal (W
       await goodbyeBroker(asker);
       byPid.delete(31);
       byPid.delete(321);
+    }
+  });
+  /*
+   * A terminal is not only what the table names one (the wave 3b
+   * verification's second re-check of W3B-56). Terminator is a python script:
+   * its windows are covered by `python3.12` and `exe:/usr/bin/python3.12`,
+   * its process's executable, and an editor's integrated terminal is the
+   * editor's window. A grant naming either let an agent type into a terminal
+   * that may host a watch inside tmux, and the watch's `t` approved.
+   */
+  it("counts a grant naming an interpreter or an editor with a terminal as typing into a terminal", async () => {
+    clock += 61_000;
+    byPid.set(31, proc(31, 10, { group: 31, foreground: 31 }));
+    const commandLine = () => ({ url: broker.url, token, instance: `command-line-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 31 } });
+    byPid.set(322, proc(322, 10, { terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+    const asker = await ready(agent(322, "types-through-python"));
+    const typists = async (): Promise<unknown> => ((await accessBroker(commandLine(), "GET", "/access")).body as { terminalTypists?: unknown }).terminalTypists;
+    const watch = new AbortController();
+    holdView(await openAccessEvents(person(), watch.signal, "watch"));
+    // What such a grant covers: Terminator, by its process's executable.
+    const terminator = { permission: "input.keyboard" as const, target: "Terminator", display: ":0", application: { names: ["python3.12", "terminator"], executable: "/usr/bin/python3.12", sensitive: "terminals" } };
+    expect(scopeCovers("input.keyboard", "python3.12", terminator)).toBe(true);
+    expect(scopeCovers("input.keyboard", "exe:/usr/bin/python3.12", terminator)).toBe(true);
+    try {
+      const asked = (await accessBroker(asker, "POST", "/access/requests", { asks: [{ permission: "program.start", scope: ["uptime"] }], reason: "the terminal views" })).body as { request?: { id: string } };
+      expect(asked.request, JSON.stringify(asked)).toBeDefined();
+      const waiting = asked.request!.id;
+      for (const scope of ["python3.12", "exe:/usr/bin/python3.12", "code", "Visual Studio Code"]) {
+        const granted = (await accessBroker(commandLine(), "POST", "/access/grants", { permission: "input.keyboard", scope: [scope], agent: "*", until: "15m" })).body as { grant: { id: string } };
+        expect(await typists(), scope).toEqual(["every agent"]);
+        expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/approve`, { until: "disconnect" })).status, scope).toBe(403);
+        expect((await accessBroker(commandLine(), "DELETE", `/access/grants/${granted.grant.id}`)).status).toBe(200);
+      }
+      // Nothing was allowed; no is still the watch's.
+      expect((await accessBroker(person(), "POST", `/access/requests/${waiting}/deny`, {})).status).toBe(200);
+    } finally {
+      watch.abort();
+      await goodbyeBroker(asker);
+      byPid.delete(31);
+      byPid.delete(322);
     }
   });
 });

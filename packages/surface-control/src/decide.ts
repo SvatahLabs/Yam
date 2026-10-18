@@ -629,7 +629,18 @@ export function sensitiveName(target: string): boolean {
  * cockpit's and the watch's answers that raise access are off (W3B-56).
  */
 export function terminalName(target: string): boolean {
-  return sensitiveCategoryOf(target) === "terminals";
+  /*
+   * Or may host one: a program that runs code — an editor's integrated
+   * terminal is the editor's window — and an interpreter or a shell, which a
+   * terminal written as a script runs as (Terminator is `python3.12`, and a
+   * grant naming it, or `exe:/usr/bin/python3.12`, covers its windows). Each
+   * counted only as a terminal let an agent type `t` into a watch in tmux
+   * there (the wave 3b verification's second re-check of W3B-56).
+   */
+  const category = sensitiveCategoryOf(target);
+  if (category === "terminals" || category === "runs code") return true;
+  const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
+  return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
 }
 
 /** What a switch that is *Off* says: which one, and that no grant changes it. */
