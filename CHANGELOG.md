@@ -464,6 +464,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   username field` for a key pressed on an element). A run of keys in one
   event, such as `ctrl+a Delete` or a key pressed three times, is a line to
   write, a Press step for each.
+- **`yam stop` stops at once.** It loaded every adapter Yam has — Playwright,
+  Appium and the rest — before it read the word `stop`, so the stop was
+  written about 450 ms after the command started, and seconds on a busy
+  machine. It now writes the stop before it loads anything else, in about
+  80 ms; `yam --version` answers sooner too (W3B-82).
 - **Allowing an agent to see your screen no longer lets it click and type
   there.** Approving the request to open the screen also granted the pointer
   and the keyboard on everything on it; it now grants what the request said.

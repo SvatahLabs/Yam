@@ -18,7 +18,8 @@
 import { accessBroker, helloBroker, openAccessEvents, type BrokerAddress } from "@svatah/yam-surface-control";
 import type { CommandIo } from "@svatah/yam-bindings-cli";
 import { connectToBroker } from "./commands/surface-control.js";
-import { followedBrokers, followedUnreadable, resumeEverywhere, triggerStop } from "./commands/access.js";
+import { followedBrokers, followedUnreadable, resumeEverywhere } from "./commands/access.js";
+import { triggerStop } from "./commands/stop.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { ACCESS_READ_WAIT_MS } from "./access-routes.js";
 

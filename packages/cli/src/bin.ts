@@ -7,7 +7,7 @@
  * code, which is part of the contract in LLD §15, is a return value rather than a
  * side effect.
  */
-import { main } from "./cli.js";
+import { plainStop } from "./stop-argv.js";
 
 /**
  * Let the output reach the other end before the process goes (T18, SF-06).
@@ -41,10 +41,31 @@ async function flush(stream: NodeJS.WriteStream): Promise<void> {
   ]);
 }
 
-const code = await main(process.argv.slice(2), {
-  out: (text) => process.stdout.write(`${text}\n`),
-  err: (text) => process.stderr.write(`${text}\n`),
-});
+const argv = process.argv.slice(2);
+const io = {
+  out: (text: string) => process.stdout.write(`${text}\n`),
+  err: (text: string) => process.stderr.write(`${text}\n`),
+};
+
+/*
+ * `yam stop` before anything else is loaded (W3B-82; PA-08, design §8: every
+ * way of stopping within 200 ms). The command table imports every adapter —
+ * Playwright's, Appium's, the bindings' whole command line — and `yam stop`
+ * waited 420–458 ms for them before it wrote its stop, 2.4 s on a loaded
+ * machine. A plain stop goes straight to the module that writes it; anything
+ * else, `yam stop --help` included, is the whole command line's. Both are
+ * imported here, not at the top, so neither loads for the other (the build
+ * splits them, tsup.config.ts).
+ */
+const fast = plainStop(argv);
+let code: number;
+if (fast !== undefined) {
+  const { stop, useRegistry } = await import("./commands/stop.js");
+  useRegistry(fast.registry);
+  code = await stop(fast.agent, fast.json, io);
+} else {
+  code = await (await import("./cli.js")).main(argv, io);
+}
 
 await flush(process.stdout);
 await flush(process.stderr);

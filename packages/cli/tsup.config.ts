@@ -28,4 +28,15 @@ export default defineConfig({
   // The help topics, as markdown, beside the code that prints them (T14.3).
   publicDir: "public",
   banner: { js: "" },
+  /*
+   * Split, so `bin.ts` can load `yam stop` without the command table (W3B-82).
+   *
+   * Unsplit, every module the executable could reach was in `bin.js`, and an
+   * import of another package in any of them — every adapter's, Playwright's —
+   * was hoisted to the top of it and loaded before a word of the command line
+   * was read: `yam --version` took 449 ms, and a `yam stop` as long before it
+   * wrote its stop. Split, each dynamic import is a file of its own that
+   * imports only what it uses.
+   */
+  splitting: true,
 });

@@ -17,7 +17,8 @@
  */
 import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
 import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
-import { followedBrokers, followedUnreadable, triggerStop } from "./commands/access.js";
+import { followedBrokers, followedUnreadable } from "./commands/access.js";
+import { triggerStop } from "./commands/stop.js";
 import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
 import { openSetting } from "./open-setting.js";
 
