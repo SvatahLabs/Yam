@@ -189,8 +189,8 @@ describe("pixels to a flow: the proposal holds no coordinate (scenario 7, P0; CC
     expect(steps.map((one) => (one as { args: { keys?: string } }).args.keys)).toEqual([undefined, "[REDACTED]", "[REDACTED]", "[REDACTED]", "[REDACTED]", "Return"]);
     const compiled = compileTrajectory(steps.map((one) => trajectoryLineSchema.parse(one)), { now: "2026-10-17T00:00:00.000Z", storyName: "A secret by key" });
     const flow = compiled.proposal.flow;
-    // The named key keeps its sentence (the grammar's own reading of it is not this test's).
-    expect(flow).toContain('Press the "Return" key');
+    // The named key keeps its own Press step.
+    expect(flow).toContain('Press "Return"'); // the grammar's pattern 11 (W3B-64)
     const written = flow.split("\n").filter((line) => line.includes("a key that types a character in gedit was withheld"));
     expect(written).toHaveLength(4);
     expect(flow).not.toMatch(/"(?:Z|q|7|minus)"/);
