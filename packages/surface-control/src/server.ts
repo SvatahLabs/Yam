@@ -437,7 +437,14 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       // The request as it may be told: a secret the call declared is in no event and no entry (W1B-22).
       const secrets = event.secrets ?? [];
       const asks = event.request.asks.map((one) => ({ ...one, scope: one.scope.map((entry) => withoutSecrets(entry, secrets)) }));
-      const request = secrets.length === 0 ? event.request : { ...event.request, asks, preview: event.request.preview.map((line) => withoutSecrets(line, secrets)) };
+      /*
+       * Its preview is kept with the secrets withheld already, by a call and by
+       * a batch alike, so it is told as kept: withheld again, a second secret
+       * matched across the first's "[secret]" and the words after it, and the
+       * live views read "press [secret[secret]" where the list said "press
+       * [secret] in gedit" (W3B-28's re-check).
+       */
+      const request = secrets.length === 0 ? event.request : { ...event.request, asks };
       // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
       views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }) });
       record("access", {

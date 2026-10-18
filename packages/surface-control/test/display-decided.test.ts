@@ -856,6 +856,58 @@ describe("a secret a batch declared, in the request a person reads", () => {
       await revokeAll();
     }
   });
+
+  /*
+   * The request's event and the request kept say the same (W3B-28's
+   * re-check, check-broker). The preview is kept with the secrets withheld
+   * already; the event withheld them again, and a second secret could then
+   * match across the first's "[secret]" and the words after it — so with
+   * "] in gedit" and then "Zq9" declared, the live views read "press
+   * [secret[secret]", where the keys went unsaid, while the list read "press
+   * [secret] in gedit" and nothing was refused.
+   */
+  it("is the same in the request's event as in the request kept, whatever a second secret matches", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const stop = new AbortController();
+    const response = await openAccessEvents(me(), stop.signal, "watch");
+    let said = "";
+    const reader = response.body!.getReader();
+    void (async () => {
+      try {
+        for (;;) {
+          const { done: ended, value } = await reader.read();
+          if (ended) return;
+          said += new TextDecoder().decode(value);
+        }
+      } catch {
+        // Ended by the test.
+      }
+    })();
+    try {
+      const agent = secretive("an agent with two secrets");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["] in gedit", "Zq9"], events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "key", keys: "Zq9" }] }) as Promise<Answer>;
+      const pending = await waitingWith("press ");
+      expect(pending).toHaveLength(1);
+      const event = async (): Promise<{ preview: string[] } | undefined> => {
+        for (const until = Date.now() + 3_000; Date.now() < until; await new Promise((resolved) => setTimeout(resolved, 20))) {
+          const line = said.split("\n").find((one) => one.startsWith("data:") && one.includes('"access.requested"') && one.includes(pending[0]!.id));
+          if (line !== undefined) return (JSON.parse(line.slice("data:".length)) as { request: { preview: string[] } }).request;
+        }
+        return undefined;
+      };
+      expect((await event())?.preview).toEqual(pending[0]!.preview);
+      expect(pending[0]!.preview).toContain("press [secret] in gedit");
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+    } finally {
+      stop.abort();
+      await revokeAll();
+    }
+  });
 });
 
 /*
