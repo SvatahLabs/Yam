@@ -147,7 +147,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `dispatchTargets` | function | `export async function dispatchTargets(` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` | The display adapter's name (computer-control design §2). |
 | `displayIdOf` | function | `export function displayIdOf(id: string): string` | The display a call names, as the window system names it: `primary` is the broker's own. |
-| `displayTarget` | variable | `displayTarget = (id: string): string => `display:${id}`` | A display's own target, for opening a session on it and for a screenshot of it. |
+| `displayTarget` | variable | `displayTarget = (id: string): string => (id === "primary" \|\| id === primaryDisplay() ? "display:primary" : `display:${id}`)` | A display's own target, for opening a session on it, for a screenshot of it |
 | `DRIVEN_RANGES` | variable | `DRIVEN_RANGES: Readonly<Record<string, string>> ` | The version ranges this repository has driven. |
 | `ERROR_CODES` | variable | `ERROR_CODES: readonly ["TARGET_AMBIGUOUS", "SESSION_CLOSED", "SESSION_NOT_FOUND", "PERMISSION_REQUIRED", "UNSUPPORTED_OPERATION", "STALE_REFERENCE", "INVALID_AR` |  |
 | `ErrorCode` | typealias | `type ErrorCode = (typeof ERROR_CODES)[number];` |  |

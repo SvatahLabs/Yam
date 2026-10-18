@@ -41,7 +41,7 @@ import {
   type Principal,
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
-import { grantLive, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
+import { grantLive, namesDisplay, namesPrincipal, primaryDisplay, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
@@ -56,8 +56,15 @@ export const EXCLUDED_WINDOW = "That would reach a window no agent may use.";
  */
 export const NOT_SHARED_WINDOW = "a window not shared with you";
 
-/** A display's own target, for opening a session on it and for a screenshot of it. */
-export const displayTarget = (id: string): string => `display:${id}`;
+/**
+ * A display's own target, for opening a session on it, for a screenshot of it
+ * and for what a batch asks of it: `display:primary` for the broker's own —
+ * the person's screen, which every view says as "your screen" — and
+ * `display:<id>` for another (W3B-47). The broker's own was asked for by its
+ * X name, `display::99`, so a person read "see everything on the screen named
+ * :99" (":0" on a desktop) for their own screen.
+ */
+export const displayTarget = (id: string): string => (id === "primary" || id === primaryDisplay() ? "display:primary" : `display:${id}`);
 
 /** A process as `pid@start`, as the guard compares descent. */
 const tag = (one: { readonly pid: number; readonly start?: string }): string => `${String(one.pid)}@${one.start ?? "?"}`;
@@ -402,7 +409,7 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
           else for (const one of linuxNamesFor(entry)) exceptNames.add(one);
           continue;
         }
-        if (entry === "*" || entry === "display:primary" || entry === displayTarget(ctx.display)) all = true;
+        if (entry === "*" || namesDisplay(entry, ctx.display)) all = true;
         else if (entry.startsWith("exe:")) executables.add(entry.slice(4));
         else if (!wildcardEntry(entry)) for (const one of linuxNamesFor(entry)) names.add(one);
       }

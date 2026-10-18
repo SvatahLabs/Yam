@@ -544,7 +544,7 @@ describe("what a display call needs, and nothing reaches the display without it 
       const opening = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
       let pending: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> = [];
       for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
-        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.asks.some((ask) => ask.scope.includes("display::99")));
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.asks.some((ask) => ask.permission === "screen.view" && ask.scope.some((entry) => entry.startsWith("display:"))));
         if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
       }
       expect(pending).toHaveLength(1);
@@ -1076,6 +1076,85 @@ describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
       expect(entry.outcome).toBe("refused ACCESS_STOPPED");
     } finally {
       await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * W3B-47 (the look checker, wave 3b's verification, in the X11 image): the
+ * person's own screen was asked for as "see everything on the screen named
+ * :99" — ":0" on a desktop. The connect named `primary`, and the decision
+ * point resolved it to the broker's $DISPLAY before asking, so the request's
+ * scope was `display::99` and every view's "your screen" (b33cf45d) was never
+ * reached. The broker's own display is asked for as `display:primary`, however
+ * the call named it; another display by its own name. And `display:primary`
+ * is that one display, not every display: a grant of the person's screen does
+ * not cover a second X server an agent opens a session on.
+ */
+describe("the person's own screen, asked for as theirs (W3B-47)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env["DISPLAY"];
+    process.env["DISPLAY"] = ":99";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env["DISPLAY"];
+    else process.env["DISPLAY"] = was;
+  });
+
+  it("asks for the broker's own display as display:primary, however the connect named it, and another display by its name", async () => {
+    // Past every request the cases above left waiting, and the minute's budget.
+    clock += 11 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    const asked: string[] = [];
+    try {
+      // An agent each, its request answered once read, so no three waiting requests are reached.
+      const scopeOf = async (args: Record<string, unknown>): Promise<string[]> => {
+        const agent = own(`an agent that opens the screen ${String(asked.length)}`);
+        const answer = (await callBroker(agent, "connect", args)) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        const id = answer.error?.details?.accessRequest?.id ?? "";
+        asked.push(id);
+        const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> }).requests;
+        const request = requests.find((one) => one.id === id);
+        expect(request?.asks.map((one) => one.permission)).toEqual(["screen.view"]);
+        await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+        return request?.asks[0]?.scope ?? [];
+      };
+      expect(await scopeOf({ display: "primary" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ adapter: "display" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: ":99" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: ":98" })).toEqual(["display::98"]);
+    } finally {
+      done();
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
+
+  it("covers the broker's own display with a grant of display:primary, and no other display", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = own("an agent the person let see their screen");
+      await grant({ permission: "screen.view", scope: ["display:primary"], agent: "*" });
+      for (const [display, all] of [[":99", true], [":98", undefined]] as const) {
+        const opened = (await callBroker(agent, "connect", { display })) as Answer;
+        expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+        reset();
+        const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+        expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+        expect(reached("screenshotFrame")[0]?.guard?.view.all, display).toBe(all);
+        await callBroker(agent, "close", { session: opened.sessionId });
+      }
+    } finally {
       done();
       await revokeAll();
     }

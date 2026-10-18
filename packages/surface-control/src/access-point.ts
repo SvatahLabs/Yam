@@ -38,7 +38,7 @@ import {
   judgeApplications,
   type JudgedApplication,
 } from "./display-access.js";
-import { CONFIRMED_ONLY, UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CONFIRMED_ONLY, UNCONFIRMED, decide, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
 import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
 import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
 import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
@@ -966,7 +966,7 @@ export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, ope
 
 /** The display a call names, as the window system names it: `primary` is the broker's own. */
 export function displayIdOf(id: string): string {
-  return id === "primary" ? (process.env["DISPLAY"] ?? "") || "primary" : id;
+  return id === "primary" ? primaryDisplay() : id;
 }
 
 /** The names a stop of this connection's agent may give it, for the helper to hear one (design §8). */

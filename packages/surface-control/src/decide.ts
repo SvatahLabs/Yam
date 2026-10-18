@@ -263,10 +263,25 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
 function applicationCovered(scope: string, check: Check): boolean {
   const target = check.target.trim();
   if (target.startsWith("display:")) return true;
-  if (scope.startsWith("display:")) return check.display === undefined || scope === `display:${check.display}` || scope === "display:primary";
+  if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
   if (scope.startsWith("exe:")) return check.application?.executable !== undefined && scope.slice(4) === check.application.executable;
   const wanted = scope.toLowerCase();
   return wanted === target.toLowerCase() || (check.application?.names.includes(wanted) ?? false);
+}
+
+/** The display a broker calls `primary`: its own, the person's screen, as the window system names it (§10.1). */
+export const primaryDisplay = (): string => process.env["DISPLAY"] || "primary";
+
+/**
+ * Whether a scope entry `display:<id>` names this display (§4; W3B-47):
+ * `display:primary` is the broker's own display — the person's screen — and
+ * no other, however a session named it; `display::99` is the display `:99`.
+ * `display:primary` covered every display, so the person's screen allowed
+ * became a second X server an agent opened a session on as well.
+ */
+export function namesDisplay(entry: string, display: string): boolean {
+  if (entry === `display:${display}`) return true;
+  return entry === "display:primary" && (display === "primary" || display === primaryDisplay());
 }
 
 /** Whether an entry covers a check only as a wildcard does: `*`, a pattern, or a whole display. */
