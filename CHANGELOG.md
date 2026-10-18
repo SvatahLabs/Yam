@@ -544,9 +544,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **A click, a drag or a scroll right after a drag in a browser is no longer
   refused (Linux X11).** Chromium holds the pointer for a moment after a
   release, and the next pointer event of the same batch was refused as if a
-  menu had taken the pointer. Yam now waits for it, up to half a second after
-  its own press or release, and if the pointer is still held then, says so
-  and that a short wait before the event may help.
+  menu had taken the pointer. Yam now waits for it, up to two seconds after
+  its own press or release, and if the pointer is still held then, says that
+  it is most likely the application finishing with it (wait a moment) or a
+  menu that press opened (find another way, or ask the person to close it).
 - **Denying one application hides it, rather than the whole screen.** After
   you denied a terminal for good, an agent's screenshots of the whole screen
   were refused; now only the terminal's windows are painted over. And an agent

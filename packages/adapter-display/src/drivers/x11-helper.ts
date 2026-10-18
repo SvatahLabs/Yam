@@ -850,17 +850,27 @@ HELD_POINTER = ("Something has taken the pointer for itself, often an open menu,
                 "used this way, even the application's own: choose another way through the application, or ask the person "
                 "to close it.")
 
-# Said when the pointer is still held a moment after the helper's own press or release: most often the application that
-# received it, finishing with the pointer (Chromium, after a drag or a click), not a menu (W3B-65).
-HELD_POINTER_AFTER = ("The pointer is still held, most likely by the application that received the last press or release, "
-                      "and the system does not say which program holds it, so Yam cannot tell where this would go. Nothing "
-                      "was sent. Put a short wait (about 300 ms) before this event and send it again.")
+# Said when the pointer is still held soon after the helper's own press or release (W3B-65). Most often that is the
+# application that received it, finishing with the pointer (Chromium, after a drag or a click) — but a menu that press
+# opened holds it too, for as long as it is open, and a wait does not help then. The server does not say which, so the
+# sentence names both and what to do for each (found re-checking W3B-65: "send it again" after a context menu, twice).
+HELD_POINTER_AFTER = ("Something still holds the pointer, soon after this batch's last press or release, and the system does "
+                      "not say which program, so Yam cannot tell where this would go. Nothing was sent. Most likely it is "
+                      "either the application that received that press or release, still finishing with the pointer: wait "
+                      "a moment (about 300 ms) and send this again; or a menu it opened, which cannot be used this way, even "
+                      "the application's own: choose another way through the application, or ask the person to close it.")
 LAST_BUTTON = [0.0]  # when the helper last pressed or released a button
-SETTLE_S = 0.5
+# How long, after its own press or release, the helper waits for another client's grab to end before a pointer event.
+# Chromium lets go when its UI thread reads the release: 10-19 ms in every wait measured (idle, and with the X server's
+# machine at load 7.7 and 34.7 on 8 cores, and through the whole X11 suite; over 400 waits), but once in a whole-suite
+# run the pointer was still held past half a second, by a program the server does not name (re-checking W3B-65). The
+# wait costs time only while a grab is held — a menu stays open however long it waits, and is refused either way — and
+# a stop lands every 10 ms of it, so the bound is generous: two seconds.
+SETTLE_S = 2.0
 
 def settle_pointer():
     """An application often holds the pointer for a moment after a press or release (Chromium's after a drag or a click):
-    before a pointer event soon after the helper's own, wait for it to let go, up to half a second after that press or
+    before a pointer event soon after the helper's own, wait for it to let go, up to SETTLE_S after that press or
     release (W3B-65). Outside any server grab of ours, as the application cannot let go while one is held."""
     if PRESSED_BUTTONS:
         return
@@ -903,7 +913,7 @@ def judge(windows, owners, matcher, rule, typed=None, carrying=None, sensitive=N
 
 def check_pointer(x, y, guard, expect, past=None):
     if not PRESSED_BUTTONS and grab_held("pointer"):
-        raise Refused("HELD_BY_ANOTHER_PROGRAM", HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < 2 * SETTLE_S else HELD_POINTER)
+        raise Refused("HELD_BY_ANOTHER_PROGRAM", HELD_POINTER_AFTER if time.time() - LAST_BUTTON[0] < SETTLE_S + 0.5 else HELD_POINTER)
     chain = under(x, y) if past is None else under_past(x, y, past)
     if chain is None:
         raise Refused("UNATTRIBUTABLE", "Yam cannot tell which window is at that point, so it sent nothing there.")

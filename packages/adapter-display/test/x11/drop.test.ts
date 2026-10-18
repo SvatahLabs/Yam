@@ -362,5 +362,29 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         await driver.close();
       }
     }, 60_000);
+
+    /*
+     * A menu the helper's own press opened holds the pointer too, and for as long as it is open. The refusal right
+     * after that press told the agent to wait about 300 ms and send it again — and, after the wait, the same: a wait
+     * that cannot help (found re-checking W3B-65, wave 3b's verification: Chromium's context menu under openbox). It
+     * says what most likely holds the pointer — the application finishing with it, or a menu — and what to do for each.
+     */
+    it("a right click that opens a context menu, then a click: refused, saying a menu may hold the pointer, not only to wait", async () => {
+      const driver = new X11Driver({ display, stateDir: newState() });
+      try {
+        await sleep(500);
+        const outcomes = await driver.run({ events: [{ type: "click", at: after, button: "right", count: 1, modifiers: [] }, { type: "wait", durationMs: 300 }, { type: "click", at: dst, button: "left", count: 1, modifiers: [] }], guard: GUARD });
+        note(`menu then click\t${JSON.stringify(outcomes)}; load ${load()}`);
+        expect(outcomes[2], JSON.stringify(outcomes)).toMatchObject({ status: "refused", code: "HELD_BY_ANOTHER_PROGRAM" });
+        const reason = String((outcomes[2] as { reason?: string }).reason);
+        expect(reason, "names a menu").toMatch(/\bmenu\b/);
+        expect(reason, "and for a menu, not a wait").toMatch(/ask the person to close it/);
+      } finally {
+        spawnSync("xdotool", ["key", "Escape"], { env: xEnv(display) });
+        await sleep(300);
+        await driver.close();
+      }
+      expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+    }, 60_000);
   });
 });
