@@ -175,6 +175,25 @@ describe("a configuration's flags, held until a person confirms it (D10)", () =>
     await goodbyeBroker(changed);
   });
 
+  /*
+   * W3B-55, L17 (the look checker, wave 3b's verification): `yam access
+   * grants` printed "allow input.pointer gedit disconnect (launch)" for what
+   * the broker holds as *ask* until the configuration is confirmed. Every
+   * grant, for a person, now reads a held flag as the decision point does.
+   */
+  it("lists an unconfirmed configuration's flags as asked about, and a confirmed one's as allowed (W3B-55, L17)", async () => {
+    const address = agent({ grants: ["input.keyboard=gedit"] });
+    const id = (((await accessBroker(address, "GET", "/access")).body as { you: { id: string } }).you.id);
+    const listed = async () =>
+      ((await accessBroker(person(), "GET", `/access/grants?agent=${id}`)).body as { grants: Array<{ principal: string; permission: string; effect: string; origin: string; reason?: string }> }).grants.filter(
+        (one) => one.origin === "launch" && one.permission === "input.keyboard",
+      );
+    expect(await listed()).toEqual([expect.objectContaining({ effect: "ask", reason: "its configuration is not confirmed" })]);
+    await accessBroker(person(), "POST", "/access/confirmations", { configuration: await configurationOf(id) });
+    expect(await listed()).toEqual([expect.objectContaining({ effect: "allow" })]);
+    await goodbyeBroker(address);
+  });
+
   it("lets a confirmed --grant input.pointer=* run input with a person watching", async () => {
     const watch = new AbortController();
     holdView(await openAccessEvents(person(), watch.signal, "watch"));

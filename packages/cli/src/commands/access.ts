@@ -285,10 +285,12 @@ export function accessSentence(name: string, status: number, body: unknown): str
       return [...head, ...told, ...(batches.length === 0 ? [] : ["Input on the screen, batch by batch:", ...batches.flat()])].join("\n");
     }
     case "grants": {
-      const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string }>;
+      const grants = (answer["grants"] ?? []) as Array<{ id: string; principal: string; permission: string; scope: string[]; effect: string; lifetime: { kind: string; until?: string }; origin: string; reason?: string }>;
       if (grants.length === 0) return "No agent may do anything beyond the defaults. yam access grant allows one.";
+      // What a configuration's flags allow, held as *ask* until a person confirms it (D10; W3B-55, L17).
+      const held = (one: (typeof grants)[number]): boolean => one.origin === "launch" && one.effect === "ask" && one.reason !== undefined;
       return grants
-        .map((one) => `${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})`)
+        .map((one) => `${one.id}  ${one.principal}  ${one.effect} ${one.permission} ${one.scope.join(",")}  ${one.lifetime.kind === "until" ? `until ${one.lifetime.until ?? ""}` : one.lifetime.kind}  (${one.origin})${held(one) ? ` — asked about until a person confirms this agent's configuration: yam access agents names it, yam access confirm <configuration> confirms it.` : ""}`)
         .join("\n");
     }
     case "grant":

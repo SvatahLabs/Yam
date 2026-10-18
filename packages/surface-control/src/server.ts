@@ -1363,7 +1363,13 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      */
     grants: async (_connection, input) => {
       const agent = typeof input["agent"] === "string" && input["agent"] !== "" ? input["agent"] : undefined;
-      const launch = principals.agentList().flatMap((one) => principals.launchGrantsFor({ token: "", holder: "", principal: { id: String(one["id"]), kind: "agent", label: "", transport: "cli" } }));
+      // As the decision point holds them: what a configuration's flags allow is *ask* until a person confirms it (D10; W3B-55, L17).
+      const confirmed = confirmedConfigurations(stateDir);
+      const launch = principals.agentList().flatMap((one) => {
+        const id = String(one["id"]);
+        const configuration = principals.agentOfId(id)?.configuration;
+        return heldUntilConfirmed(principals.launchGrantsFor({ token: "", holder: "", principal: { id, kind: "agent", label: "", transport: "cli" } }), configuration !== undefined && confirmed.has(configuration));
+      });
       const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants()];
       const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
       return [200, { grants: all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*") }];
