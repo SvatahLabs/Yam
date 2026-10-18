@@ -1178,10 +1178,12 @@ HELD_MASK = 1 | 4 | 8 | 64 | 128  # Shift, Control, Mod1, Mod4, Mod5 — not Loc
 
 PRESSED_KEYS = []      # keycodes, in order
 PRESSED_BUTTONS = []   # button numbers
-# A drag under way: the button, where it went down, whether the pointer has moved since, and the batch's guard — so a
-# drag stopped after its button went down, whether one drag event or a batch's own down, moves and up, goes back
-# there, presses Escape and lets go there rather than dropping where the pointer is (design §12.1; W3B-68).
-DRAG = {}
+# The drags under way, one a button, in the order they went down: the button, where it went down, whether the pointer
+# has moved since, and the batch's guard — so a drag stopped after its button went down, whether one drag event or a
+# batch's own down, moves and up, goes back there, presses Escape and lets go there rather than dropping where the
+# pointer is (design §12.1; W3B-68). Each button its own: with one drag kept, a left drag begun with the middle already
+# down on the drop zone went back to the middle's origin and was let go there, a drop (found re-checking W3B-68).
+DRAGS = []
 LET_GO = []  # buttons a stopped drag let go of at its origin, reported with the next release_all
 REMAPPED = {}          # keycode -> original keysyms row
 
@@ -1252,8 +1254,7 @@ def fake_button(button, down):
         xtst.XTestFakeButtonEvent(dpy, button, 1, 0)
         return
     xtst.XTestFakeButtonEvent(dpy, button, 0, 0)
-    if DRAG.get("button") == button:
-        DRAG.clear()
+    DRAGS[:] = [one for one in DRAGS if one["button"] != button]
     if button in PRESSED_BUTTONS:
         PRESSED_BUTTONS.remove(button)
         if button not in PRESSED_BUTTONS:
@@ -1271,7 +1272,7 @@ def release_all():
         xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
     del PRESSED_KEYS[:]
     del PRESSED_BUTTONS[:]
-    DRAG.clear()
+    del DRAGS[:]
     x11.XSync(dpy, 0)
     note_pressed()
     if keys or buttons:
@@ -1613,36 +1614,37 @@ def point_or_current(p):
     return p["x"], p["y"], True
 
 def move_to(x, y):
-    if DRAG and (x, y) != DRAG["origin"]:
-        DRAG["moved"] = True
+    for one in DRAGS:
+        if (x, y) != one["origin"]:
+            one["moved"] = True
     xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
 
 def drag_began(button, x, y, guard, moved=False):
-    if not DRAG:
-        DRAG.update(button=button, origin=(x, y), moved=moved, guard=guard)
+    if not any(one["button"] == button for one in DRAGS):
+        DRAGS.append({"button": button, "origin": (x, y), "moved": moved, "guard": guard})
 
 def let_go_of_drag(escape=True):
     """A drag stopped or refused after its button went down drops nothing (design §12.1, CC-05): back to where the button
     went down, then Escape — only where the keys would reach an application in scope; with the keyboard following the
     pointer it would go to the window the drag was refused for (W3A-36) — and the release there. A press that never
-    moved is no drag: it is let go of where it is, with everything else."""
-    held = dict(DRAG)
-    DRAG.clear()
-    if not held or held["button"] not in PRESSED_BUTTONS or not held["moved"]:
-        return
-    fx, fy = held["origin"]
-    move_to(fx, fy)
-    x11.XSync(dpy, 0)
-    with Grabbed():
-        if escape:
-            try:
-                check_keys(held["guard"])
-                fake_key(ESCAPE_KC, True)
-                fake_key(ESCAPE_KC, False)
-            except Refused:
-                pass  # the keyboard is out of scope, or held by a program: no Escape, only the release at the origin
-        fake_button(held["button"], False)
-    LET_GO.append(held["button"])
+    moved is no drag: it is let go of where it is, with everything else. With more than one button down, each is let go
+    of at its own origin, the last pressed first, Escape before the first release."""
+    drags = [one for one in reversed(DRAGS) if one["button"] in PRESSED_BUTTONS and one["moved"]]
+    del DRAGS[:]
+    for at, held in enumerate(drags):
+        fx, fy = held["origin"]
+        move_to(fx, fy)
+        x11.XSync(dpy, 0)
+        with Grabbed():
+            if escape and at == 0:
+                try:
+                    check_keys(held["guard"])
+                    fake_key(ESCAPE_KC, True)
+                    fake_key(ESCAPE_KC, False)
+                except Refused:
+                    pass  # the keyboard is out of scope, or held by a program: no Escape, only the release at the origin
+            fake_button(held["button"], False)
+        LET_GO.append(held["button"])
 
 def press_named(names, guard):
     state = keymap()

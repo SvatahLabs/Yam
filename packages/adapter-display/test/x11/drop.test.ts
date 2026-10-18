@@ -72,6 +72,10 @@ dst.addEventListener("dragenter", (e) => { e.preventDefault(); rec(e); });
 dst.addEventListener("dragover", (e) => e.preventDefault());
 dst.addEventListener("drop", (e) => { e.preventDefault(); rec(e); });
 after.addEventListener("click", rec);
+// A drag the page builds from mouse events, as list and canvas libraries do: the left button down on #src, and where it comes up.
+let held = false;
+document.addEventListener("mousedown", (e) => { if (e.button === 0 && e.target.id === "src") held = true; });
+document.addEventListener("mouseup", (e) => { if (e.button === 0 && held) { held = false; seen.push({ type: "mouse-drop", target: e.target.id, x: e.screenX, y: e.screenY, trusted: e.isTrusted }); } });
 document.addEventListener("mousemove", (e) => { globalThis.offset = { x: e.screenX - e.clientX, y: e.screenY - e.clientY }; });
 </script></body>`;
 
@@ -294,6 +298,47 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         owner.kill("SIGKILL");
       }
     }, 60_000);
+  });
+
+  /*
+   * The helper kept one drag: the first button down. A batch that put the middle button down on the drop zone and
+   * then dragged with the left from the source, stopped, went back to where the middle went down — the drop zone —
+   * and let the left go there: a page's own drag recorded a trusted drop on it, with the stop chord and with the
+   * signal (found re-checking W3B-68 a second time, wave 3b's verification; Chromium starts no HTML5 drag with
+   * another button down, so the page's mouse events say it).
+   */
+  describe("a drag with two buttons down, stopped, drops nothing (W3B-68)", () => {
+    const twoButtons = (): DriverEvent[] => {
+      const events: DriverEvent[] = [{ type: "down", button: "middle", at: dst }, { type: "wait", durationMs: 50 }, ...heldDrag(6_000)];
+      events.push({ type: "up", button: "middle", at: dst });
+      return events;
+    };
+    for (const how of ["chord", "signal"] as const) {
+      it(`stopped by ${how === "chord" ? "the stop chord" : "the signal"}: the left button let go at its own origin, not on the drop zone`, async () => {
+        await sleep(500);
+        await clearSeen();
+        raw.clear();
+        const driver = new X11Driver({ display, stateDir: newState() });
+        try {
+          await driver.start();
+          if (how === "chord") expect(await driver.grabStop(() => undefined)).toEqual({ registered: true });
+          const running = driver.run({ events: twoButtons(), guard: GUARD });
+          await sleep(1_800);
+          if (how === "chord") spawnSync("xdotool", ["key", "ctrl+alt+shift+Escape"], { env: xEnv(display) });
+          else process.kill(driver.pid!, "SIGUSR2");
+          expect((await running).find((one) => one.status === "refused")).toMatchObject({ code: "ACCESS_STOPPED" });
+        } finally {
+          await driver.close();
+        }
+        await sleep(300);
+        const got = await seen();
+        note(`drop two buttons ${how}	page ${JSON.stringify(got)}; pointer ${JSON.stringify(pointerNow())} (origin ${JSON.stringify(src)}, drop zone ${JSON.stringify(dst)}); raw ${JSON.stringify(raw.events)}; load ${load()}`);
+        expect(got.filter((one) => one.type === "drop"), "no HTML5 drop").toEqual([]);
+        const dropped = got.find((one) => one.type === "mouse-drop");
+        expect(dropped === undefined || (Math.abs(dropped.x - src.x) <= 2 && Math.abs(dropped.y - src.y) <= 2), `the left button let go at its origin ${JSON.stringify(src)}, not at ${JSON.stringify(dropped)}`).toBe(true);
+        expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+      }, 60_000);
+    }
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {
