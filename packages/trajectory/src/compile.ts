@@ -51,7 +51,7 @@ import {
 import { compile } from "@svatah/yam-compiler";
 import { elementId, readFlow, TargetDictionary } from "@svatah/yam-spec";
 import type { TrajectoryLine } from "./capture.js";
-import { draftFor, type DraftStep } from "./sentence.js";
+import { draftFor, NO_INTENT, type DraftStep } from "./sentence.js";
 
 export interface CompileTrajectoryOptions {
   /** The story the draft declares. Defaults to the first intent. */
@@ -65,6 +65,8 @@ export interface CompileTrajectoryOptions {
    * Defaults to `proposed`, which is where an unreviewed binding belongs.
    */
   readonly app?: string;
+  /** A person's own steps, recorded in Do: the header says so, not that an agent proposed them. */
+  readonly recorded?: boolean;
 }
 
 export interface CompiledTrajectory {
@@ -120,7 +122,7 @@ export function compileTrajectory(
     accepted.push(draft);
   }
 
-  const flow = renderFlow(storyName, drafts, accepted, whyOf);
+  const flow = renderFlow(storyName, drafts, accepted, whyOf, options.recorded === true);
 
   /*
    * The plan fragment, from the draft that was just written — so the `story` on
@@ -221,8 +223,14 @@ function group(lines: readonly TrajectoryLine[]): DraftStep[] {
     const draft = draftFor(line);
     if (draft === undefined) continue;
     const last = out[out.length - 1];
-    // A display session's events are a step each (CC-21): see `DraftStep.alone`.
-    if (last !== undefined && last.intent === draft.intent && draft.alone !== true && last.alone !== true) {
+    /*
+     * A display session's events are a step each (CC-21): see `DraftStep.alone`.
+     * So is a call with no intent: none is not one shared intent, and a
+     * person's recording in Do, which has none, became one step however many
+     * things were clicked (owner's UAT, 2026-10-18).
+     */
+    const shared = last !== undefined && last.intent === draft.intent && draft.intent !== NO_INTENT;
+    if (last !== undefined && shared && draft.alone !== true && last.alone !== true) {
       out[out.length - 1] = { ...draft, seq: [...last.seq, ...draft.seq] };
       continue;
     }
@@ -239,9 +247,17 @@ function group(lines: readonly TrajectoryLine[]): DraftStep[] {
  * thing the agent actually did is the closest thing to what the story is for —
  * and a reviewer renames it anyway, which is what a proposal is.
  */
+/*
+ * The first step's own words, else its sentence. A person's recording carries
+ * no intent, and the placeholder for one named the story "(no intent
+ * recorded)" and its file `no-intent-recorded.flow` (owner's UAT, 2026-10-18).
+ */
 function nameFor(drafts: readonly DraftStep[]): string {
-  const first = drafts[0]?.intent.trim();
-  return first === undefined || first === "" ? "Proposed story" : capitalise(first);
+  const first = drafts[0];
+  const intent = first?.intent.trim();
+  if (intent !== undefined && intent !== "" && intent !== NO_INTENT) return capitalise(intent);
+  const sentence = first?.sentence?.trim();
+  return sentence === undefined || sentence === "" ? "Proposed story" : capitalise(sentence);
 }
 
 function capitalise(text: string): string {
@@ -344,21 +360,34 @@ function renderFlow(
   drafts: readonly DraftStep[],
   accepted: readonly DraftStep[],
   whyOf: ReadonlyMap<DraftStep, string>,
+  recorded: boolean,
 ): string {
   const acceptedSet = new Set(accepted);
+  const header = recorded
+    ? [
+        `// Recorded in Do. Not reviewed, not run.`,
+        `//`,
+        `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
+        `// comments naming what was done. The bindings beside this file are`,
+        `// \`verified: false\` until a run confirms them.`,
+      ]
+    : [
+        `// Proposed from a trajectory (REQ-BEH-4, LLD §13.4). Not reviewed, not run.`,
+        `//`,
+        `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
+        `// comments carrying what the agent said it was doing. The bindings beside this`,
+        `// file are \`verified: false\` — no run has confirmed any of them.`,
+      ];
   const lines = [
-    `// Proposed from a trajectory (REQ-BEH-4, LLD §13.4). Not reviewed, not run.`,
-    `//`,
-    `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
-    `// comments carrying what the agent said it was doing. The bindings beside this`,
-    `// file are \`verified: false\` — no run has confirmed any of them.`,
+    ...header,
     ``,
     `story: ${storyName}`,
     ...secretInputsLine(accepted),
   ];
 
   for (const draft of drafts) {
-    lines.push(`  // ${draft.intent}`);
+    // The caller's own words above its step; a step that had none gets no comment.
+    if (draft.intent !== NO_INTENT) lines.push(`  // ${draft.intent}`);
     if (acceptedSet.has(draft)) {
       lines.push(`  ${draft.sentence}`);
       continue;

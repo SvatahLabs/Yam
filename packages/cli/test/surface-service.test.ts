@@ -227,6 +227,7 @@ describe("promoting a session into an automation (T17, SF-19)", () => {
       const into = JSON.parse(recorded.body) as { file: string; written: string[]; flow: string };
       expect(into.file).toMatch(/^flows\/.+\.flow$/);
       expect(readFileSync(join(project, into.file), "utf8")).toBe(into.flow);
+      expect(into.flow).toMatch(/^\/\/ Recorded in Do\./);
       expect(into.written.length, recorded.body).toBeGreaterThan(0);
       for (const file of into.written) expect(existsSync(join(project, file)), file).toBe(true);
       // A second recording of the same name is written beside the first, not over it.

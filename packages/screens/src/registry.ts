@@ -182,6 +182,52 @@ function namedTarget(
  * Actions
  * ──────────────────────────────────────────────────────────────────────────── */
 
+/** What finishing a recording came to: the flow written, or why none was. */
+interface Finished {
+  readonly ok: boolean;
+  readonly message: string;
+  readonly code?: string;
+  readonly steps: number;
+  readonly file?: string;
+  readonly written?: Record<string, unknown>;
+}
+
+/**
+ * Finish Do's recording of a session (owner's UAT, 2026-10-18): the steps
+ * taken since `from`, written into `flows/` and the store, and control let go.
+ * Stop recording's, and Disconnect's while a recording runs — the broker
+ * forgets a session's steps when it closes, so a recording disconnected
+ * before it was written was lost without a word.
+ */
+async function finishRecording(service: ScreenService, session: string, from: number): Promise<Finished> {
+  const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+  if (!read.ok) return { ok: false, message: read.message ?? "Could not read what this session did.", ...(read.code === undefined ? {} : { code: read.code }), steps: 0 };
+  const steps = (Array.isArray(read.result["steps"]) ? read.result["steps"] : []).slice(from);
+  const release = async (): Promise<void> => {
+    await service.postSessionsBySessionControl(session, { action: "release", holder: DESKTOP_HOLDER }).catch(() => undefined);
+  };
+  if (steps.length === 0) {
+    await release();
+    return { ok: true, message: "Stopped recording. Nothing was done, so no flow was written.", steps: 0 };
+  }
+  // The compiler's own answer, not an envelope (as Save as automation reads it).
+  let written: Record<string, unknown>;
+  try {
+    written = ((await service.postTrajectoryCompile({ lines: steps, into: "flows" })) ?? {}) as Record<string, unknown>;
+  } catch (cause) {
+    return { ok: false, message: `The recording could not be written into the project: ${cause instanceof Error ? cause.message : String(cause)}`, steps: steps.length };
+  }
+  await release();
+  const file = typeof written["file"] === "string" ? written["file"] : undefined;
+  return {
+    ok: true,
+    message: `Recorded ${plural(steps.length, "step")}${file === undefined ? "" : ` into ${file}`}.`,
+    steps: steps.length,
+    ...(file === undefined ? {} : { file }),
+    written,
+  };
+}
+
 const ACTIONS_ONLY: readonly Action[] = [
   /* ── surfaces: connect, disconnect, recheck (T14, SF-02, SF-04, SF-05) ───── */
   {
@@ -338,11 +384,22 @@ const ACTIONS_ONLY: readonly Action[] = [
         }
         session = ids[0];
       }
+      // A recording of this session is written before the session, and its steps, are gone.
+      const from = typeof args["recording"] === "number" && session === args.selected ? args["recording"] : undefined;
+      const recorded = from === undefined ? undefined : await finishRecording(service, session!, from);
+      if (recorded !== undefined && !recorded.ok) return refused(`${recorded.message} The session is still open.`, recorded.code);
       const answer = await service.deleteSessionsBySession(session!);
       const { ok: succeeded, message, code } = envelopeOf(answer);
       if (!succeeded) return refused(message ?? "Could not disconnect.", code);
+      if (recorded?.file !== undefined) {
+        return ok(`${recorded.message.replace(/\.$/, "")}, and disconnected.`, {
+          value: answer,
+          goTo: "flows",
+          params: { selected: undefined, recording: undefined, file: recorded.file },
+        });
+      }
       // Back to Surfaces with nothing selected: the session is gone.
-      return ok("Disconnected.", { value: answer, goTo: "session", params: { selected: undefined } });
+      return ok("Disconnected.", { value: answer, goTo: "session", params: { selected: undefined, ...(from === undefined ? {} : { recording: undefined }) } });
     },
   },
   {
@@ -669,9 +726,17 @@ const ACTIONS_ONLY: readonly Action[] = [
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
       if (session === undefined) return refused("Connect something first: a recording is of what you do in it.");
-      const taken = envelopeOf(
-        await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, force: true }),
-      );
+      /*
+       * Taken plainly, and forced only from a holder that answers CONTROL_BUSY:
+       * a forced take is the handoff only a person may make (SF-13), and asking
+       * for it where nobody holds the target was refused to anyone else.
+       */
+      const take = async (force: boolean): Promise<ReturnType<typeof envelopeOf>> =>
+        envelopeOf(
+          await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, ...(force ? { force } : {}) }),
+        );
+      let taken = await take(false);
+      if (!taken.ok && taken.code === "CONTROL_BUSY") taken = await take(true);
       if (!taken.ok) return refused(taken.message ?? "Could not take control, so nothing would be recorded as yours.", taken.code);
       const read = envelopeOf(await service.getSessionsBySessionEvents(session));
       if (!read.ok) return refused(read.message ?? "Could not read what this session has done.", read.code);
@@ -694,29 +759,14 @@ const ACTIONS_ONLY: readonly Action[] = [
       const from = typeof args["recording"] === "number" ? args["recording"] : undefined;
       const stopped = { goTo: "session" as const, params: { recording: undefined } };
       if (session === undefined || from === undefined) return ok("Nothing was recording.", stopped);
-      const read = envelopeOf(await service.getSessionsBySessionEvents(session));
-      if (!read.ok) return refused(read.message ?? "Could not read what this session did.", read.code);
-      const steps = (Array.isArray(read.result["steps"]) ? read.result["steps"] : []).slice(from);
-      const release = async (): Promise<void> => {
-        await service.postSessionsBySessionControl(session, { action: "release", holder: DESKTOP_HOLDER }).catch(() => undefined);
-      };
-      if (steps.length === 0) {
-        await release();
-        return ok("Stopped recording. Nothing was done, so no flow was written.", stopped);
-      }
-      // The compiler's own answer, not an envelope (as Save as automation reads it).
-      let written: Record<string, unknown>;
-      try {
-        written = ((await service.postTrajectoryCompile({ lines: steps, into: "flows" })) ?? {}) as Record<string, unknown>;
-      } catch (cause) {
-        return refused(`The recording could not be written into the project: ${cause instanceof Error ? cause.message : String(cause)}`);
-      }
-      await release();
-      const file = typeof written["file"] === "string" ? written["file"] : undefined;
-      return ok(
-        `Recorded ${steps.length} step${steps.length === 1 ? "" : "s"}${file === undefined ? "" : ` into ${file}`}.`,
-        { value: written, goTo: "flows", params: { recording: undefined, ...(file === undefined ? {} : { file }) } },
-      );
+      const done = await finishRecording(service, session, from);
+      if (!done.ok) return refused(done.message, done.code);
+      if (done.file === undefined && done.steps === 0) return ok(done.message, stopped);
+      return ok(done.message, {
+        value: done.written,
+        goTo: "flows",
+        params: { recording: undefined, ...(done.file === undefined ? {} : { file: done.file }) },
+      });
     },
   },
   {

@@ -397,6 +397,7 @@ export async function serviceCompileTrajectory(
   const compiled = compileTrajectory(lines, {
     ...(options.path === undefined ? {} : { sourceTrajectory: options.path }),
     ...(options.name === undefined ? {} : { storyName: options.name }),
+    ...(options.into === "flows" ? { recorded: true } : {}),
   });
   if (options.into === "flows") return recordingIntoProject(loaded, compiled);
   const { dir, files } = writeProposal(join(loaded.root, "proposals"), compiled);

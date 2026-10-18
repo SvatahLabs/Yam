@@ -219,8 +219,13 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
         state={state}
         actions={toolbarActions}
         onAction={props.onAction}
-        // While Do records, the way to finish is the one thing never shed (owner's UAT, 2026-10-18).
-        {...(recording ? { primary: "surface.record-stop" } : {})}
+        /*
+          Record, or Stop recording while it runs, is the one button never shed
+          (owner's UAT, 2026-10-18): as the last of five secondaries, Record was
+          the first into ⌘K, and with a page open it was never on the screen.
+          An API session's primary is Send the request, drawn in its form.
+        */
+        {...(state.httpSurface ? {} : { primary: recording ? "surface.record-stop" : "surface.record-start" })}
       />
 
       {connected ? null : (

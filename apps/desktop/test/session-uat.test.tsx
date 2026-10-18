@@ -106,8 +106,17 @@ describe("Record in Do, as actions (owner's UAT, 2026-10-18)", () => {
     const outcome = await actionById("surface.record-start")!.run(service, { selected: "s_1" });
     expect(outcome.ok).toBe(true);
     expect(outcome.params).toMatchObject({ selected: "s_1", mode: "do", recording: 3 });
-    const take = service.calls.find((one) => one.method === "postSessionsBySessionControl");
-    expect(take!.args[1]).toMatchObject({ action: "take", force: true });
+    const takes = service.calls.filter((one) => one.method === "postSessionsBySessionControl");
+    // Nobody held it: asked plainly, never forced (a forced take is a person's handoff).
+    expect(takes.map((one) => one.args[1])).toEqual([{ action: "take", holder: "Yam desktop" }]);
+  });
+
+  it("forces the take only from a holder that says it is busy", async () => {
+    const busy = { schemaVersion: "1.0", requestId: "req_test", status: "refused", error: { code: "CONTROL_BUSY", message: "an agent holds this target" } };
+    const service = fakeService({ surface: { ...withSteps, control: busy }, project: A_PROJECT });
+    await actionById("surface.record-start")!.run(service, { selected: "s_1" });
+    const takes = service.calls.filter((one) => one.method === "postSessionsBySessionControl").map((one) => one.args[1]);
+    expect(takes).toEqual([{ action: "take", holder: "Yam desktop" }, { action: "take", holder: "Yam desktop", force: true }]);
   });
 
   it("writes the steps since it started into flows/, releases control, and goes to Flows on that file", async () => {
@@ -124,6 +133,20 @@ describe("Record in Do, as actions (owner's UAT, 2026-10-18)", () => {
     expect(compile!.args[0]).toEqual({ lines: steps.slice(1), into: "flows" });
     const release = service.calls.filter((one) => one.method === "postSessionsBySessionControl").at(-1);
     expect(release!.args[1]).toMatchObject({ action: "release" });
+  });
+
+  it("writes a running recording before Disconnect closes its session, and goes to Flows on it", async () => {
+    const service = fakeService({ surface: withSteps, project: A_PROJECT });
+    (service as unknown as { postTrajectoryCompile: (body: unknown) => Promise<unknown> }).postTrajectoryCompile = async (body) => {
+      (service.calls as unknown as Array<{ method: string; args: unknown[] }>).push({ method: "postTrajectoryCompile", args: [body] });
+      return { file: "flows/recorded.flow", written: true, steps: 2 };
+    };
+    const outcome = await actionById("surface.disconnect")!.run(service, { selected: "s_1", recording: 1 });
+    expect(outcome.ok, outcome.message).toBe(true);
+    expect(outcome.goTo).toBe("flows");
+    expect(outcome.params).toMatchObject({ file: "flows/recorded.flow", recording: undefined, selected: undefined });
+    const order = service.calls.map((one) => one.method).filter((one) => one === "postTrajectoryCompile" || one === "deleteSessionsBySession");
+    expect(order, "the session closed before its steps were written").toEqual(["postTrajectoryCompile", "deleteSessionsBySession"]);
   });
 
   it("writes nothing when nothing was done, and still lets go", async () => {
