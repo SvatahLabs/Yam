@@ -1208,8 +1208,8 @@ export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element
                 floor: 200,
                 cell: (row) => (
                   <>
-                    {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal. */}
-                    {row.effect === "allow" || row.confirm !== undefined ? null : <span>not </span>}
+                    {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal, whether or not the configuration can be named just now. */}
+                    {row.effect === "allow" || row.confirm !== undefined || (row.origin === "launch" && row.effect === "ask") ? null : <span>not </span>}
                     <Ask ask={row.said} />
                   </>
                 ),

@@ -2080,4 +2080,13 @@ describe("what a configuration allows, held until confirmed, in the cockpit (D10
     expect(line).not.toMatch(/\bnot\b/);
     expect(line).toMatch(/\bsta/);
   });
+
+  // While the agents could not be read, Yam cannot name the configuration, and the row read "not start git" again (found re-checking W3B-51).
+  it("says what it would allow while the agents could not be read", async () => {
+    const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+    const one = await cockpit("access", undefined, { columns: 160, rows: 40 }, { status: { ...QUIET, grants }, agents: new TypeError("fetch failed"), os: PERSON.os } as FakeResponses["access"]);
+    const line = plain(one.frame()).split("\n").find((row) => row.includes("start git")) ?? "";
+    expect(line, plain(one.frame())).toContain("start git");
+    expect(line, "a held permission drawn as refused").not.toMatch(/\bnot start\b/);
+  });
 });

@@ -925,7 +925,15 @@ const accessScreen: Screen<AccessState> = {
       const found = row === undefined ? "" : text(row["configuration"]);
       return found === "" ? undefined : found;
     };
-    const held = (one: Raw): string | undefined => (one["origin"] === "launch" && one["effect"] === "ask" ? configurationOf(text(one["principal"])) : undefined);
+    /*
+     * What a configuration allows, held until a person confirms it (D10): the
+     * broker answers it as `ask`. Held whether or not the configuration can be
+     * named — while the agents could not be read it cannot, and the row read
+     * "not start git · its configuration allows it" (found re-checking W3B-51
+     * in wave 3b's verification). Confirm needs the configuration's name.
+     */
+    const heldGrant = (one: Raw): boolean => one["origin"] === "launch" && one["effect"] === "ask";
+    const held = (one: Raw): string | undefined => (heldGrant(one) ? configurationOf(text(one["principal"])) : undefined);
     const grants = list(status["grants"]).map((one) => ({
       id: text(one["id"]),
       agent: label(text(one["principal"])),
@@ -937,7 +945,7 @@ const accessScreen: Screen<AccessState> = {
       ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "until" && typeof ((one["lifetime"] ?? {}) as Raw)["until"] === "string"
         ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
         : {}),
-      from: held(one) === undefined ? originWords(text(one["origin"])) : "its configuration allows it once you confirm it",
+      from: heldGrant(one) ? "its configuration allows it once you confirm it" : originWords(text(one["origin"])),
       ...(held(one) === undefined ? {} : { confirm: held(one)! }),
       ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
       effect: text(one["effect"]),

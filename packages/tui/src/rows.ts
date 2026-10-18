@@ -1397,8 +1397,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
             key: `grant:${one.id}`,
             cells: [
               text(one.name, { width: 14 }),
-              // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal.
-              text(`${one.effect === "allow" || one.confirm !== undefined ? "" : "not "}${ask(one.said)}`, { grow: true }),
+              // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
+              text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
               // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
               dim(one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime, { width: 18 }),
             ],

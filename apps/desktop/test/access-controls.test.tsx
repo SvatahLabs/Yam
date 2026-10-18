@@ -153,4 +153,26 @@ describe("what a configuration allows, held until confirmed, on Access (D10)", (
     expect(row).toContain("move and click your pointer in");
     expect(row).not.toContain("not move");
   });
+
+  /*
+   * And while the agents could not be read (W3A-56; found re-checking W3B-51
+   * in wave 3b's verification): Yam cannot name the configuration then, and
+   * the held permission was drawn as refused again — "not move and click your
+   * pointer in gedit · its configuration allows it".
+   */
+  it("says what it would allow while the agents could not be read, and that it waits for a confirmation", async () => {
+    const held = { id: "g_launch_1", principal: "p_cursor", permission: "input.pointer", scope: ["gedit"], effect: "ask", lifetime: { kind: "disconnect" }, attendance: "attended", origin: "launch", createdBy: "configuration", createdAt: "2026-09-09T18:02:00.000Z", reason: "its configuration is not confirmed" };
+    const state = (await screenById("access").load(
+      fakeService({
+        access: { status: { you, stopped: false, views: { app: true }, brokers: [], holds: [], shares: [], recent: [], yamDrivers: [], grants: [held], requests: [], controls }, agents: new TypeError("fetch failed"), os: { rows: [] } } as FakeResponses["access"],
+      }),
+      {},
+    )) as AccessState;
+    expect(state.agentsNote, "the agents were read").toBeDefined();
+    const screen = render(<AccessScreen state={state} {...shared} onAction={() => undefined} />).container;
+    const row = screen.querySelector("#access-grants tbody tr")?.textContent ?? "";
+    expect(row).toContain("move and click your pointer in");
+    expect(row, "a held permission drawn as refused").not.toContain("not move");
+    expect(row, "a held permission said to be allowed").toContain("once you confirm it");
+  });
 });
