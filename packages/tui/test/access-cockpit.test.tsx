@@ -2100,6 +2100,24 @@ describe("what a configuration allows, held until confirmed, in the cockpit (D10
     expect(line, plain(one.frame())).toContain("start git");
     expect(line, "a held permission drawn as refused").not.toMatch(/\bnot start\b/);
   });
+
+  /*
+   * Nor as allowed: with no configuration to name there is no "C confirms it",
+   * and the row read "start git · its configuration", as a configuration's
+   * permission it uses without asking does (found re-checking W3B-51 a second
+   * time, wave 3b's verification).
+   */
+  it("says it waits for a confirmation while the agents could not be read, not that it is allowed", async () => {
+    const grants = (PERSON.status["grants"] as Array<Record<string, unknown>>).map((one) => (one["id"] === "g_launch_1" ? { ...one, effect: "ask", reason: "its configuration is not confirmed" } : one));
+    for (const size of [{ columns: 160, rows: 40 }, { columns: 80, rows: 24 }]) {
+      const one = await cockpit("access", undefined, size, { status: { ...QUIET, grants }, agents: new TypeError("fetch failed"), os: PERSON.os } as FakeResponses["access"]);
+      const rows = plain(one.frame()).split("\n").map((row) => /┃(.*?)┃/.exec(row)?.[1] ?? "");
+      const at = rows.findIndex((row) => row.includes("start git"));
+      const held = `${rows[at] ?? ""}\n${rows[at + 1] ?? ""}`;
+      expect(held, plain(one.frame())).toContain("once you confirm it");
+      expect(held, "a held permission drawn as allowed").not.toMatch(/its configuration\s*$/m);
+    }
+  });
 });
 
 /*
