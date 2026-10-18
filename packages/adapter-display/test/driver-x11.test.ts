@@ -27,7 +27,8 @@ import { X11Driver } from "../src/drivers/x11.js";
  * - `answer`: a batch is answered at once, every event done.
  *
  * Started with `releaseOnly`, as a replacement is, it notes what it was given
- * and ends.
+ * and ends — in `silent-unreleased`, failing, as a replacement that could not
+ * let go does.
  */
 const FAKE_HELPER = String.raw`
 const fs = require("node:fs");
@@ -37,7 +38,7 @@ const config = JSON.parse(process.argv[5] || "{}");
 const log = (entry) => { if (config.state) fs.appendFileSync(path.join(config.state, "fake-helper.log"), JSON.stringify(entry) + "\n"); };
 if (config.releaseOnly) {
   log({ releaseOnly: config.releaseOnly });
-  process.exit(0);
+  process.exit(mode === "silent-unreleased" ? 1 : 0);
 }
 log({ started: process.pid, display: config.display ?? null });
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\n");
@@ -59,7 +60,7 @@ function handle(request) {
   if (request.op === "release") return say({ id: request.id, ok: true, released: { keys: [], buttons: [] } });
   if (request.op !== "run") return say({ id: request.id, ok: true });
   say({ e: 0 });
-  if (mode === "silent") return say({ p: "k50" });
+  if (mode === "silent" || mode === "silent-unreleased") return say({ p: "k50" });
   if (mode === "beat") {
     const until = Date.now() + request.events[0].durationMs;
     const timer = setInterval(() => {
@@ -152,6 +153,33 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
       expect(driver.releasedForTheDead[0]).toMatchObject({ keys: [50], buttons: [] });
     } finally {
       vi.useRealTimers();
+      await driver.close();
+    }
+  }, 30_000);
+
+  /*
+   * W3B-55, L12 (the look and stop checkers, wave 3b's verification): a batch
+   * whose helper went silent was answered "…was ended; what it held was let go
+   * of." The words were fixed as the watchdog fired, before the replacement
+   * that lets go had run, and stayed when it could not let go: Shift stayed
+   * down, and the person was told it may be. The batch now says what became
+   * of it, once that is known.
+   */
+  it.each([
+    ["silent", /What it held was let go of\.$/, 0],
+    ["silent-unreleased", /What it held may still be down; the person has been told\.$/, 1],
+  ] as const)("says what became of what a silent helper held only once the replacement has tried, in %s (W3B-55, L12)", async (script, said, told) => {
+    const helper = fake();
+    const stillHeld: unknown[] = [];
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script, stateDir: helper.state, watchdogMs: 300, onStillHeld: (held) => void stillHeld.push(held) });
+    try {
+      await driver.start();
+      const outcomes = await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }], guard: GUARD });
+      expect(outcomes[0]).toMatchObject({ status: "failed", code: "DRIVER_FAILED" });
+      expect(outcomes[0]!.reason).toMatch(/said nothing for 300 ms and was ended/);
+      expect(outcomes[0]!.reason).toMatch(said);
+      expect(stillHeld).toHaveLength(told);
+    } finally {
       await driver.close();
     }
   }, 30_000);

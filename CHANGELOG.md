@@ -80,7 +80,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and what it held is let go of, without the broker; and what a helper noted
   pressed when it died with its broker is let go of by the next helper, or by
   the next broker as it starts. When nothing could let go, Yam says what may
-  still be held.
+  still be held. An agent whose screen helper stopped answering is told
+  whether what it held was let go of once that is known, not before.
 
 - **An agent you pair keeps its name, and only it can be allowed always.**
   `yam access agents --pair "<name>"`, or *Pair an agent* on Session, gives an

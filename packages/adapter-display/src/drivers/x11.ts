@@ -120,6 +120,8 @@ class Helper {
   readonly names = new Map<string, string>();
   /** The event of the running batch the helper last said it started. */
   current = 0;
+  /** Once it is gone holding something: whether the replacement let go of it (design §8), when that is known. */
+  letGo: Promise<boolean> | undefined;
   private next = 1;
   lastHeard = Date.now();
   hello: X11Hello | undefined;
@@ -144,7 +146,8 @@ class Helper {
       if (this.exited || this.pending.size === 0 || Date.now() - this.lastHeard <= this.watchdogMs) return;
       // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
       child.kill("SIGKILL");
-      this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended; what it held was let go of.`);
+      // What became of what it held is said once the replacement has tried (W3B-55, L12).
+      this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended.`);
     };
     let lastTick = Date.now();
     this.watch = setInterval(() => {
@@ -270,7 +273,7 @@ export class X11Driver implements DisplayDriver {
   private queue: Promise<unknown> = Promise.resolve();
   private stopListener: (() => void) | undefined;
   /** A replacement helper letting go of what a hung or dead one held, while it runs. */
-  private lettingGo: Promise<void> | undefined;
+  private lettingGo: Promise<unknown> | undefined;
   /** What each replacement let go of, for a test to read. */
   readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
 
@@ -281,7 +284,7 @@ export class X11Driver implements DisplayDriver {
    * server keeps a dead client's XTEST presses while any other client is
    * connected (W3A-01, W3A-29), so killing a hung helper is not enough.
    */
-  private releaseFor(python: string, gone: Helper): Promise<void> {
+  private releaseFor(python: string, gone: Helper): Promise<boolean> {
     const mirror = gone.mirror;
     const keys = [...mirror].filter((one) => one.startsWith("k")).map((one) => Number(one.slice(1)));
     const buttons = [...mirror].filter((one) => one.startsWith("b")).map((one) => Number(one.slice(1)));
@@ -289,7 +292,7 @@ export class X11Driver implements DisplayDriver {
     // The dead helper's own note of the same presses (W3A-30), which the replacement removes once it has let go.
     const note = this.options.stateDir === undefined || gone.pid === undefined ? undefined : join(this.options.stateDir, "x11-pressed", `${String(gone.pid)}.json`);
     const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons }, ...(note === undefined ? {} : { note }) };
-    return new Promise<void>((done) => {
+    return new Promise<boolean>((done) => {
       const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
       let killed = false;
       const timer = setTimeout(() => {
@@ -301,15 +304,16 @@ export class X11Driver implements DisplayDriver {
         if (killed || code !== 0) {
           // It did not let go: the person is told what may still be held (design §8).
           this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
+          done(false);
         } else {
           this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+          done(true);
         }
-        done();
       });
       child.once("error", () => {
         clearTimeout(timer);
         this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
-        done();
+        done(false);
       });
     });
   }
@@ -378,7 +382,7 @@ export class X11Driver implements DisplayDriver {
       const helper = new Helper(child, this.options.watchdogMs ?? WATCHDOG_MS, (gone) => {
         if (this.helper === gone) this.helper = undefined;
         // A helper that hung or died holding something: a replacement lets go of it (design §8; W3A-01).
-        if (gone.mirror.size > 0) this.lettingGo = this.releaseFor(python, gone);
+        if (gone.mirror.size > 0) this.lettingGo = gone.letGo = this.releaseFor(python, gone);
       });
       helper.onEvent = (event) => {
         if (event["event"] === "stop-chord") this.stopListener?.();
@@ -500,9 +504,11 @@ export class X11Driver implements DisplayDriver {
       return answer["outcomes"] as DriverOutcome[];
     } catch (error) {
       reached = helper.current;
-      // Answer only once what the helper held has been let go of.
+      // Answer only once what the helper held has been let go of, or could not be, and say which (W3B-55, L12).
+      const letGo = helper.letGo === undefined ? undefined : await helper.letGo;
       if (this.lettingGo !== undefined) await this.lettingGo;
-      return gone(error instanceof Error ? error.message : String(error));
+      const why = error instanceof Error ? error.message : String(error);
+      return gone(letGo === undefined ? why : `${why} ${letGo ? "What it held was let go of." : "What it held may still be down; the person has been told."}`);
     } finally {
       signal?.removeEventListener("abort", cancel);
     }
