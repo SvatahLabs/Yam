@@ -200,7 +200,8 @@ call is refused with a sentence that says so.
 | `computer_zoom` | A region of the last screenshot, closer; coordinates stay in the last full screenshot's space |
 | `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | A click at a coordinate, or where the pointer is; `text` holds keys to keep down |
 | `computer_left_click_drag` | Press at `start_coordinate`, let go at `coordinate`; refused part-way, it is cancelled where it began and drops nothing |
-| `computer_mouse_move`, `computer_left_mouse_down`, `computer_left_mouse_up` | The pointer and the left button, one step at a time |
+| `computer_mouse_move` | The pointer to a coordinate |
+| `computer_left_mouse_down`, `computer_left_mouse_up` | The left button where the pointer is. A call lets go of what it pressed as it ends, so a press is a click there and nothing is held into the next call; a drag is one call, `computer_left_click_drag` |
 | `computer_scroll` | `scroll_direction` and `scroll_amount` notches, at a coordinate or where the pointer is |
 | `computer_type`, `computer_key`, `computer_hold_key` | Text as typed; a key or a chord (`ctrl+s`, `Return`) `repeat` times; a key held for a time |
 | `computer_wait` | Nothing, for a time |

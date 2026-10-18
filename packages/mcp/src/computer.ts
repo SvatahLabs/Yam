@@ -64,8 +64,12 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_triple_click: "Triple-click at a coordinate in the last screenshot, or where the pointer is.",
   computer_left_click_drag: "Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing.",
   computer_mouse_move: "Move the pointer to a coordinate in the last screenshot.",
-  computer_left_mouse_down: "Press the left mouse button where the pointer is, and keep it down.",
-  computer_left_mouse_up: "Let go of the left mouse button where the pointer is.",
+  computer_left_mouse_down:
+    "Press the left mouse button where the pointer is. It is let go as this call ends, so this is a click there: the button is not held into your next call. " +
+    "To drag, use computer_left_click_drag.",
+  computer_left_mouse_up:
+    "Let go of the left mouse button where the pointer is. No call leaves the button down (computer_left_mouse_down clicks), so this has nothing to let go of. " +
+    "To drag, use computer_left_click_drag.",
   computer_cursor_position: "Where the pointer is, in the last full screenshot's pixels.",
   computer_scroll: "Scroll at a coordinate, or where the pointer is: scroll_direction up, down, left or right, scroll_amount notches.",
   computer_type:

@@ -708,7 +708,7 @@ Each is a thin mapping onto `screenshot` or `input` on one display session per M
 | `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | `coordinate?: [x, y]`, `text?`: modifiers | `input` `click` |
 | `computer_left_click_drag` | `start_coordinate`, `coordinate`, `text?` | `input` `drag` |
 | `computer_mouse_move` | `coordinate` | `input` `move` |
-| `computer_left_mouse_down`, `computer_left_mouse_up` | — | `input` `down` / `up` at the cursor |
+| `computer_left_mouse_down`, `computer_left_mouse_up` | — | `input` `down` / `up` at the cursor, each a batch of its own, which lets go of what it pressed as it ends (CC-05): a press is a click there, and a drag is `computer_left_click_drag`. Holding the button across calls, within bounds, is wave 4's first task (W3B-07) |
 | `computer_cursor_position` | — | the cursor in the last full screenshot's space |
 | `computer_scroll` | `scroll_direction`, `scroll_amount`, `coordinate?`, `text?` | `input` `scroll` |
 | `computer_type` | `text` | `input` `type` |

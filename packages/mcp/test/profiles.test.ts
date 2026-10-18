@@ -16,6 +16,7 @@
  * (`x11-computer.test.ts`), which runs where there is an X server.
  */
 import { afterAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -117,6 +118,31 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
         for (const one of said) expect(one, tool.name).not.toMatch(/not available in this version/i);
       }
     }
+  }, 120_000);
+
+  /*
+   * W3B-57 (reach, wave 3b's verification): computer_left_mouse_down said
+   * "Press the left mouse button where the pointer is, and keep it down." Each
+   * call is a batch of its own, and a batch lets go of what it pressed as it
+   * ends (CC-05), so a down, a move and an up gave a click where it was pressed
+   * and dropped nothing. Until the button is held across calls (W3B-07), what
+   * an agent reads says what happens: a press is a click there, and a drag is
+   * one call.
+   */
+  it("says a press is a click where the pointer is and a drag is one call, never that the button stays down (W3B-57)", async () => {
+    for (const client of [await overStdio(["--profile", "computer"]), await overHttp("computer")]) {
+      const tools = (await client.listTools()).tools;
+      const said = (name: string): string => tools.find((one) => one.name === name)?.description ?? "";
+      for (const one of tools) expect(one.description ?? "", one.name).not.toMatch(/keep it down|stays? down|button (?:is|remains) held|until (?:you call )?computer_left_mouse_up/i);
+      expect(said("computer_left_mouse_down")).toMatch(/click/);
+      expect(said("computer_left_mouse_down")).toMatch(/computer_left_click_drag/);
+      expect(said("computer_left_mouse_up")).toMatch(/computer_left_click_drag/);
+    }
+    // And the page that lists them for a person.
+    const page = readFileSync(join(ROOT, "docs", "mcp.md"), "utf8");
+    const row = page.split("\n").find((line) => line.includes("`computer_left_mouse_down`")) ?? "";
+    expect(row).not.toMatch(/one step at a time/);
+    expect(row).toMatch(/computer_left_click_drag/);
   }, 120_000);
 
   it("refuses to start with a profile that is no profile, saying which", async () => {
