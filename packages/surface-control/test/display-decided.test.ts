@@ -268,6 +268,8 @@ describe("what a display call needs, and nothing reaches the display without it 
   });
 
   it("refuses input without a grant: the batch is resolved, decided, and never reaches the display", async () => {
+    // Past the three requests the connects above left waiting, so the batch is asked about (W3B-60).
+    clock += 11 * 60_000;
     await revokeAll();
     const done = await watching();
     try {
@@ -1159,4 +1161,75 @@ describe("the person's own screen, asked for as theirs (W3B-47)", () => {
       await revokeAll();
     }
   });
+});
+
+/*
+ * W3B-60 (the reach checker, wave 3b's verification, R-1): with an agent's
+ * three requests waiting, a call of its own that needed another was refused
+ * with the sentence for nobody to ask and, as its accessRequest, the agent's
+ * oldest request — for another permission. No request was made for it. With
+ * nobody to ask it keeps today's sentence, word for word (§7.3; asking.test.ts
+ * in mcp); with someone watching, the quota's; either way it names no request
+ * as its own.
+ */
+describe("a call past an agent's three waiting requests (W3B-60)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+
+  it("names none of the three as its own, for a connect and for a batch, and with someone watching says that three are waiting", async () => {
+    // Past every request the cases above left waiting.
+    clock += 11 * 60_000;
+    await revokeAll();
+    const agent = own("an agent with three requests waiting");
+    const first = new Set<string>();
+    try {
+      // A session opened while the person watched; then nobody is watching.
+      const done = await watching();
+      await grant({ permission: "screen.view", scope: ["display::97"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":97" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      await revokeAll();
+      done();
+      // The broker hears the view close a moment later.
+      await new Promise((settled) => setTimeout(settled, 300));
+      for (const display of [":96", ":95", ":94"]) {
+        const answer = (await callBroker(agent, "connect", { display })) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        const id = answer.error?.details?.accessRequest?.id;
+        expect(id, JSON.stringify(answer)).toMatch(/^ar_/);
+        first.add(id!);
+      }
+      expect(first.size).toBe(3);
+      const past = [
+        (await callBroker(agent, "connect", { display: ":93" })) as Answer,
+        (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer,
+      ];
+      expect(past.map((answer) => [answer.status, answer.error?.next?.kind, answer.error?.details?.accessRequest?.id])).toEqual([
+        ["refused", "tell-person", undefined],
+        ["refused", "tell-person", undefined],
+      ]);
+      const quota = "This agent already has 3 requests waiting for the person; Yam asks no more until they are answered. Nothing was done.";
+      const view = await watching();
+      try {
+        const watched = [
+          (await callBroker(agent, "connect", { display: ":92" })) as Answer,
+          (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer,
+        ];
+        expect(watched.map((answer) => [answer.status, answer.error?.message, answer.error?.details?.accessRequest?.id])).toEqual([
+          ["refused", quota, undefined],
+          ["refused", quota, undefined],
+        ]);
+      } finally {
+        view();
+      }
+      const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      expect(requests.filter((one) => !first.has(one.id))).toEqual([]);
+    } finally {
+      for (const id of first) await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
 });

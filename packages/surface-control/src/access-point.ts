@@ -901,7 +901,12 @@ export async function decideAsking(
       ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
     },
   );
-  const request = "request" in made ? made.request : made.waiting;
+  /*
+   * A refusal names a request as its own only when one was made for this call
+   * (W3B-60): with three already waiting, nobody to ask named the agent's
+   * oldest request, for another permission, as this call's.
+   */
+  const request = "request" in made ? made.request : undefined;
   if (decision.effect === "deny") {
     // Nobody to ask: today's message, word for word, and a sentence to pass on; the request stays answerable.
     return { refused: askRefusal(session, decision.message, check, decision.next, request, true) };
@@ -909,7 +914,7 @@ export async function decideAsking(
   if ("refused" in made) {
     const next: ErrorNext =
       made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" };
-    return { refused: askRefusal(session, made.refused, check, next, made.waiting, made.why === "quota") };
+    return { refused: askRefusal(session, made.refused, check, next, undefined, made.why === "quota") };
   }
   const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
   if (answered.status === "approved") {
@@ -1124,7 +1129,7 @@ async function decideBatch(
       ...(seen === undefined ? {} : { forAsker: seen }),
     },
   );
-  const request = "request" in made ? made.request : made.waiting;
+  const request = "request" in made ? made.request : undefined;
   // What the agent is told names no application: one in the sensitive set or the exclusions is not said (§7.3).
   const asked = `Yam asked the person to let ${agent.name} use what this would touch on the screen${request === undefined ? "" : ` (request ${request.id})`}. Nothing was done.`;
   const waitRefusal = (message: string, next: ErrorNext, retryable: boolean, about?: AccessRequest) => ({
@@ -1135,13 +1140,12 @@ async function decideBatch(
     }),
     decisions: kept(about === undefined ? undefined : { request: about, waiting: waitingAt }),
   });
-  if (decisions.some((one) => one.effect === "deny")) {
-    // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
-    const nobody = decisions.find((one) => one.effect === "deny") as Extract<Decision, { effect: "deny" }>;
-    return waitRefusal(nobody.message, nobody.next, true, request);
-  }
+  // A request named as the batch's own only when one was made for it (W3B-60; see decideAsking).
+  const nobody = decisions.find((one) => one.effect === "deny") as Extract<Decision, { effect: "deny" }> | undefined;
+  // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
+  if (nobody !== undefined) return waitRefusal(nobody.message, nobody.next, true, request);
   if ("refused" in made) {
-    return waitRefusal(made.refused, made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" }, made.why === "quota", made.waiting);
+    return waitRefusal(made.refused, made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" }, made.why === "quota");
   }
   const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
   if (answered.status === "approved") {
