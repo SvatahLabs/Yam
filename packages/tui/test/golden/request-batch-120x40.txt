@@ -1,0 +1,40 @@
+ yam Session  yam-fixtures                                ● 1 request waiting · ^o  Nothing connected yet  live  120×40
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌───────────────────────────────────┐
+│ 1 Can connect to             │┃ 2 Sessions                                      ┃│ 3 Selected                        │
+│ A page            unknown    │┃ no session open · press c to connect something  ┃│ no session                        │
+│ An app on this    unknown    │┃                                                 ┃│                                   │
+│ computer                     │┃                                                 ┃│                                   │
+│ An API            unknown    │┃                                                 ┃│                                   │
+│ A program         unknown    │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+│                              │┃                                                 ┃│                                   │
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└───────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                                                                    │
+│ unknown · Yam could not ask · press r to check again                                                                 │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Request from Claude Code · high risk                                                                                 │
+│ not paired — this is the name it gives itself                                                                        │
+│ wants to · see the windows of gedit                                                                                  │
+│          · move and click your pointer in gedit                                                                      │
+│          · type and press keys in gedit                                                                              │
+│ it would · click in gedit                                                                                            │
+│ It types and presses keys in these apps.                                                                             │
+│ o once  t until it disconnects  n deny  v view  esc                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+esc back to the screen  ^x stop every agent

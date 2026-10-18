@@ -33,7 +33,18 @@ describe("the sample screens show only what can happen together (W2U-23)", () =>
       const grants = list(status["grants"]).filter((grant) => text(grant["effect"]) === "" || grant["effect"] === "allow");
       for (const request of list(status["requests"]).filter((one) => text(one["status"]) === "" || one["status"] === "pending")) {
         const who = [text(request["principal"]), text(request["agent"])].filter((one) => one !== "");
-        for (const ask of list(request["asks"])) {
+        /*
+         * Except what the approval bundle asks whole (design §4, "Use
+         * application"; wave 3b): a real broker on Linux, with the whole
+         * screen allowed, asked "see the windows of gedit" beside the pointer
+         * and the keys in gedit (access-linux-3b.json). The bundle is
+         * screen.view, input.pointer and input.keyboard on one application.
+         */
+        const asks = list(request["asks"]);
+        const bundled = (ask: Raw): boolean =>
+          ask["permission"] === "screen.view" &&
+          ["input.pointer", "input.keyboard"].every((permission) => asks.some((other) => other["permission"] === permission && JSON.stringify(other["scope"]) === JSON.stringify(ask["scope"])));
+        for (const ask of asks.filter((one) => !bundled(one))) {
           const permission = text(ask["permission"]) as Parameters<typeof scopeCovers>[0];
           for (const entry of (ask["scope"] as unknown[] | undefined) ?? []) {
             const [program = "", ...args] = text(entry).split(/\s+/);

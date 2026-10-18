@@ -38,7 +38,7 @@
  * The sizes no golden draws are swept and held to no finding at all;
  * `YAM_SEE_FRAMES=<dir>` keeps the frames the sweep read, to be looked at.
  */
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -973,5 +973,94 @@ describe("Access's switches and known programs (D12)", () => {
     expect(keys.slice(-3)).toEqual(["C", "w", "p"]);
     expect(actionById("access.switch")).toBeDefined();
     expect(actionById("access.known")).toBeDefined();
+  });
+});
+
+/*
+ * What wave 3b added that a person sees in the cockpit (contract step 15;
+ * W3B-50), drawn from what a real broker on Linux answered
+ * (`access-linux-3b.json`): the look check found no frame drew a batch of input
+ * asked, the chip after an agent's input, what a screen helper may still hold,
+ * a configuration held until it is confirmed with `C`, a refusal in Recent, or
+ * the whole screen's line on Linux — and no sweep pressed `w` or `p`. Each
+ * golden below must exist and say its thing; the keys are swept at the
+ * goldens' sizes and the least, and held to every finding the sweep makes.
+ */
+describe("the cockpit draws what wave 3b added (W3B-50)", () => {
+  const STEP_15: ReadonlyArray<{ what: string; frame: string; says: string }> = [
+    ...(["80x24", "120x40"] as const).flatMap((size) => [
+      { what: "a batch request, as the overlay draws it", frame: `request-batch-${size}`, says: "it would · click in gedit" },
+      { what: "the status line's chip after an agent's input", frame: `chip-controlling-input-${size}`, says: "Claude Code (not paired) in gedit" },
+      { what: "what a screen helper may still hold", frame: `access-still-held-${size}`, says: "Shift may still be held down" },
+      { what: "a configuration held until it is confirmed", frame: `access-unconfirmed-${size}`, says: "C confirms it" },
+      { what: "a refusal a person is shown, and the agent asking again", frame: `access-refused-asked-again-${size}`, says: "Waiting for you · 1" },
+      { what: "Session's ways to connect on Linux", frame: `session-ways-linux-${size}`, says: "Ways to connect" },
+    ]),
+  ];
+  it("has a golden frame for each, which says it", () => {
+    const missing = STEP_15.filter((one) => {
+      const file = join(GOLDEN, `${one.frame}.txt`);
+      return !existsSync(file) || !readFileSync(file, "utf8").replace(/[\s│┃]+/g, " ").includes(one.says);
+    }).map((one) => `${one.frame}: ${one.what} ("${one.says}")`);
+    expect(missing, "no golden frame draws these").toEqual([]);
+  });
+
+  const LINUX_3B = JSON.parse(readFileSync(join(SCREENS, "access-linux-3b.json"), "utf8")) as Record<string, unknown>;
+  const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+  const movedBy = (value: unknown, ms: number): unknown =>
+    typeof value === "string" && ISO_TIME.test(value)
+      ? new Date(Date.parse(value) + ms).toISOString()
+      : Array.isArray(value)
+        ? value.map((one) => movedBy(one, ms))
+        : value !== null && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, movedBy(one, ms)]))
+          : value;
+  // The file's times are the app's pass's clock, four minutes after this sweep's.
+  const linux3b = (name: string): FakeResponses => {
+    const one = movedBy(LINUX_3B[name], -240_000) as { status: unknown; agents: unknown; os: unknown };
+    return { ...RECORDED, access: { status: one.status, agents: one.agents, os: one.os } } as FakeResponses;
+  };
+  const TARGETS_LINUX = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-linux.json"), "utf8")) as unknown;
+  const WAYS_LINUX = { ...RECORDED, surface: { ...(RECORDED as { surface?: object }).surface, targets: TARGETS_LINUX } } as FakeResponses;
+  const SWEPT: ReadonlyArray<{ name: string; screen: ScreenId; responses: FakeResponses; keys: readonly string[]; says?: string }> = [
+    // `C` on the held row: what it asks, or what it confirms (W3B-52).
+    { name: "unconfirmed C", screen: "access", responses: linux3b("unconfirmed"), keys: ["2", "C"] },
+    // The switches' and the known programs' prompts (D12).
+    { name: "controls w", screen: "access", responses: linux3b("controls"), keys: ["2", "w"], says: "Which" },
+    { name: "controls p", screen: "access", responses: linux3b("controls"), keys: ["2", "p"] },
+    // Read down to the whole screen's line in Ways to connect (CA-K05).
+    { name: "ways linux", screen: "session", responses: WAYS_LINUX, keys: ["4", ...Array.from({ length: 8 }, () => "j")], says: "for agents" },
+  ];
+  beforeAll(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-09-09T18:41:00.000Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+  it("draws C, w and p and the whole screen's line, at the goldens' sizes and the least, with no finding", async () => {
+    const empties = await zeroStates();
+    const found: string[] = [];
+    for (const one of SWEPT) {
+      for (const [columns, rows] of [
+        [80, 24],
+        [120, 40],
+        [60, 16],
+      ] as const) {
+        const frame = await sight(one.screen, columns, rows, { keys: one.keys, responses: one.responses });
+        for (const finding of frameFindings(`${one.name} ${columns}x${rows}`, frame, columns, rows, empties)) found.push(`${finding.key}\n    ${finding.detail}`);
+        if (one.says !== undefined && columns >= 80) expect(frame, `${one.name} ${columns}x${rows}`).toContain(one.says);
+      }
+    }
+    /*
+     * Known and open (W3B-55, the look check's L13; wave 4): at 80 columns the
+     * `w` prompt is wider than the line it is typed on, wraps, and pushes the
+     * status line off the top. Held here as the ledger holds the goldens':
+     * none new, and taken off when fixed.
+     */
+    const KNOWN = ["controls w 80x24 · size · status line"];
+    const keys = found.map((one) => one.split("\n")[0] ?? "");
+    expect(found.filter((_one, at) => !KNOWN.includes(keys[at] ?? "")), "a person would see these").toEqual([]);
+    expect(KNOWN.filter((one) => !keys.includes(one)), "fixed: take these off KNOWN").toEqual([]);
   });
 });

@@ -21,8 +21,37 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { seeAll } from "./see/run.js";
+import { SEE_STATES } from "./see/states.js";
 
 const LEDGER = join(import.meta.dirname, "see", "ledger.json");
+
+/**
+ * What wave 3b added that a person sees (contract step 15; W3B-50), each with
+ * the state that draws it and what that state must find drawn. The look check
+ * found no state drew any of it, so no pass and nobody on the contact sheet
+ * had looked at it; a state taken away, or one that stops drawing its thing,
+ * fails here or as `missing` in the pass.
+ */
+const STEP_15: ReadonlyArray<{ what: string; state: string; shows: string }> = [
+  { what: "a batch request, in the main window", state: "session-batch", shows: "#request-panel-would" },
+  { what: "a batch request, on Access", state: "access-batch", shows: "#inspector-request-would" },
+  { what: "a batch request a real broker asked, in the main window", state: "session-batch-linux", shows: "#request-panel-would" },
+  { what: "a batch request a real broker asked, on Access", state: "access-batch-linux", shows: "#inspector-request-would" },
+  { what: "the chip, controlling, after an agent's input", state: "session-controlling", shows: '#access-chip[data-chip="controlling"]' },
+  { what: "the chip, controlling, on Access", state: "access-controlling", shows: '#access-chip[data-chip="controlling"]' },
+  { what: "the chip, controlling, in the small window", state: "small-controlling", shows: '#access-chip[data-chip="controlling"]' },
+  { what: "what a screen helper may still hold", state: "access-still-held", shows: '[id^="access-held-"]' },
+  { what: "a configuration held until it is confirmed, with Confirm", state: "access-unconfirmed", shows: '[id^="access-confirm-"]' },
+  { what: "the whole screen on Session, for agents (Linux)", state: "session-linux", shows: "#surfaces-ready-display" },
+  { what: "a refusal a person is shown, and the agent asking again", state: "access-refused-asked-again", shows: '#access-recent li:has-text("was refused what it asked")' },
+];
+
+describe("the pass draws what wave 3b added (W3B-50)", () => {
+  it("has a state for each, which says what it must find drawn", () => {
+    const missing = STEP_15.filter((one) => !SEE_STATES.some((state) => state.name === one.state && (state.shows ?? []).includes(one.shows))).map((one) => `${one.state}: ${one.what} (${one.shows})`);
+    expect(missing, "no state draws these").toEqual([]);
+  });
+});
 
 describe("what a person sees (EX-03, EX-04)", () => {
   it("matches the ledger: no new finding, and every fixed one taken off it", async () => {

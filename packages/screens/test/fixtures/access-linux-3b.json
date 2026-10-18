@@ -1,0 +1,3229 @@
+{
+  "$comment": "What a real broker on Linux (Xvfb, gedit and xterm, wave 3b at 94b2ea69) answered a person's GET /access, /access/agents and /access/os, recorded by the wave 3b look check (.local/reports/2026-10-17-computer-control-wave-3b-verification/look/live, the file each names in `from`). Changes: every time in a view is moved by one amount so its moment lands 4 s before the see pass's clock (2026-09-09T18:45:00Z); and each is the answer the app's view gets — views.app true, `you` the app's channel, and the broker the account's own (<home>/.local/state/yam, canonical) rather than the check's private one.",
+  "batch": {
+    "from": "live2b/out/access-use-click.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 11003,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:44:53.454Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:54.273Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:55.804Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_439fa39080f7fdad244adbaf",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [
+        {
+          "id": "g_bIEIRaRs4amm",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:55.803Z"
+        }
+      ],
+      "requests": [
+        {
+          "id": "ar_b8a9b334a43240d8dbfa7223",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:863c1401b81e8d3e36007632d032dff25e4c1a88cc36841862706550adebe950",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:54.272Z",
+          "expiresAt": "2026-09-09T18:54:54.272Z"
+        },
+        {
+          "id": "ar_439fa39080f7fdad244adbaf",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "gedit"
+              ]
+            }
+          ],
+          "batch": "sha256:67a436d2c1533bf868d9cfdd12c1a7ee3765de818a1b92f2d492fa0d88c63cb0",
+          "preview": [
+            "click in gedit"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "expiresAt": "2026-09-09T18:54:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_gQ8-tOfBiLL7",
+          "label": "Claude Code (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:44:54.266Z",
+          "configuration": "cfg_3821681c6f7343a3f0f9",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:58.301Z"
+    }
+  },
+  "refusedAskedAgain": {
+    "from": "live2d/out/access-ask-super.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 13710,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:44:48.715Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:49.636Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_9e39b359bfddf0e7db6c8252",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:51.171Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_9e39b359bfddf0e7db6c8252",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:51.376Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_311331aca0d58417b811dd63",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:55.943Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_311331aca0d58417b811dd63",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "denied",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_1df8cae709a33f3982cb4fa3",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [
+        {
+          "id": "g_IA9Hy-5r4-9I",
+          "principal": "p_k5PptwXZ3Zd_",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:51.171Z"
+        }
+      ],
+      "requests": [
+        {
+          "id": "ar_9e39b359bfddf0e7db6c8252",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:1ccbe2be3ce4b41acce871b047870f1f426ec25381332813754dbe1a03743c8f",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:49.635Z",
+          "expiresAt": "2026-09-09T18:54:49.635Z"
+        },
+        {
+          "id": "ar_311331aca0d58417b811dd63",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:271e625f728075d0ef54304f642ec4ec77355a9fd070140457fc46e59735d81b",
+          "preview": [
+            "xterm runs commands as you: allowing it allows everything you can do.",
+            "press ctrl+alt+t in xterm",
+            "press keys your computer keeps for itself"
+          ],
+          "risk": "high",
+          "status": "denied",
+          "createdAt": "2026-09-09T18:44:51.375Z",
+          "expiresAt": "2026-09-09T18:54:51.375Z"
+        },
+        {
+          "id": "ar_1df8cae709a33f3982cb4fa3",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ce76a07d8a462d0c2522a639fa2121471f3ec3cb0704de08fd8f456f86db7357",
+          "preview": [
+            "xterm runs commands as you: allowing it allows everything you can do.",
+            "press super in xterm",
+            "press keys your computer keeps for itself"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "expiresAt": "2026-09-09T18:54:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_k5PptwXZ3Zd_",
+          "label": "cursor 9 (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "cursor 9 (MCP)",
+          "since": "2026-09-09T18:44:49.617Z",
+          "configuration": "cfg_006e7b3477866af44882",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:53.859Z"
+    }
+  },
+  "screenRequest": {
+    "from": "run2/out/access-screen-request.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 310,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:44:49.997Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:50.102Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_6ea22f0cc8dfb9e17f51014f",
+            "agent": "p_W3niqJowfTSI",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:54.686Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_6ea22f0cc8dfb9e17f51014f",
+            "agent": "p_W3niqJowfTSI",
+            "status": "denied",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_971b9ee69061f7c66ac223a4",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [
+        {
+          "id": "ar_6ea22f0cc8dfb9e17f51014f",
+          "principal": "p_W3niqJowfTSI",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ddd0e927065d01fcfbcd5d3cf564b72f4d72025bfec9ac9a35144b10ab5a1fe2",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "denied",
+          "createdAt": "2026-09-09T18:44:50.101Z",
+          "expiresAt": "2026-09-09T18:54:50.101Z"
+        },
+        {
+          "id": "ar_971b9ee69061f7c66ac223a4",
+          "principal": "p_1AznKLKB1HXt",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ea2b68e4daa4ca2d88c766ac3bf49cc69f9658877d85724c3b335e7d2d4804d4",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "expiresAt": "2026-09-09T18:54:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_W3niqJowfTSI",
+          "label": "a generic agent (MCP) · ~/src",
+          "connected": false,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "a generic agent (MCP)",
+          "since": "2026-09-09T18:44:50.094Z",
+          "configuration": "cfg_96b358333659e0c95f08",
+          "host": "/usr/local/bin/node"
+        },
+        {
+          "id": "p_1AznKLKB1HXt",
+          "label": "a generic agent (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "a generic agent (MCP)",
+          "since": "2026-09-09T18:44:55.994Z",
+          "configuration": "cfg_96b358333659e0c95f08",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:58.350Z"
+    }
+  },
+  "controlling": {
+    "from": "live2b/out/access-controlling.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 11003,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:44:48.792Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "input": {
+        "session": "s_43a888762f5a",
+        "by": "Claude Code (MCP) · ~/src",
+        "agent": "p_gQ8-tOfBiLL7",
+        "applications": [
+          "gedit"
+        ],
+        "at": "2026-09-09T18:44:56.000Z"
+      },
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:49.611Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:51.142Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:51.338Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_439fa39080f7fdad244adbaf",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:55.712Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_439fa39080f7fdad244adbaf",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [
+        {
+          "id": "g_bIEIRaRs4amm",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:51.141Z"
+        },
+        {
+          "id": "g_UBu23j8C2v-L",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "screen.view",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:55.712Z"
+        },
+        {
+          "id": "g_0PFXlUEUBPFL",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "input.pointer",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:55.712Z"
+        },
+        {
+          "id": "g_z_Rs39-k8fs7",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "input.keyboard",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:55.712Z"
+        }
+      ],
+      "requests": [
+        {
+          "id": "ar_b8a9b334a43240d8dbfa7223",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:863c1401b81e8d3e36007632d032dff25e4c1a88cc36841862706550adebe950",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:49.610Z",
+          "expiresAt": "2026-09-09T18:54:49.610Z"
+        },
+        {
+          "id": "ar_439fa39080f7fdad244adbaf",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "gedit"
+              ]
+            }
+          ],
+          "batch": "sha256:67a436d2c1533bf868d9cfdd12c1a7ee3765de818a1b92f2d492fa0d88c63cb0",
+          "preview": [
+            "click in gedit"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:51.338Z",
+          "expiresAt": "2026-09-09T18:54:51.338Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_gQ8-tOfBiLL7",
+          "label": "Claude Code (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:44:49.604Z",
+          "configuration": "cfg_3821681c6f7343a3f0f9",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:53.639Z"
+    }
+  },
+  "stillHeld": {
+    "from": "live2b/out/access-still-held.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 11003,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:44:36.934Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [
+        {
+          "session": "s_43a888762f5a",
+          "keys": [
+            "Shift_L"
+          ],
+          "buttons": [],
+          "at": "2026-09-09T18:44:56.000Z"
+        }
+      ],
+      "input": {
+        "session": "s_43a888762f5a",
+        "by": "Claude Code (MCP) · ~/src",
+        "agent": "p_gQ8-tOfBiLL7",
+        "applications": [],
+        "at": "2026-09-09T18:44:46.877Z"
+      },
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:44:37.753Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:39.284Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_b8a9b334a43240d8dbfa7223",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:39.480Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_439fa39080f7fdad244adbaf",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:43.854Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_439fa39080f7fdad244adbaf",
+            "agent": "p_gQ8-tOfBiLL7",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "display.held",
+            "session": "s_43a888762f5a",
+            "keys": [
+              "Shift_L"
+            ],
+            "buttons": []
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [
+        {
+          "id": "g_bIEIRaRs4amm",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:39.283Z"
+        },
+        {
+          "id": "g_UBu23j8C2v-L",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "screen.view",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:43.854Z"
+        },
+        {
+          "id": "g_0PFXlUEUBPFL",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "input.pointer",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:43.854Z"
+        },
+        {
+          "id": "g_z_Rs39-k8fs7",
+          "principal": "p_gQ8-tOfBiLL7",
+          "permission": "input.keyboard",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:43.854Z"
+        }
+      ],
+      "requests": [
+        {
+          "id": "ar_b8a9b334a43240d8dbfa7223",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:863c1401b81e8d3e36007632d032dff25e4c1a88cc36841862706550adebe950",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:37.752Z",
+          "expiresAt": "2026-09-09T18:54:37.752Z"
+        },
+        {
+          "id": "ar_439fa39080f7fdad244adbaf",
+          "principal": "p_gQ8-tOfBiLL7",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "gedit"
+              ]
+            }
+          ],
+          "batch": "sha256:67a436d2c1533bf868d9cfdd12c1a7ee3765de818a1b92f2d492fa0d88c63cb0",
+          "preview": [
+            "click in gedit"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:39.480Z",
+          "expiresAt": "2026-09-09T18:54:39.480Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_gQ8-tOfBiLL7",
+          "label": "Claude Code (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "Claude Code (MCP)",
+          "since": "2026-09-09T18:44:37.746Z",
+          "configuration": "cfg_3821681c6f7343a3f0f9",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:41.781Z"
+    }
+  },
+  "unconfirmed": {
+    "from": "live2d/out/access-unconfirmed.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 13710,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:43:41.687Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "ask",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "ask",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:43:42.608Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_9e39b359bfddf0e7db6c8252",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:44.143Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_9e39b359bfddf0e7db6c8252",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:44.348Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_311331aca0d58417b811dd63",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:48.915Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_311331aca0d58417b811dd63",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "denied",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:48.972Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_1df8cae709a33f3982cb4fa3",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:53.299Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_1df8cae709a33f3982cb4fa3",
+            "agent": "p_k5PptwXZ3Zd_",
+            "status": "denied",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.system",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.004Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_cbedadebcd405d321132eee3",
+            "agent": "p_KObQWgDtHfQ1",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:57.557Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_cbedadebcd405d321132eee3",
+            "agent": "p_KObQWgDtHfQ1",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [
+        {
+          "id": "g_launch_1",
+          "principal": "p_KObQWgDtHfQ1",
+          "permission": "input.pointer",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "ask",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "launch",
+          "createdBy": "configuration",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "reason": "its configuration is not confirmed"
+        },
+        {
+          "id": "g_launch_2",
+          "principal": "p_KObQWgDtHfQ1",
+          "permission": "input.keyboard",
+          "scope": [
+            "gedit"
+          ],
+          "effect": "ask",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "launch",
+          "createdBy": "configuration",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "reason": "its configuration is not confirmed"
+        },
+        {
+          "id": "g_IA9Hy-5r4-9I",
+          "principal": "p_k5PptwXZ3Zd_",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:43:44.143Z"
+        },
+        {
+          "id": "g_lTZ3nIChDg0_",
+          "principal": "p_KObQWgDtHfQ1",
+          "permission": "screen.view",
+          "scope": [
+            "display::99"
+          ],
+          "effect": "allow",
+          "lifetime": {
+            "kind": "disconnect"
+          },
+          "attendance": "attended",
+          "origin": "approval",
+          "createdBy": "You (terminal)",
+          "createdAt": "2026-09-09T18:44:57.557Z"
+        }
+      ],
+      "requests": [
+        {
+          "id": "ar_9e39b359bfddf0e7db6c8252",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:1ccbe2be3ce4b41acce871b047870f1f426ec25381332813754dbe1a03743c8f",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:43:42.607Z",
+          "expiresAt": "2026-09-09T18:53:42.607Z"
+        },
+        {
+          "id": "ar_311331aca0d58417b811dd63",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:271e625f728075d0ef54304f642ec4ec77355a9fd070140457fc46e59735d81b",
+          "preview": [
+            "xterm runs commands as you: allowing it allows everything you can do.",
+            "press ctrl+alt+t in xterm",
+            "press keys your computer keeps for itself"
+          ],
+          "risk": "high",
+          "status": "denied",
+          "createdAt": "2026-09-09T18:43:44.347Z",
+          "expiresAt": "2026-09-09T18:53:44.347Z"
+        },
+        {
+          "id": "ar_1df8cae709a33f3982cb4fa3",
+          "principal": "p_k5PptwXZ3Zd_",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.system",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ce76a07d8a462d0c2522a639fa2121471f3ec3cb0704de08fd8f456f86db7357",
+          "preview": [
+            "xterm runs commands as you: allowing it allows everything you can do.",
+            "press super in xterm",
+            "press keys your computer keeps for itself"
+          ],
+          "risk": "high",
+          "status": "denied",
+          "createdAt": "2026-09-09T18:43:48.972Z",
+          "expiresAt": "2026-09-09T18:53:48.972Z"
+        },
+        {
+          "id": "ar_cbedadebcd405d321132eee3",
+          "principal": "p_KObQWgDtHfQ1",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:cc737a22d06951b7b6141b91296cf04455577803fac82e9e8e9630723099cf5e",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:44:56.004Z",
+          "expiresAt": "2026-09-09T18:54:56.004Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_k5PptwXZ3Zd_",
+          "label": "cursor 9 (MCP) · ~/src",
+          "connected": false,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "cursor 9 (MCP)",
+          "since": "2026-09-09T18:43:42.589Z",
+          "configuration": "cfg_006e7b3477866af44882",
+          "host": "/usr/local/bin/node"
+        },
+        {
+          "id": "p_KObQWgDtHfQ1",
+          "label": "a configured agent (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "a configured agent (MCP)",
+          "since": "2026-09-09T18:44:56.000Z",
+          "configuration": "cfg_5314777959befbd37c40",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:44:59.835Z"
+    }
+  },
+  "controls": {
+    "from": "run2/out/access-controls.json",
+    "status": {
+      "you": {
+        "kind": "person",
+        "label": "You (Yam)",
+        "channel": "app"
+      },
+      "stopped": false,
+      "brokers": [
+        {
+          "pid": 310,
+          "stateDir": "<home>/.local/state/yam",
+          "canonical": true,
+          "startedAt": "2026-09-09T18:43:20.929Z",
+          "startedBy": "@svatah/yam 0.2.0",
+          "thisOne": true
+        }
+      ],
+      "watched": true,
+      "stop": {
+        "global": false,
+        "agents": []
+      },
+      "views": {
+        "app": true,
+        "cockpit": 0,
+        "watch": 1
+      },
+      "holds": [],
+      "shares": [],
+      "stillHeld": [],
+      "controls": {
+        "switches": [
+          {
+            "capability": "screen",
+            "state": "off",
+            "permissions": [
+              "screen.view"
+            ],
+            "name": "The screen",
+            "covers": "See the windows on your screen."
+          },
+          {
+            "capability": "pointer",
+            "state": "allowed",
+            "permissions": [
+              "input.pointer"
+            ],
+            "name": "The pointer",
+            "covers": "Move and click your pointer."
+          },
+          {
+            "capability": "keyboard",
+            "state": "ask",
+            "permissions": [
+              "input.keyboard",
+              "input.system"
+            ],
+            "name": "The keyboard",
+            "covers": "Type, press keys, and press the shortcuts your computer keeps for itself."
+          },
+          {
+            "capability": "clipboard",
+            "state": "ask",
+            "permissions": [
+              "clipboard.read",
+              "clipboard.write"
+            ],
+            "name": "The clipboard",
+            "covers": "Read what you copied, and copy over it."
+          },
+          {
+            "capability": "windows",
+            "state": "ask",
+            "permissions": [
+              "window.manage"
+            ],
+            "name": "Windows",
+            "covers": "Move, resize, minimise and close windows."
+          },
+          {
+            "capability": "programs",
+            "state": "ask",
+            "permissions": [
+              "program.start"
+            ],
+            "name": "Programs",
+            "covers": "Start programs as you."
+          },
+          {
+            "capability": "apps",
+            "state": "ask",
+            "permissions": [
+              "app.drive",
+              "web.attach"
+            ],
+            "name": "Apps",
+            "covers": "Use applications that are already open, and join a browser that is already running."
+          }
+        ],
+        "states": {
+          "off": {
+            "label": "Off",
+            "sentence": "No agent may, whatever it was allowed."
+          },
+          "ask": {
+            "label": "Ask",
+            "sentence": "Agents ask you first, unless you allowed them already."
+          },
+          "allowed": {
+            "label": "Allowed",
+            "sentence": "Programs you set to Allow may, without asking; every other agent asks."
+          }
+        },
+        "known": [
+          {
+            "id": "k_0FtarmRFcGf7",
+            "identity": {
+              "kind": "name",
+              "name": "a generic agent"
+            },
+            "label": "a generic agent",
+            "effect": "deny",
+            "setBy": "You (terminal)",
+            "setAt": "2026-09-09T18:45:24.140Z"
+          },
+          {
+            "id": "k_ERQbxhJ00Kom",
+            "identity": {
+              "kind": "executable",
+              "path": "/usr/local/bin/node"
+            },
+            "label": "node",
+            "effect": "allow",
+            "setBy": "You (terminal)",
+            "setAt": "2026-09-09T18:45:24.731Z"
+          }
+        ],
+        "unlisted": "ask",
+        "nameNotAllowed": "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it."
+      },
+      "recent": [
+        {
+          "at": "2026-09-09T18:43:21.034Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_6ea22f0cc8dfb9e17f51014f",
+            "agent": "p_W3niqJowfTSI",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:25.618Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_6ea22f0cc8dfb9e17f51014f",
+            "agent": "p_W3niqJowfTSI",
+            "status": "denied",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:26.932Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_971b9ee69061f7c66ac223a4",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:31.339Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_971b9ee69061f7c66ac223a4",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "display::99"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:31.541Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_8affabf02e643e82f856b6c1",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:35.891Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_8affabf02e643e82f856b6c1",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:38.430Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_8064ddebd5f14ce3ed1e1eb3",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:43:42.979Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.decided",
+            "request": "ar_8064ddebd5f14ce3ed1e1eb3",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "approved",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "xterm"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "xterm"
+                ]
+              }
+            ],
+            "by": "You (terminal)"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:54.183Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.stopped",
+            "global": true,
+            "stoppedAgents": 0,
+            "by": "You (terminal)",
+            "revoked": [
+              "g_ejugaQm8AOjp",
+              "g_sgIFA10T8FLl",
+              "g_m_smS1CwcE6E",
+              "g_YvG5MvhKJdtV",
+              "g_B9cCO7LEe0s4"
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:54.708Z",
+          "kind": "access",
+          "who": "You (terminal)",
+          "detail": {
+            "event": "access.resumed"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:55.772Z",
+          "kind": "access",
+          "who": "You (terminal)",
+          "detail": {
+            "event": "access.switched",
+            "capability": "screen",
+            "state": "off",
+            "name": "The screen"
+          }
+        },
+        {
+          "at": "2026-09-09T18:44:56.000Z",
+          "kind": "access",
+          "detail": {
+            "event": "access.requested",
+            "request": "ar_e38dba02a5b8c10da9969ddb",
+            "agent": "p_1AznKLKB1HXt",
+            "status": "pending",
+            "asks": [
+              {
+                "permission": "screen.view",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.pointer",
+                "scope": [
+                  "gedit"
+                ]
+              },
+              {
+                "permission": "input.keyboard",
+                "scope": [
+                  "gedit"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "2026-09-09T18:45:21.487Z",
+          "kind": "access",
+          "who": "You (terminal)",
+          "detail": {
+            "event": "access.switched",
+            "capability": "pointer",
+            "state": "allowed",
+            "name": "The pointer"
+          }
+        },
+        {
+          "at": "2026-09-09T18:45:24.141Z",
+          "kind": "access",
+          "who": "You (terminal)",
+          "detail": {
+            "event": "access.known",
+            "known": "k_0FtarmRFcGf7",
+            "effect": "deny",
+            "identity": "name",
+            "label": "a generic agent"
+          }
+        },
+        {
+          "at": "2026-09-09T18:45:24.731Z",
+          "kind": "access",
+          "who": "You (terminal)",
+          "detail": {
+            "event": "access.known",
+            "known": "k_ERQbxhJ00Kom",
+            "effect": "allow",
+            "identity": "executable",
+            "label": "node"
+          }
+        }
+      ],
+      "yamDrivers": [],
+      "grants": [],
+      "requests": [
+        {
+          "id": "ar_6ea22f0cc8dfb9e17f51014f",
+          "principal": "p_W3niqJowfTSI",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ddd0e927065d01fcfbcd5d3cf564b72f4d72025bfec9ac9a35144b10ab5a1fe2",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "denied",
+          "createdAt": "2026-09-09T18:43:21.033Z",
+          "expiresAt": "2026-09-09T18:53:21.033Z"
+        },
+        {
+          "id": "ar_971b9ee69061f7c66ac223a4",
+          "principal": "p_1AznKLKB1HXt",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "display::99"
+              ]
+            }
+          ],
+          "batch": "sha256:ea2b68e4daa4ca2d88c766ac3bf49cc69f9658877d85724c3b335e7d2d4804d4",
+          "preview": [
+            "see what is on your screen"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:43:26.932Z",
+          "expiresAt": "2026-09-09T18:53:26.932Z"
+        },
+        {
+          "id": "ar_8affabf02e643e82f856b6c1",
+          "principal": "p_1AznKLKB1HXt",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "gedit"
+              ]
+            }
+          ],
+          "batch": "sha256:77d9907274ed663e6e22eb6f5f782a1a968fc0dfcac10b99ded9c06406758661",
+          "preview": [
+            "click in gedit"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:43:31.541Z",
+          "expiresAt": "2026-09-09T18:53:31.541Z"
+        },
+        {
+          "id": "ar_8064ddebd5f14ce3ed1e1eb3",
+          "principal": "p_1AznKLKB1HXt",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "xterm"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "xterm"
+              ]
+            }
+          ],
+          "batch": "sha256:b809243d558657df53c64eaa381db798a7f34217aa30d77a081b015dc47b5d62",
+          "preview": [
+            "xterm runs commands as you: allowing it allows everything you can do.",
+            "type into xterm: “hello”"
+          ],
+          "risk": "high",
+          "status": "approved",
+          "createdAt": "2026-09-09T18:43:38.429Z",
+          "expiresAt": "2026-09-09T18:53:38.429Z"
+        },
+        {
+          "id": "ar_e38dba02a5b8c10da9969ddb",
+          "principal": "p_1AznKLKB1HXt",
+          "asks": [
+            {
+              "permission": "screen.view",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.pointer",
+              "scope": [
+                "gedit"
+              ]
+            },
+            {
+              "permission": "input.keyboard",
+              "scope": [
+                "gedit"
+              ]
+            }
+          ],
+          "batch": "sha256:77d9907274ed663e6e22eb6f5f782a1a968fc0dfcac10b99ded9c06406758661",
+          "preview": [
+            "click in gedit"
+          ],
+          "risk": "high",
+          "status": "pending",
+          "createdAt": "2026-09-09T18:44:56.000Z",
+          "expiresAt": "2026-09-09T18:54:56.000Z"
+        }
+      ]
+    },
+    "agents": {
+      "agents": [
+        {
+          "id": "p_W3niqJowfTSI",
+          "label": "a generic agent (MCP) · ~/src",
+          "connected": false,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "a generic agent (MCP)",
+          "since": "2026-09-09T18:43:21.026Z",
+          "configuration": "cfg_96b358333659e0c95f08",
+          "host": "/usr/local/bin/node"
+        },
+        {
+          "id": "p_1AznKLKB1HXt",
+          "label": "a generic agent (MCP) · ~/src",
+          "connected": true,
+          "transport": "stdio",
+          "verified": true,
+          "paired": false,
+          "holder": "a generic agent (MCP)",
+          "since": "2026-09-09T18:43:26.926Z",
+          "configuration": "cfg_96b358333659e0c95f08",
+          "host": "/usr/local/bin/node"
+        }
+      ]
+    },
+    "os": {
+      "rows": [
+        {
+          "permission": "Accessibility",
+          "state": "unknown",
+          "enables": [
+            "reading and pressing controls in other applications"
+          ],
+          "fix": "Yam could not reach this desktop's accessibility features. Run Yam inside your desktop session, and if it already is, `yam surface doctor` says what is missing.",
+          "canRequest": false,
+          "check": "atspi/reachable"
+        },
+        {
+          "permission": "The screen",
+          "state": "granted",
+          "enables": [
+            "reaching this computer's screen"
+          ],
+          "canRequest": false,
+          "check": "display/x-server"
+        },
+        {
+          "permission": "Mouse, keys",
+          "state": "granted",
+          "enables": [
+            "moving the pointer and typing on this display"
+          ],
+          "canRequest": false,
+          "check": "display/xtest"
+        },
+        {
+          "permission": "App windows",
+          "state": "granted",
+          "enables": [
+            "telling which app owns a window"
+          ],
+          "canRequest": false,
+          "check": "display/x-resource"
+        },
+        {
+          "permission": "Screen helper",
+          "state": "granted",
+          "enables": [
+            "running the small program that points, types and takes screenshots"
+          ],
+          "canRequest": false,
+          "check": "display/python"
+        }
+      ],
+      "platform": "linux",
+      "measuredAt": "2026-09-09T18:45:26.755Z"
+    }
+  }
+}

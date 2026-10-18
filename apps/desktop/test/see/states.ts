@@ -32,6 +32,22 @@ const LINUX_OS = read("packages/screens/test/fixtures/access-os-linux.json");
  */
 export const LINUX_OS_NOT_READY = read("packages/screens/test/fixtures/access-os-linux-not-ready.json");
 const TARGETS = read("apps/desktop/test/see/targets-darwin.json");
+/** A real broker's `GET /targets` on Linux, the whole screen ready (wave 3b's look check). */
+const TARGETS_LINUX = read("apps/desktop/test/see/targets-linux.json");
+/**
+ * What a real broker on Linux answered a person in the moments wave 3b added
+ * (`access-linux-3b.json`, recorded by its look check on Xvfb with gedit and
+ * xterm; each view's times moved to land just before `SEE_NOW`): a batch of
+ * input asked, asked again after a refusal, the whole screen asked to be
+ * seen, an agent's input just sent, keys a screen helper may still hold, a
+ * configuration held until it is confirmed, and the switches.
+ */
+const LINUX_3B = read("packages/screens/test/fixtures/access-linux-3b.json") as Record<string, { status: Raw; agents: Raw; os: Raw }>;
+const linux3b = (name: string): NonNullable<FakeResponses["access"]> => {
+  const one = LINUX_3B[name];
+  if (one === undefined) throw new Error(`access-linux-3b.json has no ${name}`);
+  return { status: one.status, agents: one.agents, os: one.os };
+};
 
 /** The clock every state is drawn at: a few minutes after the fixtures' requests. */
 export const SEE_NOW = "2026-09-09T18:45:00.000Z";
@@ -749,6 +765,61 @@ export const SEE_STATES: readonly SeeState[] = [
     }),
     reach: async (page) => goTo(page, "access"),
   },
+  /*
+   * What wave 3b added (W3B-50): a batch of input asked, in the main window as
+   * well as the small one; the chip after an agent's input; what a screen
+   * helper may still hold; a configuration's permissions held until it is
+   * confirmed; the whole screen on Session, for agents; and a refusal, in
+   * Recent, with the agent asking again. All but the first two from what a
+   * real broker on Linux answered (`access-linux-3b.json`).
+   */
+  { name: "session-batch", kind: "request", screen: "session", responses: project({ access: SMALL_BATCH }), shows: ["#request-panel-would"] },
+  { name: "access-batch", kind: "request", screen: "access", responses: project({ access: SMALL_BATCH }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
+  { name: "session-batch-linux", kind: "request", screen: "session", responses: project({ access: linux3b("batch") }), shows: ["#request-panel-would"] },
+  { name: "access-batch-linux", kind: "request", screen: "access", responses: project({ access: linux3b("batch") }), shows: ["#inspector-request-would"], reach: async (page) => goTo(page, "access") },
+  { name: "session-screen-request", kind: "request", screen: "session", responses: project({ access: linux3b("screenRequest") }) },
+  { name: "session-controlling", kind: "one", screen: "session", responses: project({ access: linux3b("controlling") }), shows: ['#access-chip[data-chip="controlling"]'] },
+  { name: "access-controlling", kind: "one", screen: "access", responses: project({ access: linux3b("controlling") }), shows: ['#access-chip[data-chip="controlling"]'], reach: async (page) => goTo(page, "access") },
+  { name: "access-still-held", kind: "error", screen: "access", responses: project({ access: linux3b("stillHeld") }), shows: ['[id^="access-held-"]'], reach: async (page) => goTo(page, "access") },
+  {
+    name: "access-unconfirmed",
+    kind: "one",
+    screen: "access",
+    responses: project({ access: linux3b("unconfirmed") }),
+    shows: ['[id^="access-confirm-"]'],
+    reach: async (page) => {
+      await goTo(page, "access");
+      // What its configuration allows is below the fold; a person scrolls to it.
+      await page.locator("#access-grants-section").scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
+  {
+    name: "access-refused-asked-again",
+    kind: "request",
+    screen: "access",
+    responses: project({ access: linux3b("refusedAskedAgain") }),
+    shows: ['#access-recent li:has-text("was refused what it asked")'],
+    reach: async (page) => {
+      await goTo(page, "access");
+      await page.locator("#access-recent").scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
+  { name: "access-controls-linux", kind: "many", screen: "access", responses: project({ access: linux3b("controls") }), shows: ["#access-switches-section"], reach: async (page) => goTo(page, "access") },
+  {
+    name: "session-linux",
+    kind: "empty",
+    screen: "session",
+    responses: project({ surface: { ...SURFACE_EMPTY, targets: TARGETS_LINUX } }),
+    shows: ["#surfaces-ready-display"],
+    reach: async (page) => {
+      // What can be connected to here is below the fold; a person scrolls to the whole screen's line.
+      const line = page.locator("#surfaces-ready-display");
+      if ((await line.count()) > 0) await line.scrollIntoViewIfNeeded();
+      await settle(page);
+    },
+  },
   /* The project's screens */
   {
     name: "flows",
@@ -942,6 +1013,13 @@ export const SEE_STATES: readonly SeeState[] = [
   /* A page with a long address on the chip, with a request waiting (W3A-47), and an agent with a long name using it. */
   { name: "small-long-hold", kind: "long", screen: "small", responses: project({ access: LONG_HOLD }), small: true },
   { name: "small-long-named-hold", kind: "long", screen: "small", responses: project({ access: LONG_NAMED_HOLD }), small: true },
+  /*
+   * What wave 3b added, from a real broker on Linux (W3B-50): no state drew
+   * any of it, so nobody could look at it on the contact sheet.
+   */
+  { name: "small-batch-linux", kind: "request", screen: "small", responses: project({ access: linux3b("batch") }), small: true },
+  { name: "small-controlling", kind: "one", screen: "small", responses: project({ access: linux3b("controlling") }), small: true, shows: ['#access-chip[data-chip="controlling"]'] },
+  { name: "small-still-held", kind: "error", screen: "small", responses: project({ access: linux3b("stillHeld") }), small: true },
   /* Before any project: the window when the service did not open. */
   {
     name: "welcome-failed",
@@ -1019,6 +1097,9 @@ export const FIRST_USE: ReadonlySet<string> = new Set([
   "access-held-elsewhere",
   // On Linux, the rows a person reads before anything can be controlled (W3A-70).
   "access-linux-not-ready",
+  // An agent's batch of input, answered where it appears, and the chip while it acts (W3B-50).
+  "session-batch-linux",
+  "session-controlling",
   "welcome-failed",
 ]);
 

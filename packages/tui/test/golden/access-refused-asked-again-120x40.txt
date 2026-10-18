@@ -1,0 +1,40 @@
+ yam Access          ● 1 request waiting · ^o  1 agent connected · 1 request waiting · 1 permission given  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 1 connected      │┃ 2 Waiting for you · 1                      ┃│ 3 Request from cursor 9                 │
+│ cursor 9       connected    │┃ ▌cursor 9       see the wind… high risk  ▓ ┃│ who           cursor 9                  │
+│                             │┃ WHAT AGENTS MAY DO · 1                   ▓ ┃│               not paired — this is the  │
+│                             │┃ cursor 9       see everything on the     ▓ ┃│               name it gives itself      │
+│                             │┃                screen named :99          ▓ ┃│ wants to      see the windows of xterm  │
+│                             │┃                until it disconnects      ▓ ┃│               move and click your       │
+│                             │┃               not paired — this is the   ▓ ┃│               pointer in xterm          │
+│                             │┃               name it gives itself       ▓ ┃│               type and press keys in    │
+│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ▓ ┃│               xterm                     │
+│                             │┃ The screen     Ask       See the windows ▓ ┃│               press shortcuts your      │
+│                             │┃                          on your screen. ▓ ┃│               computer keeps for        │
+│                             │┃ The pointer    Ask       Move and click  ▓ ┃│               itself                    │
+│                             │┃                          your pointer.   ▓ ┃│ it would      xterm runs commands as    │
+│                             │┃ The keyboard   Ask       Type, press     ▓ ┃│               you: allowing it allows   │
+│                             │┃                          keys, and press ▓ ┃│               everything you can do.    │
+│                             │┃                          the shortcuts   ▓ ┃│               press super in xterm      │
+│                             │┃                          your computer   ▓ ┃│               press keys your computer  │
+│                             │┃                          keeps for       ▓ ┃│               keeps for itself          │
+│                             │┃                          itself.         ▓ ┃│ why           high risk: It presses     │
+│                             │┃ The clipboard  Ask       Read what you   ▓ ┃│               shortcuts your computer   │
+│                             │┃                          copied, and     ░ ┃│               keeps for itself, such    │
+│                             │┃                          copy over it.   ░ ┃│               as opening a launcher.    │
+│                             │┃ Windows        Ask       Move, resize,   ░ ┃│ goes away     in 10 minutes             │
+│                             │┃                          minimise and    ░ ┃│                                         │
+│                             │┃                          close windows.  ░ ┃│                                         │
+│                             │┃ Programs       Ask       Start programs  ░ ┃│                                         │
+│                             │┃                          as you.         ░ ┃│                                         │
+│                             │┃ Apps           Ask       Use             ░ ┃│                                         │
+│                             │┃                          applications    ░ ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ just now        cursor 9       asked to see everything on the screen named :99               waiting               ▓ │
+│                 cursor 9: not paired — this is the name it gives itself                                            ░ │
+│ just now        cursor 9       was allowed what it asked                                     by you                ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  a allow the request  d deny the request  q quit

@@ -193,7 +193,41 @@ const TARGETS_DARWIN = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "app
  * watch, then ^s to start capturing" — two keys that do neither there.
  */
 const NOT_A_PROJECT = { ...FIXTURES, project: { ...(FIXTURES as { project?: object }).project, configured: false, flows: [], stories: [] } } as FakeResponses;
-const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string> }> = [
+/*
+ * What wave 3b added, as a real broker on Linux answered a person (W3B-50;
+ * `access-linux-3b.json`, the app's see pass draws the same): no frame drew a
+ * batch of input asked, the chip after an agent's input, what a screen helper
+ * may still hold, a configuration held until it is confirmed, a refusal in
+ * Recent, or the whole screen's line on Linux. The file's times are the app's
+ * pass's clock, four minutes after these frames' own, so they are moved back.
+ */
+const LINUX_3B = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-linux-3b.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const movedBy = (value: unknown, ms: number): unknown =>
+  typeof value === "string" && ISO_TIME.test(value)
+    ? new Date(Date.parse(value) + ms).toISOString()
+    : Array.isArray(value)
+      ? value.map((one) => movedBy(one, ms))
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, movedBy(one, ms)]))
+        : value;
+const FOUR_MINUTES_BACK = Date.parse("2026-09-09T18:41:00.000Z") - Date.parse("2026-09-09T18:45:00.000Z");
+const linux3b = (name: string): FakeResponses => {
+  const one = movedBy(LINUX_3B[name], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+  return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
+};
+/* The batch as it arrives: the broker's event for the request the status lists. */
+const BATCH_ASKED: ServiceEventLike = { kind: "access.requested", request: ((linux3b("batch").access as { status: { requests: Array<Record<string, unknown>> } }).status.requests).filter((one) => one["status"] === "pending").at(-1) };
+const TARGETS_LINUX = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-linux.json"), "utf8")) as unknown;
+const WAVE_3B: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]> = [
+  ["request-batch", "session", linux3b("batch"), BATCH_ASKED],
+  ["chip-controlling-input", "session", linux3b("controlling")],
+  ["access-still-held", "access", linux3b("stillHeld")],
+  ["access-unconfirmed", "access", linux3b("unconfirmed")],
+  ["access-refused-asked-again", "access", linux3b("refusedAskedAgain")],
+  ["session-ways-linux", "session", { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_LINUX } } as FakeResponses],
+];
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
   ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
   ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
@@ -204,6 +238,9 @@ const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readon
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
   ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
   { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
+  ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>
+    ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
+  ),
   ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
 ];
 
@@ -278,6 +315,8 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
   for (const extra of GOLDEN_EXTRA) {
     it(`${extra.name}`, async () => {
       const [columns, rows] = extra.size;
+      // The clock moves on while the frames before are drawn; the chip's "controlling" lasts ten seconds of it (design §16.2).
+      if (extra.now !== undefined) vi.setSystemTime(new Date(extra.now));
       const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event, extra.connection, extra.params);
       const lines = drawn.split("\n");
       expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
