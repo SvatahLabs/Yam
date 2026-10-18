@@ -116,3 +116,43 @@ describe("a batch on the screen, in words (W3B-38)", () => {
     expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
   });
 });
+
+/*
+ * What an agent wrote into a batch's entry is drawn, never obeyed, by the
+ * person's terminal (the wave 3b verification's re-check of W3B-38,
+ * check-broker). A key's name is any string the agent sends, and an event's
+ * application is a process's name, which the process chooses; the entry keeps
+ * both, a refused batch's too. `yam access log` printed them as they were, so
+ * an agent's `ESC ] 0 ; … BEL` retitled the person's terminal and `ESC [ 2 K`
+ * erased the log's own line.
+ */
+describe("a batch's words, with what an agent wrote in it (W3B-38)", () => {
+  it("prints no control character an agent or a process put in the entry", () => {
+    const said = accessSentence("log", 200, {
+      verified: true,
+      entries: [
+        {
+          seq: 7,
+          at: "2026-10-14T20:20:00.000Z",
+          kind: "input",
+          principal: { id: "p_1", kind: "agent", label: "an agent (MCP)", verified: true },
+          operation: {
+            name: "input",
+            session: "s_1",
+            frame: "f_1",
+            events: [
+              { type: "key", keys: "ctrl+\u001b]0;PWNED\u0007\u001b[2K", app: "gedit\u001b[1A", outcome: "refused INVALID_ARGUMENT" },
+              { type: "type", text: "one\ntwo\u009b31m", length: 9, app: "gedit", outcome: "succeeded" },
+            ],
+          },
+          decisions: [{ permission: "input.keyboard", target: "gedit\u001b[2J", effect: "allow", source: "g_1", scope: ["gedit\u001b[2J"], origin: "policy" }],
+          outcome: "refused INVALID_ARGUMENT",
+        },
+      ],
+    });
+    // Every control character but the line breaks the sentence itself is made of.
+    expect([...said].filter((one) => one !== "\n" && /\p{Cc}/u.test(one))).toEqual([]);
+    expect(said).toContain("pressed ctrl+]0;PWNED[2K in gedit[1A");
+    expect(said).toContain("typed “one⏎two31m”");
+  });
+});

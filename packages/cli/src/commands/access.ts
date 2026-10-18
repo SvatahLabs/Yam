@@ -234,7 +234,19 @@ function batchWords(entry: AuditedBatch): string[] {
   const came = status === "succeeded" ? "It went through." : status === "refused" ? `Refused: ${refusedWords(code)}.` : status === "failed" ? "It did not run to the end." : "What came of it is not known.";
   const decided = (entry.decisions ?? []).map(decisionWords);
   const frame = operation.frame === undefined ? [] : [`Its points are in screenshot ${operation.frame}.`];
-  return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)];
+  return [`  ${whenWords(entry.at)} · ${who}${session}: ${events === "" ? "no events" : events}. ${came}`, ...[...decided, ...frame].map((line) => `    ${line}`)].map(drawn);
+}
+
+/**
+ * A line of the log as a terminal draws it, never as it obeys it (W3B-38's
+ * re-check): a key's name is any string an agent sends and an application's
+ * name is what its process calls itself, and the entry keeps both — so a line
+ * break is ⏎, a tab a space, and every other control or format character is
+ * left out. An agent's escape sequence retitled the person's terminal and
+ * erased the log's own lines.
+ */
+function drawn(line: string): string {
+  return line.replace(/\r\n|\r|\n/g, "⏎").replace(/\t/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "");
 }
 
 /** A sentence for a person, for the commands a person reads most. */
