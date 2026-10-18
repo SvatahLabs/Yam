@@ -1184,7 +1184,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     }
   });
 
-  fastify.post<{ Body?: { path?: string; lines?: unknown[]; name?: string } }>(
+  fastify.post<{ Body?: { path?: string; lines?: unknown[]; name?: string; into?: "proposals" | "flows" } }>(
     "/trajectory/compile",
     async (request, reply) => {
       if (api.compileTrajectory === undefined) {
@@ -1205,6 +1205,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         ...(body.path === undefined ? {} : { path: body.path }),
         ...(body.lines === undefined ? {} : { lines: body.lines }),
         ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.into === "flows" ? { into: "flows" as const } : {}),
       });
     },
   );

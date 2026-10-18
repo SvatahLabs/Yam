@@ -1467,6 +1467,13 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "into": {
+                    "type": "string",
+                    "enum": [
+                      "proposals",
+                      "flows"
+                    ]
                   }
                 }
               }

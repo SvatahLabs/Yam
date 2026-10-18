@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import {
   SESSION_MODES,
+  SHOWN_SESSION_MODES,
+  actionById,
   actionsForScreen,
   fakeService,
   screenById,
@@ -39,12 +41,36 @@ async function drawn(params: ScreenParams, onAction = vi.fn()): Promise<HTMLElem
 }
 
 describe("Session, as the owner's UAT asked (2026-10-18)", () => {
-  it("draws Do first, then Record, then Say, and opens in Do", async () => {
-    expect(SESSION_MODES).toEqual(["do", "record", "say"]);
+  it("keeps Do first, shows Do alone, and draws no tabs for a choice of one", async () => {
+    expect(SESSION_MODES[0]).toBe("do");
+    expect(SHOWN_SESSION_MODES).toEqual(["do"]);
     const root = await drawn({});
-    const tabs = [...root.querySelectorAll('[role="tab"]')].map((one) => one.id);
-    expect(tabs).toEqual(["session-mode-do", "session-mode-record", "session-mode-say"]);
-    expect(root.querySelector("#session-mode-do")!.getAttribute("aria-selected")).toBe("true");
+    expect(root.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(root.querySelector("#session-say")).toBeNull();
+    expect(root.querySelector("#session-back-to-do")).toBeNull();
+  });
+
+  it("offers Record in Do once a page is chosen, and Stop recording as the primary while it runs", async () => {
+    const onAction = vi.fn();
+    const idle = await drawn({ selected: "s_1" }, onAction);
+    const record = idle.querySelector<HTMLButtonElement>("#action-surface-record-start")!;
+    expect(record.disabled).toBe(false);
+    expect(idle.querySelector("#action-surface-record-stop")).toBeNull();
+    fireEvent.click(record);
+    expect(onAction).toHaveBeenCalledWith("surface.record-start");
+    cleanup();
+
+    const running = await drawn({ selected: "s_1", recording: 0 });
+    expect(running.querySelector("#session-do-recording")!.textContent).toContain("Recording");
+    const stop = running.querySelector<HTMLButtonElement>("#action-surface-record-stop")!;
+    expect(stop.disabled).toBe(false);
+    expect(stop.className).toContain("primary");
+    expect(running.querySelector("#action-surface-record-start")).toBeNull();
+  });
+
+  it("from the record view, offers the way back to Do", async () => {
+    const root = await drawn({ mode: "record" });
+    expect(root.querySelector("#session-back-to-do")).not.toBeNull();
   });
 
   it("offers Record a new flow in Record, which runs Flows' own Record", async () => {
@@ -68,5 +94,44 @@ describe("Session, as the owner's UAT asked (2026-10-18)", () => {
     expect(bind.textContent).toContain("sign-in.flow");
     fireEvent.click(bind);
     expect(onAction).toHaveBeenCalledWith("record.start", { file: "flows/sign-in.flow" });
+  });
+});
+
+describe("Record in Do, as actions (owner's UAT, 2026-10-18)", () => {
+  const steps = [{ op: "click", ref: "r1" }, { op: "type", ref: "r2", text: "a" }, { op: "click", ref: "r3" }];
+  const withSteps = { ...ONE_PAGE, events: ok({ events: [], steps }) };
+
+  it("takes control, and starts from the steps already done", async () => {
+    const service = fakeService({ surface: withSteps, project: A_PROJECT });
+    const outcome = await actionById("surface.record-start")!.run(service, { selected: "s_1" });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.params).toMatchObject({ selected: "s_1", mode: "do", recording: 3 });
+    const take = service.calls.find((one) => one.method === "postSessionsBySessionControl");
+    expect(take!.args[1]).toMatchObject({ action: "take", force: true });
+  });
+
+  it("writes the steps since it started into flows/, releases control, and goes to Flows on that file", async () => {
+    const service = fakeService({ surface: withSteps, project: A_PROJECT });
+    (service as unknown as { postTrajectoryCompile: (body: unknown) => Promise<unknown> }).postTrajectoryCompile = async (body) => {
+      (service.calls as unknown as Array<{ method: string; args: unknown[] }>).push({ method: "postTrajectoryCompile", args: [body] });
+      return { file: "flows/recorded.flow", written: true, steps: 2 };
+    };
+    const outcome = await actionById("surface.record-stop")!.run(service, { selected: "s_1", recording: 1 });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.goTo).toBe("flows");
+    expect(outcome.params).toMatchObject({ file: "flows/recorded.flow", recording: undefined });
+    const compile = service.calls.find((one) => one.method === "postTrajectoryCompile");
+    expect(compile!.args[0]).toEqual({ lines: steps.slice(1), into: "flows" });
+    const release = service.calls.filter((one) => one.method === "postSessionsBySessionControl").at(-1);
+    expect(release!.args[1]).toMatchObject({ action: "release" });
+  });
+
+  it("writes nothing when nothing was done, and still lets go", async () => {
+    const service = fakeService({ surface: withSteps, project: A_PROJECT });
+    const outcome = await actionById("surface.record-stop")!.run(service, { selected: "s_1", recording: 3 });
+    expect(outcome.ok).toBe(true);
+    expect(outcome.goTo).toBe("session");
+    expect(service.calls.some((one) => one.method === "postTrajectoryCompile")).toBe(false);
+    expect(service.calls.some((one) => one.method === "postSessionsBySessionControl")).toBe(true);
   });
 });

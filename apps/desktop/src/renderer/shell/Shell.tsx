@@ -135,7 +135,27 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
   const [showing, setShowing] = useState<Showing>("session");
-  const [params, setParams] = useState<ScreenParams>({});
+  const [chosen, setParams] = useState<ScreenParams>({});
+  /*
+   * The preview on unless a person turned it off (owner's UAT, 2026-10-18): Do
+   * connects without a window, so the picture is how a person sees what they
+   * act on. A default here, not in the screen, because the cockpit has no
+   * picture to show and takes the same parameters.
+   */
+  /*
+   * A recording outlives a trip to another screen (owner's UAT, 2026-10-18).
+   * Every rail click starts from no parameters, and a recording is two of them
+   * — the session and where its steps began — while the app holds that
+   * session's control. So the shell keeps them until Stop recording says it is
+   * over, and Session gets them back.
+   */
+  const [held, setHeld] = useState<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
+  const params = useMemo<ScreenParams>(() => {
+    const shown = chosen.preview === undefined ? { ...chosen, preview: true } : chosen;
+    return held !== undefined && showing === "session" && chosen.recording === undefined
+      ? { ...shown, selected: held.selected, recording: held.recording }
+      : shown;
+  }, [chosen, held, showing]);
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -456,6 +476,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
         say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
         if (id.startsWith("access.")) void loadAccess();
+        const next = outcome.params;
+        if (next !== undefined && "recording" in next) {
+          setHeld(typeof next.recording === "number" && typeof next.selected === "string" ? { selected: next.selected, recording: next.recording } : undefined);
+        }
         const goTo = outcome.goTo;
         if (goTo !== undefined) {
           setParams({ ...params, ...outcome.params });

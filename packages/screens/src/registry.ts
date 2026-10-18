@@ -646,6 +646,79 @@ const ACTIONS_ONLY: readonly Action[] = [
       });
     },
   },
+  /**
+   * Record, in Do (owner's UAT, 2026-10-18).
+   *
+   * Recording was a mode of its own whose Record opened a second browser, so
+   * what a person did in Do was never in it. It is Do's now: Record takes the
+   * target for the app, so every step until Stop is the person's (an agent's
+   * act is refused while the app holds it), and notes how many steps the
+   * session had taken. Stop recording writes the steps after that as a flow.
+   */
+  {
+    id: "surface.record-start",
+    label: "Record",
+    group: "Actions",
+    screen: "session",
+    modes: ["do"],
+    availableWhen: (state) =>
+      half(state, "surface")["session"] !== undefined &&
+      (state as unknown as { recording?: number }).recording === undefined &&
+      half(state, "record")["projectOpen"] !== false,
+    unavailable: (state) => (half(state, "record")["projectOpen"] === false ? NEEDS_PROJECT.record : undefined),
+    async run(service, args): Promise<ActionOutcome> {
+      const session = typeof args.selected === "string" ? args.selected : undefined;
+      if (session === undefined) return refused("Connect something first: a recording is of what you do in it.");
+      const taken = envelopeOf(
+        await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, force: true }),
+      );
+      if (!taken.ok) return refused(taken.message ?? "Could not take control, so nothing would be recorded as yours.", taken.code);
+      const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+      if (!read.ok) return refused(read.message ?? "Could not read what this session has done.", read.code);
+      const from = Array.isArray(read.result["steps"]) ? read.result["steps"].length : 0;
+      return ok("Recording. Each action you take here becomes a step; press Stop recording when you are done.", {
+        goTo: "session",
+        params: { selected: session, mode: "do", recording: from },
+      });
+    },
+  },
+  {
+    id: "surface.record-stop",
+    label: "Stop recording",
+    group: "Actions",
+    screen: "session",
+    modes: ["do"],
+    availableWhen: (state) => (state as unknown as { recording?: number }).recording !== undefined,
+    async run(service, args): Promise<ActionOutcome> {
+      const session = typeof args.selected === "string" ? args.selected : undefined;
+      const from = typeof args["recording"] === "number" ? args["recording"] : undefined;
+      const stopped = { goTo: "session" as const, params: { recording: undefined } };
+      if (session === undefined || from === undefined) return ok("Nothing was recording.", stopped);
+      const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+      if (!read.ok) return refused(read.message ?? "Could not read what this session did.", read.code);
+      const steps = (Array.isArray(read.result["steps"]) ? read.result["steps"] : []).slice(from);
+      const release = async (): Promise<void> => {
+        await service.postSessionsBySessionControl(session, { action: "release", holder: DESKTOP_HOLDER }).catch(() => undefined);
+      };
+      if (steps.length === 0) {
+        await release();
+        return ok("Stopped recording. Nothing was done, so no flow was written.", stopped);
+      }
+      // The compiler's own answer, not an envelope (as Save as automation reads it).
+      let written: Record<string, unknown>;
+      try {
+        written = ((await service.postTrajectoryCompile({ lines: steps, into: "flows" })) ?? {}) as Record<string, unknown>;
+      } catch (cause) {
+        return refused(`The recording could not be written into the project: ${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+      await release();
+      const file = typeof written["file"] === "string" ? written["file"] : undefined;
+      return ok(
+        `Recorded ${steps.length} step${steps.length === 1 ? "" : "s"}${file === undefined ? "" : ` into ${file}`}.`,
+        { value: written, goTo: "flows", params: { recording: undefined, ...(file === undefined ? {} : { file }) } },
+      );
+    },
+  },
   {
     id: "surface.test-agent",
     label: "Test the connection",

@@ -64,6 +64,15 @@ export type ScreenId = (typeof SCREEN_IDS)[number];
  * order a person works and the mode Session opens in is its first.
  */
 export const SESSION_MODES = ["do", "record", "say"] as const;
+
+/*
+ * The modes a strip offers (owner's UAT, 2026-10-18): Do alone. Record is Do's
+ * own Record button now, and Say is hidden until a sentence can be grounded
+ * against the open session and shown before it runs (TV-T07c). The record
+ * mode stays a view: Flows' Record and Bind targets still open it, and a
+ * grounding decision is answered there.
+ */
+export const SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"];
 export type SessionMode = (typeof SESSION_MODES)[number];
 
 /**
@@ -167,6 +176,13 @@ export interface ScreenParams {
    * `surface.preview` turns it on and off.
    */
   readonly preview?: boolean;
+  /**
+   * `session`: Do is recording (owner's UAT, 2026-10-18), and how many steps
+   * the session had taken when Record was pressed — the recording is the
+   * steps after it. A parameter, because what Do's actions do does not change
+   * and a reload must not forget that a recording is on.
+   */
+  readonly recording?: number;
   /**
    * What a call is *for*, when a caller says (REQ-BEH-4, SF-12).
    *

@@ -96,12 +96,14 @@ describe("Record and Say, with no project open (W2U-91)", () => {
     });
   }
 
-  it("marks Record and Say on the mode strip, so it is said before either is chosen", async () => {
-    const params = { mode: "do" };
-    const root = drawn(await loaded(NO_PROJECT, params), params);
-    expect(root.querySelector("#session-mode-record")!.textContent).toContain("needs a project");
-    expect(root.querySelector("#session-mode-say")!.textContent).toContain("needs a project");
-    expect(root.querySelector("#session-mode-do")!.textContent).not.toContain("needs a project");
+  it("says beside Do's Record that it needs a project, and leaves Record unpressable", async () => {
+    const params = { mode: "do", selected: "s_1" };
+    const open = vi.fn();
+    const root = drawn(await loaded(NO_PROJECT, params), params, open);
+    expect(root.querySelector("#session-do-record-needs-project")!.textContent).toContain(NEEDS_PROJECT.record);
+    expect(root.querySelector<HTMLButtonElement>("#action-surface-record-start")!.disabled).toBe(true);
+    fireEvent.click(root.querySelector("#session-do-open-project")!);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("offers no gateway to choose for a recording that cannot start", async () => {
@@ -160,11 +162,11 @@ describe("with a project open, nothing about a project is said (W2U-91)", () => 
     const record = { mode: "record", selected: "s_1" };
     const root = drawn(await loaded(A_PROJECT, record), record);
     expect(root.querySelector("#session-record-needs-project")).toBeNull();
-    expect(root.querySelector("#session-mode-record")!.textContent).not.toContain("needs a project");
     expect(root.querySelector("#record-gateway")).not.toBeNull();
     cleanup();
     const doing = { mode: "do", selected: "s_1" };
     const again = drawn(await loaded(A_PROJECT, doing), doing);
     expect(again.querySelector("#action-surface-save-automation")).not.toBeNull();
+    expect(again.querySelector("#session-do-record-needs-project")).toBeNull();
   });
 });
