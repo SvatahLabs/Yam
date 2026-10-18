@@ -135,6 +135,34 @@ const CURSOR_ASKS: Raw = {
   createdAt: "2026-09-09T18:41:30.000Z",
   expiresAt: "2026-09-09T18:51:30.000Z",
 };
+/*
+ * A batch of input on the screen, as a broker asks it (wave 3b): three asks
+ * and what it would do, a line each — more than the small window shows at
+ * once, so Allow waits until it is scrolled (W3B-49).
+ */
+const SMALL_BATCH: NonNullable<FakeResponses["access"]> = {
+  ...PERSON_ACCESS,
+  status: personStatus({
+    requests: [
+      {
+        id: "ar_batch",
+        principal: "p_claude",
+        agent: "a_claude",
+        asks: [
+          { permission: "screen.view", scope: ["TextEdit"] },
+          { permission: "input.pointer", scope: ["TextEdit"] },
+          { permission: "input.keyboard", scope: ["TextEdit"] },
+        ],
+        batch: "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        preview: ["click in TextEdit", "type into TextEdit: \u201cMeeting notes, 17 October\u201d", "press Return in TextEdit", "type into TextEdit: \u201cActions: send the draft to the team by Friday\u201d"],
+        risk: "high",
+        status: "pending",
+        createdAt: "2026-09-09T18:41:30.000Z",
+        expiresAt: "2026-09-09T18:51:30.000Z",
+      },
+    ],
+  }),
+};
 const ELSEWHERE = "http://127.0.0.1:49152";
 const SMALL_UNPAIRED: NonNullable<FakeResponses["access"]> = { ...PERSON_ACCESS, status: personStatus({ holds: [], requests: [CURSOR_ASKS] }) };
 const SMALL_ELSEWHERE: NonNullable<FakeResponses["access"]> = {
@@ -875,6 +903,8 @@ export const SEE_STATES: readonly SeeState[] = [
   { name: "small-unpaired", kind: "request", screen: "small", responses: project({ access: SMALL_UNPAIRED }), small: true },
   { name: "small-elsewhere", kind: "request", screen: "small", responses: project({ access: SMALL_ELSEWHERE }), small: true },
   { name: "small-lookalike-elsewhere", kind: "many", screen: "small", responses: project({ access: SMALL_LOOKALIKE_ELSEWHERE }), small: true },
+  // A batch whose asks and lines are longer than the window shows: Allow waits until they are scrolled (W3B-49).
+  { name: "small-batch", kind: "request", screen: "small", responses: project({ access: SMALL_BATCH }), small: true },
   /* Before the broker's first answer (W3A-45): the small window had no Stop at all. */
   { name: "small-checking", kind: "empty", screen: "small", responses: project({ access: UNANSWERED }), small: true, unanswered: "/access", shows: ["#access-chip-stop"] },
   /*

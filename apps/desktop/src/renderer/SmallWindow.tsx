@@ -80,6 +80,14 @@ export function SmallWindow(props: { readonly client: ServiceClient }): React.JS
         <p className="sv-small-note sv-small-warn-line" id="small-window-unreached" role="status" title={`${unreached.sentence}\n${where}`}>
           {unreached.short}
         </p>
+      ) : message === undefined && waiting ? (
+        /*
+         * While a request waits, the panel is what this window says, and the
+         * line under it gives what is asked its room (W3B-49): at 380×254 the
+         * box what is asked scrolls in was one line tall. The live region
+         * stays, empty, so what an answer then says is still heard.
+         */
+        <p className="sv-visually-hidden" id="small-window-status" role="status" />
       ) : (
         <p className="sv-small-note" id="small-window-status" role="status">
           {message ?? "Yam stays here while an agent may use your screen."}

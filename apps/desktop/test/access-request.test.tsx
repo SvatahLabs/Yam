@@ -553,7 +553,7 @@ describe("a request while its agent is stopped (W2U-12)", () => {
     expect(receipt).toContain("Every agent is stopped: this applies when you let agents act again.");
   });
 
-  it("in the small window, says it first in what scrolls above the answers, so the answers keep their room (W2U-73)", async () => {
+  it("in the small window, says it in what scrolls, under what is asked, so the answers keep their room (W2U-73, W3B-49)", async () => {
     const state = await load({ status: stoppedStatus({ requests: [pending] }), agents, os: { rows: [] } });
     const panel = render(<RequestPanel state={state} onAction={() => undefined} small />).container;
     const note = panel.querySelector("#request-panel-stopped");

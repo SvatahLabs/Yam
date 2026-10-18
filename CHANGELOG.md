@@ -513,6 +513,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   *Connect an agent* disclosure closed itself whenever the inspector drew
   again — an agent connecting, a request, any answer — so it could shut while
   you were pairing an agent. It stays as you left it.
+- **The small window shows what a request asks.** Where the desktop has no
+  tray, a request in the small window showed who asked and not one of its
+  asks, nor any line of what a batch would do, and kept *Allow* waiting until
+  that unseen list was scrolled; at its shorter size the line saying why was
+  cut. It now reads "Claude Code asks you to" over the first ask, gives what is
+  asked four lines, shades its foot while more is below, and says in one line
+  how many asks are left to read.
 - **Access that could not load says so.** When the broker or the service did
   not answer, the Access screen, the cockpit and the chip were drawn as if
   there were nothing — "Nothing is waiting for you", "No agent is connected",

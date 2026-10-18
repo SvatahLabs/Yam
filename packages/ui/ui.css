@@ -1177,8 +1177,6 @@
 /* While its agent is stopped, what an answer does then (W2U-12): on the panel's first row, and above the inspector's answers. */
 .sv-request-stopped { padding: 3px 8px; border-radius: 6px; background: var(--fail-soft); color: var(--fg); font-size: 13px; }
 .sv-access-stopped-note { margin: 10px 16px 0; }
-/* In the small window, the first thing in what scrolls above the answers (W2U-73). */
-.sv-request-stopped-first { margin: 0 0 8px; }
 
 .sv-access-sections { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
 .sv-access-section { margin: 10px 16px 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg1); }
@@ -1202,8 +1200,29 @@
  */
 .sv-small { display: flex; flex-direction: column; gap: 8px; padding: 8px; height: 100vh; box-sizing: border-box; background: var(--bg1); }
 .sv-small > * { flex: none; }
-.sv-small .sv-request-panel { margin: 0; max-height: none; flex: 0 1 auto; min-height: 0; padding: 10px 12px 12px; }
-.sv-small .sv-request-panel > .sv-request-body { min-height: 3em; }
+.sv-small .sv-request-panel { margin: 0; max-height: none; flex: 0 1 auto; min-height: 0; padding: 8px 12px 10px; font-size: 13px; }
+/*
+ * What is asked keeps four lines at the least (W3B-49): it had three ems,
+ * which who asks filled, and at 380×300 and 380×254 not one ask was in sight
+ * while Allow waited for them to be read. Why Allow waits is one line here,
+ * and the window's own line gives way while a request waits, so this fits.
+ */
+.sv-small .sv-request-panel > .sv-request-body { min-height: 5.5em; }
+/*
+ * While more of what is asked is below, a shade along the box's foot says so:
+ * the window draws no scroll bar until it is scrolled, and a line half under
+ * the edge read as cut. The shade scrolls away with the end of what is asked.
+ */
+.sv-small .sv-request-panel > .sv-request-body {
+  background:
+    linear-gradient(transparent, var(--bg2) 60%) center bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+}
+/* What is said of a request besides what it asks, under its asks in the small window (W3B-49). */
+.sv-small .sv-request-after { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.sv-small .sv-request-after > .sv-request-stopped { margin: 0 0 2px; }
+.sv-small .sv-request-inert { margin: 6px 0 0; font-size: 12px; }
+.sv-small .sv-request-acts .sv-btn { min-height: 28px; }
 /*
  * In the small window who asks scrolls with what is asked (W3A-46), a block
  * rather than a row: beside a long mark the row squeezed "1 more waiting on

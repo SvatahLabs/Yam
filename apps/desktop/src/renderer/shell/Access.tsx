@@ -278,6 +278,8 @@ function Decisions(props: {
   readonly inView?: boolean;
   /** How many of its asks have not been on screen: every Allow waits for them, and says so (W3A-20). No is never held back. */
   readonly unread?: number;
+  /** In the small window, where why Allow waits is said in one line, so what is asked keeps its room (W3B-49). */
+  readonly small?: boolean;
 }): React.JSX.Element {
   const [more, setMore] = useState(false);
   const { request, state } = props;
@@ -305,7 +307,15 @@ function Decisions(props: {
   };
   const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
   // What a person allows is what they read (W3A-20): said beside the answers it holds, as the cockpit says it.
-  const unreadWhy = unread === 0 ? undefined : `Read the whole request before allowing it: ${unread === 1 ? "1 more ask" : `${String(unread)} more asks`} below. Scroll what it asks to its end.`;
+  const left = unread === 1 ? "1 more ask" : `${String(unread)} more asks`;
+  /*
+   * In the small window it is one line (W3B-49): three lines of it, under
+   * two rows of answers, left what is asked a box one line tall at 380×254,
+   * where not one ask was in sight — and the third line was cut by the
+   * panel's edge (W3B-25). The whole sentence is a hover away on each Allow.
+   */
+  const unreadLine = unread === 0 ? undefined : props.small === true ? `Read the rest to allow it: ${left} below.` : undefined;
+  const unreadWhy = unread === 0 ? undefined : `Read the whole request before allowing it: ${left} below. Scroll what it asks to its end.`;
   const holdWhy = why ?? unreadWhy;
   /*
    * Where a request arrives over a screen, its answers are always in sight,
@@ -343,8 +353,8 @@ function Decisions(props: {
         </div>
       ) : null}
       {unreadWhy === undefined || why !== undefined ? null : (
-        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note">
-          {unreadWhy}
+        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
+          {unreadLine ?? unreadWhy}
         </p>
       )}
       {why === undefined ? null : (
@@ -357,14 +367,15 @@ function Decisions(props: {
 }
 
 /** What a request wants, every ask whole; why it matters; the agent's own words, quoted and labelled; and the everything sentence. */
-function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLElement | null) => void }): React.JSX.Element {
+function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLElement | null) => void; readonly small?: boolean; readonly afterAsks?: React.ReactNode }): React.JSX.Element {
   const { request } = props;
   const everything = everythingSentence(request);
   return (
     <>
       <div ref={props.listRef}>
       <div id={`${props.idPrefix}-wants`} className="sv-request-wants">
-        <span className="sv-request-src">Wants to</span>
+        {/* In the small window who asks says "asks you to", just above, and this line is what is asked's room (W3B-49). */}
+        {props.small === true ? null : <span className="sv-request-src">Wants to</span>}
         <ul className="sv-asks">
           {request.said.map((ask, at) => (
             <li key={at} data-ask={at}>
@@ -387,6 +398,7 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
         </div>
       )}
       </div>
+      {props.afterAsks}
       {/* What it asks for has characters a person could not see, each drawn as a mark: said in words, under it (W2U-35). */}
       {request.hidden === undefined ? null : (
         <div className="sv-request-risk sv-request-hidden" id={`${props.idPrefix}-hidden`} role="note">
@@ -452,6 +464,44 @@ export function RequestPanel(props: {
    * went below the window's fold; squeezed beside them, "1 more waiting on
    * Access" was drawn a word to a line.
    */
+  /*
+   * In the small window who asks is read as one sentence with what is asked —
+   * "Claude Code asks you to / start bash …" — where "Wants to" took a line of
+   * what is asked's room (W3B-49), and what is said of the request besides (its
+   * agent stopped, another copy, how many more wait) comes after its asks: above
+   * them, it filled a box four lines tall at 380×254 and no ask was in sight.
+   */
+  const more = props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null;
+  const smallHeading = (
+    <div className="sv-request-top">
+      <span className="sv-request-title">
+        <Who
+          name={request.name}
+          {...(request.folder === undefined ? {} : { folder: request.folder })}
+          label={request.agent}
+          {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+          id="request-panel-agent"
+        />{" "}
+        asks you to
+      </span>
+    </div>
+  );
+  const smallAfter =
+    request.stopped === undefined && request.elsewhere !== true && more === null ? undefined : (
+      <div className="sv-request-after">
+        {request.stopped === undefined ? null : (
+          <p className="sv-request-stopped" id="request-panel-stopped" role="note">
+            {request.stopped}
+          </p>
+        )}
+        {request.elsewhere === true ? (
+          <span className="sv-muted" id="request-panel-elsewhere">
+            On another copy of Yam on this computer
+          </span>
+        ) : null}
+        {more}
+      </div>
+    );
   const heading = (
     <div className="sv-request-top">
       <span className="sv-request-title">
@@ -472,16 +522,16 @@ export function RequestPanel(props: {
         W2U-12). The panel offered Allow with no word of the stop, and
         allowing said "the agent may go ahead". On the first row it adds no
         row of its own above the answers, which keep their room (W2U-13). In
-        the small window that row has no room beside who asks: it is the
-        first thing in what scrolls above the answers, as how long the
-        request waits is there (W2U-73).
+        the small window that row has no room beside who asks: it is in what
+        scrolls above the answers, as how long the request waits is there
+        (W2U-73), under what is asked (W3B-49).
       */}
       {request.stopped === undefined || props.small === true ? null : (
         <span className="sv-request-stopped" id="request-panel-stopped" role="note">
           {request.stopped}
         </span>
       )}
-      {props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null}
+      {more}
     </div>
   );
   const guard = (
@@ -504,16 +554,11 @@ export function RequestPanel(props: {
         Allow and Deny under its own fold.
       */}
       <div className="sv-request-body" id="request-panel-body">
-        {props.small === true ? heading : null}
-        {request.stopped === undefined || props.small !== true ? null : (
-          <p className="sv-request-stopped sv-request-stopped-first" id="request-panel-stopped" role="note">
-            {request.stopped}
-          </p>
-        )}
-        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} />
+        {props.small === true ? smallHeading : null}
+        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(props.small === true ? { small: true, afterAsks: smallAfter } : {})} />
         {props.small === true ? guard : null}
       </div>
-      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} />
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(props.small === true ? { small: true } : {})} />
       {props.small === true ? null : guard}
     </div>
   );
