@@ -492,6 +492,13 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **An agent that goes away mid-action lets go at once.** A batch holding a
   key or a button ran on to its end after its agent's host was killed; it is
   now cancelled and what it held let go of, within moments.
+- **A drag an agent builds from a press, moves and a release drops nothing
+  when it is stopped halfway (Linux X11).** Stopped by you — the stop keys or
+  any other stop — cancelled, its agent gone, or its release refused, it let
+  go wherever the pointer was, and a browser took that as a drop there. Now,
+  as a single drag already did, the pointer goes back to where the button went
+  down, Escape is pressed where the keys may go, and the button is let go of
+  there. The stop keys now do the same for a single drag.
 - **Denying one application hides it, rather than the whole screen.** After
   you denied a terminal for good, an agent's screenshots of the whole screen
   were refused; now only the terminal's windows are painted over. And an agent

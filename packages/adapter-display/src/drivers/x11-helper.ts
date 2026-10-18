@@ -1160,6 +1160,11 @@ HELD_MASK = 1 | 4 | 8 | 64 | 128  # Shift, Control, Mod1, Mod4, Mod5 — not Loc
 
 PRESSED_KEYS = []      # keycodes, in order
 PRESSED_BUTTONS = []   # button numbers
+# A drag under way: the button, where it went down, whether the pointer has moved since, and the batch's guard — so a
+# drag stopped after its button went down, whether one drag event or a batch's own down, moves and up, goes back
+# there, presses Escape and lets go there rather than dropping where the pointer is (design §12.1; W3B-68).
+DRAG = {}
+LET_GO = []  # buttons a stopped drag let go of at its origin, reported with the next release_all
 REMAPPED = {}          # keycode -> original keysyms row
 
 # The owner's mirror of the pressed set (design §8): every press is told to the
@@ -1228,6 +1233,8 @@ def fake_button(button, down):
         xtst.XTestFakeButtonEvent(dpy, button, 1, 0)
         return
     xtst.XTestFakeButtonEvent(dpy, button, 0, 0)
+    if DRAG.get("button") == button:
+        DRAG.clear()
     if button in PRESSED_BUTTONS:
         PRESSED_BUTTONS.remove(button)
         if button not in PRESSED_BUTTONS:
@@ -1237,18 +1244,21 @@ def fake_button(button, down):
 def release_all():
     keys = list(PRESSED_KEYS)
     buttons = list(PRESSED_BUTTONS)
+    let_go = [b for b in LET_GO if b not in buttons]
+    del LET_GO[:]
     for b in reversed(buttons):
         xtst.XTestFakeButtonEvent(dpy, b, 0, 0)
     for kc in reversed(keys):
         xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
     del PRESSED_KEYS[:]
     del PRESSED_BUTTONS[:]
+    DRAG.clear()
     x11.XSync(dpy, 0)
     note_pressed()
     if keys or buttons:
         say({"r": "*"})
     restore_keymap()
-    return {"keys": [str(k) for k in keys], "buttons": [str(b) for b in buttons]}
+    return {"keys": [str(k) for k in keys], "buttons": [str(b) for b in let_go + buttons]}
 
 def remap_note():
     return os.path.join(STATE, "x11-keymap.json") if STATE else None
@@ -1453,7 +1463,9 @@ def chord_pressed():
     return pressed
 
 def on_chord():
-    # Without waiting for anything else (design §8): let go, write the stop, tell the others.
+    # Without waiting for anything else (design §8): let go, write the stop, tell the others. A drag goes back first and
+    # lets go at its origin (§12.1); no Escape of the helper's own, as the person's chord holds Escape (W3B-68).
+    let_go_of_drag(escape=False)
     released = release_all()
     wrote = write_stop("The stop keys (Ctrl+Alt+Shift+Escape)")
     others = signal_helpers()
@@ -1582,7 +1594,36 @@ def point_or_current(p):
     return p["x"], p["y"], True
 
 def move_to(x, y):
+    if DRAG and (x, y) != DRAG["origin"]:
+        DRAG["moved"] = True
     xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
+
+def drag_began(button, x, y, guard, moved=False):
+    if not DRAG:
+        DRAG.update(button=button, origin=(x, y), moved=moved, guard=guard)
+
+def let_go_of_drag(escape=True):
+    """A drag stopped or refused after its button went down drops nothing (design §12.1, CC-05): back to where the button
+    went down, then Escape — only where the keys would reach an application in scope; with the keyboard following the
+    pointer it would go to the window the drag was refused for (W3A-36) — and the release there. A press that never
+    moved is no drag: it is let go of where it is, with everything else."""
+    held = dict(DRAG)
+    DRAG.clear()
+    if not held or held["button"] not in PRESSED_BUTTONS or not held["moved"]:
+        return
+    fx, fy = held["origin"]
+    move_to(fx, fy)
+    x11.XSync(dpy, 0)
+    with Grabbed():
+        if escape:
+            try:
+                check_keys(held["guard"])
+                fake_key(ESCAPE_KC, True)
+                fake_key(ESCAPE_KC, False)
+            except Refused:
+                pass  # the keyboard is out of scope, or held by a program: no Escape, only the release at the origin
+        fake_button(held["button"], False)
+    LET_GO.append(held["button"])
 
 def press_named(names, guard):
     state = keymap()
@@ -1691,6 +1732,7 @@ def drag(event, guard):
     with Grabbed():
         check_pointer(fx, fy, guard, None)
         fake_button(1, True)
+    drag_began(1, fx, fy, guard, moved=True)  # a drag event is a drag from its press
     steps = 8
     try:
         for step in range(1, steps + 1):
@@ -1702,19 +1744,7 @@ def drag(event, guard):
             check_pointer(tx, ty, guard, event.get("expectEnd"), image)
             fake_button(1, False)
     except (Refused, Abandon):
-        # A refusal never becomes a drop (design §12.1): back to where it started first, then Escape — only where the
-        # keys would reach an application in scope; with the keyboard following the pointer it went to the window the
-        # drag was refused for (W3A-36) — and let go there.
-        move_to(fx, fy)
-        x11.XSync(dpy, 0)
-        with Grabbed():
-            try:
-                check_keys(guard)
-                fake_key(ESCAPE_KC, True)
-                fake_key(ESCAPE_KC, False)
-            except Refused:
-                pass  # the keyboard is out of scope, or held by a program: no Escape, only the release at the origin
-            fake_button(1, False)
+        let_go_of_drag()  # a refusal never becomes a drop (design §12.1)
         raise
     for kc in reversed(mods):
         fake_key(kc, False)
@@ -1757,6 +1787,7 @@ def run_event(index, event, guard, delay_ms):
             with Grabbed():
                 check_pointer(x, y, guard, None)
                 fake_button(BUTTONS[event["button"]], True)
+            drag_began(BUTTONS[event["button"]], x, y, guard)
         elif kind == "up":
             with Grabbed():
                 check_pointer(x, y, guard, None)
@@ -1871,6 +1902,8 @@ def run_batch(request):
     if isinstance(done, int):
         CANCELLED.difference_update([one for one in CANCELLED if one <= done])
     RUNNING[0] = None
+    if failed is not None:
+        let_go_of_drag()  # a batch's own drag, abandoned or refused with its button down, drops nothing (W3B-68)
     released = release_all()
     return {"ok": True, "outcomes": outcomes, "released": released}
 
