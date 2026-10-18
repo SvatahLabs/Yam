@@ -34,7 +34,8 @@ import { openDebugLog, type DebugLog } from "./debug.js";
 import { testBuildBroker } from "../../build/packaged-name.js";
 import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
-import { SMALL_WINDOW_TITLE, trustQuestion } from "./words.js";
+import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
+import { initArguments, needsInit, pickOptions } from "./pick.js";
 import {
   STOP_CHORD,
   callService,
@@ -644,13 +645,36 @@ ipcMain.handle("app:serviceInfo", () =>
   service === undefined ? null : { ...service.connection, projectless: projectless_ },
 );
 
+/**
+ * Make a project of a folder the person chose that is not one yet (`yam init
+ * --yes`). When it cannot, say why; opening then fails as it did before, on
+ * "That folder is not a Yam project", with "Choose another folder".
+ */
+async function initIfNeeded(directory: string): Promise<void> {
+  const root = resolve(directory);
+  if (!needsInit(root, existsSync)) return;
+  let cli: string;
+  let runtime: NodeRuntime;
+  let env: Record<string, string | undefined>;
+  try {
+    cli = cliPath();
+    ({ runtime, env } = nodeRuntime(cli));
+  } catch {
+    return; // Opening will fail with the runtime's own message.
+  }
+  const ran = spawnSync(runtime.path, initArguments(cli, root), { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+  debug("project.initialized", { directory: root, status: ran.status });
+  if (ran.status === 0) return;
+  const failed = initFailure(root, (ran.stderr || ran.error?.message || "").trim());
+  await dialog.showMessageBox({ type: "error", message: failed.message, detail: failed.detail, buttons: ["OK"] });
+}
+
 ipcMain.handle("app:pickFile", async (_event, kind: unknown) => {
-  const directory = kind === "directory";
-  const result = await dialog.showOpenDialog(window_!, {
-    title: directory ? "Open a Yam project" : "Choose a file",
-    properties: [directory ? "openDirectory" : "openFile"],
-  });
-  return result.canceled ? null : (result.filePaths[0] ?? null);
+  const picked = kind === "directory" ? "directory" : "file";
+  const result = await dialog.showOpenDialog(window_!, pickOptions(picked));
+  const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+  if (picked === "directory" && chosen !== null) await initIfNeeded(chosen);
+  return chosen;
 });
 
 ipcMain.handle("app:preferences", (_event, next: unknown) => {

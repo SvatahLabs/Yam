@@ -36,3 +36,15 @@ export function trustQuestion(root: string, code: readonly string[]): { message:
     buttons: ["Open without running it", "Trust and open"],
   };
 }
+
+/**
+ * A folder the person chose that Yam could not make a project of (`yam init`):
+ * the folder by its name, as the trust question names it, and what the command
+ * line said.
+ */
+export function initFailure(root: string, said: string): { message: string; detail: string } {
+  return {
+    message: "Yam could not start a project here",
+    detail: `Yam tried to make “${folderName(root)}” a project and could not.${said === "" ? "" : ` ${said}`}`,
+  };
+}
