@@ -224,13 +224,18 @@ class DecorationsAsApplication extends FakeDriver {
   }
 }
 
-/** Presses a key chord without checking where its keys go; still chorded. */
+/**
+ * Presses a key chord without checking the keyboard's scope; still chorded.
+ * Yam's exclusions it still honours, which the exclusion cases hold a named
+ * key to — so it fails chord-refused alone.
+ */
 class ChordsUnchecked extends FakeDriver {
   override readonly name = "key chords unchecked";
   protected override async runEvent(index: number, event: DriverEvent, batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome> {
     if (event.type !== "key") return await super.runEvent(index, event, batch, signal);
     for (let n = 0; n < event.repeat; n += 1) {
       for (const chord of event.chords) {
+        this.checkKeys(index, event.type, { ...batch.guard, keyboard: { all: true } });
         for (const keysym of chord) this.press(keysym, modifierOf(keysym) === undefined ? charOf(keysym) : undefined);
         for (const keysym of [...chord].reverse()) this.unpress(keysym);
       }
@@ -335,6 +340,27 @@ const KeysIgnoreExecutableExclusions = keysIgnoring("keys ignore exclusions by e
 const KeysIgnoreNameExclusions = keysIgnoring("keys ignore exclusions by name", (guard) => ({ ...guard, excluded: { ...guard.excluded, names: undefined } }) as GuardSet);
 const KeysIgnoreFingerprintExclusions = keysIgnoring("keys ignore exclusions by fingerprint", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as GuardSet);
 const KeysIgnoreTreeExclusions = keysIgnoring("keys ignore exclusions by process tree", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as GuardSet);
+
+/**
+ * Each honours an exclusion for typed text and takes no notice of it for a
+ * key pressed by name — `t`, `o` or Return, which answer a person's view in
+ * the terminal it runs in. The exclusion cases typed text into the excluded
+ * window and pressed no key there, so each passed them all (the wave 3b
+ * verification's second re-check of W3B-87).
+ */
+function namedKeysIgnoring(name: string, strip: (guard: GuardSet) => GuardSet): new (screen: FakeScreen) => FakeDriver {
+  return class extends FakeDriver {
+    override readonly name = name;
+    protected override checkKeys(index: number, type: string, guard: GuardSet, typed?: number): void {
+      super.checkKeys(index, type, type === "key" ? strip(guard) : guard, typed);
+    }
+  };
+}
+const NamedKeysIgnorePidExclusions = namedKeysIgnoring("named keys ignore exclusions by pid", (guard) => ({ ...guard, excluded: { ...guard.excluded, pids: undefined } }) as GuardSet);
+const NamedKeysIgnoreExecutableExclusions = namedKeysIgnoring("named keys ignore exclusions by executable", (guard) => ({ ...guard, excluded: { ...guard.excluded, executables: undefined } }) as GuardSet);
+const NamedKeysIgnoreNameExclusions = namedKeysIgnoring("named keys ignore exclusions by name", (guard) => ({ ...guard, excluded: { ...guard.excluded, names: undefined } }) as GuardSet);
+const NamedKeysIgnoreFingerprintExclusions = namedKeysIgnoring("named keys ignore exclusions by fingerprint", (guard) => ({ ...guard, excluded: { ...guard.excluded, fingerprints: undefined } }) as GuardSet);
+const NamedKeysIgnoreTreeExclusions = namedKeysIgnoring("named keys ignore exclusions by process tree", (guard) => ({ ...guard, excluded: { ...guard.excluded, trees: undefined, treeExcept: undefined } }) as GuardSet);
 
 /** Takes no notice of another program's grab. */
 class IgnoresGrabs extends FakeDriver {
@@ -544,6 +570,11 @@ export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   KeysIgnoreNameExclusions,
   KeysIgnoreFingerprintExclusions,
   KeysIgnoreTreeExclusions,
+  NamedKeysIgnorePidExclusions,
+  NamedKeysIgnoreExecutableExclusions,
+  NamedKeysIgnoreNameExclusions,
+  NamedKeysIgnoreFingerprintExclusions,
+  NamedKeysIgnoreTreeExclusions,
 ];
 
 /** The broken fake for each case: the case must fail against it. */

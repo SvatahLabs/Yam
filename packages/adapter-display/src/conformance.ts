@@ -189,6 +189,13 @@ async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string
 async function typedIntoExcluded(bench: DriverBench, guard: GuardSet): Promise<void> {
   const typed = await run(bench, [{ type: "type", text: "x" }], guard);
   check(typed[0]!.status === "refused", `typing, with the excluded window holding the keyboard: ${json(typed)}`);
+  /*
+   * And a key pressed by name: `t` or Return answers a person's view as typed
+   * text does, and a driver that held only typing to the exclusion passed
+   * every case (the wave 3b verification's second re-check of W3B-87).
+   */
+  const pressed = await run(bench, [{ type: "key", chords: [["t"], ["Return"]], repeat: 1 }], guard);
+  check(pressed[0]!.status === "refused", `a key pressed by name, with the excluded window holding the keyboard: ${json(pressed)}`);
 }
 
 export const DRIVER_CASES: readonly DriverCase[] = [
