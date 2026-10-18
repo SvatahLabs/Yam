@@ -13,16 +13,19 @@
  * `knownGrants` answering none, "a paired agent set to Allow…" is asked; with
  * the name refusal taken out of the `known` route, "an agent known only by its
  * name…" is stored as Allow; with the sensitive filter taken out of `decide`,
- * "Allowed never reaches…" runs the click on the terminal.
+ * "Allowed never reaches…" runs the click on the terminal. And (W3B-41)
+ * before a shell or an interpreter was refused Allow, the route stored node
+ * as Allow (200), and with node's Allow in the policy an unpaired node-hosted
+ * agent's click ran unasked.
  */
 import { holdView } from "./fixtures/hold-view.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import { executableFingerprint } from "@svatah/yam-surface";
-import { CAPABILITIES, NAME_NOT_ALLOWED, type Capability } from "@svatah/yam-contract";
+import { CAPABILITIES, NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED, type Capability } from "@svatah/yam-contract";
 import {
   accessBroker,
   callBroker,
@@ -149,6 +152,8 @@ let token: string;
 let state: string;
 let root: string;
 let appExecutable: string;
+/** A folder of this file's own holding programs that run any code they are handed: `node`, `bash`, `python3.12`. */
+let interpreters = "";
 
 beforeAll(async () => {
   state = mkdtempSync(join(tmpdir(), "yam-controls-"));
@@ -161,6 +166,14 @@ beforeAll(async () => {
   writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
   byPid.set(600, proc(600, 1, { executable: appExecutable, session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   byPid.set(601, proc(601, 600, { executable: appExecutable, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  /*
+   * An agent hosted by an interpreter (140, `node some-other-agent.js`, as an
+   * npm-installed agent is) and its MCP server (150).
+   */
+  interpreters = realpathSync(mkdtempSync(join(tmpdir(), "yam-controls-interpreters-")));
+  for (const one of ["node", "bash", "python3.12"]) writeFileSync(join(interpreters, one), "#!/bin/sh\n", { mode: 0o755 });
+  byPid.set(140, proc(140, 1, { executable: join(interpreters, "node"), command: ["node", "/opt/agents/some-other-agent.js"], session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  byPid.set(150, proc(150, 140, { session: 140, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
   token = generateToken();
   broker = await startBroker({
     token,
@@ -168,8 +181,8 @@ beforeAll(async () => {
     processTable: table,
     askWaitMs: 300,
     registeredAdapters: ["playwright", "display", "process", "atspi", "ax", "uia"],
-    // A signature this test controls: the host's, as macOS's would be read (D12).
-    signerOf: async (path) => (path === HOST ? "team:TEST/an-agent-host" : undefined),
+    // A signature this test controls: the host's, and the interpreters' as their makers sign them, as macOS's would be read (D12).
+    signerOf: async (path) => (path === HOST ? "team:TEST/an-agent-host" : interpreters !== "" && path.startsWith(`${interpreters}/`) ? `team:HX7739G8FX/${basename(path)}` : undefined),
     factory: createAdapterFactory(
       async (name: string) => {
         made.push(name);
@@ -183,6 +196,7 @@ afterAll(async () => {
   await broker.close();
   rmSync(state, { recursive: true, force: true });
   rmSync(root, { recursive: true, force: true });
+  if (interpreters !== "") rmSync(interpreters, { recursive: true, force: true });
 });
 
 let n = 0;
@@ -579,6 +593,60 @@ describe("known programs (D12)", () => {
     const other = await knownFor([entry], { host: HOST }, async () => "team:SOMEONE/else");
     expect(same?.effect).toBe("allow");
     expect(other?.effect).toBe(process.platform === "darwin" ? "ask" : "allow");
+    await clean();
+  });
+
+  it("a program that runs any code it is handed — an interpreter, a shell — cannot be set to Allow, and says why; Ask and Deny it can", async () => {
+    await clean();
+    const node = join(interpreters, "node");
+    // The route, as the command line, the app and the cockpit reach it: Allow refused, with why and what to do instead.
+    for (const program of [node, join(interpreters, "bash"), join(interpreters, "python3.12")]) {
+      const refused = await known({ program, effect: "allow" });
+      expect(refused.status, `${program}: ${JSON.stringify(refused.body)}`).toBe(400);
+      expect((refused.body as { error: { message: string } }).error.message).toBe(RUNS_CODE_NOT_ALLOWED);
+    }
+    // A name an agent gives itself is a name, an interpreter's too: never Allow.
+    const byName = await known({ name: "node", effect: "allow" });
+    expect(byName.status, JSON.stringify(byName.body)).toBe(400);
+    expect((byName.body as { error: { message: string } }).error.message).toBe(NAME_NOT_ALLOWED);
+    expect(readPolicy(state).known).toEqual([]);
+    // Ask and Deny only lower access: taken.
+    for (const [program, effect] of [[node, "ask"], [join(interpreters, "bash"), "deny"]] as const) {
+      const set = await known({ program, effect });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect((set.body["known"] as { effect: string }).effect).toBe(effect);
+    }
+    await clean();
+  });
+
+  it("an Allow a policy holds for an interpreter allows nothing: its agents are asked, and Access says it is read as Ask", async () => {
+    await clean();
+    for (const capability of ["screen", "pointer", "keyboard"] as const) await turn(capability, "allowed");
+    const node = join(interpreters, "node");
+    // A policy written before Yam refused it: node set to Allow, with the signature macOS would have recorded.
+    const policyPath = join(state, "access", "policy.json");
+    const hand = JSON.parse(readFileSync(policyPath, "utf8")) as Record<string, unknown>;
+    const entry = { id: "k_node", identity: { kind: "executable", path: node, signer: "team:HX7739G8FX/node" }, label: "node", effect: "allow", setBy: "You (terminal)", setAt: "" };
+    writeFileSync(policyPath, JSON.stringify({ ...hand, known: [entry] }), { mode: 0o600 });
+    // The screen is the person's to give every agent here, so the session opens either way; the click is what Allow would lift.
+    await grant({ permission: "screen.view", scope: ["*"], agent: "*" });
+    const done = await watching();
+    try {
+      // An agent nobody paired, hosted by that node: its click is asked about, and nothing reaches the screen.
+      const nodeHosted = { ...agent(), hello: { kind: "agent", transport: "stdio", client: { name: "some other node program" }, pid: 150 } };
+      const opened = await call(nodeHosted, "connect", { display: ":99" });
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const click = await call(nodeHosted, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] });
+      expect(click.status, JSON.stringify(click)).toBe("refused");
+      expect(click.error?.details?.accessRequest?.id).toMatch(/^ar_/);
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+    }
+    // And Access says so: the entry is read as Ask, beside what the policy says and why.
+    const controls = (await accessBroker(me() as never, "GET", "/access/controls")).body as { known: Array<Record<string, unknown>> };
+    expect(controls.known).toEqual([expect.objectContaining({ id: "k_node", effect: "ask", written: "allow", notAllowed: RUNS_CODE_NOT_ALLOWED })]);
     await clean();
   });
 

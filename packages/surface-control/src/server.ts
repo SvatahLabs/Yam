@@ -76,7 +76,7 @@ import {
 import { heldUntilConfirmed, namesPrincipal, normalizeScope } from "./decide.js";
 import { withoutSecrets } from "./redaction.js";
 import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
-import { codeSigner, executableLabel, realPathOf } from "./known-programs.js";
+import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
 import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
@@ -85,7 +85,7 @@ import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
 import type { Capability, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
-import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, SWITCH_WORDS, accessOperationByName, permissionByName } from "@svatah/yam-contract";
+import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
 import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
 import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
@@ -906,7 +906,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   /*
    * The switches and the known programs as a person reads them (D12; design
    * §5.4): every capability, its state — *Ask* when the person never set it —
-   * and the permissions it covers; and every known program. A policy that
+   * and the permissions it covers; and every known program, as Yam reads it:
+   * one that can never be Allow says why, and an Allow the policy holds for
+   * it anyway is Ask, with what the policy says beside it. A policy that
    * cannot be read is said, never shown as everything allowed.
    */
   const controlsNow = (): Record<string, unknown> => {
@@ -921,7 +923,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         covers: CAPABILITY_WORDS[capability].covers,
       })),
       states: SWITCH_WORDS,
-      known: policy.known,
+      known: policy.known.map(asRead),
       unlisted: "ask",
       nameNotAllowed: NAME_NOT_ALLOWED,
       ...(policy.ok ? {} : { problem: policy.reason }),
@@ -952,9 +954,12 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
      * Allow, ask about or deny a known program (D12). Its identity is one Yam
      * verifies — a paired agent by its record, a program by its real path and,
      * on macOS, its signature — or a name an agent gives itself, which may be
-     * *Ask* or *Deny* and is refused *Allow*, with why. A connected agent
-     * named by its connection is its paired record when it presented one, and
-     * otherwise only the name it gave.
+     * *Ask* or *Deny* and is refused *Allow*, with why. So is a program that
+     * runs whatever code it is handed, an interpreter or a shell: as a host it
+     * names every agent and script started with it (the wave 3b verification:
+     * `node` set to Allow let any node-hosted agent click unasked). A
+     * connected agent named by its connection is its paired record when it
+     * presented one, and otherwise only the name it gave.
      */
     known: async (connection, input) => {
       const parsed = accessOperationByName("known")!.inputSchema.safeParse(input);
@@ -986,6 +991,10 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       } else if (asked.program !== undefined) {
         const path = realPathOf(asked.program);
         if (!existsSync(path)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no program at ${asked.program}.`)];
+        // Before its signature: whatever signed it, an interpreter or a shell runs any code it is handed. By the name typed too (`/bin/sh` may be `dash`).
+        if (asked.effect === "allow" && (runsAnyCode(path) || runsAnyCode(asked.program))) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", RUNS_CODE_NOT_ALLOWED)];
+        }
         const signer = process.platform === "darwin" ? await (options.signerOf ?? codeSigner)(path) : undefined;
         if (asked.effect === "allow" && process.platform === "darwin" && signer === undefined) {
           return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Yam could not check the signature of ${path}, so it cannot tell that program from another put in its place. It can be Ask or Deny; pair the agent to allow it.`)];
@@ -996,9 +1005,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
         identity = { kind: "name", name: cleanName(asked.name!, 200) };
         label = identity.name;
       }
-      if (asked.effect === "allow" && identity.kind === "name") {
-        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", NAME_NOT_ALLOWED)];
-      }
+      const refusedAllow = asked.effect === "allow" ? allowRefusedFor(identity) : undefined;
+      if (refusedAllow !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", refusedAllow)];
       let kept: KnownProgram;
       try {
         kept = setKnown(stateDir, {

@@ -840,13 +840,16 @@ const KNOWN_TONE: Record<KnownRow["effect"], "fail" | "neutral" | "pass"> = { de
  * capability, Off, Ask or Allowed, and the known programs, Allow, Ask or Deny.
  * Off and Deny only lower access, so they stay the person's while an agent
  * may drive Yam; the rest are inert then, and say why. A name an agent gives
- * itself is never offered Allow, and the sentence that says why is drawn.
+ * itself, and a shell or an interpreter, is never offered Allow, and the
+ * sentence that says why is drawn; an Allow the settings hold for one anyway
+ * is drawn as the Ask Yam reads it, and says so.
  */
 function ControlsSections(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
   const { state } = props;
   if (state.switches.length === 0 && state.known.length === 0) return null;
   const inert = state.you.decides ? undefined : state.you.reason;
-  const nameNote = state.known.find((one) => one.noAllow !== undefined)?.noAllow;
+  const nameNote = state.known.find((one) => one.noAllow !== undefined && one.names.program === undefined)?.noAllow;
+  const programNote = state.known.find((one) => one.noAllow !== undefined && one.names.program !== undefined)?.noAllow;
   return (
     <>
       <Section id="access-switches-section" title="What Yam may control" note={offNote(state.switches)}>
@@ -924,6 +927,12 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
               cell: (row) => (
                 <span {...(row.detail === undefined ? {} : { title: row.detail })}>
                   {row.who} <span className={row.noAllow === undefined ? "sv-muted" : "sv-request-unpaired"}>· known by {row.by}</span>
+                  {row.note === undefined ? null : (
+                    <span className="sv-request-unpaired" id={rowId("access-known-read-as", row.id ?? row.who)}>
+                      {" "}
+                      · {row.note}
+                    </span>
+                  )}
                 </span>
               ),
             },
@@ -970,6 +979,11 @@ function ControlsSections(props: { readonly state: AccessState; readonly onActio
         {nameNote === undefined ? null : (
           <p className="sv-access-note" id="access-known-names">
             {nameNote}
+          </p>
+        )}
+        {programNote === undefined ? null : (
+          <p className="sv-access-note" id="access-known-programs">
+            {programNote}
           </p>
         )}
       </Section>

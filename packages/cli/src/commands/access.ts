@@ -352,7 +352,8 @@ export function accessSentence(name: string, status: number, body: unknown): str
        * switch in a person's words, then each known program and what it may do.
        */
       const switches = (answer["switches"] ?? []) as Array<{ capability: Capability; state: SwitchState }>;
-      const known = (answer["known"] ?? []) as Array<{ id: string; label: string; effect: "allow" | "ask" | "deny"; identity: { kind: string; path?: string } }>;
+      // As the broker reads each: an Allow the settings hold for one that is never Allow (a name, a shell or an interpreter) is Ask, and says why.
+      const known = (answer["known"] ?? []) as Array<{ id: string; label: string; effect: "allow" | "ask" | "deny"; identity: { kind: string; path?: string }; written?: string; notAllowed?: string }>;
       const width = Math.max(...switches.map((one) => CAPABILITY_WORDS[one.capability].name.length), 0);
       return [
         ...(typeof answer["problem"] === "string" ? [`${answer["problem"]} Every switch is read as Ask, and no program as Allow, until it is fixed.`] : []),
@@ -362,7 +363,11 @@ export function accessSentence(name: string, status: number, body: unknown): str
         "Known programs:",
         ...(known.length === 0
           ? ["  None yet. Anything not listed is asked about; yam access known allow --agent <id> lists one."]
-          : known.map((one) => `  ${one.id}  ${one.label}  ${KNOWN_WORDS[one.effect]}  (${one.identity.kind === "agent" ? "paired agent" : one.identity.kind === "executable" ? `program at ${one.identity.path ?? ""}` : "a name it gives itself"})`)),
+          : known.map(
+              (one) =>
+                `  ${one.id}  ${one.label}  ${KNOWN_WORDS[one.effect]}  (${one.identity.kind === "agent" ? "paired agent" : one.identity.kind === "executable" ? `program at ${one.identity.path ?? ""}` : "a name it gives itself"})` +
+                (one.written === "allow" && one.effect !== "allow" ? `\n    Your settings say Allow for it, and Yam reads it as Ask: ${one.notAllowed ?? ""}` : ""),
+            )),
         "  Anything not listed: Ask.",
       ].join("\n");
     }

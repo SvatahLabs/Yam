@@ -10,15 +10,17 @@
  * the same commands on pipes are refused.
  *
  * Shown failing (the W2U-90 commit says how): with the name refusal taken out
- * of the broker's `known` route, "cannot set a name to Allow" exits 0.
+ * of the broker's `known` route, "cannot set a name to Allow" exits 0. And
+ * (W3B-41) before a shell or an interpreter was refused Allow, `yam access
+ * known allow --program <this node>` exited 0 and stored it.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { NAME_NOT_ALLOWED } from "@svatah/yam-contract";
+import { NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED } from "@svatah/yam-contract";
 import { discoverBroker, readPolicy } from "@svatah/yam-surface-control";
 import { connectToBroker } from "../src/commands/surface-control.js";
 
@@ -130,6 +132,34 @@ describe.skipIf(!posix)("what Yam may control, from the command line (D12)", () 
     expect(forgot.code, forgot.out + forgot.err).toBe(0);
     expect(readPolicy(state).known).toEqual([]);
   }, 60_000);
+
+  it("cannot set a shell or an interpreter to Allow by its path, and says why; Ask it can, and an Allow a policy holds for one reads as Ask", async () => {
+    // This node, and the system's shell: each runs whatever it is handed (macOS checks their signatures, which verify).
+    for (const program of [process.execPath, "/bin/sh"]) {
+      const allow = await asPerson(["access", "known", "allow", "--program", program]);
+      expect(allow.code, `${program}: ${allow.out}${allow.err}`).not.toBe(0);
+      expect(allow.out.replace(/\s+/g, " ")).toContain(RUNS_CODE_NOT_ALLOWED);
+    }
+    expect(readPolicy(state).known).toEqual([]);
+    const ask = await asPerson(["access", "known", "ask", "--program", process.execPath]);
+    expect(ask.code, ask.out + ask.err).toBe(0);
+    expect(ask.out).toContain("node: Ask");
+    const kept = readPolicy(state).known;
+    expect(kept.map((one) => [one.identity.kind, one.effect])).toEqual([["executable", "ask"]]);
+    // A policy written before Yam refused it says Allow: the person reads that it is Ask, and why.
+    const policyPath = join(state, "access", "policy.json");
+    const policy = JSON.parse(readFileSync(policyPath, "utf8")) as { known: Array<Record<string, unknown>> };
+    writeFileSync(policyPath, JSON.stringify({ ...policy, known: policy.known.map((one) => ({ ...one, effect: "allow" })) }), { mode: 0o600 });
+    expect(readPolicy(state).known[0]?.identity).toEqual({ kind: "executable", path: realpathSync(process.execPath), ...(kept[0]!.identity.kind === "executable" && kept[0]!.identity.signer !== undefined ? { signer: kept[0]!.identity.signer } : {}) });
+    const listed = await asPerson(["access", "controls"]);
+    expect(listed.code, listed.out + listed.err).toBe(0);
+    const said = listed.out.replace(/\s+/g, " ");
+    expect(said).toMatch(/ node Ask /);
+    expect(said).toContain(`Your settings say Allow for it, and Yam reads it as Ask: ${RUNS_CODE_NOT_ALLOWED}`);
+    const forgot = await asPerson(["access", "known", "--forget", kept[0]!.id]);
+    expect(forgot.code, forgot.out + forgot.err).toBe(0);
+    expect(readPolicy(state).known).toEqual([]);
+  }, 90_000);
 
   it("refuses a script that tries to change either", () => {
     for (const args of [["access", "switch", "screen", "allowed", "--json"], ["access", "known", "ask", "--name", "a script", "--json"]]) {

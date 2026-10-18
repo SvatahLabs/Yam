@@ -17,7 +17,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   listed asks you first. A program is one Yam can tell from another — an agent
   you paired, or a program by where it is and, on macOS, its signature —
   never the name an agent gives itself, which can be *Ask* or *Deny* but not
-  *Allow*, and Yam says why. *Allowed* never reaches Yam's own windows,
+  *Allow*, and Yam says why. Nor can a shell or an interpreter (`node`,
+  `python3`, `bash`): as the program that started an agent it stands for every
+  agent and script it runs, so Yam refuses *Allow* for it and says to pair the
+  agent instead, and an *Allow* your settings already hold for one is read as
+  *Ask*, and Access says so (W3B-41). *Allowed* never reaches Yam's own windows,
   terminals, browsers and the rest of what must be named one by one, or
   anything while agents are stopped; it needs you watching, as any grant
   does; and every decision and every batch is still in the access log. In the

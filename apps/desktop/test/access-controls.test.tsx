@@ -11,6 +11,8 @@
  *
  * Shown failing (the W2U-90 commit says how): with the name's `noAllow` left
  * out of the button's `disabled`, "never offers Allow for a name" sees it live.
+ * And (W3B-41) before a shell or an interpreter carried why, node's Allow was
+ * live and nothing said its settings' Allow is read as Ask.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -92,6 +94,30 @@ describe("what Yam may control, and with whom, on Access (D12)", () => {
       ["access.known", { effect: "deny", agent: "p_cursor" }],
       ["access.known", { effect: "ask", agent: "a_claude" }],
     ]);
+  });
+
+  it("never offers Allow for a shell or an interpreter, says why, and draws an Allow the settings hold for one as Ask, saying so", async () => {
+    const RUNS_CODE = "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.";
+    const withNode = {
+      ...controls,
+      known: [
+        ...controls.known,
+        // As the broker lists it (W3B-41): written as Allow before Yam refused it, read as Ask.
+        { id: "k_node", identity: { kind: "executable", path: "/usr/local/bin/node" }, label: "node", effect: "ask", written: "allow", notAllowed: RUNS_CODE, setBy: "You (terminal)", setAt: "" },
+      ],
+    };
+    const pressed: Array<[string, unknown]> = [];
+    const screen = render(<AccessScreen state={await load({ controls: withNode })} {...shared} onAction={(id, args) => pressed.push([id, args])} />).container;
+    const allow = screen.querySelector<HTMLButtonElement>("#access-known-allow-k-node")!;
+    expect(allow.disabled).toBe(true);
+    expect(allow.title).toBe(RUNS_CODE);
+    expect(screen.querySelector("#access-known-programs")?.textContent).toBe(RUNS_CODE);
+    expect(screen.querySelector("#access-known-read-as-k-node")?.textContent).toContain("Your settings say Allow for it, and Yam reads it as Ask.");
+    // The names' sentence stays the names' own.
+    expect(screen.querySelector("#access-known-names")?.textContent).toBe(NAME_NOT_ALLOWED);
+    // Deny it can: that only lowers access.
+    fireEvent.click(screen.querySelector<HTMLButtonElement>("#access-known-deny-k-node")!);
+    expect(pressed).toEqual([["access.known", { effect: "deny", program: "/usr/local/bin/node" }]]);
   });
 
   it("keeps Off and Deny the person's while an agent may drive Yam, and the rest inert with why", async () => {

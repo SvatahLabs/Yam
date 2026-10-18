@@ -11,7 +11,10 @@
  *   MCP server, its *host* (design §3.1), read from the operating system — and,
  *   on macOS, its code signature: the team and identifier a developer signed it
  *   with, or, for a program signed only ad hoc, the hash of its code, so a
- *   different program put at the same path is not the one the person allowed;
+ *   different program put at the same path is not the one the person allowed.
+ *   One that runs whatever code it is handed — an interpreter or a shell — is
+ *   the host of every agent and script started with it, not of one, so it can
+ *   be *Ask* or *Deny* and never *Allow*;
  * - **a name**, which is only what an agent says it is. Any program can say it,
  *   so a name can be *Ask* or *Deny* — refusing a name only lowers access — and
  *   never *Allow*.
@@ -22,7 +25,7 @@
 import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { basename } from "node:path";
-import type { KnownProgram } from "@svatah/yam-contract";
+import { NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED, runsAnyCode, type KnownIdentity, type KnownProgram } from "@svatah/yam-contract";
 
 /** Who a connection is, as a known program would name it. */
 export interface KnownSubject {
@@ -94,6 +97,33 @@ async function readSigner(path: string): Promise<string | undefined> {
 }
 
 /**
+ * Why an identity is never *Allow* (D12), in the sentence a person reads, or
+ * nothing: a name, which any program can give itself, and a program that
+ * runs whatever code it is handed — an interpreter or a shell — which is the
+ * host of every agent and script it runs.
+ */
+export function allowRefusedFor(identity: KnownIdentity): string | undefined {
+  if (identity.kind === "name") return NAME_NOT_ALLOWED;
+  if (identity.kind === "executable" && runsAnyCode(identity.path)) return RUNS_CODE_NOT_ALLOWED;
+  return undefined;
+}
+
+/** A known program as Yam reads it, with what the policy says beside it when that is not what Yam takes. */
+export type ReadKnownProgram = KnownProgram & { readonly notAllowed?: string; readonly written?: "allow" };
+
+/**
+ * An entry as Yam reads it (D12): one that can never be *Allow* carries why,
+ * and an *Allow* the policy holds for it anyway — hand-edited, or written
+ * before Yam refused it — is read as *Ask*, with what the policy says beside
+ * it, so Access says so rather than drawing an Allow that allows nothing.
+ */
+export function asRead(entry: KnownProgram): ReadKnownProgram {
+  const notAllowed = allowRefusedFor(entry.identity);
+  if (notAllowed === undefined) return entry;
+  return entry.effect === "allow" ? { ...entry, effect: "ask", written: "allow", notAllowed } : { ...entry, notAllowed };
+}
+
+/**
  * The known program a connection is (D12): *Deny* if any entry it matches
  * says so, else *Allow* if an entry by an identity Yam verifies says so, else
  * the *Ask* entry it matches, else none — which is *Ask* too.
@@ -101,13 +131,11 @@ async function readSigner(path: string): Promise<string | undefined> {
 export async function knownFor(known: readonly KnownProgram[], subject: KnownSubject, signerOf: SignerOf = codeSigner): Promise<KnownProgram | undefined> {
   const matching: KnownProgram[] = [];
   const host = subject.host === undefined ? undefined : realPathOf(subject.host);
-  for (const entry of known) {
+  // A name, or an interpreter or a shell, allows nothing, whatever a policy says.
+  for (const entry of known.map(asRead)) {
     const identity = entry.identity;
     if (identity.kind === "agent" && subject.paired !== undefined && identity.agent === subject.paired) matching.push(entry);
-    if (identity.kind === "name" && subject.declared !== undefined && identity.name.trim().toLowerCase() === subject.declared.trim().toLowerCase()) {
-      // A name allows nothing, whatever a hand-edited policy says.
-      matching.push(entry.effect === "allow" ? { ...entry, effect: "ask" } : entry);
-    }
+    if (identity.kind === "name" && subject.declared !== undefined && identity.name.trim().toLowerCase() === subject.declared.trim().toLowerCase()) matching.push(entry);
     if (identity.kind === "executable" && host !== undefined && identity.path === host) {
       /*
        * On macOS the signature is the identity as much as the path: an entry

@@ -340,8 +340,13 @@ export interface KnownRow {
   readonly listed: boolean;
   /** What a choice for it names: a paired or connected agent, a program by its path, or a name. */
   readonly names: { readonly agent?: string; readonly program?: string; readonly name?: string };
-  /** Why Allow is not offered for it: a name is only what an agent calls itself. */
+  /**
+   * Why Allow is not offered for it: a name is only what an agent calls
+   * itself, and a shell or an interpreter runs whatever code it is handed.
+   */
   readonly noAllow?: string;
+  /** Said beside it when the settings say Allow for it and Yam reads it as Ask, because it can never be Allow. */
+  readonly note?: string;
 }
 
 /** A known program's setting, in a person's words (D12). */
@@ -352,6 +357,7 @@ export const KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string;
 };
 
 const UNLISTED = "Anything not listed asks you first.";
+const WRITTEN_ALLOW = "Your settings say Allow for it, and Yam reads it as Ask.";
 const NOTHING_ALLOWED = "Nothing above is Allowed, so the programs you allow still ask you first.";
 const CONTROLS_UNREAD = "Yam could not read your settings, so every switch is read as Ask and no program as Allow until it is fixed.";
 
@@ -390,7 +396,10 @@ function controlsOf(
       ...KNOWN_WORDS[effect],
       listed: true,
       names: kind === "agent" ? { agent: text(identity["agent"]) } : kind === "executable" ? { program: text(identity["path"]) } : { name: text(identity["name"]) },
-      ...(kind === "name" ? { noAllow: nameNotAllowed } : {}),
+      // Why it is never Allow, as the broker reads it: a name, or a program that runs any code it is handed.
+      ...(kind === "name" ? { noAllow: text(one["notAllowed"]) || nameNotAllowed } : text(one["notAllowed"]) === "" ? {} : { noAllow: text(one["notAllowed"]) }),
+      // An Allow the settings hold for one anyway is read as Ask, and Access says so.
+      ...(one["written"] === "allow" && effect !== "allow" ? { note: WRITTEN_ALLOW } : {}),
     };
   });
   // Each paired agent the person has not set yet: Ask, as anything unlisted is.

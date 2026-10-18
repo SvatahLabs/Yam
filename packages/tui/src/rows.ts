@@ -1420,7 +1420,8 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
          * What Yam may control, and with whom (D12, W2U-90; design §16.3): each
          * switch, and each known program, chosen with j k and changed with
          * `w` and `p`, which ask what to change it to. A name an agent gives
-         * itself is never Allow, and the line under it says why.
+         * itself, and a shell or an interpreter, is never Allow, and the line
+         * under it says why.
          */
         ...(state.switches.length === 0
           ? []
@@ -1450,7 +1451,11 @@ function access(state: AccessState, params: ScreenParams): PaneModel {
                   wrap: true,
                   select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
                 },
-                ...(one.noAllow === undefined ? [] : [{ ...kv("", "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true }]),
+                // What the settings say, when Yam reads it otherwise; then why it is never Allow.
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort"), key: `known-note:${one.who}`, wrap: true }]),
+                ...(one.noAllow === undefined
+                  ? []
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true }]),
               ]),
               { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
               ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),

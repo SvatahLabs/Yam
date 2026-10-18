@@ -86,6 +86,17 @@ const CONTROLS_STATUS: Raw = {
   known: [
     { id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "You (Yam)", setAt: "2026-09-09T18:00:00.000Z" },
     { id: "k_tool", identity: { kind: "executable", path: "/usr/local/bin/some-agent-host" }, label: "some-agent-host", effect: "deny", setBy: "You (Yam)", setAt: "2026-09-09T18:00:00.000Z" },
+    // An interpreter the settings say Allow for, written before Yam refused it: the broker lists it read as Ask, with why (W3B-41).
+    {
+      id: "k_node",
+      identity: { kind: "executable", path: "/usr/local/bin/node" },
+      label: "node",
+      effect: "ask",
+      written: "allow",
+      notAllowed: "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.",
+      setBy: "You (terminal)",
+      setAt: "2026-09-09T18:00:00.000Z",
+    },
   ],
   unlisted: "ask",
   nameNotAllowed:
@@ -573,12 +584,12 @@ export const SEE_STATES: readonly SeeState[] = [
     reach: async (page) => goTo(page, "access"),
   },
   {
-    // The same, read down to the known programs: what a person sees there, and the sentence under them.
+    // The same, read down to the known programs: what a person sees there, and the sentences under them.
     name: "access-known-programs",
     kind: "many",
     screen: "access",
     responses: project({ access: CONTROLS }),
-    shows: ["#access-known-section", "#access-known-names", "#access-known-allow-p-cursor"],
+    shows: ["#access-known-section", "#access-known-names", "#access-known-allow-p-cursor", "#access-known-programs", "#access-known-read-as-k-node"],
     reach: async (page) => {
       await goTo(page, "access");
       await page.locator("#access-known-names").scrollIntoViewIfNeeded();

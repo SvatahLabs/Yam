@@ -33,7 +33,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import type { Grant, Principal } from "@svatah/yam-contract";
+import { INTERPRETER_EXECUTABLE, type Grant, type Principal } from "@svatah/yam-contract";
 import { ancestry, type ProcessFacts, type ProcessTable } from "./process-table.js";
 import { capPolicy, launchGrants } from "./decide.js";
 import type { LaunchPolicy } from "./launch-rules.js";
@@ -149,9 +149,6 @@ export interface PrincipalsOptions {
   readonly paired?: (credential: string | undefined) => { readonly id: string; readonly name: string } | undefined;
 }
 
-/** Interpreters a configuration's chain skips: for an `npx` server the parent is `node`, which names nothing (design §5.3). */
-const INTERPRETER = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|python\d*(\.\d+)?)(\.exe)?$/i;
-
 /**
  * An agent's configuration (design §5.3): its server's flags — `--grant`
  * among them — and project, its client's name (a paired agent's record), its
@@ -174,7 +171,8 @@ export function configurationOf(input: {
 }): string {
   const executables = input.chain
     .map((facts) => facts.executable)
-    .filter((path) => path !== "" && !INTERPRETER.test(basename(path.replace(/\\/g, "/"))));
+    // Interpreters skipped (the contract's list): for an `npx` server the parent is `node`, which names nothing.
+    .filter((path) => path !== "" && !INTERPRETER_EXECUTABLE.test(basename(path.replace(/\\/g, "/"))));
   const sorted = (list: readonly string[] | undefined): string[] => [...(list ?? [])].sort();
   const body = JSON.stringify({
     client: input.client,

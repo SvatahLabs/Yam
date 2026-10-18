@@ -934,6 +934,40 @@ describe("Access's switches and known programs (D12)", () => {
     expect(found, "a person would see these").toEqual([]);
   });
 
+  it("draws a shell or an interpreter never offered Allow, and an Allow the settings hold for one as the Ask Yam reads, with no finding", async () => {
+    // As the broker lists it (W3B-41): node written as Allow before Yam refused it, read as Ask, with why.
+    const node = {
+      id: "k_node",
+      identity: { kind: "executable", path: "/usr/local/bin/node" },
+      label: "node",
+      effect: "ask",
+      written: "allow",
+      notAllowed: "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.",
+      setBy: "You (terminal)",
+      setAt: "2026-09-09T18:00:00.000Z",
+    };
+    const withNode = { ...WITH_CONTROLS, access: { ...WITH_CONTROLS.access, status: { ...(WITH_CONTROLS.access?.status as object), controls: { ...CONTROLS, known: [node] } } } } as FakeResponses;
+    const empties = await zeroStates();
+    const found: string[] = [];
+    for (const [columns, rows] of [
+      [80, 24],
+      [120, 40],
+      [60, 16],
+    ] as const) {
+      const down = ["2", ...Array.from({ length: 40 }, () => "j")];
+      const frame = await sight("access", columns, rows, { keys: down, responses: withNode });
+      for (const one of frameFindings(`access interpreter ${columns}x${rows}`, frame, columns, rows, empties)) found.push(`${one.key}\n    ${one.detail}`);
+      // Where the whole list fits: at 80x24 the end of the pane is in view, past node's line.
+      if (rows >= 40) {
+        const said = frame.replace(/[\s│┃░▓▌]+/g, " ");
+        expect(said, `${columns}x${rows}`).toMatch(/node +Ask/);
+        expect(said).toContain("never Allow: it runs any code it is handed; pair the agent");
+        expect(said).toContain("Your settings say Allow for it, and Yam reads it as Ask.");
+      }
+    }
+    expect(found, "a person would see these").toEqual([]);
+  });
+
   it("puts w and p last among Access's keys, and neither is the cockpit's own", () => {
     const keys = keysFor("access").map((one) => one.key);
     expect(keys.slice(-3)).toEqual(["C", "w", "p"]);

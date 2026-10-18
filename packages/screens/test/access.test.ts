@@ -1325,6 +1325,28 @@ describe("what Yam may control, and with whom (D12)", () => {
     }
   });
 
+  it("never offers Allow for a shell or an interpreter, says why, and draws an Allow the settings hold for one as the Ask Yam reads", async () => {
+    const RUNS_CODE = "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.";
+    // As the broker lists them (W3B-41): node written as Allow before Yam refused it, read as Ask; bash set to Deny.
+    const state = await load(
+      withControls(
+        controls({ pointer: "allowed" }, [
+          { id: "k_node", identity: { kind: "executable", path: "/usr/local/bin/node" }, label: "node", effect: "ask", written: "allow", notAllowed: RUNS_CODE, setBy: "You (terminal)", setAt: "" },
+          { id: "k_bash", identity: { kind: "executable", path: "/bin/bash" }, label: "bash", effect: "deny", notAllowed: RUNS_CODE, setBy: "You (terminal)", setAt: "" },
+          { id: "k_name", identity: { kind: "name", name: "helper" }, label: "helper", effect: "ask", written: "allow", notAllowed: NAME_NOT_ALLOWED, setBy: "a hand", setAt: "" },
+        ]),
+      ),
+    );
+    const rows = state.known.filter((one) => one.listed);
+    expect(rows.map((one) => [one.who, one.by, one.label, one.noAllow, one.note])).toEqual([
+      ["node", "its program", "Ask", RUNS_CODE, "Your settings say Allow for it, and Yam reads it as Ask."],
+      ["bash", "its program", "Deny", RUNS_CODE, undefined],
+      ["helper", "only the name it gives itself", "Ask", NAME_NOT_ALLOWED, "Your settings say Allow for it, and Yam reads it as Ask."],
+    ]);
+    // Nothing is set to Allow, so nothing says the allowed still ask.
+    expect(state.knownNote).toBeUndefined();
+  });
+
   it("says so when a program is set to Allow and nothing is Allowed, and when the settings could not be read", async () => {
     const allowing = await load(withControls(controls({}, [{ id: "k_claude", identity: { kind: "agent", agent: "a_claude" }, label: "Claude Code", effect: "allow", setBy: "", setAt: "" }])));
     expect(allowing.knownNote).toBe("Nothing above is Allowed, so the programs you allow still ask you first.");

@@ -608,3 +608,37 @@ export type KnownProgram = z.infer<typeof knownProgramSchema>;
 /** Why a name an agent gives itself is never *Allow* (D12): the sentence Access and the command line say. */
 export const NAME_NOT_ALLOWED =
   "A name is only what an agent calls itself, and any program can call itself that, so a name can be Ask or Deny but never Allow. Pair the agent, or name its program, to allow it.";
+
+/*
+ * Programs that run whatever code they are handed, by executable file name
+ * (design §4: "a program that runs other programs runs anything"; §10.2's
+ * "runs code"). Matched by name, as the sensitive set is on Linux (§10.2, T4).
+ */
+
+/**
+ * Interpreters and the package runners that start them. A configuration's
+ * chain skips them (§5.3): for an `npx` server the parent is `node`, which
+ * names nothing.
+ */
+export const INTERPRETER_EXECUTABLE = /^(node|nodejs|npx|npm|pnpm|yarn|bun|deno|python\d*(\.\d+)?)(\.exe)?$/i;
+
+/**
+ * Shells, and the interpreters a configuration's chain keeps: each runs
+ * whatever it is handed too.
+ */
+export const SHELL_EXECUTABLE =
+  /^(sh|bash|dash|ash|zsh|ksh|mksh|oksh|csh|tcsh|fish|nu|elvish|xonsh|busybox|pwsh|powershell|cmd|ruby\d*(\.\d+)?|perl\d*(\.\d+)*|php\d*(\.\d+)?|lua(jit|\d+(\.\d+)?)?|tclsh\d*(\.\d+)?|wish\d*(\.\d+)?|osascript|rscript)(\.exe)?$/i;
+
+/** Whether an executable, by its path or its file name, runs whatever code it is handed: an interpreter or a shell. */
+export function runsAnyCode(executable: string): boolean {
+  const file = fileName(executable.trim());
+  return INTERPRETER_EXECUTABLE.test(file) || SHELL_EXECUTABLE.test(file);
+}
+
+/**
+ * Why a program that runs whatever code it is handed is never *Allow* (D12):
+ * as the program that started an agent's server, it names every agent and
+ * script it runs, not one. The sentence Access and the command line say.
+ */
+export const RUNS_CODE_NOT_ALLOWED =
+  "A shell or an interpreter runs whatever code it is handed, so allowing it would allow every agent and script it runs, not one. It can be Ask or Deny but never Allow. Pair the agent to allow it.";
