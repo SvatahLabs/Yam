@@ -550,7 +550,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   that unseen list was scrolled; at its shorter size the line saying why was
   cut. It now reads "Claude Code asks you to" over the first ask, gives what is
   asked four lines, shades its foot while more is below, and says in one line
-  how many asks are left to read.
+  how many asks are left to read. The box ends between two lines, so none is
+  drawn cut through the middle at its foot: at the shorter size "1 more
+  waiting on Access" was (W3B-98).
 - **Access that could not load says so.** When the broker or the service did
   not answer, the Access screen, the cockpit and the chip were drawn as if
   there were nothing — "Nothing is waiting for you", "No agent is connected",

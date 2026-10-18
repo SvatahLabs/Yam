@@ -15,7 +15,8 @@
  * Every small-window state with a request waiting, at both of the window's
  * sizes: what it asks begins in sight, in a box that scrolls; Stop, Deny,
  * More answers and the line saying why Allow waits are whole in sight; and
- * once the box has been scrolled to its end, Allow is offered.
+ * once the box has been scrolled to its end, Allow is offered. Where it
+ * arrives, the box ends between two lines: none is half under its foot (W3B-98).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -100,6 +101,27 @@ describe("the small window shows what a request asks before it offers Allow (W3B
         for (const one of [chip, "#request-panel-deny", "#request-panel-more"]) if (!(await whole(page, one))) found.push(`${at}: ${one} not whole in sight`);
         const held = (await page.locator("#request-panel-unread").count()) > 0;
         if (held && !(await whole(page, "#request-panel-unread"))) found.push(`${at}: why Allow waits is cut (W3B-25)`);
+        /*
+         * No line of text half under the box's foot where the request arrives
+         * (W3B-98): what scrolls ends between two lines, so the last one in
+         * sight is whole and the shade says more is below. "1 more waiting on
+         * Access" was drawn cut through the middle at 380×254.
+         */
+        for (const line of await page.evaluate(() => {
+          const body = document.querySelector<HTMLElement>("#request-panel-body")!;
+          const foot = body.getBoundingClientRect().bottom;
+          const halves: string[] = [];
+          const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+            if ((node.textContent ?? "").trim() === "" || node.parentElement?.closest(".sv-visually-hidden") !== null) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) if (rect.height > 0 && rect.top < foot - 2 && rect.bottom > foot + 2) halves.push(`"${(node.textContent ?? "").trim().slice(0, 40)}" ${String(Math.round(foot - rect.top))} of ${String(Math.round(rect.height))} px in sight`);
+          }
+          return halves;
+        }))
+          found.push(`${at}: a line half under the foot of what is asked (W3B-98): ${line}`);
+        if (process.env["YAM_SEE_SHOTS"]) await page.screenshot({ path: `${process.env["YAM_SEE_SHOTS"]}/small-read-${state.name}-${size.name}.png` });
         // Read it: scroll what is asked to its end, a step at a time, as a person does.
         for (let step = 0; step < 80; step += 1) {
           const end = await page.evaluate(() => {

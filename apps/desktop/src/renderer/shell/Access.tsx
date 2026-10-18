@@ -437,6 +437,46 @@ function RequestBody(props: { readonly request: AccessRequestRow; readonly idPre
  * allowed once the guard had lapsed. A polite live region says it arrived, so
  * a screen reader hears it without being interrupted.
  */
+/**
+ * What is asked, in the small window, ends between two lines (W3B-98): the box
+ * takes the height the chip and the answers leave it, and that height fell
+ * where it fell — at 380×254 through the middle of "1 more waiting on Access",
+ * which the shade along the foot then half hid, and read as cut. The box is
+ * made shorter by the part of the line its foot would cut, so the last line in
+ * sight is whole and the shade says more is below; never shorter than its
+ * least, four lines, which the stylesheet keeps. Measured where the request
+ * arrives, read from its start, and again when the window changes size.
+ */
+function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabled: boolean, key: string): void {
+  useLayoutEffect(() => {
+    const box = body.current;
+    if (!enabled || box === null) return undefined;
+    const snap = (): void => {
+      box.style.maxHeight = "";
+      // Nothing laid out (a document with no layout, as under test): nothing to end between.
+      if (box.clientHeight === 0 || typeof document.createRange().getClientRects !== "function") return;
+      const top = box.getBoundingClientRect().top + box.clientTop;
+      const foot = top + box.clientHeight;
+      let cut = foot;
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if ((node.textContent ?? "").trim() === "" || node.parentElement?.closest(".sv-visually-hidden") !== null) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) if (line.height > 0 && line.top < foot - 1 && line.bottom > foot + 1) cut = Math.min(cut, line.top);
+      }
+      if (cut < foot) box.style.maxHeight = `${String(Math.floor(cut - top))}px`;
+    };
+    snap();
+    window.addEventListener("resize", snap);
+    void document.fonts?.ready.then(snap);
+    return () => {
+      window.removeEventListener("resize", snap);
+      box.style.maxHeight = "";
+    };
+  }, [body, enabled, key]);
+}
+
 export function RequestPanel(props: {
   readonly state: AccessState;
   readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
@@ -454,6 +494,8 @@ export function RequestPanel(props: {
   const request = props.state.requests[0];
   // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
   const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useWholeLinesAtFoot(bodyRef, props.small === true && request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread > 0)}`);
   if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
   const first = request.said[0];
   /*
@@ -553,7 +595,7 @@ export function RequestPanel(props: {
         the answers under it do not (W2U-13): at 200 % zoom the panel hid
         Allow and Deny under its own fold.
       */}
-      <div className="sv-request-body" id="request-panel-body">
+      <div className="sv-request-body" id="request-panel-body" ref={bodyRef}>
         {props.small === true ? smallHeading : null}
         <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(props.small === true ? { small: true, afterAsks: smallAfter } : {})} />
         {props.small === true ? guard : null}
