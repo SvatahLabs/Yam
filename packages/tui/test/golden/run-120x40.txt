@@ -1,5 +1,5 @@
- yam Run comp  yam-fixtures  http://127.0.0.1:55702         test behavior · invoker user via cli · 9.29 s  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Run comp  yam-fixtures                                 test behavior · invoker user via cli · 9.29 s  live  120×40
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Stories                    │┃ 2 Run comp · aborted                                                                 ┃
 │ I want to book a… failed     │┃ ▌✓  1 Click the Book a slot link                               testid #0    51 ms    ┃
@@ -26,7 +26,7 @@
 │ 00.233 locate     booking.location-field · testid "location" · matched 1 · ok · 10 ms                              ▓ │
 │ 00.240 act        type · h0 · value "Indiranagar" · ok · 7 ms                                                      ▓ │
 │ 00.241 state      ok · 0 ms                                                                                        ▓ │
-│ 00.243 locate     booking.book-now-button · testid "book-now" · matched 1 · ok · 2 ms                              ▓ │
+│ 00.243 locate     booking.book-now-button · testid "book-now" · matched 1 · ok · 2 ms                              ░ │
 │ 00.267 act        click · h1 · ok · 24 ms                                                                          ░ │
 │ 00.267 state      ok · 0 ms                                                                                        ░ │
 │ 00.269 locate     booking.booking-reference · testid "booking-reference" · matched 1 · ok · 2 ms                   ░ │
@@ -36,5 +36,5 @@
 │ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                         ░ │
 │ yam ui --json streams these same lines to stdout for an agent                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 120 cols · press its number to open it below
+ 3 Step 5 · Click the pay button has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the same thing again  h heal this run  q quit

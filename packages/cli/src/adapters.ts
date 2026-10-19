@@ -19,6 +19,7 @@ import { registerAxAdapter } from "@svatah/yam-adapter-ax";
 import { registerUiaAdapter } from "@svatah/yam-adapter-uia";
 import { registerProcessAdapter } from "@svatah/yam-adapter-process";
 import { registerAtspiAdapter } from "@svatah/yam-adapter-atspi";
+import { registerDisplayAdapter } from "@svatah/yam-adapter-display";
 
 let registered = false;
 
@@ -64,5 +65,12 @@ export function registerAllAdapters(): void {
    * is the useful answer, and "no such adapter" is not.
    */
   registerAtspiAdapter();
+  /*
+   * The whole screen (computer-control design §10, CA-K01). Registered
+   * everywhere, so the doctor says why it cannot run here; no one may open a
+   * display session in this version — the broker refuses it before anything is
+   * dispatched — so registering it reaches nothing.
+   */
+  registerDisplayAdapter();
   registered = true;
 }

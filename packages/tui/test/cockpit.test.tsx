@@ -32,6 +32,7 @@ import { App } from "../src/app.js";
 import type { UiState } from "../src/model.js";
 import { INSPECTOR_MIN_COLUMNS, layoutFor } from "../src/layout.js";
 import { paneModel } from "../src/rows.js";
+import { keysFor } from "../src/keys.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = JSON.parse(
@@ -166,10 +167,11 @@ const track = <T extends { unmount: () => void }>(one: T): T => {
   return one;
 };
 
-describe("typing a sentence is a mode (TV-15, TV-07)", () => {
+describe("typing a line is a mode (TV-15, TV-07)", () => {
   it("takes letters as letters once the line is open", async () => {
     /*
-     * A cockpit whose keys are single letters cannot also accept a sentence
+     * Connect's line, which asks what to connect to (Say's, until Say was
+     * hidden). A cockpit whose keys are single letters cannot also accept a sentence
      * without saying which it is doing: `r` would run the flow halfway through
      * the word "receipt".
      */
@@ -179,12 +181,11 @@ describe("typing a sentence is a mode (TV-15, TV-07)", () => {
           service={fakeService(FIXTURES)}
           connection={CONNECTION}
           screen="session"
-          params={{ mode: "say" }}
         />,
       ),
     );
     await settle();
-    instance.stdin.write("i");
+    instance.stdin.write("c");
     await settle();
     for (const letter of "run") {
       instance.stdin.write(letter);
@@ -200,12 +201,11 @@ describe("typing a sentence is a mode (TV-15, TV-07)", () => {
           service={fakeService(FIXTURES)}
           connection={CONNECTION}
           screen="session"
-          params={{ mode: "say" }}
         />,
       ),
     );
     await settle();
-    instance.stdin.write("i");
+    instance.stdin.write("c");
     await settle();
     instance.stdin.write("x");
     await settle();
@@ -444,7 +444,7 @@ describe("the palette (^K) is the app's list (T9.4, REQ-ADE-10)", () => {
      * first page — which is what the palette should show first when connecting
      * to something is the primary journey.
      */
-    expect(frame).toContain("Connect surface");
+    expect(frame).toContain("Connect");
     expect(frame).toContain("yam surface connect");
 
     // And a row further down is still there, one filter away.
@@ -494,11 +494,12 @@ describe("the palette (^K) is the app's list (T9.4, REQ-ADE-10)", () => {
 });
 
 describe("the cockpit renders the model and adds nothing (LLD §13.7)", () => {
-  it("shows the project and service in its header", async () => {
+  it("shows the project in its header, and not the service's address (EX-04, CA-X04)", async () => {
     const { lastFrame } = track(await cockpit("run", { runId: "comp" }));
     const frame = lastFrame() ?? "";
     expect(frame).toContain("yam-fixtures");
-    expect(frame).toContain("127.0.0.1:55702");
+    // An address is not a status: the service's is `yam serve`'s to print, not the status line's.
+    expect(frame.split("\n")[0]).not.toContain("127.0.0.1:55702");
   });
 
   /*
@@ -585,7 +586,9 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     expect(frame).toContain("Audit");
     // The one that is not, and the reason, in words.
     expect(frame).not.toContain("CANDIDATES TRIED");
-    expect(frame).toContain("inspector collapsed at 100 cols");
+    // By the number and title it is drawn with, not the cockpit's id for it (W3A-87).
+    expect(frame).toContain("3 Step 5 · Click the pay button has no room at this width · press 3 to open it below");
+    expect(frame).not.toContain("inspector");
     // And the size, so the capture is self-describing.
     expect(frame).toContain("100×30");
   });
@@ -613,6 +616,96 @@ describe("the panes are sized to the terminal (T10.4, P9-F4)", () => {
     // Still inside the terminal: collapsed means below, not clipped beside.
     const widest = Math.max(...(lastFrame() ?? "").split("\n").map((one) => one.length));
     expect(widest).toBeLessThanOrEqual(NARROW.columns);
+  });
+
+  /*
+   * W3A-87: a message stayed until another replaced it. "Under 100 columns,
+   * pane 3 is drawn below the others." was still under the panes after the
+   * person had moved on to pane 1 and down its rows, and an action's "Allowed"
+   * or a refusal stayed for as long as nothing else was said. A message is
+   * what the last key did: it is read until the next key.
+   */
+  it("says what a key did until the next key, and says it again when the key is pressed again (W3A-87)", async () => {
+    const { lastFrame, stdin } = track(await cockpit("run", { runId: "comp" }, NARROW));
+    const said = "pane 3 is drawn below the others";
+    stdin.write("3");
+    await settle();
+    expect(lastFrame()).toContain(said);
+    stdin.write("1");
+    await settle();
+    expect(lastFrame(), "after the next key").not.toContain(said);
+    stdin.write("j");
+    await settle();
+    expect(lastFrame()).not.toContain(said);
+    // The same message, from the same key pressed again, is said again.
+    stdin.write("3");
+    await settle();
+    expect(lastFrame()).toContain(said);
+    stdin.write("3");
+    await settle();
+    expect(lastFrame(), "pressed twice").toContain(said);
+  });
+
+  /*
+   * Found fixing W3A-88: a pane longer than its box never drew its last row.
+   * The window was counted in the box's rows, the title's among them, and one
+   * fewer drawn, so at the end of a list the row under the cursor — the last
+   * — was the one left out. Settings at 80×24 walked to its end showed
+   * "headless  true" and never "custom steps  0 definitions".
+   */
+  it("draws a scrolling pane's last row, with the cursor on it, at the end of the list", async () => {
+    const { lastFrame, stdin } = track(await cockpit("settings", {}, { columns: 80, rows: 24 }));
+    stdin.write("2");
+    await settle();
+    for (let press = 0; press < 20; press += 1) {
+      stdin.write("j");
+      await settle();
+    }
+    expect(lastFrame()).toContain("▌custom steps");
+    expect(lastFrame()).toContain("0 definitions");
+  });
+
+  /*
+   * Found fixing W3A-88: a pane opened below at the cockpit's least height,
+   * 60×16, was four rows — its title and one row of what is in it — and `j`
+   * moved a line at a time, so of a sentence wrapped onto more rows than the
+   * pane has only the first were ever drawn. The view that is not a person's
+   * said "This view is not a person's, so it shows only what is" and never
+   * what to do instead. `j` reads on through a line taller than the pane, a
+   * row at a time, and `k` back.
+   */
+  it("reads a line taller than its pane to its end with j, and back with k, at 60×16", async () => {
+    const { lastFrame, stdin } = track(await cockpit("access", {}, { columns: 60, rows: 16 }));
+    /** The rows of the pane opened below: the last box, its borders, bar and cursor taken off. */
+    const opened = (): string[] => {
+      const lines = (lastFrame() ?? "").split("\n");
+      const top = lines.findLastIndex((line) => line.startsWith("┏"));
+      const bottom = lines.findIndex((line, at) => at > top && line.startsWith("┗"));
+      return lines.slice(top + 2, bottom).map((line) => line.slice(1, -1).replace(/▌/g, "").replace(/[▓░]/g, " ").trim());
+    };
+    const sentence = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
+    stdin.write("3");
+    await settle();
+    // Each window joined to the rows before it where they overlap: what a person has read.
+    let read = opened();
+    const windows: string[][] = [read];
+    for (let press = 0; press < 8; press += 1) {
+      stdin.write("j");
+      await settle();
+      const window = opened();
+      windows.push(window);
+      let overlap = Math.min(read.length, window.length);
+      while (overlap > 0 && read.slice(read.length - overlap).join("\n") !== window.slice(0, overlap).join("\n")) overlap -= 1;
+      read = [...read, ...window.slice(overlap)];
+    }
+    expect(read.join(" ").replace(/\s+/g, " "), "read with j").toContain(sentence);
+    // And k goes back the way it came, to the pane's first row.
+    for (let press = 0; press < 8; press += 1) {
+      stdin.write("k");
+      await settle();
+    }
+    expect(opened()[0]).toBe(windows[0]?.[0]);
+    expect(windows.some((window) => window.length > 1), "the pane opened below has room for more than one row").toBe(true);
   });
 
   it("the widths follow the terminal rather than being constants", () => {
@@ -914,7 +1007,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     const instance = await cockpit("session");
     instance.stdin.write("c");
     await settle();
-    expect(instance.lastFrame()).toContain("URL, application name, or endpoint");
+    expect(instance.lastFrame()).toContain("What to connect to");
     expect(instance.lastFrame()).not.toContain("Enter a URL to connect to");
     instance.unmount();
   });
@@ -930,7 +1023,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     const frame = instance.lastFrame();
     expect(frame).toContain("shop.example");
     /* `s` would have refreshed the surface tree and `p` re-picked, without this. */
-    expect(frame).toContain("URL, application name, or endpoint");
+    expect(frame).toContain("What to connect to");
     instance.unmount();
   });
 
@@ -940,7 +1033,7 @@ describe("an action that needs something asks for it (TV-06)", () => {
     await settle();
     instance.stdin.write("\u001b");
     await settle();
-    expect(instance.lastFrame()).not.toContain("URL, application name, or endpoint");
+    expect(instance.lastFrame()).not.toContain("What to connect to");
     instance.unmount();
   });
 });
@@ -979,5 +1072,47 @@ describe("an outcome says which of the four it was (TV-06)", () => {
     expect(skipped).not.toBe("");
     expect(passed).not.toBe("");
     expect(skipped).not.toBe(passed);
+  });
+});
+
+/*
+ * W3A-60: with the broker not asked, Can connect to says "unknown" for each
+ * kind, and Ways to connect under it said "none reported · press s to check
+ * again" — that the broker answered with nothing, which nobody knows, and a
+ * key that refreshes an open session's tree: r checks again. With a session
+ * open and no snapshot, What is on it said "press S", which nothing binds; s
+ * takes a fresh snapshot.
+ */
+describe("Session's panes say the same about what is known, and name the keys that do it (W3A-60)", () => {
+  const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_tui", status: "succeeded", result });
+  const sessionModel = async (responses: FakeResponses, params: Record<string, string> = {}) => paneModel(await screenById("session").load(fakeService(responses), params));
+  const pills = (lines: ReadonlyArray<{ cells: ReadonlyArray<{ text: string }> }>): string[] => lines.map((line) => (line.cells[1]?.text ?? "").trim());
+  /** The action the key a sentence names runs on Session in `do`. */
+  const named = (sentence: string, to: string): string | undefined => {
+    const key = new RegExp(`press (\\S+) to ${to}`).exec(sentence)?.[1];
+    return key === undefined ? undefined : keysFor("session", "do").find((one) => one.key === key)?.action;
+  };
+
+  it("says what Yam could not ask is unknown, as Can connect to does, and names the key that checks again", async () => {
+    const model = await sessionModel(FIXTURES);
+    expect(pills(model.tree.lines)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
+    expect(model.audit.lines).toEqual([]);
+    expect(model.audit.empty, "Ways to connect claims the broker answered").not.toContain("none reported");
+    expect(model.audit.empty).toMatch(/^unknown · /);
+    expect(named(model.audit.empty, "check again"), model.audit.empty).toBe("surface.discover");
+  });
+
+  it("says none were reported when the broker answered with none, as Can connect to does", async () => {
+    const model = await sessionModel({ ...FIXTURES, surface: { targets: ok({ targets: [], adapters: [] }) } } as FakeResponses);
+    expect(pills(model.tree.lines)).toEqual(["not here", "not here", "not here", "not here"]);
+    expect(model.audit.empty).toMatch(/^none reported · /);
+    expect(named(model.audit.empty, "check again"), model.audit.empty).toBe("surface.discover");
+  });
+
+  it("names the key that takes a fresh snapshot of an open session", async () => {
+    const session = { sessionId: "s_2b3c4d5e6f7a", adapter: "ax", kind: "native", status: "ready", mode: "attach", label: "TextEdit", createdAt: "2026-09-09T18:40:00.000Z" };
+    const model = await sessionModel({ ...FIXTURES, surface: { sessions: ok({ sessions: [session] }), capabilities: ok({ adapter: "ax", kind: "native", capabilities: {} }), snapshot: ok({ nodes: [] }) } } as FakeResponses, { selected: session.sessionId, mode: "do" });
+    expect(model.tree.title).toBe("What is on it");
+    expect(named(model.tree.empty, "take a fresh snapshot"), model.tree.empty).toBe("surface.refresh");
   });
 });

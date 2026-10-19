@@ -9,7 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { render } from "ink";
 import { EventEmitter } from "node:events";
-import { Empty, Frame, StatusBar, scrollbar, window as slice } from "../src/widgets.js";
+import { Empty, Frame, StatusBar, fit, scrollbar, shortened, window as slice } from "../src/widgets.js";
+import { columnsOf } from "../src/layout.js";
 import type { PaneContent } from "../src/rows.js";
 
 class FakeStdout extends EventEmitter {
@@ -172,6 +173,55 @@ describe("a zero state names the key that changes it (TV-06)", () => {
   });
 });
 
+describe("a sentence is wrapped, not cut (design §16.1; W2-25)", () => {
+  /* Borders, the cursor's bar and every space out: a sentence broken anywhere still reads as one. */
+  const squash = (text: string): string => text.replace(/[\s│┃▌]+/g, "");
+  const said = "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.";
+
+  it("draws a zero state on as many rows as it needs, every word of it", () => {
+    const lines = draw(
+      <Frame box={{ x: 0, y: 0, width: 34, height: 10 }} title="Access" focused={false} content={{ title: "Access", lines: [], empty: said }} cursor={0} />,
+      34,
+      10,
+    );
+    expect(lines.length).toBe(10);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(34);
+    expect(squash(lines.join(""))).toContain(squash(said));
+    expect(lines.join("\n")).not.toContain("…");
+  });
+
+  it("ends one with … only when the box is too short for all of it", () => {
+    const lines = draw(
+      <Frame box={{ x: 0, y: 0, width: 34, height: 4 }} title="Access" focused={false} content={{ title: "Access", lines: [], empty: said }} cursor={0} />,
+      34,
+      4,
+    );
+    expect(lines.length).toBe(4);
+    expect(lines.join("\n")).toContain("…");
+  });
+
+  it("draws a line marked as a sentence whole, under its key, with the cursor on it or not", () => {
+    const why = "This view is not a person's, so it shows only what is about itself and decides nothing. Open Yam, or run yam ui in a terminal of your own.";
+    const content: PaneContent = {
+      title: "You",
+      empty: "",
+      lines: [
+        { key: "deciding", cells: [{ text: "deciding", width: 13, dim: true }, { text: "not here", grow: true }] },
+        { key: "why", cells: [{ text: "why", width: 13, dim: true }, { text: why, grow: true }], wrap: true },
+        { key: "watching", cells: [{ text: "watching", width: 13, dim: true }, { text: "0 cockpit, 0 watch", grow: true }] },
+      ],
+    };
+    for (const cursor of [0, 1]) {
+      const lines = draw(<Frame box={{ x: 0, y: 0, width: 41, height: 12 }} title="You" focused content={content} cursor={cursor} />, 41, 12);
+      expect(lines.length).toBe(12);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(41);
+      expect(squash(lines.join("")), `cursor on ${String(cursor)}`).toContain(squash(why));
+      expect(lines.join("\n")).not.toContain("…");
+      expect(lines.join("\n")).toContain("0 cockpit, 0 watch");
+    }
+  });
+});
+
 describe("where the window is", () => {
   it("keeps the cursor on screen, and stops at the ends", () => {
     expect(slice(0, 100, 10)).toBe(0);
@@ -247,5 +297,63 @@ describe("the status bar is one line, whatever is in it", () => {
       expect(lines.length).toBe(1);
       expect(lines[0]!.length).toBeLessThanOrEqual(width);
     }
+  });
+
+  /*
+   * W2U-52: an agent's own name in the chip, as long as it likes, gives way
+   * before the title, the key and its word, and the size — and what it is
+   * using, after it; a name is cut at a word's end where one is near.
+   */
+  it("shortens the agent's name first, then what it is using, and keeps the key, its word and the size (W2U-52)", () => {
+    const agent = "Visual Studio Code Insiders Agent Extension";
+    const chip = `● ${agent} is using Microsoft Excel · ^x stop`;
+    const line = (width: number): string =>
+      draw(<StatusBar width={width} left={["yam", "Access", "yam-fixtures"]} right={[chip, `${width}×24`]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, width, 3).join("\n");
+    expect(line(80)).toBe(" yam Access     ● Visual Studio Code… is using Microsoft Excel · ^x stop  80×24");
+    expect(line(60)).toBe(" yam Access    ● Visu… is using Microsoft… · ^x stop  60×24");
+    expect(line(130)).toContain(`● ${agent} is using Microsoft Excel · ^x stop`);
+    // The title gives way last of all, with both names as short as they go — in whole words (W3A-62), and what that leaves goes back to the chip.
+    expect(draw(<StatusBar width={60} left={["yam", "Agents and tools"]} right={[chip, "60×24"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, 60, 3)[0]).toBe(" yam Agents    ● Visu… is using Microsoft… · ^x stop  60×24");
+  });
+
+  /*
+   * W3A-50: the bar counted UTF-16 units, and a terminal gives a wide
+   * character two columns: "通义灵码 (MCP)" using Microsoft Excel made the line
+   * four columns wider than the terminal, and Ink cut the size off its end.
+   */
+  it("measures a name in wide characters as a terminal does, and keeps the size (W3A-50)", () => {
+    const agent = "通义灵码";
+    const chip = `● ${agent} is using Microsoft Excel · ^x stop`;
+    for (const width of [60, 80]) {
+      const [line = ""] = draw(<StatusBar width={width} left={["yam", "Access", "yam-fixtures"]} right={[chip, "live", `${width}×24`]} drop={["live"]} shorten={{ item: chip, parts: [agent, "Microsoft Excel"] }} />, width, 3);
+      expect(line.trimEnd(), `${width}: "${line}"`).toMatch(new RegExp(`${width}×24$`));
+      expect(line, `${width}: "${line}"`).toContain("· ^x stop");
+      expect(columnsOf(line), `${width}: "${line}"`).toBeLessThanOrEqual(width);
+    }
+  });
+});
+
+describe("a title gives way in whole words (W3A-62)", () => {
+  it("gives up its last words whole, never one cut and never ending on a joining word", () => {
+    const line = (title: string, chip: string): string => draw(<StatusBar width={60} left={["yam", title, "yam-fixtures"]} right={[chip, "live", "60×16"]} drop={["live"]} />, 60, 3)[0] ?? "";
+    expect(line("Import prototype database", "● 1 request waiting · ^o")).toBe(" yam Import prototype       ● 1 request waiting · ^o  60×16");
+    expect(line("Import prototype database", "● Agents stopped · R on Access resumes")).toBe(" yam Import   ● Agents stopped · R on Access resumes  60×16");
+    expect(line("Agents and tools", "● Agents stopped · R on Access resumes")).toBe(" yam Agents   ● Agents stopped · R on Access resumes  60×16");
+    expect(line("Session", "● Agents stopped · R on Access resumes")).toBe(" yam Session  ● Agents stopped · R on Access resumes  60×16");
+  });
+});
+
+describe("a cell and a name are cut in the columns a terminal gives them (W3A-50)", () => {
+  it("fits a wide name to its cell exactly, padding or cutting a whole character at a time", () => {
+    expect(fit("通义灵码", 10)).toBe("通义灵码  ");
+    expect(fit("通义灵码", 5)).toBe("通义…");
+    expect(fit("通义灵码", 4)).toBe("通… ");
+    for (const width of [1, 2, 3, 6, 7, 9]) expect(columnsOf(fit("通义灵码 (MCP)", width)), String(width)).toBe(width);
+  });
+
+  it("shortens a name in whole characters, never an emoji in half", () => {
+    expect(shortened("クロード・コード・エージェント", 9)).toBe("クロード…");
+    expect(shortened("🤖🤖🤖 Robot Helper", 6)).toBe("🤖🤖…");
+    expect(shortened("通义灵码", 8)).toBe("通义灵码");
   });
 });

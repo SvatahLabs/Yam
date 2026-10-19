@@ -1,5 +1,5 @@
- yam API  yam-fixtures  http://127.0… 1 named request · api/*.yaml  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  t Settings
+ yam API  yam-fixtures                1 named request · api/*.yaml  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Requests · 1               │┃ 2 GET active count                           ┃
 │ GET     ▸ active count       │┃ ▌url           {data.baseUrl}/api/active-co… ┃
@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+ 3 Response has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter send  [ ] screen  q quit

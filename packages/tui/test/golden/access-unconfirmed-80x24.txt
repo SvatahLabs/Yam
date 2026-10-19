@@ -1,0 +1,24 @@
+ yam Access  yam-fixtures            ● 1 agent connected · ^x stop  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Agents · 1 connected       │┃ 2 What agents may do · 4                     ┃
+│ cursor 9        gone         │┃ ▌a configured … move and click your pointer▓ ┃
+│ a configured a… connected    │┃ ▌               in gedit                   ▓ ┃
+│                              │┃ ▌               C confirms it              ░ ┃
+│                              │┃               not paired — this is the     ░ ┃
+│                              │┃               name it gives itself         ░ ┃
+│                              │┃ a configured … type and press keys in      ░ ┃
+│                              │┃                gedit                       ░ ┃
+│                              │┃                C confirms it               ░ ┃
+│                              │┃               not paired — this is the     ░ ┃
+│                              │┃               name it gives itself         ░ ┃
+│                              │┃ cursor 9       see everything on the       ░ ┃
+└──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                     │
+│ 1 minute ago    cursor 9       asked to see everyth… waiting               ▓ │
+│                 cursor 9: not paired — this is the name it gives itself    ░ │
+│ 1 minute ago    cursor 9       was allowed what it … by you                ░ │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 You has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

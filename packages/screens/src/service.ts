@@ -26,6 +26,12 @@
  */
 
 /** A screen asks for what it renders and gets `unknown`; it parses with `@svatah/yam-schema`. */
+/** What a subscriber is told about the stream itself, as against the events on it (W2U-59). */
+export interface StreamCallbacks {
+  readonly onOpen?: () => void;
+  readonly onError?: (error: Error) => void;
+}
+
 export interface ScreenService {
   /** `GET /project` */
   getProject(): Promise<unknown>;
@@ -88,6 +94,8 @@ export interface ScreenService {
   getTools(): Promise<unknown>;
   /** `POST /migrate` */
   postMigrate(body?: unknown): Promise<unknown>;
+  /** `POST /browser/install` — install the browser this build drives (CA-X05). */
+  postBrowserInstall(body?: unknown): Promise<unknown>;
   /** `POST /trajectory/compile` */
   postTrajectoryCompile(body?: unknown): Promise<unknown>;
   /**
@@ -153,8 +161,63 @@ export interface ScreenService {
    */
   postSessionsBySessionRequest(session: string, body?: unknown): Promise<unknown>;
 
-  /** The event stream, as `GET /events/sse` carries it. Returns an unsubscribe. */
-  subscribe(listener: (event: ServiceEventLike) => void): () => void;
+  /*
+   * Access (PA-10, PA-11, computer-control design §14.1; CA-U02). The broker's
+   * own routes, through the service: what the broker answers is what a person
+   * sees, and who is asking is the service's to say (the app's secret makes
+   * it the person on the app channel; anything else is not a person).
+   */
+  /** `GET /access` — the status; to a person, everything the Access screen shows. */
+  getAccess(): Promise<unknown>;
+  /** `GET /access/agents` */
+  getAccessAgents(): Promise<unknown>;
+  /** `GET /access/os` — the operating system's permissions, measured where the broker runs. */
+  getAccessOs(): Promise<unknown>;
+  /** `GET /access/log` */
+  getAccessLog(): Promise<unknown>;
+  /** `POST /access/requests/{id}/approve` */
+  postAccessRequestsByIdApprove(id: string, body?: unknown): Promise<unknown>;
+  /** `POST /access/requests/{id}/deny` */
+  postAccessRequestsByIdDeny(id: string, body?: unknown): Promise<unknown>;
+  /** `POST /access/grants` */
+  postAccessGrants(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/grants/{id}` */
+  deleteAccessGrantsById(id: string): Promise<unknown>;
+  /** `POST /access/shares` */
+  postAccessShares(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/shares/{session}/{agent}` (W1B-18) */
+  deleteAccessSharesBySessionByAgent(session: string, agent: string): Promise<unknown>;
+  /** `POST /access/confirmations` */
+  postAccessConfirmations(body?: unknown): Promise<unknown>;
+  /** `POST /access/stop` */
+  postAccessStop(body?: unknown): Promise<unknown>;
+  /** `POST /access/resume` */
+  postAccessResume(body?: unknown): Promise<unknown>;
+  /** `POST /access/os/{permission}` */
+  postAccessOsByPermission(permission: string, body?: unknown): Promise<unknown>;
+  /** `PATCH /access/agents/{id}` */
+  patchAccessAgentsById(id: string, body?: unknown): Promise<unknown>;
+  /** `DELETE /access/agents/{id}` */
+  deleteAccessAgentsById(id: string): Promise<unknown>;
+  /** `POST /access/broker/adopt` */
+  postAccessBrokerAdopt(body?: unknown): Promise<unknown>;
+  /** `POST /access/agents` — pair an agent (PA-16, CA-U07). */
+  postAccessAgents(body?: unknown): Promise<unknown>;
+  /** `POST /access/controls/switches` — turn one capability Off, to Ask, or Allowed (D12). */
+  postAccessControlsSwitches(body?: unknown): Promise<unknown>;
+  /** `POST /access/controls/known` — allow, ask about or deny a known program (D12). */
+  postAccessControlsKnown(body?: unknown): Promise<unknown>;
+  /** `DELETE /access/controls/known/:id` — take a program off the known programs (D12). */
+  deleteAccessControlsKnownById(id: string): Promise<unknown>;
+
+  /**
+   * The event stream, as `GET /events/sse` carries it. Returns an unsubscribe.
+   *
+   * `onOpen` when the stream is open, and `onError` when it could not open or
+   * ended without being closed (W2U-59): the cockpit said "live" because this
+   * returned, which it does whether or not anything is there to answer.
+   */
+  subscribe(listener: (event: ServiceEventLike) => void, options?: StreamCallbacks): () => void;
   /** Who is connected over MCP (TV-M05, SF-13). Optional: an older service has none. */
   getAgentsClients?(): Promise<unknown>;
   /**

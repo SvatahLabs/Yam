@@ -1,0 +1,40 @@
+ yam Access   ● 1 agent connected · ^x stop  1 agent connected · 0 requests waiting · 4 permissions given  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 1 connected      │┃ 2 What agents may do · 4                   ┃│ 3 You                                   │
+│ cursor 9       gone         │┃ ▌a configured … move and click your      ▓ ┃│ who answers   you, in Yam               │
+│ a configured … connected    │┃ ▌               pointer in gedit         ▓ ┃│ also shows in Yam's window, yam access… │
+│                             │┃ ▌               C confirms it            ▓ ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃               not paired — this is the   ▓ ┃│ Accessibility not known                 │
+│                             │┃               name it gives itself       ▓ ┃│               Yam could not reach this  │
+│                             │┃ a configured … type and press keys in    ▓ ┃│               desktop's accessibility   │
+│                             │┃                gedit                     ▓ ┃│               features. Run Yam inside  │
+│                             │┃                C confirms it             ▓ ┃│               your desktop session,     │
+│                             │┃               not paired — this is the   ▓ ┃│               and if it already is,     │
+│                             │┃               name it gives itself       ▓ ┃│               yam surface doctor says   │
+│                             │┃ cursor 9       see everything on the     ▓ ┃│               what is missing.          │
+│                             │┃                screen named :99          ▓ ┃│ The screen    allowed                   │
+│                             │┃                until it disconnects      ▓ ┃│ Mouse, keys   allowed                   │
+│                             │┃               not paired — this is the   ▓ ┃│ App windows   allowed                   │
+│                             │┃               name it gives itself       ░ ┃│ Screen helper allowed                   │
+│                             │┃ a configured … see everything on the     ░ ┃│ c Check this computer's permissions     │
+│                             │┃                screen named :99          ░ ┃│   again                                 │
+│                             │┃                until it disconnects      ░ ┃│                                         │
+│                             │┃               not paired — this is the   ░ ┃│                                         │
+│                             │┃               name it gives itself       ░ ┃│                                         │
+│                             │┃ WHAT YAM MAY CONTROL · NOTHING OFF       ░ ┃│                                         │
+│                             │┃ The screen     Ask       See the windows ░ ┃│                                         │
+│                             │┃                          on your screen. ░ ┃│                                         │
+│                             │┃ The pointer    Ask       Move and click  ░ ┃│                                         │
+│                             │┃                          your pointer.   ░ ┃│                                         │
+│                             │┃ The keyboard   Ask       Type, press     ░ ┃│                                         │
+│                             │┃                          keys, and press ░ ┃│                                         │
+│                             │┃                          the shortcuts   ░ ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ 1 minute ago    cursor 9       asked to see everything on the screen named :99               waiting               ▓ │
+│                 cursor 9: not paired — this is the name it gives itself                                            ░ │
+│ 1 minute ago    cursor 9       was allowed what it asked                                     by you                ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

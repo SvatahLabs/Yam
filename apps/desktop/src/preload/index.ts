@@ -31,6 +31,9 @@ export interface Preferences {
   readonly theme: "system" | "light" | "dark";
   readonly window: { readonly width: number; readonly height: number };
   readonly recentProjects: readonly string[];
+  /** Whether a request's notification reaches the person (W2-36). Read-only: the main process's to say. */
+  readonly notifications?: "on" | "off" | "unknown";
+  readonly notificationReason?: string;
 }
 
 export interface AppBridge {

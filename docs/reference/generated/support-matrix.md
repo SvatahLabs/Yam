@@ -36,6 +36,21 @@ Their reports are the `desktop-conformance-ax` and `desktop-conformance-uia`
 artifacts of that run. *Not available on this host* above means this page's
 host.
 
+## The whole screen
+
+Computer control: an agent sees the screen and uses the pointer and keyboard,
+through Yam's decision point. These rows come from runs of CI's
+`display-conformance-x11` leg's steps: `node scripts/display-evidence.mjs` derives
+`docs/spec/computer-control/evidence/display.json` from the runs' own summaries,
+and each row says what ran it.
+
+| Platform | Status | Evidence, or the reason |
+|---|---|---|
+| linux (X11) | **validated** | CI's display-conformance-x11 steps as written, run by wave 3b at cae429a2 in Docker (image yam-v3a-x11, efc38654b114; arm64 under colima, not GitHub's x86_64) — the X11 suite and the seventeen over MCP, no window manager: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); openbox: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); requirements scenarios 1, 3, 4, 9, 10 and 13: 44 of 44 checks passed |
+| linux (Wayland) | not available | Yam cannot control the whole screen on this kind of computer yet. On Linux, the whole screen is X11's for now. |
+| macOS | not available | Yam cannot control the whole screen on this kind of computer yet. |
+| Windows | not available | Yam cannot control the whole screen on this kind of computer yet. |
+
 ## Interfaces
 
 One journey, run through each. The counts are checks passed and reached beside

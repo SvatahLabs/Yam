@@ -12,20 +12,31 @@
  * shows is still the view's business and the cells still go through `budget()`.
  */
 import { Box as InkBox, Text } from "ink";
-import { budget } from "./layout.js";
+import { budget, columnsOf, sliceColumns, wrap, wrapArguments } from "./layout.js";
 import type { Box } from "./regions.js";
-import type { Cell, Line, PaneContent } from "./rows.js";
+import { cursorLine, type Cell, type Line, type PaneContent } from "./rows.js";
 import type { RailEntry } from "./rail.js";
 import { colourOf } from "./panes.js";
 import { CHROME, ink, inkBg } from "./theme.js";
 
-/** `"a string"` cut to `width`, padded to it, so a line is exactly as wide as it claims. */
-export const fit = (text: string, width: number): string =>
-  width <= 0
-    ? ""
-    : text.length <= width
-      ? text.padEnd(width)
-      : `${text.slice(0, Math.max(0, width - 1))}…`;
+/**
+ * `"a string"` cut to `width` columns, padded to it, so a line is exactly as
+ * wide as it claims — in the columns a terminal gives it, two for a wide
+ * character (W3A-50), not in UTF-16 units.
+ */
+export const fit = (text: string, width: number): string => {
+  if (width <= 0) return "";
+  const wide = columnsOf(text);
+  if (wide <= width) return `${text}${" ".repeat(width - wide)}`;
+  const kept = sliceColumns(text, Math.max(0, width - 1));
+  return `${kept}…${" ".repeat(Math.max(0, width - 1 - columnsOf(kept)))}`;
+};
+
+/** The columns one line's cells take inside `width`: each drawn cell, and a space between two. */
+function cellsWidth(line: readonly Cell[], width: number): number {
+  const drawn = budget(line, width).filter((size) => size > 0);
+  return drawn.reduce((sum, size) => sum + size, Math.max(0, drawn.length - 1));
+}
 
 /** One line's cells, laid out inside `width`. Nothing may draw past it. */
 function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
@@ -50,6 +61,78 @@ function cells(line: readonly Cell[], width: number): React.JSX.Element[] {
       </Text>
     );
   });
+}
+
+/**
+ * One line as the rows it is drawn on (W2-25).
+ *
+ * A line is one row, cut to fit, unless it is a sentence (`wrap`): then its
+ * growing cell is wrapped to the width the budget gives it, and the rows under
+ * the first leave the other cells' columns blank — a hanging indent, so a
+ * `key value` line still reads as one. Each row keeps the first row's widths,
+ * so the budget lays every one of them out the same way.
+ */
+export function rowsOf(line: Line, width: number): readonly Line[] {
+  if (line.fold === true && line.cells.length > 0) return folded(line, width);
+  if ((line.wrap !== true && line.wrap !== "arguments") || line.cells.length === 0) return [line];
+  const sizes = budget(line.cells, width);
+  const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
+  const at = grows < 0 ? line.cells.length - 1 : grows;
+  // A command breaks only between its arguments (W2U-15); a sentence between its words.
+  const parts = (line.wrap === "arguments" ? wrapArguments : wrap)(line.cells[at]!.text, Math.max(1, sizes[at] ?? 1));
+  if (parts.length <= 1) return [line];
+  return parts.map((part, row) => ({
+    key: row === 0 ? line.key : `${line.key}~${String(row)}`,
+    /*
+     * The first row's growing cell still grows (W3A-87): laid out a column
+     * narrower than the row it is drawn on, a line whose growing cell came
+     * before a fixed one drew that one a column left of the unwrapped rows
+     * above and below it — "An app on this  unknown" under "A page   unknown".
+     */
+    cells: line.cells.map((cell, index) => ({ ...cell, text: index === at ? part : row === 0 ? cell.text : "", width: sizes[index] ?? 0, grow: row === 0 && index === at && cell.grow === true })),
+    ...(row === 0 && line.select !== undefined ? { select: line.select } : {}),
+    // Every row of an ask is part of it: read whole is every one of them on screen (W2U-47).
+    ...(line.ask === undefined ? {} : { ask: line.ask }),
+  }));
+}
+
+/**
+ * A row of a table that is never cut (W3B-96): one row where every cell fits
+ * whole, and otherwise its growing cell wrapped, with each cell after it
+ * wrapped on rows of its own under it, in the growing cell's column — so a
+ * permission and how long it lasts are both read whole at every width.
+ */
+function folded(line: Line, width: number): readonly Line[] {
+  const { fold: _fold, ...plain } = line;
+  const sizes = budget(line.cells, width);
+  const grows = line.cells.map((cell) => cell.grow === true).lastIndexOf(true);
+  const at = grows < 0 ? line.cells.length - 1 : grows;
+  if (line.cells.every((cell, index) => columnsOf(cell.text) <= (sizes[index] ?? 0))) return [plain];
+  const before = line.cells.slice(0, at).map((cell) => ({ ...cell, text: "" }));
+  const head = rowsOf({ ...plain, cells: line.cells.slice(0, at + 1), wrap: true }, width);
+  const under = line.cells
+    .slice(at + 1)
+    .filter((cell) => cell.text !== "")
+    .flatMap((cell, index) => {
+      const { width: _width, ...rest } = cell;
+      return rowsOf({ key: `${line.key}~under${String(index)}`, cells: [...before, { ...rest, grow: true }], wrap: true, ...(line.ask === undefined ? {} : { ask: line.ask }) }, width);
+    });
+  return [...head, ...under];
+}
+
+/**
+ * What a frame put on screen (W2U-47): every row its lines were laid out on,
+ * at the width they were laid out at — a line wraps onto other rows at another
+ * — and which of those rows are drawn now. Reported by the frame that drew
+ * them, as the boxes are for the mouse: what counts is what was in front of a
+ * person, not what a renderer expects a pane to hold.
+ */
+export interface FrameDrawn {
+  readonly width: number;
+  readonly rows: ReadonlyArray<{ readonly key: string; readonly ask?: Line["ask"] }>;
+  /** The rows on screen now are `rows.slice(from, to)`. */
+  readonly from: number;
+  readonly to: number;
 }
 
 /**
@@ -82,6 +165,10 @@ export interface FrameProps {
   readonly cursor: number;
   /** Draw the cursor row highlighted; false while another region has focus. */
   readonly showCursor?: boolean;
+  /** Rows read into the cursor's line, where it is taller than the list (found fixing W3A-88). */
+  readonly scroll?: number;
+  /** Told what this frame drew, each time it draws (W2U-47). */
+  readonly onDrawn?: (drawn: FrameDrawn) => void;
 }
 
 /**
@@ -94,16 +181,62 @@ export interface FrameProps {
  */
 export function Frame(props: FrameProps): React.JSX.Element {
   const { box, content } = props;
+  // Drawn on the line it is on, never on a notice it passes over (W3B-106).
+  const cursor = cursorLine(content.lines, props.cursor);
   const inner = Math.max(1, box.width - 4);
   const footerRows = content.footer === undefined ? 0 : 1;
   const rows = Math.max(1, box.height - 2 - footerRows);
 
-  const total = content.lines.length;
-  const start = window(props.cursor, total, rows);
-  const shown = content.lines.slice(start, start + rows);
-  const bar = scrollbar(start, rows, total, rows);
-  const gutter = total > rows;
+  /*
+   * The rows the lines are drawn on: one each, and a sentence on as many as
+   * it needs (W2-25). A sentence is laid out a column narrower than the pane,
+   * the column the cursor's bar takes, and two when the scrollbar takes one
+   * too, so the cursor reaching it never cuts it. The cursor is a line's, and
+   * every row of its line is drawn as the cursor's.
+   */
+  const laidOut = (width: number): Array<{ row: Line; line: number }> =>
+    content.lines.flatMap((line, at) => rowsOf(line, width).map((row) => ({ row, line: at })));
+  /*
+   * The title takes the first of `rows`, and the list the rest. The window was
+   * counted in all of them and one fewer drawn, so at the end of a list the
+   * last row — the cursor's — was never on screen, and a list one row too
+   * long drew no bar and lost its last row (found fixing W3A-88).
+   */
+  const listRows = Math.max(1, rows - 1);
+  const narrow = laidOut(inner - 1);
+  const visual = narrow.length > listRows ? laidOut(inner - 2) : narrow;
+  const total = visual.length;
+  const cursorRow = visual.findIndex((one) => one.line === cursor);
+  /*
+   * The cursor's line whole, where it fits (found fixing W3A-88): centred on
+   * its first row, a sentence wrapped onto more rows than half the window was
+   * drawn with its end below the frame, and `j` went on to the next line.
+   */
+  const cursorEnd = visual.findLastIndex((one) => one.line === cursor);
+  const centred = window(cursorRow < 0 ? cursor : cursorRow, total, listRows);
+  /*
+   * And a line taller than the list read a row at a time, from its top: `j`
+   * reads on through it before the cursor leaves it, `k` back.
+   */
+  const start =
+    cursorRow < 0
+      ? centred
+      : cursorEnd - cursorRow >= listRows
+        ? Math.min(cursorRow + Math.max(0, props.scroll ?? 0), cursorEnd - listRows + 1)
+        : cursorEnd >= centred + listRows
+          ? cursorEnd - listRows + 1
+          : centred;
+  const shown = visual.slice(start, start + listRows);
+  const bar = scrollbar(start, listRows, total, listRows);
+  const gutter = total > listRows;
   const body = Math.max(1, inner - (gutter ? 1 : 0));
+  /* What is on screen is what is drawn below. */
+  props.onDrawn?.({
+    width: visual === narrow ? inner - 1 : inner - 2,
+    rows: visual.map(({ row }) => (row.ask === undefined ? { key: row.key } : { key: row.key, ask: row.ask })),
+    from: total === 0 ? 0 : start,
+    to: total === 0 ? 0 : Math.min(total, start + listRows),
+  });
 
   const drawn: React.JSX.Element[] = [];
   if (total === 0) {
@@ -111,13 +244,24 @@ export function Frame(props: FrameProps): React.JSX.Element {
      * A zero state says what is not here *and what changes it* (TV-06). An empty
      * box that says "no bindings yet" and stops is the dead end SF-17 removes
      * from the app; the cockpit is held to the same rule.
+     *
+     * Wrapped, not cut (design §16.1; W2-25): what changes it is the end of the
+     * sentence, and cut to one row it was the part a person never saw — "No
+     * agent is connected. Choo…" at every size, in a tree pane of 34 columns at
+     * the most. Only a box too short for the whole sentence ends it with `…`.
      */
-    drawn.push(
-      <Text key="empty" {...ink(CHROME.dim)}>
-        {fit(content.empty, inner)}
-      </Text>,
+    const offers = props.next ?? [];
+    const room = Math.max(1, rows - 1 - offers.length);
+    const said = wrap(content.empty, inner);
+    const lines = said.length <= room ? said : [...said.slice(0, room - 1), said.slice(room - 1).join(" ")];
+    lines.forEach((one, at) =>
+      drawn.push(
+        <Text key={at === 0 ? "empty" : `empty-${String(at)}`} {...ink(CHROME.dim)}>
+          {fit(one, inner)}
+        </Text>,
+      ),
     );
-    for (const one of props.next ?? []) {
+    for (const one of offers) {
       drawn.push(
         <Text key={`next-${one.key}`}>
           <Text
@@ -131,12 +275,23 @@ export function Frame(props: FrameProps): React.JSX.Element {
       );
     }
   } else {
-    shown.forEach((line: Line, at) => {
-      const current = props.showCursor !== false && props.focused && start + at === props.cursor;
+    shown.forEach(({ row, line }, at) => {
+      const current = props.showCursor !== false && props.focused && line === cursor;
+      const width = body - (current ? 1 : 0);
+      /*
+       * The bar at the pane's edge, whatever is in the row (W3A-87): a row as
+       * wide as its text — a heading, a list whose columns do not fill the
+       * pane — drew it right after the text, "PROJECT▓", as if it were part
+       * of the word.
+       */
+      const pad = gutter ? Math.max(0, width - cellsWidth(row.cells, width)) : 0;
       drawn.push(
-        <Text key={line.key} {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
-          {current ? "▌" : gutter ? "" : ""}
-          {cells(line.cells, body - (current ? 1 : 0))}
+        <Text key={row.key}>
+          <Text {...(current ? { backgroundColor: "#231d3a", bold: true } : {})}>
+            {current ? "▌" : ""}
+            {cells(row.cells, width)}
+          </Text>
+          {pad > 0 ? " ".repeat(pad) : ""}
           {gutter ? <Text {...ink(CHROME.dim)}>{bar[at] ?? " "}</Text> : null}
         </Text>,
       );
@@ -182,6 +337,31 @@ export function Frame(props: FrameProps): React.JSX.Element {
 }
 
 /**
+ * `text` in at most `room` columns, "…" last — cut at a word's end when one
+ * is in its second half — and never under four columns and the "…" (W2U-52).
+ * Columns as a terminal counts them, and whole characters (W3A-50): a wide
+ * one is two, and an emoji is never cut in half.
+ */
+export function shortened(text: string, room: number): string {
+  const keep = Math.max(4, room - 1);
+  if (keep + 1 >= columnsOf(text)) return text;
+  let kept = sliceColumns(text, keep);
+  const space = kept.lastIndexOf(" ");
+  if (space >= 0 && columnsOf(kept.slice(0, space)) >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
+  return `${kept.trimEnd()}…`;
+}
+
+/** Words a title does not end on: "Agents and" names nothing. */
+const JOINING = new Set(["a", "an", "and", "for", "in", "of", "on", "or", "the", "to", "with"]);
+
+/** `title` in at most `room` columns by its first words — never one cut, never ending on a joining word — or `undefined` when its first is too long. */
+function wholeWords(title: string, room: number): string | undefined {
+  const words = title.split(" ");
+  while (words.length > 0 && (columnsOf(words.join(" ")) > room || JOINING.has((words.at(-1) ?? "").toLowerCase()))) words.pop();
+  return words.length === 0 ? undefined : words.join(" ");
+}
+
+/**
  * One line: what this is, where, and what it is doing.
  *
  * The right-hand side is never what gets cut. It carries the size the frame was
@@ -194,16 +374,92 @@ export function StatusBar(props: {
   readonly width: number;
   readonly left: readonly string[];
   readonly right: readonly string[];
+  /**
+   * Right-hand items that may go, first to last, when the line does not fit
+   * (W2-43): at 80 columns with the chip shown the right was wider than the
+   * terminal, and what fell off its end was the size. The size and the chip are
+   * never in this list.
+   */
+  readonly drop?: readonly string[];
+  /**
+   * Words inside one right-hand item that may be shortened, first to last,
+   * when dropping was not enough (W2U-52): the agent's own name in the chip,
+   * then what it is using. Never the key and its word, never the size.
+   */
+  readonly shorten?: { readonly item: string; readonly parts: readonly string[] };
 }): React.JSX.Element {
-  const right = props.right.join("  ");
   const name = props.left[0] ?? "";
-  const rest = props.left.slice(1).join("  ");
-  /* One space each side, two between the halves, and one after the name. */
-  const room = Math.max(0, props.width - right.length - name.length - 4);
-  const shown = rest.length <= room ? rest : `${rest.slice(0, Math.max(0, room - 1))}…`;
-  const gap = Math.max(1, props.width - name.length - shown.length - right.length - 3);
+  let items = [...props.right];
+  /*
+   * The screen's title is kept whole too: room for it is part of fitting
+   * (CA-X04). Everything here is in the columns a terminal gives it (W3A-50):
+   * counted in UTF-16 units, an agent named in Chinese or Japanese made the
+   * line wider than the terminal, and what Ink cut off its end was the size,
+   * and at 80 columns "^x stop".
+   */
+  const title = columnsOf(props.left[1] ?? "");
+  const over = (): number => columnsOf(items.join("  ")) + columnsOf(name) + title + 5 - props.width;
+  for (const one of props.drop ?? []) {
+    if (over() <= 0) break;
+    const at = items.indexOf(one);
+    if (at !== -1) items = [...items.slice(0, at), ...items.slice(at + 1)];
+  }
+  /*
+   * Still too long: the chip's own words give way, before the title (W2U-52).
+   * An agent names itself, up to 80 characters, and "Visual Studio Code
+   * Insiders Agent Extension is using Microsoft Excel · ^x stop" at 80
+   * columns pushed the title, the word "stop" and the size off the line, and
+   * at 60 ran onto the rail's row; even "Claude Code is using TextEdit" at 60
+   * cut the title to "Sess…". So the agent's name is shortened first, then
+   * what it is using — each with "…", at a word's end where one is near,
+   * never under four letters — and only then is the title cut.
+   */
+  const shortenedFor = (title: number): string[] => {
+    let fitted = [...items];
+    const over = (): number => columnsOf(fitted.join("  ")) + columnsOf(name) + title + 5 - props.width;
+    const chipAt = props.shorten === undefined ? -1 : fitted.indexOf(props.shorten.item);
+    // Each part is looked for after the one before it: an agent may be named after what it uses.
+    let from = 0;
+    for (const part of chipAt === -1 ? [] : (props.shorten?.parts ?? [])) {
+      if (over() <= 0) break;
+      const chip = fitted[chipAt] ?? "";
+      const start = part === "" ? -1 : chip.indexOf(part, from);
+      if (start === -1) continue;
+      const short = shortened(part, columnsOf(part) - over());
+      fitted = [...fitted.slice(0, chipAt), `${chip.slice(0, start)}${short}${chip.slice(start + part.length)}`, ...fitted.slice(chipAt + 1)];
+      from = start + short.length;
+    }
+    return fitted;
+  };
+  /*
+   * The left gives up whole parts, last first — the project before the screen's
+   * title — rather than cutting one mid-word (CA-X04): "yam-fixt…" named
+   * nothing. A title too long on its own gives up whole words from its end, the
+   * same way (W3A-62): at 60 columns beside a chip, Import's was "Import
+   * prototype data…", and with every agent stopped "Heal re…" and "Agents …".
+   * The rail under the line names the screen whole. Only a first word too long
+   * for the room is cut.
+   */
+  const leftFor = (right: string): string => {
+    /* One space each side, two between the halves, and one after the name. */
+    const room = Math.max(0, props.width - columnsOf(right) - columnsOf(name) - 4);
+    let parts = props.left.slice(1);
+    while (parts.length > 1 && columnsOf(parts.join("  ")) > room) parts = parts.slice(0, -1);
+    const rest = parts.join("  ");
+    return columnsOf(rest) <= room ? rest : (wholeWords(rest, room) ?? (room <= 1 ? "" : `${sliceColumns(rest, Math.max(0, room - 1))}…`));
+  };
+  let right = shortenedFor(title).join("  ");
+  let shown = leftFor(right);
+  // A title given up to its first words leaves room the chip's words gave up for the whole of it: they take it back.
+  if (props.shorten !== undefined && columnsOf(shown) < title) {
+    right = shortenedFor(columnsOf(shown)).join("  ");
+    shown = leftFor(right);
+  }
+  const gap = Math.max(1, props.width - columnsOf(name) - (shown === "" ? 0 : columnsOf(shown) + 1) - columnsOf(right) - 2);
   return (
+    /* One row, whatever is in it: a line Ink wrapped ran onto the rail's row and left its last digit there (W2U-52). */
     <Text
+      wrap="truncate-end"
       {...inkBg(CHROME.barBg)}
       {...ink(CHROME.barFg)}
     >

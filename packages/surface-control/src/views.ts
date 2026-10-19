@@ -1,0 +1,117 @@
+/**
+ * Person views and the broker's event stream (PA-07, PA-11, computer-control
+ * design §7.1, §16.4; CA-F06, CA-F09).
+ *
+ * A person view — the app, the cockpit, `yam access watch` — is a stream of
+ * the broker's access events held open by a connection the broker judged a
+ * person (design §3.3). While one is open, asking a person is possible and an
+ * agent's call waits for the answer; when the last one closes, `ask` is a
+ * refusal with a sentence to pass on. The stream is the registration: the
+ * broker knows the moment it ends, which a heartbeat file could only guess.
+ *
+ * The stream is for person channels only. An agent learns about itself
+ * through `access_status`; it never sees another agent's requests, or yours.
+ */
+import type { ServerResponse } from "node:http";
+
+/** The kinds of event the broker's stream carries (design §16.4). */
+export const ACCESS_EVENT_KINDS = [
+  "access.requested",
+  "access.decided",
+  "access.revoked",
+  "access.stopped",
+  "access.resumed",
+  /** A configuration a person confirmed (D10), with who may drive Yam now (W3B-43). */
+  "access.confirmed",
+  "agent.connected",
+  "agent.left",
+  "control.changed",
+  "input.dispatched",
+  "screenshot.taken",
+  /** What a helper held may still be down: nothing could let go of it (computer-control design §8). */
+  "display.held",
+] as const;
+export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] | "access.snapshot";
+
+/** How often a person view's stream says it is still there (W3A-85). */
+export const VIEW_HEARTBEAT_MS = 10_000;
+
+export interface PersonView {
+  readonly id: number;
+  /** Which person channel holds it: what the Access screen counts (design §16.1). */
+  readonly channel: "app" | "terminal";
+  /** Which view it is: the app, the cockpit, or `yam access watch` (design §16.1's `views`). */
+  readonly kind: "app" | "cockpit" | "watch";
+  readonly since: string;
+  /** The process that holds it, when the broker read one: the terminal it runs in is no agent's to reach (§10.2). */
+  readonly pid?: number;
+}
+
+export class PersonViews {
+  private readonly streams = new Map<ServerResponse, PersonView>();
+  private next = 1;
+  private readonly heartbeat: ReturnType<typeof setInterval>;
+
+  constructor() {
+    /*
+     * A comment line every few seconds, so a proxy or a sleeping laptop
+     * notices a stream that died — and a view notices a broker that hangs
+     * with its stream open: a busy broker's loop writes no heartbeat, and
+     * `yam access watch` says a copy that sent nothing past its silence has
+     * stopped answering (W3A-85).
+     */
+    this.heartbeat = setInterval(() => {
+      for (const stream of this.streams.keys()) stream.write(": still here\n\n");
+    }, VIEW_HEARTBEAT_MS);
+    this.heartbeat.unref();
+  }
+
+  /** Open a stream to a person; answers its view. */
+  open(response: ServerResponse, channel: "app" | "terminal", first: Record<string, unknown>, kind?: "cockpit" | "watch", pid?: number): PersonView {
+    response.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-store",
+      connection: "keep-alive",
+    });
+    const view: PersonView = { id: this.next++, channel, kind: channel === "app" ? "app" : (kind ?? "watch"), since: new Date().toISOString(), ...(pid === undefined ? {} : { pid }) };
+    this.streams.set(response, view);
+    response.on("close", () => this.streams.delete(response));
+    this.write(response, "access.snapshot", first);
+    return view;
+  }
+
+  /** How many person views are live. */
+  live(): number {
+    return this.streams.size;
+  }
+
+  list(): PersonView[] {
+    return [...this.streams.values()];
+  }
+
+  /** The live views by kind (design §16.1). */
+  counts(): { app: boolean; cockpit: number; watch: number } {
+    const views = this.list();
+    return {
+      app: views.some((one) => one.kind === "app"),
+      cockpit: views.filter((one) => one.kind === "cockpit").length,
+      watch: views.filter((one) => one.kind === "watch").length,
+    };
+  }
+
+  /** Every live view sees it, at once. */
+  broadcast(kind: AccessEventKind, data: Record<string, unknown>): void {
+    for (const stream of this.streams.keys()) this.write(stream, kind, data);
+  }
+
+  private write(stream: ServerResponse, kind: AccessEventKind, data: Record<string, unknown>): void {
+    stream.write(`event: ${kind}\ndata: ${JSON.stringify({ kind, at: new Date().toISOString(), ...data })}\n\n`);
+  }
+
+  /** End every stream, for a broker that is closing. */
+  close(): void {
+    clearInterval(this.heartbeat);
+    for (const stream of this.streams.keys()) stream.end();
+    this.streams.clear();
+  }
+}

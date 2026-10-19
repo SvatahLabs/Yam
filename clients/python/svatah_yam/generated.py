@@ -21,7 +21,19 @@ from typing import Any, Iterator, Optional
 
 
 ENDPOINTS = [
+    {"id": "deleteAccessAgentsById", "verb": "delete", "path": "/access/agents/{id}"},
+    {"id": "deleteAccessControlsKnownById", "verb": "delete", "path": "/access/controls/known/{id}"},
+    {"id": "deleteAccessGrantsById", "verb": "delete", "path": "/access/grants/{id}"},
+    {"id": "deleteAccessSharesBySessionByAgent", "verb": "delete", "path": "/access/shares/{session}/{agent}"},
     {"id": "deleteSessionsBySession", "verb": "delete", "path": "/sessions/{session}"},
+    {"id": "getAccess", "verb": "get", "path": "/access"},
+    {"id": "getAccessAgents", "verb": "get", "path": "/access/agents"},
+    {"id": "getAccessControls", "verb": "get", "path": "/access/controls"},
+    {"id": "getAccessGrants", "verb": "get", "path": "/access/grants"},
+    {"id": "getAccessLog", "verb": "get", "path": "/access/log"},
+    {"id": "getAccessOs", "verb": "get", "path": "/access/os"},
+    {"id": "getAccessRequests", "verb": "get", "path": "/access/requests"},
+    {"id": "getAccessShares", "verb": "get", "path": "/access/shares"},
     {"id": "getAgentsClients", "verb": "get", "path": "/agents/clients"},
     {"id": "getApi", "verb": "get", "path": "/api"},
     {"id": "getBindings", "verb": "get", "path": "/bindings"},
@@ -45,12 +57,29 @@ ENDPOINTS = [
     {"id": "getSessionsBySessionScreenshotpng", "verb": "get", "path": "/sessions/{session}/screenshot.png"},
     {"id": "getTargets", "verb": "get", "path": "/targets"},
     {"id": "getTools", "verb": "get", "path": "/tools"},
+    {"id": "patchAccessAgentsById", "verb": "patch", "path": "/access/agents/{id}"},
+    {"id": "postAccessAgents", "verb": "post", "path": "/access/agents"},
+    {"id": "postAccessBrokerAdopt", "verb": "post", "path": "/access/broker/adopt"},
+    {"id": "postAccessChord", "verb": "post", "path": "/access/chord"},
+    {"id": "postAccessConfirmations", "verb": "post", "path": "/access/confirmations"},
+    {"id": "postAccessControlsKnown", "verb": "post", "path": "/access/controls/known"},
+    {"id": "postAccessControlsSwitches", "verb": "post", "path": "/access/controls/switches"},
+    {"id": "postAccessGrants", "verb": "post", "path": "/access/grants"},
+    {"id": "postAccessOsByPermission", "verb": "post", "path": "/access/os/{permission}"},
+    {"id": "postAccessRequests", "verb": "post", "path": "/access/requests"},
+    {"id": "postAccessRequestsByIdApprove", "verb": "post", "path": "/access/requests/{id}/approve"},
+    {"id": "postAccessRequestsByIdDeny", "verb": "post", "path": "/access/requests/{id}/deny"},
+    {"id": "postAccessResume", "verb": "post", "path": "/access/resume"},
+    {"id": "postAccessShares", "verb": "post", "path": "/access/shares"},
+    {"id": "postAccessStop", "verb": "post", "path": "/access/stop"},
     {"id": "postAgentsTest", "verb": "post", "path": "/agents/test"},
     {"id": "postApiRequest", "verb": "post", "path": "/api/request"},
     {"id": "postBindingsVerify", "verb": "post", "path": "/bindings/verify"},
+    {"id": "postBrowserInstall", "verb": "post", "path": "/browser/install"},
     {"id": "postCapture", "verb": "post", "path": "/capture"},
     {"id": "postCaptureByIdStop", "verb": "post", "path": "/capture/{id}/stop"},
     {"id": "postCompile", "verb": "post", "path": "/compile"},
+    {"id": "postDecide", "verb": "post", "path": "/decide"},
     {"id": "postHeal", "verb": "post", "path": "/heal"},
     {"id": "postMigrate", "verb": "post", "path": "/migrate"},
     {"id": "postRecord", "verb": "post", "path": "/record"},
@@ -63,6 +92,7 @@ ENDPOINTS = [
     {"id": "postSessionsBySessionCheck", "verb": "post", "path": "/sessions/{session}/check"},
     {"id": "postSessionsBySessionControl", "verb": "post", "path": "/sessions/{session}/control"},
     {"id": "postSessionsBySessionDescribe", "verb": "post", "path": "/sessions/{session}/describe"},
+    {"id": "postSessionsBySessionInput", "verb": "post", "path": "/sessions/{session}/input"},
     {"id": "postSessionsBySessionRead", "verb": "post", "path": "/sessions/{session}/read"},
     {"id": "postSessionsBySessionRequest", "verb": "post", "path": "/sessions/{session}/request"},
     {"id": "postSessionsBySessionScreenshot", "verb": "post", "path": "/sessions/{session}/screenshot"},
@@ -74,7 +104,7 @@ ENDPOINTS = [
     {"id": "putFlowsByFile", "verb": "put", "path": "/flows/{file}"},
 ]
 
-EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log"]
+EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken", "display.held"]
 
 
 class ServiceError(RuntimeError):
@@ -133,9 +163,57 @@ class GeneratedClient:
                 if decoded.startswith("data:"):
                     yield json.loads(decoded[5:].strip())
 
+    def delete_access_agents_by_id(self, id) -> Any:
+        """`DELETE /access/agents/{id}` — Forget an agent and its grants (person)"""
+        return self._call("delete", f"/access/agents/{id}")
+
+    def delete_access_controls_known_by_id(self, id) -> Any:
+        """`DELETE /access/controls/known/{id}` — Take a program off the known programs (person)"""
+        return self._call("delete", f"/access/controls/known/{id}")
+
+    def delete_access_grants_by_id(self, id) -> Any:
+        """`DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own)"""
+        return self._call("delete", f"/access/grants/{id}")
+
+    def delete_access_shares_by_session_by_agent(self, session, agent) -> Any:
+        """`DELETE /access/shares/{session}/{agent}` — Take back a session shared with an agent (person)"""
+        return self._call("delete", f"/access/shares/{session}/{agent}")
+
     def delete_sessions_by_session(self, session) -> Any:
         """`DELETE /sessions/{session}` — Close a surface session (SF-05)"""
         return self._call("delete", f"/sessions/{session}")
+
+    def get_access(self) -> Any:
+        """`GET /access` — What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)"""
+        return self._call("get", f"/access")
+
+    def get_access_agents(self) -> Any:
+        """`GET /access/agents` — Every agent, connected or gone (person)"""
+        return self._call("get", f"/access/agents")
+
+    def get_access_controls(self) -> Any:
+        """`GET /access/controls` — What Yam may control and which programs it knows: each switch, and each known program (person)"""
+        return self._call("get", f"/access/controls")
+
+    def get_access_grants(self) -> Any:
+        """`GET /access/grants` — Every grant, by agent and permission (person)"""
+        return self._call("get", f"/access/grants")
+
+    def get_access_log(self) -> Any:
+        """`GET /access/log` — The audit, verified with ?verify=true (person)"""
+        return self._call("get", f"/access/log")
+
+    def get_access_os(self) -> Any:
+        """`GET /access/os` — The operating system's permissions (person)"""
+        return self._call("get", f"/access/os")
+
+    def get_access_requests(self) -> Any:
+        """`GET /access/requests` — Requests waiting for a person (person)"""
+        return self._call("get", f"/access/requests")
+
+    def get_access_shares(self) -> Any:
+        """`GET /access/shares` — The sessions a person has shared, and with which agent (person)"""
+        return self._call("get", f"/access/shares")
 
     def get_agents_clients(self) -> Any:
         """`GET /agents/clients` — Who is connected over MCP right now"""
@@ -229,6 +307,66 @@ class GeneratedClient:
         """`GET /tools` — The tools this project exposes, and every invocation served"""
         return self._call("get", f"/tools")
 
+    def patch_access_agents_by_id(self, id, body: Any = None) -> Any:
+        """`PATCH /access/agents/{id}` — Rename an agent (person)"""
+        return self._call("patch", f"/access/agents/{id}", body=body)
+
+    def post_access_agents(self, body: Any = None) -> Any:
+        """`POST /access/agents` — Pair an agent: a record with its own credential, and the configuration that carries it (person)"""
+        return self._call("post", f"/access/agents", body=body)
+
+    def post_access_broker_adopt(self, body: Any = None) -> Any:
+        """`POST /access/broker/adopt` — Move the broker under the app (person)"""
+        return self._call("post", f"/access/broker/adopt", body=body)
+
+    def post_access_chord(self, body: Any = None) -> Any:
+        """`POST /access/chord` — Say whether the app's global stop chord is registered (person, the app)"""
+        return self._call("post", f"/access/chord", body=body)
+
+    def post_access_confirmations(self, body: Any = None) -> Any:
+        """`POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person)"""
+        return self._call("post", f"/access/confirmations", body=body)
+
+    def post_access_controls_known(self, body: Any = None) -> Any:
+        """`POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)"""
+        return self._call("post", f"/access/controls/known", body=body)
+
+    def post_access_controls_switches(self, body: Any = None) -> Any:
+        """`POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person)"""
+        return self._call("post", f"/access/controls/switches", body=body)
+
+    def post_access_grants(self, body: Any = None) -> Any:
+        """`POST /access/grants` — Grant a permission to an agent (person)"""
+        return self._call("post", f"/access/grants", body=body)
+
+    def post_access_os_by_permission(self, permission, body: Any = None) -> Any:
+        """`POST /access/os/{permission}` — Ask the operating system for a permission (person)"""
+        return self._call("post", f"/access/os/{permission}", body=body)
+
+    def post_access_requests(self, body: Any = None) -> Any:
+        """`POST /access/requests` — Ask the person, once, for what a task needs, with a reason (an agent, about itself)"""
+        return self._call("post", f"/access/requests", body=body)
+
+    def post_access_requests_by_id_approve(self, id, body: Any = None) -> Any:
+        """`POST /access/requests/{id}/approve` — Approve a request: once, until the agent disconnects, or for a time (person)"""
+        return self._call("post", f"/access/requests/{id}/approve", body=body)
+
+    def post_access_requests_by_id_deny(self, id, body: Any = None) -> Any:
+        """`POST /access/requests/{id}/deny` — Deny a request, or for good; an agent may withdraw its own"""
+        return self._call("post", f"/access/requests/{id}/deny", body=body)
+
+    def post_access_resume(self, body: Any = None) -> Any:
+        """`POST /access/resume` — Let agents act again after a stop (person)"""
+        return self._call("post", f"/access/resume", body=body)
+
+    def post_access_shares(self, body: Any = None) -> Any:
+        """`POST /access/shares` — Share a session with an agent (person)"""
+        return self._call("post", f"/access/shares", body=body)
+
+    def post_access_stop(self, body: Any = None) -> Any:
+        """`POST /access/stop` — Stop every agent, or one, now (anyone: a stop only lowers access)"""
+        return self._call("post", f"/access/stop", body=body)
+
     def post_agents_test(self) -> Any:
         """`POST /agents/test` — Start the MCP server an agent is told to use, and complete a handshake with it"""
         return self._call("post", f"/agents/test")
@@ -241,6 +379,10 @@ class GeneratedClient:
         """`POST /bindings/verify` — Dry-resolve the store, or one binding"""
         return self._call("post", f"/bindings/verify", body=body)
 
+    def post_browser_install(self, body: Any = None) -> Any:
+        """`POST /browser/install` — Install the browser this build drives (CA-X05)"""
+        return self._call("post", f"/browser/install", body=body)
+
     def post_capture(self, body: Any = None) -> Any:
         """`POST /capture` — Record a flow from what a person does; sentences arrive on the stream"""
         return self._call("post", f"/capture", body=body)
@@ -252,6 +394,10 @@ class GeneratedClient:
     def post_compile(self) -> Any:
         """`POST /compile` — Compile and lint"""
         return self._call("post", f"/compile")
+
+    def post_decide(self, body: Any = None) -> Any:
+        """`POST /decide` — Ask the decision point about an operation that runs outside the broker"""
+        return self._call("post", f"/decide", body=body)
 
     def post_heal(self, body: Any = None) -> Any:
         """`POST /heal` — Heal a run; proposals arrive on the stream"""
@@ -301,6 +447,10 @@ class GeneratedClient:
         """`POST /sessions/{session}/describe` — Describe a specific element on the surface (SF-10)"""
         return self._call("post", f"/sessions/{session}/describe", body=body)
 
+    def post_sessions_by_session_input(self, session, body: Any = None) -> Any:
+        """`POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)"""
+        return self._call("post", f"/sessions/{session}/input", body=body)
+
     def post_sessions_by_session_read(self, session, body: Any = None) -> Any:
         """`POST /sessions/{session}/read` — Read a value from the surface (SF-11)"""
         return self._call("post", f"/sessions/{session}/read", body=body)
@@ -326,7 +476,7 @@ class GeneratedClient:
         return self._call("post", f"/trajectory/compile", body=body)
 
     def put_api_by_name(self, name, body: Any = None) -> Any:
-        """`PUT /api/{name}` — Save a named request under api/<name>.yaml"""
+        """`PUT /api/{name}` — Save a named request into the file that declares its name"""
         return self._call("put", f"/api/{name}", body=body)
 
     def put_data(self, body: Any = None) -> Any:

@@ -10,10 +10,12 @@
  * not written anywhere: a token in a file is a token that outlives the process
  * that needed it.
  */
+import { readFileSync } from "node:fs";
 import { personCanPick } from "../gateway-for.js";
 import { createService } from "@svatah/yam-service";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
 import { HttpSurface } from "@svatah/yam-adapter-http";
+import { installBrowser, type InstallableBrowser } from "@svatah/yam-adapter-playwright";
 import { apiRequestSchema } from "@svatah/yam-schema";
 import { numberOption, stringOption, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { compileProject, loadProject } from "../project.js";
@@ -27,7 +29,9 @@ import {
   serviceVerifyBindings,
 } from "../service-api.js";
 import { surfaceRoutes } from "../surface-routes.js";
+import { accessRoutes, subscribeAccess } from "../access-routes.js";
 import { connectToBroker } from "./surface-control.js";
+import { DECIDED_ELSEWHERE, decideBroker, readClients } from "@svatah/yam-surface-control";
 import { runProject } from "./run.js";
 import { newRunId } from "@svatah/yam-runtime";
 import { EXIT, type ExitCode } from "@svatah/yam-bindings-cli";
@@ -61,8 +65,58 @@ async function apiRequest(
   });
 }
 
+/**
+ * The app's per-launch secret, read from the pipe the app handed this process
+ * (design §3.3). `YAM_APP_SECRET_FD` names the descriptor, never the secret:
+ * the secret is in no argument, no environment and no file. Absent when a
+ * person or a script started `yam serve`, which then has no person channel.
+ */
+export function readAppSecret(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fd = Number(env["YAM_APP_SECRET_FD"]);
+  if (!Number.isInteger(fd) || fd < 3) return undefined;
+  try {
+    const secret = readFileSync(fd, "utf8").trim();
+    return secret.length >= 32 ? secret : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The broker's answer for a service route that runs outside it (design §4,
+ * T15): the routes `DECIDED_ELSEWHERE` lists, asked as the app's person when
+ * the request came from the app's renderer and as the service otherwise.
+ */
+export async function decideServiceRoute(
+  route: string,
+  project: string,
+  caller: { readonly person: boolean },
+): Promise<Record<string, unknown> | undefined> {
+  const listed = DECIDED_ELSEWHERE.find((one) => one.where === "service" && one.operation === route);
+  if (listed === undefined) return undefined;
+  const broker = await connectToBroker({ out: () => undefined, err: () => undefined });
+  const address = {
+    ...broker,
+    hello: caller.person
+      ? ({ kind: "person", channel: "app", transport: "service" } as const)
+      : ({ kind: "unattributed", transport: "service" } as const),
+  };
+  for (const permission of listed.permissions) {
+    const answer = await decideBroker(address, permission, project);
+    if (answer.effect !== "allow") {
+      return {
+        schemaVersion: "1.0",
+        status: "refused",
+        error: { code: answer.code ?? "PERMISSION_REQUIRED", message: answer.reason, retryable: false, ...(answer.next === undefined ? {} : { next: answer.next }) },
+      };
+    }
+  }
+  return undefined;
+}
+
 export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCode> {
   const project = args.command[1] ?? ".";
+  const appSecret = readAppSecret();
 
   /*
    * The service is *given* the CLI's functions rather than importing them
@@ -108,13 +162,21 @@ export async function serveCommand(args: ParsedArgs, io: CommandIo): Promise<Exi
        * The surface operations, from the catalogue (T12). The service registers
        * whatever is in this list; it knows nothing about any single operation.
        */
+      // Who is connected over MCP, read here so the service imports no broker code.
+      agentClients: () => readClients(),
+      decideRoute: decideServiceRoute,
       surfaceOperations: surfaceRoutes(async () =>
         await connectToBroker({ out: () => undefined, err: () => undefined }),
       ),
+      // The access operations and the broker's events (CA-F09), from the catalogue, as the surface routes are.
+      accessOperations: accessRoutes(async () => await connectToBroker({ out: () => undefined, err: () => undefined })),
+      subscribeAccess: subscribeAccess(async () => await connectToBroker({ out: () => undefined, err: () => undefined }), appSecret !== undefined),
       compileTrajectory: serviceCompileTrajectory,
       toolsFor: serviceToolsFor,
       migrateFromPrototype: serviceMigrateFromPrototype,
+      installBrowser: async (browser: string) => await installBrowser(browser as InstallableBrowser),
     } as never,
+    ...(appSecret === undefined ? {} : { appSecret }),
     ...(numberOption(args, "port") === undefined ? {} : { port: numberOption(args, "port")! }),
     ...(stringOption(args, "token") === undefined ? {} : { token: stringOption(args, "token")! }),
   });

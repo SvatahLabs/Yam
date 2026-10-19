@@ -53,14 +53,16 @@ the trajectory so the exploration can be compiled into a flow.
 | `surface_events` | What this session did: its events, and the steps a proposal compiles from |
 | `surface_control` | Take a target, give it up, or ask who holds it, under the name the client gave |
 | `surface_request` | Send an HTTP request on an HTTP surface and return the response |
-| `surface_screenshot` | A screenshot of the current surface, returned as an image and kept in the server's own directory |
+| `surface_screenshot` | A screenshot of the current surface, returned as an image and kept beside the trajectory, or in the broker's own store when there is none |
 | `surface_trajectory` | Where this session's trajectory is, and how many calls it holds (with a project, or `--trajectory`) |
 
 An agent acts under the name its client gave when it connected, with ` (MCP)`
 after it — `claude-code (MCP)` — so no client can pass for the desktop or the
 terminal, however it spells its name. It cannot name another holder, force a
 handoff, or close a session somebody else holds. A target a person holds refuses
-the agent, and the person hands it back from the desktop or the terminal.
+the agent, and the person hands it back from the desktop or the terminal. The
+same is true of a shell the agent runs — one it opened through Yam, or its
+host's own shell tool: `yam` run there is the agent, not you.
 
 ### What an agent may start
 
@@ -71,22 +73,96 @@ decides, and nothing is allowed by default:
 | An agent asks to | It may when |
 |---|---|
 | open a page, or navigate to one | the URL is `http`, `https` or `about:`; `file:` with `--allow-file-urls` |
-| join a running browser (`attach`) | the endpoint is on this machine's loopback |
-| drive a running application (`app`) | `--allow-app` names it, or is `'*'`; typing into a running terminal runs anything |
+| join a running browser (`attach`) | the endpoint is on this machine's loopback, and is not Yam's own |
+| drive a running application (`app`) | `--allow-app` names it, or is `'*'`; typing into a running terminal runs anything. Yam itself only when named: `'*'` never covers it, under any name |
 | start a terminal program, or launch an application by `bundle` or `path` | `--allow-program` names it — a path, or a bare name a shell would find on `PATH` — or is `'*'`; every program named is checked |
 | put a file from this machine into a page (`upload`) | `--allow-upload` is given |
 | open a second session on a running application or browser | nobody else holds a session on it |
+| run its own script in a page (`evaluate`) | a person allows it when asked |
+| run, record or heal a project's flows, or change them (`yam_*`) | the server was started on that project |
 
 Those refusals are `PERMISSION_REQUIRED`, before anything starts, except the
-last, which is `CONTROL_BUSY`. A terminal an agent
-starts gets a shell's environment — `PATH`, `HOME`, `USER`, `SHELL`, `TERM`,
-`LANG` and the locale — and not the broker's, which can hold a model credential
-or a service token. An allowed program runs as you: an allowed shell can read
-whatever you can, so the list is the boundary.
+second session, which is `CONTROL_BUSY`. How to get permission is in the
+refusal's `error.next`. What the configuration does not allow but a person
+could — a program, an application, an upload, a script — is asked of the person
+instead, as the next section says. The broker makes every one of these decisions, so they
+hold for a shell the agent runs as much as for the MCP tools. A terminal an
+agent starts gets a shell's environment — `PATH`, `HOME`, `USER`, `SHELL`,
+`TERM`, `LANG` and the locale — and not the broker's, which can hold a model
+credential or a service token; and an agent may not set `PATH`, a loader
+variable (`LD_*`, `DYLD_*`), `BASH_ENV`, `ENV`, `GIT_*`, `PAGER`, `EDITOR`,
+`VISUAL`, `PYTHON*`, `NODE_OPTIONS`, `DISPLAY`, `XAUTHORITY` or `YAM_*` for it.
+An allowed program runs as you: an allowed shell can read whatever you can, so
+the list is the boundary.
+
+An MCP server started inside another agent's tree — by that agent's shell —
+gets no more than that agent was given, whatever its own flags say.
 
 `surface_connect`, `surface_act` and `surface_request` are annotated as tools
 that can do something that cannot be undone, so a client that asks before such a
 tool runs asks before these.
+
+### Asking the person
+
+When a call needs a person's permission and someone has `yam access watch`, or
+Yam, open, Yam asks them, and the call waits up to 25 seconds for the answer;
+a client that sends a progress token hears every five seconds that it is still
+waiting. Approved, the call goes ahead and its result carries `access`. If
+nobody answers in time, the call is refused with `next.kind: "wait-for-person"`
+and the request's id: the person can still answer it, and the same call made
+again then goes ahead. With nobody watching the refusal is immediate, with the
+message it always had and `next.kind: "tell-person"` — a sentence to repeat to
+the person as it is.
+
+A request shows the person what the call would do, with every value in its
+`secrets` withheld. So a call that declares as a secret the program it starts,
+a file it uploads, an address's scheme, host or path, or any of the words the
+request says beside them — `start`, `with any arguments` — is not asked about:
+it is refused `INVALID_ARGUMENT`, nothing asked, with `next.kind:
+"do-not-retry"` saying what to name instead, because the person would read
+`[secret]` where it is. A secret in a program's arguments, or in an address's
+query, fragment or user part, is withheld and asked about as usual.
+
+| Tool | What it does |
+|---|---|
+| `access_status` | What this agent may do, the requests it is waiting on, whether agents are stopped, and whether anyone is watching |
+| `access_request` | Ask the person, once, for what a task needs, with the agent's reason; the reason is shown as the agent's own words |
+
+Nothing over MCP grants, approves, revokes, stops or resumes, and nothing the
+client answers counts as the person's answer: Yam never asks the agent's own
+client to consent. An agent has at most three requests waiting, however often
+it reconnects.
+
+### A paired agent keeps its name
+
+Unpaired, an agent is the name its client gives — which any client can give.
+Pair it, and it is a record of its own: *Pair an agent* under *Connect an
+agent* in Yam, or
+
+```bash
+yam access agents --pair "Claude Code" --profile computer
+```
+
+prints a configuration whose `env` carries the agent's credential,
+`YAM_AGENT_KEY`. An MCP server started with it is that agent whatever its client
+calls itself: what you allowed it for a time, what you refused for good, its
+quota and a stop that names it follow it across restarts and host programs, and
+*Allow always* is offered for it and for nothing else. Over `--http` the
+credential is each MCP session's: the client sends it as the
+`x-yam-agent-key` header on the request that initializes the session, and the
+HTTP server's own environment is nobody's. An unpaired HTTP client is still
+known by the name it declares, so two unpaired sessions that give one name share
+their timed approvals and refusals. A request from any unpaired client says so:
+Yam and the cockpit mark it *not paired — this is the name it gives itself*
+beside the name, which may be a paired agent's. `yam access agents --rename` and `--forget`
+change or end a pairing; forgetting removes its grants, and a configuration that
+still carries the credential is an unpaired client from then on. The policy
+keeps the credential's hash, not the credential.
+
+An agent uses the sessions it opened, and the ones a person shares with it
+(`yam access share`) until the person takes them back (`yam access unshare`).
+Another's session is refused, with the command that would share it, and is not
+in its `surface_sessions`.
 
 ### When an action cannot be done
 
@@ -105,6 +181,42 @@ Elements are addressed by reference and never by selector. The surface does not
 expose one (REQ-SURF-5), which is what makes an agent's exploration compilable:
 a reference points at an element a snapshot described, and a description is what
 candidates and fingerprints are synthesised from.
+
+## The computer tools
+
+With `--profile computer`, the server also lists `surface_input` and the
+seventeen `computer_*` tools, which drive the whole screen the way a model
+trained on Anthropic's computer-use tool expects. Without that profile no
+server lists any of them. Linux on X11 only for now: on macOS and Windows a
+call is refused with a sentence that says so.
+
+```jsonc
+{ "mcpServers": { "yam": { "command": "npx", "args": ["-y", "@svatah/yam-mcp", "--profile", "computer"] } } }
+```
+
+| Tool | |
+|---|---|
+| `computer_screenshot` | The whole screen, scaled to fit the model's limits; what Yam did not share is painted over and listed in words beside it. Every coordinate after it is in this screenshot's pixels |
+| `computer_zoom` | A region of the last screenshot, closer; coordinates stay in the last full screenshot's space |
+| `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | A click at a coordinate, or where the pointer is; `text` holds keys to keep down |
+| `computer_left_click_drag` | Press at `start_coordinate`, let go at `coordinate`; refused part-way, it is cancelled where it began and drops nothing |
+| `computer_mouse_move` | The pointer to a coordinate |
+| `computer_left_mouse_down`, `computer_left_mouse_up` | The left button where the pointer is. The button pressed stays down into the next calls, so a down, moves and an up are a drag in steps; while it is down only moving, waiting, screenshots and letting go can come. Anything else, a refusal, a stop, the agent going away, or 10 seconds with no call lets go of it where it was pressed, so nothing is dropped. Another agent's input on that screen is refused (`CONTROL_BUSY`) while it is down. A drag in one call is `computer_left_click_drag` |
+| `computer_scroll` | `scroll_direction` and `scroll_amount` notches, at a coordinate or where the pointer is |
+| `computer_type`, `computer_key`, `computer_hold_key` | Text as typed; a key or a chord (`ctrl+s`, `Return`) `repeat` times; a key held for a time |
+| `computer_wait` | Nothing, for a time |
+| `computer_cursor_position` | Where the pointer is, in the last screenshot's pixels |
+
+Every tool that changes something returns a fresh screenshot once the screen
+settles, unless it is called with `"screenshot": false`. Where the desktop
+brings a window forward on a click, it may pass the click on a moment later, to
+whatever window is under the point then; every tool that clicks says so. A coordinate before
+any screenshot is refused with one to take. Calls one agent makes at once run
+one after another, in the order they came; another agent's are refused while
+one runs. Each goes through Yam's decision point like any other call: what an
+agent may see and touch is what you allowed, application by application (`yam
+access`, or the Access screen), and a call that touches something new asks
+you first.
 
 ## The operation tools
 
@@ -133,6 +245,11 @@ there is nobody at an MCP session to drive. For the same reason `gateway` takes
 
 `yam_heal` proposes and does not write. `apply: true` writes, and a repair is
 applied only after the story it came from replayed green.
+
+A person's stop ends a `yam_run`, `yam_record` or `yam_heal` that is going.
+The step under way finishes and nothing after it is done — a recording keeps
+only what a step that passed proved, and a heal writes no repair — and the tool
+answers at once with `OUTCOME_UNKNOWN` and `next.kind: "do-not-retry"`.
 
 `workflow` and `tool` are not here: a story called as a function has its own
 server, [`yam tool serve`](behaviors.md), whose tools *are* the stories, with the
@@ -209,9 +326,11 @@ surface an agent explores through, and the file that comes out.
 | `--trajectory <path.jsonl>` | where the trajectory goes; `runs/<session>/trajectory.jsonl` by default. Stdio only |
 | `--session <id>` | fix the session id, so the trajectory's path is predictable. Stdio only |
 | `--allow-program <name>` | a program an agent may start, by path, or by a bare name a shell finds on `PATH`; repeatable, or comma-separated; `'*'` for any. None by default |
-| `--allow-app <name>` | a running application an agent may drive, by process name; repeatable, or comma-separated; `'*'` for any. None by default |
+| `--allow-app <name>` | a running application an agent may drive, by process name; repeatable, or comma-separated; `'*'` for any but Yam, which only its own name allows. None by default |
 | `--allow-file-urls` | let an agent open `file:` pages |
 | `--allow-upload` | let an agent put a file from this machine into a page |
+| `--grant <permission>[=<scope>]` | grant the agent a permission from the catalogue, with its scope (`input.pointer=gedit,xterm`; `*` when none is given); repeatable. Computer control granted this way, and what `--allow-program` and `--allow-app` allow, waits for a person to confirm this configuration once (`yam access confirm`, or the Access screen): until then Yam asks the person, or refuses when nobody is watching |
+| `--profile <names>` | which tools the server lists, comma-separated: `surface` (always), `computer` (`surface_input` and the seventeen `computer_*` tools), `automation` (the operation tools; with a project and no `--profile`, on by default). A name that is no profile is refused at start, exit 64 |
 | `--http` | serve Streamable HTTP on loopback instead of stdio, for a client that cannot start a program; prints the URL and a bearer token |
 | `--port <n>` | the port for `--http`; a free one by default |
 | `--token <t>` | the bearer token for `--http`; generated per process by default |

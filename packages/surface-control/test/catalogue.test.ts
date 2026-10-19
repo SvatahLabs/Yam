@@ -12,11 +12,12 @@ import {
 } from "@svatah/yam-contract";
 
 describe("OPERATIONS catalogue", () => {
-  it("has exactly 14 operations", () => {
+  it("has exactly 15 operations", () => {
     // Eleven through wave 2; T15 adds `request` so an HTTP surface can be driven
     // at all, T16 adds `control` so a person and an agent can hand over, and T17
-    // adds `events` so a session can be promoted into a proposal.
-    expect(OPERATIONS).toHaveLength(14);
+    // adds `events` so a session can be promoted into a proposal. Computer
+    // control adds `input` (CA-K01, design §12.1): 15.
+    expect(OPERATIONS).toHaveLength(15);
   });
 
   it("every operation has unique name, subcommand, toolName, and service path", () => {
@@ -43,10 +44,13 @@ describe("OPERATIONS catalogue", () => {
     expect(operationByServicePath("POST", "/sessions")).toBe(connect);
   });
 
-  it("SURFACE_TOOL_NAMES matches MCP toolNames", () => {
+  it("SURFACE_TOOL_NAMES is the surface profile's tools: every operation's but surface_input (design §14.2)", () => {
     expect(SURFACE_TOOL_NAMES).toEqual(
-      OPERATIONS.map((op) => op.mcp.toolName),
+      OPERATIONS.filter((op) => (op.mcp.profile ?? "surface") === "surface").map((op) => op.mcp.toolName),
     );
+    expect(SURFACE_TOOL_NAMES).toHaveLength(14);
+    expect(SURFACE_TOOL_NAMES).not.toContain("surface_input");
+    expect(operationByMcpTool("surface_input")?.mcp.profile).toBe("computer");
   });
 
   it("SURFACE_CLI_SUBCOMMANDS matches CLI subcommands", () => {
@@ -96,8 +100,9 @@ describe("lookup functions", () => {
 });
 
 describe("envelope schema", () => {
-  it("ERROR_CODES has 15 codes", () => {
-    expect(ERROR_CODES).toHaveLength(15);
+  it("ERROR_CODES has 16 codes", () => {
+    // Computer-control CA-F02 adds ACCESS_STOPPED (PA-08).
+    expect(ERROR_CODES).toHaveLength(16);
   });
 
   it("CLI_EXIT_CODES has distinct values", () => {

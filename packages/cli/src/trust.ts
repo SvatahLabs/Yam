@@ -20,24 +20,48 @@
  *   `yam init`, which made it);
  * - `YAM_TRUST_PROJECT=1`, for a process the person started on purpose;
  * - `CI` is `true` or `1`: a pipeline runs the repository's own checks, and a
- *   person who can change the pipeline can change the steps. Not for the MCP
- *   server, whose environment is an agent host's, and agent hosts set `CI=1`
- *   to keep tools from prompting.
+ *   person who can change the pipeline can change the steps.
+ *
+ * None of the environment counts for the MCP server (PA-20, CA-F10), whose
+ * environment is an agent host's: hosts set `CI=1` to keep tools from
+ * prompting, and an agent configuration's `env` — a `.mcp.json` committed to
+ * the repository being opened — could set `YAM_TRUST_PROJECT=1`, or point
+ * `YAM_TRUST_STORE` or `XDG_STATE_HOME` at a store of its own that lists itself,
+ * and so run a cloned repository's code. For that server the store is the one
+ * in the account's own home directory, read from the operating system rather
+ * than from `HOME`.
  *
  * The store is a list of real paths in the user's state directory, beside the
  * broker's descriptor. It is not a signature over the code: trusting a
  * directory trusts what is pulled into it later, as an editor's does.
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { homedir, platform } from "node:os";
+import { homedir, platform, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { stepCode } from "@svatah/yam-steps";
 
+/** Whether the environment may say where trust lives or that it is given. */
+export interface TrustEnvironment {
+  /** `false` for a process whose environment an agent host chose (the MCP server). */
+  readonly honourEnvironment?: boolean;
+}
+
 /** Where the trusted directories are kept. `YAM_TRUST_STORE` names another file. */
-export function trustStorePath(): string {
+export function trustStorePath(options: TrustEnvironment = {}): string {
+  const p = platform();
+  if (options.honourEnvironment === false) {
+    // The account's home, from the account record: not `HOME`, not `XDG_*`.
+    const home = userInfo().homedir;
+    const dir =
+      p === "darwin"
+        ? join(home, "Library", "Application Support", "yam")
+        : p === "win32"
+          ? join(home, "AppData", "Roaming", "yam")
+          : join(home, ".local", "state", "yam");
+    return join(dir, "trusted-projects.json");
+  }
   const stated = process.env["YAM_TRUST_STORE"];
   if (stated !== undefined && stated.trim() !== "") return stated;
-  const p = platform();
   const dir =
     p === "darwin"
       ? join(homedir(), "Library", "Application Support", "yam")
@@ -57,9 +81,9 @@ function canonical(root: string): string {
 }
 
 /** Every trusted directory. */
-export function trustedProjects(): string[] {
+export function trustedProjects(options: TrustEnvironment = {}): string[] {
   try {
-    const parsed = JSON.parse(readFileSync(trustStorePath(), "utf8")) as { projects?: unknown };
+    const parsed = JSON.parse(readFileSync(trustStorePath(options), "utf8")) as { projects?: unknown };
     return Array.isArray(parsed.projects) ? parsed.projects.filter((one): one is string => typeof one === "string") : [];
   } catch {
     return [];
@@ -118,8 +142,11 @@ export interface ProjectTrustOptions {
   readonly stepsDir?: string;
   /** What the config launches: `app.launch`'s bundle and path. */
   readonly launches?: readonly string[];
-  /** Whether `CI` counts. The MCP server passes `false`. */
-  readonly honourCi?: boolean;
+  /**
+   * Whether `CI`, `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` and `XDG_STATE_HOME`
+   * count. The MCP server passes `false`.
+   */
+  readonly honourEnvironment?: boolean;
 }
 
 const PLAYWRIGHT_CONFIGS = ["playwright.config.ts", "playwright.config.js", "playwright.config.mjs", "playwright.config.cjs"];
@@ -133,13 +160,15 @@ export function projectTrust(root: string, options: ProjectTrustOptions = {}): P
     ...(options.launches ?? []).map((program) => `app.launch: ${program}`),
   ];
   if (code.length === 0) return { runsCode: true, because: "no-code", code };
-  const env = process.env["YAM_TRUST_PROJECT"];
+  const honoured = options.honourEnvironment !== false;
+  const env = honoured ? process.env["YAM_TRUST_PROJECT"] : undefined;
   if (env === "1" || env === "true") return { runsCode: true, because: "YAM_TRUST_PROJECT", code };
   const ci = process.env["CI"];
-  if (options.honourCi !== false && env !== "0" && env !== "false" && (ci === "true" || ci === "1")) {
+  if (honoured && env !== "0" && env !== "false" && (ci === "true" || ci === "1")) {
     return { runsCode: true, because: "CI", code };
   }
-  if (existsSync(trustStorePath()) && trustedProjects().includes(canonical(root))) {
+  const store = { honourEnvironment: honoured };
+  if (existsSync(trustStorePath(store)) && trustedProjects(store).includes(canonical(root))) {
     return { runsCode: true, because: "store", code };
   }
   return { runsCode: false, because: "untrusted", code };

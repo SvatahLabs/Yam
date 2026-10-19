@@ -8,6 +8,9 @@ import type {
   CheckResult,
   CheckSubject,
   ElementDescription,
+  Frame,
+  FrameRequest,
+  InputRequest,
   Predicate,
   ReadKind,
   Ref,
@@ -17,6 +20,7 @@ import type {
   SurfaceAction,
   SurfaceKind,
 } from "@svatah/yam-schema";
+import type { DisplayGuardSet, DisplayOpen, InputPlan, InputRun } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -37,18 +41,26 @@ export interface AgentSurface {
   open(session: SessionInit): Promise<void>;
   close(): Promise<void>;
 
+  /*
+   * `signal` (computer-control design §8, CA-F07): a stop cancels an agent's
+   * operation at its next cancellation point. An adapter that can stop part
+   * way honours it; one that cannot finishes, and the broker records the
+   * outcome as unknown. Optional, so an adapter that ignores it is unchanged.
+   */
+
   /** A semantic tree with stable references, normalised across adapters (LLD §2.2). */
   snapshot(opts?: {
     root?: Ref;
     maxNodes?: number;
     interactiveOnly?: boolean;
+    signal?: AbortSignal;
   }): Promise<Snapshot>;
 
-  act(action: SurfaceAction, ref?: Ref, args?: ActArgs, ref2?: Ref): Promise<ActResult>;
+  act(action: SurfaceAction, ref?: Ref, args?: ActArgs, ref2?: Ref, options?: { signal?: AbortSignal }): Promise<ActResult>;
 
-  read(kind: ReadKind, ref?: Ref, name?: string): Promise<unknown>;
+  read(kind: ReadKind, ref?: Ref, name?: string, options?: { signal?: AbortSignal }): Promise<unknown>;
 
-  check(predicate: Predicate, subject: CheckSubject, ref?: Ref): Promise<CheckResult>;
+  check(predicate: Predicate, subject: CheckSubject, ref?: Ref, options?: { signal?: AbortSignal }): Promise<CheckResult>;
 
   /** Candidate to references: 0, 1 or many. The resolver requires exactly one (LLD §6.3). */
   locate(candidate: Candidate): Promise<Ref[]>;
@@ -91,6 +103,78 @@ export interface AgentSurface {
    * cookie jar leaves it out.
    */
   cookies?(url: string): Promise<Record<string, string>>;
+  /**
+   * Optional: the processes this session started, by pid (computer-control
+   * design §3.4, CA-F03).
+   *
+   * What the broker starts for an agent is that agent's, and so is everything
+   * those processes start: a shell an agent opened that runs `yam` is the
+   * agent asking, not the person. The environment says so too
+   * (`YAM_PRINCIPAL`); this is what still says so when a program clears its
+   * environment. A surface that started nothing leaves it out.
+   */
+  launchedProcesses?(): readonly number[];
+  /**
+   * Optional: the processes this session drives, by pid (computer-control
+   * design §10.2, CA-F04).
+   *
+   * An application is named the way its platform publishes it, and a name is
+   * not who it is: Yam's window can answer to another one. The broker checks
+   * these pids against Yam's own before an agent's session is handed back. A
+   * surface that drives no application of its own leaves it out.
+   */
+  targetProcesses?(): Promise<readonly number[]>;
+  /**
+   * Optional: open a session on a display (computer-control design §10.1,
+   * CA-K05). Only the `display` adapter has it. The broker names the display,
+   * its own state — where the helper registers, notes what it presses and
+   * reads the stop (§8) — and the agent it acts for.
+   */
+  openDisplay?(options: DisplayOpen): Promise<void>;
+  /**
+   * Optional: what an input batch would do, resolved before anything is sent
+   * (design §12.1): the application under each point, the one with the
+   * keyboard, what each event needs and what it types. The decision point
+   * decides on it and asks once for the batch; nothing is injected here.
+   */
+  resolveInput?(request: InputRequest): Promise<InputPlan>;
+  /**
+   * Optional: run an input batch on a display session (computer-control design
+   * §12.1). Only the `display` adapter has it, with the `pointer` and
+   * `keyboard` capabilities. The broker resolves the batch against the
+   * decision point first and hands the guard set it made from the grants
+   * with it; the driver checks each event against it where it injects it
+   * (§12.4). `screenshotPath`, when the batch asks for a fresh frame (§12.5),
+   * is where the broker's store wants it.
+   */
+  input?(request: InputRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet; screenshotPath?: string }): Promise<InputRun>;
+  /**
+   * Optional: a masked, scaled screenshot of a display with the frame it is in
+   * (design §11). The broker chooses `path`, in its own store (§11.5); the
+   * image is masked on raw pixels, by the guard set's `view`, before it is
+   * written.
+   */
+  screenshotFrame?(path: string, request: FrameRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet }): Promise<Frame>;
+  /**
+   * Optional: the mouse button a display session's last batch left down for
+   * the next call (CA-K11; design §12.1), if one still is.
+   */
+  heldButton?(): { readonly button: "left" | "middle" | "right" } | undefined;
+  /**
+   * Optional: let go of a button held across calls, where it went down, as a
+   * refused drag lets go (design §12.1): before a person is asked, after a
+   * refusal, for another principal (CA-K11). Nothing held: nothing is sent.
+   */
+  letGo?(why: string): Promise<void>;
+  /** Optional: where the pointer is, in display units (`computer_cursor_position`). */
+  cursor?(): Promise<{ readonly x: number; readonly y: number } | undefined>;
+  /** Optional: the display a display session drives, as the window system names it (X11: `:99`), for attendance (§5.2). */
+  displayName?(): string | undefined;
+  /**
+   * Optional: the windows of a display session, as §10.1 lists them, each one
+   * the guard set's `view` does not cover listed only as not shared.
+   */
+  displaySnapshot?(guard: DisplayGuardSet): Promise<Snapshot>;
 }
 
 /** One thing a person did in the driven session (Draft 2.23, REQ-REC-13). */
@@ -146,6 +230,10 @@ export const NO_CAPABILITIES: Capabilities = {
   pick: false,
   observe: false,
   windowChrome: false,
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
 };
 
 /**

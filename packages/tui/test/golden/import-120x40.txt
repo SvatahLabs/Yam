@@ -1,9 +1,9 @@
- yam Import prototype database  yam-fixtures  … Reads a Yam prototype's electron-db into the open project  live  120×40
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Import prototype database  yam-fixtures    Reads a Yam prototype's electron-db into the open project  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Import                    │┃ 2 Import prototype database                ┃│ 3 Where it may write                    │
-│ from          choose a fol… │┃ choose the prototype's electron-db direct… ┃│ reads         —                         │
-│ into          <repo>/evals… │┃                                            ┃│ writes        <repo>/evals/fixtures     │
+│ from          choose a fol… │┃ choose the prototype's electron-db         ┃│ reads         —                         │
+│ into          <repo>/evals… │┃ directory                                  ┃│ writes        <repo>/evals/fixtures     │
 │                             │┃                                            ┃│ refuses       anything outside it       │
 │                             │┃                                            ┃│ THE SAME THING FROM A TERMINAL          │
 │                             │┃                                            ┃│ yam migrate <repo>/evals/fixtures --fr… │
@@ -33,7 +33,7 @@
 └─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 migration-review.md                                                                                                │
-│ nothing imported yet · run `yam import prototype <file>` to bring one in                                             │
+│ nothing imported yet · run yam import prototype <file> to bring one in                                               │
 │                                                                                                                      │
 │                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

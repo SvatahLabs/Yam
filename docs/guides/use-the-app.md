@@ -4,7 +4,7 @@ The desktop app is an Electron client for the local service, and the service's
 reference client. Every screen renders a service response or a project file, and
 nothing the command line cannot produce.
 
-**It opens on Surfaces**: connect to something, look at it, act on it, check
+**It opens on Session**: connect to something, look at it, act on it, check
 what happened. No project is needed for any of that, and none is opened until
 you ask for one.
 
@@ -22,26 +22,39 @@ Set `YAM_APP_PROJECT=<dir>` to open a project at start, and `YAM_NODE` to name
 the Node runtime the packaged app should use when none of Node 22 is on `PATH`.
 
 With no project named, the app starts a service on a private workspace of its
-own and comes up on Surfaces. That workspace is not a project: nothing is
+own and comes up on Session. That workspace is not a project: nothing is
 written to it, it is not remembered, and the screens that need a project say so
 rather than pretending it is one.
 
-## Surfaces
+## Session
 
-![Surfaces with nothing connected](../spec/surface-first/evidence/wave-5/surfaces-empty-1440x1000.png)
+Choose what you want to connect to — **a page**, **an app on this computer**,
+**an API** or **a program** — type its address or its name, and press
+**Connect**. Yam chooses how to reach it; **Advanced** holds **Connect using**,
+if you want to choose yourself. A page opens in a window you can see unless you
+untick **Show the browser while Yam works**.
 
-Type a URL, press **Connect surface**, and the session appears in the list with
-the adapter the service actually used — not the one you asked for. Discovery
-below it is grouped by what a thing *is* — a browser, an app, a device, an API —
-and anything unavailable shows the exact prerequisite it is missing rather than
-being hidden.
+The session appears in the list named by what it is — *Page ·
+shop.example.com/pay*, *App · TextEdit* — and a connection that fails says what
+went wrong and what to do; it is never listed as ready. Below the form, **What
+you can connect to here** says which of the four this computer is ready for,
+and **Not ready on this computer** says what each of the rest needs.
 
-![A connected surface, with its tree and the action inspector](../spec/surface-first/evidence/wave-5/surfaces-connected-1440x1000.png)
+The three modes above it each say what they do: **Record** writes down what you
+do as steps you can run again, **Say** takes a step in words, and **Do**
+connects, looks and acts without writing anything down.
 
-Connected, the screen is the surface's semantic tree on the left and the
+The pictures below are from before the wave 2U redesign (2026-10); the
+contact sheet in `reports/` is the screen as it is.
+
+![Session with nothing connected](../spec/surface-first/evidence/wave-5/surfaces-empty-1440x1000.png)
+
+![A connected page, with its tree and the action inspector](../spec/surface-first/evidence/wave-5/surfaces-connected-1440x1000.png)
+
+Connected, the screen is the page's or the app's tree on the left and the
 selected control on the right. Choosing a control opens the form for what you
 can do to it — a fill takes a value, a click takes nothing, a drag takes a
-second reference — and only actions the adapter can actually complete are
+second reference — and only actions Yam can actually complete there are
 offered, so "choose an action" is never a dead end.
 
 ![An action that was dispatched and verified](../spec/surface-first/evidence/wave-5/surfaces-acting-1440x1000.png)
@@ -80,7 +93,7 @@ command and Copy MCP call copy** opens both, with what each assumes.
 
 ### The preview
 
-**Preview**, above the tree, draws a picture of the surface. Pointing at it
+**Preview**, above the tree, draws a picture of the page or app. Pointing at it
 draws the box of the control under the pointer and names it; clicking selects
 that control, exactly as its row in the tree would. **Nothing is clicked in
 the application**: the preview is a way of finding a control, and the inspector
@@ -91,19 +104,20 @@ reader use.
 The picture is retaken with the tree every time the screen loads, so selecting
 a control takes a new one. Its limits:
 
-- A box is in the adapter's units and the picture is in pixels, and no adapter
-  reports the ratio. It is inferred — from a box that spans the whole picture,
+- A box is in the units of the way Yam connected (the *adapter*, in the code)
+  and the picture is in pixels, and none of them reports the ratio. It is inferred — from a box that spans the whole picture,
   from the PNG's own pixels-per-inch (macOS marks a Retina capture 144), or, for
   a web page, one pixel per CSS pixel — and the caption says which. A browser
   joined with its own zoom, a display scaled by a fraction, or a capture of a
   different display will not line up; hovering shows where each box lands
   before anything is selected.
-- It can only select controls whose boxes the snapshot carries. The Playwright
-  adapter's own walker gives them; when it uses Playwright's AI snapshot instead
+- It can only select controls whose boxes the snapshot carries. The browser
+  connection's own walker gives them; when it uses Playwright's AI snapshot instead
   (`YAM_PW_SNAPSHOT=playwright`, or `auto` where the installed Playwright offers
   one) there are none, and the caption says so. The tree still selects, and
-  `YAM_PW_SNAPSHOT=own` in the broker's environment brings the boxes back.
-- Desktop adapters capture the whole screen, and need the Screen Recording
+  `YAM_PW_SNAPSHOT=own` in the environment of the Yam that keeps your sessions
+  (the *broker*) brings the boxes back.
+- Connecting to an app on this computer captures the whole screen, and need the Screen Recording
   permission on macOS; without it the preview says why there is no picture and
   the tree carries on.
 - The snapshot and the picture are two calls, so a page that moves between them
@@ -118,38 +132,52 @@ SURFACES_EVIDENCE_DIR=docs/spec/surface-first/evidence/wave-5 \
   pnpm --filter @svatah/yam-desktop exec node test/surfaces-dogfood.mjs
 ```
 
-## Sharing a surface with an agent
+## Sharing a session with an agent
 
-**Connect an agent** on Surfaces offers a generic MCP configuration — the
+**Connect an agent** on Session offers a generic MCP configuration — the
 installed binary, no plugin — and a connection test. An agent using it reaches
-the same broker, so a session either of you opens is one both of you see, and
-the session list says who holds each target in words: *You control*, *agent-1
+the same copy of Yam, so a session either of you opens is one both of you see,
+and the session list says who is using each in words: *You control*, *agent-1
 controls*, *Nobody*.
 
 **Test the connection** checks two things and says which is which. The service
 starts the server the configuration names, `npx -y @svatah/yam-mcp`, and speaks
 MCP to it over stdio — `initialize`, `notifications/initialized`, `tools/list` —
 then stops it: *MCP handshake: yam 0.1.0, 14 tools in 3.2 s*. And it asks the
-broker an agent would share. The handshake calls no tool, so it says the server
-starts, speaks the protocol and publishes its tools, and nothing about a
-surface. The command is fixed in the service and never taken from the request;
+copy of Yam an agent would share. The handshake calls no tool, so it says the
+server starts, speaks the protocol and publishes its tools, and nothing about a
+particular page or app. The command is fixed in the service and never taken from the request;
 the first run can take a while, because `npx` may be downloading the package,
 and it gives up after 60 seconds with the step it was waiting on.
 
-While somebody holds a target, an action from anybody else is **refused and
-told who has it**, never queued and never silently retried. Taking control is
-an explicit handoff, and the previous holder is released and told.
+While somebody is using a page or app, an action from anybody else is **refused
+and told who has it** (*In use by …*), never queued and never silently retried.
+Taking control is an explicit handoff, and whoever had it is released and told.
+
+## When something goes wrong
+
+What went wrong is said in a sentence, with the button that fixes it beside it
+— **Install the browser**, **Open the setting**, **Start it again**, **Start
+Yam's service again**, **Choose another folder** — and what the system said,
+word for word, behind **Details**, where it can be copied into a report. The
+cockpit says the same sentence with the command that fixes it.
+`yam surface install-browser` installs the browser this copy of Yam drives.
+
+## The words on screen
+
+The screens use a person's words for Yam's parts; the command line and the code
+keep theirs. The [glossary](../reference/glossary.md) has both.
 
 ## The four sections
 
 | Section | What is under it |
 |---|---|
-| **Surfaces** | discovery, sessions, the action inspector, connecting an agent. Opens by default. |
+| **Session** | what you can connect to, sessions, the action inspector, connecting an agent. Opens by default. |
 | **Automations** | flows, bindings, agents and tools, API, data, import — the screens that are *about* a project. A project is chosen here, not demanded at startup. |
 | **Activity** | runs and their evidence. |
-| **Settings** | connections, permissions, adapters, evidence retention, preferences. |
+| **Settings** | **Access** (who may do what, the requests waiting for you, this computer's permissions) and the project's settings, with the appearance. |
 
-**Save as automation**, on Surfaces, promotes what a session actually did into a
+**Save as automation**, on Session, promotes what a session actually did into a
 proposal for review: one step per mutation, carrying the reference acted on and
 what that element was. It writes a flow and its bindings under `proposals/`,
 every binding marked unverified, and it runs nothing. With no project open it
@@ -160,13 +188,13 @@ workspace.
 
 - There are no pixel actions. The preview selects a control; it never clicks
   one.
-- The preview cannot select on a surface whose snapshot has no boxes, which
+- The preview cannot select on a page or app whose snapshot has no boxes, which
   includes Playwright's AI snapshot; the tree always can.
 - The connection test does not call a tool, so a completed handshake says
-  nothing about whether a particular surface can be driven.
+  nothing about whether a particular page or app can be driven.
 
-The [support matrix](../reference/generated/support-matrix.md) says which
-adapters have been driven and how far.
+The [support matrix](../reference/generated/support-matrix.md) says which ways
+of connecting (adapters) have been driven and how far.
 
 ## The same thing from a terminal
 

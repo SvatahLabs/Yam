@@ -10,8 +10,8 @@
  * strings the model produced. That is the same rule `@svatah/yam-ui` keeps one layer
  * down, applied to this application's own layout.
  */
-import { useLayoutEffect, useRef, useState } from "react";
-import { Button, Chip, InspectorSection } from "@svatah/yam-ui";
+import { Fragment, useState } from "react";
+import { Button, Chip, InspectorSection, ShedBar } from "@svatah/yam-ui";
 import type { Action, ScreenStateBase } from "@svatah/yam-screens";
 import { acceleratorFor } from "./keys.js";
 
@@ -98,7 +98,6 @@ export interface ToolbarProps {
  * anything is shed, so showing it can never be what makes the bar overflow.
  */
 export function Toolbar(props: ToolbarProps): React.JSX.Element {
-  const bar = useRef<HTMLDivElement>(null);
   const [shed, setShed] = useState(0);
 
   /*
@@ -128,124 +127,87 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
       ? []
       : [...available, ...props.actions.filter((one) => !one.availableWhen(props.state))];
 
-  useLayoutEffect(() => {
-    const element = bar.current;
-    if (element === null || typeof ResizeObserver === "undefined") return undefined;
-
-    const recompute = (): void => {
-      const buttons = [...element.querySelectorAll<HTMLElement>("[data-toolbar-action]")];
-      for (const one of buttons) one.hidden = false;
-
-      /*
-       * What you cannot do goes before what you can (P-W2-F6).
-       *
-       * The order was secondary-then-primary, and nothing in it looked at
-       * whether a button *worked*. So on a Session screen with a browser
-       * connected and no recording started, the bar kept a disabled **Accept**
-       * and a disabled **Reject** — the screen's declared primary and danger —
-       * and shed **Disconnect**, which was the one enabled thing on it and the
-       * only way to close the browser. The person could not stop, and killed the
-       * browser instead.
-       *
-       * A disabled button tells you something is possible later. An enabled one
-       * is something you can do now. When there is not room for both, the bar
-       * keeps the one you can do — and the disabled one is still a `⌘K` away,
-       * which is the same place it was always going.
-       *
-       * Within each group, right to left, and secondary before primary as
-       * before: the title's floor is still the thing no button outranks.
-       */
-      const disabled = (one: HTMLElement): boolean =>
-        one.hasAttribute("disabled") || one.getAttribute("aria-disabled") === "true";
-      const secondary = (one: HTMLElement): boolean =>
-        one.dataset["toolbarSecondary"] === "true";
-      const order = [
-        ...buttons.filter((one) => disabled(one) && secondary(one)).reverse(),
-        ...buttons.filter((one) => disabled(one) && !secondary(one)).reverse(),
-        ...buttons.filter((one) => !disabled(one) && secondary(one)).reverse(),
-        ...buttons.filter((one) => !disabled(one) && !secondary(one)).reverse(),
-      ];
-      let dropped = 0;
-      for (const one of order) {
-        if (element.scrollWidth <= element.clientWidth) break;
-        one.hidden = true;
-        dropped += 1;
-      }
-      setShed(dropped);
-    };
-
-    recompute();
-    const observer = new ResizeObserver(recompute);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [props.actions, props.state, props.children]);
-
+  /*
+   * Which goes first when the bar runs out of room (P-W2-F6, P10-F3): what you
+   * cannot do before what you can, secondary before primary, the last drawn
+   * first. The primary and the dangerous action are never shed — those are the
+   * two a person came to this screen to press. `ShedBar` (`@svatah/yam-ui`)
+   * does the measuring; this says the order.
+   */
+  /*
+   * Kept while it can be pressed. The Bind-targets view declares Accept and
+   * Reject, and while its session runs both are disabled: kept regardless, they
+   * held their places and Stop the session, the one thing to press, was shed
+   * (owner's UAT, 2026-10-18).
+   */
+  const kept = (one: Action): boolean =>
+    (one.id === props.primary || one.id === props.danger) && one.availableWhen(props.state);
+  const rank = (one: Action): number => (one.availableWhen(props.state) ? 2 : 0) + (kept(one) ? 1 : 0);
+  const order = new Map(
+    drawn
+      .map((one, at) => ({ one, at }))
+      .filter(({ one }) => !kept(one))
+      .sort((a, b) => rank(a.one) - rank(b.one) || b.at - a.at)
+      .map(({ one }, at) => [one.id, at] as const),
+  );
 
   return (
-    <div className="sv-toolbar" ref={bar}>
-      {/*
-        `id="toolbar-title"`, so a desktop flow can read where it is (T11.2).
-        
-        The self suite's first flow says "the toolbar title should contain
-        Flows", and a heading with no id is a heading a desktop adapter can only
-        find by its text — which is the one thing that changes when a screen is
-        renamed. Not an interactive control, so the snapshot case's id rule does
-        not reach it; it is here because something has to read it.
-      */}
-      <h1 className="sv-toolbar-title" id="toolbar-title" tabIndex={-1}>
-        {props.title ?? props.state.title}
-      </h1>
-      {props.beside}
-      <span className="sv-toolbar-sub">{props.state.subtitle}</span>
-      <span className="sv-spacer" />
-      {props.children}
-      {drawn.map((one) => (
-        <Button
-          key={one.id}
-          id={actionId(one.id)}
-          label={props.labelFor?.(one) ?? one.label}
-          variant={
-            one.id === props.danger
-              ? "danger"
-              : one.id === props.primary
-                ? "primary"
-                : "default"
-          }
-          {...(acceleratorFor(one.id) === undefined ? {} : { accelerator: acceleratorFor(one.id)! })}
-          disabled={!one.availableWhen(props.state)}
-          onPress={() => props.onAction(one.id)}
-          data={{
-            "toolbar-action": one.id,
-            ...(one.id === props.primary || one.id === props.danger
-              ? {}
-              : { "toolbar-secondary": "true" }),
-          }}
-        />
-      ))}
-      {/*
-        Reserved whether or not anything is shed: a hint that appeared only once
-        the bar was full would widen the bar at the moment it was already too
-        narrow, which is a loop rather than a layout.
-      */}
-      <span
-        className="sv-toolbar-shed"
-        id="toolbar-in-palette"
-        {...(shed === 0 ? { "aria-hidden": true } : {})}
-        style={shed === 0 ? { visibility: "hidden" } : undefined}
-      >
-        ⌘K +{shed}
-      </span>
+    <div className="sv-toolbar">
+      <div className="sv-toolbar-heading">
+        <div className="sv-toolbar-titleline">
+          {/*
+            `id="toolbar-title"`, so a desktop flow can read where it is (T11.2).
+            Not an interactive control, so the snapshot case's id rule does not
+            reach it; it is here because something has to read it.
+          */}
+          <h1 className="sv-toolbar-title" id="toolbar-title" tabIndex={-1}>
+            {props.title ?? props.state.title}
+          </h1>
+          {props.beside}
+        </div>
+        {props.state.subtitle === "" ? null : <span className="sv-toolbar-sub">{props.state.subtitle}</span>}
+      </div>
+      <ShedBar label="Actions" onShed={setShed} watch={[props.actions, props.state, props.children]}>
+        {props.children}
+        {drawn.map((one) => (
+          <Button
+            key={one.id}
+            id={actionId(one.id)}
+            label={props.labelFor?.(one) ?? one.label}
+            variant={
+              one.id === props.danger
+                ? "danger"
+                : one.id === props.primary
+                  ? "primary"
+                  : "default"
+            }
+            {...(acceleratorFor(one.id) === undefined ? {} : { accelerator: acceleratorFor(one.id)! })}
+            disabled={!one.availableWhen(props.state)}
+            onPress={() => props.onAction(one.id)}
+            data={{
+              "toolbar-action": one.id,
+              ...(order.has(one.id) ? { "shed-order": String(order.get(one.id)), "toolbar-secondary": "true" } : {}),
+            }}
+          />
+        ))}
+        {/*
+          Reserved whether or not anything is shed: a hint that appeared only once
+          the bar was full would widen the bar at the moment it was already too
+          narrow, which is a loop rather than a layout.
+        */}
+        <span
+          className="sv-toolbar-shed"
+          id="toolbar-in-palette"
+          {...(shed === 0 ? { "aria-hidden": true } : {})}
+          style={shed === 0 ? { visibility: "hidden" } : undefined}
+        >
+          ⌘K +{shed}
+        </span>
+      </ShedBar>
     </div>
   );
 }
 
-/**
- * A filter chip that is a real button (the `Results` artboard's `behavior: all`).
- *
- * A chip a person can click has to be a control with a name and an id, or the
- * desktop suite's snapshot case is right to fail it — so it is a `<button>`
- * whose accessible name says both what it filters and what it is set to.
- */
 export function FilterChip({
   id,
   label,
@@ -318,6 +280,42 @@ export function Counts({ items }: { readonly items: readonly string[] }): React.
     <>
       {items.map((one) => (
         <Chip key={one}>{one}</Chip>
+      ))}
+    </>
+  );
+}
+
+/** Where an address, a path, a selector or an id may break: after each of its separators. */
+const SEPARATED = /(?<=[/._:?&=#@,-])(?=.)/u;
+
+/**
+ * A value that may break where its punctuation lets it, and nowhere else
+ * (W2U-14).
+ *
+ * An address, a path, a selector or a file's name is short words joined by
+ * punctuation: `127.0.0.1:4173/checkout`, `bindings/checkout/pay-button.yaml`,
+ * `natural_language_login.flow`. A browser breaks few of them at their
+ * punctuation, so where a column was narrower than the whole value the only
+ * place left to break was inside a word — "check/out", "l/ogin". This offers a
+ * break after each separator (a `<wbr>`, which draws nothing and is not read
+ * aloud), so the value's longest word, not its whole length, is what it needs.
+ *
+ * `keep`: no break among the value's first characters (W2U-15). An agent's
+ * argument is drawn with a hanging indent of two characters, and a break
+ * offered before its third — `-<wbr>c` — made Chromium lay its box out a
+ * character wider than the argument: the indent counts against what comes
+ * before the first break alone, which was then narrower than nothing.
+ */
+export function Breakable({ text, keep = 0 }: { readonly text: string; readonly keep?: number }): React.JSX.Element {
+  const parts = text.split(SEPARATED);
+  while (parts.length > 1 && parts[0]!.length < keep) parts.splice(0, 2, `${parts[0]!}${parts[1]!}`);
+  return (
+    <>
+      {parts.map((part, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : <wbr />}
+          {part}
+        </Fragment>
       ))}
     </>
   );

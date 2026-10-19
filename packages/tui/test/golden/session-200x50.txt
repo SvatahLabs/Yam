@@ -1,12 +1,12 @@
- yam Session  yam-fixtures  http://127.0.0.1:55702                                                                                                                 nothing connected · do  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Session  yam-fixtures                                                                                                                                          Nothing connected yet  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌──────────────────────────────────────┐
-│ 1 What you can connect to      │┃ 2 Sessions                                                                                                                 ┃│ 3 Selected                           │
-│ Nothing could be listed, beca… │┃ no session open · press c to connect something                                                                             ┃│ no session                           │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
-│                                │┃                                                                                                                            ┃│                                      │
+│ 1 Can connect to               │┃ 2 Sessions                                                                                                                 ┃│ 3 Selected                           │
+│ A page              unknown    │┃ no session open · press c to connect something                                                                             ┃│ no session                           │
+│ An app on this      unknown    │┃                                                                                                                            ┃│                                      │
+│ computer                       │┃                                                                                                                            ┃│                                      │
+│ An API              unknown    │┃                                                                                                                            ┃│                                      │
+│ A program           unknown    │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │
 │                                │┃                                                                                                                            ┃│                                      │
@@ -42,9 +42,9 @@
 │                                │┃                                                                                                                            ┃│                                      │
 └────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└──────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ 4 Adapters                                                                                                                                                                                           │
-│ none reported · press s to refresh the surface                                                                                                                                                       │
+│ 4 Ways to connect                                                                                                                                                                                    │
+│ unknown · Yam could not ask · press r to check again                                                                                                                                                 │
 │                                                                                                                                                                                                      │
 │                                                                                                                                                                                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  c connect a surface  s refresh the surface tree  r recheck available targets  t take control  T give up control  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  c connect  r check what you can connect to again  q quit

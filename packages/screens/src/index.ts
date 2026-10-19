@@ -12,7 +12,7 @@
  * package has no DOM, no terminal and no dependency on a runtime package —
  * `@svatah/yam-schema` for the wire shapes, and a `ScreenService` it is handed.
  */
-export { SCREEN_IDS } from "./types.js";
+export { NEEDS_PROJECT, SCREEN_IDS } from "./types.js";
 export type {
   Action,
   ActionArgs,
@@ -26,7 +26,7 @@ export type {
   StatusTone,
 } from "./types.js";
 
-export type { ScreenService, ServiceEventLike, ServiceConnectionInfo } from "./service.js";
+export type { ScreenService, ServiceEventLike, ServiceConnectionInfo, StreamCallbacks } from "./service.js";
 
 export { ACTIONS, actionById, actionsForScreen } from "./registry.js";
 
@@ -36,7 +36,7 @@ export type { FlowsState, FlowRow, FlowLine, StepInspector } from "./screens/flo
 export { runScreen, applyEvent, runStateFrom, stamp, policyText } from "./screens/run.js";
 export type { RunState, RunStepRow, RunStoryRow, AuditRow, RunInspector } from "./screens/run.js";
 
-export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, loadRecord, outcomeOf } from "./screens/authoring.js";
+export { AUTHORING_SCREENS, applyHealEvent, applyRecordEvent, isProject, loadRecord, outcomeOf } from "./screens/authoring.js";
 export type {
   BindingCandidate,
   BindingInspector,
@@ -52,7 +52,7 @@ export type {
   RunsState,
 } from "./screens/authoring.js";
 
-export { sessionScreen, modeFrom, SESSION_MODES } from "./screens/session.js";
+export { sessionScreen, modeFrom, SESSION_MODES, SHOWN_SESSION_MODES, SESSION_MODE_WORDS } from "./screens/session.js";
 export type {
   SessionState,
   SessionMode,
@@ -121,10 +121,52 @@ export type {
 } from "./screens/secondary.js";
 
 export { fakeService, FakeNotFound } from "./fake.js";
+export {
+  HIDDEN_CHARACTERS,
+  PERMISSION_WORDS,
+  agentName,
+  exactly,
+  hasHidden,
+  heldName,
+  heldWords,
+  letGoWords,
+  stillHeldSentence,
+  relative,
+  said,
+  scopeArguments,
+  scopePieces,
+  targetName,
+  visibleScope,
+  whileStopped,
+  whyOf,
+  type SaidAsk,
+  type ScopePiece,
+} from "./screens/access-words.js";
+export {
+  NOT_PAIRED,
+  NOT_PAIRED_NAME,
+  applyAccessEvent,
+  chipOf,
+  INPUT_SHOWN_MS,
+  everythingSentence,
+  unpairedMark,
+  KNOWN_WORDS,
+  type AccessState,
+  type AccessRequestRow,
+  type AccessSwitch,
+  type KnownRow,
+  type KnownEffect,
+  type SwitchState,
+  type ChipKind,
+} from "./screens/access.js";
+export { foldName } from "./screens/names.js";
 export type { FakeResponses, FakeService, FakeCall } from "./fake.js";
 
 export { Sources, dotted, plural } from "./load.js";
 export { ago } from "./format.js";
+export { HIDDEN, addressLabel, hideAddressSecrets, secretKey } from "./address.js";
+export { ADAPTER_WORDS, CONNECT_KINDS, adapterWords, connectArgs, notReadyWords, sessionKindWord, sessionName, type ConnectKind, type ConnectKindWords } from "./connect.js";
+export { PERMISSION_IDS, WORDS_RULES, drawnFindings, wordsFindings, type PermissionId, type WordsFinding, type WordsRule } from "./words.js";
 export { parseBinding } from "./bindings.js";
 
 export type * from "./shapes.js";
@@ -133,6 +175,7 @@ import { flowsScreen } from "./screens/flows.js";
 import { runScreen } from "./screens/run.js";
 import { AUTHORING_SCREENS } from "./screens/authoring.js";
 import { SECONDARY_SCREENS } from "./screens/secondary.js";
+import { ACCESS_SCREENS } from "./screens/access.js";
 import { sessionScreen } from "./screens/session.js";
 import { SCREEN_IDS, type Screen, type ScreenId, type ScreenStateBase } from "./types.js";
 
@@ -151,6 +194,7 @@ export const SCREENS: readonly Screen<ScreenStateBase>[] = [
   runScreen as Screen<ScreenStateBase>,
   ...(AUTHORING_SCREENS as readonly Screen<ScreenStateBase>[]),
   ...(SECONDARY_SCREENS as readonly Screen<ScreenStateBase>[]),
+  ...(ACCESS_SCREENS as readonly Screen<ScreenStateBase>[]),
 ];
 
 /** One screen by id. Throws rather than answering `undefined`: ids are a union. */
@@ -194,7 +238,12 @@ export const SECTIONS: readonly Section[] = [
   { id: "session", label: "Session", rail: ["session"] },
   { id: "automations", label: "Automations", rail: ["flows", "bindings", "agents", "api", "data", "import"] },
   { id: "activity", label: "Activity", rail: ["runs"] },
-  { id: "settings", label: "Settings", rail: ["settings"] },
+  /*
+   * Access first under Settings (computer-control design §16.1, PA-10): it
+   * needs no project, and it is where a person goes under pressure, so the
+   * Settings section opens on it and the rail keeps its four destinations.
+   */
+  { id: "settings", label: "Settings", rail: ["access", "settings"] },
 ];
 
 /** The section a screen belongs to, including the palette-only screens. */
@@ -257,6 +306,7 @@ const RAIL_LABEL: Readonly<Record<ScreenId, string>> = {
   api: "API",
   data: "Data",
   import: "Import prototype database",
+  access: "Access",
   settings: "Settings",
   run: "Run",
   heal: "Heal review",
@@ -274,3 +324,5 @@ export const RAIL: ReadonlyArray<{
 export const EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>
   SCREENS.some((screen) => screen.id === id),
 );
+export { APP_FIXES, FAILURES, failureLine, failureWords, readFailure, refusalText, type Failure, type FailureAction, type FailureKind, type FailureRead, type FailureWords } from "./failures.js";
+export { folderOf } from "./screens/secondary.js";

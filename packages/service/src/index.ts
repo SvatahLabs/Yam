@@ -10,6 +10,7 @@
  * disagreeing about what a run is.
  */
 export {
+  APP_SECRET_HEADER,
   createService,
   keepRedacted,
   missingInputs,
@@ -20,7 +21,7 @@ export {
   type ServeOptions,
 } from "./server.js";
 export type { CompileOutcome, ProjectHandle, RunOutcome, ServiceApi } from "./api.js";
-export { EventBus, SERVICE_EVENT_KINDS, type ServiceEvent } from "./events.js";
+export { ACCESS_EVENT_KINDS, EventBus, isAccessEvent, SERVICE_EVENT_KINDS, type ServiceEvent } from "./events.js";
 export { openApiDocument, OPENAPI_VERSION } from "./openapi.js";
 export {
   MCP_TEST_COMMAND,

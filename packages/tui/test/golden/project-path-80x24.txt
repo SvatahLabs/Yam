@@ -1,0 +1,24 @@
+ yam Session  checkout                       Nothing connected yet  live  80×24
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page           unknown    │┃ no session open · press c to connect          ┃
+│ An app on this   unknown    │┃ something                                     ┃
+│ computer                    │┃                                               ┃
+│ An API           unknown    │┃                                               ┃
+│ A program        unknown    │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ unknown · Yam could not ask · press r to check again                         │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 Selected has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

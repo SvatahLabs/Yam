@@ -195,6 +195,34 @@ export {
 } from "./surface.js";
 
 export {
+  INPUT_MODIFIERS,
+  INPUT_HOLD_MAX_MS,
+  INPUT_EVENTS_MAX,
+  INPUT_TEXT_MAX,
+  displayPointSchema,
+  inputModifierSchema,
+  pointerButtonSchema,
+  inputEventSchema,
+  inputOutcomeSchema,
+  maskReasonSchema,
+  frameSchema,
+  inputRequestSchema,
+  inputResultSchema,
+  frameRequestSchema,
+  type DisplayPoint,
+  type InputModifier,
+  type PointerButton,
+  type InputEvent,
+  type InputEventType,
+  type InputOutcome,
+  type MaskReason,
+  type Frame,
+  type InputRequest,
+  type InputResult,
+  type FrameRequest,
+} from "./display.js";
+
+export {
   adapterNameSchema,
   environmentSchema,
   configSchema,
@@ -206,6 +234,7 @@ export {
 } from "./config.js";
 
 export { proposalSchema, type Proposal } from "./proposal.js";
+export { POINT_KEYS, coordinatesIn, type CoordinateFinding } from "./coordinates.js";
 
 export { PUBLISHED_SCHEMAS, publishedSchema, type PublishedSchema } from "./registry.js";
 
@@ -229,3 +258,9 @@ export {
   type ActionField,
   type ActionFieldType,
 } from "./action-forms.js";
+
+/**
+ * A name as a person reads it (W2U-08, W2U-32, W3A-27, W3A-83): the one fold
+ * the views and the broker compare names by.
+ */
+export { foldName, lettersAsRead } from "./names.js";

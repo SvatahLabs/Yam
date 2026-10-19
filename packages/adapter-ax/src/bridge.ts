@@ -1169,6 +1169,30 @@ function nameMatches(se, name) {
   }
 }
 
+/**
+ * Which application process is in front (computer-control design §10.2,
+ * CA-F04).
+ *
+ * \`keystroke\`, \`key code\` and \`click at\` are System Events posting input
+ * to whatever is in front, not to this process: if the person brought another
+ * window forward — Yam's own among them — between \`activate\` and the key, the
+ * keys went there. So none is sent unless the process in front is the one this
+ * session drives: the same check the display surface makes next to every
+ * injection.
+ */
+function inFront(se, name) {
+  var front;
+  try {
+    front = se.applicationProcesses.whose({ frontmost: true })()[0];
+  } catch (e) {
+    front = undefined;
+  }
+  if (front === undefined) return { ok: false, front: "" };
+  var said = "";
+  try { said = String(front.name()); } catch (e) { /* a name it would not give */ }
+  return { ok: said === name, front: said };
+}
+
 function run(argv) {
   const command = JSON.parse(argv[0]);
   const se = Application("System Events");
@@ -1176,6 +1200,10 @@ function run(argv) {
   if (command.kind === "activate") {
     processWithWindow(se, command.process).frontmost = true;
     return JSON.stringify({ ok: true });
+  }
+  if (command.kind === "keystroke" || command.kind === "keycode" || command.kind === "click") {
+    const front = inFront(se, command.process);
+    if (!front.ok) return JSON.stringify({ ok: false, error: "not-in-front", front: front.front });
   }
   if (command.kind === "keystroke") {
     se.keystroke(command.text, command.using === undefined ? {} : { using: command.using });
@@ -1248,7 +1276,7 @@ export interface OsascriptBridgeOptions {
    * Accessibility?", asked without a prompt — `accessibilityGranted` from
    * `grant.ts` unless given. `undefined` is "could not ask".
    */
-  readonly trusted?: () => boolean | undefined;
+  readonly trusted?: () => boolean | undefined | Promise<boolean | undefined>;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -1408,7 +1436,7 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
           detail.includes("assistive access"));
       if (denied) {
         lastPermission = "denied";
-        return { state: "denied", advice: deniedAdvice(), ...(detail === "" ? {} : { detail }) };
+        return { state: "denied", advice: await deniedAdvice(), ...(detail === "" ? {} : { detail }) };
       }
       /*
        * A timeout, or a failure with neither code: is it the prompt? (SF-14)
@@ -1426,12 +1454,12 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
         ? "the permission check (an assistive-access call through System Events) did not " +
           `answer within ${PERMISSION_TIMEOUT_MS} ms`
         : `the permission check failed without a refusal code${detail === "" ? "" : `: ${detail}`}`;
-      const trusted = (options.trusted ?? (() => accessibilityGranted({ platform })))();
+      const trusted = await (options.trusted ?? (() => accessibilityGranted({ platform })))();
       if (trusted === false) {
         lastPermission = "prompt-pending";
         return {
           state: "prompt-pending",
-          advice: promptAdvice(),
+          advice: await promptAdvice(),
           ...(detail === "" ? {} : { detail }),
         };
       }
@@ -1663,12 +1691,14 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
     },
 
     async perform(command): Promise<void> {
-      const once = async (): Promise<{ ok: boolean; error?: string; matches?: number }> =>
+      const once = async (): Promise<{ ok: boolean; error?: string; matches?: number; front?: string }> =>
         (await call(PERFORM_SCRIPT, { ...command, process: options.process }, timeoutMs)) as {
           ok: boolean;
           error?: string;
           /** How many processes answered to the name (`EX-07`). */
           matches?: number;
+          /** The application in front, when a key or a click was not sent (design §10.2). */
+          front?: string;
         };
 
       let answer = await once();
@@ -1716,6 +1746,15 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
               error: "ambiguous",
               detail: `${String(answer.matches)} of them`,
             }),
+          );
+        }
+        if (answer.error === "not-in-front") {
+          throw new AxBridgeError(
+            `Nothing was sent: ${answer.front === undefined || answer.front === "" ? "another application" : `"${answer.front}"`} ` +
+              `is in front, not "${options.process}", and keys and clicks go to whatever is in front. ` +
+              `Bring "${options.process}" forward and try again.`,
+            undefined,
+            "not-in-front",
           );
         }
         throw new AxBridgeError(
@@ -1845,8 +1884,8 @@ export function osascriptBridge(options: OsascriptBridgeOptions): AxBridge {
  * `responsibleProgram` answers it, so the sentence names a bundle a person can
  * find (see `grant.ts`).
  */
-function promptAdvice(): string {
-  const who = responsibleProgram();
+async function promptAdvice(): Promise<string> {
+  const who = await responsibleProgram();
   return (
     `The Accessibility permission has not been granted to ${nameFor(who)}. ` +
     `Run \`yam surface grant\` to be asked for it, or open System Settings → Privacy & ` +
@@ -1871,8 +1910,8 @@ const SCREEN_RECORDING_ADVICE =
  * service, so a program that was refused can only be fixed in System Settings.
  * `yam surface grant` is deliberately not offered here.
  */
-function deniedAdvice(): string {
-  const who = responsibleProgram();
+async function deniedAdvice(): Promise<string> {
+  const who = await responsibleProgram();
   return (
     `The Accessibility permission was refused for ${nameFor(who)}. macOS shows that prompt ` +
     "once per application and will not show it again, so this cannot be re-asked: open System " +

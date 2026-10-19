@@ -13,7 +13,7 @@
  * transports; the in-memory one just does not require a second process, and
  * spawning one would make the test measure stdio framing rather than the tools.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { startSampleApp, type SampleServer } from "sample-web";
 import { checkTrajectory, readTrajectory } from "@svatah/yam-trajectory";
 import { parseArgs } from "@svatah/yam-bindings-cli";
@@ -36,6 +37,7 @@ import {
   urlsIn,
 } from "../src/server.js";
 import { MCP_CORPUS } from "./corpus.js";
+import { confirmClient } from "./fixtures/confirm.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const FIXTURES = join(ROOT, "evals", "fixtures");
@@ -80,6 +82,8 @@ async function connect(
   const client = new Client({ name: clientName, version: "0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([built.server.connect(serverSide), client.connect(clientSide)]);
+  // What its flags allow is what this file tests, not D10's wait for a person: its configuration is confirmed (design §5.3).
+  if ((policy.allowPrograms ?? []).length > 0) await confirmClient(client);
   return {
     client,
     built,
@@ -130,6 +134,9 @@ afterAll(async () => {
 
 describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
   const PUBLISHED = [
+    // About the agent itself only (computer-control design §14.1): nothing over MCP grants or approves.
+    "access_request",
+    "access_status",
     "surface_act",
     "surface_capabilities",
     "surface_check",
@@ -172,7 +179,7 @@ describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
     try {
       const { tools } = await session.client.listTools();
       expect(tools.map((one) => one.name).sort()).toEqual(
-        PUBLISHED.filter((one) => one.startsWith("surface_") && one !== "surface_trajectory"),
+        PUBLISHED.filter((one) => (one.startsWith("surface_") && one !== "surface_trajectory") || one.startsWith("access_")),
       );
     } finally {
       await session.close();
@@ -181,7 +188,7 @@ describe("the tools an agent is offered (REQ-AGT-2, LLD §15)", () => {
 
   it("offers what docs/mcp.md says it offers, and nothing else", () => {
     const page = readFileSync(join(ROOT, "docs", "mcp.md"), "utf8");
-    const documented = [...page.matchAll(/^\| `((?:yam|surface)_[a-z_]+)` \|/gm)]
+    const documented = [...page.matchAll(/^\| `((?:yam|surface|access)_[a-z_]+)` \|/gm)]
       .map((one) => one[1]!)
       .sort();
     expect(documented).toEqual(PUBLISHED);
@@ -640,6 +647,145 @@ describe("the conformance corpus over stdio (SF-07, SF-08)", () => {
   }
 });
 
+
+/**
+ * A paired agent over stdio (PA-16, CA-U07): the credential its configuration
+ * gives the server in `YAM_AGENT_KEY` names it, whatever its client is called.
+ */
+describe("a paired agent over stdio (PA-16, CA-U07)", () => {
+  it("is the paired agent with the key in its environment, and its declared name without", async () => {
+    const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+    const { agent, credential } = pairAgent(state, { name: "the stdio reviewer", by: "server.test.ts" });
+    const holderWith = async (key?: string): Promise<string> => {
+      const env = { ...(process.env as Record<string, string>) };
+      if (key === undefined) delete env["YAM_AGENT_KEY"];
+      else env["YAM_AGENT_KEY"] = key;
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [join(ROOT, "packages", "mcp", "dist", "bin.js"), "--allow-program", "bash"],
+        cwd: ROOT,
+        stderr: "ignore",
+        env,
+      });
+      const client = new Client({ name: "stdio-twin", version: "0" });
+      await client.connect(transport);
+      try {
+        // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who it is.
+        await confirmClient(client, state);
+        const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as { result: { sessionId: string } };
+        const taken = answer(await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } })) as { result: { holder: string } };
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+        await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+        return taken.result.holder;
+      } finally {
+        await client.close().catch(() => undefined);
+      }
+    };
+    try {
+      expect(await holderWith(credential)).toBe("the stdio reviewer (MCP)");
+      expect(await holderWith()).toBe("stdio-twin (MCP)");
+    } finally {
+      forgetPaired(state, agent.id);
+    }
+  }, 240_000);
+});
+
+/**
+ * The command line as a person's terminal runs it: outside the agent's process
+ * tree (computer-control CA-F03).
+ *
+ * The MCP server in these tests runs inside the test process, so a command the
+ * test spawns directly is the agent's child — and the broker, rightly, treats
+ * it as the agent, the way it treats a shell the agent's host runs. A person's
+ * terminal is not under the agent. `( … & )` leaves the command with no parent
+ * in this tree, on Linux and macOS alike; its answer comes back through a file.
+ */
+function cliOutsideAgent(...args: string[]): { stdout: string } {
+  const out = join(mkdtempSync(join(tmpdir(), "yam-outside-")), "out.json");
+  const line = [process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"].map(q).join(" ");
+  return { stdout: outside(`CI=true ${line} > ${q(out)}.part 2>/dev/null; mv ${q(out)}.part ${q(out)}`, out, args) };
+}
+
+/**
+ * The same, in a terminal of its own: the person (design §3.3). Only a person
+ * may force a handoff (W1A-11, CA-U05): a command line on pipes is not one.
+ */
+function cliAsPerson(...args: string[]): { stdout: string } {
+  const out = join(mkdtempSync(join(tmpdir(), "yam-person-")), "out.json");
+  const pty = join(ROOT, "packages", "surface-control", "test", "fixtures", "run-in-pty.py");
+  const inner = ["/bin/sh", "-c", 'exec "$@" 2>/dev/null', "sh", process.execPath, join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"];
+  const line = ["python3", "-I", pty, ...inner].map(q).join(" ");
+  return { stdout: outside(`CI=true ${line} > ${q(out)}.part; mv ${q(out)}.part ${q(out)}`, out, args).replace(/\r\n/g, "\n") };
+}
+
+const q = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
+
+/*
+ * W3B-13: a command these two started and that did not answer in time was
+ * left running — its detached subshell, the pty helper and `yam` itself, three
+ * processes re-parented to the system and never ended (seen during wave 3b's
+ * gate on this Mac, the owner's report). Each detached tree is now recorded,
+ * ended when its command does not answer within a minute — the test then
+ * fails, saying which — and checked for after every test.
+ */
+const detachedTrees = new Set<number>();
+
+/** Run `command` in a subshell left with no parent in this tree; wait for `out`; end the tree and fail if it never comes. */
+function outside(command: string, out: string, args: readonly string[]): string {
+  const started = spawnSync("sh", ["-c", `( ${command} ) > /dev/null 2>&1 < /dev/null & echo $!`], { encoding: "utf8" });
+  const root = Number(started.stdout.trim());
+  if (Number.isInteger(root) && root > 0) detachedTrees.add(root);
+  const until = Date.now() + 60_000;
+  while (!existsSync(out) && Date.now() < until) spawnSync("sleep", ["0.1"]);
+  if (!existsSync(out)) {
+    const ended = endTree(root);
+    detachedTrees.delete(root);
+    throw new Error(`yam surface ${args.join(" ")} did not answer within 60 s; its processes ${ended.join(", ")} were ended`);
+  }
+  // Answered: what is left of its tree is on its way out.
+  for (let waited = 0; waited < 50 && treeOf(root).length > 0; waited += 1) spawnSync("sleep", ["0.1"]);
+  if (treeOf(root).length === 0) detachedTrees.delete(root);
+  return readFileSync(out, "utf8");
+}
+
+/**
+ * A process and its descendants, by `ps`, that are still running. A zombie is
+ * not: in a container whose first process never reaps (`sleep infinity`), a
+ * detached subshell that answered and exited stays listed as one, and was
+ * counted as left running (wave 3b's Linux leg).
+ */
+function treeOf(root: number): number[] {
+  const rows = (spawnSync("ps", ["-axo", "pid=,ppid=,stat="], { encoding: "utf8" }).stdout ?? "")
+    .split("\n")
+    .map((one) => one.trim().split(/\s+/))
+    .filter((one) => one.length >= 3 && !one[2]!.startsWith("Z"))
+    .map((one) => [Number(one[0]), Number(one[1])])
+    .filter((one) => one.every(Number.isInteger));
+  const found: number[] = rows.some(([pid]) => pid === root) ? [root] : [];
+  for (let at = 0; at < found.length; at += 1) for (const [pid, parent] of rows) if (parent === found[at] && !found.includes(pid!)) found.push(pid!);
+  return found;
+}
+
+/** End a process and its descendants, deepest first; answers what was running. */
+function endTree(root: number): number[] {
+  const tree = treeOf(root);
+  for (const pid of [...tree].reverse()) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // Gone meanwhile.
+    }
+  }
+  return tree;
+}
+
+afterEach(() => {
+  const left = [...detachedTrees].flatMap((root) => treeOf(root));
+  for (const root of detachedTrees) endTree(root);
+  detachedTrees.clear();
+  expect(left, "a command the test started outside the agent was still running when its test ended").toEqual([]);
+});
+
 describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13)", () => {
   /**
    * Verification of wave 3. The server had a session store of its own, so a
@@ -648,11 +794,7 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
    * as "this broker does not arbitrate control". T16's demonstration used an
    * HTTP client as the agent, which is why it passed.
    */
-  const cli = (...args: string[]) =>
-    spawnSync(process.execPath, [join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"], {
-      encoding: "utf8",
-      env: { ...process.env, CI: "true" },
-    });
+  const cli = cliOutsideAgent;
 
   it("a session opened over MCP is one the command line lists, and control is arbitrated between them", async () => {
     const session = await connect(scaffold(), join(tmpdir(), `yam-mcp-shared-${process.pid}.jsonl`));
@@ -695,10 +837,11 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
       expect(acted.status, JSON.stringify(acted.error)).toBe("succeeded");
 
       // The explicit handoff from the terminal, after which the agent is the one refused.
-      const handed = JSON.parse(cli("control", "--session", sid, "--take", "--force").stdout) as {
+      const handed = JSON.parse(cliAsPerson("control", "--session", sid, "--take", "--force").stdout) as {
         result: { holder: string };
       };
-      expect(handed.result.holder).toBe("yam cli");
+      // A person's terminal holds under the person's name (W2-38, the owner's answer of 2026-10-11), not every script's "yam cli".
+      expect(handed.result.holder).toBe("You (terminal)");
       const agentRefused = answer(
         await session.client.callTool({
           name: "surface_act",
@@ -706,7 +849,7 @@ describe("an agent and the command line share one broker (T11, T16, SF-05, SF-13
         }),
       ) as { status: string; error?: { code: string; message: string } };
       expect(agentRefused.status).toBe("refused");
-      expect(agentRefused.error?.message).toContain("yam cli");
+      expect(agentRefused.error?.message).toContain("You (terminal)");
     } finally {
       if (sid !== undefined) {
         await session.client.callTool({ name: "surface_close", arguments: { session: sid } }).catch(() => undefined);
@@ -770,11 +913,7 @@ describe("an agent acts as itself, and only a person forces a handoff (SF-13)", 
       expect(shot.status).toBe("refused");
       expect(existsSync(join(tmpdir(), "yam-mcp-act-shot.png"))).toBe(false);
 
-      const cli = (...args: string[]) =>
-        spawnSync(process.execPath, [join(ROOT, "packages", "cli", "dist", "bin.js"), "surface", ...args, "--json"], {
-          encoding: "utf8",
-          env: { ...process.env, CI: "true" },
-        });
+      const cli = cliOutsideAgent;
       expect(JSON.parse(cli("control", "--session", sid, "--take").stdout).status).toBe("succeeded");
       const closed = answer(
         await session.client.callTool({ name: "surface_close", arguments: { session: sid } }),
@@ -896,6 +1035,35 @@ describe("a screenshot is a picture the agent can see (SF-11)", () => {
       await session.close();
     }
   }, 300_000);
+});
+
+describe("a screenshot is written only where the broker chooses (PA-20)", () => {
+  it.skipIf(process.platform === "win32")(
+    "without a trajectory it stays in the broker's own store, not a directory of this server's",
+    async () => {
+      const session = await connect(undefined, undefined, "test-agent", { allowPrograms: ["bash"] });
+      let sid: string | undefined;
+      try {
+        const connected = answer(
+          await session.client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } }),
+        ) as { result: { sessionId: string } };
+        sid = connected.result.sessionId;
+        const envelope = answer(
+          await session.client.callTool({ name: "surface_screenshot", arguments: { session: sid } }),
+        ) as { status: string; result: { path: string } };
+        expect(envelope.status).toBe("succeeded");
+        expect(dirname(envelope.result.path)).toBe(join(String(process.env["YAM_BROKER_STATE_DIR"]), "screenshots"));
+        expect(envelope.result.path.startsWith(join(tmpdir(), "yam-mcp"))).toBe(false);
+        expect(existsSync(envelope.result.path)).toBe(true);
+      } finally {
+        if (sid !== undefined) {
+          await session.client.callTool({ name: "surface_close", arguments: { session: sid } }).catch(() => undefined);
+        }
+        await session.close();
+      }
+    },
+    60_000,
+  );
 });
 
 /*

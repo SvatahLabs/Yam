@@ -23,6 +23,7 @@ const I = {
   api: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg>',
   data: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 7h12M2 10h12M6 3v10"/></svg>',
   settings: '<svg viewBox="0 0 16 16"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#151a20"/><circle cx="11" cy="8" r="1.3" fill="#151a20"/><circle cx="7" cy="11.5" r="1.3" fill="#151a20"/></svg>',
+  access: '<svg viewBox="0 0 16 16"><path d="M8 1.8l5 2v4c0 3.2-2.2 5.4-5 6.4-2.8-1-5-3.2-5-6.4v-4z"/><path d="M5.8 8.2l1.6 1.6 3-3.2"/></svg>',
   import: '<svg viewBox="0 0 16 16"><path d="M8 2v8M5 7l3 3 3-3"/><path d="M3 11v2.5h10V11"/></svg>',
   search: '<svg viewBox="0 0 16 16" style="width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>',
 };
@@ -46,13 +47,21 @@ const nav = (id, label, count, active, state) =>
  * what the product looks like; one that describes navigation nobody can reach is
  * a claim that has come untrue quietly.
  */
-const sidebar = (active, needProject) => `<nav class="sidebar" aria-label="Sections">
+/*
+ * Access is the first screen under Settings (computer-control design §16.1,
+ * PA-10, CA-U01): it needs no project, and it is where a person goes under
+ * pressure, so the rail keeps its four destinations and the Settings section
+ * opens on Access. `waiting` draws the dot that marks a request waiting for
+ * the person, on the Settings entry, on every screen.
+ */
+const sidebar = (active, needProject, waiting) => `<nav class="sidebar" aria-label="Sections">
 <div class="section">Work</div>
 ${nav("session", "Session", "live", active)}
 ${nav("flows", "Automations", "9", active, needProject ? "needs a project" : undefined)}
 ${nav("runs", "Activity", "12", active, needProject ? "needs a project" : undefined)}
 <div class="grow"></div>
-${nav("settings", "Settings", "", active)}
+${nav("settings", "Settings", waiting ? '<span class="dot" style="background:var(--abort)" aria-label="a request is waiting"></span>' : "", active === "access" ? "settings" : active)}
+${nav("access", "Access", waiting ? "1 waiting" : "", active).replace('class="nav', 'style="padding-left:24px" class="nav')}
 </nav>`;
 const topbar = (crumb) => `<header class="topbar"><div class="brand"><span class="mark"></span>Yam</div><div class="crumb"><span class="sep">/</span><b>yam-fixtures</b><span class="sep">/</span><span>${crumb}</span></div><div class="spacer"></div><div class="palette-hint" role="button" aria-label="Command palette">${I.search}<span>Search or run a command</span><kbd>⌘K</kbd></div><span class="env"><span class="dot"></span>service 127.0.0.1:55702</span><span class="env">test · playwright</span></header>`;
 const statusbar = (text) => `<footer class="statusbar">${text}<span class="spacer"></span><span><kbd>⌘K</kbd>commands</span><span><kbd>?</kbd>keys</span></footer>`;
@@ -60,7 +69,7 @@ const statusbar = (text) => `<footer class="statusbar">${text}<span class="space
 /** One artboard fragment with `@@TOPBAR`, `@@SIDEBAR` and `@@STATUS` expanded. */
 export function expand(body) {
   return body
-    .replace(/@@SIDEBAR\((\w+)(?:,(\w+))?\)/g, (_, a, need) => sidebar(a, need === "noproject"))
+    .replace(/@@SIDEBAR\((\w+)(?:,(\w+))?(?:,(\w+))?\)/g, (_, a, need, waiting) => sidebar(a, need === "noproject", waiting === "waiting" || need === "waiting"))
     .replace(/@@TOPBAR\(([^)]*)\)/g, (_, c) => topbar(c))
     .replace(/@@STATUS\(([^)]*)\)/g, (_, t) => statusbar(t));
 }

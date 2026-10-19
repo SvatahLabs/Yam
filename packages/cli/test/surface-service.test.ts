@@ -220,6 +220,19 @@ describe("promoting a session into an automation (T17, SF-19)", () => {
       }
       // And nothing was run: promotion compiles, it does not replay.
       expect(existsSync(join(project, "runs"))).toBe(false);
+
+      // Do's Record (owner's UAT, 2026-10-18): a person's own steps go into flows/ and the store.
+      const recorded = await post("/trajectory/compile", { lines: steps, name: "Recorded", into: "flows" });
+      expect(recorded.status, recorded.body).toBe(200);
+      const into = JSON.parse(recorded.body) as { file: string; written: string[]; flow: string };
+      expect(into.file).toMatch(/^flows\/.+\.flow$/);
+      expect(readFileSync(join(project, into.file), "utf8")).toBe(into.flow);
+      expect(into.flow).toMatch(/^\/\/ Recorded in Do\./);
+      expect(into.written.length, recorded.body).toBeGreaterThan(0);
+      for (const file of into.written) expect(existsSync(join(project, file)), file).toBe(true);
+      // A second recording of the same name is written beside the first, not over it.
+      const again = JSON.parse((await post("/trajectory/compile", { lines: steps, name: "Recorded", into: "flows" })).body) as { file: string };
+      expect(again.file).not.toBe(into.file);
     } finally {
       await close(session);
     }

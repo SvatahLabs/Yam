@@ -48,6 +48,7 @@ export {
   nameFor,
   requestAccessibility,
   requestScreenRecording,
+  isYamProgram,
   responsibleProgram,
   screenRecordingGranted,
   type GrantRunner,

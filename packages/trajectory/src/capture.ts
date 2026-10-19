@@ -33,8 +33,17 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { canonicalJsonCompact, elementDescriptionSchema, refSchema } from "@svatah/yam-schema";
 
-/** Which surface call a line records. */
-export const trajectoryCallSchema = z.enum(["snapshot", "act", "read", "check"]);
+/**
+ * Which surface call a line records.
+ *
+ * `input` is an event on a display session — a click, a key, typed text —
+ * that *Save as automation* promotes (computer-control CC-13, CC-21, design
+ * §15). The broker records it with what the event was and what hit-testing
+ * found under it, and never where: no coordinate ever enters a flow, so the
+ * broker writes no point into a line, and the compiler turns one into a
+ * sentence about an element or a line for a person to write.
+ */
+export const trajectoryCallSchema = z.enum(["snapshot", "act", "read", "check", "input"]);
 export type TrajectoryCall = z.infer<typeof trajectoryCallSchema>;
 
 export const trajectoryLineSchema = z

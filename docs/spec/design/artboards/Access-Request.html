@@ -1,0 +1,47 @@
+<div class="proposal-board">
+<style>
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); width:1408px; }
+.proposal-tag b { color:#f2c66a; }
+.acc-chip { display:inline-flex; align-items:center; gap:8px; height:24px; padding:0 4px 0 10px; border-radius:999px; border:1px solid rgba(229,176,76,0.45); background:var(--abort-soft); color:var(--fg); font-size:12px; white-space:nowrap; }
+.acc-chip .btn { height:20px; padding:0 8px; font-size:11.5px; }
+.req-panel { position:absolute; right:376px; bottom:40px; width:420px; background:var(--bg2); border:1px solid rgba(229,176,76,0.55); border-radius:10px; box-shadow:0 16px 40px rgba(0,0,0,0.55); padding:12px 14px 14px; font-size:12.5px; }
+.req-panel .top { display:flex; align-items:center; gap:8px; }
+.req-panel .top .spacer { flex:1; }
+.req-panel .who { font-weight:600; }
+.req-panel .src { display:block; font-size:10.5px; color:var(--dim); letter-spacing:0.06em; text-transform:uppercase; margin-top:8px; }
+.req-panel .said { border-left:2px solid var(--line2); padding:2px 8px; color:var(--fg2); }
+.req-panel .risk { margin-top:8px; padding:6px 8px; border-radius:6px; background:var(--abort-soft); }
+.req-panel .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.req-panel .guard { margin-top:8px; color:var(--dim); font-size:11px; }
+.page { margin:10px 16px; border:1px solid var(--line); border-radius:var(--r2); background:linear-gradient(180deg,#f5f7fa 0,#e9edf2 100%); height:520px; position:relative; }
+.page .mock { position:absolute; left:40px; top:40px; width:380px; color:#333; font-family:var(--sans); font-size:14px; }
+.page .mock .f { height:30px; border:1px solid #c8ced6; border-radius:4px; background:#fff; margin:8px 0; }
+.page .mock .b { width:120px; height:32px; background:#3a6fe0; border-radius:4px; }
+.wsrel { position:relative; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> A request on whatever screen is open (PA-10, design §16.2). It takes no focus, has no default, ignores clicks for 750 ms, is reached with ⌘⇧A, and is read out by a polite live region.</div>
+<div class="app wsrel" style="position:relative">
+<header class="topbar"><div class="brand"><span class="mark"></span>Yam</div><div class="crumb"><span class="sep">/</span><b>yam-fixtures</b><span class="sep">/</span><span>Session</span></div><div class="spacer"></div><div class="palette-hint" role="button" aria-label="Command palette"><span>Search or run a command</span><kbd>⌘K</kbd></div>
+<span class="acc-chip" role="status" aria-label="1 request waiting for you"><span class="dot" style="background:var(--abort)"></span>1 request waiting<button class="btn" aria-label="Stop every agent">Stop</button></span></header>
+@@SIDEBAR(session,waiting)
+<section class="workspace">
+  <div class="toolbar"><h1>Session</h1><span class="sub">sf-7a1c · chromium · you control</span><div class="spacer"></div><span class="tabs" style="border:0;padding:0"><span class="tab">Record</span><span class="tab active">Say</span><span class="tab">Do</span></span></div>
+  <div class="page"><div class="mock">Sign in<div class="f"></div><div class="f"></div><div class="b"></div></div></div>
+</section>
+<aside class="inspector" aria-label="Target"><h3>Target</h3><h2>chromium · localhost:5173/login</h2><div class="kv"><span>holder</span><span>you</span><span>refs</span><span>14</span></div></aside>
+<footer class="statusbar"><span>Session · you control</span><span class="spacer"></span><span><kbd>⌘⇧A</kbd>to the request</span><span><kbd>⌘K</kbd>commands</span></footer>
+<div class="req-panel" id="request-panel" role="region" aria-live="polite" aria-label="Request from Claude Code">
+  <div class="top"><span class="pill warn">request</span><span class="who">Claude Code</span><span class="mono" style="color:var(--dim)">paired · verified</span><span class="spacer"></span><span class="mono" style="color:var(--dim)">0:58</span></div>
+  <div style="margin-top:6px">wants to use <b>TextEdit</b>: see it, point and type in it</div>
+  <span class="src">In its words</span><div class="said">"write the release notes into notes.txt"</div>
+  <div class="risk">Any application that can save files can still be used to change what runs on your computer.</div>
+  <div class="acts">
+    <button class="btn" id="request-allow-disconnect" aria-label="Allow until Claude Code disconnects">Allow until it disconnects</button>
+    <button class="btn" id="request-allow-once" aria-label="Allow once">Allow once</button>
+    <button class="btn danger" id="request-deny" aria-label="Deny">Deny</button>
+    <button class="btn ghost" id="request-more" aria-label="More answers">More ▾</button>
+  </div>
+  <div class="guard">No answer is the default. Clicks are ignored for 750 ms after it appears.</div>
+</div>
+</div>
+</div>

@@ -172,6 +172,11 @@ export class AtspiSurface implements AgentSurface {
        * (Draft 2.29).
        */
       windowChrome: false,
+      // Computer control is the display adapter's alone (computer-control design §10).
+      pointer: false,
+      keyboard: false,
+      clipboard: false,
+      hitTest: false,
       /*
        * A screenshot of a Linux desktop is a compositor question — X11 and
        * Wayland answer it differently and Wayland mostly refuses — and this
@@ -199,6 +204,15 @@ export class AtspiSurface implements AgentSurface {
       });
     }
     this.application = application;
+  }
+
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.application === undefined || this.bridge.processes === undefined) return [];
+    return await this.bridge.processes(this.application);
   }
 
   async close(): Promise<void> {

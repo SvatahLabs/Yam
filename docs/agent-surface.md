@@ -75,7 +75,7 @@ implement them as throwing stubs — callers check for presence.
 
 ### Every capability flag
 
-`capabilities()` returns exactly these twelve booleans. Default every one to `false`
+`capabilities()` returns exactly these sixteen booleans. Default every one to `false`
 and opt in to what you actually support: the executor checks a plan against them
 **before the run starts**, so a missing feature is a refusal to begin rather than a
 failure halfway through a flow (LLD §2.4).
@@ -94,6 +94,10 @@ failure halfway through a flow (LLD §2.4).
 | `webmcp` | The adapter can read a page's declared tools and call one (REQ-ADP-9). Says nothing about whether the *current* page declares any — that is `locate({ by: "webmcp" })`, asked per resolution. | — |
 | `screenshot` | `screenshot()` produces an image. | `screenshot` |
 | `restore` | `restore()` can put the session back into a stored state. | — |
+| `pointer` | The adapter can move the pointer and press its buttons on the whole screen (computer control, design §12). Only the `display` adapter has it, and no one may open a display session in this version. | — |
+| `keyboard` | The adapter can press keys and type on the whole screen. Only the `display` adapter. | — |
+| `clipboard` | The adapter can read and write the clipboard. No adapter has it yet. | — |
+| `hitTest` | The adapter can say which window and application are under a point of the screen. Only the `display` adapter. | — |
 
 Everything not listed above — clicking, typing, navigating, scrolling, reading,
 waiting — every adapter must support.

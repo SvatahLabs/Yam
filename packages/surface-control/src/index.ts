@@ -36,6 +36,34 @@ export {
   type CliFlag,
   type ResultEnvelope,
   type ErrorCode,
+  // The permission catalogue and the access operations (PA-03, CA-F02).
+  PERMISSIONS,
+  PERMISSION_NAMES,
+  permissionByName,
+  permissionSchema,
+  WILDCARD_APPLICATION_SENTENCE,
+  HARD_EXCLUSIONS,
+  SENSITIVE_APPLICATIONS,
+  OS_RESERVED_CHORDS,
+  principalSchema,
+  grantSchema,
+  accessRequestSchema,
+  errorNextSchema,
+  NEXT_KINDS,
+  PERMISSION_REFUSAL_KINDS,
+  ACCESS_OPERATIONS,
+  accessOperationByName,
+  DECIDED_ELSEWHERE,
+  type Permission,
+  type PermissionDescriptor,
+  type Principal,
+  type Grant,
+  type AccessRequest,
+  type ErrorNext,
+  type NextKind,
+  type AccessOperationDescriptor,
+  type AccessCaller,
+  type DecidedElsewhere,
 } from "@svatah/yam-contract";
 
 export {
@@ -158,6 +186,8 @@ export {
   dispatchEvents,
   dispatchRequest,
   dispatchScreenshot,
+  dispatchInput,
+  DISPLAY_ADAPTER,
   type DispatchContext,
 } from "./dispatcher.js";
 
@@ -188,14 +218,137 @@ export {
 export {
   startBroker,
   callBroker,
+  accessBroker,
+  openAccessEvents,
+  helloBroker,
+  goodbyeBroker,
+  decideBroker,
+  CONNECTION_HEADER,
+  type BrokerAddress,
   brokerAlive,
   brokerHealth,
   brokerState,
   type BrokerState,
   type BrokerOperation,
   type BrokerOptions,
+  pairedConfiguration,
+  type OsPermissionRow,
   type RunningBroker,
 } from "./server.js";
 
 export { writeClient, removeClient, readClients, CLIENT_STALE_MS } from "./clients.js";
 export type { AgentClient } from "./clients.js";
+export {
+  createScreenshotStore,
+  defaultScreenshotStore,
+  SCREENSHOT_KEEP_MS,
+  type ScreenshotStore,
+  type ScreenshotStoreOptions,
+} from "./screenshots.js";
+/** Who is asking: proven, attributed, or neither (PA-02, CA-F03). */
+export {
+  Principals,
+  configurationOf,
+  cleanName,
+  PRINCIPAL_VARIABLE,
+  AGENT_SUFFIX,
+  AGENT_KEY_VARIABLE,
+  AGENT_KEY_HEADER,
+  type Connection,
+  type HelloDeclaration,
+  type PrincipalsOptions,
+} from "./principals.js";
+export {
+  ancestry,
+  linuxProcessTable,
+  darwinProcessTable,
+  windowsProcessTable,
+  unverifiedProcessTable,
+  processTableFor,
+  stopProcessHelpers,
+  darwinFacts,
+  parseNetstat,
+  parseWindowsProcesses,
+  windowsChain,
+  windowsOwns,
+  DARWIN_FACTS_HELPER,
+  type DarwinRaw,
+  type NetstatRow,
+  type WindowsRaw,
+  type ProcessFacts,
+  type ProcessTable,
+} from "./process-table.js";
+export { isYamAppExecutable, looksLikeYamApp, checkoutOf, YAM_BINARY } from "./yam-app.js";
+export { gate, type GateResult } from "./gate.js";
+/** The decision point, and today's rules behind it (PA-01, PA-04, CA-F04). */
+export {
+  launchRefusal,
+  urlRefusal,
+  urlsIn,
+  isLoopback,
+  programAllowed,
+  programsStarted,
+  type LaunchPolicy,
+} from "./launch-rules.js";
+export { decide, scopeCovers, normalizeScope, launchGrants, capPolicy, knownGrants, switchedOff, KNOWN_DENIED, KNOWN_ALLOWED, type Check, type Decision, type DecisionContext } from "./decide.js";
+/** What a person keeps ahead of time on Access (D12): the known programs. */
+export { knownFor, codeSigner, realPathOf, type KnownSubject, type SignerOf } from "./known-programs.js";
+export { EXCLUDED_WINDOW, YamIdentity, applicationCheck, batchAsks, batchChecks, batchPreview, displayTarget, guardFor, judgeApplications, type GuardContext, type JudgedApplication } from "./display-access.js";
+export { admit, reachesTheDisplay, isDisplaySession, displayIdOf, checksFor, decideFor, excludedSession, isYamProcess, refusedEnvironment, grantsFor, controlsFor, ownerOf, sessionUse, visibleTo, Shares, decideAsking, decideCheck, previewOf, stoppedRefusal, STOPPED_MESSAGE, auditPrincipal, RAISING_ACCESS, raisesAccess, inertRefusal, terminalInertRefusal, terminalInertSentence, type AccessPointContext, type Admission, type BatchAudit, type Controls } from "./access-point.js";
+/** Asking (PA-07, CA-F06). */
+export {
+  AccessRequests,
+  parseUntil,
+  batchOf,
+  ASK_WAIT_MS,
+  REQUEST_LIFETIME_MS,
+  PENDING_PER_CONFIGURATION,
+  NEW_PER_MINUTE,
+  NEW_PER_CONFIGURATION_PER_MINUTE,
+  USE_APPLICATION,
+  type Asker,
+  type AskInput,
+  type Until,
+} from "./requests.js";
+/** One broker you can see (PA-21, CA-F11). */
+export { registerBroker, registeredBrokers, registryDir, testRegistryDir, canonicalStateDir, brokerEnvironment, type RegisteredBroker } from "./registry.js";
+/** The audit (PA-13, CA-F08). */
+export { AuditLog, auditArgs, hashOf, GENESIS, AUDIT_RETENTION_DAYS, AUDIT_MAX_BYTES, type AuditEntry, type AuditInput, type VerifyProblem } from "./audit.js";
+export { isPrintableKey } from "./redaction.js";
+/** Stop (PA-08, CA-F07). */
+export {
+  readStop,
+  writeStop,
+  writeResume,
+  isStopped,
+  signalHelpers,
+  registerHelper,
+  processStart,
+  stopPath,
+  helpersDir,
+  NOT_STOPPED,
+  STOP_SCHEMA_VERSION,
+  type StopState,
+  type HelperRecord,
+} from "./stop.js";
+export { PersonViews, ACCESS_EVENT_KINDS, VIEW_HEARTBEAT_MS, type AccessEventKind, type PersonView } from "./views.js";
+export {
+  readPolicy,
+  writePolicy,
+  policyPath,
+  POLICY_SCHEMA_VERSION,
+  policySettingsSchema,
+  pairAgent,
+  pairedByCredential,
+  renamePaired,
+  forgetPaired,
+  setSwitch,
+  setKnown,
+  forgetKnown,
+  switchesSchema,
+  pairedAgentSchema,
+  type Switches,
+  type PairedAgent,
+  type PolicyRead,
+  type PolicySettings,
+} from "./policy.js";

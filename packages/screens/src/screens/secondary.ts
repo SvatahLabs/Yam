@@ -14,6 +14,7 @@
  * in T15.
  */
 import { Sources, dotted, plural } from "../load.js";
+import { adapterWords } from "../connect.js";
 import { actionsForScreen } from "../registry.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import type {
@@ -34,6 +35,10 @@ const NEUTRAL: Pill = { tone: "neutral", label: "—" };
 
 /* ────────────────────────────────────────────────────────────────────────────
  * agents — the tool server and its invocations (the `Agents` artboard)
+ *
+ * Who is connected moved to Access (D3, 2026-10-05; CA-U02): Access lists who is
+ * connected and what they may do, and this screen keeps what is exposed as
+ * tools and what was called.
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export interface AgentsState extends ScreenStateBase {
@@ -52,24 +57,6 @@ export interface AgentsState extends ScreenStateBase {
    * that lists what an agent can call has to say what it deliberately cannot.
    */
   readonly refused: ReadonlyArray<{ story: string; reason: string }>;
-  /**
-   * Who is connected over MCP right now (TV-M05, SF-13).
-   *
-   * The screen knew what was exposed and what had been called, and nothing about
-   * who was connected — so neither renderer could say that an agent was driving,
-   * which is what SF-13 requires to be visible before a handoff means anything.
-   */
-  readonly clients: ReadonlyArray<{
-    readonly id: string;
-    readonly name: string;
-    readonly transport: string;
-    readonly profile: string;
-    readonly protocol?: string;
-    readonly since: string;
-    /** The session it holds, when it holds one. */
-    readonly holds?: string;
-    readonly pill: Pill;
-  }>;
   readonly invocations: ReadonlyArray<{
     at: string;
     tool: string;
@@ -87,28 +74,6 @@ const agentsScreen: Screen<AgentsState> = {
   async load(service, params: ScreenParams = {}): Promise<AgentsState> {
     const sources = new Sources();
     const tools = await sources.optional<ToolsResponse>("GET /tools", () => service.getTools(), {});
-    const connected = await sources.optional<{ clients?: unknown[] }>(
-      "GET /agents/clients",
-      async () => (service.getAgentsClients === undefined ? {} : await service.getAgentsClients()),
-      {},
-    );
-    const clients = (Array.isArray(connected.clients) ? connected.clients : []).map((one) => {
-      const row = one as Record<string, unknown>;
-      const holds = typeof row["holds"] === "string" ? row["holds"] : undefined;
-      return {
-        id: String(row["id"] ?? ""),
-        name: String(row["name"] ?? row["id"] ?? ""),
-        transport: String(row["transport"] ?? ""),
-        profile: String(row["profile"] ?? ""),
-        ...(typeof row["protocol"] === "string" ? { protocol: row["protocol"] } : {}),
-        since: String(row["since"] ?? ""),
-        ...(holds === undefined ? {} : { holds }),
-        /* Holding a target is the fact worth colouring: it is what a handoff is about. */
-        pill: (holds === undefined
-          ? { tone: "info", label: "connected" }
-          : { tone: "abort", label: "driving" }) as Pill,
-      };
-    });
     const exposed = tools.tools?.tools ?? [];
     const selected = params.selected ?? exposed[0]?.name;
     return {
@@ -134,7 +99,6 @@ const agentsScreen: Screen<AgentsState> = {
         story: one.story ?? "",
         reason: one.reason ?? "",
       })),
-      clients,
       invocations: (tools.invocations ?? []).map((one) => ({
         at: one.at ?? "",
         tool: one.tool ?? "",
@@ -455,7 +419,8 @@ const importScreen: Screen<ImportState> = {
         "import",
         "Import prototype database",
         "Reads a Yam prototype's electron-db into the open project",
-        project.root ?? "",
+        // The project by its folder's name: the path is a hover away on the screen (EX-04).
+        project.root === undefined ? "" : `Imports into ${folderOf(project.root)}, the open project, and nowhere else.`,
       ),
       screen: "import",
       ...(project.root === undefined ? {} : { root: project.root }),
@@ -470,10 +435,20 @@ const importScreen: Screen<ImportState> = {
 
 export interface SettingsState extends ScreenStateBase {
   readonly screen: "settings";
-  readonly rows: ReadonlyArray<{ group: string; label: string; value: string }>;
+  /**
+   * `whole`: a value drawn short (a folder's name), whose whole (its path) is a
+   * hover and a Copy away (EX-04). `yours`: the project's configuration as it
+   * is written in yam.config.yaml — the person's own words, which the words
+   * check leaves alone, as it does a flow's text or a data value: the address
+   * their application runs at is theirs to see, whatever port it was given.
+   */
+  readonly rows: ReadonlyArray<{ group: string; label: string; value: string; whole?: string; yours?: true }>;
   /** The project's own diagnostics, which is what a settings screen is *for*. */
   readonly diagnostics: ReadonlyArray<{ severity: Pill; code: string; message: string }>;
 }
+
+/** A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). */
+export const folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
 const settingsScreen: Screen<SettingsState> = {
   id: "settings",
@@ -487,31 +462,32 @@ const settingsScreen: Screen<SettingsState> = {
       ...sources.base(
         "settings",
         "Settings",
-        dotted(config.project, config.environment, config.adapter),
+        dotted(config.project, config.environment, config.adapter === undefined ? undefined : adapterWords(config.adapter)),
         /*
          * The file these values are in, not the directory (`AX-16`).
          *
          * This was the project root on its own — a path, which says where you
          * are and not what this screen is about. Settings produces nothing; what
          * it shows is `yam.config.yaml`, and naming the file is how a screen
-         * that is a *place* says where its work goes.
+         * that is a *place* says where its work goes. A sentence, so it begins
+         * as one: the status line draws it as it is written (W2U-16).
          */
         project.root === undefined
-          ? "this project's settings, from yam.config.yaml"
-          : `this project's settings, from ${project.root}/yam.config.yaml`,
+          ? "This project's settings, from yam.config.yaml"
+          : `This project's settings, from yam.config.yaml in ${folderOf(project.root)}`,
       ),
       screen: "settings",
       rows: [
-        { group: "Project", label: "Name", value: config.project ?? "" },
-        { group: "Project", label: "Directory", value: project.root ?? "" },
-        { group: "Project", label: "Environment", value: config.environment ?? "test" },
-        { group: "Project", label: "Flows", value: config.flows?.dir ?? "flows" },
-        { group: "Project", label: "Bindings", value: config.bindings?.dir ?? "bindings" },
-        { group: "Run", label: "Adapter", value: config.adapter ?? "playwright" },
-        { group: "Run", label: "Base URL", value: config.app?.baseUrl ?? "" },
-        { group: "Run", label: "Workers", value: String(config.run?.workers ?? 1) },
-        { group: "Run", label: "Headless", value: String(config.run?.headless ?? true) },
-        { group: "Run", label: "Output", value: config.run?.outputDir ?? "runs" },
+        { group: "Project", label: "Name", value: config.project ?? "", yours: true },
+        { group: "Project", label: "Folder", value: project.root === undefined ? "" : folderOf(project.root), ...(project.root === undefined ? {} : { whole: project.root }) },
+        { group: "Project", label: "Environment", value: config.environment ?? "test", yours: true },
+        { group: "Project", label: "Flows", value: config.flows?.dir ?? "flows", yours: true },
+        { group: "Project", label: "Bindings", value: config.bindings?.dir ?? "bindings", yours: true },
+        { group: "Run", label: "Connect using", value: adapterWords(config.adapter ?? "playwright") },
+        { group: "Run", label: "Base URL", value: config.app?.baseUrl ?? "", yours: true },
+        { group: "Run", label: "Workers", value: String(config.run?.workers ?? 1), yours: true },
+        { group: "Run", label: "Headless", value: String(config.run?.headless ?? true), yours: true },
+        { group: "Run", label: "Output", value: config.run?.outputDir ?? "runs", yours: true },
         {
           group: "Service",
           label: "Model credential",
@@ -529,7 +505,15 @@ const settingsScreen: Screen<SettingsState> = {
             ? { tone: "fail", label: "error" }
             : { tone: "abort", label: "warning" },
         code: one.code ?? "",
-        message: dotted(one.file, one.line === undefined ? undefined : `line ${one.line}`, one.message),
+        /*
+         * The file once — the check's own words often begin with it — and a
+         * line only where there is one: line 0 is the whole file (W2U-81).
+         */
+        message: dotted(
+          one.file !== undefined && (one.message ?? "").startsWith(one.file) ? undefined : one.file,
+          one.line === undefined || one.line < 1 ? undefined : `line ${one.line}`,
+          one.message,
+        ),
       })),
     };
   },

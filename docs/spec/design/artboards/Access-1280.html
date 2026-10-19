@@ -1,0 +1,65 @@
+<div class="proposal-board">
+<style>
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); width:1248px; }
+.proposal-tag b { color:#f2c66a; }
+.acc-chip { display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 4px 0 8px; border-radius:999px; border:1px solid var(--line2); background:var(--bg2); color:var(--fg); font-size:12px; white-space:nowrap; }
+.acc-chip .btn { height:20px; padding:0 8px; font-size:11.5px; }
+.acc-sec { margin:10px 16px 0; border:1px solid var(--line); border-radius:var(--r2); background:var(--bg1); overflow:hidden; }
+.acc-sec .hd { display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--dim); }
+.acc-sec .hd .spacer { flex:1; }
+.acc-row { display:grid; grid-template-columns:120px minmax(0,1fr) auto; gap:10px; align-items:center; padding:6px 12px; border-bottom:1px solid var(--line); font-size:12px; }
+.acc-row:last-child { border-bottom:none; }
+.acc-row .what { color:var(--fg2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acc-row .btn { height:22px; font-size:11.5px; padding:0 8px; }
+.inert { margin:8px 16px 0; padding:8px 10px; border:1px solid var(--line2); border-radius:var(--r2); font-size:12px; color:var(--fg2); }
+.inert .mono { color:var(--fg); }
+.decide { display:flex; flex-wrap:wrap; gap:6px; padding:10px 16px 0; }
+.decide .btn[aria-disabled="true"] { opacity:.45; }
+.stopped-bar { display:flex; align-items:center; gap:10px; margin:10px 16px 0; padding:8px 12px; border:1px solid rgba(238,106,95,0.45); background:var(--fail-soft); border-radius:var(--r2); font-size:12.5px; }
+.stopped-bar .spacer { flex:1; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> Access at 1280×800: the chip compacts to a dot, a count and Stop. Drawn before the screen exists (CA-U01).</div>
+<div class="app" style="width:1280px;height:800px;grid-template-columns:200px minmax(0,1fr) 320px">
+<header class="topbar"><div class="brand"><span class="mark"></span>Yam</div><div class="crumb"><span class="sep">/</span><span>Settings</span><span class="sep">/</span><span>Access</span></div><div class="spacer"></div><div class="palette-hint" role="button" aria-label="Command palette"><span>Search or run a command</span><kbd>⌘K</kbd></div>
+<span class="acc-chip" id="access-chip" role="status" aria-label="Stopped by you; 2 agents connected"><span class="dot" style="background:var(--fail)"></span>stopped · 2<button class="btn" id="access-chip-resume" aria-label="Resume agents">Resume</button></span>
+</header>
+@@SIDEBAR(access)
+<section class="workspace">
+  <div class="toolbar"><h1>Access</h1><span class="sub">2 agents · stopped</span><div class="spacer"></div>
+    <button class="btn" id="access-grant" aria-label="Grant">Grant <kbd>G</kbd></button>
+    <button class="btn" id="access-resume" aria-label="Resume agents">Resume</button>
+  </div>
+  <div style="flex:1;min-height:0;overflow:hidden">
+    <div class="stopped-bar" role="status"><span><b>You stopped every agent</b> at 16:02 from the menu bar. Running calls were cancelled; grants for a while were revoked, lasting ones are suspended.</span><span class="spacer"></span></div>
+    <div class="acc-sec" aria-label="Requests"><div class="hd">Requests</div>
+      <div class="empty" style="padding:10px 12px">Nothing is waiting for you.</div>
+    </div>
+    <div class="acc-sec" aria-label="Agents"><div class="hd">Agents</div>
+      <div class="acc-row"><span>Claude Code</span><span class="what">stdio · paired · stopped</span><span class="pill fail">stopped</span></div>
+      <div class="acc-row"><span>yam-on-yam</span><span class="what">stdio · unpaired · may use Yam</span><span class="pill warn">can use Yam</span></div>
+    </div>
+    <div class="acc-sec" aria-label="Grants"><div class="hd">Grants · by agent</div>
+      <div class="acc-row"><span>yam-on-yam</span><span class="what">use Yam · from its configuration · suspended</span><button class="btn" aria-label="Revoke use Yam">Revoke</button></div>
+      <div class="acc-row"><span>Claude Code</span><span class="what">use TextEdit · always · suspended</span><button class="btn" aria-label="Revoke use TextEdit">Revoke</button></div>
+    </div>
+    <div class="acc-sec" aria-label="Operating system permissions"><div class="hd">OS permissions</div>
+      <div class="acc-row"><span>Accessibility</span><span class="what">granted · held by iTerm, not Yam</span><button class="btn" aria-label="Move the broker under Yam">Move to Yam</button></div>
+    </div>
+  </div>
+</section>
+<aside class="inspector" aria-label="Why the answers are off">
+  <h3>Answers are off here</h3>
+  <h2>An agent can use Yam right now</h2>
+  <div class="inert">yam-on-yam may drive Yam, so this window cannot tell your click from its click. Answer from a terminal: <span class="mono">yam access approve ar_…</span>, or revoke its grant first.</div>
+  <div class="decide">
+    <button class="btn" aria-disabled="true" id="access-resume-inert" aria-label="Resume agents, off while an agent can use Yam">Resume</button>
+    <button class="btn" aria-disabled="true" id="access-grant-inert" aria-label="Grant, off while an agent can use Yam">Grant</button>
+  </div>
+  <h3>Still yours here</h3>
+  <div class="kv"><span>stop</span><span>always</span><span>revoke</span><span>always</span><span>deny</span><span>always</span></div>
+  <h3>Stop chord</h3>
+  <div class="kv"><span>keys</span><span>⌃⌥⇧⎋</span><span>registered</span><span>no — another app has it</span></div>
+</aside>
+<footer class="statusbar"><span>stopped by you · 16:02</span><span class="spacer"></span><span><kbd>⌘K</kbd>commands</span></footer>
+</div>
+</div>

@@ -36,21 +36,27 @@ import {
   type ScreenParams,
   type ScreenStateBase,
   needsProject,
+  APP_FIXES,
+  failureWords,
+  type FailureAction,
+  type FailureWords,
 } from "@svatah/yam-screens";
 import {
-  Alert,
   AskOverlay,
   Button,
   Chooser,
   CommandPalette,
+  FailureNotice,
   Kbd,
   RailItem,
   type PaletteRow,
+  StatusLine,
 } from "@svatah/yam-ui";
 import {
   applyHealEvent,
   applyRecordEvent,
   SCREEN_IDS,
+  type AccessState,
   type AgentsState,
   type ApiState,
   type BindingsState,
@@ -65,6 +71,8 @@ import {
 } from "@svatah/yam-screens";
 import { acceleratorFor, keysFor as appKeysFor } from "./keys.js";
 import { SessionInspector, SessionScreen } from "./Session.js";
+import { AccessChecking, AccessCheckingInspector, AccessChip, AccessInspector, AccessScreen, AccessUncheckedBar, RequestPanel, isRequestKey } from "./Access.js";
+import { ACCESS_CHECKING, refusal, useAccess } from "./access-state.js";
 import type { ServiceClient } from "../client.js";
 import { a11yVariant } from "../a11y-variant.js";
 import { bridge } from "../bridge.js";
@@ -127,15 +135,49 @@ export function Shell(props: ShellProps): React.JSX.Element {
   // Surfaces opens by default (SF-02, SF-16, T14): the app's first screen is
   // "connect to something", not a project's flows.
   const [showing, setShowing] = useState<Showing>("session");
-  const [params, setParams] = useState<ScreenParams>({});
+  const [chosen, setParams] = useState<ScreenParams>({});
+  /*
+   * The preview on unless a person turned it off (owner's UAT, 2026-10-18): Do
+   * connects without a window, so the picture is how a person sees what they
+   * act on. A default here, not in the screen, because the cockpit has no
+   * picture to show and takes the same parameters.
+   */
+  /*
+   * A recording outlives a trip to another screen (owner's UAT, 2026-10-18).
+   * Every rail click starts from no parameters, and a recording is two of them
+   * — the session and where its steps began — while the app holds that
+   * session's control. So the shell keeps them until Stop recording says it is
+   * over, and Session gets them back.
+   */
+  const [held, setHeld] = useState<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
+  const params = useMemo<ScreenParams>(() => {
+    const shown = chosen.preview === undefined ? { ...chosen, preview: true } : chosen;
+    return held !== undefined && showing === "session" && chosen.recording === undefined
+      ? { ...shown, selected: held.selected, recording: held.recording }
+      : shown;
+  }, [chosen, held, showing]);
   const [state, setState] = useState<ScreenStateBase | undefined>(undefined);
   const [tab, setTab] = useState<"editor" | "plan" | "history">("editor");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /* Whether a request's notification reaches the person, as the main process last heard from the system (W2-36). */
+  const [notifying, setNotifying] = useState<"on" | "off" | "unknown" | undefined>(undefined);
   /** An action waiting on something it declared it `needs` (TV-06). */
   const [asking, setAsking] = useState<
     { action: string; field: string; label: string; placeholder?: string } | undefined
   >(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  /** What went wrong, in words, with its action and the raw text for Details (CA-X05, EX-05). */
+  const [failure, setFailure] = useState<FailureWords | undefined>(undefined);
+  /**
+   * An action's answer on the status line: its sentence when it worked, the
+   * catalogue's when it did not — told the code the refusal came with and the
+   * action that raised it, so it says what the failure is (W2U-58).
+   */
+  const say = useCallback((text: string, worked: boolean, from: { readonly code?: string; readonly source?: string } = {}): void => {
+    const words = worked ? undefined : failureWords({ message: text, ...from });
+    setFailure(words);
+    setMessage(words?.sentence ?? text);
+  }, []);
   /**
    * What the last action answered (T15).
    *
@@ -149,10 +191,37 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * a shape the model knew and nothing could feed.
    */
   const [lastOutcome, setLastOutcome] = useState<
-    { readonly id: string; readonly ok: boolean; readonly value: unknown } | undefined
+    { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string; readonly code?: string } | undefined
   >(undefined);
   const [evidence, setEvidence] = useState<string | undefined>(undefined);
   const latest = useRef(0);
+  /*
+   * Access, on every screen (PA-09, PA-10; CA-U03): the chip in the top bar and
+   * the request panel over whatever is showing are drawn from this, loaded
+   * beside the screen rather than as it, and folded with the broker's access
+   * events as they arrive — the service passes them to the app only, which is
+   * the person on the app channel.
+   */
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /** The waiting request in Access's inspector, where ⌘⇧A goes on Access: no panel is docked there (W2U-45). */
+  const inspectorRequestRef = useRef<HTMLDivElement | null>(null);
+  // Kept newest: a load that set out before an event is not put back over it (W2-51).
+  const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.client, {})) as AccessState, [props.client]);
+  const { access, reload: loadAccess, follow: followAccess } = useAccess(loadAccessState);
+  const waitingCount = access?.requests.length ?? 0;
+  useEffect(() => {
+    if (showing !== "access") return;
+    let current = true;
+    void bridge()
+      .preferences()
+      .then((preferences) => {
+        if (current) setNotifying(preferences.notifications);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [showing, waitingCount]);
 
   const screen: ScreenId = showing;
 
@@ -161,17 +230,51 @@ export function Shell(props: ShellProps): React.JSX.Element {
   const load = useCallback(
     async (which: ScreenId, next: ScreenParams): Promise<void> => {
       const token = ++latest.current;
+      // Access is the window's state, read again here, and drawn by the effect below (W2U-42).
+      if (which === "access") {
+        await loadAccess();
+        return;
+      }
       const loaded = await screenById(which).load(props.client, next);
       // A screen the user has already left must not overwrite the one they are
       // on: two loads in flight is the ordinary case when someone clicks twice.
       if (token === latest.current) setState(loaded);
     },
-    [props.client],
+    [loadAccess, props.client],
   );
 
   useEffect(() => {
     void load(showing, params);
   }, [showing, params, load]);
+
+  /*
+   * The Access screen is the window's Access state, with the screen's own
+   * selection — not a second copy of it (W2U-42).
+   *
+   * It had its own, loaded by the load above and folded by the subscription
+   * below. The newest *load* won, and an event that came between a load
+   * setting out and its answer lost: a person allows A on Access, the window
+   * and the screen read Access again, the broker says A was decided and B
+   * arrives while those reads are out, and they come back with the state
+   * after A and before B. The table and the inspector said "Nothing is waiting
+   * for you." while the chip said a request waited, and nothing read the
+   * screen's state again until a person navigated, selected or opened Access
+   * once more. The window's state keeps the newest answer and reads again
+   * after an event (`useAccess`, W2-51), so the screen drawn from it does too.
+   */
+  useEffect(() => {
+    if (showing !== "access") return;
+    /*
+     * Before the broker's first answer, Access is still Access (W3A-45): its
+     * title, Stop every agent, and that Yam is still checking. It drew the
+     * screen that was showing before it, under Access's own actions.
+     */
+    if (access === undefined) {
+      setState(ACCESS_CHECKING);
+      return;
+    }
+    setState(params.selected === undefined ? access : { ...access, selected: params.selected });
+  }, [access, params, showing]);
 
   /* ── the live run (LLD §13.5's stream) ─────────────────────────────────── */
 
@@ -228,8 +331,11 @@ export function Shell(props: ShellProps): React.JSX.Element {
           return { ...session, record: applyRecordEvent(session.record, event) };
         }
         if (before.screen === "heal") return applyHealEvent(before as HealState, event);
+        // Access is not folded here: the screen is the window's Access state, which `followAccess` folds (W2U-42).
         return before;
       });
+      // The window's Access: folded in, and read again when the event changes more than it says (W2-51).
+      followAccess(event);
       /*
        * When the run ends, load the screen again from the files it wrote.
        *
@@ -259,7 +365,7 @@ export function Shell(props: ShellProps): React.JSX.Element {
         void load("run", next);
       }
     });
-  }, [load, props.client]);
+  }, [followAccess, load, props.client]);
 
   /* ── the failing step's screenshot ─────────────────────────────────────── */
 
@@ -314,6 +420,23 @@ export function Shell(props: ShellProps): React.JSX.Element {
       if (action === undefined || state === undefined) return;
       setPaletteOpen(false);
       /*
+       * What this window may not do now does not run, whatever asked for it —
+       * a button, the palette, a key, the name an ask was given, a failure's
+       * way out (design §10.2; W2U-44). A disabled button is how a person is
+       * told; this is what holds when something presses anyway. *Pair an
+       * agent* was the gap: its button on Session was never disabled and
+       * nothing here asked, so with an agent able to drive Yam the pairing was
+       * sent and its credential drawn on Session — an agent could mint itself
+       * a paired identity, whose requests carry no "not paired" mark and are
+       * offered Allow always.
+       */
+      const refused = refusal(action, access);
+      if (refused !== undefined) {
+        setAsking(undefined);
+        say(refused, false);
+        return;
+      }
+      /*
        * What the action said it needs, asked for before it runs (TV-06).
        *
        * The same declaration the cockpit opens a line for. `surface.connect`
@@ -328,7 +451,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         (one) => !has(one.name) && !(one.satisfiedBy ?? []).some(has),
       );
       if (missing !== undefined) {
-        setAsking({ action: id, field: missing.name, label: missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }) });
+        // The prompt as what is chosen makes it, where the action says (W3A-23).
+        setAsking({ action: id, field: missing.name, label: missing.labelFor?.(state, given) ?? missing.label, ...(missing.placeholder === undefined ? {} : { placeholder: missing.placeholder }) });
         return;
       }
       setAsking(undefined);
@@ -349,8 +473,13 @@ export function Shell(props: ShellProps): React.JSX.Element {
           // to know, and the main process is the one that knows.
           projectless: props.projectless === true,
         });
-        setMessage(outcome.message);
-        setLastOutcome({ id, ok: outcome.ok, value: outcome.value });
+        say(outcome.message, outcome.ok, { source: id, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        setLastOutcome({ id, ok: outcome.ok, value: outcome.value, message: outcome.message, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+        if (id.startsWith("access.")) void loadAccess();
+        const next = outcome.params;
+        if (next !== undefined && "recording" in next) {
+          setHeld(typeof next.recording === "number" && typeof next.selected === "string" ? { selected: next.selected, recording: next.recording } : undefined);
+        }
         const goTo = outcome.goTo;
         if (goTo !== undefined) {
           setParams({ ...params, ...outcome.params });
@@ -360,10 +489,42 @@ export function Shell(props: ShellProps): React.JSX.Element {
           void load(screen, params);
         }
       } catch (cause) {
-        setMessage(cause instanceof Error ? cause.message : String(cause));
+        const said = cause instanceof Error ? cause.message : String(cause);
+        say(said, false, { source: id });
+        setLastOutcome({ id, ok: false, value: undefined, message: said });
       }
     },
-    [load, params, props.client, screen, state],
+    [access, load, loadAccess, params, props.client, say, screen, state],
+  );
+
+  /** Why an action may not run from this window now: what a screen draws on its button, and what `runAction` holds to (W2U-44). */
+  const unavailable = useCallback(
+    (id: string): string | undefined => {
+      const action = actionById(id);
+      return action === undefined ? undefined : refusal(action, access);
+    },
+    [access],
+  );
+
+  /*
+   * A failure's way out (CA-X05). Most are registry actions; three are the
+   * app's own, because only the app can do them: load the screen again (which
+   * starts a broker that is gone), start the service again, and choose
+   * another folder.
+   */
+  const fix = useCallback(
+    (action: FailureAction): void => {
+      setFailure(undefined);
+      setMessage(undefined);
+      if (action.id === APP_FIXES.retry) void load(screen, params);
+      else if (action.id === APP_FIXES.reopen) void props.onOpenProject?.(props.project);
+      else if (action.id === APP_FIXES.chooseProject) {
+        void bridge()
+          .pickFile("directory")
+          .then((directory) => (directory === null ? undefined : props.onOpenProject?.(directory)));
+      } else void runAction(action.id, action.args ?? {});
+    },
+    [load, params, props, runAction, screen],
   );
 
   /*
@@ -371,21 +532,85 @@ export function Shell(props: ShellProps): React.JSX.Element {
    * (SF-18). Disconnect closes the session and the action that closed it is
    * no longer offered, so the button under the keyboard is removed and focus
    * fell to the document — the next Tab started over from the top of the
-   * window. After every render that leaves nothing focused, the screen's own
-   * title takes it: the start of the screen, one Tab from its first control.
+   * window. When a render leaves nothing focused because the control that had
+   * focus is gone, the screen's own title takes it: the start of the screen,
+   * one Tab from its first control.
+   *
+   * Only then (W2U-21). It took focus after any render that left nothing
+   * focused, and on arrival nothing is: the title took focus as the window
+   * opened, and the browser drew its focus mark — an accent underline — where
+   * nobody had put focus. "Session" was underlined on some states and not on
+   * others, and looked like a link.
    */
+  const hadFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const note = (event: FocusEvent): void => {
+      hadFocus.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("focusin", note);
+    return () => document.removeEventListener("focusin", note);
+  }, []);
   useEffect(() => {
     if (typeof document === "undefined") return;
     const active = document.activeElement;
-    if (active === null || active === document.body) {
-      document.getElementById("toolbar-title")?.focus();
+    const gone = hadFocus.current !== null && !hadFocus.current.isConnected;
+    if ((active === null || active === document.body) && gone) {
+      /*
+       * Without scrolling to it (W2U-13): in a short window the page scrolls,
+       * and focusing the title scrolled the request docked above it, and the
+       * chip's Stop, out of the window.
+       */
+      document.getElementById("toolbar-title")?.focus({ preventScroll: true });
     }
   }, [state]);
+
+  /*
+   * A screen opens at its top (W2U-66). The work area scrolls now, and a person
+   * who had scrolled Session down to its list would arrive halfway down the
+   * next screen they chose; in a short window the page itself scrolls
+   * (W2U-13), and one who scrolled down to the rail's last rows and chose
+   * Access arrived at the foot of Access.
+   */
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const work = document.getElementById("workspace");
+    if (work !== null) work.scrollTop = 0;
+    // A document need not have a scrolling element (jsdom has none: `undefined`, not `null`).
+    const page = document.scrollingElement;
+    if (page) page.scrollTop = 0;
+  }, [showing]);
 
   /* ── keys (LLD §13.7: ⌘K, and the accelerators on the buttons) ─────────── */
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      /*
+       * Stop, in one key from anywhere in the window (PA-08, PA-10): the chord
+       * the main process also registers for the whole desktop (CA-U04). First,
+       * so nothing open — the palette, a field — can swallow it.
+       */
+      if (event.ctrlKey && event.altKey && event.shiftKey && event.key === "Escape") {
+        event.preventDefault();
+        void runAction("access.stop");
+        return;
+      }
+      /*
+       * ⌘⇧A moves focus to a waiting request; nothing else ever does (design
+       * §16.2). To the request itself, never to one of its answers (W2U-45): it
+       * focused the panel's first enabled button, Allow until it disconnects,
+       * so ⌘⇧A then Enter allowed once the guard had lapsed — a default to
+       * Allow by keyboard. On Access, which draws no docked panel, the request
+       * is the one in the inspector, and the key went nowhere there.
+       */
+      if (isRequestKey(event)) {
+        const request = panelRef.current ?? inspectorRequestRef.current;
+        if (request !== null) {
+          event.preventDefault();
+          request.focus();
+        }
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen((open) => !open);
@@ -522,6 +747,14 @@ export function Shell(props: ShellProps): React.JSX.Element {
     })();
   };
 
+  /**
+   * Whether Access is still checking (W3A-45), by the screen's state as well as
+   * the window's (W3B-19). The first answer reaches the window a render before
+   * the screen's state follows it, and that render drew the Access screen from
+   * "still checking", which has no brokers: it threw, and the window went blank.
+   */
+  const checking = (): boolean => access === undefined || state === ACCESS_CHECKING;
+
   function screenBody(): React.ReactNode {
     if (state === undefined) return null;
     const shared = {
@@ -530,6 +763,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onAction: (id: string, args?: Readonly<Record<string, unknown>>) =>
         void runAction(id, args),
       onParams: setParams,
+      onFix: fix,
+      unavailable,
+      // The way in, for a screen that says it needs a project (W2U-91).
+      onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -590,8 +827,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return <DataScreen state={state as DataState} {...shared} />;
       case "import":
         return <ImportScreen state={state as ImportState} {...shared} />;
+      case "access":
+        return checking() ? <AccessChecking state={state} actions={actions} onAction={(id) => void runAction(id)} /> : <AccessScreen state={state as AccessState} {...shared} />;
       case "settings":
-        return <SettingsScreen state={state as SettingsState} {...shared} />;
+        return <SettingsScreen state={state as SettingsState} {...shared} {...(appearance === undefined ? {} : { appearance })} />;
       default:
         return (
           <FlowsScreen state={state as FlowsState} {...shared} tab={tab} onTab={setTab} />
@@ -610,6 +849,10 @@ export function Shell(props: ShellProps): React.JSX.Element {
       onAction: (id: string, args?: Readonly<Record<string, unknown>>) =>
         void runAction(id, args),
       onParams: setParams,
+      onFix: fix,
+      unavailable,
+      // The way in, for a screen that says it needs a project (W2U-91).
+      onOpenProject: inviteProject,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
     } as const;
     const evidenceProp = evidence === undefined ? {} : { evidence };
@@ -633,6 +876,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
         return <DataInspector state={state as DataState} {...shared} />;
       case "import":
         return <ImportInspector state={state as ImportState} {...shared} />;
+      case "access":
+        if (checking()) return <AccessCheckingInspector />;
+        return <AccessInspector state={state as AccessState} {...shared} requestRef={inspectorRequestRef} {...(notifying === undefined ? {} : { notifications: notifying })} />;
       case "settings":
         return <SettingsInspector state={state as SettingsState} {...shared} />;
       default:
@@ -641,6 +887,31 @@ export function Shell(props: ShellProps): React.JSX.Element {
         );
     }
   }
+
+  const sectionLabel = SECTIONS.find((one) => one.id === sectionOf(showing))?.label ?? "Session";
+
+  /*
+   * Light, dark or follow the machine (`EX-02`), on Settings (CA-X02).
+   *
+   * Three named options rather than a cycling button, because a button that
+   * changes on every press cannot say what the other two are. It sat in the top
+   * bar, where at 1280 px it and the access chip ran into each other; a choice a
+   * person makes once belongs where settings are, and the palette offers it too.
+   */
+  const appearance =
+    props.theme === undefined ? undefined : (
+      <Chooser
+        id="appearance"
+        label="Appearance"
+        value={props.theme.choice}
+        options={[
+          { value: "system", label: "Follow this computer" },
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ]}
+        onChange={(value) => props.theme?.choose(value as "system" | "light" | "dark")}
+      />
+    );
 
   return (
     <div className="sv-app">
@@ -660,24 +931,39 @@ export function Shell(props: ShellProps): React.JSX.Element {
           <span className="sv-crumb-sep" aria-hidden="true">
             /
           </span>
-          <b id="crumb-section">
-            {SECTIONS.find((one) => one.id === sectionOf(showing))?.label ?? "Session"}
-          </b>
-          <span className="sv-crumb-sep" aria-hidden="true">
-            /
-          </span>
-          <span id="crumb-screen">{state?.title ?? ""}</span>
+          <b id="crumb-section">{sectionLabel}</b>
+          {/*
+            The screen, unless it is the section's own name: "Session / Session"
+            said one thing twice (CA-X03).
+          */}
+          {state === undefined || state.title === sectionLabel ? null : (
+            <>
+              <span className="sv-crumb-sep" aria-hidden="true">
+                /
+              </span>
+              <span id="crumb-screen">{state.title}</span>
+            </>
+          )}
         </nav>
         <span className="sv-spacer" />
         {/*
           The project, where Automations and Activity need one (T17). Surfaces
           works without it, so this says what is open rather than gating the app.
         */}
+        {/*
+          The project's name is the one thing in the bar that may be drawn
+          short, when it is too long for its room (W2U-13); its whole, and its
+          folder, are a hover away.
+        */}
         <Button
           id="open-project"
           label={projectLabel === undefined ? "Open a project" : `Project: ${projectLabel}`}
           variant="ghost"
-          title="Choose the project whose flows, bindings and runs Automations and Activity show"
+          title={
+            projectLabel === undefined
+              ? "Choose the project whose flows, bindings and runs Automations and Activity show"
+              : `Project: ${projectLabel}, in ${props.project}. Choose the project whose flows, bindings and runs Automations and Activity show`
+          }
           onPress={inviteProject}
         />
         {/*
@@ -715,33 +1001,27 @@ export function Shell(props: ShellProps): React.JSX.Element {
           accelerator="⌘K"
           onPress={() => setPaletteOpen(true)}
         />
-        {/*
-          Light, dark or follow the machine (`EX-02`).
-
-          A preference the app has stored since it had preferences and never
-          offered: `preferences.theme` was written by nothing, so "system" was
-          not a default anybody had chosen, it was the only value there had ever
-          been. Three named options rather than a cycling button, because a
-          button that changes on every press cannot say what the other two are.
-        */}
-        {props.theme === undefined ? null : (
-          <Chooser
-            id="appearance"
-            label="Appearance"
-            value={props.theme.choice}
-            options={[
-              { value: "system", label: "System" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
-            ]}
-            onChange={(value) => props.theme?.choose(value as "system" | "light" | "dark")}
-          />
-        )}
-        <span className="sv-chip" id="service-chip">
-          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
-          service {props.serviceUrl.replace(/^https?:\/\//, "")}
-        </span>
+        <AccessChip
+          state={access}
+          onOpen={() => {
+            setParams({});
+            setShowing("access");
+          }}
+          onAction={(id, args) => void runAction(id, args)}
+        />
       </header>
+
+      {/*
+        A waiting request, docked above the work wherever a person is (PA-10,
+        CA-X02): it takes its own row, so it covers nothing and nothing covers
+        it. Not on Access, whose inspector holds the same request with the same
+        answers.
+      */}
+      {access === undefined || showing === "access" ? null : (
+        <div className="sv-request-dock">
+          <RequestPanel state={access} panelRef={panelRef} onAction={(id, args) => void runAction(id, args)} />
+        </div>
+      )}
 
       {/* ── rail ──────────────────────────────────────────────────────────── */}
       {/*
@@ -799,6 +1079,9 @@ export function Shell(props: ShellProps): React.JSX.Element {
               }}
             >
               {section.label}
+              {section.id === "settings" && (access?.requests.length ?? 0) > 0 ? (
+                <span className="sv-rail-waiting" id="rail-request-waiting" title="A request is waiting for you" />
+              ) : null}
             </button>
             {section.rail.map((one) => (
               <RailItem
@@ -842,11 +1125,18 @@ export function Shell(props: ShellProps): React.JSX.Element {
         {state === undefined ? (
           <p className="sv-empty">Loading…</p>
         ) : state.error !== undefined ? (
-          <Alert id="screen-error" tone="fail">
-            {state.error} The service is at{" "}
-            <span className="sv-mono">{props.serviceUrl}</span>; `yam serve --project{" "}
-            {props.project}` starts one by hand.
-          </Alert>
+          <>
+            {/*
+              Access that could not be checked keeps Stop every agent above its
+              failure (W2U-24): a stop needs no answer from the broker.
+            */}
+            {state.screen === "access" ? <AccessUncheckedBar state={state as AccessState} actions={actions} onAction={(id) => void runAction(id)} /> : null}
+            <ScreenFailure
+              raw={state.error}
+              context={`Yam's service: ${props.serviceUrl}\nThe project: ${props.project}\nTo start the service by hand: yam serve ${props.project}`}
+              onFix={fix}
+            />
+          </>
         ) : (
           screenBody()
         )}
@@ -858,14 +1148,40 @@ export function Shell(props: ShellProps): React.JSX.Element {
       </aside>
 
       {/* ── status bar ────────────────────────────────────────────────────── */}
+      {/*
+        One sentence that wraps rather than being cut at the window's edge, with
+        the raw message behind Details (CA-X02, EX-05).
+      */}
       <footer className="sv-statusbar">
-        <span id="status-context">{message ?? state?.status ?? ""}</span>
-        <span className="sv-spacer" />
-        <span>
-          <Kbd>⌘K</Kbd> commands
+        <StatusLine
+          id="status-context"
+          label="Status"
+          /*
+           * What the screen said, as it said it (W2U-16). A status is a name as
+           * often as a sentence — data.yaml, the run comp, the binding
+           * checkout.pay-button — and capitalising its first letter here made
+           * those "Data.yaml", "Comp" and "Checkout.pay-button". A sentence is
+           * written as one where it is made, in the screens' model.
+           */
+          message={message ?? state?.status ?? ""}
+          {...(failure === undefined ? {} : { tone: "fail" as const })}
+          {...(failure === undefined || failure.details === failure.sentence ? {} : { details: failure.details })}
+          {...(failure?.action === undefined
+            ? {}
+            : { action: { id: "status-fix", label: failure.action.label, onPress: () => fix(failure.action!) } })}
+        />
+        {/* Whether Yam's service answers; its address is a hover away (EX-04). */}
+        <span className="sv-statusbar-service" id="service-chip" title={props.serviceUrl}>
+          <span className="sv-dot sv-tone-pass" aria-hidden="true" />
+          Yam is running
         </span>
-        <span>
-          <Kbd>?</Kbd> keys
+        <span className="sv-statusbar-keys">
+          <span>
+            <Kbd>⌘K</Kbd> commands
+          </span>
+          <span>
+            <Kbd>?</Kbd> keys
+          </span>
         </span>
       </footer>
 
@@ -873,6 +1189,8 @@ export function Shell(props: ShellProps): React.JSX.Element {
         <AskOverlay
           id="sv-ask"
           label={asking.label}
+          // The button says what it will do, not "Connect" whatever was asked (CA-U03).
+          submitLabel={actionById(asking.action)?.label ?? "Continue"}
           {...(asking.placeholder === undefined ? {} : { placeholder: asking.placeholder })}
           onCancel={() => setAsking(undefined)}
           onSubmit={(value) => {
@@ -890,5 +1208,24 @@ export function Shell(props: ShellProps): React.JSX.Element {
         onChoose={goTo}
       />
     </div>
+  );
+}
+
+/**
+ * A screen that could not load, said as what happened and what to do (CA-X05,
+ * EX-05): the catalogue's sentence and action, and behind Details what the
+ * system said with where the service is — never the path or the address on
+ * the screen itself.
+ */
+function ScreenFailure(props: { readonly raw: string; readonly context: string; readonly onFix: (action: FailureAction) => void }): React.JSX.Element {
+  const words = failureWords({ message: props.raw, source: "load" });
+  const action = words.action ?? { id: APP_FIXES.retry, label: "Try again" };
+  return (
+    <FailureNotice
+      id="screen-error"
+      sentence={words.sentence}
+      action={{ id: "screen-error-fix", label: action.label, onPress: () => props.onFix(action) }}
+      details={`${words.details}\n\n${props.context}`}
+    />
   );
 }

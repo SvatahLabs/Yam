@@ -115,6 +115,14 @@ export interface HealOptions {
    */
   readonly apply?: boolean;
   readonly onProgress?: (message: string) => void;
+  /**
+   * A stop (W2-05, computer-control design §8 step 3): an agent's heal is in
+   * the MCP server's process, and a person's stop reached it nowhere, so it
+   * replayed, relocalized and applied its repairs after the stop. Heard
+   * between failures and between the steps of a replay: the failure under way
+   * is finished, none after it is begun, and nothing is written.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** Run the heal job. Nothing is written; the caller decides what to do with the diff. */
@@ -125,6 +133,8 @@ export async function heal(options: HealOptions): Promise<HealReport> {
   const results: HealResult[] = [];
 
   for (const input of options.inputs) {
+    // After a stop no failure is begun (W2-05); the one under way was finished.
+    if (options.signal?.aborted === true) break;
     results.push(await healOne(input, store, options));
     options.onProgress?.(`${input.id}: ${results[results.length - 1]!.outcome}`);
   }
@@ -147,7 +157,8 @@ export async function heal(options: HealOptions): Promise<HealReport> {
   const repaired = results.filter((r) => r.outcome === "repaired").length;
   const regrounded = results.filter((r) => r.outcome === "regrounded").length;
 
-  const applied = options.apply === true && changes.length > 0;
+  // A heal a person stopped writes no repair, whatever it found before the stop (W2-05).
+  const applied = options.apply === true && changes.length > 0 && options.signal?.aborted !== true;
   if (applied) store.save();
 
   return {
@@ -221,6 +232,7 @@ async function healOne(
   try {
     reached = await replayer.toFailure(input, surface, {
       ...(options.storyInputs === undefined ? {} : { inputs: options.storyInputs }),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch (error) {
     reached = "unreachable";

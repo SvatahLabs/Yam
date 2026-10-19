@@ -73,6 +73,8 @@ const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 40));
 
 /** The bytes a terminal sends for a key as the table spells it. */
 function bytesFor(key: string): string {
+  /* Enter is a carriage return on the wire, and `Enter` in the key map (W2U-34). */
+  if (key === "Enter") return "\r";
   if (key.startsWith("^") && key.length === 2) {
     /* `^s` is byte 0x13: the letter's position in the alphabet. */
     return String.fromCharCode(key.toLowerCase().charCodeAt(1) - 96);
@@ -131,7 +133,8 @@ async function pressed(
    * the whole path a person takes, and the half that was missing — `c` refused
    * with "Enter a URL to connect to" and there was nowhere to enter one.
    */
-  if ((action.needs ?? []).length > 0) {
+  // Each of them, in turn, as a person answers them: Grant asks for four (CA-U05).
+  for (const _need of action.needs ?? []) {
     stdin.write("example.com");
     await settle();
     stdin.write("\r");

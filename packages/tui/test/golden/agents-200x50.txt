@@ -1,10 +1,10 @@
- yam Agents and tools  yam-fixtures  http://127.0.0.1:55702                                                                                         0 exposed · 0 refused · 0 invocations  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Agents and tools  yam-fixtures                                                                                                                 0 exposed · 0 refused · 0 invocations  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
 │ 1 Tools · 0                    │┃ 2 Invocations                                                                                                        ┃│ 3 Tool                                     │
-│ no story is exposed as a tool… │┃ no agent has called a tool yet · run `yam tool serve` to expose them                                                 ┃│ no tool selected · press ↑↓ to choose one  │
-│                                │┃                                                                                                                      ┃│                                            │
-│                                │┃                                                                                                                      ┃│                                            │
+│ no story is exposed as a tool  │┃ no agent has called a tool yet · run yam tool serve to expose them                                                   ┃│ no tool selected · press ↑↓ to choose one  │
+│ · run yam tool serve --expose  │┃                                                                                                                      ┃│                                            │
+│ to choose them                 │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
 │                                │┃                                                                                                                      ┃│                                            │
@@ -45,6 +45,6 @@
 │ 4 Refused                                                                                                                                                                                            │
 │ every exposed story is idempotent                                                                                                                                                                    │
 │                                                                                                                                                                                                      │
-│ `yam tool serve` exposes them over MCP                                                                                                                                                               │
+│ yam tool serve exposes them over MCP                                                                                                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen   open the invocation's run  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open run  [ ] screen  q quit

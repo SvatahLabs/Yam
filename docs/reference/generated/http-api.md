@@ -25,7 +25,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `GET` | `/data` | Run data, with secrets redacted |
 | `GET` | `/runs/{id}/screenshots/{name}` | A screenshot a run wrote |
 | `POST` | `/api/request` | Execute one API request ad hoc |
-| `PUT` | `/api/{name}` | Save a named request under api/<name>.yaml |
+| `PUT` | `/api/{name}` | Save a named request into the file that declares its name |
 | `GET` | `/api` | Named API requests |
 | `POST` | `/record` | Start a recording session; decisions arrive on the stream |
 | `POST` | `/capture` | Record a flow from what a person does; sentences arrive on the stream |
@@ -33,6 +33,7 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/record/{id}/decision` | Accept, re-pick or reject the grounding a session is waiting on |
 | `POST` | `/record/{id}/stop` | Stop a recording session |
 | `POST` | `/migrate` | Import a Yam prototype's electron-db directory into this project |
+| `POST` | `/browser/install` | Install the browser this build drives (CA-X05) |
 | `POST` | `/bindings/verify` | Dry-resolve the store, or one binding |
 | `POST` | `/heal` | Heal a run; proposals arrive on the stream |
 | `POST` | `/surface/{session}/snapshot` | The driven session's snapshot, for the picker and the explorer |
@@ -54,8 +55,37 @@ OpenAPI 3.1.0, service version 0.2.0. The document itself is `openApiDocument()`
 | `POST` | `/sessions/{session}/control` | Take, release or report who holds a target (T16, SF-13) |
 | `POST` | `/sessions/{session}/request` | Send an HTTP request on an HTTP surface (T15, SF-04) |
 | `POST` | `/sessions/{session}/screenshot` | Take a screenshot of the current surface (SF-11) |
+| `POST` | `/sessions/{session}/input` | Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) |
 | `GET` | `/sessions/{session}/screenshot.png` | A picture of the surface, as PNG bytes, for the desktop's preview |
 | `GET` | `/events` | The event stream (WebSocket) |
 | `GET` | `/events/sse` | The event stream (server-sent events) |
+| `GET` | `/access` | What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person) |
+| `GET` | `/access/requests` | Requests waiting for a person (person) |
+| `POST` | `/access/requests` | Ask the person, once, for what a task needs, with a reason (an agent, about itself) |
+| `POST` | `/access/requests/{id}/approve` | Approve a request: once, until the agent disconnects, or for a time (person) |
+| `POST` | `/access/requests/{id}/deny` | Deny a request, or for good; an agent may withdraw its own |
+| `GET` | `/access/grants` | Every grant, by agent and permission (person) |
+| `POST` | `/access/grants` | Grant a permission to an agent (person) |
+| `DELETE` | `/access/grants/{id}` | Revoke a grant (person; an agent its own) |
+| `GET` | `/access/shares` | The sessions a person has shared, and with which agent (person) |
+| `POST` | `/access/shares` | Share a session with an agent (person) |
+| `DELETE` | `/access/shares/{session}/{agent}` | Take back a session shared with an agent (person) |
+| `POST` | `/access/chord` | Say whether the app's global stop chord is registered (person, the app) |
+| `POST` | `/access/confirmations` | Confirm an agent configuration's launch grants, once (person) |
+| `POST` | `/access/stop` | Stop every agent, or one, now (anyone: a stop only lowers access) |
+| `POST` | `/access/resume` | Let agents act again after a stop (person) |
+| `GET` | `/access/log` | The audit, verified with ?verify=true (person) |
+| `GET` | `/access/os` | The operating system's permissions (person) |
+| `POST` | `/access/os/{permission}` | Ask the operating system for a permission (person) |
+| `GET` | `/access/agents` | Every agent, connected or gone (person) |
+| `POST` | `/access/agents` | Pair an agent: a record with its own credential, and the configuration that carries it (person) |
+| `PATCH` | `/access/agents/{id}` | Rename an agent (person) |
+| `DELETE` | `/access/agents/{id}` | Forget an agent and its grants (person) |
+| `GET` | `/access/controls` | What Yam may control and which programs it knows: each switch, and each known program (person) |
+| `POST` | `/access/controls/switches` | Turn one capability Off, to Ask, or Allowed (person) |
+| `POST` | `/access/controls/known` | Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) |
+| `DELETE` | `/access/controls/known/{id}` | Take a program off the known programs (person) |
+| `POST` | `/access/broker/adopt` | Move the broker under the app (person) |
+| `POST` | `/decide` | Ask the decision point about an operation that runs outside the broker |
 | `GET` | `/openapi.json` | This document |
 | `GET` | `/health` | Liveness, for the app's spawn handshake |

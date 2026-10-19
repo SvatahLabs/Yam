@@ -32,7 +32,7 @@
  * drives, and they are what keeps the gate from grading its own homework.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -345,6 +345,46 @@ function startAppWithDebugging(
     if (alive().length > 0) spawnSync("pkill", ["-f", executable], { encoding: "utf8" });
   };
 
+  /*
+   * A packaged Yam refuses a debugging port unless the developer setting is on
+   * in its profile (design §10.2, D11). This run starts it on a throwaway
+   * profile with the setting on (owner, 2026-10-10, W1B-31), never the
+   * person's own: the port opens on this instance only, the person's setting,
+   * recent projects and window are not touched, and so it runs off a person
+   * channel — in CI — as well as from a person's terminal. The profile's Recent
+   * list holds the fixtures project, which the self flows open through it.
+   */
+  const profile = mkdtempSync(join(tmpdir(), "yam-self-profile-"));
+  chmodSync(profile, 0o700);
+  const setting = join(profile, "developer.json");
+  writeFileSync(setting, `${JSON.stringify({ allowDebugging: true })}\n`, { mode: 0o600 });
+  chmodSync(setting, 0o600);
+  writeFileSync(
+    join(profile, "preferences.json"),
+    `${JSON.stringify({ theme: "system", window: { width: 1440, height: 900 }, recentProjects: [join(root, "evals", "fixtures")] }, null, 2)}\n`,
+    { mode: 0o600 },
+  );
+  /*
+   * And a broker of its own (W2-10). The person's broker state is where their
+   * profile is, `~/Library/Application Support/yam` on macOS, and the app's
+   * service starts its broker there unless told otherwise: this run's calls
+   * would be in the person's audit, its broker in their registry, and its Stop
+   * would reach every broker on their account. `open` passes none of this
+   * process's environment, so both are named for it.
+   */
+  const brokerState = join(profile, "broker");
+  const stopRegistry = join(profile, "stop-registry");
+  const stopAndPutBack = (): void => {
+    stop();
+    try {
+      process.kill((JSON.parse(readFileSync(join(brokerState, "broker.json"), "utf8")) as { pid: number }).pid, "SIGTERM");
+    } catch {
+      // No broker started, or it went with the app.
+    }
+    rmSync(profile, { recursive: true, force: true });
+  };
+  io.err(`  the app runs on a profile of its own (${profile}), with debugging allowed in it only`);
+
   stop();
   const port = 9400 + Math.floor(Math.random() * 90);
   const open = ["-n", "-F"];
@@ -356,18 +396,22 @@ function startAppWithDebugging(
    * never appears — and the self flows open the fixtures project through the
    * Recent list, which is the gesture T11.2's Validate names. Two sides looking
    * at applications that started differently is the one thing a parity gate
-   * must not do. `node scripts/seed-app-recents.mjs` is what puts the project
-   * in that list.
+   * must not do. This profile's list holds the project, written above; the
+   * accessibility side still starts the app on the person's own profile
+   * (W2-06), where `node scripts/seed-app-recents.mjs --my-profile` puts it.
    */
   for (const [name, value] of Object.entries({
     YAM_A11Y: "1",
     YAM_APP_DEBUG: "1",
     YAM_CLI: join(root, "packages", "cli", "dist", "bin.js"),
+    YAM_BROKER_STATE_DIR: brokerState,
+    YAM_STOP_REGISTRY: stopRegistry,
   })) {
     open.push("--env", `${name}=${value}`);
   }
-  open.push("-a", bundle, "--args", `--remote-debugging-port=${port}`);
+  open.push("-a", bundle, "--args", `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`);
   if (spawnSync("open", open, { encoding: "utf8" }).status !== 0) {
+    rmSync(profile, { recursive: true, force: true });
     return { ...noop, error: `\`open\` refused to launch ${bundle}` };
   }
   io.err(`  started the app with a DevTools endpoint on ${port}…`);
@@ -375,10 +419,10 @@ function startAppWithDebugging(
   const url = `http://127.0.0.1:${port}`;
   for (let waited = 0; waited < 60_000; waited += 500) {
     const asked = spawnSync("curl", ["-sf", `${url}/json/version`], { encoding: "utf8" });
-    if (asked.status === 0) return { url, stop };
+    if (asked.status === 0) return { url, stop: stopAndPutBack };
     spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 500)"]);
   }
-  stop();
+  stopAndPutBack();
   return { ...noop, error: `the app published no DevTools endpoint on ${port} within 60 s` };
 }
 
@@ -684,6 +728,8 @@ export async function evalSelfCommand(args: ParsedArgs, io: CommandIo): Promise<
     }
   }
 
+  const runContext: RunContext = context;
+
   const answers = new Map<string, SourceAnswers>();
   const sources = sourcesFor(catalogue, reportsDir);
   for (const name of [...wanted].sort()) {
@@ -709,7 +755,7 @@ export async function evalSelfCommand(args: ParsedArgs, io: CommandIo): Promise<
       });
       continue;
     }
-    answers.set(name, source.run(context));
+    answers.set(name, source.run(runContext));
   }
 
   const verdictFor = (spec: SideSpec | undefined): SideResult => {

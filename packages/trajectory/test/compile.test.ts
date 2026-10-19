@@ -91,7 +91,9 @@ describe("each call kind becomes its canonical sentence", () => {
     expect(sentenceForAct("setChecked", { checked: false }, at)).toBe(
       "Uncheck the Sign in button",
     );
-    expect(sentenceForAct("press", { key: "Enter" }, undefined)).toBe('Press the "Enter" key');
+    // The grammar's pattern 11: `Press "<key>"`, and `Press "<key>" in the <target>` (W3B-64).
+    expect(sentenceForAct("press", { key: "Enter" }, undefined)).toBe('Press "Enter"');
+    expect(sentenceForAct("press", { key: "Tab" }, "the username field")).toBe('Press "Tab" in the username field');
     expect(sentenceForAct("navigate", { url: "/login" }, undefined)).toBe('Open "/login"');
     expect(sentenceForAct("refresh", {}, undefined)).toBe("Refresh the page");
   });
@@ -206,6 +208,33 @@ describe("grouping and the proposal (LLD §13.4)", () => {
     expect(JSON.stringify(a.proposal)).toBe(JSON.stringify(b.proposal));
   });
 
+  it("names a recording with no intent after its first sentence, not the placeholder (owner's UAT)", () => {
+    // A person's steps in Do carry no intent; the story was "(no intent recorded)".
+    const recorded = [
+      { ...line({ seq: 1, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name: "Dashboard" }) }), intent: undefined },
+    ] as unknown as TrajectoryLine[];
+    const compiled = compileTrajectory(recorded, { now: "2026-09-04T00:00:00.000Z" });
+    expect(compiled.proposal.name).toBe("click-the-dashboard-link");
+    expect(compiled.proposal.flow).not.toContain("no intent recorded");
+  });
+
+  it("keeps each call with no intent as a step of its own (owner's UAT)", () => {
+    // Four clicks in Do were one step: "no intent" was read as one shared intent.
+    const click = (seq: number, name: string): TrajectoryLine =>
+      ({ ...line({ seq, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name }) }), intent: undefined }) as unknown as TrajectoryLine;
+    const compiled = compileTrajectory([click(1, "Dashboard"), click(2, "Docs"), click(3, "Widgets")], { now: "2026-09-04T00:00:00.000Z" });
+    expect(compiled.steps.total).toBe(3);
+    for (const name of ["Dashboard", "Docs", "Widgets"]) expect(compiled.proposal.flow).toContain(`Click the ${name} link`);
+  });
+
+  it("says a recording was recorded, not what an agent said (owner's UAT)", () => {
+    const click = { ...line({ seq: 1, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name: "Docs" }) }), intent: undefined } as unknown as TrajectoryLine;
+    const recorded = compileTrajectory([click], { now: "2026-09-04T00:00:00.000Z", recorded: true }).proposal.flow;
+    expect(recorded).toMatch(/^\/\/ Recorded in Do\./);
+    expect(recorded).not.toContain("agent");
+    expect(compileTrajectory([click], { now: "2026-09-04T00:00:00.000Z" }).proposal.flow).toMatch(/^\/\/ Proposed from a trajectory/);
+  });
+
   it("compiles nothing from an empty trajectory, and says so rather than throwing", () => {
     const compiled = compileTrajectory([], { now: "2026-09-04T00:00:00.000Z" });
     expect(compiled.steps).toEqual({ total: 0, compiled: 0, rate: 0 });
@@ -263,5 +292,95 @@ describe("a withheld secret becomes an input, never text (SF-15)", () => {
     expect(compiled.proposal.flow).toContain("Type {input.passwordField} into the Password field");
     expect(compiled.proposal.flow).not.toContain("[REDACTED]");
     expect(compiled.proposal.story).toBeDefined();
+  });
+});
+
+/*
+ * A display session's events (computer-control CC-13, CC-21; CA-K07,
+ * CA-K10). The broker records what each was and what hit-testing found, never
+ * where; the compiler makes a pointer event on an element that element's
+ * sentence with an unverified binding, and one on an unlabelled region a line
+ * to write, each its own step whatever the intent.
+ */
+describe("events on the screen become steps, never points (CC-13, CC-21)", () => {
+  const input = (seq: number, args: Record<string, unknown>, intent?: string): TrajectoryLine =>
+    ({ seq, at: `2026-10-14T00:00:0${String(seq)}.000Z`, call: "input", args, ...(intent === undefined ? {} : { intent }) }) as TrajectoryLine;
+  const save = { role: "button", name: "Save", description: "Save the document" };
+
+  it("re-grounds a click on an element to its sentence, and a click on nothing labelled to a line to write", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "click", application: "gedit", element: save }),
+        input(2, { type: "click", application: "mypaint" }),
+        input(3, { type: "click", count: 2, application: "gedit", element: save }),
+        input(4, { type: "click", button: "right", application: "gedit", element: save }),
+        input(5, { type: "key", keys: "ctrl+s", application: "gedit" }),
+        input(6, { type: "type", value: "[REDACTED]", application: "gedit" }),
+        input(7, { type: "wait", durationMs: 100 }),
+        input(8, { type: "drag", application: "mypaint" }),
+      ],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Pixels" },
+    );
+    const flow = compiled.proposal.flow;
+    expect(flow).toMatch(/^ {2}Click the Save button$/m);
+    expect(flow).toMatch(/^ {2}Double-click the Save button$/m);
+    expect(flow).toMatch(/^ {2}Right-click the Save button$/m);
+    expect(flow.match(/a pixel action on an unlabelled region in mypaint/g)).toHaveLength(2);
+    expect(flow).toContain("typing in gedit");
+    // A sub-second pause is pacing, not a step; every other event is a step of its own under one (absent) intent.
+    expect(compiled.steps.total).toBe(7);
+    // One binding, for the one element, unverified, keyed by its application.
+    expect(compiled.proposal.bindings.map((one) => one.id)).toEqual(["proposed.gedit.save-button"]);
+    const entry = compiled.proposal.bindings[0]!.entries[0]!;
+    expect(entry.verified).toBe(false);
+    expect(entry.context).toMatchObject({ platform: "desktop", pattern: "gedit" });
+    expect(entry.fingerprint.box).toEqual([0, 0, 0, 0]);
+    expect(entry.candidates[0]).toMatchObject({ by: "role", role: "button", name: "Save" });
+  });
+
+  // W3B-63: a click in a page carries its URL and no application; its binding is the web's, by the URL's path.
+  it("keys a page's element by its URL's path, on the web", () => {
+    const compiled = compileTrajectory(
+      [{ ...input(1, { type: "click", element: { role: "button", name: "Save" } }), url: "http://127.0.0.1:4000/pixels?x=1" } as TrajectoryLine],
+      { now: "2026-10-14T00:00:00.000Z" },
+    );
+    expect(compiled.proposal.flow).toMatch(/^ {2}Click the Save button$/m);
+    expect(compiled.proposal.bindings.map((one) => one.id)).toEqual(["proposed.pixels.save-button"]);
+    expect(compiled.proposal.bindings[0]!.entries[0]!.context).toMatchObject({ platform: "web", pattern: "/pixels" });
+  });
+
+  /*
+   * W3B-64: a key became `Press the "Tab" key`, which no sentence pattern
+   * matches (E_NO_MATCH), so every promoted key was a line to write.
+   */
+  it("makes a named key or a shortcut a Press step the grammar takes, and a run of keys a line to write", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "key", keys: "Tab", application: "chrome" }),
+        input(2, { type: "key", keys: "ctrl+s", application: "gedit" }),
+        input(3, { type: "key", keys: "Escape" }),
+        input(4, { type: "key", keys: "ctrl+a Delete", application: "gedit" }),
+        input(5, { type: "key", keys: "Tab", repeat: 3, application: "chrome" }),
+        { seq: 6, at: "2026-10-14T00:00:06.000Z", call: "act", args: { action: "press", args: { key: "Enter" } } } as TrajectoryLine,
+      ],
+      { now: "2026-10-14T00:00:00.000Z", storyName: "Keys" },
+    );
+    expect(compiled.proposal.story?.steps.map((one) => one.text)).toEqual(['Press "Tab"', 'Press "ctrl+s"', 'Press "Escape"', 'Press "Enter"']);
+    expect(compiled.steps).toMatchObject({ total: 6, compiled: 4 });
+    expect(compiled.proposal.flow).not.toContain("E_NO_MATCH");
+    expect(compiled.proposal.flow).toContain('keys "ctrl+a Delete" in gedit: one Press step says one key or shortcut');
+    expect(compiled.proposal.flow).toContain('"Tab" pressed 3 times in chrome: one Press step says one key or shortcut');
+  });
+
+  it("says a failed event failed, and folds nothing into the step before", () => {
+    const compiled = compileTrajectory(
+      [
+        input(1, { type: "click", application: "gedit", element: save }, "save it"),
+        { ...input(2, { type: "click", application: "gedit", element: save }, "save it"), error: "The helper stopped answering." },
+      ],
+      { now: "2026-10-14T00:00:00.000Z" },
+    );
+    expect(compiled.steps.total).toBe(2);
+    expect(compiled.proposal.flow).toContain("a click in gedit that failed: The helper stopped answering.");
   });
 });

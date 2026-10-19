@@ -51,7 +51,7 @@ import {
 import { compile } from "@svatah/yam-compiler";
 import { elementId, readFlow, TargetDictionary } from "@svatah/yam-spec";
 import type { TrajectoryLine } from "./capture.js";
-import { draftFor, type DraftStep } from "./sentence.js";
+import { draftFor, NO_INTENT, type DraftStep } from "./sentence.js";
 
 export interface CompileTrajectoryOptions {
   /** The story the draft declares. Defaults to the first intent. */
@@ -65,6 +65,8 @@ export interface CompileTrajectoryOptions {
    * Defaults to `proposed`, which is where an unreviewed binding belongs.
    */
   readonly app?: string;
+  /** A person's own steps, recorded in Do: the header says so, not that an agent proposed them. */
+  readonly recorded?: boolean;
 }
 
 export interface CompiledTrajectory {
@@ -100,22 +102,27 @@ export function compileTrajectory(
    * words, which is a line a person can rewrite.
    */
   const review: Array<{ intent: string; why: string }> = [];
+  // By step, not by intent: two events under one intent are two lines, each with its own reason (CC-21).
+  const whyOf = new Map<DraftStep, string>();
   const accepted: DraftStep[] = [];
 
   for (const draft of drafts) {
     if (draft.sentence === undefined) {
-      review.push({ intent: draft.intent, why: draft.why ?? "no sentence could be drafted" });
+      const why = draft.why ?? "no sentence could be drafted";
+      review.push({ intent: draft.intent, why });
+      whyOf.set(draft, why);
       continue;
     }
     const problem = tier1Refusal(draft.sentence, storyName, draft.secretInput);
     if (problem !== undefined) {
       review.push({ intent: draft.intent, why: problem });
+      whyOf.set(draft, problem);
       continue;
     }
     accepted.push(draft);
   }
 
-  const flow = renderFlow(storyName, drafts, accepted, review);
+  const flow = renderFlow(storyName, drafts, accepted, whyOf, options.recorded === true);
 
   /*
    * The plan fragment, from the draft that was just written — so the `story` on
@@ -216,7 +223,14 @@ function group(lines: readonly TrajectoryLine[]): DraftStep[] {
     const draft = draftFor(line);
     if (draft === undefined) continue;
     const last = out[out.length - 1];
-    if (last !== undefined && last.intent === draft.intent) {
+    /*
+     * A display session's events are a step each (CC-21): see `DraftStep.alone`.
+     * So is a call with no intent: none is not one shared intent, and a
+     * person's recording in Do, which has none, became one step however many
+     * things were clicked (owner's UAT, 2026-10-18).
+     */
+    const shared = last !== undefined && last.intent === draft.intent && draft.intent !== NO_INTENT;
+    if (last !== undefined && shared && draft.alone !== true && last.alone !== true) {
       out[out.length - 1] = { ...draft, seq: [...last.seq, ...draft.seq] };
       continue;
     }
@@ -233,9 +247,17 @@ function group(lines: readonly TrajectoryLine[]): DraftStep[] {
  * thing the agent actually did is the closest thing to what the story is for —
  * and a reviewer renames it anyway, which is what a proposal is.
  */
+/*
+ * The first step's own words, else its sentence. A person's recording carries
+ * no intent, and the placeholder for one named the story "(no intent
+ * recorded)" and its file `no-intent-recorded.flow` (owner's UAT, 2026-10-18).
+ */
 function nameFor(drafts: readonly DraftStep[]): string {
-  const first = drafts[0]?.intent.trim();
-  return first === undefined || first === "" ? "Proposed story" : capitalise(first);
+  const first = drafts[0];
+  const intent = first?.intent.trim();
+  if (intent !== undefined && intent !== "" && intent !== NO_INTENT) return capitalise(intent);
+  const sentence = first?.sentence?.trim();
+  return sentence === undefined || sentence === "" ? "Proposed story" : capitalise(sentence);
 }
 
 function capitalise(text: string): string {
@@ -337,27 +359,40 @@ function renderFlow(
   storyName: string,
   drafts: readonly DraftStep[],
   accepted: readonly DraftStep[],
-  review: ReadonlyArray<{ intent: string; why: string }>,
+  whyOf: ReadonlyMap<DraftStep, string>,
+  recorded: boolean,
 ): string {
   const acceptedSet = new Set(accepted);
+  const header = recorded
+    ? [
+        `// Recorded in Do. Not reviewed, not run.`,
+        `//`,
+        `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
+        `// comments naming what was done. The bindings beside this file are`,
+        `// \`verified: false\` until a run confirms them.`,
+      ]
+    : [
+        `// Proposed from a trajectory (REQ-BEH-4, LLD §13.4). Not reviewed, not run.`,
+        `//`,
+        `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
+        `// comments carrying what the agent said it was doing. The bindings beside this`,
+        `// file are \`verified: false\` — no run has confirmed any of them.`,
+      ];
   const lines = [
-    `// Proposed from a trajectory (REQ-BEH-4, LLD §13.4). Not reviewed, not run.`,
-    `//`,
-    `// ${accepted.length} of ${drafts.length} step(s) compile; the rest are \`// review:\``,
-    `// comments carrying what the agent said it was doing. The bindings beside this`,
-    `// file are \`verified: false\` — no run has confirmed any of them.`,
+    ...header,
     ``,
     `story: ${storyName}`,
     ...secretInputsLine(accepted),
   ];
 
   for (const draft of drafts) {
-    lines.push(`  // ${draft.intent}`);
+    // The caller's own words above its step; a step that had none gets no comment.
+    if (draft.intent !== NO_INTENT) lines.push(`  // ${draft.intent}`);
     if (acceptedSet.has(draft)) {
       lines.push(`  ${draft.sentence}`);
       continue;
     }
-    const why = review.find((one) => one.intent === draft.intent)?.why ?? "could not be phrased";
+    const why = whyOf.get(draft) ?? "could not be phrased";
     lines.push(
       `  // review: ${draft.sentence ?? "(no sentence)"}`,
       `  //   ${why}`,
@@ -390,7 +425,8 @@ function bindingsFor(
 
   for (const draft of accepted) {
     if (draft.element === undefined) continue;
-    const page = pageOf(draft.url);
+    // A display session's element is keyed by its application, not a URL (CC-21).
+    const page = draft.context === undefined ? pageOf(draft.url) : elementId(draft.context.page);
     const id = `${app}.${page}.${elementId(draft.element.phrase)}`;
     const existing = byId.get(id);
     if (existing !== undefined) {
@@ -408,7 +444,7 @@ function bindingsFor(
       entries: [
         {
           context: {
-            pattern: patternOf(draft.url),
+            pattern: draft.context?.pattern ?? patternOf(draft.url),
             /*
              * The page's structural hash at the moment of the call, not the
              * element's context hash.
@@ -423,7 +459,7 @@ function bindingsFor(
              * with the narrow one. Another reason these are `verified: false`.
              */
             hash: draft.snapshotHash ?? canonicalHash(describe),
-            platform: "web",
+            platform: draft.context?.platform ?? "web",
           },
           candidates: candidatesFor(describe),
           fingerprint: {
@@ -526,9 +562,17 @@ function notesFor(
   accepted: number,
 ): string[] {
   const looks = lines.filter((line) => line.call === "snapshot").length;
+  const pixels = lines.filter((line) => line.call === "input").length;
   return [
     `${lines.length} trajectory line(s) → ${drafts.length} step(s); ` +
       `${accepted} compile at Tier 1.`,
+    ...(pixels === 0
+      ? []
+      : [
+          `${pixels} event(s) on the screen: none is kept as a point, and a flow never replays one (CC-13). ` +
+            "A pointer event on an element hit-testing found is that element's sentence with an unverified " +
+            "binding; one on an unlabelled region is a line to write (CC-21).",
+        ]),
     `${looks} snapshot call(s) are not steps: an agent taking a snapshot is looking, ` +
       "and a replay resolves whatever it needs.",
     "Every binding is `verified: false`: no run has confirmed any of them, and the " +

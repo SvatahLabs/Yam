@@ -1,0 +1,1625 @@
+/**
+ * Access, the chip and the request panel (PA-09, PA-10, computer-control
+ * design §16.2; CA-U03; in a person's words since CA-X04).
+ *
+ * Every value is the model's `AccessState`; every button is an action from the
+ * registry, run by the shell. What this file decides is where each goes on a
+ * page — and three things a renderer must hold to, because a person's answer
+ * is the point of all of it:
+ *
+ *   * a request never takes focus and never has a default: no button is the
+ *     primary, Enter on arrival does nothing, and clicks are ignored for
+ *     750 ms after it appears, so a person mid-click — or an agent timing its
+ *     request to their next click — cannot answer it by accident;
+ *   * while an agent may drive Yam, the controls that raise access are inert
+ *     and say to answer from a terminal (design §10.2); lowering access never
+ *     is;
+ *   * an agent's own words are shown quoted, under a label saying whose they
+ *     are, and a request for a shell or a terminal says it is a request for
+ *     everything.
+ *
+ * And, since CA-X04, what it says is a person's: an ask is a sentence — "start
+ * `bash -c npm run build`" — with its scope exactly as asked; a time is "in 6
+ * minutes", with the exact time a hover away; an agent is the name the person
+ * knows, with its folder only when that is what tells two apart; an id is
+ * behind *Copy id*; and the copies of Yam on this account are shown only when
+ * there is more than one, with why that matters.
+ */
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button, ConfirmDialog, EmptyState, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCommands, type Column } from "@svatah/yam-ui";
+import {
+  chipOf,
+  everythingSentence,
+  exactly,
+  relative,
+  scopeArguments,
+  scopePieces,
+  visibleScope,
+  whileStopped,
+  type AccessRequestRow,
+  type AccessState,
+  type AccessSwitch,
+  type KnownRow,
+  type Action,
+  type ChipKind,
+  type SaidAsk,
+  type ScreenParams,
+  type ScreenStateBase,
+} from "@svatah/yam-screens";
+import { Breakable, EmptyInspector, Toolbar, rowId } from "./parts.js";
+import type { ScreenProps } from "./Secondary.js";
+
+/** How long a new request ignores clicks (design §16.2, T5). */
+export const CLICK_GUARD_MS = 750;
+
+/** ⌘⇧A (`Ctrl+Shift+A`): the key that moves focus to a waiting request, in the main window and the small one (design §16.2). */
+export const isRequestKey = (event: KeyboardEvent): boolean => (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "a";
+
+/** The toolbar's share of the screen's actions: the ones a person reaches for here. */
+const TOOLBAR = new Set(["access.grant", "access.stop", "access.resume", "access.os-recheck", "access.export-log", "access.adopt-broker"]);
+
+/** An agent's name without where it runs: "Claude Code (MCP) · ~/proj" is "Claude Code (MCP)" on a button. */
+export const shortName = (label: string): string => label.split(" · ")[0] ?? label;
+
+/** How many columns a name takes: a character an East Asian script draws wide, or an emoji, takes two. */
+const columnsOf = (name: string): number =>
+  [...name].reduce((sum, one) => sum + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u.test(one) ? 2 : 1), 0);
+
+/**
+ * Stop, on an agent's row: "Stop Claude Code" while the name is short, and
+ * "Stop this agent" when it is not (W3A-64). A client chooses its own name,
+ * and a button is one line: one named "Quarterly reconciliation assistant for
+ * the finance team" made its Stop as wide as the name, 106 px past the Agents
+ * table's box at 1280×800 and out of reach. The whole name is the row's first
+ * cell, beside it, and a hover away on the button.
+ */
+export const stopLabel = (name: string): string => (columnsOf(name) <= 20 ? `Stop ${name}` : "Stop this agent");
+
+/** The request chosen on Access: by its id and, for one on another copy, that copy (`broker`, a screen parameter, W3A-53). */
+function chosenRequest(state: AccessState, params: ScreenParams): AccessRequestRow | undefined {
+  return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+}
+
+const riskTone = (risk: AccessRequestRow["risk"]): "fail" | "abort" | "neutral" => (risk === "high" ? "fail" : risk === "medium" ? "abort" : "neutral");
+const riskWords = (risk: AccessRequestRow["risk"]): string => (risk === "high" ? "high risk" : risk === "medium" ? "some risk" : "low risk");
+
+/** When, relative to now, with the exact time a hover away (EX-04). */
+function When(props: { readonly at: string | undefined; readonly id?: string }): React.JSX.Element | null {
+  const words = relative(props.at, Date.now());
+  if (words === undefined) return null;
+  return (
+    <span {...(props.id === undefined ? {} : { id: props.id })} title={exactly(props.at)}>
+      {words}
+    </span>
+  );
+}
+
+/**
+ * An agent as a person knows it: its name, its folder when two share a name,
+ * and the model's mark when the name is only what it calls itself (W2-13) —
+ * which says so when that name is, or reads as, a paired agent's (W2U-32).
+ * The whole label is a hover away.
+ */
+function Who(props: { readonly name: string; readonly folder?: string; readonly label: string; readonly unpaired?: string; readonly id?: string }): React.JSX.Element {
+  return (
+    <span className="sv-who" title={props.label}>
+      <span className="sv-who-name" {...(props.id === undefined ? {} : { id: props.id })}>
+        {props.name}
+      </span>
+      {props.folder === undefined ? null : <span className="sv-muted"> in {props.folder}</span>}
+      {props.unpaired === undefined ? null : (
+        <>
+          {" "}
+          <span className="sv-request-unpaired" {...(props.id === undefined ? {} : { id: `${props.id.replace(/-agent$/, "")}-unpaired` })}>
+            {props.unpaired}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One ask as a sentence: the verb in words, and the scope exactly as asked —
+ * never cut, never reworded (design §7.1).
+ *
+ * The scope is drawn as its arguments, each a box of its own that a line
+ * breaks around and never through (W2U-15): it was one run of text that could
+ * break anywhere, and the Access table drew "--from ./data/2026-↵09-01/…" and
+ * "--dry-↵run=false". An argument wider than its line on its own still breaks
+ * — the scope is never cut — at its punctuation where it has any, as an
+ * address or a path does (`Breakable`, W2U-14), and the lines it carries on
+ * onto are indented under its first, so they read as the same argument and
+ * not as new ones.
+ */
+function Ask(props: { readonly ask: SaidAsk }): React.JSX.Element {
+  /*
+   * And a character a person could not see — a direction override, a
+   * zero-width space, a newline — is drawn as a mark where it is, never as
+   * itself (design §7.1; W2U-35): `git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status` was
+   * drawn "git /bin/o -shstatus". The scope is isolated and left to right, so
+   * nothing in it reorders what is around it, nor what is around it, it.
+   */
+  return (
+    <span className="sv-ask">
+      {props.ask.verb}
+      {props.ask.scope === "" ? null : (
+        <>
+          {" "}
+          <ScopeArguments text={props.ask.scope} />
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A scope, or a line a batch would type, as the arguments a person judges
+ * (W2U-15): each a box a line breaks around, broken inside only when it alone
+ * is wider than the line, and carried on indented; each hidden character as
+ * its mark (W2U-35). A batch's "It would" lines were one run of text (found
+ * re-checking W3A-20 in wave 3b), and a typed word wider than the panel ran
+ * past its edge, its end never on screen, while Allow was live.
+ */
+function ScopeArguments(props: { readonly text: string }): React.JSX.Element {
+  return (
+    <span className="sv-ask-scope" data-yours="true" dir="ltr">
+      {scopeArguments(props.text).map((argument, at) => (
+        <Fragment key={at}>
+          {at === 0 ? null : " "}
+          <span className="sv-ask-arg">
+            {scopePieces(argument).map((piece, index) =>
+              piece.hidden === undefined ? (
+                // No break before an argument's third character: the indent is two (W2U-15).
+                <Breakable key={index} text={piece.text} keep={index === 0 ? 2 : 0} />
+              ) : (
+                <span key={index} className="sv-ask-hidden" title={`A character shown as its code point: ${piece.hidden}`}>
+                  {piece.text}
+                </span>
+              ),
+            )}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The decision buttons, shared by the panel and the inspector
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Whether a click on a request's answers comes too soon to be one (design
+ * §16.2; CA-U03): within 750 ms of the request being shown where its answers
+ * are — arriving, or taking the place of one answered — so a person mid-click,
+ * or an agent timing a request to their next click, answers nothing.
+ *
+ * Kept by the answers themselves, keyed by the request shown, so it holds
+ * wherever they are drawn (W2U-43). It was the panel's, and the Access
+ * screen's inspector passed "never" — "read, not arrived at". But a request
+ * arrives in the inspector too, and the next one takes the place of one
+ * answered there: a double click on an Allow, 24 ms apart, allowed request A
+ * and then B, which had taken A's place under the pointer and was never read.
+ */
+function useArrivalGuard(id: string): () => boolean {
+  const shown = useRef<{ id: string; at: number }>({ id: "", at: 0 });
+  if (shown.current.id !== id) shown.current = { id, at: Date.now() };
+  // A click on answers drawn for a request that has since been replaced is no answer to its replacement either.
+  return () => shown.current.id !== id || Date.now() - shown.current.at < CLICK_GUARD_MS;
+}
+
+/**
+ * How many of a request's asks have not been on screen where they are drawn
+ * (design §7.1; W2-14; W3A-20). What a person allows is what they read: the
+ * cockpit holds every allow until each row of a request has been on screen,
+ * and the app did not — its panel keeps the answers in view and lets what is
+ * asked scroll above them (W2U-13), and forty asks were allowed with nine of
+ * them ever drawn. An ask counts once its end has come into view inside every
+ * box that scrolls around it and the window, or been scrolled past: what is
+ * asked has been scrolled to that point. Measured as it is drawn, scrolled
+ * and resized; scroll events a busy machine runs together count as the
+ * scrolling they are. Keyed by the request, its copy of Yam and its id: one
+ * that takes another's place is read afresh, from its start.
+ */
+function useAsksRead(key: string, total: number): { readonly listRef: (list: HTMLElement | null) => void; readonly unread: number } {
+  const [list, setList] = useState<HTMLElement | null>(null);
+  const [read, setRead] = useState<{ readonly key: string; readonly asks: ReadonlySet<number> }>({ key, asks: new Set() });
+  const shown = useRef("");
+  useLayoutEffect(() => {
+    if (list === null) return undefined;
+    const clips: HTMLElement[] = [];
+    for (let at = list.parentElement; at !== null; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (/(auto|scroll|hidden|clip)/.test(`${style.overflowX} ${style.overflowY}`)) clips.push(at);
+    }
+    // A request that takes another's place in the same box is read from its start, not from where the last was left.
+    if (shown.current !== key) {
+      shown.current = key;
+      const box = clips.find((one) => one.scrollHeight > one.clientHeight);
+      if (box !== undefined) box.scrollTop = 0;
+    }
+    const measure = (): void => {
+      let bottom = window.innerHeight;
+      for (const one of clips) bottom = Math.min(bottom, one.getBoundingClientRect().bottom);
+      const seen: number[] = [];
+      list.querySelectorAll<HTMLElement>("li[data-ask]").forEach((one) => {
+        const box = one.getBoundingClientRect();
+        // Its end in view, or scrolled past: above the bottom of what shows.
+        if (box.bottom <= bottom + 1) seen.push(Number(one.dataset["ask"]));
+      });
+      setRead((was) => {
+        const before = was.key === key ? was.asks : new Set<number>();
+        if (was.key === key && seen.every((one) => before.has(one))) return was;
+        return { key, asks: new Set([...before, ...seen]) };
+      });
+    };
+    measure();
+    for (const one of clips) one.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      for (const one of clips) one.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [list, key, total]);
+  const asks = read.key === key ? read.asks : new Set<number>();
+  return { listRef: setList, unread: Math.max(0, total - asks.size) };
+}
+
+/** A request's identity where it is shown: its copy of Yam and its id there (W2U-10). */
+const requestKey = (request: AccessRequestRow | undefined): string => (request === undefined ? "" : `${request.broker ?? ""}\u0000${request.id}`);
+
+function Decisions(props: {
+  readonly prefix: string;
+  readonly state: AccessState;
+  readonly request: AccessRequestRow;
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+  /** The answers must stay in sight: the panel's, not the inspector's, which a person scrolls to read. */
+  readonly inView?: boolean;
+  /** How many of its asks have not been on screen: every Allow waits for them, and says so (W3A-20). No is never held back. */
+  readonly unread?: number;
+  /** In the small window, where why Allow waits is said in one line, so what is asked keeps its room (W3B-49). */
+  readonly small?: boolean;
+}): React.JSX.Element {
+  const [more, setMore] = useState(false);
+  const { request, state } = props;
+  /*
+   * Keyed by the copy of Yam a request waits on and its id there (W2U-10): two
+   * copies can give one id, and a request with the same id on another copy
+   * that took an answered one's place was not guarded afresh.
+   */
+  const guarded = useArrivalGuard(requestKey(request));
+  const inert = !state.you.decides;
+  /*
+   * Paired by the record the broker put on the request, never by its name
+   * (D7; W2-13): a client that declares a paired agent's name has that
+   * agent's label, and matching labels found the paired record for it.
+   */
+  const paired = request.paired !== undefined;
+  // A click inside the guard is no answer at all: nothing runs, and nothing says it did.
+  const unread = props.unread ?? 0;
+  const decide = (id: string, args: Record<string, unknown>) => (): void => {
+    if (guarded()) return;
+    // An allow waits until every ask has been on screen, whatever pressed it (W3A-20).
+    if (id === "access.approve" && unread > 0) return;
+    // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
+    props.onAction(id, { request: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }), ...args });
+  };
+  const why = inert ? (state.you.reason ?? "Answer from a terminal.") : undefined;
+  // What a person allows is what they read (W3A-20): said beside the answers it holds, as the cockpit says it.
+  const left = unread === 1 ? "1 more ask" : `${String(unread)} more asks`;
+  /*
+   * In the small window it is one line (W3B-49): three lines of it, under
+   * two rows of answers, left what is asked a box one line tall at 380×254,
+   * where not one ask was in sight — and the third line was cut by the
+   * panel's edge (W3B-25). The whole sentence is a hover away on each Allow.
+   */
+  const unreadLine = unread === 0 ? undefined : props.small === true ? `Read the rest to allow it: ${left} below.` : undefined;
+  const unreadWhy = unread === 0 ? undefined : `Read the whole request before allowing it: ${left} below. Scroll what it asks to its end.`;
+  const holdWhy = why ?? unreadWhy;
+  /*
+   * Where a request arrives over a screen, its answers are always in sight,
+   * whatever the window's size (W2U-13): at 200 % zoom they were under the
+   * panel's fold. The geometry pass holds every control marked so to it.
+   */
+  const inView = props.inView === true ? { data: { "in-view": "true" } } : {};
+  return (
+    <>
+      <div className="sv-request-acts sv-access-decide">
+        <Button
+          id={`${props.prefix}-allow-disconnect`}
+          label="Allow until it disconnects"
+          disabled={inert || unread > 0}
+          {...(holdWhy === undefined ? {} : { title: holdWhy })}
+          {...inView}
+          onPress={decide("access.approve", { until: "disconnect" })}
+        />
+        {/*
+          Once only for a request a waiting call made (design §7.2; W2U-11): the
+          broker binds it to that call by its hash, and refuses it for a request
+          an agent asked ahead, which then stayed waiting under "That did not work".
+        */}
+        {request.allowOnce ? (
+          <Button id={`${props.prefix}-allow-once`} label="Allow once" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "once" })} />
+        ) : null}
+        <Button id={`${props.prefix}-deny`} label="Deny" variant="danger" {...inView} onPress={decide("access.deny", { for: "once" })} />
+        <Button id={`${props.prefix}-more`} label={more ? "Fewer answers" : "More answers"} variant="ghost" {...inView} onPress={() => setMore((open) => !open)} />
+      </div>
+      {more ? (
+        <div className="sv-request-acts sv-access-decide">
+          <Button id={`${props.prefix}-allow-hour`} label="Allow for an hour" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "1h" })} />
+          {paired ? <Button id={`${props.prefix}-allow-always`} label="Allow always" disabled={inert || unread > 0} {...(holdWhy === undefined ? {} : { title: holdWhy })} {...inView} onPress={decide("access.approve", { until: "always" })} /> : null}
+          <Button id={`${props.prefix}-deny-always`} label="Deny always" variant="danger" {...inView} onPress={decide("access.deny", { for: "always" })} />
+        </div>
+      ) : null}
+      {unreadWhy === undefined || why !== undefined ? null : (
+        <p className="sv-request-inert" id={`${props.prefix}-unread`} role="note" {...(unreadLine === undefined ? {} : { title: unreadWhy })}>
+          {unreadLine ?? unreadWhy}
+        </p>
+      )}
+      {why === undefined ? null : (
+        <p className="sv-request-inert" id={`${props.prefix}-inert`}>
+          {why} In a terminal of your own, <code className="sv-mono">yam access watch</code> shows this request and takes your answer.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What a request wants, every ask whole; why it matters; the agent's own words, quoted and labelled; and the everything sentence. */
+function RequestBody(props: { readonly request: AccessRequestRow; readonly idPrefix: string; readonly listRef?: (list: HTMLElement | null) => void; readonly small?: boolean; readonly afterAsks?: React.ReactNode }): React.JSX.Element {
+  const { request } = props;
+  const everything = everythingSentence(request);
+  return (
+    <>
+      <div ref={props.listRef}>
+      <div id={`${props.idPrefix}-wants`} className="sv-request-wants">
+        {/* In the small window who asks says "asks you to", just above, and this line is what is asked's room (W3B-49). */}
+        {props.small === true ? null : <span className="sv-request-src">Wants to</span>}
+        <ul className="sv-asks">
+          {request.said.map((ask, at) => (
+            <li key={at} data-ask={at}>
+              <Ask ask={ask} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      {/* A batch on the screen: what it would do, every line whole, and read before Allow like an ask (CA-K05). */}
+      {request.would === undefined ? null : (
+        <div id={`${props.idPrefix}-would`} className="sv-request-wants">
+          <span className="sv-request-src">It would</span>
+          <ul className="sv-asks">
+            {request.would.map((line, at) => (
+              <li key={at} data-ask={request.said.length + at}>
+                <ScopeArguments text={line} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      </div>
+      {props.afterAsks}
+      {/* What it asks for has characters a person could not see, each drawn as a mark: said in words, under it (W2U-35). */}
+      {request.hidden === undefined ? null : (
+        <div className="sv-request-risk sv-request-hidden" id={`${props.idPrefix}-hidden`} role="note">
+          {request.hidden}
+        </div>
+      )}
+      <p className="sv-request-why" id={`${props.idPrefix}-why`}>
+        <Pill tone={riskTone(request.risk)} label={riskWords(request.risk)} /> {request.why}
+      </p>
+      {request.reason === undefined ? null : (
+        <>
+          <span className="sv-request-src">In its own words</span>
+          <div className="sv-request-said" id={`${props.idPrefix}-reason`}>
+            “{request.reason}”
+          </div>
+        </>
+      )}
+      {everything === undefined ? null : <div className="sv-request-risk">{everything}</div>}
+    </>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The panel: a waiting request, wherever a person is
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The first waiting request, docked above the screen a person is on (PA-10,
+ * CA-X02).
+ *
+ * It is a region, not a dialog: nothing moves focus to it, and the screen
+ * under it keeps working. `⌘⇧A` (`Ctrl+Shift+A`) moves focus to it — the
+ * window binds the key and calls `focus()` through the ref — to the region
+ * itself, never to one of its answers (W2U-45): the key used to focus the
+ * first enabled button, Allow until it disconnects, so ⌘⇧A then Enter
+ * allowed once the guard had lapsed. A polite live region says it arrived, so
+ * a screen reader hears it without being interrupted.
+ */
+/**
+ * What is asked ends between two lines (W3B-98; in the main window too,
+ * W3B-108), and what was just allowed between two rows: the box
+ * takes the height the chip and the answers leave it, and that height fell
+ * where it fell — at 380×254 through the middle of "1 more waiting on Access",
+ * which the shade along the foot then half hid, and read as cut. The box is
+ * made shorter by the part of the line its foot would cut, so the last line in
+ * sight is whole and the shade says more is below; never shorter than its
+ * least, four lines, which the stylesheet keeps. Measured where the request
+ * arrives, read from its start, and again when the window changes size.
+ */
+function useWholeLinesAtFoot(body: React.RefObject<HTMLDivElement | null>, enabled: boolean, key: string, rows?: string): void {
+  useLayoutEffect(() => {
+    const box = body.current;
+    if (!enabled || box === null) return undefined;
+    const snap = (): void => {
+      box.style.maxHeight = "";
+      box.style.minHeight = "";
+      // Nothing laid out (a document with no layout, as under test): nothing to end between.
+      if (box.clientHeight === 0 || typeof document.createRange().getClientRects !== "function") return;
+      const top = box.getBoundingClientRect().top + box.clientTop;
+      const foot = top + box.clientHeight;
+      let cut = foot;
+      let below = foot;
+      const across = (rect: DOMRect): void => {
+        if (rect.height > 0 && rect.top < foot - 1 && rect.bottom > foot + 1) {
+          cut = Math.min(cut, rect.top);
+          below = Math.max(below, rect.bottom);
+        }
+      };
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if ((node.textContent ?? "").trim() === "" || node.parentElement?.closest(".sv-visually-hidden") !== null) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) across(line);
+      }
+      // And a row of a list whole, where the box lists rows — what was just allowed, each with Take it back (W3B-108).
+      if (rows !== undefined) for (const row of box.querySelectorAll<HTMLElement>(rows)) across(row.getBoundingClientRect());
+      if (cut >= foot) return;
+      /*
+       * Shorter by the part its foot would cut; or, where that is under the
+       * least the stylesheet keeps, taller by the rest of it (W3B-108): at
+       * 200 % the main window's box was at its least, four and a half ems,
+       * and that least fell through the middle of a line.
+       */
+      const style = getComputedStyle(box);
+      // In the stylesheet's own measure: its height is the box's inside less its padding, or with its border too (W3B-108: a panel with padding showed 18 px of the next row through it).
+      const inStyle = (inside: number): number => parseFloat(style.height) + inside - box.clientHeight;
+      const least = parseFloat(style.minHeight) || 0;
+      if (inStyle(cut - top) >= least) box.style.maxHeight = `${String(Math.floor(inStyle(cut - top)))}px`;
+      else {
+        const taller = `${String(Math.ceil(inStyle(below - top)))}px`;
+        box.style.minHeight = taller;
+        box.style.maxHeight = taller;
+      }
+    };
+    snap();
+    window.addEventListener("resize", snap);
+    void document.fonts?.ready.then(snap);
+    return () => {
+      window.removeEventListener("resize", snap);
+      box.style.maxHeight = "";
+      box.style.minHeight = "";
+    };
+  }, [body, enabled, key, rows]);
+}
+
+export function RequestPanel(props: {
+  readonly state: AccessState;
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+  readonly panelRef?: React.RefObject<HTMLDivElement | null>;
+  /**
+   * Drawn in the small window, where the desktop has no tray (design §8;
+   * W2U-73). That window is 380×300 with its title bar, and the request in it
+   * was a page tall: the answers were below its fold. There, how long a
+   * request waits is read with what it asks, above the answers, so that the
+   * answers keep their room; and no key is offered for moving here, because
+   * the small window binds none — ⌘⇧A is the main window's.
+   */
+  readonly small?: boolean;
+}): React.JSX.Element | null {
+  const request = props.state.requests[0];
+  // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
+  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  // In the main window too (W3B-108): at 200 % its asks ended through the middle of a line, as the small window's did before W3B-98.
+  useWholeLinesAtFoot(bodyRef, request !== undefined, `${requestKey(request)}\u0000${String(props.state.requests.length)}\u0000${String(unread > 0)}\u0000${String(props.small === true)}`);
+  if (request === undefined) return <JustAllowed state={props.state} onAction={props.onAction} />;
+  const first = request.said[0];
+  /*
+   * Who asks, beside how many more wait. In the small window it is the first
+   * thing in what scrolls above the answers (W3A-46): an unpaired agent's mark,
+   * another copy's "on another copy of Yam on this computer", a lookalike's
+   * both, took rows from the answers at 380×254, and Deny and More answers
+   * went below the window's fold; squeezed beside them, "1 more waiting on
+   * Access" was drawn a word to a line.
+   */
+  /*
+   * In the small window who asks is read as one sentence with what is asked —
+   * "Claude Code asks you to / start bash …" — where "Wants to" took a line of
+   * what is asked's room (W3B-49), and what is said of the request besides (its
+   * agent stopped, another copy, how many more wait) comes after its asks: above
+   * them, it filled a box four lines tall at 380×254 and no ask was in sight.
+   */
+  const more = props.state.requests.length > 1 ? <span className="sv-muted">{props.state.requests.length - 1} more waiting on Access</span> : null;
+  const smallHeading = (
+    <div className="sv-request-top">
+      <span className="sv-request-title">
+        <Who
+          name={request.name}
+          {...(request.folder === undefined ? {} : { folder: request.folder })}
+          label={request.agent}
+          {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+          id="request-panel-agent"
+        />{" "}
+        asks you to
+      </span>
+    </div>
+  );
+  const smallAfter =
+    request.stopped === undefined && request.elsewhere !== true && more === null ? undefined : (
+      <div className="sv-request-after">
+        {request.stopped === undefined ? null : (
+          <p className="sv-request-stopped" id="request-panel-stopped" role="note">
+            {request.stopped}
+          </p>
+        )}
+        {request.elsewhere === true ? (
+          <span className="sv-muted" id="request-panel-elsewhere">
+            On another copy of Yam on this computer
+          </span>
+        ) : null}
+        {more}
+      </div>
+    );
+  const heading = (
+    <div className="sv-request-top">
+      <span className="sv-request-title">
+        <Who
+          name={request.name}
+          {...(request.folder === undefined ? {} : { folder: request.folder })}
+          label={request.agent}
+          {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+          id="request-panel-agent"
+        />{" "}
+        asks you
+        {request.elsewhere === true ? <span className="sv-muted" id="request-panel-elsewhere"> · on another copy of Yam on this computer</span> : null}
+      </span>
+      <span className="sv-spacer" />
+      {/*
+        While its agent is stopped, what an answer does then, on the panel's
+        first row — read with who asks, before anything is pressed (design §8;
+        W2U-12). The panel offered Allow with no word of the stop, and
+        allowing said "the agent may go ahead". On the first row it adds no
+        row of its own above the answers, which keep their room (W2U-13). In
+        the small window that row has no room beside who asks: it is in what
+        scrolls above the answers, as how long the request waits is there
+        (W2U-73), under what is asked (W3B-49).
+      */}
+      {request.stopped === undefined || props.small === true ? null : (
+        <span className="sv-request-stopped" id="request-panel-stopped" role="note">
+          {request.stopped}
+        </span>
+      )}
+      {more}
+    </div>
+  );
+  const guard = (
+    <p className="sv-request-guard">
+      Nothing is allowed unless you answer. It goes away <When at={request.expiresAt} />
+      {props.small === true ? "." : ". ⌘⇧A moves here."}
+    </p>
+  );
+  return (
+    <div className="sv-request-panel" id="request-panel" role="region" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.panelRef}>
+      <div aria-live="polite" className="sv-visually-hidden" id="request-panel-announce">
+        {request.name}
+        {request.unpaired === undefined ? "" : `, ${request.unpaired},`} asks to {first === undefined ? "do something" : `${first.verb} ${visibleScope(first.scope)}`}
+        {request.stopped === undefined ? "" : `. ${request.stopped}`}
+      </div>
+      {props.small === true ? null : heading}
+      {/*
+        What is asked scrolls inside the panel when the window is short, and
+        the answers under it do not (W2U-13): at 200 % zoom the panel hid
+        Allow and Deny under its own fold.
+      */}
+      <div className="sv-request-body" id="request-panel-body" ref={bodyRef}>
+        {props.small === true ? smallHeading : null}
+        <RequestBody request={request} idPrefix="request-panel" listRef={listRef} {...(props.small === true ? { small: true, afterAsks: smallAfter } : {})} />
+        {props.small === true ? guard : null}
+      </div>
+      <Decisions prefix="request-panel" state={props.state} request={request} onAction={props.onAction} inView unread={unread} {...(props.small === true ? { small: true } : {})} />
+      {props.small === true ? null : guard}
+    </div>
+  );
+}
+
+/** How long an approval stays on the screen it was made on, to be taken back there. */
+const RECEIPT_MS = 60_000;
+
+/**
+ * What was just allowed, where it was allowed (PA-10): an approval made on
+ * Session can be taken back on Session, without going to Access for it. Shown
+ * for a minute after a person's approval, while nothing else waits.
+ */
+function JustAllowed(props: {
+  readonly state: AccessState;
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+}): React.JSX.Element | null {
+  const recent = props.state.grants.filter(
+    (one) => one.origin === "approval" && one.createdAt !== undefined && Date.now() - Date.parse(one.createdAt) < RECEIPT_MS,
+  );
+  const [, rerender] = useState(0);
+  // What was just allowed ends on a whole row at the panel's foot (W3B-108): in the small window the last Take it back was half in sight.
+  const receiptRef = useRef<HTMLDivElement | null>(null);
+  useWholeLinesAtFoot(receiptRef, recent.length > 0, recent.map((one) => one.id).join("\u0000"), ".sv-request-top");
+  useEffect(() => {
+    if (recent.length === 0) return undefined;
+    const timer = setTimeout(() => rerender((one) => one + 1), RECEIPT_MS);
+    return () => clearTimeout(timer);
+  }, [recent.length]);
+  if (recent.length === 0) return null;
+  return (
+    <div className="sv-request-panel" id="request-receipt" role="region" aria-label="What you just allowed" ref={receiptRef}>
+      {recent.map((grant) => {
+        // Allowed during a stop applies once agents may act again, and says so (W2U-12).
+        const stopped = whileStopped(props.state.stop, { principals: [grant.principal], name: grant.name }, "after");
+        return (
+          <div key={grant.id} className="sv-request-top">
+            <span>
+              You allowed {grant.name} to <Ask ask={grant.said} />,{" "}
+              {grant.untilAt === undefined ? (
+                grant.lifetime
+              ) : (
+                <>
+                  until <When at={grant.untilAt} />
+                </>
+              )}
+              .{stopped === undefined ? null : <span id={rowId("receipt-stopped", grant.id)}> {stopped}</span>}
+            </span>
+            <span className="sv-spacer" />
+            <Button id={rowId("receipt-revoke", grant.id)} label="Take it back" onPress={() => props.onAction("access.revoke", { grant: grant.id })} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The chip: its states, in words, on every screen
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+const CHIP_CLASS: Record<ChipKind, string> = {
+  none: "sv-access-chip sv-access-chip-quiet",
+  agents: "sv-access-chip",
+  requests: "sv-access-chip sv-access-chip-ask",
+  controlling: "sv-access-chip sv-access-chip-live",
+  stopped: "sv-access-chip sv-access-chip-stopped",
+  // Not checked is not quiet: it is drawn as a warning, with Stop (W2U-24).
+  unchecked: "sv-access-chip sv-access-chip-ask",
+};
+const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort" };
+
+/**
+ * `text` cut to the longest that `fits`, "…" last — at a word's end when one
+ * is in its second half — and never under `least` letters and the "…" (four,
+ * as the cockpit's status line cuts a name, W2U-52). A text no longer than
+ * that is kept whole.
+ */
+export function shortenUntil(text: string, fits: (candidate: string) => boolean, least = 4): string {
+  if (fits(text) || text.length <= least + 1) return text;
+  const cut = (keep: number): string => {
+    let kept = text.slice(0, keep);
+    const space = kept.lastIndexOf(" ");
+    if (space >= Math.ceil(keep / 2)) kept = kept.slice(0, space);
+    return `${kept.trimEnd()}…`;
+  };
+  let best = cut(least);
+  for (let low = least + 1, high = text.length - 1; low <= high; ) {
+    const keep = Math.floor((low + high) / 2);
+    if (fits(cut(keep))) {
+      best = cut(keep);
+      low = keep + 1;
+    } else {
+      high = keep - 1;
+    }
+  }
+  return best;
+}
+
+/** How much of an agent's own name the chip keeps while anything else can give way: its first words, or a short name whole. */
+const NAME_KEPT = 16;
+/** How much of what an agent is using the chip keeps before the agent's name gives way: a page's site and the start of its path. */
+const USING_KEPT = 40;
+
+/**
+ * The chip's words in the room it has (W3A-47): whole when they fit.
+ * Otherwise what an agent is using keeps its first forty characters — a page
+ * keeps its site and the start of its path — and the agent's own name gives
+ * way, as the cockpit's status line's does first (W2U-52), but only down to
+ * its first words, so a person still knows who it is ("Claude Code" is kept
+ * whole); then what it is using gives way below that, keeping its start; and
+ * only then the name further. Whatever room is left goes back to what it is
+ * using. The model names the two apart; what is between them is the model's
+ * sentence, unchanged. A state without them is a few fixed words, shortened
+ * only in a room too small for anything.
+ */
+export function fitChipWords(chip: { readonly words: string; readonly agent?: string; readonly target?: string }, fits: (text: string) => boolean): string {
+  if (fits(chip.words)) return chip.words;
+  const { agent, target } = chip;
+  if (agent === undefined || target === undefined || !chip.words.startsWith(agent) || !chip.words.endsWith(target)) return shortenUntil(chip.words, fits);
+  const between = chip.words.slice(agent.length, chip.words.length - target.length);
+  const said = (who: string, what: string): string => `${who}${between}${what}`;
+  const kept = shortenUntil(target, () => false, USING_KEPT);
+  const who = shortenUntil(agent, (one) => fits(said(one, kept)), NAME_KEPT);
+  if (fits(said(who, kept))) return said(who, shortenUntil(target, (one) => fits(said(who, one)), USING_KEPT));
+  const what = shortenUntil(target, (one) => fits(said(who, one)));
+  if (fits(said(who, what))) return said(who, what);
+  return said(shortenUntil(agent, (one) => fits(said(one, what))), what);
+}
+
+/** How wide a string is drawn in a font, for fitting the chip's words (W3A-47). */
+let measuring: CanvasRenderingContext2D | null | undefined;
+function widthIn(font: string): ((text: string) => number) | undefined {
+  measuring ??= document.createElement("canvas").getContext("2d");
+  if (measuring === null) return undefined;
+  const context = measuring;
+  return (text) => {
+    context.font = font;
+    return context.measureText(text).width;
+  };
+}
+
+/**
+ * The chip's words as drawn: fitted to the room its bar or window gives it,
+ * again whenever that room changes (W3A-47). A page with a long address,
+ * drawn whole on one line, pushed Stop out of the small window and off the
+ * main one at 200 %. Without a layout — a test's document — the words are
+ * drawn whole.
+ */
+function useFitted(chip: ReturnType<typeof chipOf>, chipRef: React.RefObject<HTMLSpanElement | null>, wordsRef: React.RefObject<HTMLSpanElement | null>): string {
+  const [shown, setShown] = useState(chip.words);
+  useLayoutEffect(() => {
+    const element = chipRef.current;
+    const words = wordsRef.current;
+    const parent = element?.parentElement;
+    if (element === null || words === null || parent === null || parent === undefined) return undefined;
+    const px = (value: string): number => Number.parseFloat(value) || 0;
+    const fit = (): void => {
+      const around = getComputedStyle(parent);
+      const room = parent.clientWidth - px(around.paddingLeft) - px(around.paddingRight);
+      /*
+       * What else the chip draws keeps its width — its padding and border,
+       * the gaps, the dot, Stop or Resume — and the words have the rest. Added
+       * up part by part: a window that stretches the chip to its width (the
+       * small one does) leaves the chip's own width saying nothing of them.
+       */
+      const own = getComputedStyle(element);
+      const parts = [...element.children];
+      let others = px(own.paddingLeft) + px(own.paddingRight) + px(own.borderLeftWidth) + px(own.borderRightWidth) + px(own.columnGap) * Math.max(0, parts.length - 1);
+      for (const part of parts) others += part.getBoundingClientRect().width - (part.contains(words) ? words.getBoundingClientRect().width : 0);
+      const width = room > 0 ? widthIn(getComputedStyle(words).font) : undefined;
+      // A pixel or two to spare: a canvas and a page round a run of text apart.
+      setShown(width === undefined ? chip.words : fitChipWords(chip, (text) => width(text) <= room - others - 2));
+    };
+    fit();
+    /*
+     * Again when the room changes, and when the page's fonts come in: words
+     * measured in the font a page falls back to while its own loads were
+     * fitted to a width they were never drawn at.
+     */
+    let live = true;
+    const fonts = typeof document.fonts === "undefined" ? undefined : document.fonts;
+    void fonts?.ready.then(() => {
+      if (live) fit();
+    });
+    fonts?.addEventListener("loadingdone", fit);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+    observer?.observe(parent);
+    return () => {
+      live = false;
+      observer?.disconnect();
+      fonts?.removeEventListener("loadingdone", fit);
+    };
+  }, [chip.words, chip.agent, chip.target, chipRef, wordsRef]);
+  return shown;
+}
+
+/**
+ * The chip (PA-09, design §16.2): its state in words at every width — it was a
+ * dot below 1360 px, which is the default window (CA-X04) — and Stop one press
+ * away, or Resume once stopped. Stop stays while access could not be checked
+ * (W2U-24): a stop needs no answer from the broker. And Stop stays where it
+ * is: the words give way to it, shortened to the room, the whole of them a
+ * hover away and in what a screen reader hears (W3A-47).
+ */
+export function AccessChip(props: {
+  readonly state: AccessState | undefined;
+  readonly onOpen: () => void;
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+}): React.JSX.Element {
+  const chip = chipOf(props.state);
+  /* "Controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (chip.until === undefined) return undefined;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, chip.until - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [chip.until]);
+  const chipRef = useRef<HTMLSpanElement | null>(null);
+  const wordsRef = useRef<HTMLSpanElement | null>(null);
+  const shown = useFitted(chip, chipRef, wordsRef);
+  const resumable = props.state?.you.decides === true;
+  /*
+   * One button, Stop while agents may act and Resume once they are stopped, in
+   * the same place: React keeps the element and relabels it (W2-50). A press
+   * that lands as it turns does the other — Resume pressed as the chip turned
+   * back to Stop stopped every agent again (the desktop e2e), and Stop pressed
+   * as someone else's stop arrived would resume the agents they stopped. Like
+   * a request's answers (CA-U03), it takes no press for a moment after it
+   * turns.
+   */
+  const stopped = chip.kind === "stopped";
+  const turned = useRef<{ stopped: boolean; at: number }>({ stopped, at: 0 });
+  if (turned.current.stopped !== stopped) turned.current = { stopped, at: Date.now() };
+  const pressed = (id: string) => (): void => {
+    if (Date.now() - turned.current.at < CLICK_GUARD_MS) return;
+    props.onAction(id);
+  };
+  return (
+    <span className={CHIP_CLASS[chip.kind]} id="access-chip" role="status" aria-label={`Access: ${chip.words}`} data-chip={chip.kind} ref={chipRef}>
+      <button type="button" className="sv-access-chip-open" id="access-chip-open" aria-label={`Open Access: ${chip.words}`} title={chip.words} onClick={props.onOpen}>
+        <span className={`sv-dot sv-tone-${DOT[chip.kind]}`} aria-hidden="true" />
+        <span className="sv-access-chip-words" ref={wordsRef}>
+          {shown}
+        </span>
+      </button>
+      {/* Stop, or Resume, in sight on every screen at every size (W2U-13): at 200 % zoom it was past the window's edge. */}
+      {chip.kind === "stopped" ? (
+        <Button
+          id="access-chip-resume"
+          label="Resume"
+          disabled={!resumable}
+          {...(resumable ? {} : { title: props.state?.you.reason ?? "Only a person resumes." })}
+          data={{ "in-view": "true" }}
+          onPress={pressed("access.resume")}
+        />
+      ) : chip.kind === "none" ? null : (
+        <Button id="access-chip-stop" label="Stop" variant="danger" accelerator="⌃⌥⇧⎋" data={{ "in-view": "true" }} onPress={pressed("access.stop")} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * Access that could not be checked, above its failure (W2U-24): its title and
+ * Stop every agent, which needs no answer from the broker — every trigger
+ * writes the stop where every broker reads it first, and signals the helpers
+ * (design §8). The page kept only the failure, the chip had no Stop, and the
+ * only way to stop named was a terminal's `yam stop`.
+ */
+export function AccessUncheckedBar(props: Pick<ScreenProps<AccessState>, "state" | "actions" | "onAction">): React.JSX.Element {
+  return <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />;
+}
+
+/**
+ * Access before the broker's first answer (W3A-45): its title and Stop every
+ * agent, as when it could not be checked, and that Yam is still checking.
+ * Opened then, it drew the screen that was showing before it.
+ */
+export function AccessChecking(props: {
+  readonly state: ScreenStateBase;
+  readonly actions: readonly Action[];
+  readonly onAction: (id: string, args?: Readonly<Record<string, unknown>>) => void;
+}): React.JSX.Element {
+  return (
+    <>
+      <Toolbar state={props.state} actions={props.actions.filter((one) => one.id === "access.stop")} danger="access.stop" onAction={props.onAction} />
+      <p className="sv-empty" id="access-checking" role="status">
+        {props.state.status} Stopping every agent works without that check.
+      </p>
+    </>
+  );
+}
+
+/** Its inspector then (W3A-45): nothing to show yet, and never that nothing is waiting. */
+export function AccessCheckingInspector(): React.JSX.Element {
+  return (
+    <EmptyInspector id="inspector-request" title="Requests">
+      Yam is still checking who may use your computer, so there is nothing to show here yet.
+    </EmptyInspector>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The screen
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** An operating system permission's state, in words. */
+const OS_WORDS: Record<AccessState["os"][number]["state"], { tone: "pass" | "fail" | "neutral" | "abort"; label: string }> = {
+  granted: { tone: "pass", label: "allowed" },
+  denied: { tone: "fail", label: "not allowed" },
+  unknown: { tone: "neutral", label: "not known" },
+  "not-applicable": { tone: "neutral", label: "not needed here" },
+  "prompt-pending": { tone: "abort", label: "waiting for your answer" },
+};
+
+/** How many switches are off, as the section's note says it: "nothing off", "1 off". */
+const offNote = (switches: readonly AccessSwitch[]): string => {
+  const off = switches.filter((one) => one.state === "off").length;
+  return off === 0 ? "nothing off" : `${String(off)} off`;
+};
+const SWITCH_TONE: Record<AccessSwitch["state"], "fail" | "neutral" | "pass"> = { off: "fail", ask: "neutral", allowed: "pass" };
+const KNOWN_TONE: Record<KnownRow["effect"], "fail" | "neutral" | "pass"> = { deny: "fail", ask: "neutral", allow: "pass" };
+
+/**
+ * What Yam may control, and with whom (D12, W2U-90; design §16.2): a switch per
+ * capability, Off, Ask or Allowed, and the known programs, Allow, Ask or Deny.
+ * Off and Deny only lower access, so they stay the person's while an agent
+ * may drive Yam; the rest are inert then, and say why. A name an agent gives
+ * itself, and a shell or an interpreter, is never offered Allow, and the
+ * sentence that says why is drawn; an Allow the settings hold for one anyway
+ * is drawn as the Ask Yam reads it, and says so.
+ */
+function ControlsSections(props: { readonly state: AccessState; readonly onAction: ScreenProps<AccessState>["onAction"] }): React.JSX.Element | null {
+  const { state } = props;
+  if (state.switches.length === 0 && state.known.length === 0) return null;
+  const inert = state.you.decides ? undefined : state.you.reason;
+  const nameNote = state.known.find((one) => one.noAllow !== undefined && one.names.program === undefined)?.noAllow;
+  const programNote = state.known.find((one) => one.noAllow !== undefined && one.names.program !== undefined)?.noAllow;
+  return (
+    <>
+      <Section id="access-switches-section" title="What Yam may control" note={offNote(state.switches)}>
+        {state.controlsNote === undefined ? null : (
+          <div className="sv-access-warn" id="access-controls-unread" role="note">
+            {state.controlsNote}
+          </div>
+        )}
+        <Table<AccessSwitch>
+          id="access-switches"
+          stack
+          label="What Yam may control"
+          rows={[...state.switches]}
+          rowKey={(row) => row.capability}
+          empty="Yam could not say what it may control here. Run yam access controls in a terminal of your own to see it."
+          columns={[
+            {
+              key: "what",
+              header: "What",
+              floor: 180,
+              cell: (row) => (
+                <>
+                  <strong>{row.name}</strong> <span className="sv-muted">{row.covers}</span>
+                </>
+              ),
+            },
+            { key: "now", header: "Now", cell: (row) => <Pill tone={SWITCH_TONE[row.state]} label={row.label} /> },
+            {
+              key: "change",
+              header: "",
+              floor: 160,
+              cell: (row) => (
+                <>
+                  {state.switchStates
+                    .filter((one) => one.state !== row.state)
+                    .map((one) => (
+                      <Fragment key={one.state}>
+                        <Button
+                          id={rowId(`access-switch-${one.state}`, row.capability)}
+                          label={one.label}
+                          title={one.state !== "off" && inert !== undefined ? inert : `${row.name}: ${one.label}. ${one.sentence}`}
+                          disabled={one.state !== "off" && inert !== undefined}
+                          onPress={() => props.onAction("access.switch", { capability: row.capability, state: one.state })}
+                        />{" "}
+                      </Fragment>
+                    ))}
+                </>
+              ),
+            },
+          ]}
+        />
+      </Section>
+
+      <Section id="access-known-section" title="Known programs" note={`${state.known.filter((one) => one.listed).length} listed`}>
+        <p className="sv-access-note" id="access-known-unlisted">
+          {state.unlisted}
+        </p>
+        {state.knownNote === undefined ? null : (
+          <div className="sv-access-warn" id="access-known-note" role="note">
+            {state.knownNote}
+          </div>
+        )}
+        <Table<KnownRow>
+          id="access-known"
+          stack
+          label="Known programs"
+          rows={[...state.known]}
+          rowKey={(row) => row.id ?? `${row.names.agent ?? ""}${row.names.program ?? ""}${row.names.name ?? ""}`}
+          empty="No program is listed. Choose Pair an agent on Session, or run yam access known, to list one."
+          columns={[
+            {
+              key: "who",
+              header: "Who",
+              floor: 160,
+              cell: (row) => (
+                <span {...(row.detail === undefined ? {} : { title: row.detail })}>
+                  {row.who} <span className={row.noAllow === undefined ? "sv-muted" : "sv-request-unpaired"}>· known by {row.by}</span>
+                  {row.note === undefined ? null : (
+                    <span className="sv-request-unpaired" id={rowId("access-known-read-as", row.id ?? row.who)}>
+                      {" "}
+                      · {row.note}
+                    </span>
+                  )}
+                </span>
+              ),
+            },
+            { key: "now", header: "Now", cell: (row) => <Pill tone={KNOWN_TONE[row.effect]} label={row.label} /> },
+            {
+              key: "change",
+              header: "",
+              floor: 200,
+              cell: (row) => {
+                const key = row.id ?? row.names.agent ?? row.names.program ?? row.names.name ?? row.who;
+                const choices = (["allow", "ask", "deny"] as const).filter((one) => one !== row.effect);
+                return (
+                  <>
+                    {choices.map((effect) => {
+                      const why = effect === "allow" && row.noAllow !== undefined ? row.noAllow : effect !== "deny" ? inert : undefined;
+                      return (
+                        <Fragment key={effect}>
+                          <Button
+                            id={rowId(`access-known-${effect}`, key)}
+                            label={effect === "allow" ? "Allow" : effect === "ask" ? "Ask" : "Deny"}
+                            title={why ?? `${row.who}: ${effect === "allow" ? "uses what is Allowed without asking you" : effect === "ask" ? "asks you first" : "may not use this computer"}`}
+                            disabled={why !== undefined}
+                            {...(effect === "deny" ? { variant: "danger" as const } : {})}
+                            onPress={() => props.onAction("access.known", { effect, ...row.names })}
+                          />{" "}
+                        </Fragment>
+                      );
+                    })}
+                    {row.listed && row.id !== undefined ? (
+                      <Button
+                        id={rowId("access-forget-known", key)}
+                        label="Take off the list"
+                        title={inert ?? `${row.who} asks you first again, as anything not listed does`}
+                        disabled={inert !== undefined}
+                        onPress={() => props.onAction("access.forget-known", { known: row.id })}
+                      />
+                    ) : null}
+                  </>
+                );
+              },
+            },
+          ]}
+        />
+        {nameNote === undefined ? null : (
+          <p className="sv-access-note" id="access-known-names">
+            {nameNote}
+          </p>
+        )}
+        {programNote === undefined ? null : (
+          <p className="sv-access-note" id="access-known-programs">
+            {programNote}
+          </p>
+        )}
+      </Section>
+    </>
+  );
+}
+
+export function AccessScreen(props: ScreenProps<AccessState>): React.JSX.Element {
+  const { state } = props;
+  const [asking, setAsking] = useState<string | undefined>(undefined);
+  const toolbar = props.actions.filter((one: Action) => TOOLBAR.has(one.id));
+  const action = (id: string): Action | undefined => props.actions.find((one) => one.id === id);
+  const lowering = (id: string): boolean => action(id)?.availableWhen(state) === true;
+  const others = state.brokers.length > 1;
+  /*
+   * A permission that is not ready and has no way to ask for it or open its
+   * setting — Linux's rows — says what to do, and the section offers to check
+   * again once it is done (W3A-70). A Linux row not known offered nothing: its
+   * fix was loaded and drawn nowhere.
+   */
+  const toDo = (row: AccessState["os"][number]): string | undefined =>
+    row.state === "granted" || row.state === "not-applicable" || row.canRequest || row.settings !== undefined ? undefined : row.fix;
+  const recheck = state.os.some((row) => toDo(row) !== undefined) && action("access.os-recheck")?.availableWhen(state) === true;
+  const chosen = chosenRequest(state, props.params);
+  return (
+    <>
+      <Toolbar state={state} actions={toolbar} onAction={props.onAction} />
+      <div className="sv-access-sections">
+        {state.you.reason === undefined ? null : (
+          <div className="sv-access-warn" id="access-you" role="note">
+            {state.you.reason}
+          </div>
+        )}
+        {state.stop.global ? (
+          <div className="sv-access-warn" id="access-stopped" role="status">
+            Every agent is stopped{state.stop.by === undefined ? "" : ` by ${shortName(state.stop.by)}`}. What they were doing was cancelled, permissions for a while were taken
+            back, and lasting ones are paused until you let agents act again.
+          </div>
+        ) : null}
+        {/* What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05). */}
+        {(state.stillHeld ?? []).map((one) => (
+          <div key={one.session} className="sv-access-warn" id={`access-held-${one.session}`} role="status">
+            {one.words}
+          </div>
+        ))}
+
+        <Section id="access-requests-section" title="Waiting for you" note={state.requests.length === 0 ? "nothing" : `${state.requests.length}`}>
+          {/* A copy of Yam this view could not read, said rather than passed over (W2U-09): where and why are a hover away. */}
+          {state.unreached === undefined ? null : (
+            <div className="sv-access-warn" id="access-unreached" role="note" title={state.unreached.copies.map((one) => `${one.place}: ${one.why}`).join("\n")}>
+              {state.unreached.sentence}
+            </div>
+          )}
+          <Table<AccessRequestRow>
+            id="access-requests"
+            stack
+            label="Requests"
+            rows={[...state.requests]}
+            // A row for each copy's request, though two give one id (W3A-53); chosen by its id and its copy.
+            rowKey={requestKey}
+            selected={chosen === undefined ? "" : requestKey(chosen)}
+            onSelect={(key) => {
+              const row = state.requests.find((one) => requestKey(one) === key);
+              if (row === undefined) return;
+              const { broker: _was, ...params } = props.params;
+              void _was;
+              props.onParams({ ...params, selected: row.id, ...(row.broker === undefined ? {} : { broker: row.broker }) });
+            }}
+            empty={state.unreached === undefined ? "Nothing is waiting for you." : "Nothing is waiting on the copies of Yam this view could reach."}
+            columns={[
+              {
+                key: "agent",
+                header: "Who",
+                floor: 160,
+                /*
+                 * An unpaired asker's name is what it calls itself, and says so
+                 * here too (W2-13); and one waiting on another copy of Yam says
+                 * that, as the panel does — what tells two rows of one id
+                 * apart (W3A-53).
+                 */
+                cell: (row) => (
+                  <>
+                    <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} />
+                    {row.elsewhere === true ? <span className="sv-muted"> · on another copy of Yam</span> : null}
+                  </>
+                ),
+              },
+              {
+                key: "wants",
+                header: "Wants to",
+                floor: 220,
+                // Every ask, whole: the list is where a person first reads what they would allow (design §7.1, W1B-04).
+                cell: (row) => (
+                  <ul className="sv-asks">
+                    {row.said.map((ask, at) => (
+                      <li key={at}>
+                        <Ask ask={ask} />
+                      </li>
+                    ))}
+                  </ul>
+                ),
+              },
+              { key: "risk", header: "Risk", cell: (row) => <Pill tone={riskTone(row.risk)} label={riskWords(row.risk)} /> },
+            ]}
+          />
+        </Section>
+
+        {/* A list of agents that could not be read is no count and no "No agent is connected" (W3A-56): the model's sentence says so. */}
+        <Section id="access-agents-section" title="Agents" note={state.agentsNote === undefined ? `${state.agents.filter((one) => one.connected).length} connected` : "not checked"}>
+          <Table<AccessState["agents"][number]>
+            id="access-agents"
+            stack
+            label="Who is connected"
+            rows={[...state.agents]}
+            rowKey={(row) => row.id}
+            empty={state.agentsNote ?? "No agent is connected. Choose Connect an agent on Session to set one up."}
+            columns={[
+              { key: "label", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} {...(row.folder === undefined ? {} : { folder: row.folder })} label={row.label} /> },
+              {
+                key: "how",
+                header: "Known by",
+                // Room for a phrase to wrap two words to a line, not one (W2U-19).
+                floor: 120,
+                // A paired agent's record (PA-16): its credential names it, connected or not. Any other, the name it gives — and whose that is (W2U-32).
+                cell: (row) => (row.paired ? row.knownBy : <span className="sv-request-unpaired">{row.knownBy}</span>),
+              },
+              { key: "state", header: "State", cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} /> },
+              {
+                key: "stop",
+                header: "",
+                /*
+                 * Stop only for an agent that may act (W3A-89): with every agent
+                 * stopped, or this one, Access offered "Stop Claude Code" beside
+                 * its "stopped" — by its connections, its configuration or its
+                 * record, as a stop names it (W2U-12).
+                 */
+                cell: (row) =>
+                  row.connected &&
+                  whileStopped(state.stop, { principals: [row.id, row.configuration ?? "", ...(row.connections ?? []).flatMap((one) => [one.id, one.configuration ?? ""])], name: row.name }, "after") === undefined ? (
+                    <Button
+                      id={rowId("access-stop-agent", row.id)}
+                      label={stopLabel(row.name)}
+                      {...(stopLabel(row.name) === `Stop ${row.name}` ? {} : { title: `Stop ${row.name}` })}
+                      onPress={() => props.onAction("access.stop-agent", { agent: row.id })}
+                    />
+                  ) : null,
+              },
+            ]}
+          />
+        </Section>
+
+        <ControlsSections state={state} onAction={props.onAction} />
+
+        <Section id="access-grants-section" title="What agents may do" note={`${state.grants.length}`}>
+          <Table<AccessState["grants"][number]>
+            id="access-grants"
+            stack
+            label="Permissions"
+            rows={[...state.grants]}
+            rowKey={(row) => row.id}
+            // A view that decides nothing has no Allow to choose: it is greyed, and a narrow bar puts it away (W2U-18).
+            empty={
+              state.you.decides
+                ? "No agent may do anything beyond what Yam allows by itself. Choose Allow an agent to do something to give one a permission."
+                : "No agent may do anything beyond what Yam allows by itself."
+            }
+            columns={[
+              /*
+               * Given to an agent nobody paired: said beside its name, as where
+               * it asked (W2U-33), with the room the Requests and Agents tables
+               * give a name and its mark.
+               */
+              { key: "agent", header: "Agent", floor: 160, cell: (row) => <Who name={row.name} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} /> },
+              {
+                key: "what",
+                header: "May",
+                floor: 200,
+                cell: (row) => (
+                  <>
+                    {/* Held until its configuration is confirmed (D10): what it would allow, beside Confirm — not a refusal, whether or not the configuration can be named just now. */}
+                    {row.effect === "allow" || row.confirm !== undefined || (row.origin === "launch" && row.effect === "ask") ? null : <span>not </span>}
+                    <Ask ask={row.said} />
+                  </>
+                ),
+              },
+              {
+                key: "lifetime",
+                header: "For how long",
+                floor: 120,
+                cell: (row) =>
+                  row.suspended ? (
+                    "paused while agents are stopped"
+                  ) : (
+                    <>
+                      {row.untilAt === undefined ? (
+                        row.lifetime
+                      ) : (
+                        <>
+                          until <When at={row.untilAt} />
+                        </>
+                      )}
+                      {row.from === "" ? null : <span className="sv-muted"> · {row.from}</span>}
+                    </>
+                  ),
+              },
+              {
+                key: "revoke",
+                header: "",
+                cell: (row) =>
+                  // What a configuration allows has no Take back: where it is changed instead, said where the button would be (W2U-74).
+                  row.confirm !== undefined ? (
+                    // Held until the person confirms the configuration once (D10; CA-K05): Confirm, and where else it is changed.
+                    <>
+                      <Button
+                        id={rowId("access-confirm", row.id)}
+                        label="Confirm"
+                        title={`Let ${row.name} do what its configuration allows, without asking each time`}
+                        disabled={!lowering("access.confirm")}
+                        onPress={() => props.onAction("access.confirm", { configuration: row.confirm })}
+                      />{" "}
+                      <span className="sv-muted" id={rowId("access-take-back", row.id)}>
+                        {row.takeBack}
+                      </span>
+                    </>
+                  ) : row.takeBack !== undefined ? (
+                    <span className="sv-muted" id={rowId("access-take-back", row.id)}>
+                      {row.takeBack}
+                    </span>
+                  ) : (
+                    <Button
+                      id={rowId("access-revoke", row.id)}
+                      label="Take back"
+                      title={`Take back what ${row.name} may do`}
+                      disabled={!lowering("access.revoke")}
+                      onPress={() => props.onAction("access.revoke", { grant: row.id })}
+                    />
+                  ),
+              },
+            ]}
+          />
+        </Section>
+
+        <Section id="access-shares-section" title="Sessions you shared">
+          <Table<AccessState["shares"][number]>
+            id="access-shares"
+            stack
+            label="Shared sessions"
+            rows={[...state.shares]}
+            rowKey={(row) => `${row.session}-${row.agent}`}
+            empty="No session is shared. Run yam access share to share one with an agent."
+            columns={[
+              { key: "agent", header: "Shared with", floor: 160, cell: (row) => <Who name={row.name} label={row.agent} {...(row.unpaired === undefined ? {} : { unpaired: row.unpaired })} /> },
+              /*
+               * Room for a time to wrap two words to a line, not one (W2U-19),
+               * beside a name that carries its mark (W2U-33): the mark squeezed
+               * "33 minutes ago" to a word a line at 900×680 and at 200 % zoom.
+               */
+              { key: "when", header: "Since", floor: 120, cell: (row) => <When at={row.at} /> },
+              { key: "session", header: "Session", cell: (row) => <Shortened id={rowId("access-share-copy", `${row.session}-${row.agent}`)} label="Copy id" value={row.session} shown="its id" /> },
+              {
+                key: "back",
+                header: "",
+                cell: (row) => (
+                  <Button
+                    id={rowId("access-unshare", `${row.session}-${row.agent}`)}
+                    label="Take it back"
+                    title={`Take the session back from ${row.name}`}
+                    disabled={!lowering("access.unshare")}
+                    onPress={() => props.onAction("access.unshare", { session: row.session, agent: row.agent })}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Section>
+
+        <Section
+          id="access-os-section"
+          title="This computer's permissions"
+          note="what the system lets Yam do here"
+          {...(recheck
+            ? {
+                actions: (
+                  <Button id="access-os-recheck" label="Check again" title="Check this computer's permissions again" onPress={() => props.onAction("access.os-recheck")} />
+                ),
+              }
+            : {})}
+        >
+          <Table<AccessState["os"][number]>
+            id="access-os"
+            stack
+            label="System permissions"
+            rows={[...state.os]}
+            rowKey={(row) => row.permission}
+            // Why there are none, and what to do: the model's sentence, which the empty-state rule reads (W2-27).
+            empty={state.osNote ?? "—"}
+            columns={[
+              { key: "permission", header: "Permission", cell: (row) => row.permission },
+              { key: "state", header: "State", cell: (row) => <Pill tone={OS_WORDS[row.state].tone} label={OS_WORDS[row.state].label} /> },
+              { key: "enables", header: "Lets Yam", cell: (row) => row.enables.join("; ") },
+              /*
+               * Whom a permission is given to, where the system gives it to a
+               * program (macOS). On Linux it gives none, and the column said
+               * "—" on every row, its header wrapped "Given / to" at 1280
+               * beside the sentences that say what to do (W3A-89).
+               */
+              ...(state.os.every((row) => row.holder === undefined) ? [] : [{
+                key: "holder",
+                header: "Given to",
+                /*
+                 * "not Yam" is one thought and stays on one line (W2U-83): the
+                 * column narrows to its longest word, and at 200 % "node, not
+                 * Yam" was drawn a word to a line.
+                 */
+                cell: (row) =>
+                  row.holder === undefined ? (
+                    "—"
+                  ) : row.holder.isYam ? (
+                    "Yam"
+                  ) : (
+                    <>
+                      {row.holder.program}, <span className="sv-together">not Yam</span>
+                    </>
+                  ),
+              } satisfies Column<AccessState["os"][number]>]),
+              {
+                key: "fix",
+                header: "",
+                cell: (row) =>
+                  row.canRequest ? (
+                    <Button
+                      id={rowId("access-os-request", row.permission)}
+                      label="Ask for it"
+                      title={`Ask this computer for ${row.permission}`}
+                      disabled={action("access.os-request")?.availableWhen(state) !== true}
+                      onPress={() => setAsking(row.permission)}
+                    />
+                  ) : row.settings !== undefined ? (
+                    <Button id={rowId("access-os-settings", row.permission)} label="Open the setting" title={`Open the ${row.permission} setting`} onPress={() => props.onAction("access.os-settings", { permission: row.permission })} />
+                  ) : toDo(row) === undefined ? null : (
+                    <span className="sv-os-fix" id={rowId("access-os-fix", row.permission)}>
+                      {withCommands(toDo(row)!)}
+                    </span>
+                  ),
+              },
+            ]}
+          />
+        </Section>
+
+        {/*
+          The copies of Yam on this account, only when there is more than one,
+          and why that matters (CA-X04): each keeps its own record of who may do
+          what, and a stop reaches every one. One copy is the ordinary case and
+          is nothing to show.
+        */}
+        {others ? (
+          <Section id="access-brokers-section" title="Copies of Yam on this account" note={`${state.brokers.length}`}>
+            <p className="sv-section-pad sv-muted" id="access-brokers-why">
+              Each copy keeps its own record of who may do what, so an agent may be allowed in one and not another. A stop reaches every one.
+            </p>
+            <Table<AccessState["brokers"][number]>
+              id="access-brokers"
+              stack
+              label="Copies of Yam"
+              rows={[...state.brokers]}
+              rowKey={(row) => String(row.pid)}
+              empty="This view may not list the copies of Yam on this account. Run yam access status in a terminal of your own to see them."
+              columns={[
+                { key: "where", header: "Keeps its record in", cell: (row) => <span title={row.stateDir}>{row.place}</span> },
+                { key: "by", header: "Started", cell: (row) => row.by },
+                { key: "this", header: "", cell: (row) => (row.thisOne ? <Pill tone="pass" label="this window's" /> : null) },
+              ]}
+            />
+          </Section>
+        ) : null}
+      </div>
+      <ConfirmDialog
+        id="access-os-confirm"
+        label={`Ask this computer for ${asking ?? ""}?`}
+        open={asking !== undefined}
+        body="macOS asks a program for a permission only once. If you answer that dialog with no, Yam cannot ask again: you would turn it on yourself in System Settings."
+        confirmLabel="Ask now"
+        danger
+        onCancel={() => setAsking(undefined)}
+        onConfirm={() => {
+          const permission = asking;
+          setAsking(undefined);
+          if (permission !== undefined) props.onAction("access.os-request", { permission, confirm: "yes" });
+        }}
+      />
+    </>
+  );
+}
+
+/** Where requests also show, in words: the places that are open, and nothing about the ones that are not. */
+function viewsWords(views: AccessState["views"]): string {
+  const places = [
+    ...(views.app ? ["this window"] : []),
+    ...(views.cockpit > 0 ? [views.cockpit === 1 ? "a terminal (yam ui)" : `${views.cockpit} terminals (yam ui)`] : []),
+    ...(views.watch > 0 ? [views.watch === 1 ? "a terminal watching (yam access watch)" : `${views.watch} terminals watching (yam access watch)`] : []),
+  ];
+  return places.length === 0 ? "nowhere else" : places.join(", ");
+}
+
+export function AccessInspector(
+  props: ScreenProps<AccessState> & {
+    readonly notifications?: "on" | "off" | "unknown";
+    /** Where ⌘⇧A puts focus on Access, which draws no docked panel: the request itself, never one of its answers (W2U-45). */
+    readonly requestRef?: React.RefObject<HTMLDivElement | null>;
+  },
+): React.JSX.Element {
+  const { state } = props;
+  const request = chosenRequest(state, props.params);
+  // Which of its asks have been on screen (W3A-20): before anything returns, as a hook must be.
+  const { listRef, unread } = useAsksRead(requestKey(request), (request?.said.length ?? 0) + (request?.would?.length ?? 0));
+  /*
+   * Access that did not load is not Access with nothing in it (W2-26): no
+   * "nothing is waiting", no "nothing decided" — the model's sentence, which
+   * says what happened and what to do.
+   */
+  if (state.error !== undefined && request === undefined) {
+    return (
+      // What happened is said once, beside its fix, where the screen would be (CA-X05); not again here.
+      <EmptyInspector id="inspector-request" title="Requests">
+        Yam could not check who may use your computer, so there is nothing to show here yet.
+      </EmptyInspector>
+    );
+  }
+  const chord = state.stop.chord;
+  return (
+    <>
+      {request === undefined ? (
+        <InspectorSection id="inspector-request" title="Requests">
+          <EmptyState id="inspector-request-empty">
+            {/* Not "nothing is waiting" while a copy of Yam could not be read (W2U-09). */}
+            {state.unreached?.sentence ?? "Nothing is waiting for you."} A request appears here, and above whatever screen you are on, the moment an agent asks.
+          </EmptyState>
+        </InspectorSection>
+      ) : (
+        <InspectorSection id="inspector-request" title={`Request from ${request.name}`}>
+          <KeyValues
+            rows={[
+              {
+                key: "Who",
+                value: (
+                  <Who
+                    name={request.name}
+                    {...(request.folder === undefined ? {} : { folder: request.folder })}
+                    label={request.agent}
+                    {...(request.unpaired === undefined ? {} : { unpaired: request.unpaired })}
+                    id="inspector-request-agent"
+                  />
+                ),
+              },
+              // Where it waits, for one on another copy of Yam: what its answers go to (W2U-10, W3A-53).
+              ...(request.elsewhere === true ? [{ key: "Waits on", value: <span id="inspector-request-elsewhere">another copy of Yam on this computer</span> }] : []),
+              { key: "Goes away", value: <When at={request.expiresAt} id="inspector-request-expires" /> },
+              { key: "For a script", value: <Shortened id="inspector-request-copy-id" label="Copy id" value={request.id} shown="this request's id" /> },
+            ]}
+          />
+          <div className="sv-access-quote sv-request-focus" id="inspector-request-body" role="group" aria-label={`Request from ${request.name}`} tabIndex={-1} ref={props.requestRef}>
+            <RequestBody request={request} idPrefix="inspector-request" listRef={listRef} />
+          </div>
+          {/* While its agent is stopped, what an answer does then, above the answers (design §8; W2U-12). */}
+          {request.stopped === undefined ? null : (
+            <p className="sv-request-stopped sv-access-stopped-note" id="inspector-request-stopped" role="note">
+              {request.stopped}
+            </p>
+          )}
+          {/* Guarded as the panel's are, from when this request is shown here: one arrives here too, and takes another's place (W2U-43). */}
+          <Decisions prefix="inspector-request" state={state} request={request} onAction={props.onAction} unread={unread} />
+        </InspectorSection>
+      )}
+      <InspectorSection id="inspector-you" title="You">
+        <KeyValues
+          rows={[
+            { key: "Who answers", value: state.you.channel === "app" ? (state.you.decides ? "you, here" : "not here: answer from a terminal") : state.you.channel === "terminal" ? "you, in a terminal" : "not this view" },
+            { key: "Requests also show in", value: viewsWords(state.views) },
+            {
+              key: "Stop every agent",
+              value: chord === undefined ? "with Stop on the chip; this window has no key for it" : chord.registered ? `with ${chord.keys}, from anywhere` : `with Stop on the chip: ${chord.keys} is taken by another app`,
+            },
+            ...(props.notifications === undefined
+              ? []
+              : [
+                  {
+                    key: "Notifications",
+                    value:
+                      props.notifications === "on"
+                        ? "on: a request tells you when Yam is not in front"
+                        : props.notifications === "off"
+                          ? "off: turn them on for Yam in System Settings, Notifications, or you will see a request only in Yam"
+                          : "not known: Yam asks the first time a request arrives",
+                  },
+                ]),
+          ]}
+        />
+      </InspectorSection>
+      <InspectorSection id="inspector-recent" title="Recent">
+        {state.recent.length === 0 ? (
+          <p className="sv-empty">Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.</p>
+        ) : (
+          <ul className="sv-access-recent" id="access-recent">
+            {state.recent.slice(-12).map((one, at) => (
+              <li key={`${one.at}-${at}`}>
+                <span className="sv-muted">
+                  <When at={one.at} />
+                </span>{" "}
+                {one.agent} {one.summary}
+                {one.outcome === "" ? "" : ` · ${one.outcome}`}
+                {/* The agent the line is about, when nobody paired it (W2U-33). */}
+                {one.unpaired === undefined ? null : <span className="sv-request-unpaired"> · {one.unpaired}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </InspectorSection>
+    </>
+  );
+}

@@ -68,6 +68,28 @@ export interface FakeResponses {
    * which is what an older service is.
    */
   readonly agentTest?: unknown;
+  /** `POST /browser/install`'s answer (CA-X05); absent, it installs: `{ ok: true }`. */
+  readonly browserInstall?: unknown;
+  /**
+   * The broker's access answers through the service (CA-U02): `GET /access`,
+   * `GET /access/agents`, `GET /access/os`, `GET /access/log`. Absent, each
+   * refuses as a route a view may not read does (403), and the Access screen
+   * loads as a view that is not a person's. An `Error` is thrown as it is: a
+   * service that did not answer, or a broker that failed behind it (W2-26).
+   */
+  readonly access?: {
+    readonly status?: unknown;
+    readonly agents?: unknown;
+    readonly os?: unknown;
+    readonly log?: unknown;
+    /**
+     * `POST /access/requests/:id/approve`, when it is not a plain yes: an
+     * `Error` is thrown as it is — a broker's refusal, which is how a client
+     * reports one (W2U-11) — and anything else is the answer. Absent, it is
+     * recorded and answered `{ ok: true }`, as every write is.
+     */
+    readonly approve?: unknown;
+  };
 }
 
 /** What the fake was asked, in order. A test asserts on the screen rule with it. */
@@ -83,11 +105,28 @@ export interface FakeService extends ScreenService {
   emit(event: ServiceEventLike): void;
 }
 
-/** A route the fixtures have no answer for. Screens treat it as an empty screen. */
+/**
+ * A route the fixtures have no answer for. Screens treat it as an empty screen.
+ * A 404, as a service without the route answers: an answer, which a load that
+ * got none is not (W2U-59).
+ */
 export class FakeNotFound extends Error {
+  readonly status = 404;
   constructor(what: string) {
     super(`${what} is not in the recorded fixtures.`);
     this.name = "FakeNotFound";
+  }
+}
+
+/**
+ * A route the broker refuses this view, as it refuses a view that is not a
+ * person's the person's routes: with 403, which is an answer (W2-26).
+ */
+class FakeRefused extends Error {
+  readonly status = 403;
+  constructor(what: string) {
+    super(`${what} answered 403: not a person's view.`);
+    this.name = "FakeRefused";
   }
 }
 
@@ -106,6 +145,14 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     return value;
   };
 
+  /** An access answer: what was recorded, a refusal where nothing was, or the failure a test put there. */
+  const accessAnswer = async (method: string, value: unknown, what: string): Promise<unknown> => {
+    record(method);
+    if (value === undefined) throw new FakeRefused(what);
+    if (value instanceof Error) throw value;
+    return value;
+  };
+
   const run = (id: string): { summary?: unknown; results?: unknown; audit?: unknown } =>
     responses.runById?.[id] ?? {};
 
@@ -120,13 +167,42 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     emit(event) {
       for (const listener of listeners) listener(event);
     },
-    subscribe(listener) {
+    subscribe(listener, options) {
       record("subscribe");
       listeners.add(listener);
+      // The fake's stream is open as soon as it is asked for: it is in this process.
+      options?.onOpen?.();
       return () => listeners.delete(listener);
     },
 
     getAgentsClients: () => answer("getAgentsClients", responses.agentClients ?? {}, "GET /agents/clients"),
+    getAccess: () => accessAnswer("getAccess", responses.access?.status, "GET /access"),
+    getAccessAgents: () => accessAnswer("getAccessAgents", responses.access?.agents, "GET /access/agents"),
+    getAccessOs: () => accessAnswer("getAccessOs", responses.access?.os, "GET /access/os"),
+    getAccessLog: () => accessAnswer("getAccessLog", responses.access?.log, "GET /access/log"),
+    async postAccessRequestsByIdApprove(id, body) {
+      const given = responses.access?.approve;
+      if (given === undefined) return await wrote("postAccessRequestsByIdApprove", id, body);
+      record("postAccessRequestsByIdApprove", id, body);
+      if (given instanceof Error) throw given;
+      return given;
+    },
+    postAccessRequestsByIdDeny: (id, body) => wrote("postAccessRequestsByIdDeny", id, body),
+    postAccessGrants: (body) => wrote("postAccessGrants", body),
+    deleteAccessGrantsById: (id) => wrote("deleteAccessGrantsById", id),
+    postAccessShares: (body) => wrote("postAccessShares", body),
+    deleteAccessSharesBySessionByAgent: (session, agent) => wrote("deleteAccessSharesBySessionByAgent", session, agent),
+    postAccessConfirmations: (body) => wrote("postAccessConfirmations", body),
+    postAccessStop: (body) => wrote("postAccessStop", body),
+    postAccessResume: (body) => wrote("postAccessResume", body),
+    postAccessOsByPermission: (permission, body) => wrote("postAccessOsByPermission", permission, body),
+    patchAccessAgentsById: (id, body) => wrote("patchAccessAgentsById", id, body),
+    deleteAccessAgentsById: (id) => wrote("deleteAccessAgentsById", id),
+    postAccessBrokerAdopt: (body) => wrote("postAccessBrokerAdopt", body),
+    postAccessAgents: (body) => wrote("postAccessAgents", body),
+    postAccessControlsSwitches: (body) => wrote("postAccessControlsSwitches", body),
+    postAccessControlsKnown: (body) => wrote("postAccessControlsKnown", body),
+    deleteAccessControlsKnownById: (id) => wrote("deleteAccessControlsKnownById", id),
     getProject: () => answer("getProject", responses.project, "GET /project"),
     getPlan: () => answer("getPlan", responses.plan, "GET /plan"),
     postCompile: () => answer("postCompile", responses.compile, "POST /compile"),
@@ -198,6 +274,10 @@ export function fakeService(responses: FakeResponses = {}): FakeService {
     putApiByName: (name, body) => wrote("putApiByName", name, body),
     putData: (body) => wrote("putData", body),
     postMigrate: (body) => wrote("postMigrate", body),
+    async postBrowserInstall(body) {
+      record("postBrowserInstall", body);
+      return responses.browserInstall ?? { ok: true, browser: "chromium", command: "npx playwright install chromium", said: "" };
+    },
     postTrajectoryCompile: (body) => wrote("postTrajectoryCompile", body),
     postSurfaceBySessionSnapshot: (session, body) =>
       wrote("postSurfaceBySessionSnapshot", session, body),

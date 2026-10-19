@@ -192,3 +192,17 @@ describe("variant 9 is the duplicate-element case T1.5 needs", () => {
     expect(matches.length).toBe(2);
   });
 });
+
+/*
+ * The input oracle (computer-control CA-K03) is a route of its own, not a page:
+ * the grounding cases and recorded snapshots iterate PAGES, and it is not in it.
+ */
+describe("the input oracle", () => {
+  it("is served at /oracle and is none of the pages", async () => {
+    const res = await get("/oracle");
+    expect(res.status).toBe(200);
+    expect(res.body).toContain("window.oracle");
+    expect(res.body).toContain("isTrusted");
+    expect(PAGES.map((one) => one.path)).not.toContain("/oracle");
+  });
+});

@@ -65,18 +65,18 @@ describe("the status set (LLD §13.7)", () => {
 });
 
 describe("the measurements (LLD §13.7)", () => {
-  it("is the artboard's density: 13 px text, 28 px controls, 4 px radii, 7 px rows", () => {
-    expect(TYPE.body.size).toBe(13);
-    expect(METRICS.controlHeight).toBe(28);
-    expect(METRICS.radius).toBe(4);
-    expect(METRICS.rowPadding).toBe(7);
+  it("is the refreshed density: 14 px text, 32 px controls, 6 px radii, 9 px rows (wave 2U)", () => {
+    expect(TYPE.body.size).toBe(14);
+    expect(METRICS.controlHeight).toBe(32);
+    expect(METRICS.radius).toBe(6);
+    expect(METRICS.rowPadding).toBe(9);
   });
 
   it("has the shell's own measurements, so a renderer never guesses one", () => {
     expect(METRICS.railWidth).toBe(220);
     expect(METRICS.inspectorWidth).toBe(360);
-    expect(METRICS.topBarHeight).toBe(44);
-    expect(METRICS.statusBarHeight).toBe(28);
+    expect(METRICS.topBarHeight).toBe(52);
+    expect(METRICS.statusBarHeight).toBe(34);
   });
 
   it("has seven type sizes and no more", () => {

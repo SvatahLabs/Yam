@@ -146,7 +146,7 @@ export function previewScale(input: {
     return {
       scale: 1,
       basis:
-        "The adapter gave no element boxes, so nothing on the picture can be selected; choose from the tree.",
+        "Yam could not tell where each control is on this picture, so nothing on it can be selected; choose from the tree.",
       selectable: false,
     };
   }

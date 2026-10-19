@@ -1,0 +1,50 @@
+ yam Access  yam-fixtures                                                                                                   0 agents connected · 0 requests waiting · 0 permissions given  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌────────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────────┐
+│ 1 Agents · 0 connected         │┃ 2 What agents may do · 0                                                                                             ┃│ 3 You                                      │
+│ No agent is connected. Choose  │┃ No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.                        ┃│ who answers   not this view                │
+│ Connect an agent in Yam to set │┃                                                                                                                      ┃│ This view is not a person's, so it shows   │
+│ one up, or run yam access      │┃                                                                                                                      ┃│ only what is about itself and decides      │
+│ agents.                        │┃                                                                                                                      ┃│ nothing. Open Yam, or run yam ui in a      │
+│                                │┃                                                                                                                      ┃│ terminal of your own.                      │
+│                                │┃                                                                                                                      ┃│ also shows in nowhere else                 │
+│                                │┃                                                                                                                      ┃│ This view may not read the operating       │
+│                                │┃                                                                                                                      ┃│ system's permissions. Run yam access       │
+│                                │┃                                                                                                                      ┃│ os in a terminal of your own to see        │
+│                                │┃                                                                                                                      ┃│ them.                                      │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+│                                │┃                                                                                                                      ┃│                                            │
+└────────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                                                                                                             │
+│ Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.                                                                                         │
+│                                                                                                                                                                                                      │
+│                                                                                                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

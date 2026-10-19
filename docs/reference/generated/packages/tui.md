@@ -50,7 +50,7 @@
 | `loadUi` | function | `export async function loadUi(` | Load a screen and build the state around it. |
 | `mainRows` | variable | `mainRows = (state: UiState["state"], now?: number): number =>` | How many rows the main pane has. |
 | `MouseEvent` | interface | `export interface MouseEvent` | One thing a person did with the mouse, in character cells, one-based as the terminal counts. |
-| `moveCursor` | function | `export function moveCursor(ui: UiState, by: number, rows: number): UiState` | `j`/`k` and the arrows, clamped to what the focused pane actually has. |
+| `moveCursor` | function | `export function moveCursor(ui: UiState, by: number, rows: number, inert: (line: number) => boolean = () => false): UiState` | `j`/`k` and the arrows, clamped to what the focused pane actually has. |
 | `moveSelection` | variable | `moveSelection = (at: number, by: number, total: number): number =>` | Where the selection goes, clamped, with nothing to wrap around to. |
 | `nextPane` | function | `export function nextPane(ui: UiState): UiState` |  |
 | `own` | function | `export function own(options: OwnOptions = {}): Owned` | Take the terminal, and answer with the way back. |
@@ -58,13 +58,13 @@
 | `PaletteRow` | interface | `export interface PaletteRow` |  |
 | `Pane` | typealias | `export type Pane = (typeof PANES)[number];` |  |
 | `PaneContent` | interface | `export interface PaneContent` |  |
-| `paneModel` | function | `export function paneModel(state: ScreenStateBase, now: number = Date.now()): PaneModel` |  |
+| `paneModel` | function | `export function paneModel(state: ScreenStateBase, now: number = Date.now(), params: ScreenParams = {}): PaneModel` |  |
 | `PaneModel` | interface | `export interface PaneModel` |  |
 | `PANES` | variable | `PANES = ["tree", "main", "inspector", "audit"] as const` | The four numbered panes of the `TUI` artboard. |
 | `panesOf` | function | `export function panesOf(region: Region): string[]` | Every pane id in a tree, in the order it is laid out. |
 | `place` | function | `export function place(tree: Region, columns: number, rows: number): Placed` | The same solve, as a tree rather than a lookup (TV-T07). |
 | `Placed` | interface | `export interface Placed` | A region and the box it was given, with its children beside it. |
-| `printJson` | function | `export async function printJson(options: UiOptions): Promise<void>` | `--json`: the model's state, and the audit lines, as JSON. |
+| `printJson` | function | `export async function printJson(options: UiOptions): Promise<UiState>` | `--json`: the model's state, and the audit lines, as JSON. |
 | `printKeys` | function | `export function printKeys(out: (text: string) => void = (text) => process.stdout.write(`${text}\n`)): void` | `--keys --json`: the key map, printed and drawn nothing (TV-07). |
 | `Region` | typealias | `export type Region = Pane \| Split;` |  |
 | `Regions` | function | `export function Regions(props: RegionsProps): React.JSX.Element` | Draw a solved tree. |
@@ -89,4 +89,4 @@
 | `UiState` | interface | `export interface UiState` |  |
 | `unknownBindings` | variable | `unknownBindings = (): readonly string[] =>` | Every key that names an action nobody declared. Empty, and checked. |
 | `View` | interface | `export interface View` | A screen's regions: the tree, what is in each, and the order `Tab` walks. |
-| `viewFor` | function | `export function viewFor(state: ScreenStateBase, now?: number): View` | The regions this screen is, and what is in them. |
+| `viewFor` | function | `export function viewFor(state: ScreenStateBase, now?: number, params: ScreenParams = {}): View` | The regions this screen is, and what is in them. |

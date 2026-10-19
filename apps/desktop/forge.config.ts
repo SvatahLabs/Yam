@@ -20,8 +20,8 @@
  * in `docs/project/signing.md`; `tools/repo-checks/test/installers.test.ts`
  * loads this file under each environment and holds it to that.
  */
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MakerDeb } from "@electron-forge/maker-deb";
 import { MakerDMG } from "@electron-forge/maker-dmg";
@@ -31,6 +31,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-types";
+import { TEST_PRODUCT_NAME, packagedManifest } from "./build/packaged-name.js";
 
 /**
  * The test build's own identity (P10-F7, T11.1).
@@ -48,9 +49,15 @@ import type { ForgeConfig, ForgePackagerOptions } from "@electron-forge/shared-t
  * directory of its own. Then `pgrep -f <executable>` cannot match the other's,
  * the accessibility bridge's `--process "Yam"` cannot address it, and a
  * person's own app — installed anywhere — is untouched by either.
+ *
+ * And a data folder of its own (W2U-92): Electron keeps an app's data under
+ * the productName of the package.json packed into it, which was "Yam" for both
+ * builds — the person's `~/Library/Application Support/yam`. A test build
+ * opened from the Dock or Finder, without the suite's `--user-data-dir`, ran
+ * there. `packageAfterPrune` packs the test build's manifest as "Yam Test".
  */
 const testBuild = process.env["YAM_APP_TEST_BUILD"] === "1";
-const productName = testBuild ? "Yam Test" : "Yam";
+const productName = testBuild ? TEST_PRODUCT_NAME : "Yam";
 const here = dirname(fileURLToPath(import.meta.url));
 /** `app-icon.icns`, `.ico` and `.png` — see `packages/ui/brand/README.md`. */
 const appIcon = resolve(here, "..", "..", "packages", "ui", "brand", "app-icon");
@@ -238,6 +245,14 @@ if (globals[said] !== true && (process.platform === "darwin" || process.platform
 }
 
 const config: ForgeConfig = {
+  hooks: {
+    // After the Vite plugin has written the packed package.json (its packageAfterCopy), and after pruning.
+    packageAfterPrune: async (_forgeConfig, buildPath) => {
+      if (!testBuild) return;
+      const path = join(buildPath, "package.json");
+      writeFileSync(path, `${JSON.stringify(packagedManifest(JSON.parse(readFileSync(path, "utf8")) as { productName: string }, true), null, 2)}\n`);
+    },
+  },
   outDir: testBuild ? "out-test" : "out",
   packagerConfig: {
     name: productName,

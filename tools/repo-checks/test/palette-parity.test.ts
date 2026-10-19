@@ -54,7 +54,15 @@ describe("both palettes are the one registry (T9.4)", () => {
      * `run.summary` and `step.result` are what the *stream* carries, and a
      * renderer folding one is doing its job.
      */
-    const known = new Set<string>([...ACTIONS.map((one) => one.id), ...EVENT_KINDS]);
+    /*
+     * The broker's own view stream opens with `access.snapshot`
+     * (surface-control/src/views.ts); the service's forward drops it, so it is
+     * not among the SDK's kinds. The cockpit reads a broker's stream directly
+     * and drops it the same way (W3A-48): an event kind, not an action.
+     */
+    const BROKER_STREAM_ONLY = ["access.snapshot"];
+    expect(readFileSync(fromRoot("packages/surface-control/src/views.ts"), "utf8")).toContain('"access.snapshot"');
+    const known = new Set<string>([...ACTIONS.map((one) => one.id), ...EVENT_KINDS, ...BROKER_STREAM_ONLY]);
     for (const [name, source] of [
       ["the app", APP_DIR],
       ["yam ui", TUI],

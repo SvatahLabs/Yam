@@ -1,0 +1,383 @@
+/**
+ * Access in a person's words (CA-X04, EX-04; the glossary).
+ *
+ * The Access screen named a request `AR_45D98AD0EFC6DB0A91ED306C`, an expiry
+ * `2026-10-10T23:52:34.903Z`, a permission `program.start`, a broker `67187 ·
+ * this one` in `/var/folders/…`, and watchers as "Yam, 0 cockpit, 0 watch".
+ * These are the words both renderers use instead: what an agent wants, as a
+ * sentence; how long, in words; when, relative to now with the exact time a
+ * hover away; who, by the name the person knows, with the folder it runs in
+ * only when that is what tells two agents apart.
+ *
+ * What an agent asks for — the scope — is never reworded: a person approves
+ * what they read (design §7.1), so a program line or a path is shown exactly,
+ * beside the words that say what doing it means.
+ */
+import { sessionKindWord } from "../connect.js";
+import type { PermissionId } from "../words.js";
+
+export interface PermissionWords {
+  /** What it does, as the start of a sentence that ends with the scope: "start", "use the app". */
+  readonly verb: string;
+  /** Why it matters, in the second person (the contract's own sentence). */
+  readonly why: string;
+  /** The same without a scope, for a permission that takes none. */
+  readonly whole?: string;
+}
+
+/** Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. */
+export const PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> = {
+  "web.open": { verb: "open", why: "It can open and move between pages at these addresses." },
+  "web.attach": { verb: "join the browser at", why: "It joins a browser that is already running, with its signed-in sessions." },
+  "web.script": { verb: "run its own script in", why: "Its own script runs inside these pages, as you." },
+  "program.start": { verb: "start", why: "A program runs as you. A program that runs other programs runs anything." },
+  "app.drive": { verb: "use the app", why: "It uses the app through its accessibility features, as you would." },
+  "file.upload": { verb: "put files into a page from", why: "Files from these folders leave this computer." },
+  "http.request": { verb: "send requests to", why: "It sends requests to these hosts." },
+  "session.observe": { verb: "see the sessions of", why: "It sees sessions another agent or you opened." },
+  "project.run": { verb: "run the flows of", why: "Running, recording and healing a project's flows runs its code.", whole: "run this project's flows" },
+  "project.edit": { verb: "change the flows and data of", why: "It changes this project's flows and data.", whole: "change this project's flows and data" },
+  "screen.view": { verb: "see the windows of", why: "It sees these windows on your screen." },
+  "input.pointer": { verb: "move and click your pointer in", why: "It moves and clicks your pointer in these apps." },
+  "input.keyboard": { verb: "type and press keys in", why: "It types and presses keys in these apps." },
+  "input.system": { verb: "press shortcuts your computer keeps for itself", why: "It presses shortcuts your computer keeps for itself, such as opening a launcher.", whole: "press shortcuts your computer keeps for itself" },
+  "clipboard.read": { verb: "read what you copied", why: "It reads or pastes what you last copied.", whole: "read what you last copied" },
+  "clipboard.write": { verb: "replace what is on your clipboard", why: "It copies into or replaces what is on your clipboard.", whole: "replace what is on your clipboard" },
+  "window.manage": { verb: "move, resize and close the windows of", why: "It moves, resizes, minimises and closes these windows." },
+};
+
+/*
+ * The permissions a `display:<id>` scope means the whole of one screen for
+ * (decide.ts scopeCovers; design §12.1): a chord's, a paste's and a copy's,
+ * and those whose scope is apps, where it covers every app there. For any
+ * other a scope `display:primary` is the program, address, app or folder of
+ * that name, and is said as asked: W3B-46 drew "start every app on your
+ * screen" for program.start on `display:primary` (found re-checking it a
+ * second time, wave 3b's verification).
+ */
+const ON_THE_SCREEN = new Set(["input.system", "clipboard.read", "clipboard.write", "input.pointer", "input.keyboard", "window.manage"]);
+
+/** One ask in words: the verb, and the scope exactly as asked. */
+export interface SaidAsk {
+  readonly verb: string;
+  /** Exactly what was asked for — shown as it is, never reworded or cut. */
+  readonly scope: string;
+}
+
+/** An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". */
+export function said(permission: string, scope: readonly string[]): SaidAsk {
+  /*
+   * The whole screen, as the broker names it in a request: `display:<id>`.
+   * Drawn "see the windows of display::99" (wave 3b's scenario 13). Said in
+   * words; the display's own id, which an agent chose, is still shown exactly.
+   */
+  if (permission === "screen.view" && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
+    const ids = scope.map((one) => one.slice("display:".length));
+    if (ids.every((one) => one === "primary" || one === "")) return { verb: "see everything on your screen", scope: "" };
+    return { verb: "see everything on the screen named", scope: ids.join(", ") };
+  }
+  const words = (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission];
+  /*
+   * A chord's, a paste's or a copy's ask on the screen itself (a batch's
+   * `input.system`, `clipboard.*`; design §12.1): what it does is the whole
+   * sentence. Drawn "read what you copied display::99" in every view (wave
+   * 3b's verification), the broker's name for the screen read as what is read.
+   */
+  if (words !== undefined && ON_THE_SCREEN.has(permission) && scope.length > 0 && scope.every((one) => one.startsWith("display:"))) {
+    if (words.whole !== undefined) return { verb: words.whole, scope: "" };
+    /*
+     * A permission that names apps, given on the whole screen (a grant of
+     * input.pointer on `display::99` covers every app there): its verb alone
+     * was a sentence with its end cut off, "move and click your pointer in"
+     * (found re-checking W3B-46). Said as screen.view's is, the screen named
+     * by its own id unless it is the one screen.
+     */
+    const ids = scope.map((one) => one.slice("display:".length));
+    if (ids.every((one) => one === "primary" || one === "")) return { verb: `${words.verb} every app on your screen`, scope: "" };
+    return { verb: `${words.verb} every app on the screen named`, scope: ids.join(", ") };
+  }
+  const joined = scope.filter((one) => one !== "" && one !== "*").join(", ");
+  if (words === undefined) return { verb: "do something Yam has no words for, with", scope: joined || "anything" };
+  if (scope.includes("*")) return { verb: words.verb, scope: joined === "" ? "anything" : `${joined}, and anything else` };
+  if (joined === "") return { verb: words.whole ?? words.verb, scope: "" };
+  return { verb: words.verb, scope: joined };
+}
+
+/**
+ * A scope as the arguments a person judges (design §7.1; W2U-15): the words
+ * between its spaces, in order, each drawn whole. A command split inside one —
+ * the Access table drew "--dry-↵run=false", read as a dry run and as "won't
+ * run" — is a command misread; where its line breaks is the renderer's, but
+ * that it breaks only between these is the same in both.
+ */
+export function scopeArguments(scope: string): string[] {
+  return scope.split(" ").filter((one) => one !== "");
+}
+
+/**
+ * The characters a scope can carry that a person cannot see as themselves
+ * (design §7.1; W2U-35): direction controls, which reorder what is drawn
+ * around them; zero-width and other default-ignorable code points, which draw
+ * nothing; control characters, which a page draws as a space or not at all;
+ * line and paragraph separators; spaces that are not a plain space; and the
+ * letters that draw blank.
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|[^\P{Zs} ]/u;
+
+/*
+ * And the characters that could pass for a mark of Yam's own (W3A-19): the
+ * cockpit carries an argument too wide for a row onto the next behind ↪, and
+ * an agent could put ↪ — or an arrow like it, ↬ ↳ ⤷ ➥ ⮑ — in a scope itself:
+ * "/Users/someone ↪/Projects/checkout" was drawn as one path when it is two
+ * arguments. Drawn as marks, the only ↪ that starts a row is the cockpit's.
+ */
+const OURS = /[\u21AA\u21AC\u21B3\u2937\u27A5\u2B91]/u;
+
+/** A character drawn as its mark rather than as itself. */
+const marked = (char: string): boolean => UNSEEN.test(char) || OURS.test(char);
+
+/** One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. */
+export interface ScopePiece {
+  readonly text: string;
+  /** When this piece is a hidden character: its code point, `U+202E`. */
+  readonly hidden?: string;
+}
+
+/**
+ * A scope, or one of its arguments, as the pieces a renderer draws (design
+ * §7.1; W2U-35). A scope is shown exactly — never reworded, never cleaned of
+ * anything — so a character a person could not see is not taken out: it is
+ * drawn as a mark, `⟨U+202E⟩`, where it is. A right-to-left override in
+ * `git ⟨U+202E⟩hs- o/nib/ ⟨U+202C⟩status` was drawn as "git /bin/o -shstatus":
+ * the command read was not the one that would be allowed. With each mark in
+ * its place, what is drawn is the scope in the order it is allowed in.
+ */
+export function scopePieces(text: string): ScopePiece[] {
+  const pieces: ScopePiece[] = [];
+  let plain = "";
+  for (const char of text) {
+    if (!marked(char)) {
+      plain += char;
+      continue;
+    }
+    if (plain !== "") pieces.push({ text: plain });
+    plain = "";
+    const code = `U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+    pieces.push({ text: `⟨${code}⟩`, hidden: code });
+  }
+  if (plain !== "") pieces.push({ text: plain });
+  return pieces;
+}
+
+/** A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). */
+export function visibleScope(scope: string): string {
+  return scopePieces(scope)
+    .map((one) => one.text)
+    .join("");
+}
+
+/** Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). */
+export function hasHidden(scope: string): boolean {
+  return [...scope].some((char) => marked(char));
+}
+
+/** What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. */
+export const HIDDEN_CHARACTERS =
+  "What it asks for has characters in it you could not see, that would change the order of what you read, or that look like Yam's own marks. Each is shown where it is, as ⟨U+…⟩.";
+
+/** Why a permission matters, in the second person. */
+export function whyOf(permission: string): string {
+  return (PERMISSION_WORDS as Readonly<Record<string, PermissionWords>>)[permission]?.why ?? "Yam has no words for what this lets it do.";
+}
+
+/**
+ * A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". The
+ * exact time is the renderer's to put a hover away (EX-04).
+ */
+export function relative(at: string | undefined, now: number): string | undefined {
+  if (at === undefined) return undefined;
+  const then = Date.parse(at);
+  if (!Number.isFinite(then)) return undefined;
+  const seconds = Math.round((then - now) / 1000);
+  const ahead = seconds > 0;
+  const size = Math.abs(seconds);
+  if (size < 45) return ahead ? "in a moment" : "just now";
+  const unit = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const minutes = Math.round(size / 60);
+  const hours = Math.round(size / 3600);
+  const days = Math.round(size / 86_400);
+  const span = minutes < 60 ? unit(minutes, "minute") : hours < 48 ? unit(hours, "hour") : unit(days, "day");
+  return ahead ? `in ${span}` : `${span} ago`;
+}
+
+/** The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. */
+export function exactly(at: string | undefined): string | undefined {
+  if (at === undefined) return undefined;
+  const then = new Date(at);
+  if (!Number.isFinite(then.getTime())) return undefined;
+  return then.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+}
+
+/**
+ * An agent's label as a person reads it (EX-04). A broker labels an MCP agent
+ * with its client's name and its working directory — "Claude Code (MCP) ·
+ * ~/Workspace/Yam/.claude/worktrees/computer-control-wave-2" — which is noise
+ * unless two agents share a name, when the folder (its last part) is what
+ * tells them apart. The whole label stays a hover away.
+ */
+export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string } {
+  const [head = label, ...rest] = label.split(" · ");
+  const name = head.replace(/\s*\((MCP|mcp)\)$/, "").trim() || head;
+  const where = rest.join(" · ").trim();
+  if (where === "") return { name };
+  const twin = others.some((other) => other !== label && (other.split(" · ")[0] ?? other).replace(/\s*\((MCP|mcp)\)$/, "").trim() === name);
+  if (!twin) return { name };
+  const folder = where.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? where;
+  return { name, folder };
+}
+
+/** What a session is, as a sentence says it: "is using a page" (the glossary's *what you connect to*). */
+const KIND_PHRASE: Readonly<Record<string, string>> = { Page: "a page", App: "an app", API: "an API", Program: "a program", "Phone or emulator": "a phone or emulator" };
+
+/**
+ * What a hold is on, as a person reads it (W2U-75; the glossary): an app by its
+ * name, a page by its address, anything else by what its session was opened
+ * on — never by the key the broker files the hold under. A person's status
+ * gave that key alone, "target:app:textedit" or "s_6f7a8b9c0d1e:target", and
+ * the chip drew it as it was: "Claude Code is using target:app:textedit". The
+ * broker gives, with each hold, the session open on it: the label it was
+ * opened with, its kind and how Yam reaches it. A hold whose session closed
+ * has its key alone, said as well as the key allows: an app by the name it is
+ * filed under, a browser joined at its address as one, anything else as a
+ * session.
+ */
+export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string {
+  const label = (hold.label ?? "").trim();
+  if (label !== "") return label.replace(/^(https?|wss?):\/\//, "");
+  if (hold.kind !== undefined || hold.adapter !== undefined) return KIND_PHRASE[sessionKindWord(hold.kind ?? "", hold.adapter ?? "")] ?? "a session";
+  const named = /^(?:target:)?(?:app|device|endpoint|window):(.+)$/.exec(hold.target);
+  if (named !== null) return named[1] ?? "an app";
+  if (/^(?:target:)?attach:/.test(hold.target)) return "a browser that is already running";
+  if (/^(https?|wss?):\/\//.test(hold.target)) return hold.target.replace(/^(https?|wss?):\/\//, "");
+  return "a session";
+}
+
+/** A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. */
+export function targetName(key: string): string {
+  return heldName({ target: key });
+}
+
+/**
+ * What an answer does while its agent is stopped, in words (design §8; W1B-06;
+ * W2U-12): nothing yet. For as long as a stop lasts a waiting call is refused,
+ * and a permission given then applies only once the person lets agents act
+ * again. With every agent stopped the panel offered Allow with no word of the
+ * stop, and the answer said "The agent may go ahead". `before` is said on a
+ * request, above its answers; `after`, of what was just allowed. Nothing when
+ * the agent is not stopped: a stop of one agent names its connection and its
+ * configuration, so either of `principals` being named is its stop.
+ */
+export function whileStopped(
+  stop: { readonly global: boolean; readonly agents: readonly string[] },
+  who: { readonly principals: readonly string[]; readonly name: string },
+  when: "before" | "after",
+): string | undefined {
+  const one = !stop.global && who.principals.some((principal) => principal !== "" && stop.agents.includes(principal));
+  if (!stop.global && !one) return undefined;
+  if (when === "before") {
+    return stop.global
+      ? "Every agent is stopped. An answer now applies when you let agents act again."
+      : `${who.name} is stopped. An answer now applies when you let it act again.`;
+  }
+  return stop.global ? "Every agent is stopped: this applies when you let agents act again." : `${who.name} is stopped: this applies when you let it act again.`;
+}
+
+/** How long a permission lasts, in words, when it is not until a time ("until it disconnects", "once", "always"). */
+export function lifetimeWords(kind: string): string {
+  switch (kind) {
+    case "disconnect":
+      return "until it disconnects";
+    case "once":
+      return "once";
+    case "always":
+      return "always";
+    case "until":
+      return "for a while";
+    default:
+      return "for as long as Yam decides";
+  }
+}
+
+/** Where a permission came from, in words. */
+export function originWords(origin: string): string {
+  switch (origin) {
+    case "approval":
+      return "you allowed it";
+    case "launch":
+      return "its configuration allows it";
+    case "policy":
+      return "you gave it";
+    case "share":
+      return "you shared a session";
+    default:
+      return origin === "" ? "" : "set elsewhere";
+  }
+}
+
+/** A key the screen helper pressed, as a person names it (design §8): never the system's own name for it. */
+const KEY_WORDS: Readonly<Record<string, string>> = {
+  shift_l: "Shift",
+  shift_r: "Shift",
+  control_l: "Ctrl",
+  control_r: "Ctrl",
+  alt_l: "Alt",
+  alt_r: "Alt",
+  meta_l: "Alt",
+  meta_r: "Alt",
+  super_l: "the Super key",
+  super_r: "the Super key",
+  iso_level3_shift: "AltGr",
+  caps_lock: "Caps Lock",
+  return: "Enter",
+  space: "the space bar",
+  tab: "Tab",
+  escape: "Esc",
+  backspace: "Backspace",
+  delete: "Delete",
+};
+const BUTTON_WORDS: Readonly<Record<string, string>> = { "1": "the left mouse button", "2": "the middle mouse button", "3": "the right mouse button" };
+
+/**
+ * What may still be held down, in a person's words (design §8; CA-K05): a
+ * helper that could not let go — its release-only replacement stopped as
+ * well — leaves keys and buttons down, and the person is told which, to
+ * press and let go of each (of it, where there is one).
+ */
+export function heldWords(keys: readonly string[], buttons: readonly string[]): string {
+  const unique = heldNames(keys, buttons);
+  if (unique.length === 0) return "nothing Yam can name";
+  return unique.length === 1 ? unique[0]! : `${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]!}`;
+}
+
+/** What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). */
+export function letGoWords(keys: readonly string[], buttons: readonly string[]): string {
+  return `press and let go of ${heldNames(keys, buttons).length > 1 ? "each" : "it"}`;
+}
+
+/** The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). */
+export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string {
+  const held = heldWords(keys, buttons);
+  const then = letGoWords(keys, buttons);
+  return `${held.charAt(0).toUpperCase()}${held.slice(1)} may still be held down: an agent's screen helper could not let go. ${then.charAt(0).toUpperCase()}${then.slice(1)}.`;
+}
+
+function heldNames(keys: readonly string[], buttons: readonly string[]): string[] {
+  const names = [
+    ...keys.map((one) => KEY_WORDS[one.toLowerCase()] ?? (/^[a-z0-9]$/i.test(one) ? `the ${one.toUpperCase()} key` : "a key")),
+    ...buttons.map((one) => {
+      const number = one.replace(/^button\s*/i, "");
+      return BUTTON_WORDS[number] ?? (["4", "5", "6", "7"].includes(number) ? "the scroll wheel" : "a mouse button");
+    }),
+  ];
+  return [...new Set(names)];
+}

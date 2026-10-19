@@ -1,0 +1,51 @@
+{
+  "rows": [
+    {
+      "permission": "Accessibility",
+      "state": "granted",
+      "enables": [
+        "reading and pressing controls in other applications"
+      ],
+      "canRequest": false,
+      "check": "atspi/reachable"
+    },
+    {
+      "permission": "The screen",
+      "state": "granted",
+      "enables": [
+        "reaching this computer's screen"
+      ],
+      "canRequest": false,
+      "check": "display/x-server"
+    },
+    {
+      "permission": "Mouse, keys",
+      "state": "granted",
+      "enables": [
+        "moving the pointer and typing on this display"
+      ],
+      "canRequest": false,
+      "check": "display/xtest"
+    },
+    {
+      "permission": "App windows",
+      "state": "granted",
+      "enables": [
+        "telling which app owns a window"
+      ],
+      "canRequest": false,
+      "check": "display/x-resource"
+    },
+    {
+      "permission": "Screen helper",
+      "state": "granted",
+      "enables": [
+        "running the small program that points, types and takes screenshots"
+      ],
+      "canRequest": false,
+      "check": "display/python"
+    }
+  ],
+  "platform": "linux",
+  "measuredAt": "2026-09-09T18:41:00.000Z"
+}

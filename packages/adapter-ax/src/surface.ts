@@ -127,6 +127,11 @@ export const AX_CAPABILITIES: Capabilities = {
    * window, inside the application's own accessibility tree (Draft 2.29).
    */
   windowChrome: true,
+  // Computer control is the display adapter's alone (computer-control design §10).
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
   screenshot: true,
   restore: true,
 };
@@ -164,7 +169,7 @@ export interface AxAdapterOptions {
    * `grant.ts` unless given, which asks macOS without a prompt. `undefined` is
    * "could not ask". Injected by the tests.
    */
-  readonly screenRecordingGranted?: () => boolean | undefined;
+  readonly screenRecordingGranted?: () => boolean | undefined | Promise<boolean | undefined>;
 }
 
 export class AxSurface implements AgentSurface {
@@ -308,7 +313,7 @@ export class AxSurface implements AgentSurface {
      */
     const launch = session.launch ?? this.options.launch;
     if (launch !== undefined && !(await this.hasWindow())) {
-      const started = launchApplication(launch);
+      const started = await launchApplication(launch);
       if (!started.ok) {
         throw new SessionError(
           `Could not launch the application: ${started.command}` +
@@ -438,6 +443,16 @@ export class AxSurface implements AgentSurface {
       );
     }
     return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})`;
+  }
+
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.processName === undefined) return [];
+    const pid = (await this.bridge?.identify?.(this.processName))?.pid;
+    return pid === undefined ? [] : [pid];
   }
 
   async close(): Promise<void> {
@@ -1385,7 +1400,7 @@ export class AxSurface implements AgentSurface {
          * granted, or not askable, is a `SessionError` that says which.
          */
         if (SCREEN_RECORDING_REFUSED.test(said)) {
-          const granted = (this.options.screenRecordingGranted ?? (() => screenRecordingGranted()))();
+          const granted = await (this.options.screenRecordingGranted ?? (() => screenRecordingGranted()))();
           if (granted === false) {
             throw new PermissionError(said, { adapter: "ax", cause: error });
           }

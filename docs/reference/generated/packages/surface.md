@@ -17,14 +17,18 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `ActionabilityError` | class | `export class ActionabilityError extends SurfaceError` | The element was found but was not in a state that permits the action. |
 | `ActResult` | typealias | `type ActResult = z.infer<typeof actResultSchema>;` |  |
 | `actResultSchema` | variable | `actResultSchema: z.ZodObject<` |  |
+| `AdapterCheck` | interface | `export interface AdapterCheck` | One readiness check an adapter makes of the host (computer-control design |
 | `adapterDriver` | function | `export function adapterDriver(name: string): AdapterDriver \| undefined` | What `name` needs installed, when it needs anything. |
 | `AdapterDriver` | interface | `export interface AdapterDriver` | What an adapter needs installed before it can drive anything (PK-03). |
 | `adapterFactory` | function | `export function adapterFactory(name: string): AdapterFactory \| undefined` | The factory registered under a name, or `undefined`. |
 | `AdapterFactory` | typealias | `export type AdapterFactory = (config: Config) => AgentSurface \| Promise<AgentSurface>;` | Adapter registration and selection (LLD §2.4, REQ-SURF-2). |
+| `adapterProbe` | function | `export function adapterProbe(name: string): (() => Promise<AdapterProbeAnswer>) \| undefined` | How `name` answers readiness, when it registered a way to. |
+| `AdapterProbeAnswer` | interface | `export interface AdapterProbeAnswer` | What an adapter says of this host when it is asked (design §13.6). |
 | `AgentSurface` | interface | `export interface AgentSurface` | The agent surface (LLD §2.1, REQ-SURF-1). |
 | `ApiRequest` | typealias | `type ApiRequest = z.infer<typeof apiRequestSchema>;` |  |
 | `ApiResponse` | typealias | `type ApiResponse = z.infer<typeof apiResponseSchema>;` |  |
 | `APPIUM_ANDROID_ROLE_MAP` | variable | `APPIUM_ANDROID_ROLE_MAP: Readonly<Record<string, string>> ` | Appium native Android class → ARIA role (REQ-ADP-5). |
+| `AppMatcher` | interface | `export interface AppMatcher` | Which applications a permission covers: every one, or these, by identity. |
 | `ATSPI_ROLE_MAP` | variable | `ATSPI_ROLE_MAP: Readonly<Record<string, string>> ` | AT-SPI role names, onto the same vocabulary (T23, SF-23). |
 | `AX_ROLE_MAP` | variable | `AX_ROLE_MAP: Readonly<Record<string, string>> ` | macOS Accessibility `AXRole` → ARIA role (REQ-ADP-7). |
 | `AX_WINDOW_CHROME_SUBROLES` | variable | `AX_WINDOW_CHROME_SUBROLES: ReadonlySet<string> = new Set([` | The window's own buttons — close, minimise, zoom, full screen, collapse. |
@@ -32,7 +36,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `Candidate` | typealias | `type Candidate = z.infer<typeof candidateSchema>;` |  |
 | `Capabilities` | typealias | `type Capabilities = z.infer<typeof capabilitiesSchema>;` |  |
 | `capabilitiesSchema` | variable | `capabilitiesSchema: z.ZodObject<` |  |
-| `CAPABILITY_FLAGS` | variable | `CAPABILITY_FLAGS: readonly ["dialogs", "frames", "windows", "upload", "drag", "trace", "webmcp", "screenshot", "restore", "pick", "observe", "windowChrome"]` |  |
+| `CAPABILITY_FLAGS` | variable | `CAPABILITY_FLAGS: readonly ["dialogs", "frames", "windows", "upload", "drag", "trace", "webmcp", "screenshot", "restore", "pick", "observe", "windowChrome", "po` |  |
 | `CapabilityFlag` | typealias | `type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];` |  |
 | `capabilityForAction` | function | `export function capabilityForAction(action: SurfaceAction): keyof Capabilities \| undefined` | The capability an action requires, or `undefined` when every adapter must support it. |
 | `CheckError` | class | `export class CheckError extends SurfaceError` | A `check()` predicate did not hold. Maps to the `assertion` failure class. |
@@ -45,18 +49,27 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `DataError` | class | `export class DataError extends SurfaceError` | A value was missing or of the wrong type (type validation, `{data.*}` lookups). |
 | `DEFAULT_PAGE_WAIT_MS` | variable | `DEFAULT_PAGE_WAIT_MS = 10_000` | How long a page wait waits when the caller does not say. |
 | `DialogError` | class | `export class DialogError extends SurfaceError` | A dialog was expected and absent, unexpected and present, or could not be handled. |
+| `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each |
+| `DisplayOpen` | interface | `export interface DisplayOpen` | What a display session is opened with, by the broker (design §6, §8). |
 | `ElementDescription` | typealias | `type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |
 | `estimateTokens` | function | `export function estimateTokens(text: string): number` | A rough token estimate for `Snapshot.tokensEstimate`, used to keep grounding |
+| `Exclusions` | interface | `export interface Exclusions` | What no grant covers (design §10.2), by identity — what a program is, not |
+| `executableFingerprint` | function | `export function executableFingerprint(path: string): string \| undefined` | The fingerprint of the file at `path`, or nothing when it cannot be read. |
 | `executableOf` | function | `export function executableOf(launch: LaunchConfig, platform: string): string \| undefined` | The executable a `pgrep -f` / `taskkill` addresses, for either shape. |
 | `failureClassOf` | function | `export function failureClassOf(error: unknown): FailureClass` | The failure class for any thrown value (LLD §8.4). |
 | `FALLBACK_ROLE` | variable | `FALLBACK_ROLE = "generic"` | What an unmapped source role becomes. |
+| `FINGERPRINT_SPAN` | variable | `FINGERPRINT_SPAN = 1 << 20` | How much of each end of a file the fingerprint reads. |
 | `hasAdapter` | function | `export function hasAdapter(name: string): boolean` |  |
+| `HitElement` | interface | `export interface HitElement` | An element hit-testing found under a point (design §15): its role, name and |
+| `InputHit` | interface | `export interface InputHit` | The evidence of one input event (design §15; CC-13, CC-21): the frame, the |
+| `InputPlan` | interface | `export interface InputPlan` | What a batch would do, resolved before anything is sent (design §12.1): |
+| `InputRun` | typealias | `export type InputRun = InputResult & { readonly hits?: readonly InputHit[] };` | What a display session's `input` answers the broker: the result, and the evidence beside it. |
 | `INTERACTIVE_ROLES` | variable | `INTERACTIVE_ROLES: ReadonlySet<string> = new Set([` | The roles that are worth acting on (LLD §2.2, §11). |
 | `isInteractiveRole` | function | `export function isInteractiveRole(role: string): boolean` |  |
 | `isPageWait` | function | `export function isPageWait(args: ActArgs \| undefined): boolean` | Whether `args` ask for a page wait at all. |
 | `isWindowChrome` | function | `export function isWindowChrome(node:` | Is this snapshot node one of the window manager's own controls? |
-| `launchApplication` | function | `export function launchApplication(` | Start the application. |
+| `launchApplication` | function | `export async function launchApplication(` | Start the application. |
 | `LaunchConfig` | interface | `export interface LaunchConfig` | Where the application is and how to start it (`config.app.launch`). |
 | `lengthBucket` | function | `export function lengthBucket(value: string \| undefined): string` | Names collapse to a length bucket: `0`, `1-8`, `9-32`, `33+` (LLD §6.2). |
 | `LifecycleStep` | interface | `export interface LifecycleStep` | What ran, so a caller can say what it did and a test can see it. |
@@ -75,13 +88,15 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `ObservedEvent` | typealias | `export type ObservedEvent ` | One thing a person did in the driven session (Draft 2.23, REQ-REC-13). |
 | `PageWaitOptions` | interface | `export interface PageWaitOptions` |  |
 | `PermissionError` | class | `export class PermissionError extends SessionError {}` | A permission this platform grants per program has not been granted to the |
+| `PlannedApplication` | interface | `export interface PlannedApplication` | A process that owns something a batch would touch, as the window system and the OS say who it is. |
 | `Predicate` | typealias | `type Predicate = z.infer<typeof predicateSchema>;` |  |
-| `processIdsOf` | function | `export function processIdsOf(` | The process ids of this executable, right now. |
+| `processIdsOf` | function | `export async function processIdsOf(` | The process ids of this executable, right now. |
 | `quitApplication` | function | `export async function quitApplication(` | Stop it: the graceful route, then a signal, then a harder one. |
 | `QuitConfig` | interface | `export interface QuitConfig` | How to stop it (`config.app.quit`). |
 | `ReadKind` | typealias | `type ReadKind = z.infer<typeof readKindSchema>;` |  |
 | `Ref` | typealias | `type Ref = z.infer<typeof refSchema>;` |  |
 | `registerAdapter` | function | `export function registerAdapter(name: string, factory: AdapterFactory, driver?: AdapterDriver): void` | Register an adapter under a name. Registering the same name twice is an error: |
+| `registerAdapterProbe` | function | `export function registerAdapterProbe(name: string, probe: () => Promise<AdapterProbeAnswer>): void` | Register how an adapter answers readiness (computer-control design §13.6). |
 | `renderForHash` | function | `export function renderForHash(nodes: readonly SnapshotNode[]): string` | The canonical rendering the hash is taken over: one line per node, indented by |
 | `renderNode` | function | `export function renderNode(node: SnapshotNode, options: RenderOptions = {}): string` | Render one node, without its children. |
 | `RenderOptions` | interface | `export interface RenderOptions` |  |
@@ -89,7 +104,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `REQUIRED_SURFACE_METHODS` | variable | `REQUIRED_SURFACE_METHODS = SURFACE_METHODS.filter(` | The methods every adapter must implement; `trace`, `request`, `pick`, `observe` and `cookies` are optional. |
 | `ROLE_MAPS` | variable | `ROLE_MAPS ` | The published mapping tables, keyed by the adapter family they belong to. |
 | `RoleMapName` | typealias | `export type RoleMapName = keyof typeof ROLE_MAPS;` |  |
-| `Runner` | interface | `export interface Runner` | The commands this module runs. Injected, so every path above is testable. |
+| `Runner` | interface | `export interface Runner` | The commands this module runs. Injected, so every path above is testable; |
 | `ScriptError` | class | `export class ScriptError extends SurfaceError` | An `evaluate` or an injected script threw. |
 | `SessionError` | class | `export class SessionError extends SurfaceError` | The session could not be opened, was lost, or the driven process crashed. |
 | `SessionInit` | typealias | `type SessionInit = z.infer<typeof sessionInitSchema>;` |  |
@@ -117,7 +132,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `SurfaceMethod` | typealias | `export type SurfaceMethod = (typeof SURFACE_METHODS)[number];` |  |
 | `surfaceReadMessageSchema` | variable | `surfaceReadMessageSchema: z.ZodObject<` | `surface.read.schema.json` — request and response of `read()`. |
 | `surfaceSnapshotMessageSchema` | variable | `surfaceSnapshotMessageSchema: z.ZodObject<` | `surface.snapshot.schema.json` — request and response of `snapshot()`. |
-| `systemRunner` | variable | `systemRunner: Runner ` |  |
+| `systemRunner` | variable | `systemRunner: Runner ` | The real runner, asynchronous (PA-08, CA-F07): this was `spawnSync`, and the |
 | `TimeoutError` | class | `export class TimeoutError extends SurfaceError` | An operation exceeded its configured timeout. |
 | `UIA_ROLE_MAP` | variable | `UIA_ROLE_MAP: Readonly<Record<string, string>> ` | Windows UI Automation `ControlType` → ARIA role (REQ-ADP-6). |
 | `UIA_WINDOW_CHROME_IDS` | variable | `UIA_WINDOW_CHROME_IDS: ReadonlySet<string> = new Set([` | What Windows calls the same three, as `AutomationId`s. |

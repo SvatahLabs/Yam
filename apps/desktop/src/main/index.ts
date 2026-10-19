@@ -25,13 +25,30 @@
  * (REQ-ADP-6, 7), and an Electron app that has not been told to expose its
  * accessibility tree exposes almost nothing to either.
  */
-import { app, nativeTheme, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, shell } from "electron";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_PREFERENCES, personsProjects, preferencesPath, readPreferences, type Preferences, withRecentProject, writePreferences } from "./preferences.js";
 import { openDebugLog, type DebugLog } from "./debug.js";
-import { startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { testBuildBroker } from "../../build/packaged-name.js";
+import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettingPath } from "./debugging.js";
+import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
+import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
+import { initArguments, needsInit, pickOptions } from "./pick.js";
+import {
+  STOP_CHORD,
+  callService,
+  followEvents,
+  hasTray,
+  notificationFor,
+  type NotificationState,
+  onLastWindowClosed,
+  reportChord,
+  stopEveryAgent,
+  trayMenu,
+  type ServiceDoor,
+} from "./residency.js";
 import {
   describeRuntime,
   childEnvironment,
@@ -153,6 +170,7 @@ async function openProjectNow(directory: string, remember = true): Promise<Servi
   });
 
   service = started;
+  startAccess();
   debug("project.opened", {
     directory,
     adopted: started.connection.adopted,
@@ -233,6 +251,172 @@ nativeTheme.on("updated", () => {
   announceTheme();
 });
 
+/* ── access, from the main process (PA-07, PA-08, PA-09; CA-U04) ─────────── */
+
+/*
+ * The chord, the tray, the small window, notifications and residency (design
+ * §8, §16.2). Each goes through the service with this launch's secret — the
+ * person on the app channel — and none of it widens the preload bridge: the
+ * renderer learns of all of it through the same service, and the small window
+ * is the same renderer loaded with `?small=1`.
+ */
+
+/** A black dot the menu bar tints (macOS template image); elsewhere, drawn as it is. */
+const TRAY_ICON =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAlklEQVR42u2WwQ3AIAhFnccpug9TsIVTOBwLWA56tFEKhTT+5F2Myf+JgKR0dCTTxQCDHehnpspMYYhpE6jfydrm+GA6A7XMq8B8UD3NX4dABXPxc2RF88FWYRaDAGUnABkEoJ0h04xYGlZgGAC+rn5RN7gHcH8C9yJ0b8MQg8h9FLt/RiG+4xALSYiVLMRSGmItP/qnbhUcnwi1kKuMAAAAAElFTkSuQmCC";
+
+let tray: Tray | undefined;
+let small: BrowserWindow | undefined;
+let following: AbortController | undefined;
+/** Whether Yam's notifications reach the person, as the system last answered (W2-36). In memory: it is the system's to say. */
+let notifications: { state: NotificationState; reason?: string } = { state: "unknown" };
+
+const door = (): ServiceDoor | undefined =>
+  service === undefined ? undefined : { url: service.connection.url, token: service.connection.token, secret: APP_SECRET };
+
+const accessStatus = async (): Promise<unknown> => {
+  const reached = door();
+  if (reached === undefined) return undefined;
+  return (await callService(reached, "GET", "/access").catch(() => undefined))?.body;
+};
+
+/**
+ * Run work from a callback Chromium dispatches — the chord, a tray item — on
+ * Node's event loop (W3B-83; design §8's 200 ms).
+ *
+ * Such a callback runs outside that loop, and a request Node's `fetch` starts
+ * there — or Electron's `net.fetch`, which waits on the same loop — is not
+ * sent until the loop next wakes for something else: in step 7's harness (the
+ * packaged Linux app on Xvfb, a fifty-event batch running) the chord's stop
+ * reached the service 96–482 ms after the chord, 2 of 26 within the budget,
+ * while the Access screen's Stop, a request from the renderer, took 3–12 ms.
+ * Scheduling the work with `setImmediate` wakes the loop, and the stop is
+ * written 3–16 ms after the chord (20 of 20).
+ */
+function onNodeLoop(work: () => void): void {
+  setImmediate(work);
+}
+
+/** Stop every agent: the chord's, the tray's and the small window's one action (PA-08). */
+async function stopAll(from: string): Promise<void> {
+  const reached = door();
+  if (reached === undefined) return;
+  const done = await stopEveryAgent(reached).catch(() => ({ ok: false, ms: 0 }));
+  debug("access.stop", { from, ok: done.ok, ms: Math.round(done.ms) });
+  void refreshTray();
+}
+
+function showMainWindow(): void {
+  if (window_ === undefined || window_.isDestroyed()) createWindow();
+  else {
+    if (window_.isMinimized()) window_.restore();
+    window_.show();
+    window_.focus();
+  }
+}
+
+async function refreshTray(): Promise<void> {
+  if (tray === undefined) return;
+  const status = await accessStatus();
+  const lines = trayMenu(status);
+  tray.setToolTip(`Yam · ${lines[0]?.label ?? ""}`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate(
+      lines.map((line) => ({
+        id: line.id,
+        label: line.label,
+        enabled: line.enabled,
+        ...(line.accelerator === undefined ? {} : { accelerator: line.accelerator, registerAccelerator: false }),
+        click: () => {
+          if (line.id === "open") showMainWindow();
+          else if (line.id === "stop") onNodeLoop(() => void stopAll("tray"));
+          else if (line.id === "resume") {
+            const reached = door();
+            if (reached !== undefined) void callService(reached, "POST", "/access/resume", {}).then(() => refreshTray());
+          } else if (line.id === "quit") app.quit();
+        },
+      })),
+    ),
+  );
+}
+
+/** Where the desktop has no tray, Yam stays as a small window (design §8). */
+function openSmallWindow(): void {
+  if (small !== undefined && !small.isDestroyed()) {
+    small.show();
+    return;
+  }
+  small = new BrowserWindow({
+    width: 380,
+    height: 300,
+    title: SMALL_WINDOW_TITLE,
+    alwaysOnTop: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111613" : "#fafbf9",
+    webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+  });
+  if (process.platform !== "darwin" && app.isPackaged) small.removeMenu();
+  small.on("closed", () => {
+    small = undefined;
+  });
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL !== undefined) {
+    const url = new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+    url.searchParams.set("small", "1");
+    void small.loadURL(url.toString());
+  } else {
+    void small.loadFile(join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`), { query: { small: "1" } });
+  }
+}
+
+/** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
+function startAccess(): void {
+  const reached = door();
+  if (reached === undefined) return;
+  /*
+   * The chord, registered for the whole desktop, and said either way: a
+   * crowded corner of the keyboard — Ctrl+Shift+Esc is Task Manager's,
+   * Ctrl+Alt+Esc KDE's — fails quietly unless someone reports it.
+   */
+  const registered = globalShortcut.isRegistered(STOP_CHORD) || globalShortcut.register(STOP_CHORD, () => onNodeLoop(() => void stopAll("chord")));
+  debug("access.chord", { registered });
+  void reportChord(reached, registered).catch(() => undefined);
+  if (tray === undefined && hasTray(process.platform)) {
+    const icon = nativeImage.createFromDataURL(TRAY_ICON).resize({ width: 16, height: 16 });
+    if (process.platform === "darwin") icon.setTemplateImage(true);
+    tray = new Tray(icon);
+    tray.on("click", () => void refreshTray());
+  }
+  void refreshTray();
+  following?.abort();
+  following = new AbortController();
+  void followEvents(
+    reached,
+    (event) => {
+      if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
+      // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
+      const said = notificationFor(event);
+      if (said !== undefined && BrowserWindow.getFocusedWindow() === null && Notification.isSupported()) {
+        /*
+         * The first one is also macOS's question whether Yam may notify (W2-36):
+         * what the system answers is the state Access says — shown, or failed,
+         * with the system's reason kept for Details. A test build that is not
+         * signed is refused here, which is why its notification was never seen.
+         */
+        const note = new Notification({ title: said.title, body: said.body });
+        note.on("click", () => showMainWindow());
+        note.on("show", () => {
+          notifications = { state: "on" };
+        });
+        note.on("failed", (_event, error) => {
+          notifications = { state: "off", reason: error };
+          debug("access.notification-failed", { error });
+        });
+        note.show();
+      }
+    },
+    following.signal,
+  ).catch(() => undefined);
+}
+
 function createWindow(): void {
   debug("window.creating", {
     width: preferences.window.width,
@@ -283,6 +467,27 @@ function createWindow(): void {
    * where the View menu's shortcuts are how a developer opens the tools.
    */
   if (process.platform !== "darwin" && app.isPackaged) window_.removeMenu();
+
+  /*
+   * The renderer's requests to its service carry this launch's secret
+   * (computer-control design §3.3). Added here, by the main process, so the
+   * renderer's code never holds it and the bridge's shape does not change; the
+   * service admits `Origin: null` only with it, and tells the broker these
+   * requests are the person's.
+   */
+  window_.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
+    // Only to this window's own service, matched by origin: never to a page.
+    const target = service?.connection.url;
+    const origin = target === undefined ? undefined : new URL(target).host;
+    let ours = false;
+    try {
+      const url = new URL(details.url);
+      ours = origin !== undefined && url.host === origin && /^(http|ws):$/.test(url.protocol);
+    } catch {
+      ours = false;
+    }
+    callback({ requestHeaders: ours ? { ...details.requestHeaders, "x-yam-app": APP_SECRET } : details.requestHeaders });
+  });
 
   /*
    * The renderer is not a browser tab.
@@ -405,15 +610,12 @@ async function askToTrust(directory: string): Promise<void> {
     return;
   }
   if (trust.runsCode !== false) return;
-  const code = trust.code ?? [];
+  const asked = trustQuestion(root, trust.code ?? []);
   const choice = await dialog.showMessageBox({
     type: "warning",
-    message: "Run this project's code?",
-    detail:
-      `${root} has code under steps/ (${code.slice(0, 3).join(", ")}${code.length > 3 ? ", …" : ""}). ` +
-      "Opening a project runs that code as you. Trust it only if you trust where the project came from; " +
-      "if you do not, it opens without its custom steps.",
-    buttons: ["Open without running it", "Trust and open"],
+    message: asked.message,
+    detail: asked.detail,
+    buttons: asked.buttons,
     defaultId: 0,
     cancelId: 0,
   });
@@ -429,6 +631,12 @@ ipcMain.handle("app:openProject", async (_event, directory: unknown) => {
   if (typeof directory !== "string" || directory === "") {
     throw new Error("openProject needs a directory.");
   }
+  /*
+   * The private workspace again, when its service stopped (CA-X05): "Start
+   * Yam's service again" reopens what was open. It is the app's own directory,
+   * so there is nothing to trust, and it is not a project to remember.
+   */
+  if (resolve(directory) === surfacesWorkspace()) return await openProject(directory, false);
   await askToTrust(directory);
   return await openProject(directory);
 });
@@ -437,18 +645,43 @@ ipcMain.handle("app:serviceInfo", () =>
   service === undefined ? null : { ...service.connection, projectless: projectless_ },
 );
 
+/**
+ * Make a project of a folder the person chose that is not one yet (`yam init
+ * --yes`). When it cannot, say why; opening then fails as it did before, on
+ * "That folder is not a Yam project", with "Choose another folder".
+ */
+async function initIfNeeded(directory: string): Promise<void> {
+  const root = resolve(directory);
+  if (!needsInit(root, existsSync)) return;
+  let cli: string;
+  let runtime: NodeRuntime;
+  let env: Record<string, string | undefined>;
+  try {
+    cli = cliPath();
+    ({ runtime, env } = nodeRuntime(cli));
+  } catch {
+    return; // Opening will fail with the runtime's own message.
+  }
+  const ran = spawnSync(runtime.path, initArguments(cli, root), { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+  debug("project.initialized", { directory: root, status: ran.status });
+  if (ran.status === 0) return;
+  const failed = initFailure(root, (ran.stderr || ran.error?.message || "").trim());
+  await dialog.showMessageBox({ type: "error", message: failed.message, detail: failed.detail, buttons: ["OK"] });
+}
+
 ipcMain.handle("app:pickFile", async (_event, kind: unknown) => {
-  const directory = kind === "directory";
-  const result = await dialog.showOpenDialog(window_!, {
-    title: directory ? "Open a Yam project" : "Choose a file",
-    properties: [directory ? "openDirectory" : "openFile"],
-  });
-  return result.canceled ? null : (result.filePaths[0] ?? null);
+  const picked = kind === "directory" ? "directory" : "file";
+  const result = await dialog.showOpenDialog(window_!, pickOptions(picked));
+  const chosen = result.canceled ? null : (result.filePaths[0] ?? null);
+  if (picked === "directory" && chosen !== null) await initIfNeeded(chosen);
+  return chosen;
 });
 
 ipcMain.handle("app:preferences", (_event, next: unknown) => {
   if (next !== undefined && next !== null) {
-    preferences = { ...preferences, ...(next as Partial<Preferences>) };
+    // The notification state is the system's, never the window's to set (W2-36).
+    const { notifications: _ignored, notificationReason: _alsoIgnored, ...chosen } = next as Partial<Preferences> & { notifications?: unknown; notificationReason?: unknown };
+    preferences = { ...preferences, ...chosen };
     writePreferences(preferencesPath(app.getPath("userData")), preferences);
     applyTheme();
   }
@@ -459,7 +692,12 @@ ipcMain.handle("app:preferences", (_event, next: unknown) => {
    * today may be gone tomorrow, and rewriting the stored list would throw away
    * a project that is merely on a volume nobody has mounted yet.
    */
-  return personsProjects(preferences, app.getPath("userData"), existsSync);
+  return {
+    ...personsProjects(preferences, app.getPath("userData"), existsSync),
+    // Read-only, beside the preferences: whether a request's notification reaches the person (W2-36).
+    notifications: notifications.state,
+    ...(notifications.reason === undefined ? {} : { notificationReason: notifications.reason }),
+  };
 });
 
 /**
@@ -504,6 +742,35 @@ async function smoke(project: string): Promise<void> {
 }
 
 /* ── lifecycle ────────────────────────────────────────────────────────────── */
+
+/*
+ * The test build's broker is its own (W3B-26): set before anything starts, so
+ * the service, its broker and every child of the app inherit it. Yam Test
+ * opened from the Dock or Finder kept its broker and audit in the person's
+ * ~/Library/Application Support/yam.
+ */
+Object.assign(process.env, testBuildBroker(app.getName(), app.getPath("userData"), process.env));
+
+/*
+ * A packaged app started with a debugging switch stops here, before Chromium
+ * opens the port (design §10.2, D11): the switches are taken off the command
+ * line, the person is told why, and the app exits.
+ */
+{
+  const settingPath = developerSettingPath(app.getPath("userData"));
+  const refusal = debuggingRefusal({
+    packaged: app.isPackaged,
+    argv: process.argv,
+    allowed: debuggingAllowed(settingPath),
+    settingPath,
+  });
+  if (refusal !== undefined) {
+    for (const name of DEBUGGING_SWITCHES) app.commandLine.removeSwitch(name);
+    process.stderr.write(`${refusal}\n`);
+    dialog.showErrorBox("Yam did not start", refusal);
+    app.exit(78);
+  }
+}
 
 void app.whenReady().then(() => {
   debug = openDebugLog(app.getPath("userData"));
@@ -596,8 +863,27 @@ void app.whenReady().then(() => {
 
 app.on("window-all-closed", () => {
   debug("app.window-all-closed");
-  // Quitting stops the service (T3.6: "killing the app stops the service").
-  if (process.platform !== "darwin") app.quit();
+  if (process.platform === "darwin") return;
+  /*
+   * Resident while an attended computer-control grant exists (PA-09, design
+   * §8): such a grant is usable only while a person view is live, and closing
+   * the last window would end the view without ending the grant. Otherwise
+   * quitting stops the service, as it always did (T3.6).
+   */
+  void accessStatus().then((status) => {
+    const decision = onLastWindowClosed(process.platform, status);
+    debug("app.last-window", { decision, tray: tray !== undefined });
+    if (decision === "stay") {
+      if (tray === undefined) openSmallWindow();
+      return;
+    }
+    app.quit();
+  });
+});
+
+app.on("will-quit", () => {
+  following?.abort();
+  globalShortcut.unregisterAll();
 });
 
 /* ── the graceful quit route (Draft 2.13 §13.6, §13.9, P10-F1) ───────────── */

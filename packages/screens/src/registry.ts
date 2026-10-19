@@ -31,10 +31,14 @@
  * be holding.
  */
 import type { Action, ActionArgs, ActionOutcome, ScreenId, ScreenStateBase } from "./types.js";
-import { SCREEN_IDS } from "./types.js";
+import { NEEDS_PROJECT, SCREEN_IDS } from "./types.js";
 import type { ScreenService } from "./service.js";
 import { DESKTOP_HOLDER } from "./holder.js";
+import { plural } from "./load.js";
 import { agentTestView } from "./screens/surfaces.js";
+import { addressLabel, hideAddressSecrets } from "./address.js";
+import { refusalText } from "./failures.js";
+import { agentName, whileStopped } from "./screens/access-words.js";
 
 /** Most actions are available whenever their screen loaded at all. */
 const loaded = (state: ScreenStateBase): boolean => state.error === undefined;
@@ -105,7 +109,8 @@ const ok = (message: string, extra: Partial<ActionOutcome> = {}): ActionOutcome 
   ...extra,
 });
 
-const refused = (message: string): ActionOutcome => ({ ok: false, message });
+/** A refusal, in its own words, with the code it came with when it came with one (W2U-58). */
+const refused = (message: string, code?: string): ActionOutcome => ({ ok: false, message, ...(code === undefined ? {} : { code }) });
 
 /** `{ runId }` off an answer, whatever else came with it. */
 const runIdOf = (value: unknown): string | undefined => {
@@ -123,17 +128,19 @@ const runIdOf = (value: unknown): string | undefined => {
  */
 const envelopeOf = (
   value: unknown,
-): { ok: boolean; result: Record<string, unknown>; message?: string } => {
+): { ok: boolean; result: Record<string, unknown>; message?: string; code?: string } => {
   const env = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const result =
     typeof env["result"] === "object" && env["result"] !== null
       ? (env["result"] as Record<string, unknown>)
       : {};
-  const error = env["error"] as { message?: unknown } | undefined;
+  const error = env["error"] as { message?: unknown; code?: unknown } | undefined;
   return {
     ok: env["status"] === "succeeded",
     result,
     ...(typeof error?.message === "string" ? { message: error.message } : {}),
+    // What the failure is, for the catalogue (W2U-58): the words alone cannot always say.
+    ...(typeof error?.code === "string" ? { code: error.code } : {}),
   };
 };
 
@@ -175,11 +182,86 @@ function namedTarget(
  * Actions
  * ──────────────────────────────────────────────────────────────────────────── */
 
+/** What finishing a recording came to: the flow written, or why none was. */
+interface Finished {
+  readonly ok: boolean;
+  readonly message: string;
+  readonly code?: string;
+  readonly steps: number;
+  readonly file?: string;
+  readonly written?: Record<string, unknown>;
+}
+
+/**
+ * Finish Do's recording of a session (owner's UAT, 2026-10-18): the steps
+ * taken since `from`, written into `flows/` and the store, and control let go.
+ * Stop recording's, and Disconnect's while a recording runs — the broker
+ * forgets a session's steps when it closes, so a recording disconnected
+ * before it was written was lost without a word.
+ */
+async function finishRecording(service: ScreenService, session: string, from: number): Promise<Finished> {
+  const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+  if (!read.ok) return { ok: false, message: read.message ?? "Could not read what this session did.", ...(read.code === undefined ? {} : { code: read.code }), steps: 0 };
+  const steps = (Array.isArray(read.result["steps"]) ? read.result["steps"] : []).slice(from);
+  const release = async (): Promise<void> => {
+    await service.postSessionsBySessionControl(session, { action: "release", holder: DESKTOP_HOLDER }).catch(() => undefined);
+  };
+  if (steps.length === 0) {
+    await release();
+    return { ok: true, message: "Stopped recording. Nothing was done, so no flow was written.", steps: 0 };
+  }
+  // The compiler's own answer, not an envelope (as Save as automation reads it).
+  let written: Record<string, unknown>;
+  try {
+    written = ((await service.postTrajectoryCompile({ lines: steps, into: "flows" })) ?? {}) as Record<string, unknown>;
+  } catch (cause) {
+    return { ok: false, message: `The recording could not be written into the project: ${cause instanceof Error ? cause.message : String(cause)}`, steps: steps.length };
+  }
+  await release();
+  const file = typeof written["file"] === "string" ? written["file"] : undefined;
+  return {
+    ok: true,
+    message: `Recorded ${plural(steps.length, "step")}${file === undefined ? "" : ` into ${file}`}.`,
+    steps: steps.length,
+    ...(file === undefined ? {} : { file }),
+    written,
+  };
+}
+
+/** What starting a recording came to: where its steps begin, or why it did not start. */
+type Started = { readonly ok: true; readonly from: number } | { readonly ok: false; readonly message: string; readonly code?: string };
+
+/**
+ * Start Do's recording of a session: take the target for the app, so every
+ * step until Stop is the person's, and note how many steps the session had
+ * taken. Taken plainly, and forced only from a holder that answers
+ * CONTROL_BUSY and only when `force`: a forced take is the handoff only a
+ * person may make (SF-13), and asking for it where nobody holds the target
+ * was refused to anyone else.
+ */
+async function startRecording(service: ScreenService, session: string, force: boolean): Promise<Started> {
+  const take = async (forced: boolean): Promise<ReturnType<typeof envelopeOf>> =>
+    envelopeOf(
+      await service.postSessionsBySessionControl(session, { action: "take", holder: DESKTOP_HOLDER, ...(forced ? { force: forced } : {}) }),
+    );
+  let taken = await take(false);
+  if (!taken.ok && taken.code === "CONTROL_BUSY" && force) taken = await take(true);
+  if (!taken.ok) {
+    return { ok: false, message: taken.message ?? "Could not take control, so nothing would be recorded as yours.", ...(taken.code === undefined ? {} : { code: taken.code }) };
+  }
+  const read = envelopeOf(await service.getSessionsBySessionEvents(session));
+  if (!read.ok) return { ok: false, message: read.message ?? "Could not read what this session has done.", ...(read.code === undefined ? {} : { code: read.code }) };
+  return { ok: true, from: Array.isArray(read.result["steps"]) ? read.result["steps"].length : 0 };
+}
+
+const RECORDING = "Recording. Each action you take here becomes a step; press Stop recording when you are done.";
+
 const ACTIONS_ONLY: readonly Action[] = [
   /* ── surfaces: connect, disconnect, recheck (T14, SF-02, SF-04, SF-05) ───── */
   {
     id: "surface.connect",
-    label: "Connect surface",
+    /* "Connect", not "Connect surface": a person connects to a page or an app, not to a surface (CA-X03, the glossary). */
+    label: "Connect",
     group: "Actions",
     screen: "session",
     cli: "yam surface connect [--url <url> | --app <name> | --attach <endpoint>]",
@@ -215,7 +297,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     needs: [
       {
         name: "target",
-        label: "URL, application name, or endpoint",
+        label: "What to connect to: a page's address or an app's name",
         placeholder: "https://example.com",
         /* The three the CLI has and the app's form already sends. */
         satisfiedBy: ["url", "app", "attach"],
@@ -228,8 +310,8 @@ const ACTIONS_ONLY: readonly Action[] = [
       const named = namedTarget(target, url, args);
       if (named === undefined) {
         return refused(
-          "Name a target: a URL launches a browser, an endpoint joins one already " +
-            "running, an application name drives one already running.",
+          "Say what to connect to: a page's address opens it in a browser, an app's name uses an " +
+            "app that is already open, and an API's address sends it requests.",
         );
       }
       const adapter = typeof args.adapter === "string" && args.adapter !== "" ? args.adapter : undefined;
@@ -249,16 +331,20 @@ const ACTIONS_ONLY: readonly Action[] = [
         headed,
         ...(adapter === undefined ? {} : { adapter }),
       });
-      const { ok: succeeded, result, message } = envelopeOf(answer);
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
       if (!succeeded) {
         // The service's own reason, not one invented here (SF-04, SF-17): a
         // missing adapter, an unreachable host, a refused connection.
-        return refused(message ?? "Could not connect.");
+        return refused(message ?? "Could not connect.", code);
       }
       const sessionId = typeof result["sessionId"] === "string" ? result["sessionId"] : undefined;
-      // The adapter the service *used*, never the one asked for (SF-04).
-      const used = typeof result["adapter"] === "string" ? result["adapter"] : (adapter ?? "the default adapter");
-      return ok(`Connected with the ${used} adapter${headed ? ", and the window is visible" : " (no window)"}.`, {
+      /*
+       * What it connected to, in words; the adapter it used is the session's,
+       * not the sentence's (CA-X03, EX-04). The address as a label: its host
+       * and path, never the password or the token it carried (W2U-54).
+       */
+      const what = "url" in named ? addressLabel(named.url) : "app" in named ? named.app : "the browser that was already running";
+      return ok(`Connected to ${what}${"url" in named ? (headed ? ", in a window you can see" : ", without a window") : ""}.`, {
         value: answer,
         goTo: "session",
         /*
@@ -326,16 +412,27 @@ const ACTIONS_ONLY: readonly Action[] = [
         }
         session = ids[0];
       }
+      // A recording of this session is written before the session, and its steps, are gone.
+      const from = typeof args["recording"] === "number" && session === args.selected ? args["recording"] : undefined;
+      const recorded = from === undefined ? undefined : await finishRecording(service, session!, from);
+      if (recorded !== undefined && !recorded.ok) return refused(`${recorded.message} The session is still open.`, recorded.code);
       const answer = await service.deleteSessionsBySession(session!);
-      const { ok: succeeded, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not disconnect.");
+      const { ok: succeeded, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not disconnect.", code);
+      if (recorded?.file !== undefined) {
+        return ok(`${recorded.message.replace(/\.$/, "")}, and disconnected.`, {
+          value: answer,
+          goTo: "flows",
+          params: { selected: undefined, recording: undefined, file: recorded.file },
+        });
+      }
       // Back to Surfaces with nothing selected: the session is gone.
-      return ok("Disconnected.", { value: answer, goTo: "session", params: { selected: undefined } });
+      return ok("Disconnected.", { value: answer, goTo: "session", params: { selected: undefined, ...(from === undefined ? {} : { recording: undefined }) } });
     },
   },
   {
     id: "surface.discover",
-    label: "Recheck targets",
+    label: "Check again",
     group: "Actions",
     screen: "session",
     cli: "yam surface targets",
@@ -346,11 +443,34 @@ const ACTIONS_ONLY: readonly Action[] = [
       // Reads discovery again; the reload the shell does after an action is
       // what refreshes the screen, so this only reports what it found.
       const answer = await service.getTargets();
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not reach the surface broker.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Yam could not ask this computer what it can connect to.", code);
       const adapters = Array.isArray(result["adapters"]) ? result["adapters"] : [];
       const ready = adapters.filter((one) => (one as { available?: unknown }).available === true).length;
-      return ok(`${ready} of ${adapters.length} adapters ready.`, { value: answer, goTo: "session" });
+      return ok(ready === 0 ? "Nothing here is ready to connect to yet." : `${plural(ready, "way")} to connect ${ready === 1 ? "is" : "are"} ready here.`, { value: answer, goTo: "session" });
+    },
+  },
+  {
+    id: "surface.install-browser",
+    label: "Install the browser",
+    group: "Actions",
+    screen: "session",
+    cli: "yam surface install-browser",
+    /*
+     * A page that would not open because its browser is missing (CA-X05). On no
+     * mode's toolbar: it is offered where it is needed, beside that failure,
+     * and in the palette, which lists every action.
+     */
+    modes: [],
+    availableWhen: loaded,
+    async run(service, args): Promise<ActionOutcome> {
+      const browser = typeof args["browser"] === "string" ? args["browser"] : "chromium";
+      const answer = (await service.postBrowserInstall({ browser })) as { ok?: unknown; said?: unknown } | undefined;
+      if (answer?.ok !== true) {
+        const said = typeof answer?.said === "string" && answer.said !== "" ? answer.said : "The installer said nothing.";
+        return refused(`The browser was not installed. ${said}`);
+      }
+      return ok("The browser is installed. Connect to the page again.", { value: answer, goTo: "session" });
     },
   },
   /* ── T15: the selected-target action inspector (SF-09, SF-10, SF-11) ────── */
@@ -369,7 +489,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     }),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const action = typeof args.action === "string" ? args.action : undefined;
       if (action === undefined) return refused("Choose an action.");
 
@@ -394,7 +514,7 @@ const ACTIONS_ONLY: readonly Action[] = [
       if (!dispatched.ok) {
         // The service's own reason and its domain code, so the screen can put
         // the inspector into the right SF-17 state with the right way out.
-        return { ok: false, message: dispatched.message ?? "The action was refused.", value: { act } };
+        return { ok: false, message: dispatched.message ?? "The action was refused.", value: { act }, ...(dispatched.code === undefined ? {} : { code: dispatched.code }) };
       }
 
       const verify = args["verify"];
@@ -426,7 +546,7 @@ const ACTIONS_ONLY: readonly Action[] = [
   },
   {
     id: "surface.check",
-    label: "Check the surface",
+    label: "Check the page or app",
     group: "Actions",
     screen: "session",
     cli: "yam surface check --session <id> --input <file.json>",
@@ -434,7 +554,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const verify = args["verify"];
       const predicate = (typeof verify === "object" && verify !== null ? verify : {}) as {
         kind?: unknown;
@@ -452,7 +572,7 @@ const ACTIONS_ONLY: readonly Action[] = [
         ...(typeof args.ref === "string" ? { ref: args.ref } : {}),
       });
       const answer = envelopeOf(check);
-      if (!answer.ok) return { ok: false, message: answer.message ?? "The check could not run.", value: { act: check } };
+      if (!answer.ok) return { ok: false, message: answer.message ?? "The check could not run.", value: { act: check }, ...(answer.code === undefined ? {} : { code: answer.code }) };
       const held = answer.result["ok"] === true;
       return ok(held ? "The postcondition holds." : "The postcondition does not hold.", {
         // Shaped like an act outcome so one view renders both (SF-11).
@@ -470,14 +590,14 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), hasIn("surface", "session")),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const kind = typeof args["kind"] === "string" ? args["kind"] : "text";
       const answer = await service.postSessionsBySessionRead(session, {
         kind,
         ...(typeof args.ref === "string" ? { ref: args.ref } : {}),
       });
       const read = envelopeOf(answer);
-      if (!read.ok) return { ok: false, message: read.message ?? "Nothing could be read.", value: { act: answer } };
+      if (!read.ok) return { ok: false, message: read.message ?? "Nothing could be read.", value: { act: answer }, ...(read.code === undefined ? {} : { code: read.code }) };
       return ok(`${kind}: ${String(read.result["value"] ?? "")}`, { value: { act: answer } });
     },
   },
@@ -528,10 +648,10 @@ const ACTIONS_ONLY: readonly Action[] = [
     }),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       if (service.sessionScreenshot === undefined) {
         return refused(
-          "This client cannot draw a picture of the surface. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
+          "This window cannot draw a picture of what you connected to. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
         );
       }
       /*
@@ -547,8 +667,9 @@ const ACTIONS_ONLY: readonly Action[] = [
        */
       return ok(
         show
-          ? "Showing a picture of the surface beside the tree. Pointing at a control selects it; nothing is clicked in the application."
-          : "Preview hidden. The tree is the whole surface.",
+          ? "Showing a picture of the page or app beside the tree. Pointing at a control selects it; nothing is clicked in the application."
+          : // A page or an app, not a surface (the glossary; W2U-62), as the unavailable preview says it.
+            "Preview hidden. The tree is the whole page or app.",
         { goTo: "session", params: { selected: session, preview: show } },
       );
     },
@@ -566,7 +687,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     },
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       /*
        * `force` is the explicit handoff (SF-13): a person taking a target an
        * agent has not given up. It is what a person means by pressing this, and
@@ -577,8 +698,8 @@ const ACTIONS_ONLY: readonly Action[] = [
         holder: DESKTOP_HOLDER,
         force: true,
       });
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not take control.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not take control.", code);
       return ok(`You control this target${result["holder"] === undefined ? "" : ""}.`, {
         value: answer,
         goTo: "session",
@@ -596,17 +717,68 @@ const ACTIONS_ONLY: readonly Action[] = [
       (half(state, "surface")["session"] as { heldByYou?: boolean } | undefined)?.heldByYou === true,
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const answer = await service.postSessionsBySessionControl(session, {
         action: "release",
         holder: DESKTOP_HOLDER,
       });
-      const { ok: succeeded, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not give up control.");
+      const { ok: succeeded, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not give up control.", code);
       return ok("Anyone can drive this target now.", {
         value: answer,
         goTo: "session",
         params: { selected: session },
+      });
+    },
+  },
+  /**
+   * Record, in Do (owner's UAT, 2026-10-18).
+   *
+   * Recording was a mode of its own whose Record opened a second browser, so
+   * what a person did in Do was never in it. It is Do's now: Record takes the
+   * target for the app, so every step until Stop is the person's (an agent's
+   * act is refused while the app holds it), and notes how many steps the
+   * session had taken. Stop recording writes the steps after that as a flow.
+   */
+  {
+    id: "surface.record-start",
+    label: "Record",
+    group: "Actions",
+    screen: "session",
+    modes: ["do"],
+    availableWhen: (state) =>
+      half(state, "surface")["session"] !== undefined &&
+      (state as unknown as { recording?: number }).recording === undefined &&
+      half(state, "record")["projectOpen"] !== false,
+    unavailable: (state) => (half(state, "record")["projectOpen"] === false ? NEEDS_PROJECT.record : undefined),
+    async run(service, args): Promise<ActionOutcome> {
+      const session = typeof args.selected === "string" ? args.selected : undefined;
+      if (session === undefined) return refused("Connect something first: a recording is of what you do in it.");
+      // Record pressed on this session is the person's handoff, so a holder is taken from.
+      const started = await startRecording(service, session, true);
+      if (!started.ok) return refused(started.message, started.code);
+      return ok(RECORDING, { goTo: "session", params: { selected: session, mode: "do", recording: started.from } });
+    },
+  },
+  {
+    id: "surface.record-stop",
+    label: "Stop recording",
+    group: "Actions",
+    screen: "session",
+    modes: ["do"],
+    availableWhen: (state) => (state as unknown as { recording?: number }).recording !== undefined,
+    async run(service, args): Promise<ActionOutcome> {
+      const session = typeof args.selected === "string" ? args.selected : undefined;
+      const from = typeof args["recording"] === "number" ? args["recording"] : undefined;
+      const stopped = { goTo: "session" as const, params: { recording: undefined } };
+      if (session === undefined || from === undefined) return ok("Nothing was recording.", stopped);
+      const done = await finishRecording(service, session, from);
+      if (!done.ok) return refused(done.message, done.code);
+      if (done.file === undefined && done.steps === 0) return ok(done.message, stopped);
+      return ok(done.message, {
+        value: done.written,
+        goTo: "flows",
+        params: { recording: undefined, ...(done.file === undefined ? {} : { file: done.file }) },
       });
     },
   },
@@ -634,10 +806,10 @@ const ACTIONS_ONLY: readonly Action[] = [
       const broker = await service.getTargets();
       const brokerAnswer = envelopeOf(broker);
       if (service.postAgentsTest === undefined) {
-        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The surface broker did not answer.");
+        if (!brokerAnswer.ok) return refused(brokerAnswer.message ?? "The part of Yam that keeps your sessions did not answer.", brokerAnswer.code);
         const adapters = Array.isArray(brokerAnswer.result["adapters"]) ? brokerAnswer.result["adapters"] : [];
         return ok(
-          `The broker answered with ${adapters.length} adapters. An agent using this configuration reaches the same sessions. This service cannot start an MCP server, so no handshake was tried.`,
+          `Yam answered with ${plural(adapters.length, "way")} to connect. An agent using this configuration reaches the same sessions. This window cannot start an MCP server, so no handshake was tried.`,
           { value: { broker } },
         );
       }
@@ -668,10 +840,17 @@ const ACTIONS_ONLY: readonly Action[] = [
     cli: "yam trajectory compile <trajectory.jsonl>",
     /* a trajectory becomes a flow, which is what recording makes. */
     modes: ["record"],
-    availableWhen: hasIn("surface", "session"),
+    /*
+     * Not offered with no project open (W2U-91): it was, and refused only once
+     * pressed — after the person had done what it was to save. The record
+     * half says whether one is open; a state without one says nothing, and is
+     * not refused on a question it was not asked.
+     */
+    availableWhen: both(hasIn("surface", "session"), (state) => half(state, "record")["projectOpen"] !== false),
+    unavailable: (state) => (half(state, "record")["projectOpen"] === false ? NEEDS_PROJECT.save : undefined),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
 
       /*
        * Promote what the session *did*, read from the broker (SF-19).
@@ -682,8 +861,8 @@ const ACTIONS_ONLY: readonly Action[] = [
        * steps, and says so rather than writing an empty proposal.
        */
       const answer = await service.getSessionsBySessionEvents(session);
-      const { ok: succeeded, result, message } = envelopeOf(answer);
-      if (!succeeded) return refused(message ?? "Could not read what this session did.");
+      const { ok: succeeded, result, message, code } = envelopeOf(answer);
+      if (!succeeded) return refused(message ?? "Could not read what this session did.", code);
       const steps = Array.isArray(result["steps"]) ? result["steps"] : [];
       if (steps.length === 0) {
         return refused(
@@ -739,7 +918,7 @@ const ACTIONS_ONLY: readonly Action[] = [
     availableWhen: both(inMode("do"), (state) => half(state, "surface")["httpSurface"] === true),
     async run(service, args): Promise<ActionOutcome> {
       const session = typeof args.selected === "string" ? args.selected : undefined;
-      if (session === undefined) return refused("Choose a surface first.");
+      if (session === undefined) return refused("Choose a session first.");
       const url = typeof args["url"] === "string" ? args["url"].trim() : "";
       if (url === "") return refused("Enter a URL or a path to request.");
       const method = (typeof args["method"] === "string" ? args["method"] : "GET").toUpperCase();
@@ -748,9 +927,10 @@ const ACTIONS_ONLY: readonly Action[] = [
         holder: DESKTOP_HOLDER,
       });
       const sent = envelopeOf(answer);
-      if (!sent.ok) return { ok: false, message: sent.message ?? "The request could not be sent.", value: { act: answer } };
+      if (!sent.ok) return { ok: false, message: sent.message ?? "The request could not be sent.", value: { act: answer }, ...(sent.code === undefined ? {} : { code: sent.code }) };
       const response = sent.result["response"] as { status?: unknown } | undefined;
-      return ok(`${method} ${url} → ${String(response?.status ?? "?")}`, { value: { act: answer } });
+      // The address as it was asked for, but for a secret-looking value in it (W2U-54).
+      return ok(`${method} ${hideAddressSecrets(url)} → ${String(response?.status ?? "?")}`, { value: { act: answer } });
     },
   },
   {
@@ -865,12 +1045,14 @@ const ACTIONS_ONLY: readonly Action[] = [
     },
   },
   /**
-   * Record a flow by doing it (REQ-REC-13, Draft 2.23).
+   * Record a flow by doing it (REQ-REC-13, Draft 2.23), in Do (owner's UAT,
+   * 2026-10-18).
    *
-   * This is what "Record" means, here as at the command line: the browser opens
-   * at the application, the person drives, and the flow is written from what
-   * they did. Binding the targets of a flow that already exists is the *other*
-   * action below, and it says so.
+   * Record opened a second browser of its own, so a recording was never of the
+   * page a person had open in Do. It is Do's Record now: with one page open
+   * there, that page is recorded; otherwise Do is shown, to connect or choose
+   * one. A page someone else controls is not taken from here — Do's own Record
+   * is that handoff. `yam record` at a terminal still opens a browser.
    */
   {
     id: "capture.start",
@@ -879,24 +1061,18 @@ const ACTIONS_ONLY: readonly Action[] = [
     screen: "flows",
     cli: "yam record",
     availableWhen: loaded,
-    async run(service, args): Promise<ActionOutcome> {
-      const value = await service.postCapture({
-        ...(typeof args["name"] === "string" ? { name: args["name"] } : {}),
-      });
-      const sessionId = (value as { sessionId?: unknown }).sessionId;
-      return ok("Recording what you do. Drive the application, then press Stop.", {
-        value,
-        goTo: "session",
-        /*
-         * The mode with the session (REQ-ADE-14). Session opens in `do`, and a
-         * capture that landed there would be recording into a screen showing a
-         * snapshot tree — the right session, the wrong subject.
-         */
-        params: {
-          mode: "record",
-          ...(typeof sessionId === "string" ? { sessionId, capturing: true } : {}),
-        },
-      });
+    async run(service): Promise<ActionOutcome> {
+      const toDo = (message: string): ActionOutcome => ok(message, { goTo: "session", params: { mode: "do", recording: undefined } });
+      const rows = envelopeOf(await service.getSessions()).result["sessions"];
+      const ids = (Array.isArray(rows) ? rows : [])
+        .map((one) => (one as { sessionId?: unknown }).sessionId)
+        .filter((one): one is string => typeof one === "string");
+      if (ids.length === 0) return toDo("Connect a page, then press Record: what you do on it becomes the flow.");
+      if (ids.length > 1) return toDo(`${String(ids.length)} pages are open. Choose one under Open sessions, then press Record.`);
+      const session = ids[0]!;
+      const started = await startRecording(service, session, false);
+      if (!started.ok) return toDo(`${started.message} Press Record to take it and record.`);
+      return ok(RECORDING, { goTo: "session", params: { selected: session, mode: "do", recording: started.from } });
     },
   },
   {
@@ -1102,11 +1278,11 @@ const ACTIONS_ONLY: readonly Action[] = [
     group: "Actions",
     screen: "api",
     /*
-     * `PUT /api/:name` writes `api/<name>.yaml`, which is the file the CLI's
-     * `api` step reads (K7, T11.1). The Phase 10 verification: "a release
-     * cannot ship an 'editor' that does not edit" — the API screen could send a
-     * saved request and not change one, so the only way to fix a header was a
-     * text editor outside the app.
+     * `PUT /api/:name` writes the file that declares the name, which is the
+     * file the CLI's `api` step reads (K7, T11.1). The Phase 10 verification:
+     * "a release cannot ship an 'editor' that does not edit" — the API screen
+     * could send a saved request and not change one, so the only way to fix a
+     * header was a text editor outside the app.
      */
     availableWhen: has("request"),
     async run(service, args): Promise<ActionOutcome> {
@@ -1117,12 +1293,24 @@ const ACTIONS_ONLY: readonly Action[] = [
         return refused("A saved request needs a name.");
       }
       /*
-       * The name is the file, not part of the file. `api/<name>.yaml` is keyed
-       * by it, so writing it into the body as well would make a rename look
-       * like it had half happened.
+       * The request as its file holds it, not as the form does (W2U-80): a
+       * header is a name and its value, and the empty row the editor keeps for
+       * the next one is not a header; the screen's `file` is the screen's. A
+       * field the form has emptied is sent as null, which the service takes
+       * off the file, and one the form does not show is not sent, so the
+       * file keeps it. The name is the address (`PUT /api/:name`), not a field.
        */
-      const { name: _dropped, ...body } = request as Record<string, unknown>;
-      const value = await service.putApiByName(name, body);
+      const { name: _name, file: _file, headers, body: text, ...fields } = request as Record<string, unknown>;
+      const named = new Map<string, string>();
+      for (const row of Array.isArray(headers) ? headers : []) {
+        const key = typeof row?.key === "string" ? row.key.trim() : "";
+        if (key !== "") named.set(key, String(row.value ?? ""));
+      }
+      const value = await service.putApiByName(name, {
+        ...fields,
+        headers: named.size === 0 ? null : Object.fromEntries(named),
+        body: typeof text === "string" && text !== "" ? text : null,
+      });
       return ok(`Saved ${name}.`, { value });
     },
   },
@@ -1193,6 +1381,593 @@ const ACTIONS_ONLY: readonly Action[] = [
   },
 ];
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * Access (PA-10, PA-11, computer-control design §16.1, §14.1; CA-U02)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Who this view is to the broker, as the Access state says. */
+const youOf = (state: ScreenStateBase): { channel?: string; decides?: boolean; reason?: string } =>
+  ((state as unknown as Record<string, unknown>)["you"] ?? {}) as { channel?: string; decides?: boolean; reason?: string };
+
+const NOT_A_PERSON = "Only a person decides, and this view is not a person's: open Yam, or run yam ui in a terminal of your own.";
+
+/** What only a person may do: unavailable off a person channel, with why. */
+const personOnly = (state: ScreenStateBase): string | undefined => {
+  if (!loaded(state)) return "Access did not load.";
+  const you = youOf(state);
+  return you.channel === "app" || you.channel === "terminal" ? undefined : (you.reason ?? NOT_A_PERSON);
+};
+
+/**
+ * What raises access: a person's, and inert in the app while an agent may
+ * drive Yam (design §10.2) — an agent that can click could answer for you.
+ * Lowering access (deny, revoke, take back, stop) is never inert.
+ */
+const raising = (state: ScreenStateBase): string | undefined => {
+  const notAPerson = personOnly(state);
+  if (notAPerson !== undefined) return notAPerson;
+  const you = youOf(state);
+  return you.decides === false ? (you.reason ?? "An agent can use Yam right now; answer from a terminal with yam access approve.") : undefined;
+};
+
+/**
+ * Answering a request: there has to be one waiting (W3A-87). Allow and deny
+ * were available to a person with nothing waiting, so the cockpit's footer
+ * offered "a allow the request  d deny the request" over an empty list, and
+ * `a` there opened a prompt for how long to allow nothing.
+ */
+const waiting = (state: ScreenStateBase): string | undefined =>
+  (((state as { requests?: unknown }).requests ?? []) as readonly unknown[]).length === 0 ? "Nothing is waiting for you." : undefined;
+
+type OsRows = ReadonlyArray<{ readonly permission: string; readonly state: string; readonly canRequest?: boolean; readonly holder?: { readonly program: string; readonly isYam: boolean } }>;
+const osOf = (state: ScreenStateBase): OsRows => (((state as { os?: unknown }).os ?? []) as OsRows);
+
+/**
+ * Asking the OS (PA-12, CA-U06): raising, and only for a permission Yam would
+ * hold — macOS asks a program once, and asking for a terminal would spend that
+ * once on the terminal.
+ */
+const requestable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const rows = osOf(state);
+  if (rows.some((one) => one.canRequest === true)) return undefined;
+  const elsewhere = rows.find((one) => one.state !== "granted" && one.holder !== undefined && !one.holder.isYam);
+  return elsewhere !== undefined
+    ? `macOS would attach ${elsewhere.permission} to ${elsewhere.holder!.program}, not to Yam. Bring this copy of Yam under the app first (yam access adopt-broker).`
+    : "Nothing is missing that Yam can ask for.";
+};
+
+/**
+ * Taking a permission back: a person's, and never for what an agent's
+ * configuration allows (PA-06; W2U-74). The broker keeps no grant there to
+ * take back — it ends when the agent disconnects — and chosen in the cockpit,
+ * `r` asked it anyway and said "There is no grant g_launch_1". What the
+ * model says where Take back would be is why.
+ */
+const takeBackable = (state: ScreenStateBase): string | undefined => {
+  const notAPerson = personOnly(state);
+  if (notAPerson !== undefined) return notAPerson;
+  const selected = (state as { selected?: unknown }).selected;
+  const grants = ((state as { grants?: unknown }).grants ?? []) as ReadonlyArray<{ readonly id: string; readonly name: string; readonly takeBack?: string }>;
+  const chosen = grants.find((one) => one.id === selected && one.takeBack !== undefined);
+  if (chosen?.takeBack === undefined) return undefined;
+  return `Yam cannot take back what ${chosen.name}'s configuration allows: ${chosen.takeBack.charAt(0).toLowerCase()}${chosen.takeBack.slice(1)}.`;
+};
+
+/** Moving the broker under the app: only when a program other than Yam holds its permissions. */
+const adoptable = (state: ScreenStateBase): string | undefined => {
+  const raised = raising(state);
+  if (raised !== undefined) return raised;
+  const rows = osOf(state);
+  if (rows.length === 0) return "This platform attaches no permission to a program.";
+  return rows.some((one) => one.holder !== undefined && !one.holder.isYam) ? undefined : "This copy of Yam already runs under the app.";
+};
+
+/** How long to allow a request, as the prompt asks it where once does not apply (W3A-23). */
+const UNTIL_WORDS = "For how long: until it disconnects, or a time such as 2h";
+/** Why once was not sent: the broker's own sentence for it, without the request's id (W2U-11). */
+const ONCE_REFUSED =
+  "Once is only for a request made by a call that is waiting, and this one was asked ahead: allow it until it disconnects, or for a time.";
+
+/** Whether the request a prompt is about was made by a waiting call (W3A-23): by the call's hash the model keeps on it (W2U-11). */
+function onceFor(state: ScreenStateBase, args: Readonly<Record<string, unknown>>): boolean {
+  const requests = (state as { requests?: ReadonlyArray<{ id: string; broker?: string; allowOnce?: boolean }> }).requests ?? [];
+  const named = [args["request"], args["selected"], (state as { selected?: unknown }).selected].find((one): one is string => typeof one === "string" && one !== "");
+  /*
+   * Named with no copy, a request is this copy's (W2U-10): read as any copy's,
+   * of two copies giving one id the first listed answered for both, and this
+   * copy's request asked ahead was offered once for another's waiting call
+   * (found re-checking W3A-23 in wave 3b).
+   */
+  const broker = typeof args["broker"] === "string" && args["broker"] !== "" ? args["broker"] : undefined;
+  const request = requests.find((one) => one.id === named && one.broker === broker) ?? (named === undefined ? requests[0] : undefined);
+  return request?.allowOnce === true;
+}
+
+/**
+ * Whether a request was made by a call that is waiting, as the broker lists it
+ * now (W3A-23): `false` when it was asked ahead, `undefined` when the broker
+ * does not say or no longer lists it — the answer is then sent, and the
+ * broker says what it does with it.
+ */
+async function waitingCall(service: ScreenService, id: string, broker: string | undefined): Promise<boolean | undefined> {
+  let status: Record<string, unknown>;
+  try {
+    status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const requests = Array.isArray(status["requests"]) ? (status["requests"] as Array<Record<string, unknown>>) : [];
+  // This copy's when no copy is named, and that copy's when one is (W2U-10; found re-checking W3A-23 in wave 3b).
+  const request = requests.find((one) => one["id"] === id && (broker === undefined ? one["broker"] === undefined : one["broker"] === broker));
+  if (request === undefined) return undefined;
+  return typeof request["batch"] === "string" && request["batch"] !== "";
+}
+
+/**
+ * What a person just allowed does while its agent is stopped (design §8;
+ * W1B-06; W2U-12), read from the broker once the answer is made: allowing
+ * during a stop said "Allowed. The agent may go ahead." while a waiting call
+ * is refused for as long as the stop lasts and the permission applies only
+ * once agents may act again. Nothing when it is not stopped, or when the
+ * broker will not say.
+ */
+async function stoppedAfter(service: ScreenService, answer: unknown): Promise<string | undefined> {
+  let status: Record<string, unknown>;
+  try {
+    status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const stop = (status["stop"] ?? {}) as Record<string, unknown>;
+  const agents = Array.isArray(stop["agents"]) ? stop["agents"].filter((one): one is string => typeof one === "string") : [];
+  // Who was answered: the connection that asked, a paired agent's record — which its Stop names (W2U-76) — and whoever the grants went to.
+  const answered = (answer ?? {}) as { request?: { principal?: unknown; agent?: unknown }; grants?: ReadonlyArray<{ principal?: unknown }> };
+  const principals = [answered.request?.principal, answered.request?.agent, ...(answered.grants ?? []).map((one) => one.principal)].filter(
+    (one): one is string => typeof one === "string" && one !== "",
+  );
+  return whileStopped({ global: stop["global"] === true, agents }, { principals, name: "That agent" }, "after");
+}
+
+/**
+ * What the broker answered, as an outcome: a refusal's own sentence, or `done`.
+ * A refusal's sentence is in the body the client kept — as text, from the
+ * app's client — so it is read from there (W2U-57), not from an object that
+ * was never one.
+ */
+async function accessCall(call: () => Promise<unknown>, done: string, extra: Partial<ActionOutcome> = {}): Promise<ActionOutcome> {
+  try {
+    const value = await call();
+    const error = (value as { error?: { message?: string } } | undefined)?.error;
+    if (error?.message !== undefined) return refused(error.message);
+    return ok(done, { value, ...extra });
+  } catch (cause) {
+    return refused(refusalText(cause));
+  }
+}
+
+const argText = (args: ActionArgs, ...names: string[]): string | undefined => {
+  for (const name of names) {
+    const value = args[name];
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return undefined;
+};
+
+/** One access action: available when its gate says so, and saying why when not. */
+function accessAction(
+  action: Omit<Action, "group" | "screen" | "availableWhen" | "unavailable">,
+  gate: (state: ScreenStateBase) => string | undefined,
+): Action {
+  return {
+    ...action,
+    group: "Actions",
+    screen: "access",
+    availableWhen: (state) => gate(state) === undefined,
+    unavailable: gate,
+  };
+}
+
+const ACCESS_ACTIONS: readonly Action[] = [
+  accessAction(
+    {
+      id: "access.approve",
+      label: "Allow the request",
+      cli: "yam access approve <request> --until <once|disconnect|2h>",
+      needs: [
+        {
+          name: "until",
+          /*
+           * Once only for a request a waiting call made (design §7.2; W2U-11,
+           * W3A-23): the broker binds it to that call by its hash and refuses it
+           * for a request asked ahead. The prompt offered it for every request;
+           * where it cannot tell which request, it does not offer it.
+           */
+          label: UNTIL_WORDS,
+          labelFor: (state, args) => (onceFor(state, args) ? `For how long: once, ${UNTIL_WORDS.slice("For how long: ".length)}` : UNTIL_WORDS),
+          placeholder: "disconnect",
+        },
+      ],
+      async run(service, args) {
+        const id = argText(args, "request", "selected");
+        if (id === undefined) return refused("Choose a request to allow first.");
+        const until = argText(args, "until") ?? "disconnect";
+        // Where it waits, for a request on another copy of Yam (W2U-10): its id alone is not where to send the answer.
+        const broker = argText(args, "broker");
+        // Once for a request no call waits on is refused before anything is sent (W3A-23), in the broker's words.
+        if (until === "once" && (await waitingCall(service, id, broker)) === false) return refused(ONCE_REFUSED);
+        const answered = await accessCall(() => service.postAccessRequestsByIdApprove(id, { until, ...(broker === undefined ? {} : { broker }) }), "Allowed. The agent may go ahead.");
+        if (!answered.ok) return answered;
+        // Allowed during a stop is allowed for later, and says so (W2U-12).
+        const stopped = await stoppedAfter(service, answered.value);
+        return stopped === undefined ? answered : { ...answered, message: `Allowed. ${stopped}` };
+      },
+    },
+    (state) => raising(state) ?? waiting(state),
+  ),
+  accessAction(
+    {
+      id: "access.deny",
+      label: "Deny the request",
+      cli: "yam access deny <request>",
+      needs: [{ name: "for", label: "Once, or always", placeholder: "once" }],
+      async run(service, args) {
+        const id = argText(args, "request", "selected");
+        if (id === undefined) return refused("Choose a request to deny first.");
+        const broker = argText(args, "broker");
+        return await accessCall(
+          () => service.postAccessRequestsByIdDeny(id, { always: argText(args, "for") === "always", ...(broker === undefined ? {} : { broker }) }),
+          "Denied. The agent was told no.",
+        );
+      },
+    },
+    (state) => personOnly(state) ?? waiting(state),
+  ),
+  accessAction(
+    {
+      id: "access.revoke",
+      label: "Take back a permission",
+      cli: "yam access revoke <grant>",
+      async run(service, args) {
+        const id = argText(args, "grant", "selected");
+        if (id === undefined) return refused("Choose a permission to take back first.");
+        return await accessCall(() => service.deleteAccessGrantsById(id), "Taken back. The agent can no longer do that.");
+      },
+    },
+    takeBackable,
+  ),
+  accessAction(
+    {
+      id: "access.grant",
+      label: "Allow an agent to do something",
+      cli: "yam access grant <permission> <scope> --agent <agent> --until <until>",
+      needs: [
+        { name: "agent", label: "Which agent, by its name; or scripts, for every script you run", placeholder: "Claude Code" },
+        { name: "permission", label: "Which permission", placeholder: "app.drive" },
+        { name: "scope", label: "On what, comma-separated", placeholder: "TextEdit" },
+        { name: "until", label: "For how long: disconnect, or a time such as 2h", placeholder: "2h" },
+      ],
+      async run(service, args) {
+        // "scripts" is the person's word for what the broker calls unattributed (CA-X06).
+        const named = argText(args, "agent");
+        const agent = named === "scripts" ? "unattributed" : named;
+        const permission = argText(args, "permission");
+        if (agent === undefined || permission === undefined) return refused("Name the agent and the permission.");
+        const scope = (argText(args, "scope") ?? "*").split(",").map((one) => one.trim()).filter((one) => one !== "");
+        return await accessCall(
+          () => service.postAccessGrants({ agent, permission, scope, until: argText(args, "until") ?? "disconnect" }),
+          "Allowed. The agent may now do that.",
+        );
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.share",
+      label: "Share a session",
+      cli: "yam access share --session <session> --agent <agent>",
+      needs: [
+        { name: "session", label: "Which session" },
+        { name: "agent", label: "With which agent" },
+      ],
+      async run(service, args) {
+        const session = argText(args, "session");
+        const agent = argText(args, "agent");
+        if (session === undefined || agent === undefined) return refused("Name the session and the agent.");
+        return await accessCall(() => service.postAccessShares({ session, agent }), `Shared ${session} with ${agent}.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.unshare",
+      label: "Take back a shared session",
+      cli: "yam access unshare --session <session> --agent <agent>",
+      needs: [
+        { name: "session", label: "Which session" },
+        { name: "agent", label: "From which agent" },
+      ],
+      async run(service, args) {
+        const session = argText(args, "session");
+        const agent = argText(args, "agent");
+        if (session === undefined || agent === undefined) return refused("Name the session and the agent.");
+        return await accessCall(() => service.deleteAccessSharesBySessionByAgent(session, agent), `Took back ${session} from ${agent}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.confirm",
+      label: "Confirm a configuration",
+      cli: "yam access confirm <configuration>",
+      // Or the permission chosen on Access, which names its configuration (the cockpit's C on a held row).
+      needs: [{ name: "configuration", label: "Which configuration", placeholder: "cfg_…", satisfiedBy: ["selected"] }],
+      async run(service, args) {
+        /*
+         * Or the permission chosen on Access (CA-K05): what an agent's
+         * configuration allows, held until it is confirmed, names the
+         * configuration through the agent it was given to.
+         */
+        let configuration = argText(args, "configuration");
+        const chosen = argText(args, "selected");
+        // Whose, in the words the row used (W3B-107): "Confirmed cfg_…" put an id the cockpit shows nowhere on its message line.
+        let whose: string | undefined;
+        if (configuration === undefined && chosen !== undefined) {
+          try {
+            const status = ((await service.getAccess()) ?? {}) as Record<string, unknown>;
+            const grant = (Array.isArray(status["grants"]) ? (status["grants"] as Array<Record<string, unknown>>) : []).find((one) => one["id"] === chosen);
+            const agents = ((await service.getAccessAgents()) ?? {}) as { agents?: Array<Record<string, unknown>> };
+            const agent = (agents.agents ?? []).find((one) => grant !== undefined && one["id"] === grant["principal"]);
+            if (grant?.["origin"] === "launch" && typeof agent?.["configuration"] === "string") {
+              configuration = agent["configuration"];
+              if (typeof agent["label"] === "string" && agent["label"] !== "") whose = agentName(agent["label"]).name;
+            }
+          } catch {
+            // Said below, as for no configuration at all.
+          }
+        }
+        if (configuration === undefined) return refused("Choose what an agent's configuration allows on Access, or name the configuration.");
+        return await accessCall(() => service.postAccessConfirmations({ configuration }), whose === undefined ? "Confirmed the configuration: what it allows goes ahead without asking." : `Confirmed ${whose}'s configuration: what it allows goes ahead without asking.`);
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.stop",
+      label: "Stop every agent",
+      cli: "yam stop",
+      async run(service) {
+        return await accessCall(() => service.postAccessStop({}), "Stopped every agent.");
+      },
+    },
+    /*
+     * Anyone may stop: a stop only lowers access (design §5.3) — and before
+     * Access has answered too, which says nothing of a stop. Not while every
+     * agent is stopped already (W3A-89): Access offered "Stop every agent"
+     * beside agents that said "stopped", and shed "Let agents act again" for
+     * room before it.
+     */
+    (state) => ((state as { stop?: { global?: unknown } }).stop?.global === true ? "Every agent is stopped already." : undefined),
+  ),
+  accessAction(
+    {
+      id: "access.stop-agent",
+      label: "Stop one agent",
+      cli: "yam stop --agent <agent>",
+      needs: [{ name: "agent", label: "Which agent" }],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        if (agent === undefined) return refused("Name the agent to stop.");
+        return await accessCall(() => service.postAccessStop({ agent }), `Stopped ${agent}.`);
+      },
+    },
+    () => undefined,
+  ),
+  accessAction(
+    {
+      id: "access.resume",
+      label: "Let agents act again",
+      cli: "yam access resume",
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        return await accessCall(() => service.postAccessResume(agent === undefined ? {} : { agent }), "Agents may act again.");
+      },
+    },
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.os-recheck",
+      label: "Check this computer's permissions again",
+      cli: "yam access os",
+      async run(service) {
+        return await accessCall(() => service.getAccessOs(), "Checked the operating system's permissions again.");
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.os-request",
+      label: "Ask this computer for a permission",
+      cli: "yam access os --request <permission>",
+      needs: [
+        { name: "permission", label: "Which permission", placeholder: "screen-recording" },
+        { name: "confirm", label: "macOS asks only once per program; type yes to ask now", placeholder: "yes" },
+      ],
+      async run(service, args) {
+        const permission = argText(args, "permission");
+        if (permission === undefined) return refused("Name the permission.");
+        if (argText(args, "confirm") !== "yes") return refused("Nothing was asked: macOS asks only once per program, so Yam asks only when you say yes.");
+        return await accessCall(() => service.postAccessOsByPermission(permission, {}), `Asked macOS for ${permission.replace(/-/g, " ")}.`);
+      },
+    },
+    requestable,
+  ),
+  accessAction(
+    {
+      id: "access.os-settings",
+      label: "Open a permission's setting",
+      cli: "yam access os --open <permission>",
+      needs: [{ name: "permission", label: "Which permission", placeholder: "screen-recording" }],
+      async run(service, args) {
+        const permission = argText(args, "permission");
+        if (permission === undefined) return refused("Name the permission.");
+        return await accessCall(() => service.postAccessOsByPermission(permission, { open: true }), `Opened the setting for ${permission.replace(/-/g, " ")}.`);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.forget-agent",
+      label: "Forget an agent",
+      cli: "yam access agents --forget <agent>",
+      needs: [{ name: "agent", label: "Which agent" }],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        if (agent === undefined) return refused("Name the agent to forget.");
+        return await accessCall(() => service.deleteAccessAgentsById(agent), "Forgot that agent and everything it was allowed to do.");
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.pair",
+      label: "Pair an agent",
+      cli: "yam access agents --pair <name>",
+      needs: [{ name: "name", label: "Which agent, as you will recognise it", placeholder: "Claude Code" }],
+      async run(service, args) {
+        const name = argText(args, "name");
+        if (name === undefined) return refused("Name the agent to pair.");
+        const profile = argText(args, "profile");
+        return await accessCall(
+          () => service.postAccessAgents({ name, ...(profile === undefined ? {} : { profile }) }),
+          `Paired ${name}. Its configuration carries its credential: put it in the agent's own MCP settings.`,
+        );
+      },
+    },
+    // Pairing hands out a credential a person reads off the screen: an agent that can click must not.
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.rename-agent",
+      label: "Rename an agent",
+      cli: "yam access agents --rename <agent> --name <name>",
+      needs: [
+        { name: "agent", label: "Which agent" },
+        { name: "name", label: "A name you will recognise" },
+      ],
+      async run(service, args) {
+        const agent = argText(args, "agent");
+        const name = argText(args, "name");
+        if (agent === undefined || name === undefined) return refused("Name the agent and its new name.");
+        return await accessCall(() => service.patchAccessAgentsById(agent, { name }), `Renamed ${agent} to ${name}.`);
+      },
+    },
+    // A name is what a person reads before answering, so an agent that can click must not choose it.
+    raising,
+  ),
+  /*
+   * What Yam may control and with whom (D12, W2U-90). A switch Off and a
+   * program set to Deny only lower access, so they are the person's on any
+   * person channel, as a stop is; Ask and Allowed, Allow and Ask, may raise
+   * it, so the renderers draw them inert while an agent may drive Yam, and
+   * the broker refuses them then from the app (design §10.2).
+   */
+  accessAction(
+    {
+      id: "access.switch",
+      label: "Change what Yam may control",
+      cli: "yam access switch <capability> <off|ask|allowed>",
+      needs: [
+        // The switch chosen on Access answers it: the cockpit's `w` asks only what to change it to.
+        { name: "capability", label: "Which: screen, pointer, keyboard, clipboard, windows, programs or apps", placeholder: "screen", satisfiedBy: ["selected"] },
+        { name: "state", label: "Off, ask or allowed", placeholder: "ask" },
+      ],
+      async run(service, args) {
+        const capability = argText(args, "capability", "selected");
+        const state = argText(args, "state")?.toLowerCase();
+        if (capability === undefined || state === undefined) return refused("Choose what to change, and whether it is off, ask or allowed.");
+        const words = state === "off" ? "Turned off. No agent may use it, whatever it was allowed." : state === "allowed" ? "Allowed for the programs you allow; every other agent asks." : "Agents ask you first.";
+        return await accessCall(() => service.postAccessControlsSwitches({ capability, state }), words);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.known",
+      label: "Allow, ask about or deny a program",
+      cli: "yam access known <allow|ask|deny> --agent <agent>",
+      needs: [
+        { name: "agent", label: "Which agent", placeholder: "Claude Code", satisfiedBy: ["selected", "program", "name"] },
+        { name: "effect", label: "Allow, ask or deny", placeholder: "ask" },
+      ],
+      async run(service, args) {
+        const effect = argText(args, "effect")?.toLowerCase();
+        /*
+         * Or the line chosen on Access, as the cockpit chooses it: a path is a
+         * program, an agent's id an agent, anything else the name it gives.
+         */
+        const chosen = argText(args, "selected");
+        const agent = argText(args, "agent") ?? (chosen !== undefined && /^[ap]_/.test(chosen) ? chosen : undefined);
+        const program = argText(args, "program") ?? (chosen !== undefined && /^[\\/]|^[A-Za-z]:[\\/]/.test(chosen) ? chosen : undefined);
+        const name = argText(args, "name") ?? (chosen !== undefined && agent === undefined && program === undefined ? chosen : undefined);
+        if (effect === undefined || (agent === undefined && program === undefined && name === undefined)) return refused("Choose the program, and whether to allow, ask about or deny it.");
+        const who = program !== undefined ? { program } : name !== undefined ? { name } : { agent: agent! };
+        const words = effect === "allow" ? "Allowed. It uses what is Allowed without asking you." : effect === "deny" ? "Denied. It may not use this computer." : "It asks you first.";
+        return await accessCall(() => service.postAccessControlsKnown({ effect, ...who }), words);
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.forget-known",
+      label: "Take a program off the known programs",
+      cli: "yam access known --forget <id>",
+      needs: [{ name: "known", label: "Which program" }],
+      async run(service, args) {
+        const id = argText(args, "known");
+        if (id === undefined) return refused("Choose the program to take off the list.");
+        return await accessCall(() => service.deleteAccessControlsKnownById(id), "Taken off the list. It asks you first, as anything not listed does.");
+      },
+    },
+    // Taking a Deny off the list lets it ask again: an agent that can click must not.
+    raising,
+  ),
+  accessAction(
+    {
+      id: "access.export-log",
+      label: "Export the access log",
+      cli: "yam access log --export <file>",
+      async run(service) {
+        return await accessCall(() => service.getAccessLog(), "Read the access log; yam access log --export writes it to a file.");
+      },
+    },
+    personOnly,
+  ),
+  accessAction(
+    {
+      id: "access.adopt-broker",
+      label: "Bring this copy of Yam under the app",
+      cli: "yam access adopt-broker",
+      async run(service) {
+        return await accessCall(() => service.postAccessBrokerAdopt({}), "This copy of Yam now runs under the app, which holds the operating system's permissions.");
+      },
+    },
+    adoptable,
+  ),
+];
+
 /**
  * The palette's second group: one row per screen (LLD §13.7).
  *
@@ -1212,6 +1987,7 @@ const GO_TO_LABEL: Readonly<Record<ScreenId, string>> = {
   api: "API",
   data: "Data",
   import: "Import prototype database",
+  access: "Access",
   settings: "Settings",
 };
 
@@ -1227,7 +2003,7 @@ const GO_TO: readonly Action[] = SCREEN_IDS.map((id) => ({
 }));
 
 /** Every action, in palette order: Actions first, then Go to (LLD §13.7). */
-export const ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...GO_TO];
+export const ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO];
 
 /** One action by id, or `undefined`. The renderers and the SDK both use this. */
 export function actionById(id: string): Action | undefined {

@@ -87,11 +87,40 @@ describe("a project's step code (SF-15)", () => {
     process.env["CI"] = "true";
     expect(projectTrust(root).because).toBe("CI");
     // Not for a process whose environment an agent host set.
-    expect(projectTrust(root, { honourCi: false }).runsCode).toBe(false);
+    expect(projectTrust(root, { honourEnvironment: false }).runsCode).toBe(false);
     process.env["YAM_TRUST_PROJECT"] = "0";
     expect(projectTrust(root).runsCode).toBe(false);
     process.env["YAM_TRUST_PROJECT"] = "1";
     expect(projectTrust(root).because).toBe("YAM_TRUST_PROJECT");
+  });
+
+  it("trusts nothing from an agent host's environment (PA-20)", async () => {
+    /*
+     * The MCP server's environment is whatever an agent configuration's `env`
+     * said, and a repository's own `.mcp.json` can say anything: trust by
+     * variable, a store of its own that lists itself, or a state directory
+     * holding one.
+     */
+    const { root, marker } = projectWithCode();
+    trustProject(root); // into the store `YAM_TRUST_STORE` names
+    const xdg = temporaryDir("yam-trust-xdg-");
+    mkdirSync(join(xdg, "yam"), { recursive: true });
+    writeFileSync(join(xdg, "yam", "trusted-projects.json"), JSON.stringify({ projects: [root] }), "utf8");
+    const savedXdg = process.env["XDG_STATE_HOME"];
+    process.env["XDG_STATE_HOME"] = xdg;
+    process.env["YAM_TRUST_PROJECT"] = "1";
+    process.env["CI"] = "true";
+    try {
+      expect(projectTrust(root).runsCode).toBe(true);
+      expect(projectTrust(root, { honourEnvironment: false })).toMatchObject({ runsCode: false, because: "untrusted" });
+      await loadProject(root, { honourEnvironment: false });
+      const { existsSync } = await import("node:fs");
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      if (savedXdg === undefined) delete process.env["XDG_STATE_HOME"];
+      else process.env["XDG_STATE_HOME"] = savedXdg;
+      rmSync(xdg, { recursive: true, force: true });
+    }
   });
 
   it("needs no trust when there is no code, and can be revoked", () => {

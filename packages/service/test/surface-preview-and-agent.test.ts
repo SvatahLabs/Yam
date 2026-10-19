@@ -48,6 +48,9 @@ const envelope = (status: string, extra: Record<string, unknown>): Record<string
 
 describe("GET /sessions/:session/screenshot.png (T15)", () => {
   const written: string[] = [];
+  const asked: Array<Record<string, unknown>> = [];
+  /** The broker's own store: it chooses every path (PA-20, design §11.5). */
+  const store = mkdtempSync(join(tmpdir(), "yam-fake-broker-store-"));
   let service: RunningService;
 
   /** A broker's `screenshot` operation, answering by session id. */
@@ -57,7 +60,8 @@ describe("GET /sessions/:session/screenshot.png (T15)", () => {
       method: "POST",
       path: "/sessions/:session/screenshot",
       async run(args) {
-        const path = String(args["path"]);
+        asked.push(args);
+        const path = join(store, `${String(asked.length)}.png`);
         written.push(path);
         switch (args["session"]) {
           case "s_ok":
@@ -88,6 +92,7 @@ describe("GET /sessions/:session/screenshot.png (T15)", () => {
   });
   afterAll(async () => {
     await service.close();
+    rmSync(store, { recursive: true, force: true });
   });
 
   const get = async (session: string, token = TOKEN): Promise<Response> =>
@@ -102,12 +107,12 @@ describe("GET /sessions/:session/screenshot.png (T15)", () => {
     expect(Buffer.from(await response.arrayBuffer())).toEqual(PICTURE);
   });
 
-  it("takes it into a directory of its own under the OS temporary directory, and deletes it", async () => {
+  it("names no path for the broker to write, and deletes the file the broker stored (PA-20)", async () => {
     await get("s_ok");
+    expect(asked.at(-1)).toEqual({ session: "s_ok" });
     const path = written.at(-1)!;
-    expect(path.startsWith(tmpdir())).toBe(true);
+    expect(dirname(path)).toBe(store);
     expect(existsSync(path)).toBe(false);
-    expect(existsSync(dirname(path))).toBe(false);
   });
 
   it("is a 404 with the broker's envelope for a session it does not have", async () => {
@@ -116,13 +121,12 @@ describe("GET /sessions/:session/screenshot.png (T15)", () => {
     expect(((await response.json()) as { error: { code: string } }).error.code).toBe("SESSION_NOT_FOUND");
   });
 
-  it("is a 422 carrying the broker's own refusal, and cleans up after it too", async () => {
+  it("is a 422 carrying the broker's own refusal", async () => {
     const response = await get("s_denied");
     expect(response.status).toBe(422);
     const body = (await response.json()) as { status: string; error: { code: string; message: string } };
     expect(body.status).toBe("refused");
     expect(body.error).toMatchObject({ code: "PERMISSION_REQUIRED", message: "Screen Recording is not granted." });
-    expect(existsSync(dirname(written.at(-1)!))).toBe(false);
   });
 
   it("does not answer 200 for a screenshot the adapter claimed and did not write", async () => {

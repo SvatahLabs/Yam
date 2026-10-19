@@ -183,7 +183,8 @@ export function actionCommands(input: ActionCommandInput): ActionCommands {
     notes.push(
       input.snapshotId === undefined
         ? `The reference ${named} belongs to the snapshot it was chosen from and expires when the page changes; after that the act is refused as stale. Take a new snapshot and use its reference.`
-        : `The reference ${named} belongs to snapshot ${input.snapshotId} and expires when the page changes; after that the act is refused as stale, never aimed at whatever is there now. Take a new snapshot and use its reference.`,
+        : // The snapshot as the command names it, not by its id in a sentence (W2U-62): the id is in the command.
+          `The reference ${named} belongs to the snapshot the command names and expires when the page changes; after that the act is refused as stale, never aimed at whatever is there now. Take a new snapshot and use its reference.`,
     );
     notes.push(
       "`surface_act` names no snapshot: the MCP call is accepted while a snapshot of the page as it is now contains the reference.",
@@ -196,7 +197,7 @@ export function actionCommands(input: ActionCommandInput): ActionCommands {
   }
   if (input.holder !== undefined) {
     notes.push(
-      `${input.holder} holds this target, so the act is refused from anyone else until control is given up (SF-13).`,
+      `${input.holder} holds this target, so the act is refused from anyone else until control is given up.`,
     );
   }
   if (input.verify === true) {

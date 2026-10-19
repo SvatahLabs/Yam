@@ -56,6 +56,25 @@
  * application is not necessarily the process name, so the probes find the
  * application by the process id this script launched and hand the suite the
  * name the bus actually uses, saying what it was.
+ *
+ * ## On a profile and a broker of its own (W2U-40)
+ *
+ * The gate used to launch the app on the person's own profile and broker
+ * state — `open` passes the app none of this process's environment, and
+ * nothing named either — so a gate run on a person's machine ran their Yam's
+ * preferences, their broker and their audit. Each run now has a throwaway
+ * profile (`scripts/lib/app-profile.mjs`) with the broker state and the stop
+ * registry inside it, given to every launch, all three variants, and removed
+ * when the run is.
+ *
+ * And it ends only what it launched. `stop()` used to quit "Yam" by its bundle
+ * identifier and `pkill` this build's executable, and the first launch's clean
+ * slate quit whatever was left — which reaches the person's own Yam just as
+ * well, since the two share the name and the identifier. It now quits the app
+ * its profile names, and refuses to start beside a Yam it did not start: the
+ * probes and the suite find the app by its name and would read that one.
+ * Windows has no `ps` to read a command line from, so there the app is still
+ * found by name, beside the same refusal.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -72,6 +91,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { besideAnotherYam, throwawayProfile, yamsRunning } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -90,8 +110,6 @@ const report = resolve(option("report", join(ROOT, "reports", `adapter-${adapter
 const project = option("project", join(ROOT, "evals", "fixtures"));
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const PROCESS_NAME = "Yam";
-/** What LaunchServices calls this build; the graceful quit route addresses it. */
-const BUNDLE_ID = process.env["YAM_APP_BUNDLE_ID"] ?? "com.electron.yam";
 /** LLD §15: "polls for the app window up to 60 s". */
 const WINDOW_TIMEOUT_MS = Number(option("window-timeout-ms", "60000"));
 
@@ -237,6 +255,15 @@ if (!existsSync(app)) {
   );
 }
 
+/*
+ * The run's own profile, with a broker state and a stop registry inside it
+ * (W2U-40). Made before the Linux host probe below, which already asks the
+ * accessibility bus for this run's processes; gone when the run is, with
+ * anything still running on it.
+ */
+const profile = throwawayProfile({ prefix: "yam-desktop-profile-" });
+process.on("exit", () => profile.remove());
+
 /**
  * Where a Linux launch writes what the app printed (T23).
  *
@@ -294,7 +321,7 @@ const REAL_WINDOW_SCRIPT = [
  * through the adapter, for the reason `hasWindow` gives.
  *
  * The application is chosen by **process id** first — the ids of the process
- * this script launched, from `pgrep` — and by the name `Yam`, ignoring case,
+ * this script launched, on this run's profile — and by the name `Yam`, ignoring case,
  * only when no process id matches. What Chromium publishes as an Electron
  * application's accessible name has not been seen on a live bus here, and a
  * probe that matched by name alone would wait sixty seconds for a name the bus
@@ -605,35 +632,18 @@ function launchEnvironment(variant) {
  */
 function requestQuit() {
   /*
-   * On Linux a `SIGTERM` to the main process, which the app turns into its
-   * own quit route (`process.on("SIGTERM")` in `src/main/index.ts`). Only the
-   * main process: Chromium's helpers share the executable path and carry a
-   * `--type=` argument, and a signal to them first would take the renderer away
-   * from under a quit that is still writing preferences.
+   * To the app this run launched, by its process id (W2U-40): on macOS the
+   * Apple-event quit through `NSRunningApplication`, which used to go to the
+   * bundle identifier and so to whichever Yam answered for it, the person's
+   * own included. On Linux a `SIGTERM`, which the app turns into its own quit
+   * route (`process.on("SIGTERM")` in `src/main/index.ts`). Only the main
+   * process: Chromium's helpers carry a `--type=` argument, and a signal to
+   * them first would take the renderer away from under a quit that is still
+   * writing preferences. `scripts/lib/app-profile.mjs` does both.
    */
-  if (process.platform === "linux") {
-    for (const pid of processIds()) {
-      let commandLine = "";
-      try {
-        commandLine = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-      } catch {
-        continue;
-      }
-      if (commandLine.includes("--type=")) continue;
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {
-        // Already gone.
-      }
-    }
+  if (process.platform !== "win32") {
+    profile.askToQuit();
     return undefined;
-  }
-  if (process.platform === "darwin") {
-    return spawnSync(
-      "osascript",
-      ["-e", `tell application id "${BUNDLE_ID}" to quit`],
-      { encoding: "utf8", timeout: 10_000 },
-    );
   }
   return spawnSync(
     "powershell.exe",
@@ -674,27 +684,34 @@ function start(variant, attempt = 0) {
     const log = appLogFor(variant, attempt);
     const fd = openSync(log, "w");
     try {
-      return spawn(app, [], {
+      // On this run's profile, with its broker (W2U-40).
+      return spawn(app, [...profile.args], {
         stdio: ["ignore", fd, fd],
         detached: false,
-        env: { ...process.env, ...environment },
+        env: { ...process.env, ...environment, ...profile.env },
       });
     } finally {
       closeSync(fd);
     }
   }
   if (process.platform !== "darwin") {
-    return spawn(app, [], { stdio: "ignore", detached: false, env: { ...process.env, ...environment } });
+    return spawn(app, [...profile.args], {
+      stdio: "ignore",
+      detached: false,
+      env: { ...process.env, ...environment, ...profile.env },
+    });
   }
   const args = ["-n", "-F"];
   for (const [name, value] of Object.entries(environment)) args.push("--env", `${name}=${value}`);
-  args.push("-a", bundle);
+  // The profile's broker and stop registry, named: `open` passes the app none of ours (W2U-40).
+  args.push(...profile.openEnv);
+  args.push("-a", bundle, "--args", ...profile.args);
   const opened = spawnSync("open", args, { encoding: "utf8" });
   if (opened.status !== 0) {
     die(2, `\`open\` refused to launch ${bundle}: ${opened.stderr ?? ""}`);
   }
-  // Nothing to hold: LaunchServices owns the process. `stop()` finds it by the
-  // executable path, which no other application on the machine shares.
+  // Nothing to hold: LaunchServices owns the process. `stop()` finds it by this
+  // run's profile, which is on its command line and on nobody else's (W2U-40).
   return undefined;
 }
 
@@ -785,20 +802,17 @@ const passes = [];
 let running;
 
 /**
- * The process ids of this checkout's packaged app, right now (P8-F1).
+ * The process ids of the app this run launched, right now (P8-F1, W2U-40).
  *
- * The executable path is what identifies them: it is unique to this checkout's
- * build, so a second Yam installed elsewhere on the machine is not
- * counted and not killed.
+ * This run's profile is what identifies them: its directory is on the command
+ * line of the app it was given to and of that app's helpers, and on nobody
+ * else's. It used to be this build's executable path, which kept a Yam
+ * installed elsewhere out but not the person's own copy of this very build.
+ * Windows has no `ps` to read a command line from, so there it is every process
+ * of that name, and the gate refuses to start beside one.
  */
 function processIds() {
-  if (process.platform !== "win32") {
-    const found = spawnSync("pgrep", ["-f", app], { encoding: "utf8" });
-    return (found.stdout ?? "")
-      .split("\n")
-      .map((one) => Number(one.trim()))
-      .filter((one) => Number.isInteger(one) && one > 0);
-  }
+  if (process.platform !== "win32") return profile.processes();
   const found = spawnSync(
     "powershell.exe",
     [
@@ -871,9 +885,9 @@ const stop = () => {
 
   if (process.platform !== "win32") {
     // Started by LaunchServices on macOS, so there is no child to signal; on
-    // Linux the helpers Chromium forked are not our child either. The
-    // executable path is unique to this checkout's packaged build.
-    spawnSync("pkill", ["-f", app], { encoding: "utf8" });
+    // Linux the helpers Chromium forked are not our child either. Every
+    // process on this run's profile, and no other (W2U-40).
+    profile.signal("SIGTERM");
   }
 
   // The signal's own clock: the graceful route's ten seconds are not the
@@ -888,7 +902,7 @@ const stop = () => {
     remaining = processIds();
     if (!escalated && remaining.length > 0 && Date.now() - signalledAt > TEARDOWN_TIMEOUT_MS / 2) {
       escalated = true;
-      if (process.platform !== "win32") spawnSync("pkill", ["-9", "-f", app], { encoding: "utf8" });
+      if (process.platform !== "win32") profile.signal("SIGKILL");
       else for (const pid of remaining) spawnSync("taskkill", ["/PID", String(pid), "/F"]);
     }
   }
@@ -902,7 +916,8 @@ const stop = () => {
   }
   process.stderr.write(`the previous launch was gone after ${Date.now() - startedAt} ms\n`);
 };
-process.on("exit", stop);
+// Before the profile's removal, which was registered first: the app goes, then its folder (W2U-40).
+process.prependListener("exit", stop);
 
 /** The variants whose first read exceeded the deadline and were run again. */
 const retries = [];
@@ -1032,10 +1047,17 @@ function startSampleWeb() {
 
 /*
  * A leftover from an earlier gate run is the same defect as a leftover from the
- * previous variant (P8-F1), so the first launch gets the same clean slate the
- * other two do.
+ * previous variant (P8-F1), so the first launch needs the same clean slate the
+ * other two get. It used to make one by quitting whatever was there — and a Yam
+ * this run did not start is as likely to be the person's own as a leftover, and
+ * is not this run's to quit (W2U-40). The probes and the suite find the app by
+ * its name and would read that one, so the gate refuses to start beside it.
  */
-stop();
+const others =
+  process.platform === "win32" ? processIds().map((pid) => ({ pid, command: PROCESS_NAME })) : yamsRunning(PROCESS_NAME);
+if (others.length > 0) {
+  die(2, `${besideAnotherYam("The desktop conformance gate", others)}\nNothing was written to ${report}.`);
+}
 sampleWeb = startSampleWeb();
 
 try {

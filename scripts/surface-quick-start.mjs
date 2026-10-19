@@ -37,7 +37,19 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 import { SETS, closureOf, workspacePackages } from "./lib/release-packages.mjs";
+
+/*
+ * A broker of this run's own (W2U-40). The document's commands are
+ * `yam surface connect`, `snapshot` and the rest, and the installed `yam` they
+ * run starts a broker; with nothing named it was the person's — the quick
+ * start's session in their broker, its calls in their audit. Every command
+ * below, and the MCP probe, inherits this one. It is not a substitution in
+ * what the reader runs: where the broker keeps its state is not in the
+ * document.
+ */
+ownBroker();
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);

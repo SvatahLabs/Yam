@@ -168,7 +168,11 @@ export interface RecordSessionOptions {
    */
   readonly review?: (proposal: GroundingProposal) => Promise<ReviewDecision>;
   readonly log?: (message: string) => void;
-  /** Stops a session that is waiting: on a person's click, or on a reviewer (Draft 2.21). */
+  /**
+   * Stops the session: one that is waiting, on a person's click or on a
+   * reviewer (Draft 2.21), and one that is going, between its steps and
+   * before a step acts (W2-05).
+   */
   readonly signal?: AbortSignal;
 }
 
@@ -228,6 +232,17 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
         "lines of text. Drive it with `yam surface` and save what worked as a flow.",
     );
   }
+  /*
+   * Nor is the whole screen: a display session points at pixels, not elements,
+   * and a flow keeps no coordinate (computer-control CC-13, CA-K07). No one can
+   * open one in this version; a recorder handed one refuses it by name.
+   */
+  if (surface.kind === "display") {
+    throw new DataError(
+      "A session on the whole screen cannot be recorded: a binding finds an element, and the " +
+        "screen is points. Record the application itself instead.",
+    );
+  }
   const platform = surface.kind === "http" ? "web" : surface.kind;
   const order = storyOrder(plan, options);
   const byName = new Map(plan.stories.map((story) => [story.name, story]));
@@ -251,6 +266,22 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
 
   let stoppedBecause: string | undefined;
 
+  /*
+   * A stop (W2-05, computer-control design §8 step 3). An agent's recording is
+   * in the MCP server's process, and the signal stopped it only while it
+   * waited on a person, so a stop left it grounding and acting to the end. It
+   * is heard as the executor hears one, between steps, and also before a
+   * step acts, because grounding its targets can take a model seconds. The
+   * step under way is finished; nothing after it is grounded or done, and
+   * what a step that did not act grounded goes back with everything else no
+   * step proved, below.
+   */
+  const stopHeard = (where: string): boolean => {
+    if (options.signal?.aborted !== true) return false;
+    stoppedBecause = `The session was stopped before ${where}.`;
+    return true;
+  };
+
   const resolver: Resolver = async (target, live) => {
     const resolution: Resolution = await resolveBinding(target.ref, live, store, {
       ...(options.candidateTimeoutMs === undefined
@@ -272,6 +303,7 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
     scope.enterStory(story.name, scope.validateInputs(story.name, story.signature, inputsFor(story, options)));
 
     for (const step of story.steps) {
+      if (stopHeard(`${story.name} · ${step.text}`)) break outer;
       const started = Date.now();
       const url = (await surface.state().catch(() => undefined))?.url;
       const record_: {
@@ -477,6 +509,7 @@ export async function record(options: RecordSessionOptions): Promise<RecordRepor
 
       /* ── the step, through the executor's own runStep (REQ-REC-5) ────────── */
 
+      if (stopHeard(`${story.name} · ${step.text} acted`)) break outer;
       const outcome = await runStep(step, {
         surface,
         scope,

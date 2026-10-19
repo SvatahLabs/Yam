@@ -57,7 +57,7 @@ const EVERYWHERE = new Set(["↑↓", "↑", "↓", "?", "Enter", "Tab", "esc", 
 /**
  * Every key a sentence tells you to press.
  *
- * A *key*, not a control: "Press Recheck targets to ask again" names a button,
+ * A *key*, not a control: "Press Check again to ask again" names a button,
  * and the model writes that sentence for both renderers. So what counts is one
  * character, or `^` and one character, or one of the keys that has a word for a
  * name. Anything longer is something with a label, and a label is checked by
@@ -102,7 +102,7 @@ describe("a cockpit zero state names only keys the screen has (CX-01)", () => {
     expect(keysNamed("press ^s to save")).toEqual(["^s"]);
     expect(keysNamed("run a flow and it lands here")).toEqual([]);
     /* A control, not a key: the model writes this sentence for both renderers. */
-    expect(keysNamed("Press Recheck targets to ask again")).toEqual([]);
+    expect(keysNamed("Press Check again to ask again")).toEqual([]);
   });
 
   it("would have caught the five that were written: shown to bite (EX-N3)", () => {

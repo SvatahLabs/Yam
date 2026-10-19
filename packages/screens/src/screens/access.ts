@@ -1,0 +1,1532 @@
+/**
+ * Access — who is connected and what they may do (PA-10, PA-11,
+ * computer-control design §16.1; CA-U02).
+ *
+ * The first screen under Settings, because it needs no project and it is the
+ * one a person goes to under pressure. Everything on it is the broker's,
+ * through the service's `/access` routes: the status (which, to a person,
+ * carries the stop, the live views, holds, shares, recent decisions and who
+ * may drive Yam), the agents and the operating system's permissions.
+ *
+ * Who decides is part of the state (`you`), not a renderer's guess. The broker
+ * answers a person with everything and anyone else with what is about
+ * themselves, so a view that is not a person's — `yam ui --json` from a
+ * script, a cockpit whose terminal did not prove itself — loads, and says why
+ * it cannot decide. And while any agent may drive Yam, the app's own decision
+ * controls are inert (design §10.2): an agent that can click can approve its
+ * own request. Lowering access — deny, revoke, take back, stop — is never
+ * inert; it is never an agent's way in.
+ *
+ * Where agents are listed is D3 (2026-10-05): both, with different jobs. Here,
+ * who is connected and what they may do; Activity keeps what they did, and
+ * Automations what is exposed as tools.
+ */
+import { Sources, dotted, plural } from "../load.js";
+import { actionsForScreen } from "../registry.js";
+import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
+import type { ServiceEventLike } from "../service.js";
+import { HIDDEN_CHARACTERS, agentName, hasHidden, heldName, heldWords, letGoWords, lifetimeWords, originWords, said, stillHeldSentence, visibleScope, whileStopped, whyOf, type SaidAsk } from "./access-words.js";
+import { foldName } from "./names.js";
+
+export interface AccessRequestRow {
+  readonly id: string;
+  /** Who asks, as the broker labels it (the whole label: a hover away). */
+  readonly agent: string;
+  /** Who asks, as a person reads it: the name, and the folder only when it tells two apart (CA-X04). */
+  readonly name: string;
+  readonly folder?: string;
+  /** The principal that asked, by id: what counts belong to (W2-47), never the label. */
+  readonly principal: string;
+  /**
+   * The paired agent that asks, by its record (PA-16), when it presented that
+   * agent's credential; absent for every other asker, whatever name it gives.
+   * What a view tells a paired agent from a client using its name by, and
+   * offers *always* by — never the name (design §7.1, D7; W2-13).
+   */
+  readonly paired?: string;
+  /**
+   * For an asker that is not a paired agent, what every view says beside its
+   * name (W2-13): `NOT_PAIRED`, or `NOT_PAIRED_NAME` when the name it gives is,
+   * or reads as, the name of an agent the person paired (W2U-32).
+   */
+  readonly unpaired?: string;
+  /** What it would allow, one line each, never cut (W1B-04). */
+  readonly asks: readonly string[];
+  /** The same asks in words, each with its scope exactly as asked (CA-X04, design §7.1). */
+  readonly said: readonly SaidAsk[];
+  /**
+   * For a batch of input on the screen, what it would do, one line each: every
+   * application it would touch and everything it would type, a secret
+   * withheld (design §7.1; CA-K05). A person allows the batch they read, so
+   * every view says these lines whole, as part of what is read before Allow.
+   */
+  readonly would?: readonly string[];
+  /** Why the riskiest ask matters, in the second person. */
+  readonly why: string;
+  readonly preview: readonly string[];
+  readonly risk: "low" | "medium" | "high";
+  /** The agent's own words, cleaned and capped by the broker; shown quoted and labelled. */
+  readonly reason?: string;
+  readonly expiresAt: string;
+  /** Raised on another copy of Yam on this account, and answered through it (W2-15). */
+  readonly elsewhere?: boolean;
+  /**
+   * Which copy it waits on, for one raised elsewhere: what an answer to it
+   * names, so it goes there and to no copy that gives the same id (W2U-10).
+   * Not for a person to read.
+   */
+  readonly broker?: string;
+  /**
+   * Whether *Allow once* can answer it (design §7.2; W2U-11): only a request a
+   * waiting call made, which the broker binds the answer to by the call's
+   * hash (`batch`). An agent asking ahead — `access_request` — made one with
+   * no call waiting, and the broker refuses *once* for it, so no view offers it.
+   */
+  readonly allowOnce: boolean;
+  /**
+   * While the agent that asks is stopped — every agent, or this one — what an
+   * answer does then, in words, said above the answers (design §8; W2U-12).
+   */
+  readonly stopped?: string;
+  /**
+   * When what it asks for has characters a person could not see — direction
+   * controls, zero-width marks — that it has them, in words (design §7.1;
+   * W2U-35). Each is drawn as a mark where it is (`scopePieces`); the scope
+   * itself is kept exactly as asked.
+   */
+  readonly hidden?: string;
+}
+
+export interface AccessState extends ScreenStateBase {
+  readonly screen: "access";
+  readonly stop: {
+    readonly global: boolean;
+    readonly agents: readonly string[];
+    readonly by?: string;
+    readonly at?: string;
+    /** The global chord, as the app's main process registered it (CA-U04). */
+    readonly chord?: { readonly keys: string; readonly registered: boolean; readonly reason?: string };
+  };
+  /**
+   * Why this view can or cannot decide (design §16.1). `decides` is false off
+   * a person channel, and on the app while an agent may drive Yam (§10.2).
+   */
+  readonly you: { readonly channel: "app" | "terminal" | "none"; readonly decides: boolean; readonly reason?: string };
+  readonly views: { readonly app: boolean; readonly cockpit: number; readonly watch: number };
+  readonly brokers: ReadonlyArray<{
+    readonly pid: number;
+    readonly stateDir: string;
+    readonly canonical: boolean;
+    readonly thisOne: boolean;
+    readonly startedBy?: string;
+    /** Where this copy keeps its record, in words: "Yam's usual place on this account", or a folder of its own. */
+    readonly place: string;
+    /** Who started it, in words. */
+    readonly by: string;
+  }>;
+  readonly agents: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    /** The name a person knows it by, and its folder only when two share a name (CA-X04). */
+    readonly name: string;
+    readonly folder?: string;
+    /** Its configuration, by id: what a stop of this agent names with it, and what a reconnected copy shares (W2U-12). */
+    readonly configuration?: string;
+    readonly connected: boolean;
+    readonly transport: string;
+    readonly verified: boolean;
+    readonly paired: boolean;
+    /** How a person knows it is who it says, in words: its pairing, or only the name it gives itself — and whether that name is a paired agent's (W2U-32). */
+    readonly knownBy: string;
+    readonly since?: string;
+    /** What it is using, as a person reads it: an app's name, a page's address (W2U-75). */
+    readonly holds: readonly string[];
+    readonly grants: number;
+    readonly pending: number;
+    readonly pill: Pill;
+    /**
+     * A paired agent's connections (W2U-76): each MCP server that presented
+     * its credential, listed under the agent and never as an agent of its own.
+     * Absent for an agent that is not paired, which is its one connection.
+     */
+    readonly connections?: ReadonlyArray<{
+      readonly id: string;
+      readonly label: string;
+      readonly connected: boolean;
+      readonly transport: string;
+      readonly verified: boolean;
+      readonly since?: string;
+      /** Its configuration, by id: what a stop of it names with it (W2U-12). */
+      readonly configuration?: string;
+    }>;
+  }>;
+  readonly requests: readonly AccessRequestRow[];
+  readonly grants: ReadonlyArray<{
+    readonly id: string;
+    readonly agent: string;
+    /** The agent's name, as a person reads it. */
+    readonly name: string;
+    /** The principal it belongs to, by id (W2-47). */
+    readonly principal: string;
+    readonly permission: string;
+    readonly scope: readonly string[];
+    /** What it lets the agent do, in words, with its scope exactly (CA-X04). */
+    readonly said: SaidAsk;
+    /** When it ends, for one that lasts until a time: the renderer says it relative to now. */
+    readonly untilAt?: string;
+    /** Where it came from, in words. */
+    readonly from: string;
+    /**
+     * How it is taken back, for one Take back cannot take back: what an agent's
+     * configuration allows (PA-06) is no grant the broker keeps — it ends when
+     * the agent disconnects — and is changed where the agent is configured
+     * (W2U-74). Drawn where Take back would be; absent for every other.
+     */
+    readonly takeBack?: string;
+    /**
+     * For what a configuration allows that waits for a person to confirm the
+     * configuration once (D10; CA-K05): the configuration a Confirm names.
+     * Until then each use is asked about, or refused with nobody to ask.
+     */
+    readonly confirm?: string;
+    readonly effect: string;
+    readonly lifetime: string;
+    readonly attendance: string;
+    readonly origin: string;
+    readonly suspended: boolean;
+    /** When a person made it: an approval just made can be taken back where it was made. */
+    readonly createdAt?: string;
+    /** When the agent it was given to is not paired, the mark that says so, as beside a request (W2U-33). */
+    readonly unpaired?: string;
+  }>;
+  readonly shares: ReadonlyArray<{
+    readonly session: string;
+    readonly agent: string;
+    readonly name: string;
+    readonly at?: string;
+    /** When the agent it was shared with is not paired, the mark that says so (W2U-33). */
+    readonly unpaired?: string;
+  }>;
+  /**
+   * Who holds what (SF-13): `target` is the key the broker files a hold under,
+   * which an event names it by; `targetName` is what is held, as a person
+   * reads it (W2U-75).
+   */
+  readonly holds: ReadonlyArray<{ readonly target: string; readonly holder: string; readonly targetName: string }>;
+  readonly os: ReadonlyArray<{
+    readonly permission: string;
+    readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
+    readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+    readonly enables: readonly string[];
+    readonly fix?: string;
+    readonly canRequest: boolean;
+    readonly settings?: string;
+  }>;
+  /**
+   * What the OS permissions section says when it has no rows: why, and what to
+   * do (W2-27) — a view that may not read them, a broker that did not measure
+   * them, an operating system with none to ask for, or a read of them that
+   * failed while the rest of Access was read (W3A-56). Absent while there are
+   * rows to show, and when Access did not load, which says so itself (W2-26).
+   */
+  readonly osNote?: string;
+  /**
+   * What the agents section says when the list of agents could not be read
+   * while the person's status was (W3A-56): that Yam cannot say who is
+   * connected, and where to see it. A failed list is no agents to count, nor
+   * to call "No agent is connected". Absent when the list was read.
+   */
+  readonly agentsNote?: string;
+  /**
+   * Requests and answers, retention cuts and refused writers (W1B-26), newest
+   * last. `unpaired`, when the agent a line is about is not paired: its name
+   * and the mark, "cursor: not paired — …" (W2U-33).
+   */
+  readonly recent: ReadonlyArray<{ readonly at: string; readonly agent: string; readonly summary: string; readonly outcome: string; readonly unpaired?: string }>;
+  /** Who may drive Yam right now: while anyone may, the app's decision controls are inert. */
+  readonly yamDrivers: readonly string[];
+  /**
+   * The last batch of input an agent sent to the screen, and when (design
+   * §16.2; CA-K05): the chip says "controlling" for ten seconds after it. A
+   * display session holds nothing, so a hold could not say it.
+   */
+  readonly input?: { readonly by: string; readonly agent?: string; readonly applications: readonly string[]; readonly at: string };
+  /**
+   * What an agent's screen helper may have left down because nothing could let
+   * go of it (design §8; CA-K05), in words with what to do: said on Access
+   * until the session ends.
+   */
+  readonly stillHeld?: ReadonlyArray<{ readonly session: string; readonly words: string; readonly at: string }>;
+  /**
+   * The other copies of Yam on this computer that this view follows and could
+   * not read (W2U-09): what that means for what waits, in a sentence, and
+   * where each keeps its record and why — a hover away, never a path or a
+   * port in the sentence. Absent when every copy answered. A copy passed over
+   * without a word hid whatever was waiting on it behind "Nothing is waiting
+   * for you".
+   */
+  readonly unreached?: {
+    readonly sentence: string;
+    /**
+     * The same in one short line (W3A-52), for where a request's answers take
+     * every other line: the small window, with a request waiting in it.
+     */
+    readonly short: string;
+    readonly copies: ReadonlyArray<{ readonly place: string; readonly why: string }>;
+  };
+  /**
+   * What Yam may control (D12; design §5.4, §16.1): a switch per capability —
+   * the screen, the pointer, the keyboard, the clipboard, windows, programs,
+   * apps — each Off, Ask or Allowed, in the contract's words as the broker
+   * gives them. Empty for a view that is not a person's, or when Access did
+   * not load: a switch nobody read is never drawn as Ask.
+   */
+  readonly switches: readonly AccessSwitch[];
+  /** The three states a switch can be in, with what each means: the choices a renderer draws. */
+  readonly switchStates: ReadonlyArray<{ readonly state: SwitchState; readonly label: string; readonly sentence: string }>;
+  /**
+   * With whom (D12): each program the person listed, each paired agent not
+   * listed yet — Ask, as anything unlisted is — and each connected agent known
+   * only by the name it gives itself, which can be Ask or Deny and never Allow.
+   */
+  readonly known: readonly KnownRow[];
+  /** What anything not listed gets, in a sentence. */
+  readonly unlisted: string;
+  /**
+   * Said beside the list when it would mislead without it (D12): a program set
+   * to Allow while nothing is Allowed is still asked about everything.
+   */
+  readonly knownNote?: string;
+  /** The policy could not be read: every switch is read as Ask and no program as Allow until it is fixed. */
+  readonly controlsNote?: string;
+  /** The request in focus, the first one by default. */
+  readonly selected?: string;
+}
+
+/** A switch's state (D12). */
+export type SwitchState = "off" | "ask" | "allowed";
+/** A known program's setting (D12). */
+export type KnownEffect = "allow" | "ask" | "deny";
+
+/** One switch on Access (D12). */
+export interface AccessSwitch {
+  /** The capability, as the broker and the command line name it: what an action is given. */
+  readonly capability: string;
+  /** What a person calls it: "The screen". */
+  readonly name: string;
+  /** What it covers, in a sentence. */
+  readonly covers: string;
+  readonly state: SwitchState;
+  /** Off, Ask or Allowed. */
+  readonly label: string;
+  /** What that state means. */
+  readonly sentence: string;
+}
+
+/** One line of the known programs (D12). */
+export interface KnownRow {
+  /** The entry's id, when the person listed it: what taking it off names. */
+  readonly id?: string;
+  /** Who, as a person reads it. */
+  readonly who: string;
+  /** How Yam knows it is who it says: its pairing, its program, or only its name. */
+  readonly by: string;
+  /** Where its program is, for a program: shown on hover, never in the line. */
+  readonly detail?: string;
+  readonly effect: KnownEffect;
+  /** Allow, Ask or Deny, and what it means. */
+  readonly label: string;
+  readonly sentence: string;
+  readonly listed: boolean;
+  /** What a choice for it names: a paired or connected agent, a program by its path, or a name. */
+  readonly names: { readonly agent?: string; readonly program?: string; readonly name?: string };
+  /**
+   * Why Allow is not offered for it: a name is only what an agent calls
+   * itself, and a shell or an interpreter runs whatever code it is handed.
+   */
+  readonly noAllow?: string;
+  /** Said beside it when the settings say Allow for it and Yam reads it as Ask, because it can never be Allow. */
+  readonly note?: string;
+}
+
+/** A known program's setting, in a person's words (D12). */
+export const KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> = {
+  allow: { label: "Allow", sentence: "Uses what is Allowed without asking you." },
+  ask: { label: "Ask", sentence: "Asks you first." },
+  deny: { label: "Deny", sentence: "May not use this computer." },
+};
+
+const UNLISTED = "Anything not listed asks you first.";
+const WRITTEN_ALLOW = "Your settings say Allow for it, and Yam reads it as Ask.";
+const NOTHING_ALLOWED = "Nothing above is Allowed, so the programs you allow still ask you first.";
+const CONTROLS_UNREAD = "Yam could not read your settings, so every switch is read as Ask and no program as Allow until it is fixed.";
+
+/**
+ * The switches and the known programs, from the person's status (D12). Each
+ * paired agent is listed — Ask until the person sets it — and each connected
+ * agent nobody paired, by the name it gives itself: Ask or Deny, never Allow.
+ */
+function controlsOf(
+  raw: unknown,
+  agents: AccessState["agents"],
+): Pick<AccessState, "switches" | "switchStates" | "known" | "unlisted" | "knownNote" | "controlsNote"> {
+  const controls = (raw ?? {}) as Raw;
+  const states = (controls["states"] ?? {}) as Record<string, Raw>;
+  const stateWords = (state: SwitchState): { label: string; sentence: string } => ({
+    label: text(states[state]?.["label"]) || state.charAt(0).toUpperCase() + state.slice(1),
+    sentence: text(states[state]?.["sentence"]),
+  });
+  const asState = (value: unknown): SwitchState => (value === "off" || value === "allowed" ? value : "ask");
+  const asEffect = (value: unknown): KnownEffect => (value === "allow" || value === "deny" ? value : "ask");
+  const switches = list(controls["switches"]).map((one) => {
+    const state = asState(one["state"]);
+    return { capability: text(one["capability"]), name: text(one["name"]), covers: text(one["covers"]), state, ...stateWords(state) };
+  });
+  const nameNotAllowed = text(controls["nameNotAllowed"]);
+  const rows: KnownRow[] = list(controls["known"]).map((one) => {
+    const identity = (one["identity"] ?? {}) as Raw;
+    const effect = asEffect(one["effect"]);
+    const kind = text(identity["kind"]);
+    return {
+      id: text(one["id"]),
+      who: text(one["label"]),
+      by: kind === "agent" ? "its pairing" : kind === "executable" ? "its program" : "only the name it gives itself",
+      ...(kind === "executable" ? { detail: text(identity["path"]) } : {}),
+      effect,
+      ...KNOWN_WORDS[effect],
+      listed: true,
+      names: kind === "agent" ? { agent: text(identity["agent"]) } : kind === "executable" ? { program: text(identity["path"]) } : { name: text(identity["name"]) },
+      // Why it is never Allow, as the broker reads it: a name, or a program that runs any code it is handed.
+      ...(kind === "name" ? { noAllow: text(one["notAllowed"]) || nameNotAllowed } : text(one["notAllowed"]) === "" ? {} : { noAllow: text(one["notAllowed"]) }),
+      // An Allow the settings hold for one anyway is read as Ask, and Access says so.
+      ...(one["written"] === "allow" && effect !== "allow" ? { note: WRITTEN_ALLOW } : {}),
+    };
+  });
+  // Each paired agent the person has not set yet: Ask, as anything unlisted is.
+  for (const one of agents.filter((agent) => agent.paired)) {
+    if (rows.some((row) => row.names.agent === one.id)) continue;
+    rows.push({ who: one.name, by: "its pairing", effect: "ask", ...KNOWN_WORDS.ask, listed: false, names: { agent: one.id } });
+  }
+  // Each connected agent nobody paired, by the name it gives itself: never Allow.
+  for (const one of agents.filter((agent) => !agent.paired && agent.connected)) {
+    if (rows.some((row) => row.names.name !== undefined && row.names.name.toLowerCase() === one.name.toLowerCase())) continue;
+    rows.push({ who: one.name, by: "only the name it gives itself", effect: "ask", ...KNOWN_WORDS.ask, listed: false, names: { agent: one.id }, ...(nameNotAllowed === "" ? {} : { noAllow: nameNotAllowed }) });
+  }
+  const allowing = rows.some((row) => row.effect === "allow") && !switches.some((one) => one.state === "allowed");
+  return {
+    switches,
+    switchStates: (["off", "ask", "allowed"] as const).map((state) => ({ state, ...stateWords(state) })),
+    known: rows,
+    unlisted: UNLISTED,
+    ...(allowing ? { knownNote: NOTHING_ALLOWED } : {}),
+    ...(typeof controls["problem"] === "string" ? { controlsNote: CONTROLS_UNREAD } : {}),
+  };
+}
+
+type Raw = Record<string, unknown>;
+const text = (value: unknown): string => (typeof value === "string" ? value : value === undefined || value === null ? "" : String(value));
+const list = (value: unknown): Raw[] => (Array.isArray(value) ? (value as Raw[]) : []);
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.map(text) : []);
+
+/** A grant's lifetime as a person reads it. */
+function lifetimeOf(raw: unknown): string {
+  const lifetime = (raw ?? {}) as Raw;
+  switch (lifetime["kind"]) {
+    case "disconnect":
+      return "until it disconnects";
+    case "until":
+      return lifetimeWords("until");
+    case "always":
+      return "always";
+    case "once":
+      return "once";
+    default:
+      return text(lifetime["kind"]);
+  }
+}
+
+/**
+ * What a view says beside the name of an asker that is not a paired agent
+ * (design §7.1; W2-13): its name is its own declaration, which any client can
+ * make — a paired agent's included, and in letters that only look the same.
+ */
+export const NOT_PAIRED = "not paired — this is the name it gives itself";
+
+/**
+ * What a view says instead when that name is, or reads as, the name of an
+ * agent the person paired (W2U-32): "Claude Code", or "Claude Cоde" with a
+ * Cyrillic о. Every unpaired client was marked alike, and what matters about
+ * this one is that it uses the name of an agent the person trusts.
+ */
+export const NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired";
+
+/** How an agent is known, in the list of agents (W2U-32): beside its name, as the request's mark says it. */
+const KNOWN_BY = { pairing: "its pairing", name: "the name it gives itself", borrowed: "the name of an agent you paired, which it gives itself" } as const;
+
+/** Whether a name is, or reads as, one of the paired agents' (W2U-32): compared as a person reads them (`foldName`). */
+function borrows(name: string, pairedNames: readonly string[]): boolean {
+  const read = foldName(name);
+  return read !== "" && pairedNames.some((one) => foldName(one) === read);
+}
+
+/**
+ * The mark beside an unpaired asker's name, for a view that has the names of
+ * the agents the person paired (W2U-32): `NOT_PAIRED_NAME` when its name is,
+ * or reads as, one of theirs, `NOT_PAIRED` otherwise. `yam access watch` says
+ * the same as the app and the cockpit with it.
+ */
+export function unpairedMark(name: string, pairedNames: readonly string[]): string {
+  return borrows(name, pairedNames) ? NOT_PAIRED_NAME : NOT_PAIRED;
+}
+
+/**
+ * Who asks, as a stop names an agent (W2U-12): the connection that asks, its
+ * configuration — so a copy that connects again is stopped too — and, for a
+ * paired agent, its record, which its row's Stop names (W2-37, W2U-76). The
+ * broker stops a call by the same three.
+ */
+type Stopped = (principal: string, name: string, record?: string) => string | undefined;
+
+/** A stop's words for a request, from the stop and the agents a state lists (W2U-12): a paired agent's connections are listed under it. */
+function stoppedIn(stop: AccessState["stop"], agents: AccessState["agents"]): Stopped {
+  return (principal, name, record) => {
+    const agent = agents.find((one) => one.id === principal || one.connections?.some((each) => each.id === principal) === true);
+    const connection = agent?.connections?.find((each) => each.id === principal);
+    const configuration = connection === undefined ? (agent?.configuration ?? "") : (connection.configuration ?? "");
+    return whileStopped(stop, { principals: [principal, configuration, record ?? (connection !== undefined && agent !== undefined ? agent.id : "")], name }, "before");
+  };
+}
+
+/** The permissions whose why a request says, the riskiest first. */
+const RISKIEST_FIRST = ["program.start", "web.script", "file.upload", "input.system", "clipboard.read", "input.keyboard", "input.pointer", "screen.view"] as const;
+
+/**
+ * What one line of a batch's request does, as the permission it uses: the
+ * lines are Yam's own (surface-control's `batchPreview`), each beginning with
+ * what the batch does. A line that is not one of them — a sensitive
+ * application's risk, said first — does nothing.
+ */
+function doneBy(line: string): string | undefined {
+  if (line === "press keys your computer keeps for itself") return "input.system";
+  if (line === "paste what you last copied") return "clipboard.read";
+  if (line === "change what is on your clipboard") return "clipboard.write";
+  if (/^(click|press the mouse button|let go of the mouse button|move the pointer over|scroll|drag) in |^move the pointer over /.test(line)) return "input.pointer";
+  if (/^(type into|press|let go of) /.test(line)) return "input.keyboard";
+  return undefined;
+}
+
+/** Why the whole screen matters: everything on it, not "these windows" (W3B-103). */
+const WHOLE_SCREEN_WHY = "It sees everything on your screen, every window on it.";
+
+/** One request as the broker keeps it, as a row: `pairedNames` are the names of the agents the person paired, as a person reads them. */
+function requestRow(
+  raw: Raw,
+  label: (id: string) => string,
+  labels: readonly string[] = [],
+  stopped: Stopped = () => undefined,
+  pairedNames: readonly string[] = [],
+): AccessRequestRow {
+  const asks = list(raw["asks"]).map((one) => `${text(one["permission"])} ${strings(one["scope"]).join(", ")}`.trim());
+  const saidAsks = list(raw["asks"]).map((one) => said(text(one["permission"]), strings(one["scope"])));
+  const permissions = list(raw["asks"]).map((one) => text(one["permission"]));
+  /*
+   * Why it matters: the riskiest it asks, in this order, not the first in the
+   * request's (W3B-54). A batch asks for each application it touches as
+   * seeing, pointing and typing, seeing first, so every batch — a paste into a
+   * terminal too — said only that it sees these windows.
+   */
+  /*
+   * And of a batch, the riskiest of what it would do (W3B-103): it asks the
+   * approval bundle — seeing, pointing and typing — for each application it
+   * touches, so a batch that only clicks said it types and presses keys. Its
+   * lines say what it does; a request with none it can read keeps its asks.
+   */
+  const done = strings(raw["preview"]).map(doneBy).filter((one): one is string => one !== undefined);
+  const weighed = done.length > 0 && permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? done : permissions;
+  const riskiest = RISKIEST_FIRST.find((one) => weighed.includes(one)) ?? weighed[0] ?? "";
+  // Seeing the whole screen is everything on it (W3B-103): "these windows" said less than was asked.
+  const wholeScreen = riskiest === "screen.view" && list(raw["asks"]).some((one) => one["permission"] === "screen.view" && strings(one["scope"]).some((scope) => scope.startsWith("display:")));
+  const reason = (raw["reason"] ?? {}) as Raw;
+  const risk = text(raw["risk"]);
+  const agent = label(text(raw["principal"]));
+  const named = agentName(agent, labels);
+  const whileStop = stopped(text(raw["principal"]), named.name, typeof raw["agent"] === "string" && raw["agent"] !== "" ? raw["agent"] : undefined);
+  // A batch of input says what it would do; any other request's preview is its one ask again, said above.
+  const would = permissions.some((one) => one.startsWith("input.") || one.startsWith("clipboard.")) ? strings(raw["preview"]) : [];
+  return {
+    id: text(raw["id"]),
+    agent,
+    name: named.name,
+    ...(named.folder === undefined ? {} : { folder: named.folder }),
+    principal: text(raw["principal"]),
+    said: saidAsks,
+    ...(would.length === 0 ? {} : { would }),
+    why: wholeScreen ? WHOLE_SCREEN_WHY : whyOf(riskiest),
+    ...(raw["elsewhere"] === true ? { elsewhere: true } : {}),
+    ...(typeof raw["broker"] === "string" && raw["broker"] !== "" ? { broker: raw["broker"] } : {}),
+    // By the record the broker put on the request, never by the label (W2-13); and an unpaired asker's mark says whose name it uses (W2U-32).
+    ...(typeof raw["agent"] === "string" && raw["agent"] !== ""
+      ? { paired: raw["agent"] }
+      : { unpaired: unpairedMark(named.name, pairedNames) }),
+    asks,
+    preview: strings(raw["preview"]),
+    risk: risk === "low" || risk === "medium" ? risk : "high",
+    ...(typeof reason["text"] === "string" && reason["text"] !== "" ? { reason: reason["text"] } : {}),
+    expiresAt: text(raw["expiresAt"]),
+    // By the call's hash the broker keeps on the request (W2U-11), never by what it asks for.
+    allowOnce: typeof raw["batch"] === "string" && raw["batch"] !== "",
+    ...(whileStop === undefined ? {} : { stopped: whileStop }),
+    ...(saidAsks.some((one) => hasHidden(one.scope)) || would.some(hasHidden) ? { hidden: HIDDEN_CHARACTERS } : {}),
+  };
+}
+
+/** An agent the broker no longer lists, or never named, in words (EX-04): its id is the log's. */
+const UNKNOWN_AGENT = "an agent Yam does not know";
+/**
+ * Any agent, while the list of agents could not be read (W3A-56; the wave 3b
+ * verification): Yam knows it, and could not list it just now. "An agent Yam
+ * does not know" named the paired agent's request, its permissions and Recent
+ * so, beside a chip that named it from the status's holds.
+ */
+const UNLISTED_AGENT = "an agent Yam could not name just now";
+
+/** Who did something, as a person reads it (CA-X07's look at the sheet): the person is "You", whichever of their views acted. */
+const whoDid = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
+
+/**
+ * How a request ended, in the words Recent uses for it (W2U-61) — read back
+ * from the record or arriving as it happens, the same line. A request that
+ * ran out of time was not answered, and one withdrawn was not either; "had its
+ * request answered" said so of both.
+ */
+function decidedWords(status: string, by: string | undefined): { summary: string; outcome: string } {
+  const answeredBy = by === undefined || by === "" ? "" : `by ${whoDid(by) === "You" ? "you" : whoDid(by)}`;
+  switch (status) {
+    case "approved":
+      return { summary: "was allowed what it asked", outcome: answeredBy };
+    case "denied":
+      return { summary: "was refused what it asked", outcome: answeredBy };
+    case "expired":
+      return { summary: "asked, and nobody answered in time", outcome: "" };
+    case "cancelled":
+      return { summary: "stopped asking before anyone answered", outcome: "" };
+    default:
+      return { summary: "had its request answered", outcome: answeredBy };
+  }
+}
+
+/** The names of the paired agents a state lists (W2U-32). */
+function pairedIn(agents: AccessState["agents"]): string[] {
+  return agents.filter((one) => one.paired).map((one) => one.name);
+}
+
+/**
+ * The mark for a principal a line is about, from the agents a state lists, as
+ * a load says it (W2U-33): only for an agent listed as one nobody paired. A
+ * paired agent's connections are listed under its record (W2U-76), so they
+ * are no row of their own here, and are not marked.
+ */
+function markIn(agents: AccessState["agents"]): (principal: string) => string | undefined {
+  return (principal) => {
+    if (principal === "" || principal === "unattributed" || principal === "agent:*") return undefined;
+    const row = agents.find((one) => one.id === principal || (one.configuration !== undefined && one.configuration === principal));
+    return row === undefined || row.paired ? undefined : unpairedMark(row.name, pairedIn(agents));
+  };
+}
+
+/** A state's requests, said again for a stop that began or ended (W2U-12). */
+function restopped(requests: readonly AccessRequestRow[], stopped: Stopped): AccessRequestRow[] {
+  return requests.map(({ stopped: _was, ...one }) => {
+    const now = stopped(one.principal, one.name, one.paired);
+    return now === undefined ? one : { ...one, stopped: now };
+  });
+}
+
+/**
+ * One audit entry from the status's `recent`, as a line a person reads
+ * (CA-X04): who, and what happened, in words — no request id, no grant id, no
+ * permission identifier. The ids are the log's (`yam access log`), not a line's.
+ * Every event the broker writes has its words here (W2U-61):
+ * `tools/repo-checks/test/access-recent.test.ts` reads them from the broker.
+ */
+function recentRow(
+  raw: Raw,
+  label: (id: string) => string,
+  markOf: (principal: string) => string | undefined = () => undefined,
+): { at: string; agent: string; summary: string; outcome: string; unpaired?: string } {
+  const row = recentWords(raw, label);
+  /*
+   * The agent a line is about, when it is not paired: its name and its mark
+   * (W2U-33). A person reviewing what they gave away read "You shared a
+   * session with cursor" with nothing to say cursor is an agent nobody paired.
+   */
+  const detail = (raw["detail"] ?? {}) as Raw;
+  const about = text(detail["event"]) === "access.granted" ? text(detail["principal"]) : text(detail["agent"]);
+  const mark = raw["kind"] === "retention-cut" || about === "" ? undefined : markOf(about);
+  return mark === undefined ? row : { ...row, unpaired: `${agentName(label(about)).name}: ${mark}` };
+}
+
+/** One audit entry's words: who, and what happened. */
+function recentWords(raw: Raw, label: (id: string) => string): { at: string; agent: string; summary: string; outcome: string } {
+  const detail = (raw["detail"] ?? {}) as Raw;
+  const event = text(detail["event"]);
+  const who = text(raw["who"]);
+  const at = text(raw["at"]);
+  /*
+   * Who, as a person reads it (CA-X07's look at the sheet): the person is
+   * "You", whichever of their views acted — "You (Yam)" read as a second party.
+   */
+  const short = whoDid;
+  if (raw["kind"] === "retention-cut") {
+    const file = text(detail["file"]).replace(/\.jsonl$/, "");
+    const then = new Date(`${file}T00:00:00Z`);
+    const day = Number.isFinite(then.getTime()) ? then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : file;
+    const why = detail["reason"] === "age" ? "it was older than Yam keeps" : detail["reason"] === "size" ? "the record was over its size" : "";
+    return { at, agent: "Yam", summary: `stopped keeping the record of ${day}`, outcome: why };
+  }
+  const agent = short(label(text(detail["agent"] ?? "")) || who || "someone");
+  /*
+   * A scope as every view draws it (W2U-35): each character a person could
+   * not see as its mark where it is. Recent drew it as itself, so a direction
+   * override reordered the record of what was asked and allowed.
+   */
+  const sentence = (asks: unknown): string =>
+    list(asks)
+      .map((one) => {
+        const parts = said(text(one["permission"]), strings(one["scope"]));
+        return parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`;
+      })
+      .join("; ");
+  switch (event) {
+    case "access.requested":
+      return { at, agent, summary: `asked to ${sentence(detail["asks"])}`, outcome: "waiting" };
+    case "access.decided":
+      return { at, agent, ...decidedWords(text(detail["status"]), detail["by"] === undefined ? undefined : text(detail["by"])) };
+    case "access.granted": {
+      const parts = said(text(detail["permission"]), strings(detail["scope"]));
+      return { at, agent: short(who || "a person"), summary: `allowed ${short(label(text(detail["principal"])))} to ${parts.scope === "" ? parts.verb : `${parts.verb} ${visibleScope(parts.scope)}`}`, outcome: "" };
+    }
+    case "access.revoked":
+      return { at, agent: short(who || "a person"), summary: "took back a permission", outcome: "" };
+    case "access.denied-always":
+      return { at, agent, summary: "was refused for good", outcome: "" };
+    case "access.shared":
+      return { at, agent: short(who || "a person"), summary: `shared a session with ${short(label(text(detail["agent"])))}`, outcome: "" };
+    case "access.unshared":
+      return { at, agent: short(who || "a person"), summary: `took a session back from ${short(label(text(detail["agent"])))}`, outcome: "" };
+    case "access.stopped":
+      return { at, agent: short(text(detail["by"]) || "someone"), summary: detail["global"] === true ? "stopped every agent" : `stopped ${short(label(text(detail["agent"])))}`, outcome: "" };
+    case "access.resumed":
+      return { at, agent: short(who || "a person"), summary: "let agents act again", outcome: "" };
+    case "access.confirmed":
+      return { at, agent: short(who || "a person"), summary: "confirmed an agent's configuration", outcome: "" };
+    /* What Yam may control and with whom (D12): a switch, and a known program, in the words Access draws them in. */
+    case "access.switched": {
+      const name = text(detail["name"]) || "a switch";
+      const state = text(detail["state"]);
+      const to = state === "off" ? "Off" : state === "allowed" ? "Allowed" : "Ask";
+      return { at, agent: short(who || "a person"), summary: `set ${name.charAt(0).toLowerCase()}${name.slice(1)} to ${to}`, outcome: "" };
+    }
+    case "access.known": {
+      const effect = text(detail["effect"]);
+      const to = effect === "allow" ? "Allow" : effect === "deny" ? "Deny" : "Ask";
+      return { at, agent: short(who || "a person"), summary: `set ${text(detail["label"]) || "a program"} to ${to}`, outcome: "" };
+    }
+    case "access.known-forgotten":
+      return { at, agent: short(who || "a person"), summary: `took ${text(detail["label"]) || "a program"} off the known programs`, outcome: "it asks first again" };
+    case "audit.limited":
+      return { at, agent: short(who || "a program"), summary: "was refused for a while: it wrote more than the record keeps", outcome: "" };
+    /* What a person did on Access, each in words (W2U-61): these fell to the line below. */
+    case "agent.paired": {
+      const name = text(detail["name"]);
+      return { at, agent: short(who || "a person"), summary: name === "" ? "paired an agent" : `paired ${name}`, outcome: "" };
+    }
+    case "agent.renamed": {
+      const now = label(text(detail["agent"]));
+      return { at, agent: short(who || "a person"), summary: "renamed an agent", outcome: now === UNKNOWN_AGENT || now === UNLISTED_AGENT ? "" : `now called ${short(now)}` };
+    }
+    case "agent.forgotten":
+      return { at, agent: short(who || "a person"), summary: "forgot an agent, and what it was allowed", outcome: "" };
+    case "os.setting-opened": {
+      const setting = text(detail["permission"]);
+      return { at, agent: short(who || "a person"), summary: setting === "" ? "opened a setting of this computer" : `opened the ${setting} setting`, outcome: "" };
+    }
+    case "os.requested": {
+      const setting = text(detail["permission"]);
+      return { at, agent: short(who || "a person"), summary: `asked this computer for ${setting === "" ? "a permission" : setting}`, outcome: detail["granted"] === true ? "it was given" : "it was not given" };
+    }
+    case "display.held":
+      // What an agent's screen helper may have left down, and what to do about it (design §8).
+      return { at, agent: "Yam", summary: `could not let go of ${heldWords(strings(detail["keys"]), strings(detail["buttons"]))} for an agent`, outcome: letGoWords(strings(detail["keys"]), strings(detail["buttons"])) };
+    case "broker.adopted":
+      return { at, agent: short(who || text(detail["by"]) || "a person"), summary: "moved this copy of Yam under the app", outcome: "" };
+    default:
+      // A newer copy of Yam may write what this one cannot say; the record has it (yam access log).
+      return { at, agent: "Yam", summary: "noted something this view has no words for", outcome: "" };
+  }
+}
+
+const NOT_A_PERSON =
+  "This view is not a person's, so it shows only what is about itself and decides nothing. " +
+  "Open Yam, or run yam ui in a terminal of your own.";
+
+/**
+ * What a view says when its broker or service did not answer (W2-26). Not the
+ * view of a person who was told there is nothing: nothing was told at all, so
+ * no section may say "nothing is waiting". A stop needs no answer from the
+ * broker — every trigger writes it where every broker reads it first (design
+ * §8) — so it still works, and the view keeps its Stop (W2U-24): the sentence
+ * named only `yam stop`, in a terminal, while the app had dropped every one.
+ */
+/** A sentence starts with a capital, though a grant to every agent is "every agent" (W3B-56). */
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/**
+ * Whether a person's view decides, by who may drive Yam (design §10.2;
+ * W2U-44): the app's answers are inert while any agent may, and say why. The
+ * load and a confirmation's event (W3B-43) say it alike. And a terminal
+ * view's — the cockpit's — while any agent may type into a terminal (W3B-56).
+ */
+function whoDecides(person: boolean, channel: AccessState["you"]["channel"], yamDrivers: readonly string[], typists: readonly string[] = []): { decides: boolean; reason?: string } {
+  if (person && channel === "app" && yamDrivers.length > 0) {
+    return {
+      decides: false,
+      reason:
+        `${yamDrivers.map((one) => agentName(one).name).join(", ")} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. ` +
+        "Answer from a terminal with yam access approve, or take back what lets it use Yam.",
+    };
+  }
+  if (person && channel === "terminal" && typists.length > 0) {
+    return {
+      decides: false,
+      reason:
+        `${capital(typists.map((one) => agentName(one).name).join(", "))} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. ` +
+        "No and stop still work. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type.",
+    };
+  }
+  return { decides: person };
+}
+
+const UNREACHED =
+  "Yam could not check who may use your computer, so this view cannot show what is waiting for you. " +
+  "Stopping every agent still works, without that check. Run yam access status in a terminal of your own to see why.";
+
+/*
+ * Why the OS permissions section has no rows, each said with what to do
+ * (W2-27). The app put "Computer control is not available here yet:" in front
+ * of whatever note there was — a view that is not a person's, a broker without
+ * the doctor's checks — which was the reason for none of them. These say what
+ * the broker's answer says, and are the model's, so the app, the cockpit and
+ * the empty-state rule read the same sentence.
+ */
+const OS_REFUSED = "This view may not read the operating system's permissions. Run yam access os in a terminal of your own to see them.";
+/*
+ * One of Access's reads that failed while the person's status was read
+ * (W3A-56): that part says so, and the rest is shown. The whole screen said
+ * it "did not load" and "cannot show what is waiting", beside the request
+ * its own inspector showed, when only this computer's permissions — a Linux
+ * broker's X11 rows, say — or the agents could not be read.
+ */
+const OS_UNREAD = "Yam could not read this computer's permissions just now. Run yam access os in a terminal of your own to see them.";
+const AGENTS_UNREAD = "Yam could not list the agents just now, so it cannot say who is connected. Run yam access agents in a terminal of your own to see them.";
+const OS_UNMEASURED =
+  "This copy of Yam was started without checking this computer's permissions, so it cannot say which ones Yam has. Run yam surface doctor to see them.";
+const OS_NONE = "This operating system has no permission for Yam to ask for. Run yam surface doctor to see what Yam can use here.";
+
+const accessScreen: Screen<AccessState> = {
+  id: "access",
+  title: "Access",
+  actions: actionsForScreen("access"),
+  async load(service, params: ScreenParams = {}): Promise<AccessState> {
+    const sources = new Sources();
+    /*
+     * A refusal is an answer: a view that is not a person's is refused the
+     * person's routes, and still loads, saying why. No answer is not one
+     * (W2-26): the view says it could not ask, rather than drawing the screen
+     * of a broker that had nothing to say.
+     */
+    const statusAnswer = await sources.answered<Raw>("GET /access", () => service.getAccess(), {});
+    const agentsAnswered = await sources.answered<Raw>("GET /access/agents", () => service.getAccessAgents(), {});
+    const osAnswered = await sources.answered<Raw>("GET /access/os", () => service.getAccessOs(), {});
+    const status = statusAnswer.value;
+    const agentsAnswer = agentsAnswered.value;
+    const osAnswer = osAnswered.value;
+
+    const you = (status["you"] ?? {}) as Raw;
+    const person = you["kind"] === "person";
+    const channel: AccessState["you"]["channel"] = !person ? "none" : you["channel"] === "app" ? "app" : "terminal";
+    const yamDrivers = strings(status["yamDrivers"]);
+    /*
+     * And for a terminal view (design §10.2, §16.3; W3B-56): while any agent
+     * may type into a terminal, it may type into the one this view runs in —
+     * an agent granted xterm typed `o` into the cockpit and approved its own
+     * request. Its answers that raise access are off then (`whoDecides`), and
+     * the person is sent to the command line; the broker refuses them from a
+     * live view too.
+     */
+    const { decides, reason: inert } = whoDecides(person, channel, yamDrivers, strings(status["terminalTypists"]));
+    const reason = statusAnswer.failed ? UNREACHED : !person ? NOT_A_PERSON : inert;
+
+    /*
+     * Who is connected, for a view the broker will not list agents to: the MCP
+     * clients' own registry, which says who is connected and what they hold,
+     * and nothing they may do (TV-M05; moved here from Agents and tools, D3).
+     */
+    const clientsAnswered =
+      person || list(agentsAnswer["agents"]).length > 0
+        ? undefined
+        : await sources.answered<Raw>("GET /agents/clients", async () => (service.getAgentsClients === undefined ? {} : await service.getAgentsClients()), {});
+    const clients = list(clientsAnswered?.value["clients"]);
+    /*
+     * The person's status is what the screen cannot do without: what waits,
+     * what is given, a stop. Without it nothing may be said, as before
+     * (W2-26). Any other read that failed is that part's to say (W3A-56): one
+     * failure was the whole screen's, "did not load".
+     */
+    const failed = statusAnswer.failed;
+    if (failed) sources.fail(UNREACHED);
+    const agentsNote = !failed && (agentsAnswered.failed || clientsAnswered?.failed === true) ? AGENTS_UNREAD : undefined;
+    const agentRows: Raw[] = [
+      ...list(agentsAnswer["agents"]),
+      ...clients.map((one) => ({
+        id: text(one["id"]),
+        label: text(one["name"] ?? one["id"]),
+        connected: true,
+        transport: text(one["transport"]),
+        holder: text(one["name"] ?? one["id"]),
+        ...(typeof one["since"] === "string" ? { since: one["since"] } : {}),
+        ...(typeof one["holds"] === "string" ? { holds: one["holds"] } : {}),
+      })),
+    ];
+    /*
+     * Each agent once (W2U-76). The broker lists a paired agent by its record —
+     * so one not connected now is still there to rename or forget — and again
+     * by each connection that presents its credential. Access listed both: two
+     * real agents read "3 agents connected", and a paired agent holding
+     * TextEdit was "controlling" twice. A connection whose record is listed is
+     * listed under it: the record is the agent, connected while any of its
+     * connections is, and what any of them holds, may do or asks is the
+     * agent's. It goes by the record's name, the one the person gave, so its
+     * own record is no second agent of that name to tell it from by a folder.
+     */
+    const recordIds = new Set(agentRows.filter((one) => typeof one["agent"] === "string" && one["agent"] === one["id"]).map((one) => text(one["id"])));
+    const recordOf = (one: Raw): Raw | undefined => {
+      const agent = typeof one["agent"] === "string" ? one["agent"] : "";
+      return agent === "" || agent === text(one["id"]) || !recordIds.has(agent) ? undefined : agentRows.find((row) => text(row["id"]) === agent);
+    };
+    const listed = agentRows.filter((one) => recordOf(one) === undefined);
+    const labels = new Map<string, string>();
+    for (const one of agentRows) {
+      const as = text((recordOf(one) ?? one)["label"]);
+      labels.set(text(one["id"]), as);
+      if (typeof one["configuration"] === "string") labels.set(one["configuration"], as);
+      // A paired agent's record too: Recent names one renamed by it (W2U-61).
+      if (typeof one["agent"] === "string" && one["agent"] !== "") labels.set(one["agent"], as);
+    }
+    // A principal nobody listed is said in words, never by its id (EX-04): the id is the log's.
+    const unknown = agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT;
+    const label = (id: string): string => (id === "unattributed" ? "every script" : id === "agent:*" ? "every agent" : (labels.get(id) ?? (id === "" ? "someone" : unknown)));
+
+    const allLabels = listed.map((one) => text(one["label"]));
+    const stop = (status["stop"] ?? {}) as Raw;
+    const stoppedAgents = strings(stop["agents"]);
+    // A stop of one agent names its connection, its configuration or its record, as `Stopped` says (W2U-12).
+    const rowOf = (principal: string): Raw | undefined => agentRows.find((one) => text(one["id"]) === principal);
+    const stopNow = { global: stop["global"] === true, agents: stoppedAgents };
+    const stopped: Stopped = (principal, name, record) =>
+      whileStopped(stopNow, { principals: [principal, text(rowOf(principal)?.["configuration"]), record ?? text(rowOf(principal)?.["agent"])], name }, "before");
+    // The names of the agents the person paired, as Access lists them — a paired agent once, by its record (W2U-76) — what an unpaired name is read against (W2U-32).
+    const pairedNames = listed.filter((one) => one["paired"] === true).map((one) => agentName(text(one["label"])).name);
+    const requests = list(status["requests"])
+      .filter((one) => one["status"] === undefined || one["status"] === "pending")
+      .map((one) => requestRow(one, label, allLabels, stopped, pairedNames));
+    /*
+     * The mark for a principal a permission, a share or a line is about, when
+     * it is an agent nobody paired (W2U-33): found by its connection or its
+     * configuration — what a permission for a while is given to. Not for
+     * scripts or every agent, which are not one agent. And only for an agent
+     * the broker lists as not paired: a paired agent's record, its connections
+     * and their configurations are its own (W2U-76) — listed by its record
+     * even when no connection of it is — and a principal no longer listed
+     * cannot be told either way, so it is not marked.
+     */
+    const markOf = (principal: string): string | undefined => {
+      if (principal === "" || principal === "unattributed" || principal === "agent:*") return undefined;
+      const row = agentRows.find((one) => text(one["id"]) === principal || (text(one["configuration"]) !== "" && text(one["configuration"]) === principal));
+      if (row === undefined || row["paired"] === true || (typeof row["agent"] === "string" && row["agent"] !== "")) return undefined;
+      return unpairedMark(agentName(text(row["label"])).name, pairedNames);
+    };
+    // The configuration an agent's launch grants come from, by the agent they are given to (D10).
+    const configurationOf = (principal: string): string | undefined => {
+      const row = agentRows.find((one) => text(one["id"]) === principal);
+      const found = row === undefined ? "" : text(row["configuration"]);
+      return found === "" ? undefined : found;
+    };
+    /*
+     * What a configuration allows, held until a person confirms it (D10): the
+     * broker answers it as `ask`. Held whether or not the configuration can be
+     * named — while the agents could not be read it cannot, and the row read
+     * "not start git · its configuration allows it" (found re-checking W3B-51
+     * in wave 3b's verification). Confirm needs the configuration's name.
+     */
+    const heldGrant = (one: Raw): boolean => one["origin"] === "launch" && one["effect"] === "ask";
+    const held = (one: Raw): string | undefined => (heldGrant(one) ? configurationOf(text(one["principal"])) : undefined);
+    const grants = list(status["grants"]).map((one) => ({
+      id: text(one["id"]),
+      agent: label(text(one["principal"])),
+      name: agentName(label(text(one["principal"])), allLabels).name,
+      principal: text(one["principal"]),
+      permission: text(one["permission"]),
+      scope: strings(one["scope"]),
+      said: said(text(one["permission"]), strings(one["scope"])),
+      ...(((one["lifetime"] ?? {}) as Raw)["kind"] === "until" && typeof ((one["lifetime"] ?? {}) as Raw)["until"] === "string"
+        ? { untilAt: text(((one["lifetime"] ?? {}) as Raw)["until"]) }
+        : {}),
+      from: heldGrant(one) ? "its configuration allows it once you confirm it" : originWords(text(one["origin"])),
+      ...(held(one) === undefined ? {} : { confirm: held(one)! }),
+      ...(one["origin"] === "launch" ? { takeBack: `Change it where ${agentName(label(text(one["principal"])), allLabels).name} is configured` } : {}),
+      effect: text(one["effect"]),
+      lifetime: lifetimeOf(one["lifetime"]),
+      attendance: typeof one["attendance"] === "string" ? one["attendance"] : "unattended",
+      origin: text(one["origin"]),
+      // A persistent grant is suspended while its agent, or everyone, is stopped (design §8 step 4).
+      suspended: stop["global"] === true || stoppedAgents.includes(text(one["principal"])),
+      ...(typeof one["createdAt"] === "string" ? { createdAt: one["createdAt"] } : {}),
+      ...(markOf(text(one["principal"])) === undefined ? {} : { unpaired: markOf(text(one["principal"]))! }),
+    }));
+    // What each hold is on, from the session the broker gives with it — never the key it files the hold under (W2U-75).
+    const holds = list(status["holds"]).map((one) => ({
+      target: text(one["target"]),
+      holder: text(one["holder"]),
+      targetName: heldName({
+        target: text(one["target"]),
+        ...(typeof one["label"] === "string" ? { label: one["label"] } : {}),
+        ...(typeof one["kind"] === "string" ? { kind: one["kind"] } : {}),
+        ...(typeof one["adapter"] === "string" ? { adapter: one["adapter"] } : {}),
+      }),
+    }));
+    const agents = listed.map((one) => {
+      const id = text(one["id"]);
+      const configuration = text(one["configuration"]);
+      const record = recordIds.has(id);
+      const connections = record ? agentRows.filter((each) => recordOf(each) === one) : [];
+      // Who the agent is at the broker: a paired agent's connections, which hold and are named by their own ids; any other, itself (W2U-76).
+      const members = record ? connections : [one];
+      const ids = [id, ...connections.map((each) => text(each["id"]))];
+      const configurations = members.map((each) => text(each["configuration"])).filter((each) => each !== "");
+      // By the principal's id, or its configuration's — never by the label two clients may share (W2-47).
+      const names = (principal: string): boolean => ids.includes(principal) || configurations.includes(principal);
+      const holders = new Set(members.map((each) => text(each["holder"])).filter((each) => each !== ""));
+      const held = [
+        ...holds.filter((hold) => holders.has(hold.holder)).map((hold) => hold.targetName),
+        // A client's own record names the session it holds by its id: to a person, a session (W2U-75).
+        ...members.flatMap((each) => (typeof each["holds"] === "string" ? [heldName({ target: each["holds"] })] : [])),
+      ];
+      const stopped = stop["global"] === true || stoppedAgents.some(names);
+      const live = connections.filter((each) => each["connected"] === true);
+      const connected = one["connected"] === true || live.length > 0;
+      const since = record ? (live[0]?.["since"] ?? one["since"]) : one["since"];
+      const named = agentName(text(one["label"]), allLabels);
+      return {
+        id,
+        label: text(one["label"]),
+        name: named.name,
+        ...(named.folder === undefined ? {} : { folder: named.folder }),
+        ...(configuration === "" ? {} : { configuration }),
+        connected,
+        transport: record ? text(live[0]?.["transport"] ?? one["transport"]) : text(one["transport"]),
+        verified: record ? live.some((each) => each["verified"] === true) : one["verified"] === true,
+        paired: one["paired"] === true,
+        knownBy: one["paired"] === true ? KNOWN_BY.pairing : borrows(named.name, pairedNames) ? KNOWN_BY.borrowed : KNOWN_BY.name,
+        ...(typeof since === "string" ? { since } : {}),
+        holds: held,
+        grants: grants.filter((grant) => names(grant.principal)).length,
+        // A paired agent's requests carry its record (W2-13).
+        pending: requests.filter((request) => names(request.principal) || (record && request.paired === id)).length,
+        ...(record
+          ? {
+              connections: connections.map((each) => ({
+                id: text(each["id"]),
+                label: text(each["label"]),
+                connected: each["connected"] === true,
+                transport: text(each["transport"]),
+                verified: each["verified"] === true,
+                ...(typeof each["since"] === "string" ? { since: each["since"] } : {}),
+                // What a stop of it names with it (W2U-12).
+                ...(typeof each["configuration"] === "string" && each["configuration"] !== "" ? { configuration: each["configuration"] } : {}),
+              })),
+            }
+          : {}),
+        pill: (stopped
+          ? { tone: "fail", label: "stopped" }
+          : !connected
+            ? { tone: "neutral", label: "gone" }
+            : held.length > 0
+              ? { tone: "info", label: "controlling" }
+              : { tone: "pass", label: "connected" }) as Pill,
+      };
+    });
+    const views = (status["views"] ?? {}) as Raw;
+    const placeOf = (one: Raw): string =>
+      one["canonical"] === true ? "Yam's usual place on this account" : `a folder of its own (${text(one["stateDir"]).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "elsewhere"})`;
+    const brokers = list(status["brokers"]).map((one) => {
+      const stateDir = text(one["stateDir"]);
+      const startedBy = typeof one["startedBy"] === "string" ? one["startedBy"] : undefined;
+      return {
+        pid: Number(one["pid"] ?? 0),
+        stateDir,
+        canonical: one["canonical"] === true,
+        thisOne: one["thisOne"] === true,
+        ...(startedBy === undefined ? {} : { startedBy }),
+        place: placeOf(one),
+        by: startedBy === undefined ? "started by something Yam cannot name" : /Yam(\s|\.app|$)/.test(startedBy) ? "started by the Yam app" : "started from a terminal or a script",
+      };
+    });
+    /*
+     * The copies this view follows and could not read (W2U-09), said so rather
+     * than passed over — and one known only by its entry in the list of
+     * copies, which could not be read, as that entry (W3A-52): it has no
+     * folder to name.
+     */
+    const unreachable = list(status["unreachable"]).map((one) => ({
+      place: one["record"] === true ? "one entry in Yam's list of its copies" : placeOf(one),
+      why: text(one["why"]) || "it did not answer",
+    }));
+    const unreached =
+      unreachable.length === 0
+        ? undefined
+        : {
+            sentence:
+              unreachable.length === 1
+                ? "Yam could not reach 1 other copy of Yam on this computer, so a request waiting there does not show here."
+                : `Yam could not reach ${unreachable.length} other copies of Yam on this computer, so a request waiting on them does not show here.`,
+            short: unreachable.length === 1 ? "A request on 1 other copy of Yam does not show here." : `Requests on ${unreachable.length} other copies of Yam do not show here.`,
+            copies: unreachable,
+          };
+    const os = list(osAnswer["rows"]).map((one) => {
+      const holder = one["holder"] as Raw | undefined;
+      const state = text(one["state"]);
+      return {
+        permission: text(one["permission"]),
+        state: (["granted", "denied", "unknown", "not-applicable", "prompt-pending"].includes(state) ? state : "unknown") as AccessState["os"][number]["state"],
+        ...(holder === undefined ? {} : { holder: { program: text(holder["program"]), ...(typeof holder["path"] === "string" ? { path: holder["path"] } : {}), isYam: holder["isYam"] === true } }),
+        enables: strings(one["enables"]),
+        ...(typeof one["fix"] === "string" ? { fix: one["fix"] } : {}),
+        canRequest: one["canRequest"] === true,
+        ...(typeof one["settings"] === "string" ? { settings: one["settings"] } : {}),
+      };
+    });
+    /*
+     * The OS section's zero state (W2-27): refused to this view; answered by a
+     * broker that never measured them — it says when it measured; or measured,
+     * with nothing on this operating system to ask for.
+     */
+    const osNote =
+      os.length > 0 || failed
+        ? undefined
+        : osAnswered.failed
+          ? OS_UNREAD
+          : osAnswered.refused
+            ? OS_REFUSED
+            : typeof osAnswer["measuredAt"] === "string"
+              ? OS_NONE
+              : OS_UNMEASURED;
+    const chord = stop["chord"] as Raw | undefined;
+    const selected = params.selected ?? requests[0]?.id;
+    return {
+      ...sources.base(
+        "access",
+        "Access",
+        // Counts are what was answered; with no answer there is nothing to count (W2-26), nor agents nobody listed (W3A-56).
+        failed ? "did not load" : countsOf({ agents, requests, grants, stopped: stop["global"] === true, agentsKnown: agentsNote === undefined }),
+        person
+          ? "Who may use your sessions, your agents and your computer, and how to take it back."
+          : "What this view may do with your sessions and your computer.",
+      ),
+      screen: "access",
+      stop: {
+        global: stop["global"] === true,
+        agents: stoppedAgents,
+        ...(typeof stop["by"] === "string" ? { by: stop["by"] } : {}),
+        ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}),
+        ...(chord === undefined ? {} : { chord: { keys: text(chord["keys"]), registered: chord["registered"] === true, ...(typeof chord["reason"] === "string" ? { reason: chord["reason"] } : {}) } }),
+      },
+      you: { channel, decides, ...(reason === undefined ? {} : { reason }) },
+      views: { app: views["app"] === true, cockpit: Number(views["cockpit"] ?? 0), watch: Number(views["watch"] ?? 0) },
+      brokers,
+      agents,
+      requests,
+      grants,
+      shares: list(status["shares"]).map((one) => ({
+        session: text(one["session"]),
+        agent: label(text(one["agent"])),
+        name: agentName(label(text(one["agent"])), allLabels).name,
+        ...(typeof one["at"] === "string" ? { at: one["at"] } : {}),
+        ...(markOf(text(one["agent"])) === undefined ? {} : { unpaired: markOf(text(one["agent"]))! }),
+      })),
+      holds,
+      os,
+      ...(osNote === undefined ? {} : { osNote }),
+      ...(agentsNote === undefined ? {} : { agentsNote }),
+      recent: list(status["recent"]).map((one) => recentRow(one, label, markOf)),
+      yamDrivers,
+      ...(inputOf(status["input"]) === undefined ? {} : { input: inputOf(status["input"])! }),
+      ...(list(status["stillHeld"]).length === 0 ? {} : { stillHeld: list(status["stillHeld"]).map(stillHeldRow) }),
+      ...(unreached === undefined ? {} : { unreached }),
+      // What Yam may control and with whom (D12): a person's only, from the status a person is given.
+      // A broker that sent none (one older than D12) has none to draw.
+      ...(person && !failed && status["controls"] !== undefined ? controlsOf(status["controls"], agents) : { switches: [], switchStates: [], known: [], unlisted: UNLISTED }),
+      ...(selected === undefined ? {} : { selected }),
+    };
+  },
+};
+
+/** A batch of input as the broker says it, or nothing when it says none. */
+function inputOf(raw: unknown): AccessState["input"] {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const one = raw as Raw;
+  if (typeof one["at"] !== "string") return undefined;
+  return { by: text(one["by"]), ...(typeof one["agent"] === "string" && one["agent"] !== "" ? { agent: one["agent"] } : {}), applications: strings(one["applications"]), at: one["at"] };
+}
+
+/** What may still be down for a session, in words with what to do (design §8). */
+function stillHeldRow(one: Raw): { session: string; words: string; at: string } {
+  return { session: text(one["session"]), words: stillHeldSentence(strings(one["keys"]), strings(one["buttons"])), at: text(one["at"]) };
+}
+
+/** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */
+function countsOf(state: {
+  readonly agents: ReadonlyArray<{ readonly connected: boolean }>;
+  readonly requests: readonly unknown[];
+  readonly grants: readonly unknown[];
+  readonly stopped: boolean;
+  readonly agentsKnown?: boolean;
+}): string {
+  return dotted(
+    state.agentsKnown === false ? undefined : `${plural(state.agents.filter((one) => one.connected).length, "agent")} connected`,
+    `${plural(state.requests.length, "request")} waiting`,
+    `${plural(state.grants.length, "permission")} given`,
+    state.stopped ? "every agent stopped" : undefined,
+  );
+}
+
+/**
+ * Fold one of the broker's access events into the state (design §16.4), as
+ * the run screen folds a run's. A request appears and goes, a grant is
+ * revoked, a stop starts and ends — with no key pressed and no reload. What
+ * it cannot know from the event alone (a new agent's grants) waits for the
+ * next load.
+ *
+ * The counts under the title follow (W2U-49). They were the load's and stayed
+ * so, and a renderer draws them beside the chip: the cockpit's status line
+ * read "● 1 request waiting · ^o" and "0 requests waiting" at once, and the
+ * app's toolbar kept a count its screen had moved on from. Access that did
+ * not load counts nothing, events or not (W2-26).
+ */
+export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
+  const next = foldAccessEvent(state, event);
+  return next === state || next.error !== undefined
+    ? next
+    : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global, agentsKnown: next.agentsNote === undefined }) };
+}
+
+/** An event another copy of Yam on the account sent, as the views mark one they follow (W2-15, W2U-10). */
+const fromAnotherCopy = (event: ServiceEventLike): boolean => event["elsewhere"] === true || (typeof event["broker"] === "string" && event["broker"] !== "");
+
+function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessState {
+  // An agent by its id, or by one of its connections' — a paired agent's are listed under it (W2U-76).
+  const agentOf = (id: string): AccessState["agents"][number] | undefined => state.agents.find((one) => one.id === id || one.connections?.some((each) => each.id === id) === true);
+  const labelOf = (id: string): string => agentOf(id)?.label ?? id;
+  switch (event.kind) {
+    case "access.snapshot": {
+      const waiting = list(event["requests"])
+        .filter((one) => one["status"] === undefined || one["status"] === "pending")
+        .map((one) => requestRow(one, labelOf, [], stoppedIn(state.stop, state.agents), pairedIn(state.agents)));
+      return { ...state, requests: waiting, selected: state.selected ?? waiting[0]?.id };
+    }
+    case "access.requested": {
+      const request = (event["request"] ?? {}) as Raw;
+      if (request["status"] !== undefined && request["status"] !== "pending") return state;
+      // Who asks: the agent as listed, or the label the event carries for one not listed yet (W2-36), never its id.
+      const told = typeof event["label"] === "string" && event["label"] !== "" ? event["label"] : undefined;
+      const row = requestRow(
+        request,
+        (id) => agentOf(id)?.label ?? told ?? (state.agentsNote === undefined ? UNKNOWN_AGENT : UNLISTED_AGENT),
+        state.agents.map((one) => one.label),
+        stoppedIn(state.stop, state.agents),
+        pairedIn(state.agents),
+      );
+      /*
+       * Listed once by its copy and its id (W2U-10, W3A-84): every view knows a
+       * request by both now — the app (W3A-53) and the cockpit's list, overlay
+       * and answers — so another copy's request of the same id is a row of its
+       * own, as the person's status lists it.
+       */
+      if (row.id === "" || state.requests.some((one) => one.id === row.id && one.broker === row.broker)) return state;
+      return { ...state, requests: [...state.requests, row], selected: state.selected ?? row.id };
+    }
+    case "access.decided": {
+      const request = (event["request"] ?? {}) as Raw;
+      const id = text(request["id"]);
+      if (id === "") return state;
+      // The request answered on the copy that says so, by its id there (W2U-10): another copy's word about the same id is not this one's.
+      const copy = typeof request["broker"] === "string" && request["broker"] !== "" ? request["broker"] : undefined;
+      const requests = state.requests.filter((one) => !(one.id === id && one.broker === copy));
+      // The mark the request carried, when it was listed; a paired agent's request carries its record (W2-13) and none.
+      const asked = state.requests.find((one) => one.id === id && one.broker === copy);
+      const mark = typeof request["agent"] === "string" && request["agent"] !== "" ? undefined : (asked?.unpaired ?? markIn(state.agents)(text(request["principal"])));
+      return {
+        ...state,
+        requests,
+        ...(state.selected === id ? { selected: requests[0]?.id } : {}),
+        recent: [
+          ...state.recent,
+          {
+            at: text(event["at"]),
+            agent: agentName(labelOf(text(request["principal"]))).name,
+            // The words the record's line has, as it happens (W2U-61, EX-06).
+            ...decidedWords(text(request["status"]), event["by"] === undefined ? undefined : text(event["by"])),
+            // The agent it is about, when nobody paired it (W2U-33).
+            ...(mark === undefined ? {} : { unpaired: `${agentName(labelOf(text(request["principal"]))).name}: ${mark}` }),
+          },
+        ].slice(-30),
+      };
+    }
+    case "access.confirmed": {
+      /*
+       * A configuration confirmed (D10) may make its agent one that can drive
+       * Yam (W3B-43): who may, now, is in the event, so the window's answers
+       * are inert at once rather than at its next read. A confirmation only
+       * raises access, so the drivers it names join those this view knows —
+       * another copy's too, which the app answers through.
+       */
+      const named = strings(event["yamDrivers"]);
+      if (named.length === 0 || state.you.channel === "none") return state;
+      const yamDrivers = [...new Set([...state.yamDrivers, ...named])];
+      // Who may drive Yam turns off the app's answers only; a terminal view keeps its own, inert or not (W3B-56).
+      if (state.you.channel !== "app") return { ...state, yamDrivers };
+      const { decides, reason } = whoDecides(true, state.you.channel, yamDrivers);
+      return { ...state, yamDrivers, you: { channel: state.you.channel, decides, ...(reason === undefined ? {} : { reason }) } };
+    }
+    case "access.revoked": {
+      const id = text(event["grant"]);
+      return { ...state, grants: state.grants.filter((one) => one.id !== id) };
+    }
+    case "access.stopped": {
+      /*
+       * A stop or a resume is the copy's that says it (W3A-57): the views
+       * follow every copy on the account, and another copy's resume turned
+       * this copy's chip back to Stop while its agents were still stopped. A
+       * stop through Yam reaches every copy, and this one says so itself; the
+       * read the event sets out says what holds here either way.
+       */
+      if (fromAnotherCopy(event)) return state;
+      const stop = (event["stop"] ?? {}) as Raw;
+      const revoked = new Set(strings(event["revoked"]));
+      const now: AccessState["stop"] = { ...state.stop, global: stop["global"] === true, agents: strings(stop["agents"]), ...(typeof stop["by"] === "string" ? { by: stop["by"] } : {}), ...(typeof stop["at"] === "string" ? { at: stop["at"] } : {}) };
+      return {
+        ...state,
+        stop: now,
+        // What is waiting says the stop too, with no reload (W2U-12).
+        requests: restopped(state.requests, stoppedIn(now, state.agents)),
+        grants: state.grants.filter((one) => !revoked.has(one.id)).map((one) => ({ ...one, suspended: stop["global"] === true || one.suspended })),
+      };
+    }
+    case "access.resumed": {
+      if (fromAnotherCopy(event)) return state;
+      const stop = (event["stop"] ?? {}) as Raw;
+      const stillStopped = strings(stop["agents"]);
+      const now: AccessState["stop"] = { ...(state.stop.chord === undefined ? {} : { chord: state.stop.chord }), global: stop["global"] === true, agents: stillStopped };
+      return {
+        ...state,
+        stop: now,
+        requests: restopped(state.requests, stoppedIn(now, state.agents)),
+        grants: state.grants.map((one) => ({ ...one, suspended: stop["global"] === true })),
+      };
+    }
+    case "agent.connected": {
+      const agent = (event["agent"] ?? {}) as Raw;
+      const id = text(agent["id"]);
+      if (id === "" || state.agents.some((one) => one.id === id || one.connections?.some((each) => each.id === id) === true)) return state;
+      // A connection of a paired agent Access lists goes under it, and the agent is connected (W2U-76).
+      const record = typeof agent["agent"] === "string" && agent["agent"] !== id ? state.agents.find((one) => one.id === agent["agent"] && one.connections !== undefined) : undefined;
+      if (record !== undefined) {
+        const connection = {
+          id,
+          label: text(agent["label"]),
+          connected: true,
+          transport: text(agent["transport"]),
+          verified: false,
+          ...(typeof agent["configuration"] === "string" && agent["configuration"] !== "" ? { configuration: agent["configuration"] } : {}),
+        };
+        return {
+          ...state,
+          agents: state.agents.map((one) =>
+            one === record ? { ...one, connected: true, connections: [...(one.connections ?? []), connection], ...(one.pill.label === "gone" ? { pill: { tone: "pass", label: "connected" } as Pill } : {}) } : one,
+          ),
+        };
+      }
+      return {
+        ...state,
+        agents: [
+          ...state.agents,
+          // Paired by the record the broker names, as the agents list says it (W2-13).
+          {
+            id,
+            label: text(agent["label"]),
+            name: agentName(text(agent["label"])).name,
+            ...(typeof agent["configuration"] === "string" && agent["configuration"] !== "" ? { configuration: agent["configuration"] } : {}),
+            connected: true,
+            transport: text(agent["transport"]),
+            verified: false,
+            paired: typeof agent["agent"] === "string",
+            knownBy:
+              typeof agent["agent"] === "string" ? KNOWN_BY.pairing : borrows(agentName(text(agent["label"])).name, pairedIn(state.agents)) ? KNOWN_BY.borrowed : KNOWN_BY.name,
+            holds: [],
+            grants: 0,
+            pending: 0,
+            pill: { tone: "pass", label: "connected" },
+          },
+        ],
+      };
+    }
+    case "agent.left": {
+      const id = text(event["agent"]);
+      return {
+        ...state,
+        agents: state.agents.map((one) => {
+          if (one.id === id) return { ...one, connected: false, pill: { tone: "neutral", label: "gone" } };
+          if (one.connections?.some((each) => each.id === id) !== true) return one;
+          // One of a paired agent's connections went: the agent has gone when the last of them has (W2U-76).
+          const connections = one.connections.map((each) => (each.id === id ? { ...each, connected: false } : each));
+          const connected = connections.some((each) => each.connected);
+          return { ...one, connections, connected, ...(connected ? {} : { pill: { tone: "neutral", label: "gone" } as Pill }) };
+        }),
+      };
+    }
+    case "input.dispatched": {
+      /*
+       * An agent's input, and what a helper may still hold, are the copy's
+       * that says them, as a stop is (W3A-57): this copy's read carries
+       * neither for another copy, so its chip said another copy's agent was
+       * using the screen — "(not paired)", an agent it does not list — until
+       * that read answered (the wave 3b verification).
+       */
+      if (fromAnotherCopy(event)) return state;
+      const input = inputOf(event);
+      return input === undefined ? state : { ...state, input };
+    }
+    case "display.held": {
+      if (fromAnotherCopy(event)) return state;
+      const row = stillHeldRow(event as Raw);
+      return { ...state, stillHeld: [...(state.stillHeld ?? []).filter((one) => one.session !== row.session), row] };
+    }
+    case "control.changed": {
+      const target = text(event["target"]);
+      if (target === "" || event["released"] === undefined) return state;
+      return { ...state, holds: state.holds.filter((one) => one.target !== target) };
+    }
+    default:
+      return state;
+  }
+}
+
+/**
+ * The chip's states (PA-09, design §16.2), the same in the app's top bar and
+ * the cockpit's status line: the five the design names, and Access that could
+ * not be checked (W2U-24).
+ */
+/** How long the chip says "controlling" after a batch of input (design §16.2). */
+export const INPUT_SHOWN_MS = 10_000;
+
+export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked";
+
+/**
+ * Which state the chip is in. "Controlling" is an agent holding a target: the
+ * design's chip says it while input was sent in the last ten seconds
+ * (`input.dispatched`), and while an agent holds a target.
+ *
+ * Access that did not load (W2-26) is none of the quiet two: what was answered
+ * — a stop, a hold, a request — still shows, and otherwise the chip says the
+ * broker was not reached rather than "no agents". It was the quiet state,
+ * "none", which has no Stop, and with the Access page showing only its
+ * failure, every Stop in the app was gone (W2U-24) — while a stop needs no
+ * answer from the broker (design §8). So it is a state of its own, and both
+ * renderers keep Stop in it.
+ *
+ * "Controlling" names who and what apart too (W2U-52): an agent names itself,
+ * up to 80 characters, and a renderer with less room than that shortens the
+ * agent's name before anything else in the line, which it can do only if it
+ * knows which words are the name.
+ *
+ * And before the first answer — a window just opened, or a broker that took
+ * the connection and has not answered — nothing is known either (W3A-45). It
+ * was the quiet state too, "No agents" with no Stop, for as long as the read
+ * was out; in the small window that left no Stop at all. It is unchecked, and
+ * says Yam is still checking.
+ */
+export function chipOf(
+  state: AccessState | undefined,
+  now: number = Date.now(),
+): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number } {
+  if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
+  const connected = state.agents.filter((one) => one.connected);
+  if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
+  /*
+   * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
+   * a display session holds nothing, so an agent clicking and typing on the
+   * whole screen left the chip at "1 agent". `until` is when it stops saying
+   * so, for a renderer to draw it again then.
+   */
+  const sent = state.input === undefined ? Number.NaN : Date.parse(state.input.at);
+  if (state.input !== undefined && now - sent < INPUT_SHOWN_MS) {
+    const who = state.agents.find((one) => one.id === state.input!.agent || one.connections?.some((each) => each.id === state.input!.agent) === true);
+    const agent = who?.name ?? agentName(state.input.by).name;
+    const target = state.input.applications.length === 0 ? "your screen" : state.input.applications.join(", ");
+    const words = who?.paired === true ? `${agent} is using ${target}` : `${agent} (not paired) in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent, target, until: sent + INPUT_SHOWN_MS };
+  }
+  const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
+  if (controlling !== undefined) {
+    // What it is using, as the model named it (W2U-75): never the key the broker files a hold under.
+    const target = controlling.holds[0] ?? "a session";
+    /*
+     * An agent nobody paired says so here too (W3A-21), as where it asks and
+     * where its grants are listed: an unpaired client giving a paired agent's
+     * name, holding Terminal, was "Claude Code is using Terminal" on every
+     * screen. `agent` stays the name alone, which a narrow line shortens first;
+     * "in" for "is using" keeps the line as long as it was, so the cockpit's
+     * title, stop key and size stay whole at 60 columns (W2U-52).
+     */
+    const words = controlling.paired ? `${controlling.name} is using ${target}` : `${controlling.name} (not paired) in ${target}`;
+    return { kind: "controlling", words, count: connected.length, agent: controlling.name, target };
+  }
+  // With the agents not listed, who holds what is still the status's own to say (W3A-56).
+  const held = state.agentsNote === undefined ? undefined : state.holds[0];
+  if (held !== undefined) {
+    const agent = agentName(held.holder).name;
+    return { kind: "controlling", words: `${agent} is using ${held.targetName}`, count: 0, agent, target: held.targetName };
+  }
+  if (state.requests.length > 0) return { kind: "requests", words: `${state.requests.length === 1 ? "1 request" : `${state.requests.length} requests`} waiting`, count: state.requests.length };
+  if (state.error !== undefined) return { kind: "unchecked", words: "Access not checked", count: 0 };
+  // Agents nobody could list are not "No agents" (W3A-56): unchecked, with Stop.
+  if (state.agentsNote !== undefined && connected.length === 0) return { kind: "unchecked", words: "Agents not checked", count: 0 };
+  if (connected.length > 0) return { kind: "agents", words: `${connected.length === 1 ? "1 agent" : `${connected.length} agents`} connected`, count: connected.length };
+  return { kind: "none", words: "No agents", count: 0 };
+}
+
+/**
+ * What a request would allow, said plainly when it is everything (design §3.4,
+ * §17 T1; W1B-15): a shell, a terminal or an interpreter runs anything the
+ * person can, and the escape from an agent's tree is one line of the system's
+ * own tools. Never written to imply otherwise.
+ */
+export function everythingSentence(request: AccessRequestRow): string | undefined {
+  const asked = [...request.asks, ...request.preview].join(" ").toLowerCase();
+  if (/\b(bash|zsh|sh|fish|pwsh|powershell|cmd|python3?|node|ruby|perl|osascript|terminal|iterm2?|konsole|gnome-terminal|xterm|alacritty|kitty|wezterm)\b/.test(asked)) {
+    return "A shell, a terminal or an interpreter runs anything you can: allowing it allows everything you can do.";
+  }
+  return undefined;
+}
+
+export const ACCESS_SCREENS = [accessScreen] as const satisfies readonly Screen[];

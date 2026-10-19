@@ -13,7 +13,7 @@ Process and pseudo-terminal adapter
 | Export | Kind | Signature | |
 |---|---|---|---|
 | `createProcessSurface` | function | `export function createProcessSurface(config: Config): ProcessSurface` |  |
-| `openPty` | function | `export function openPty(options: PtyOptions & { allocator?: "expect" \| "python3" }): Pty` | Open a pseudo-terminal running the command. |
+| `openPty` | function | `export function openPty(options: PtyOptions & { allocator?: "expect" \| "python3"; probed?: boolean }): Pty` | Open a pseudo-terminal running the command. |
 | `PROCESS_ADAPTER` | variable | `PROCESS_ADAPTER = "process"` |  |
 | `ProcessSurface` | class | `export class ProcessSurface implements AgentSurface` |  |
 | `ProcessSurfaceOptions` | interface | `export interface ProcessSurfaceOptions` |  |

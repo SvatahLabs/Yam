@@ -1,0 +1,297 @@
+/**
+ * The service's access routes and its subscription to the broker's events,
+ * taken from the catalogue (computer-control design §14.1, §16.4; CA-F09).
+ *
+ * The service may not import `surface-control`, so the CLI builds both and
+ * hands them over, as it does the surface routes (`surface-routes.ts`). Each
+ * route is the broker's own, answered by the broker with its status and body,
+ * so the service, the command line and the SDK say the same thing (PA-11).
+ *
+ * Who the broker is told is asking: a request from the app's renderer — the
+ * service checked the per-launch secret — is the person on the `app` channel,
+ * which the broker grants only when the app's own process started this one;
+ * everything else is the service itself, unattributed, whatever token it came
+ * with. The event stream is for person channels only: the service opens it as
+ * the person who started it — the app, or a person at a terminal running
+ * `yam serve` — and the broker refuses it to anything else.
+ */
+import { ACCESS_OPERATIONS } from "@svatah/yam-contract";
+import { accessBroker, inertRefusal, openAccessEvents, raisesAccess, type BrokerAddress } from "@svatah/yam-surface-control";
+import { followedBrokers, followedUnreadable } from "./commands/access.js";
+import { triggerStop } from "./commands/stop.js";
+import { FOLLOW_WAIT_MS, answerWhereItWaits, fromCopy, waitingKey, withFollowed, type Followed } from "./follow-brokers.js";
+import { openSetting } from "./open-setting.js";
+
+const AS_APP = { kind: "person", channel: "app", transport: "service" } as const;
+const AS_SERVICE = { kind: "unattributed", transport: "service" } as const;
+
+/**
+ * The requests waiting on brokers other than the service's own, and the
+ * broker each waits on (W2-15): what an answer is sent through. Kept by the
+ * broker and the id together (`waitingKey`, W2U-10) — by the id alone, a
+ * broker giving another's id took the answer meant for that one. Filled by
+ * the person's `GET /access` and by the event streams of every broker.
+ */
+const elsewhere = new Map<string, Followed>();
+
+/** Every other broker on the account, as `yam access watch` follows them (W2-15), with where each keeps its state (W2U-09). */
+async function otherBrokers(own: { url: string }): Promise<Followed[]> {
+  try {
+    return followedBrokers(own.url).map((one) => ({ ...one.address, stateDir: one.stateDir, canonical: one.canonical }));
+  } catch {
+    return [];
+  }
+}
+
+/** A broker's answer, briefly: one that is busy or gone is not waited for. */
+async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> {
+  return await Promise.race([work.catch(() => undefined), new Promise<undefined>((done) => setTimeout(() => done(undefined), ms).unref())]);
+}
+
+/**
+ * How long the service's own broker has to answer a read a view draws Access
+ * from (W3A-45): the person's status, the agents, this computer's
+ * permissions. Those reads had no limit, and a broker that took the
+ * connection and never answered held them — and the app's chip, which drew
+ * "No agents" with no Stop meanwhile — for as long as Node would wait, five
+ * minutes. Past it the read fails and the views say Access was not checked,
+ * with Stop. An export of the record is the person's own ask, and is not
+ * limited.
+ */
+export const ACCESS_READ_WAIT_MS = 10_000;
+
+export interface AccessRoute {
+  readonly name: string;
+  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly path: string;
+  run(args: Record<string, unknown>, caller: { readonly person: boolean }): Promise<{ status: number; body: unknown }>;
+}
+
+/** Every access operation the service serves: all but the event stream, which it rebroadcasts on its own. */
+export function accessRoutes(
+  start: () => Promise<{ url: string; token: string }>,
+  /** For a test: the broker call, what opens a setting, the other brokers on the account, and how long a read is given. */
+  seams: {
+    readonly call?: typeof accessBroker;
+    readonly open?: (url: unknown) => boolean;
+    readonly others?: (own: { url: string }) => Promise<Followed[]>;
+    readonly within?: number;
+  } = {},
+): AccessRoute[] {
+  const call = seams.call ?? accessBroker;
+  const others = seams.others ?? otherBrokers;
+  const open = seams.open ?? ((url: unknown) => openSetting(url));
+  const within = seams.within ?? ACCESS_READ_WAIT_MS;
+  return ACCESS_OPERATIONS.filter((one) => one.service.path !== "/access/events").map((operation) => ({
+    name: operation.name,
+    method: operation.service.method,
+    path: operation.service.path,
+    async run(args, caller) {
+      /*
+       * A stop through the service is a trigger like `yam stop` (design §8):
+       * the stop is written into every broker's state on the account and their
+       * helpers are signalled before any broker is told, so the app's chord, its
+       * tray and its Stop do not wait on a busy broker (CA-U04).
+       *
+       * Nor on the service's own (W2U-38): the route started, or found, that
+       * broker before anything else — waiting while it is busy — and only
+       * then wrote the stop, which needs no broker at all.
+       */
+      if (operation.name === "stop") {
+        const agent = typeof args["agent"] === "string" ? args["agent"] : undefined;
+        /*
+         * Every broker on the account, as `yam stop` reaches them — or, for a
+         * test suite that must not stop the person's own brokers, the brokers
+         * in a registry of its own (`YAM_STOP_REGISTRY`, as `yam stop
+         * --registry`). The app never sets it.
+         *
+         * Each broker is told as every other route tells it (W2-09): as the app
+         * when the caller is the person, as the service otherwise. Told the
+         * way a command line introduces itself, a broker took the service for
+         * an unattributed command line, wrote that over the stop and logged
+         * the person's chord, tray or Stop as made by it.
+         */
+        const done = await triggerStop(
+          agent,
+          caller.person ? "You (Yam)" : "the service",
+          process.env["YAM_STOP_REGISTRY"],
+          caller.person ? AS_APP : AS_SERVICE,
+        );
+        const whole = done.failed.length === 0;
+        return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };
+      }
+      const broker = await start();
+      let path = operation.service.path;
+      const rest: Record<string, unknown> = { ...args };
+      for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
+        const key = name.slice(1);
+        path = path.replace(name, encodeURIComponent(String(rest[key] ?? "")));
+        delete rest[key];
+      }
+      const address: BrokerAddress = { ...broker, hello: caller.person ? AS_APP : AS_SERVICE };
+      /*
+       * Every broker on the account, for the person (W2-15): a request raised
+       * on another reached neither the app's panel nor the cockpit, which both
+       * read Access here. The person's status carries what waits on each other
+       * broker, marked so, and an answer goes to the broker that asked.
+       *
+       * And who may drive Yam through each (W2U-28). Yam's answers are inert
+       * while any agent may (design §10.2), and each broker knows only its
+       * own: an agent named for Yam on another broker drives the same Yam,
+       * and the app, answering that broker's requests too, had them live.
+       * And each broker that could not be read, and why (W2U-09): one passed
+       * over without a word hid whatever waited on it.
+       */
+      const status = async (): Promise<{ status: number; body: unknown }> => {
+        // In the time a read is given (W3A-45); each other copy in the time it is waited for, which lets its read go too.
+        const own = await call({ ...broker, hello: AS_APP }, "GET", "/access", undefined, { within });
+        if (own.status !== 200) return own;
+        const body = await withFollowed(
+          own.body as Record<string, unknown>,
+          await others(broker),
+          (other) => call({ url: other.url, token: other.token, hello: AS_APP }, "GET", "/access", undefined, { within: FOLLOW_WAIT_MS }),
+          (request, other) => elsewhere.set(waitingKey(other.url, request), other),
+          FOLLOW_WAIT_MS,
+          // And each entry in the list of copies that could not be read, as one not reached (W3A-52).
+          followedUnreadable(),
+          // Each copy's request, told apart by its copy, though two give one id: the app knows a request by both (W3A-53).
+          true,
+        );
+        return { status: 200, body };
+      };
+      if (operation.name === "status" && caller.person) return await status();
+      /*
+       * The inert rule, for every broker the app answers through (design
+       * §10.2; W2U-69). Each broker refuses the app's channel a raising call
+       * while an agent may drive Yam through it — and knows nothing of the
+       * others: an agent named for Yam on one copy left another taking the
+       * app's approve. So the app's call that raises access is refused here
+       * while an agent may drive Yam on any copy the app follows, as its
+       * status says. One its own broker cannot answer for is left to it.
+       */
+      if (caller.person && raisesAccess(operation.name, rest)) {
+        const now = await status();
+        const drivers = now.status !== 200 ? [] : ((now.body as { yamDrivers?: unknown }).yamDrivers as unknown[] | undefined) ?? [];
+        const named = drivers.filter((one): one is string => typeof one === "string");
+        if (named.length > 0) return { status: 403, body: inertRefusal(named) };
+      }
+      /*
+       * An answer goes where the request it answers waits (W2-15): the broker
+       * its row names, or the service's own (W2U-10). The name is the
+       * service's to read, not the broker's.
+       */
+      if (operation.name === "approve" || operation.name === "deny") {
+        const named = typeof rest["broker"] === "string" ? rest["broker"] : undefined;
+        delete rest["broker"];
+        return await answerWhereItWaits(
+          typeof args["id"] === "string" ? args["id"] : "",
+          named,
+          elsewhere,
+          () => call(address, "POST", path, rest),
+          (copy) => call({ url: copy.url, token: copy.token, hello: caller.person ? AS_APP : AS_SERVICE }, "POST", path, rest),
+        );
+      }
+      /* Opening a setting is the service's to spawn, for the app: never the renderer's (CA-U06). */
+      if (operation.name === "os-request" && rest["open"] === true) {
+        const named = await call(address, "POST", path, rest);
+        if (named.status !== 200) return named;
+        return { status: 200, body: { ...(named.body as object), opened: open((named.body as { settings?: unknown }).settings) } };
+      }
+      if (operation.service.method === "GET" || operation.service.method === "DELETE") {
+        const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
+        // A read in the time a read is given (W3A-45), but the record's export, which a person asked for and watches.
+        const limited = operation.service.method === "GET" && operation.name !== "log" ? { within } : {};
+        return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`, undefined, limited);
+      }
+      return await call(address, operation.service.method, path, rest);
+    },
+  }));
+}
+
+/**
+ * Subscribe to the broker's access events as the person who started this
+ * service (design §16.4): the app when it handed over its secret, a person at a
+ * terminal otherwise. Resolves with how to stop once the stream is open;
+ * rejects when the broker would not open it — the service then has nothing to
+ * rebroadcast, which is the truth.
+ */
+export function subscribeAccess(
+  start: () => Promise<{ url: string; token: string }>,
+  startedByTheApp: boolean,
+): (onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void) => Promise<() => void> {
+  return async (onEvent) => {
+    const broker = await start();
+    const as = startedByTheApp ? AS_APP : ({ kind: "person", channel: "terminal", transport: "service" } as const);
+    /*
+     * Every other broker on the account too (W2-15), each a person view there
+     * for as long as it answers: what an agent asks on another copy of Yam
+     * reaches the app's panel and the cockpit, and its request is remembered
+     * with the broker it waits on, for the answer. One that will not open its
+     * stream is passed over; the service's own is what this must have.
+     */
+    const stops: Array<() => void> = [];
+    const following = new Set<string>();
+    const follow = async (): Promise<void> => {
+      for (const other of await otherBrokers(broker)) {
+        if (following.has(other.url)) continue;
+        following.add(other.url);
+        const away = new AbortController();
+        void briefly(openAccessEvents({ ...other, instance: "service-events-elsewhere", hello: as }, away.signal), 5_000)
+          .then((opened) => {
+            if (opened === undefined || !opened.ok || opened.body === null) {
+              away.abort();
+              following.delete(other.url);
+              return;
+            }
+            stops.push(() => away.abort());
+            void forward(opened.body as unknown as AsyncIterable<Uint8Array>, (event) => {
+              const request = event["request"] as { id?: unknown } | undefined;
+              if (event.kind === "access.requested" && typeof request?.id === "string") elsewhere.set(waitingKey(other.url, request.id), other);
+              // Naming the broker it came from, on the request too, which a view's row is made of and answered by (W2U-10).
+              onEvent(fromCopy(event, other.url));
+            })
+              .catch(() => undefined)
+              .finally(() => following.delete(other.url));
+          })
+          .catch(() => following.delete(other.url));
+      }
+    };
+    await follow();
+    // A copy of Yam started later is followed too, once it is in the registry.
+    const rescan = setInterval(() => void follow().catch(() => undefined), 15_000);
+    rescan.unref();
+    stops.push(() => clearInterval(rescan));
+    const abort = new AbortController();
+    const response = await openAccessEvents(
+      { ...broker, instance: "service-events", hello: as },
+      abort.signal,
+    );
+    if (!response.ok || response.body === null) {
+      abort.abort();
+      for (const stop of stops) stop();
+      throw new Error(`The broker would not open its event stream to this service (${String(response.status)}).`);
+    }
+    void forward(response.body as unknown as AsyncIterable<Uint8Array>, onEvent).catch(() => undefined);
+    return () => {
+      abort.abort();
+      for (const stop of stops) stop();
+    };
+  };
+}
+
+/** A broker's event stream, event by event; the opening snapshot is the stream's own and is not passed on. */
+async function forward(body: AsyncIterable<Uint8Array>, onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let at: number;
+    while ((at = buffer.indexOf("\n\n")) >= 0) {
+      const data = buffer.slice(0, at).split("\n").find((line) => line.startsWith("data: "))?.slice(6);
+      buffer = buffer.slice(at + 2);
+      if (data === undefined) continue;
+      const event = JSON.parse(data) as { kind: string };
+      if (event.kind !== "access.snapshot") onEvent(event);
+    }
+  }
+}

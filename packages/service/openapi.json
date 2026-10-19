@@ -50,6 +50,10 @@
                     "root": {
                       "type": "string"
                     },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "Whether a config file was found: false for a folder that is not a project, whose `config.project` is only the folder's name."
+                    },
                     "flows": {
                       "type": "array",
                       "items": {
@@ -769,7 +773,8 @@
     },
     "/api/{name}": {
       "put": {
-        "summary": "Save a named request under api/<name>.yaml",
+        "summary": "Save a named request into the file that declares its name",
+        "description": "Into the file that declares `name` — \"active count\" is in `api/active-count.yaml` — over what that file holds: a field sent is set, a field sent as null is removed, and a field not sent is kept, as are the file's comments. A name no file declares gets `api/<name>.yaml`, its spaces as dashes, with the name in it.\n\nWhat would be written is checked as the project checks it (`surface.api-request`): **400** `invalid-request`, with nothing written, when the project would not read it; **409** `name-taken` when the file it would go to answers to another name.",
         "security": [
           {
             "bearerAuth": []
@@ -789,7 +794,8 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "https://yam.svatah.com/schema/surface.api-request.schema.json"
+                "type": "object",
+                "description": "The request's fields to change; null removes one. The name is the path's."
               }
             }
           }
@@ -797,6 +803,26 @@
         "responses": {
           "200": {
             "description": "The file written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a request the project would read; nothing was written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The file answers to another name; nothing was written",
             "content": {
               "application/json": {
                 "schema": {
@@ -1193,6 +1219,68 @@
         }
       }
     },
+    "/browser/install": {
+      "post": {
+        "summary": "Install the browser this build drives (CA-X05)",
+        "description": "The app's *Install the browser*, when a page would not open because its browser is missing; the same as `yam surface install-browser`. Answers whether it worked, the command that does the same by hand, and the installer's last lines.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "browser": {
+                    "type": "string",
+                    "enum": [
+                      "chromium",
+                      "firefox",
+                      "webkit"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether it was installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a browser this build drives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "This build cannot install a browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bindings/verify": {
       "post": {
         "summary": "Dry-resolve the store, or one binding",
@@ -1379,6 +1467,13 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "into": {
+                    "type": "string",
+                    "enum": [
+                      "proposals",
+                      "flows"
+                    ]
                   }
                 }
               }
@@ -1579,7 +1674,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, and `app` drives an application that is already running, by process name. The broker refuses two at once.",
+                "description": "Name one target. A URL launches a browser, `attach` joins one that is already running by its DevTools endpoint, `app` drives an application that is already running, by process name, and `display` is the whole screen, which no one may open in this version. The broker refuses two at once.",
                 "properties": {
                   "url": {
                     "type": "string"
@@ -1588,6 +1683,9 @@
                     "type": "string"
                   },
                   "attach": {
+                    "type": "string"
+                  },
+                  "display": {
                     "type": "string"
                   },
                   "adapter": {
@@ -2042,6 +2140,47 @@
         }
       }
     },
+    "/sessions/{session}/input": {
+      "post": {
+        "summary": "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What each event came to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions/{session}/screenshot.png": {
       "get": {
         "summary": "A picture of the surface, as PNG bytes, for the desktop's preview",
@@ -2119,7 +2258,7 @@
     "/events": {
       "get": {
         "summary": "The event stream (WebSocket)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`, `display.held`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []
@@ -2135,7 +2274,7 @@
     "/events/sse": {
       "get": {
         "summary": "The event stream (server-sent events)",
-        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
+        "description": "Every message is a JSON object with a `kind`. The kinds are: `step.result`, `run.summary`, `run.started`, `run.failed`, `record.started`, `record.step`, `record.decision`, `record.candidates`, `record.decision.expired`, `record.finished`, `record.failed`, `capture.started`, `capture.step`, `capture.finished`, `capture.failed`, `heal.proposal`, `heal.finished`, `heal.failed`, `tool.invocation`, `log`, `access.requested`, `access.decided`, `access.revoked`, `access.stopped`, `access.resumed`, `access.confirmed`, `agent.connected`, `agent.left`, `control.changed`, `input.dispatched`, `screenshot.taken`, `display.held`. Their shapes are `@svatah/yam-service`'s `ServiceEvent` union (LLD §13.5).",
         "security": [
           {
             "bearerAuth": []
@@ -2149,6 +2288,1124 @@
                 "schema": {
                   "type": "string",
                   "description": "One JSON object per `data:` line, whose `kind` is one of the values below."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access": {
+      "get": {
+        "summary": "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/requests": {
+      "get": {
+        "summary": "Requests waiting for a person (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Ask the person, once, for what a task needs, with a reason (an agent, about itself)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/requests/{id}/approve": {
+      "post": {
+        "summary": "Approve a request: once, until the agent disconnects, or for a time (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/requests/{id}/deny": {
+      "post": {
+        "summary": "Deny a request, or for good; an agent may withdraw its own",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/grants": {
+      "get": {
+        "summary": "Every grant, by agent and permission (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Grant a permission to an agent (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/grants/{id}": {
+      "delete": {
+        "summary": "Revoke a grant (person; an agent its own)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/shares": {
+      "get": {
+        "summary": "The sessions a person has shared, and with which agent (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Share a session with an agent (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/shares/{session}/{agent}": {
+      "delete": {
+        "summary": "Take back a session shared with an agent (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/chord": {
+      "post": {
+        "summary": "Say whether the app's global stop chord is registered (person, the app)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/confirmations": {
+      "post": {
+        "summary": "Confirm an agent configuration's launch grants, once (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/stop": {
+      "post": {
+        "summary": "Stop every agent, or one, now (anyone: a stop only lowers access)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/resume": {
+      "post": {
+        "summary": "Let agents act again after a stop (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/log": {
+      "get": {
+        "summary": "The audit, verified with ?verify=true (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/os": {
+      "get": {
+        "summary": "The operating system's permissions (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/os/{permission}": {
+      "post": {
+        "summary": "Ask the operating system for a permission (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "permission",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/agents": {
+      "get": {
+        "summary": "Every agent, connected or gone (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Pair an agent: a record with its own credential, and the configuration that carries it (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/agents/{id}": {
+      "patch": {
+        "summary": "Rename an agent (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Forget an agent and its grants (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/controls": {
+      "get": {
+        "summary": "What Yam may control and which programs it knows: each switch, and each known program (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/controls/switches": {
+      "post": {
+        "summary": "Turn one capability Off, to Ask, or Allowed (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/controls/known": {
+      "post": {
+        "summary": "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/controls/known/{id}": {
+      "delete": {
+        "summary": "Take a program off the known programs (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/access/broker/adopt": {
+      "post": {
+        "summary": "Move the broker under the app (person)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/decide": {
+      "post": {
+        "summary": "Ask the decision point about an operation that runs outside the broker",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The broker's answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a person may do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }

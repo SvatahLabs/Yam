@@ -9,6 +9,7 @@ import {
   forgetSecrets,
   withholdFieldValues,
   withholdSecrets,
+  withoutSecrets,
 } from "../src/redaction.js";
 
 describe("redaction (T09, SF-15)", () => {
@@ -149,5 +150,85 @@ describe("a secret cannot stop the broker, or reach past its own session (SF-15)
     expect(hasSecret(policy, "Delete account now", "s_agent")).toBe(true);
     forgetSecrets(policy, "s_agent");
     expect(redactString(policy, "Delete account", "s_agent")).toBe("Delete account");
+  });
+});
+
+describe("a secret typed key by key (PA-13, W1B-12)", () => {
+  /*
+   * The steps and the trajectory withheld a printable key pressed in a call
+   * that declares secrets, but only a one-character key counted: the same
+   * secret pressed as `Shift+H`, `KeyU`, `Space` was kept, in order, by name.
+   */
+  it("withholds every key that types a character in a call that declares secrets, and keeps shortcuts", () => {
+    for (const key of ["h", "Shift+H", "KeyU", "shift+KeyN", "Digit2", "Space"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    expect(withholdSecrets({ key: "ctrl+s" }, { secrets: ["Hunter2"] })?.["key"]).toBe("ctrl+s");
+    expect(withholdSecrets({ key: "Enter" }, { secrets: ["Hunter2"] })?.["key"]).toBe("Enter");
+  });
+
+  /*
+   * W1B-22: spelled with spaces, which the AX adapter trims; a numpad
+   * operator; and a key under Alt, Option or AltGr, which types a character
+   * on macOS and on many layouts — each was kept by name, key by key.
+   */
+  it("withholds a key that types a character however it is spelled, and still keeps Control and Meta shortcuts", () => {
+    for (const key of ["Shift + H", "NumpadAdd", "NumpadMultiply", "Alt+s", "Option+e", "AltGr+q", "Shift+Alt+KeyH"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    for (const key of ["Control+a", "Meta+v", "Alt+Control+Delete", "F5"]) {
+      expect(withholdSecrets({ key }, { secrets: ["Hunter2"] })?.["key"], key).toBe(key);
+    }
+  });
+});
+
+/*
+ * The display's keys are X keysym names (design §12.2): `minus`, `exclam`,
+ * `at`, `KP_4`. Each types one character, and none was a printable key here,
+ * so a secret pressed key by key through `input` was kept by name — in the
+ * audit always, and in a promoted session's steps even with the secret
+ * declared: a keypad PIN declared a secret was in the audit as KP_4 KP_8 KP_2
+ * KP_1 (the wave 3b verification, checker "policy").
+ */
+describe("a secret pressed key by key by its X keysym names (PA-13)", () => {
+  it("withholds a keysym that types a character, however it is cased, and keeps the keys that type none", () => {
+    for (const key of ["minus", "exclam", "at", "numbersign", "dollar", "period", "comma", "slash", "asciitilde", "underscore", "space", "Exclam", "KP_4", "KP_0", "KP_Add", "KP_Decimal", "shift+exclam", "Shift+KP_1"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe("[REDACTED]");
+    }
+    for (const key of ["Return", "KP_Enter", "BackSpace", "Escape", "F5", "Page_Up", "ctrl+minus", "ctrl+KP_Add"]) {
+      expect(withholdSecrets({ key }, { secrets: ["p@ss-4821!"] })?.["key"], key).toBe(key);
+    }
+  });
+});
+
+/*
+ * W1B-22, from the independent re-check of its fix (2026-10-10): an address
+ * carries a secret encoded more ways than `encodeURIComponent` writes it — a
+ * space as `+` in a query, hexadecimal in lower case, or encoded twice — and
+ * each was kept verbatim.
+ */
+describe("a declared secret is withheld however an address encodes it (W1B-22)", () => {
+  it("withholds it written, percent-encoded in either case, with + for a space, and encoded twice", () => {
+    const secret = "my s3cret/key";
+    for (const form of [
+      "my s3cret/key",
+      "my%20s3cret%2Fkey",
+      "my%20s3cret%2fkey",
+      "my+s3cret%2Fkey",
+      "my%2520s3cret%252Fkey",
+    ]) {
+      expect(withoutSecrets(`https://example.com/a?q=${form}&next=1`, [secret]), form).toBe("https://example.com/a?q=[secret]&next=1");
+    }
+  });
+
+  it("withholds it in any case: a parser writes a host in lower case, and a host is the same in any case (W3A-72)", () => {
+    expect(withoutSecrets("GET http://tok3nxyz.localhost:59999/api failed: fetch failed", ["Tok3nXYZ"])).toBe("GET http://[secret].localhost:59999/api failed: fetch failed");
+    expect(withoutSecrets("http://TOK3NXYZ.localhost/", ["Tok3nXYZ"])).toBe("http://[secret].localhost/");
+    expect(withoutSecrets("http://tok3nxyz%2Ehost/", ["Tok3nXYZ.host"])).toBe("http://[secret]/");
+  });
+
+  it("leaves what is not the secret as it was", () => {
+    expect(withoutSecrets("https://example.com/my+other/thing", ["my s3cret/key"])).toBe("https://example.com/my+other/thing");
+    expect(withoutSecrets("no secret here", [""])).toBe("no secret here");
   });
 });

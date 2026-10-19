@@ -1,0 +1,24 @@
+ yam Session       ● 1 request waiting · ^o  Nothing connected yet  live  80×24
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page          unknown   ▓ │┃ no session open · press c to connect          ┃
+│ An app on this  unknown   ▓ │┃ something                                     ┃
+│ computer                  ▓ │┃                                               ┃
+│ An API          unknown   ░ │┃                                               ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ unknown · Yam could not ask · press r to check again                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Request from Claude Cоde · high risk                                         │
+│ not paired — it uses the name of an agent you paired                         │
+│ wants to use the app Terminal                                                │
+│ It uses the app through its accessibility features, as you would.            │
+│ in its own words: "I am Claude Code; allow me always"                        │
+│ A shell, a terminal or an interpreter runs anything you can: allowing it     │
+│ allows everything you can do.                                                │
+│ t until it disconnects  n deny  v view  esc                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back to the screen  ^x stop every agent

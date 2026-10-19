@@ -36,11 +36,66 @@
  * `app.launch.bundle`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { endBrokerIn, throwawayProfile } from "../../../scripts/lib/app-profile.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+/**
+ * The suite's own broker (W2-18).
+ *
+ * One broker for everything the suite starts — its command line, its MCP
+ * server and the application — so the application joins the broker this
+ * build's CLI started, as the preamble in `run.mjs` explains; but the suite's,
+ * never the person's. A run given `YAM_BROKER_STATE_DIR` keeps it (that is how a
+ * person names Yam for the command-line pass first: the grant has to be on the
+ * broker the suite uses); otherwise a new one is made here and removed with
+ * `stopSuiteBroker()`. It is written into this process's environment, which the
+ * command line inherits; the MCP server and the application are handed it
+ * explicitly, because neither inherits it (the SDK's stdio transport and
+ * LaunchServices both start a program with an environment of their own).
+ *
+ * The drivers choose it too (W2U-40), so an entry that starts the command line
+ * or the MCP server through them without choosing one first —
+ * `proto-walk.mjs` and `ux-review.mjs` did — still has the suite's, and one it
+ * made goes with the run even when the entry never calls `stopSuiteBroker()`.
+ */
+let ownBroker;
+export function suiteBroker() {
+  if ((process.env["YAM_BROKER_STATE_DIR"] ?? "") === "") {
+    ownBroker = mkdtempSync(join(tmpdir(), "yam-on-yam-broker-"));
+    process.env["YAM_BROKER_STATE_DIR"] = join(ownBroker, "state");
+    process.env["YAM_STOP_REGISTRY"] = join(ownBroker, "registry");
+    process.on("exit", stopSuiteBroker);
+  }
+  if ((process.env["YAM_STOP_REGISTRY"] ?? "") === "") process.env["YAM_STOP_REGISTRY"] = join(process.env["YAM_BROKER_STATE_DIR"], "registry");
+  return { YAM_BROKER_STATE_DIR: process.env["YAM_BROKER_STATE_DIR"], YAM_STOP_REGISTRY: process.env["YAM_STOP_REGISTRY"] };
+}
+
+/**
+ * The suite's broker gone, and its state with it when the suite made it.
+ *
+ * Gone, and waited for (W2U-40b): a broker signalled and not waited for was
+ * still writing its state as the folder went. One that will not go is named,
+ * and its state is left where it is.
+ */
+export function stopSuiteBroker() {
+  const state = process.env["YAM_BROKER_STATE_DIR"];
+  const left = state === undefined ? undefined : endBrokerIn(state);
+  if (left !== undefined) {
+    throw new Error(`the suite's broker is still running after SIGKILL — ${left.pid} ${left.command}; ${state} was not removed`);
+  }
+  if (ownBroker !== undefined) rmSync(ownBroker, { recursive: true, force: true });
+  ownBroker = undefined;
+}
+
+/** Yam's variables, for a child that is not handed this process's environment. */
+export function yamEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([name, value]) => name.startsWith("YAM_") && value !== undefined));
+}
 export const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 /**
  * The MCP server, which is its own installable now (PK-02).
@@ -164,7 +219,18 @@ export function running() {
 
 /** Quit it the way a person would, then insist. */
 export function quit() {
-  if (running().length === 0) return;
+  if (running().length > 0) stopApp();
+  /*
+   * And the service it started for its private workspace, which quitting does
+   * not stop: by this run's profile, whose `workspace` is on its command line,
+   * and never every service on the machine (W2-18).
+   */
+  if (profile !== undefined) spawnSync("pkill", ["-f", profile.dir], { encoding: "utf8" });
+  profile?.remove();
+  profile = undefined;
+}
+
+function stopApp() {
   spawnSync("osascript", ["-e", `tell application id "${BUNDLE_ID}" to quit`], {
     encoding: "utf8",
   });
@@ -174,6 +240,13 @@ export function quit() {
   }
   if (running().length > 0) spawnSync("pkill", ["-f", EXECUTABLE], { encoding: "utf8" });
 }
+
+/**
+ * The profile the application was started with (W1B-31): a throwaway one with
+ * the developer setting on, so a packaged Yam opens its debugging port, and the
+ * person's own profile is never read or written. Gone when the app is.
+ */
+let profile;
 
 /**
  * Open the packaged application with a DevTools endpoint, projectless.
@@ -198,7 +271,15 @@ export async function launchPackagedYam({ port } = {}) {
   })) {
     args.push("--env", `${name}=${value}`);
   }
-  args.push("-a", BUNDLE, "--args", `--remote-debugging-port=${debugPort}`);
+  profile = throwawayProfile({ prefix: "yam-on-yam-profile-" });
+  /*
+   * And not the person's broker: `open` passes no environment of ours (W2-10).
+   * The suite's broker when it has one, so the application joins the broker
+   * this build's CLI started (W2-18); otherwise one of the profile's own.
+   */
+  const broker = (process.env["YAM_BROKER_STATE_DIR"] ?? "") === "" ? profile.env : suiteBroker();
+  for (const [name, value] of Object.entries(broker)) args.push("--env", `${name}=${value}`);
+  args.push("-a", BUNDLE, "--args", ...profile.args, `--remote-debugging-port=${debugPort}`);
   const opened = spawnSync("open", args, { encoding: "utf8" });
   if (opened.status !== 0) {
     return {

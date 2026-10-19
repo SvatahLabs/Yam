@@ -818,3 +818,67 @@ export function describeElement(
   if (value !== undefined && value !== "") description.value = value;
   return description;
 }
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * elementAtPoint — evaluated in the page, with `describeElement` handed in.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** What `elementAtPoint` answers: the control's role and name, and its description. Never its box (CC-13). */
+export interface RawHit {
+  role: string;
+  name: string;
+  description?: string;
+}
+
+/**
+ * The control under a point in the viewport (computer-control design §15:
+ * "the page's `elementFromPoint`"; CC-21, CA-K10), or `null`.
+ *
+ * `elementFromPoint` answers the deepest element there, into open shadow
+ * roots: often a label's `<span>` or an icon inside a button. So it climbs to
+ * the nearest control — a role a person clicks, presses or types into — and
+ * answers it when it has a name. A control with no name, a canvas or a frame
+ * (where the point is inside a picture or another document), and a point on
+ * no control at all answer nothing: promotion makes those a line to write,
+ * a pixel action on an unlabelled region, rather than a step that would
+ * click something else.
+ *
+ * Role and name are `describeElement`'s, handed in rather than repeated, so
+ * a hit names an element exactly as `describe` would for a binding. It is
+ * passed as source (`elementAtPointScript`) because a function evaluated in
+ * the page can reach nothing outside its own body.
+ */
+export function elementAtPoint(describe: typeof describeElement, point: { x: number; y: number }): RawHit | null {
+  const CONTROLS = [
+    "button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio",
+    "option", "textbox", "searchbox", "combobox", "listbox", "slider", "spinbutton", "treeitem",
+  ];
+  const OPAQUE = ["canvas", "iframe", "frame", "embed", "object", "video"];
+  let el: Element | null = document.elementFromPoint(point.x, point.y);
+  // Into open shadow roots, as far as they go.
+  while (el !== null && el.shadowRoot !== null) {
+    const inner = el.shadowRoot.elementFromPoint(point.x, point.y);
+    if (inner === null || inner === el) break;
+    el = inner;
+  }
+  const options = { testIdAttributes: [], neighbourCount: 0, ignoreAttributes: [] };
+  while (el !== null) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "body" || tag === "html" || OPAQUE.includes(tag)) return null;
+    const raw = describe(el, options);
+    if (CONTROLS.includes(raw.role)) {
+      const name = (raw.name ?? "").trim();
+      if (name === "") return null;
+      const described = el.getAttribute("aria-description") ?? el.getAttribute("title") ?? "";
+      return { role: raw.role, name, ...(described.trim() !== "" && described.trim() !== name ? { description: described.trim() } : {}) };
+    }
+    const root = el.getRootNode();
+    el = el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return null;
+}
+
+/** `elementAtPoint` as one expression to evaluate in the page, with `describeElement` in it. */
+export function elementAtPointScript(point: { x: number; y: number }): string {
+  return `(${elementAtPoint.toString()})(${describeElement.toString()}, ${JSON.stringify({ x: point.x, y: point.y })})`;
+}

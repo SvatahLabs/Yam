@@ -23,10 +23,9 @@
  * produce a compilable trajectory line.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { isIP } from "node:net";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unwatchFile, watchFile } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -44,7 +43,8 @@ import { lintPlan, renderPlan } from "@svatah/yam-compiler";
 import { TrajectoryWriter } from "@svatah/yam-trajectory";
 
 import type { ElementDescription, ReadKind, Ref } from "@svatah/yam-schema";
-import { SURFACE_ACTIONS } from "@svatah/yam-schema";
+import { INPUT_EVENTS_MAX, SURFACE_ACTIONS, inputEventSchema } from "@svatah/yam-schema";
+import { registerComputerTools } from "./computer.js";
 import { formatDiagnostic } from "@svatah/yam-spec";
 import {
   boolOption,
@@ -56,8 +56,23 @@ import {
   type ParsedArgs,
 } from "@svatah/yam-bindings-cli";
 import { credentialInEnvironment } from "@svatah/yam-gateway";
+import type { LaunchPolicy } from "@svatah/yam-surface-control";
+import { PERMISSION_NAMES, type Permission } from "@svatah/yam-contract";
 import {
+  DECIDED_ELSEWHERE,
+  accessBroker,
+  brokerStateDir,
   callBroker,
+  decideBroker,
+  goodbyeBroker,
+  helloBroker,
+  AGENT_KEY_VARIABLE,
+  isStopped,
+  processStart,
+  readStop,
+  registerHelper,
+  stopPath,
+  type BrokerAddress,
   type BrokerDescriptor,
   type BrokerOperation,
 } from "@svatah/yam-surface-control";
@@ -122,156 +137,101 @@ export function agentHolder(clientName: string | undefined): string {
  * A program that is allowed still runs as the user: an allowed shell can read
  * whatever the user can. The lists are the boundary, and they say so.
  */
-export interface LaunchPolicy {
-  readonly allowPrograms?: readonly string[];
-  readonly allowApps?: readonly string[];
-  readonly allowFileUrls?: boolean;
-  readonly allowUpload?: boolean;
-}
-
-/** Why an agent may not open this page, or `undefined` when it may. */
-export function urlRefusal(url: string, policy: LaunchPolicy): string | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    // A path, resolved against the session's base URL by the adapter.
-    return undefined;
-  }
-  if (["http:", "https:", "about:"].includes(parsed.protocol)) return undefined;
-  if (parsed.protocol === "file:") {
-    return policy.allowFileUrls === true
-      ? undefined
-      : `An agent may not open file: pages through this server; start it with --allow-file-urls to allow them.`;
-  }
-  return `An agent may open http, https and about: pages; a ${parsed.protocol} URL is refused.`;
-}
-
-/**
- * Every spelling of a URL argument an adapter might open.
- *
- * The tool's schema lets an argument be a list, and the web adapters join a
- * list into one string before they navigate — so `url: ["file:///…"]` was a
- * `file:` page the string check never saw. Each element, and the joined whole.
+/*
+ * The rules themselves moved into the broker's package (computer-control
+ * CA-F04): the broker decides for every client, this server's calls included,
+ * and answers each refusal whole and recorded (W3B-40). Re-exported, because
+ * they are this package's API too.
  */
-export function urlsIn(value: unknown): string[] {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) {
-    const parts = value.map((one) => String(one));
-    return [...parts, parts.join(",")];
-  }
-  return [];
-}
-
-/** Whether `host` is this machine's loopback, parsed rather than prefix-matched. */
-function isLoopback(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, "").toLowerCase();
-  if (bare === "localhost") return true;
-  if (isIP(bare) === 4) return bare.split(".")[0] === "127";
-  if (isIP(bare) !== 6) return false;
-  if (bare === "::1" || bare === "0:0:0:0:0:0:0:1") return true;
-  /*
-   * An IPv4-mapped address, as a URL serialises it: `[::ffff:127.0.0.1]`
-   * becomes `[::ffff:7f00:1]`, so the dotted form is not the one seen here.
-   */
-  const mapped = /^::ffff:(?:(\d+)\.\d+\.\d+\.\d+|([0-9a-f]{1,4}):[0-9a-f]{1,4})$/.exec(bare);
-  if (mapped === null) return false;
-  return mapped[1] !== undefined ? mapped[1] === "127" : parseInt(mapped[2]!, 16) >> 8 === 127;
-}
-
-/**
- * Whether a list a person wrote names this program (SF-15).
- *
- * An entry with a path names that path. A bare name names the program a shell
- * would find by that name — the bare name itself, or that name in one of the
- * `PATH` directories — and not any file that happens to be called it: allowing
- * `sh` did not mean allowing `/tmp/x/sh`.
- */
-export function programAllowed(program: string, allowed: readonly string[]): boolean {
-  if (allowed.includes("*")) return true;
-  const onPath = (process.env["PATH"] ?? "").split(delimiter).filter((one) => one !== "");
-  return allowed.some((entry) => {
-    if (entry.includes("/") || entry.includes("\\")) return samePath(entry, program);
-    if (program === entry) return true;
-    return basename(program) === entry && onPath.some((dir) => samePath(dir, dirname(program)));
-  });
-}
-
-/**
- * Whether two paths name the same place.
- *
- * Case matters on Linux and not on Windows, where `PATH` holds
- * `C:\Windows\system32` and a caller writes `C:\Windows\System32\cmd.exe`.
- * Compared exactly, those were two directories, so an allowed program on the
- * `PATH` was refused — measured on the Windows runner, where every bare-name
- * allowance failed.
- */
-function samePath(left: string, right: string): boolean {
-  const a = resolve(left);
-  const b = resolve(right);
-  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
-}
-
-/** Why an agent may not open this session, or `undefined` when it may. */
-export function launchRefusal(
-  input: {
-    url?: string;
-    app?: string;
-    attach?: string;
-    adapter?: string;
-    launch?: { bundle?: string; path?: string };
-  },
-  policy: LaunchPolicy,
-): string | undefined {
-  if (input.url !== undefined) {
-    const refused = urlRefusal(input.url, policy);
-    if (refused !== undefined) return refused;
-  }
-  if (input.attach !== undefined) {
-    let host: string | undefined;
-    try {
-      host = new URL(input.attach).hostname;
-    } catch {
-      host = undefined;
-    }
-    if (host === undefined || !isLoopback(host)) {
-      return `An agent may join a browser on this machine's loopback only; "${input.attach}" is not one.`;
-    }
-  }
-  /*
-   * Every program the adapter might start, not the one this reads first. A
-   * terminal starts its `app` (or `launch.path`); a desktop adapter starts
-   * `launch.bundle` on macOS and `launch.path` elsewhere — so checking one of
-   * the two let `bundle: "notepad"` stand beside `path: "cmd.exe"`.
-   */
-  const programs =
-    input.adapter === "process"
-      ? [input.app ?? input.launch?.path]
-      : [input.launch?.bundle, input.launch?.path];
-  for (const program of programs) {
-    if (program === undefined) continue;
-    if (!programAllowed(program, policy.allowPrograms ?? [])) {
-      return (
-        `An agent may not start "${program}" through this server. The person who configures it ` +
-        "allows programs with --allow-program <name or path>, or any with --allow-program '*'; " +
-        "none are allowed by default."
-      );
-    }
-  }
-  if (input.app !== undefined && input.adapter !== "process") {
-    const allowed = (policy.allowApps ?? []).map((one) => one.toLowerCase());
-    if (!allowed.includes("*") && !allowed.includes(input.app.trim().toLowerCase())) {
-      return (
-        `An agent may not drive "${input.app}" through this server. The person who configures it ` +
-        "allows applications with --allow-app <name>, or any with --allow-app '*'; none are allowed " +
-        "by default, because typing into a running application — a terminal — runs anything."
-      );
-    }
-  }
-  return undefined;
-}
+export { launchRefusal, programAllowed, urlRefusal, urlsIn, type LaunchPolicy } from "@svatah/yam-surface-control";
 
 /** A refusal, in the envelope every surface tool answers with. */
+/*
+ * A stop reaches a run this process is doing (W1B-27, PA-08, design §8 step 3).
+ *
+ * A project run is in the MCP server's own process, not the broker's: the
+ * broker cancels the calls it is running when a person stops, and this one
+ * it never saw. So while a run goes, this process is a helper, as a driver's
+ * is — registered in the broker's state, so every trigger signals it directly
+ * with SIGUSR2 — and it watches the stop file besides, where there are no
+ * signals. A stop that names this agent, or everyone, aborts the run: the
+ * executor skips every step after the one under way, and the agent is told
+ * at once that it was ended and that what the last step did is unknown.
+ *
+ * A recording and a heal are in this process too, and took no stop at all
+ * (W2-05): a stop left them driving the application, calling a model and
+ * writing bindings to their end. They go the same way now.
+ *
+ * Its record carries this process's start (W2U-64): a stop signals the pid
+ * only while the process there is the one that registered, so a process
+ * given this pid after this one is gone is never signalled in its place.
+ * The start is read once, when this process first registers.
+ */
+const running = new Set<() => void>();
+let unregisterHelper: (() => void) | undefined;
+let ownStart: string | undefined;
+const onStopSignal = (): void => {
+  for (const check of running) check();
+};
+/*
+ * Taken for as long as this process lives, once it has been a helper
+ * (W2U-64). A stop looks a helper up before it signals it, so one that read
+ * this record as the last job here ended signals a process with no job: with
+ * nothing taking `SIGUSR2` its default would end the whole server. With no
+ * job going, it does nothing.
+ */
+let listening = false;
+async function watching(stateDir: string, check: () => void): Promise<() => void> {
+  // Windows has no signals to send, and reading a process there is a slow child.
+  if (process.platform !== "win32") ownStart ??= await processStart(process.pid);
+  if (!listening) {
+    process.on("SIGUSR2", onStopSignal);
+    listening = true;
+  }
+  if (running.size === 0) {
+    unregisterHelper = registerHelper(stateDir, {
+      pid: process.pid,
+      kind: "mcp-run",
+      startedAt: new Date().toISOString(),
+      ...(ownStart === undefined ? {} : { start: ownStart }),
+    });
+  }
+  running.add(check);
+  watchFile(stopPath(stateDir), { interval: 100 }, check);
+  return () => {
+    unwatchFile(stopPath(stateDir), check);
+    running.delete(check);
+    if (running.size === 0) {
+      unregisterHelper?.();
+      unregisterHelper = undefined;
+    }
+  };
+}
+
+/** What the agent is told of a project job a person stopped (design §7.3, §8). */
+function stoppedJob(message: string): Record<string, unknown> {
+  return {
+    schemaVersion: "1.0",
+    status: "failed",
+    error: { code: "OUTCOME_UNKNOWN", message, retryable: false, next: { kind: "do-not-retry" } },
+  };
+}
+
+const STOPPED_RUN = stoppedJob(
+  "A person stopped agents while this run was going, so it was ended. The steps after the one under way were not run; " +
+    "whether that one finished is unknown. Nothing will be retried.",
+);
+
+const STOPPED_RECORDING = stoppedJob(
+  "A person stopped agents while this recording was going, so it was ended. The steps after the one under way were not " +
+    "run, and only bindings a step that passed proved are kept; whether that one finished is unknown. Nothing will be retried.",
+);
+
+const STOPPED_HEAL = stoppedJob(
+  "A person stopped agents while this heal was going, so it was ended. No failure after the one under way was healed, " +
+    "and no repair is written after the stop; whether one was written before it is unknown. Nothing will be retried.",
+);
+
 function refusal(code: string, message: string, session?: string): Record<string, unknown> {
   return {
     schemaVersion: "1.0",
@@ -291,6 +251,55 @@ export interface McpServerOptions extends LaunchPolicy {
   readonly trajectoryPath?: string;
   /** Session id, so a test can predict the trajectory's path. */
   readonly sessionId?: string;
+  /**
+   * How the client reaches this server, as the broker records it (design §3.1).
+   * Left out when a host builds the server into its own process, which then is
+   * the host the broker records (§3.4).
+   */
+  readonly transport?: "stdio" | "http";
+  /**
+   * A broker registry a broker this server starts joins as well as the
+   * account's (PA-21; `yam surface broker --registry`, which never takes a
+   * broker out of the account's own). The `yam-mcp` command sets it from
+   * `YAM_STOP_REGISTRY`, a run's own registry, so that run's views and stops
+   * reach a broker its MCP servers start (wave 3b's scenario 13).
+   */
+  readonly brokerRegistry?: string;
+  /**
+   * The tool profiles this server offers (design §14.2; CA-K06): `surface`
+   * always — today's surface tools with `access_status` and `access_request`;
+   * `computer` adds `surface_input` and the seventeen `computer_*` tools;
+   * `automation` the `yam_*` tools for the project it was started on. With
+   * none named, `surface`, and `automation` when a project is given — today's
+   * behaviour.
+   */
+  readonly profiles?: readonly McpProfileName[];
+  /**
+   * A paired agent's credential (PA-16, CA-U07), presented when this server
+   * introduces its agent to the broker. Over stdio, the `YAM_AGENT_KEY` its
+   * configuration gives it; over HTTP, each MCP session's own header — never
+   * the HTTP server's environment, which is the person's.
+   */
+  readonly agentKey?: string;
+}
+
+/** The profiles a server can offer (design §14.2). */
+export type McpProfileName = "surface" | "computer" | "automation";
+const PROFILE_NAMES: readonly McpProfileName[] = ["surface", "computer", "automation"];
+
+/**
+ * `--profile surface,computer`, as the profiles a server offers (§14.2): a
+ * comma-separated list, `surface` always among them; with none named,
+ * `surface`, and `automation` when a project is given, as before. A name that
+ * is no profile is said, never ignored: a client given fewer tools than its
+ * configuration asked for would not know why.
+ */
+export function profilesFrom(text: string | undefined, project: boolean): McpProfileName[] | { readonly unknown: string } {
+  if (text === undefined || text.trim() === "") return project ? ["surface", "automation"] : ["surface"];
+  const named = text.split(",").map((one) => one.trim().toLowerCase()).filter((one) => one !== "");
+  const unknown = named.find((one) => !(PROFILE_NAMES as readonly string[]).includes(one));
+  if (unknown !== undefined) return { unknown };
+  return [...new Set<McpProfileName>(["surface", ...(named as McpProfileName[])])];
 }
 
 /**
@@ -331,9 +340,57 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
             "directly through session IDs — call `surface_connect` first.") +
         " When `intent` is provided on a surface call the sequence is written to " +
         "trajectory.jsonl so the exploration can be compiled into a flow. Pass the values " +
-        "that must not be recorded, such as passwords, in `secrets`.",
+        "that must not be recorded, such as passwords, in `secrets`." +
+        /*
+         * Three sentences about asking (computer-control design §7.3): what is
+         * refused by default, how to ask once for a task, and that a
+         * tell-person sentence is the person's to read.
+         */
+        " Programs, applications and anything your configuration does not allow need a person's " +
+        "approval, which Yam asks for and you wait on. Use `access_request` once, with your reason, " +
+        "to ask for what a task needs before you start, and `access_status` to see what you may do. " +
+        "When a refusal's `next` says `tell-person`, repeat its sentence to the person as it is.",
     },
   );
+
+  /*
+   * A call that waits — for a person to answer, most of all — tells a client
+   * that asked for progress that it is still alive, every five seconds
+   * (design §7.3). Each tool's handler runs with its request's own context, so
+   * the call to the broker can find the token without every tool passing it.
+   */
+  const asked = new AsyncLocalStorage<{
+    _meta?: { progressToken?: string | number };
+    /* The client's cancellation of this call (`notifications/cancelled`). */
+    signal?: AbortSignal;
+    sendNotification: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message?: string } }) => Promise<void>;
+  }>();
+  const registerTool = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+  (server as unknown as { registerTool: (...args: unknown[]) => unknown }).registerTool = (name: unknown, config: unknown, handler: unknown) =>
+    registerTool(name, config, (...args: unknown[]) => {
+      const extra = args[args.length - 1] as Parameters<typeof asked.run>[0];
+      return asked.run(extra, () => (handler as (...inner: unknown[]) => unknown)(...args));
+    });
+  const withProgress = async <T>(work: Promise<T>): Promise<T> => {
+    const extra = asked.getStore();
+    const token = extra?._meta?.progressToken;
+    if (extra === undefined || token === undefined) return await work;
+    let progress = 0;
+    const timer = setInterval(() => {
+      progress += 1;
+      void extra
+        .sendNotification({
+          method: "notifications/progress",
+          params: { progressToken: token, progress, message: "Still working: Yam may be waiting for the person to answer." },
+        })
+        .catch(() => undefined);
+    }, 5_000);
+    try {
+      return await work;
+    } finally {
+      clearInterval(timer);
+    }
+  };
 
   /* ── surface session management via surface-control ─────────────────────── */
 
@@ -352,22 +409,78 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * out between two calls is started again rather than reported dead.
    */
   let broker: Promise<BrokerDescriptor> | undefined;
+  const brokerOptions = options.brokerRegistry === undefined ? {} : { registry: options.brokerRegistry };
+  /*
+   * The broker is told this is an agent, and which one (PA-02, design §3.2):
+   * the name its client gave at initialization, which every tool call comes
+   * after. The broker reads the rest — this process, and the host that started
+   * it, whose own shell tool is then the same agent — from the operating
+   * system. One introduction per MCP session: over HTTP each session is its
+   * own agent.
+   */
+  const asAgent = (descriptor: BrokerDescriptor): BrokerAddress => {
+    const client = server.server.getClientVersion();
+    return {
+      ...descriptor,
+      instance: sessionId,
+      hello: {
+        kind: "agent",
+        transport: options.transport ?? "stdio",
+        // No transport named: a host built this server into its own process (design §3.4).
+        ...(options.transport === undefined ? { embedded: true } : {}),
+        /*
+         * What the person who configured this server allowed: the broker makes
+         * them this agent's launch grants, and decides with them for every
+         * client the agent reaches — its shells included (design §5.3).
+         */
+        launch: {
+          ...(options.allowPrograms === undefined ? {} : { allowPrograms: options.allowPrograms }),
+          ...(options.allowApps === undefined ? {} : { allowApps: options.allowApps }),
+          ...(options.allowFileUrls === undefined ? {} : { allowFileUrls: options.allowFileUrls }),
+          ...(options.allowUpload === undefined ? {} : { allowUpload: options.allowUpload }),
+          ...(options.grants === undefined ? {} : { grants: options.grants }),
+        },
+        ...(root === undefined ? {} : { project: root }),
+        ...(client?.name === undefined ? {} : { client: { name: client.name, ...(client.version === undefined ? {} : { version: client.version }) } }),
+        // Paired (PA-16): the credential names the agent; the client's name does not.
+        ...(options.agentKey === undefined || options.agentKey === "" ? {} : { credential: options.agentKey }),
+      },
+    };
+  };
+  let introduced: BrokerAddress | undefined;
   const call = async (
     operation: BrokerOperation,
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
-    broker ??= connectToBroker(io);
+    broker ??= connectToBroker(io, brokerOptions);
+    /*
+     * The client's cancellation reaches the broker (CC-05): the request to it
+     * is let go, and the broker cancels the operation as it does for any
+     * caller that goes away. Without it a cancelled batch ran on to its end —
+     * through its own waits, typing what came after — while the agent had
+     * been told the call was cancelled. A cancelled call is never sent again.
+     */
+    const signal = asked.getStore()?.signal;
     try {
-      return (await callBroker(await broker, operation, args)) as Record<string, unknown>;
+      introduced = asAgent(await broker);
+      return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
     } catch (first) {
-      broker = connectToBroker(io);
+      if (signal?.aborted === true) throw first;
+      broker = connectToBroker(io, brokerOptions);
       try {
-        return (await callBroker(await broker, operation, args)) as Record<string, unknown>;
+        introduced = asAgent(await broker);
+        return (await withProgress(callBroker(introduced, operation, args, signal))) as Record<string, unknown>;
       } catch {
         broker = undefined;
         throw first;
       }
     }
+  };
+  /** One of the broker's access routes, as this agent (design §14.1): only the ones about itself. */
+  const accessCall = async (method: "GET" | "POST", path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    broker ??= connectToBroker(io, brokerOptions);
+    introduced = asAgent(await broker);
+    return (await accessBroker(introduced, method, path, body)).body as Record<string, unknown>;
   };
   /**
    * Who this agent is to the broker (SF-13): the name its client gave at
@@ -392,10 +505,13 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     );
   }
     /*
-     * `CI` does not trust a project here (SF-15): this process's environment is
-     * an agent host's, and agent hosts set `CI=1` to keep tools from prompting.
+     * Nothing in the environment trusts a project here (SF-15, PA-20): this
+     * process's environment is an agent host's. Hosts set `CI=1` to keep tools
+     * from prompting, and an agent configuration's `env` can set
+     * `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` or `XDG_STATE_HOME` — so a cloned
+     * repository's own `.mcp.json` could otherwise trust itself.
      */
-    loaded ??= await loadProject(root, { honourCi: false });
+    loaded ??= await loadProject(root, { honourEnvironment: false });
     return loaded;
   };
 
@@ -535,7 +651,88 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
    * a project" — seven tools an agent paid context for and could not call, on
    * the server `npx -y @svatah/yam-mcp` starts by default.
    */
-  if (root !== undefined) {
+  /*
+   * A project tool runs the project's code or changes its files, outside the
+   * broker — so it asks the broker's decision point first and does what it is
+   * told (computer-control design §4, T15). The server was started on this
+   * project, which is what grants the agent `project.run` and `project.edit`
+   * on it; the question is still asked, so the answer is the broker's.
+   */
+  const decideProject = async (tool: string): Promise<Record<string, unknown> | undefined> => {
+    const permissions = DECIDED_ELSEWHERE.find((one) => one.where === "mcp" && one.operation === tool)?.permissions ?? ["project.run"];
+    broker ??= connectToBroker(io, brokerOptions);
+    for (const permission of permissions) {
+      // Introduced here as for a surface call, so `close` says goodbye for it too.
+      introduced = asAgent(await broker);
+      const answer = await decideBroker(introduced, permission, root ?? "");
+      if (answer.effect !== "allow") {
+        return {
+          schemaVersion: "1.0",
+          status: "refused",
+          error: { code: answer.code ?? "PERMISSION_REQUIRED", message: answer.reason, retryable: false, ...(answer.next === undefined ? {} : { next: answer.next }) },
+        };
+      }
+    }
+    return undefined;
+  };
+
+  /*
+   * A project job that a stop reaches while it goes (W1B-27, W2-05): it is
+   * given a signal it hears between its steps, and it is raced against the
+   * stop. Answers what the job answered, or `"stopped"` the moment a stop that
+   * names this agent — by its connection, its configuration or, paired, its
+   * record — or everyone is heard; the job finishes the step under way by
+   * itself, and nothing here waits for it.
+   *
+   * The record as the broker's decision point and status count it (W2U-37;
+   * PA-16, W2-19, W2-37): a person stops a paired agent under any name it
+   * connects by with a stop that names its record, `a_…`. Asked about the
+   * connection and the configuration only, a paired agent's recording went on
+   * to its end — the application's API called after the stop, the agent told
+   * six seconds later — while the broker refused its every call and its own
+   * status said it was stopped. The record is the one its introduction was
+   * answered with: no broker is asked when a stop is heard.
+   */
+  const untilStopped = async <T>(job: (signal: AbortSignal) => Promise<T>): Promise<T | "stopped"> => {
+    const me = (await helloBroker(introduced!)).principal as { id: string; configuration?: string; agent?: string };
+    const stateDir = brokerStateDir();
+    const controller = new AbortController();
+    let stopped!: () => void;
+    const ended = new Promise<"stopped">((done) => (stopped = () => done("stopped")));
+    const check = (): void => {
+      if (controller.signal.aborted) return;
+      const stop = readStop(stateDir);
+      if (isStopped(stop, me.id, me.configuration) || (me.agent !== undefined && stop.agents.includes(me.agent))) {
+        controller.abort();
+        stopped();
+      }
+    };
+    const unwatch = await watching(stateDir, check);
+    try {
+      /*
+       * A stop that came while this registered — reading this process's start
+       * the first time takes a moment (W2U-64) — is heard now, and the job is
+       * not begun.
+       */
+      check();
+      if (controller.signal.aborted) return "stopped";
+      const going = job(controller.signal);
+      // A job ended by a stop still finishes its step and writes what it must; nothing waits on it.
+      going.catch(() => undefined);
+      return await Promise.race([going, ended]);
+    } finally {
+      unwatch();
+    }
+  };
+
+  /*
+   * Which tools this server lists (design §14.2; CA-K06): a client sees only
+   * what its profile includes. `--profile` only labelled the client record;
+   * every server listed every tool it had.
+   */
+  const profiles = new Set<McpProfileName>(options.profiles ?? (root === undefined ? ["surface"] : ["surface", "automation"]));
+
+  if (root !== undefined && profiles.has("automation")) {
     server.registerTool(
       "yam_compile",
       {
@@ -551,6 +748,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ write }) => {
+        const refused = await decideProject("yam_compile");
+        if (refused !== undefined) return text(refused);
         const project0 = await project();
         const compiled = compileProject(project0, { stable: true });
         const diagnostics = [...project0.diagnostics, ...compiled.diagnostics];
@@ -587,6 +786,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         inputSchema: {},
       },
       async () => {
+        const refused = await decideProject("yam_lint");
+        if (refused !== undefined) return text(refused);
         const project0 = await project();
         const compiled = compileProject(project0, { stable: true });
         return text({
@@ -618,13 +819,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ flows, stories, inputs }) => {
+        const refused = await decideProject("yam_run");
+        if (refused !== undefined) return text(refused);
         const { runProject } = await import("@svatah/yam");
-        const outcome = await runProject(await project(), {
-          ...(flows === undefined ? {} : { flows }),
-          ...(stories === undefined ? {} : { stories }),
-          ...(inputs === undefined ? {} : { inputs }),
-          log: (message) => io.err(`  ${message}`),
-        });
+        const outcome = await untilStopped(async (signal) =>
+          await runProject(await project(), {
+            ...(flows === undefined ? {} : { flows }),
+            ...(stories === undefined ? {} : { stories }),
+            ...(inputs === undefined ? {} : { inputs }),
+            log: (message) => io.err(`  ${message}`),
+            signal,
+          }),
+        );
+        if (outcome === "stopped") return text(STOPPED_RUN);
         return text({
           runId: outcome.runId,
           directory: outcome.directory,
@@ -679,32 +886,40 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ flows, stories, rebind, gateway, inputs }) => {
+        const refused = await decideProject("yam_record");
+        if (refused !== undefined) return text(refused);
         const { serviceRecord } = await import("@svatah/yam");
-        const report = (await serviceRecord(await project(), {
-          ...(flows === undefined ? {} : { flows }),
-          ...(stories === undefined ? {} : { stories }),
-          ...(rebind === undefined ? {} : { rebind }),
-          /*
-           * Never `human`, whatever the host looks like.
-           *
-           * The schema does not offer it, and the default is named here rather
-           * than left to `gatewayForRecording`, whose default reaches for a
-           * person when one could be at the terminal. Under an MCP session
-           * nobody is: the recorder would open a browser and wait for a click
-           * that never comes. Only the credential *probe* is borrowed — which
-           * gateway suits which situation stays where it was.
-           */
-          gateway: gateway ?? (credentialInEnvironment() ? "anthropic" : "fake"),
-          ...(inputs === undefined ? {} : { inputs }),
-          log: (message) => io.err(`  ${message}`),
-        })) as {
-          gateway: { name: string; model: string; real: boolean };
-          totals: Record<string, number>;
-          complete: boolean;
-          stoppedBecause?: string;
-          written: readonly string[];
-          steps: ReadonlyArray<{ story: string; text: string; status: string }>;
-        };
+        // A stop ends it as it ends a run (W2-05): between steps, and before a step acts.
+        const report = await untilStopped(
+          async (signal) =>
+            (await serviceRecord(await project(), {
+              ...(flows === undefined ? {} : { flows }),
+              ...(stories === undefined ? {} : { stories }),
+              ...(rebind === undefined ? {} : { rebind }),
+              /*
+               * Never `human`, whatever the host looks like.
+               *
+               * The schema does not offer it, and the default is named here rather
+               * than left to `gatewayForRecording`, whose default reaches for a
+               * person when one could be at the terminal. Under an MCP session
+               * nobody is: the recorder would open a browser and wait for a click
+               * that never comes. Only the credential *probe* is borrowed — which
+               * gateway suits which situation stays where it was.
+               */
+              gateway: gateway ?? (credentialInEnvironment() ? "anthropic" : "fake"),
+              ...(inputs === undefined ? {} : { inputs }),
+              log: (message) => io.err(`  ${message}`),
+              signal,
+            })) as {
+              gateway: { name: string; model: string; real: boolean };
+              totals: Record<string, number>;
+              complete: boolean;
+              stoppedBecause?: string;
+              written: readonly string[];
+              steps: ReadonlyArray<{ story: string; text: string; status: string }>;
+            },
+        );
+        if (report === "stopped") return text(STOPPED_RECORDING);
         return text({
           /*
            * Which gateway decided, and whether it was a model at all (REQ-PKG-4).
@@ -759,19 +974,27 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ runId, apply, useModel, inputs }) => {
+        const refused = await decideProject("yam_heal");
+        if (refused !== undefined) return text(refused);
         const { serviceHeal } = await import("@svatah/yam");
-        const report = (await serviceHeal(await project(), {
-          runId,
-          ...(apply === undefined ? {} : { apply }),
-          ...(useModel === undefined ? {} : { useModel }),
-          ...(inputs === undefined ? {} : { inputs }),
-        })) as {
-          totals: Record<string, number>;
-          applied: boolean;
-          usedModel: boolean;
-          diff: string;
-          results: ReadonlyArray<{ id: string; phrase?: string; outcome: string; score?: number }>;
-        };
+        // A stop ends it as it ends a run (W2-05): no failure is begun after it, and no repair is written.
+        const report = await untilStopped(
+          async (signal) =>
+            (await serviceHeal(await project(), {
+              runId,
+              ...(apply === undefined ? {} : { apply }),
+              ...(useModel === undefined ? {} : { useModel }),
+              ...(inputs === undefined ? {} : { inputs }),
+              signal,
+            })) as {
+              totals: Record<string, number>;
+              applied: boolean;
+              usedModel: boolean;
+              diff: string;
+              results: ReadonlyArray<{ id: string; phrase?: string; outcome: string; score?: number }>;
+            },
+        );
+        if (report === "stopped") return text(STOPPED_HEAL);
         return text({
           applied: report.applied,
           usedModel: report.usedModel,
@@ -799,6 +1022,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ id }) => {
+        const refused = await decideProject("yam_bindings");
+        if (refused !== undefined) return text(refused);
         const { BindingsStore } = await import("@svatah/yam-bindings");
         const project0 = await project();
         const store = BindingsStore.load(resolve(project0.root, project0.config.bindings.dir));
@@ -823,6 +1048,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
         },
       },
       async ({ runId }) => {
+        const refused = await decideProject("yam_results");
+        if (refused !== undefined) return text(refused);
         const { existsSync, readdirSync, readFileSync } = await import("node:fs");
         const project0 = await project();
         const runs = resolve(project0.root, project0.config.run.outputDir);
@@ -855,6 +1082,49 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       },
     );
   }
+
+  /* ── access, about this agent only (design §14.1) ───────────────────── */
+
+  /*
+   * Two tools, both about the caller itself. Nothing an agent can call over
+   * MCP grants, approves, revokes, stops, resumes or shares (PA-14): those are
+   * a person's, from Yam or their own terminal, and are not even listed here.
+   */
+  server.registerTool(
+    "access_status",
+    {
+      title: "What I may do",
+      description:
+        "What you may do without asking, the requests you are waiting on, whether agents are stopped, " +
+        "and whether a person is watching who could answer a request now.",
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      inputSchema: {},
+    },
+    async () => text(await accessCall("GET", "/access")),
+  );
+
+  server.registerTool(
+    "access_request",
+    {
+      title: "Ask for access",
+      description:
+        "Ask the person, once, for what a task needs, before you start it: each ask is a permission and " +
+        "what it covers (an application, a program, an address), with your reason in your own words. " +
+        "The person answers in Yam; check with access_status. Asking for one of screen.view, " +
+        "input.pointer or input.keyboard on an application asks to use that application.",
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      inputSchema: {
+        asks: z
+          .array(z.object({ permission: z.enum(PERMISSION_NAMES as [Permission, ...Permission[]]), scope: z.array(z.string()).min(1) }))
+          .min(1)
+          .describe("What the task needs"),
+        until: z.string().optional().describe("How long: disconnect (the default), or a duration such as 2h"),
+        reason: z.string().max(2000).describe("Why, in your own words; the person sees it labelled as yours"),
+      },
+    },
+    async ({ asks, until, reason }) =>
+      text(await accessCall("POST", "/access/requests", { asks, reason, ...(until === undefined ? {} : { until }) })),
+  );
 
   /* ── the surface tools, driven from the operation catalogue ──────────── */
 
@@ -894,10 +1164,20 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           .string()
           .optional()
           .describe("Join a browser that is already running, by its DevTools endpoint"),
+        /*
+         * The whole screen (computer-control design §10.1). Named here so it
+         * reaches the broker, whose decision point decides it (CA-K05): left
+         * out, the SDK drops the key and the call became a connect that names
+         * no target, which opens a blank browser and answers `succeeded`.
+         */
+        display: z
+          .string()
+          .optional()
+          .describe("The whole screen: primary, or a display id such as :99. Seeing it needs a person's permission."),
         adapter: z
           .string()
           .optional()
-          .describe("Adapter to use (playwright, bidi, appium, uia, ax, http, process)"),
+          .describe("Adapter to use (playwright, bidi, appium, uia, ax, atspi, http, process, display)"),
         headed: z.boolean().optional().describe("Run in headed mode"),
         /*
          * How to start the target, as the design's typed nested object (T22).
@@ -922,20 +1202,33 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           })
           .optional()
           .describe("How to start the target"),
+        secrets: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            "Values that must never be echoed or recorded, such as a token in the url, the " +
+              "endpoint or the program's arguments.",
+          ),
         intent: OPTIONAL_INTENT,
       },
     },
     // `intent` is accepted and unused here: connect starts a session, and a
     // sentence describes a step. Taking it keeps one shape across the tools.
-    async ({ url, app, attach, adapter, headed, launch }) => {
-      const refused = launchRefusal({ url, app, attach, adapter, launch }, options);
-      if (refused !== undefined) return text(refusal("PERMISSION_REQUIRED", refused));
+    async ({ url, app, attach, display, adapter, headed, launch, secrets }) => {
+      /*
+       * What this server's flags do not allow is the broker's to answer, not
+       * this server's (PA-07): with a person watching it is asked rather than
+       * refused, and with nobody watching the broker refuses with today's
+       * message, word for word, and a request the person can still answer.
+       * Refusing here first — the faster answer CA-F04 kept — would make no
+       * request at all.
+       */
       /*
        * Not a second way onto a target somebody holds (SF-13). A hold is kept
        * per session, so a fresh session on the same running application or
        * browser was an unheld one — around the person who had taken it back.
        */
-      const target = targetIdFor({ adapter, app, attach });
+      const target = targetIdFor({ adapter, app, attach, ...(display === undefined ? {} : { display }) });
       if (target !== undefined) {
         const listed = await call("sessions", {});
         const rows = ((listed as { result?: { sessions?: unknown[] } }).result?.sessions ?? []) as Array<{
@@ -957,7 +1250,17 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
        * holds a model credential or a service token.
        */
       const started = adapter === "process" ? { ...(launch ?? {}), inheritEnv: false } : launch;
-      const result = await call("connect", { url, app, attach, adapter, headed, launch: started });
+      // What it declared secret goes to the broker with it, which keeps it out of every record (W1B-32).
+      const result = await call("connect", {
+        url,
+        app,
+        attach,
+        ...(display === undefined ? {} : { display }),
+        adapter,
+        headed,
+        launch: started,
+        ...(secrets === undefined ? {} : { secrets }),
+      });
       const opened = (result as { result?: { sessionId?: string } }).result?.sessionId;
       if (opened !== undefined) io.err(`surface session opened: ${opened}`);
       return text(result);
@@ -1029,22 +1332,15 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           refusal("INVALID_ARGUMENT", "Take a screenshot with `surface_screenshot`, which returns the image.", session),
         );
       }
-      if (action === "navigate") {
-        for (const url of urlsIn(args?.["url"])) {
-          const refused = urlRefusal(url, options);
-          if (refused !== undefined) return text(refusal("PERMISSION_REQUIRED", refused, session));
-        }
-      }
-      if (action === "upload" && options.allowUpload !== true) {
-        return text(
-          refusal(
-            "PERMISSION_REQUIRED",
-            "An agent may not put a file from this machine into a page through this server; start it " +
-              "with --allow-upload to allow it.",
-            session,
-          ),
-        );
-      }
+      /*
+       * A page this server's flags do not allow, and an upload, are the
+       * broker's to answer (PA-07), as a connect is. MCP refused a navigation
+       * here first, with the same code and message, but without the broker's
+       * `details` and `next` and in no audit entry, so an agent through MCP
+       * was not told that the same call would never succeed, and its attempt
+       * was not recorded (the wave 3b verification, W3B-40). The broker
+       * refuses it the same, word for word, through every path.
+       */
       const before = await evidenceBefore(intent, session, ref);
       const result = await call("act", {
         session, action, ref, args, ref2, holder: holderName(),
@@ -1279,13 +1575,12 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
   );
 
   /*
-   * Where this server keeps its screenshots: beside the trajectory when there
-   * is one, and in a directory of its own under the system's temporary one
-   * when there is not.
+   * Where screenshots are kept: beside the trajectory when there is one, as
+   * its evidence; otherwise where the broker stored them. The broker chooses
+   * every path it writes (PA-20, design §11.5); this server used to keep its
+   * own directory under the system's temporary one, which nothing cleaned.
    */
-  const screenshotDir = trajectory !== undefined
-    ? join(dirname(trajectory.path), "screenshots")
-    : join(tmpdir(), "yam-mcp", sessionId, "screenshots");
+  const screenshotDir = trajectory !== undefined ? join(dirname(trajectory.path), "screenshots") : undefined;
   let screenshots = 0;
 
   server.registerTool(
@@ -1313,12 +1608,19 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
      * approves read-only tools without asking.
      */
     async ({ session }) => {
-      mkdirSync(screenshotDir, { recursive: true });
-      screenshots += 1;
-      const png = join(screenshotDir, `${Date.now()}-${screenshots}.png`);
-      const result = await call("screenshot", { session, path: png });
+      const result = await call("screenshot", { session });
       if (result["status"] !== "succeeded") return text(result);
-      if (!existsSync(png)) {
+      const stored = (result["result"] as { path?: unknown } | undefined)?.path;
+      let png = typeof stored === "string" ? stored : "";
+      if (png !== "" && existsSync(png) && screenshotDir !== undefined) {
+        mkdirSync(screenshotDir, { recursive: true });
+        screenshots += 1;
+        const kept = join(screenshotDir, `${Date.now()}-${screenshots}.png`);
+        copyFileSync(png, kept);
+        rmSync(png, { force: true });
+        png = kept;
+      }
+      if (png === "" || !existsSync(png)) {
         // An adapter that said it succeeded and wrote nothing (the UIA bridge
         // swallowed a capture failure) has not taken a screenshot.
         return text({
@@ -1336,7 +1638,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       const isPng = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
       const kept = isPng ? png : png.replace(/\.png$/, ".txt");
       if (!isPng) renameSync(png, kept);
-      const answered = text({ ...result, result: { path: kept } });
+      // A display session's frame stays with the path: where the image sits, its scale, what was not shared (design §11).
+      const answered = text({ ...result, result: { ...((result["result"] as Record<string, unknown> | undefined) ?? {}), path: kept } });
       if (!isPng) {
         return { ...answered, content: [...answered.content, { type: "text" as const, text: bytes.toString("utf8") }] };
       }
@@ -1355,6 +1658,54 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
       };
     },
   );
+
+  if (profiles.has("computer")) {
+    /*
+     * `surface_input`, the operation itself (design §12.1): a batch of up to
+     * fifty pointer and key events on a session, decided by the broker as one
+     * and asked about once. The `computer` profile's, with the seventeen
+     * computer-use tools mapped onto it.
+     */
+    server.registerTool(
+      "surface_input",
+      {
+        title: "Point and type on the screen",
+        description:
+          "Run a batch of pointer and key events on a display session from surface_connect {display: \"primary\"}: " +
+          "points in a screenshot's pixels (`frame` names which; the latest by default). Yam asks the person once for " +
+          "the whole batch when it needs to, runs the events in order, and stops at the first that is refused. " +
+          "Keys go to the window that has the keyboard: where nothing gives a new window the keyboard, click it first. " +
+          "Where the desktop brings a window forward on a click, it may pass the click on a moment later, to whatever window is under the point then; " +
+          "look at the screen again before your next click.",
+        annotations: { title: "Point and type on the screen", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+        inputSchema: {
+          session: z.string().min(1).describe("A display session from surface_connect"),
+          frame: z.string().min(1).optional().describe("The screenshot every point is in, by its frame id"),
+          events: z.array(inputEventSchema).min(1).max(INPUT_EVENTS_MAX).describe("Up to fifty events, run in order"),
+          screenshot: z.boolean().optional().describe("Return a fresh screenshot once the screen settles"),
+          secrets: z.array(z.string().min(1)).optional().describe("Values that must never be echoed or recorded, such as a password you type"),
+          intent: OPTIONAL_INTENT,
+        },
+      },
+      async ({ session, frame, events, screenshot, secrets }) => {
+        const result = await call("input", {
+          session,
+          ...(frame === undefined ? {} : { frame }),
+          events,
+          ...(screenshot === undefined ? {} : { screenshot }),
+          ...(secrets === undefined ? {} : { secrets }),
+          holder: holderName(),
+        });
+        const path = (result["result"] as { path?: unknown } | undefined)?.path;
+        const answered = text(result);
+        if (typeof path !== "string" || !existsSync(path)) return answered;
+        const bytes = readFileSync(path);
+        rmSync(path, { force: true });
+        return { ...answered, content: [...answered.content, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" }] };
+      },
+    );
+    registerComputerTools(server, { call, text, holder: holderName });
+  }
 
   if (trajectory) {
     server.registerTool(
@@ -1376,6 +1727,8 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
     close: async () => {
       // Sessions are the broker's, not this process's (SF-05): an agent that
       // disconnects leaves what it opened for the person to see and close.
+      // The broker is told the agent left, so its host stops lending it a name.
+      if (introduced !== undefined) await goodbyeBroker(introduced);
     },
   };
 }
@@ -1403,9 +1756,25 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
    * no project at all.
    */
   const root = args.command[0];
+  // The tools it lists (design §14.2): a profile that is no profile is said, and nothing starts.
+  const profiles = profilesFrom(stringOption(args, "profile"), root !== undefined);
+  if ("unknown" in profiles) {
+    io.err(`"${profiles.unknown}" is not a tool profile; use surface, computer or automation, comma-separated.`);
+    return EXIT.usage;
+  }
+  const key = process.env[AGENT_KEY_VARIABLE];
+  // Read once and out of the environment: nothing this server starts is handed the credential.
+  delete process.env[AGENT_KEY_VARIABLE];
   const built = await buildMcpServer({
     ...(root === undefined ? {} : { root }),
     io,
+    profiles,
+    // Its own process, started by its host over stdio: the host is its parent (design §3.4).
+    transport: "stdio",
+    // A paired agent's credential, from the configuration its host started it with (PA-16).
+    ...(key === undefined || key === "" ? {} : { agentKey: key }),
+    // A run's own registry, beside the account's: its stops and views reach a broker this starts.
+    ...((process.env["YAM_STOP_REGISTRY"] ?? "") === "" ? {} : { brokerRegistry: process.env["YAM_STOP_REGISTRY"]! }),
     ...policyFrom(args),
     ...(stringOption(args, "trajectory") === undefined
       ? {}
@@ -1447,18 +1816,32 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   const record = (): void => {
     writeClient({
       id,
-      name: stringOption(args, "client") ?? "an MCP client",
+      // The client's own name once it has initialized, marked as an agent's (CA-F03).
+      name: stringOption(args, "client") ?? agentHolder(built.server.server.getClientVersion()?.name),
       transport: "stdio",
       profile: stringOption(args, "profile") ?? "surface",
       since: new Date().toISOString(),
     });
   };
   record();
+  // Again once the client has said who it is.
+  built.server.server.oninitialized = record;
   const heartbeat = setInterval(record, 10_000);
   heartbeat.unref();
 
+  /*
+   * Until the agent goes (W3B-42). A host ends a stdio server by closing its
+   * input — the MCP SDK's client does, and signals only two seconds later —
+   * and a host that dies closes it too; the SDK's stdio transport does not
+   * close on that. With nothing else to wait for, the process ended a tenth of
+   * a second later without the goodbye below, so the broker never heard the
+   * agent leave: its display session and helper stayed open, and the app's
+   * answers inert for an agent that had gone.
+   */
   await new Promise<void>((done) => {
     transport.onclose = () => done();
+    process.stdin.once("end", () => done());
+    process.stdin.once("close", () => done());
     process.once("SIGINT", () => done());
     process.once("SIGTERM", () => done());
   });
@@ -1466,10 +1849,22 @@ export async function mcpCommand(args: ParsedArgs, io: CommandIo): Promise<ExitC
   clearInterval(heartbeat);
   removeClient(id);
   await built.close();
+  /*
+   * And its input let go of, so the process ends once the goodbye is said: a
+   * signal took the place of ending it, and the input, still open, kept it
+   * running until its host killed it.
+   */
+  await transport.close();
   return EXIT.ok;
 }
 
-/** `--allow-program` (repeatable) and `--allow-file-urls`, as a launch policy (SF-15). */
+/**
+ * `--allow-program` (repeatable) and `--allow-file-urls`, as a launch policy
+ * (SF-15); and `--grant <permission>[=<scope>[,<scope>…]]` (repeatable;
+ * design §5.3, PA-06). Every grant of computer control, and what
+ * `--allow-program` and `--allow-app` allow, is held as asking until a person
+ * confirms this configuration (`yam access confirm`; D10).
+ */
 export function policyFrom(args: ParsedArgs): LaunchPolicy {
   const list = (name: string): string[] =>
     stringOptions(args, name)
@@ -1478,7 +1873,10 @@ export function policyFrom(args: ParsedArgs): LaunchPolicy {
       .filter((one) => one !== "");
   const programs = list("allow-program");
   const apps = list("allow-app");
+  // A grant's scope is itself a list, so `--grant` is split on its own and never on its commas.
+  const grants = stringOptions(args, "grant").map((one) => one.trim()).filter((one) => one !== "");
   return {
+    ...(grants.length === 0 ? {} : { grants }),
     ...(programs.length === 0 ? {} : { allowPrograms: programs }),
     ...(apps.length === 0 ? {} : { allowApps: apps }),
     ...(boolOption(args, "allow-file-urls") ? { allowFileUrls: true } : {}),

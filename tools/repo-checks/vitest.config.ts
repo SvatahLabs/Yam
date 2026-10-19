@@ -15,6 +15,13 @@ import { defineConfig } from "vitest/config";
  */
 const BROKER_STATE_DIR = `${tmpdir()}/yam-broker-repo-checks-${String(process.pid)}`;
 process.env["YAM_BROKER_STATE_DIR"] = BROKER_STATE_DIR;
+/*
+ * And a registry of this run's own (W3A-05): a broker the command line starts
+ * here joins one inside whatever broker state it has — this run's, or a test
+ * file's own — rather than the account's, which only a person's own Yam reads.
+ */
+const TEST_REGISTRY = "1";
+process.env["YAM_TEST_REGISTRY"] = TEST_REGISTRY;
 
 /*
  * A trust store of this run's own, so a `yam init` in a temporary directory is
@@ -25,7 +32,7 @@ process.env["YAM_TRUST_STORE"] = TRUST_STORE;
 
 export default defineConfig({
   test: {
-    env: { YAM_BROKER_STATE_DIR: BROKER_STATE_DIR, YAM_TRUST_STORE: TRUST_STORE },
+    env: { YAM_BROKER_STATE_DIR: BROKER_STATE_DIR, YAM_TEST_REGISTRY: TEST_REGISTRY, YAM_TRUST_STORE: TRUST_STORE },
     /* …and it dies with the run, so ten runs are not ten brokers. */
     globalSetup: ["../../scripts/vitest-broker.mjs"],
     // The boundary check shells out to eslint over the whole workspace.

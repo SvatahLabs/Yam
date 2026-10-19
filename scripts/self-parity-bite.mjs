@@ -22,6 +22,18 @@
  * sides then disagree about one check, and the gate must exit 1 and print both
  * verdicts with the evidence each side gave.
  *
+ * ## On a profile and a broker of its own (W2U-40)
+ *
+ * The gate's Yam side runs the copy, which starts the app from its
+ * `app.launch` through LaunchServices — and so used to start it on the
+ * person's own profile, broker state and stop registry, opening whatever
+ * project they had opened last as "the first recent project". The copy's
+ * `app.launch` now names a throwaway profile (`scripts/lib/app-profile.mjs`)
+ * with the fixtures project in its Recent list, and that profile's broker,
+ * gone when the run is with anything still running on it. A Yam side that
+ * finds a Yam already up drives that one instead of launching its own, so the
+ * run refuses to start beside a Yam it did not start.
+ *
  * Exit 0 when the gate bit — that is, when a *broken* suite made it fail.
  */
 import { spawnSync } from "node:child_process";
@@ -29,13 +41,23 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { copyProjectParts } from "./lib/self-project.mjs";
+import { besideAnotherYam, throwawayProfile, yamsRunning } from "./lib/app-profile.mjs";
+import { copyProjectParts, launchedOn } from "./lib/self-project.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const source = join(ROOT, "evals", "self");
 const bundle = join(ROOT, "apps", "desktop", "out", "Yam-darwin-arm64", "Yam.app");
 const keep = process.argv.includes("--keep");
+
+const others = yamsRunning("Yam");
+if (others.length > 0) {
+  process.stderr.write(`${besideAnotherYam("The parity bite", others)}\n`);
+  process.exit(2);
+}
+/** The app's profile, with the fixtures project first in its Recent list, and its broker. */
+const profile = throwawayProfile({ prefix: "yam-parity-bite-profile-", recentProjects: [join(ROOT, "evals", "fixtures")] });
+process.on("exit", () => profile.remove());
 
 const scratch = mkdtempSync(join(tmpdir(), "yam-parity-bite-"));
 const project = join(scratch, "self");
@@ -45,12 +67,10 @@ if (skipped.length > 0) {
   process.stderr.write(`the self project has no ${skipped.join(", ")}; copied without\n`);
 }
 cpSync(join(source, "data.yaml"), join(project, "data.yaml"));
+// The app the copy launches runs on the profile, with its broker: `open` passes it none of ours (W2U-40).
 writeFileSync(
   join(project, "yam.config.yaml"),
-  readFileSync(join(source, "yam.config.yaml"), "utf8").replace(
-    /bundle: ".*"/,
-    `bundle: ${JSON.stringify(bundle)}`,
-  ),
+  launchedOn(readFileSync(join(source, "yam.config.yaml"), "utf8"), { bundle, args: profile.args, env: profile.env }),
   "utf8",
 );
 
@@ -102,9 +122,12 @@ const report = join(scratch, "parity.md");
 const ran = spawnSync(
   process.execPath,
   [cli, "eval", "self", "--catalogue", catalogue, "--report", report],
-  { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 },
+  // The profile's broker, for anything the command line starts itself.
+  { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...profile.env } },
 );
 process.stderr.write(`${ran.stdout ?? ""}${ran.stderr ?? ""}`);
+// The app the Yam side launched, if its session left it up: this run's, and only this run's.
+profile.quit({ gracefulMs: 20_000, signalMs: 10_000 });
 
 const text = readFileSync(report, "utf8");
 const bit =

@@ -18,8 +18,8 @@ import {
   Table,
   TabStrip,
 } from "@svatah/yam-ui";
-import { useEffect, useState } from "react";
-import { ago } from "@svatah/yam-screens";
+import { Fragment, useEffect, useState } from "react";
+import { ago, plural } from "@svatah/yam-screens";
 import type { Action, FlowsState, ScreenParams } from "@svatah/yam-screens";
 
 export interface FlowsProps {
@@ -42,7 +42,7 @@ export interface FlowsProps {
   readonly onTab: (tab: "editor" | "plan" | "history") => void;
 }
 
-import { Toolbar } from "./parts.js";
+import { Breakable, Toolbar } from "./parts.js";
 
 export function FlowsScreen(props: FlowsProps): React.JSX.Element {
   const { state } = props;
@@ -109,7 +109,7 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             rowKey={(row) => row.file}
             selected={state.file ?? ""}
             onSelect={(file) => props.onParams({ ...props.params, file, selected: undefined })}
-            empty="No flow files yet. Press New flow, or run `yam init` to write one."
+            empty="No flow files yet. Press Record to write one from what you do."
             columns={[
               {
                 key: "name",
@@ -123,7 +123,9 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
                  */
                 cell: (row) => (
                   <span className="sv-flow-row">
-                    <span className="sv-flow-name">{row.name}</span>
+                    <span className="sv-flow-name">
+                      <Breakable text={row.name} />
+                    </span>
                     <span className="sv-flow-meta">
                       {[...row.meta, ago(row.lastRunAt, Date.now())]
                         .filter((one) => one !== undefined)
@@ -172,11 +174,12 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             <span className="sv-spacer" />
             <Pill
               tone={state.lint.some((one) => one.severity === "error") ? "fail" : "pass"}
-              label={`${state.lint.filter((one) => one.severity === "error").length} errors`}
+              // "1 error", not "1 errors" (W2U-86).
+              label={plural(state.lint.filter((one) => one.severity === "error").length, "error")}
             />
             <Pill
               tone={state.lint.some((one) => one.severity === "warning") ? "abort" : "pass"}
-              label={`${state.lint.filter((one) => one.severity === "warning").length} warnings`}
+              label={plural(state.lint.filter((one) => one.severity === "warning").length, "warning")}
             />
           </div>
           <ul className="sv-lint" id="flows-lint" aria-label="Lint diagnostics">
@@ -185,15 +188,42 @@ export function FlowsScreen(props: FlowsProps): React.JSX.Element {
             ) : (
               state.lint.slice(0, 8).map((one, at) => (
                 <li key={`${one.code ?? ""}-${one.line ?? at}`}>
-                  <span className="sv-mono sv-lint-line">{one.line ?? ""}</span>
+                  {/* Line 0 is the whole file: there is no line to name (W2U-81). */}
+                  <span className="sv-mono sv-lint-line">{one.line === undefined || one.line < 1 ? "" : one.line}</span>
                   <span className="sv-lint-code">{one.code ?? ""}</span>
-                  <span>{one.message ?? ""}</span>
+                  <span>
+                    <LintMessage text={one.message ?? ""} />
+                  </span>
                 </li>
               ))
             )}
           </ul>
         </div>
       </div>
+    </>
+  );
+}
+
+/**
+ * What a lint says, with what it marks `like this` drawn as code (W2U-81) and
+ * every value in it free to break after its punctuation (W3A-68): a variable's
+ * name, `${YAM_SAMPLE_PASSWORD}`, is one long word to a browser, and at
+ * 1100×760 it ran past the lint pane's edge.
+ */
+function LintMessage({ text }: { readonly text: string }): React.JSX.Element {
+  return (
+    <>
+      {text.split(/`([^`\n]+)`/g).map((part, at) =>
+        at % 2 === 1 ? (
+          <code key={at} className="sv-mono">
+            <Breakable text={part} />
+          </code>
+        ) : (
+          <Fragment key={at}>
+            <Breakable text={part} />
+          </Fragment>
+        ),
+      )}
     </>
   );
 }
@@ -272,7 +302,8 @@ function ReadOnlyEditor({
   readonly onSelect: (line: number) => void;
 }): React.JSX.Element {
   return (
-    <div className="sv-code" id="flows-editor" aria-label="Flow editor">
+    // The flow's own text, the person's file, shown as it is (EX-04's `yours`).
+    <div className="sv-code sv-code-read" id="flows-editor" aria-label="Flow editor" data-yours="true">
       {state.lines.map((line) => (
         <button
           key={line.line}
@@ -293,7 +324,16 @@ function ReadOnlyEditor({
               </span>
             )}
           </span>
-          <span className={`sv-code-text sv-code-${line.kind}`}>{line.text || " "}</span>
+          {/*
+           * A line wraps at the pane's edge (W3A-68), and code has runs with no
+           * space in them — `(onFailure=compensate:cancel` — that a browser
+           * breaks at none of their punctuation: where the edge fell inside
+           * one, the word under it broke, "ca/ncel" (W3B-15). It may break
+           * after its punctuation too, so a word is what it needs whole.
+           */}
+          <span className={`sv-code-text sv-code-${line.kind}`}>
+            {line.text === "" ? " " : <Breakable text={line.text} />}
+          </span>
           {line.warning === undefined ? null : (
             <span className="sv-code-warning">{line.warning}</span>
           )}
@@ -324,7 +364,13 @@ function Plan({ state }: { readonly state: FlowsState }): React.JSX.Element {
       label="Compiled steps"
       rows={steps}
       rowKey={(row) => String(row.line)}
-      empty="Nothing compiled for this file yet. Press Compile to see the steps it makes."
+      /*
+       * GET /plan compiles the project each time Flows loads, so an empty tab is
+       * a file that compiles to no steps, or no file open — not one waiting for
+       * a Compile, which Flows does not show anyway (W3A-78). What to do is on
+       * this screen: a file on the left, or Record on its bar.
+       */
+      empty="No compiled steps to show. Choose a flow file on the left, or press Record to write one: its steps show here once it compiles, and Lint, below, says what stops it."
       columns={[
         { key: "line", header: "line", align: "right", cell: (row) => row.line },
         { key: "text", header: "step", monospace: true, cell: (row) => row.text.trim() },
@@ -418,7 +464,8 @@ export function FlowsInspector({
                       tone={inspector.binding.verified ? "pass" : "abort"}
                       label={inspector.binding.verified ? "verified" : "unverified"}
                     />{" "}
-                    {inspector.binding.candidates.length} candidates
+                    {/* "1 candidate", not "1 candidates" (W2U-86's kind). */}
+                    {plural(inspector.binding.candidates.length, "candidate")}
                   </>
                 ),
             },

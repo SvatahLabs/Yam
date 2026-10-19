@@ -1,0 +1,146 @@
+/**
+ * The chip names what an agent is using in the room it has, and Stop stays
+ * where it is (design §16.2; W3A-47, from the wave 3a re-check of W2U-75).
+ *
+ * W2U-75 named what an agent holds as a person reads it — an app by its
+ * name, a page by its address — and an address can be longer than any
+ * window, as an agent's own name can be up to 80 characters (W2U-52). The
+ * chip drew its sentence whole, on one line: a page with a long address
+ * pushed Stop out of the small window, at 380×300 and at 380×254, and off the
+ * main window at 200 %. The chip now gives way before Stop does, as the
+ * cockpit's status line does (W2U-52): the agent's own name first, then what
+ * it is using, each shortened with "…", the whole sentence a hover away and
+ * in what a screen reader hears.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium, type Browser } from "@playwright/test";
+import { bridgeScript, buildRenderer, startHost, type SeeHost } from "./see/host.js";
+import { open } from "./see/run.js";
+import { SEE_NOW, SEE_STATES } from "./see/states.js";
+import { fitChipWords } from "../src/renderer/shell/Access.js";
+
+const SIZES = [
+  { name: "1280×800", width: 1280, height: 800, scale: 1, small: false },
+  { name: "900×680", width: 900, height: 680, scale: 1, small: false },
+  { name: "1280×800 at 200 %", width: 640, height: 400, scale: 2, small: false },
+  { name: "380×300", width: 380, height: 300, scale: 1, small: true },
+  { name: "380×254", width: 380, height: 254, scale: 1, small: true },
+];
+const MAIN = ["session-long-hold"];
+const SMALL = ["small-long-hold", "small-long-named-hold"];
+/** What the chip says whole, by state: the agent's name, then what it is using. */
+const WHOLE: Record<string, string> = {
+  "session-long-hold": "Visual Studio Code Insiders Agent Extension is using docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/edit#heading=h.quarterly",
+  "small-long-named-hold": "Visual Studio Code Insiders Agent Extension is using docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/edit#heading=h.quarterly",
+  "small-long-hold": "Claude Code is using docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/edit#heading=h.quarterly",
+};
+
+interface Seen {
+  readonly state: string;
+  readonly size: string;
+  /** Stop, wholly inside the window. */
+  readonly stopWhole: boolean;
+  /** The chip's words as drawn, and whether any of them is cut by the box they are in. */
+  readonly words: string;
+  readonly cut: boolean;
+  readonly label: string;
+  readonly title: string;
+}
+
+let renderer: ReturnType<typeof buildRenderer>;
+let host: SeeHost;
+let browser: Browser;
+const seen: Seen[] = [];
+
+beforeAll(async () => {
+  renderer = buildRenderer();
+  host = await startHost(renderer.dir);
+  browser = await chromium.launch();
+  for (const size of SIZES) {
+    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, colorScheme: "light", deviceScaleFactor: size.scale, reducedMotion: "reduce" });
+    await context.addInitScript(bridgeScript());
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(SEE_NOW));
+    for (const name of size.small ? SMALL : MAIN) {
+      const state = SEE_STATES.find((one) => one.name === name);
+      if (state === undefined) throw new Error(`no see state ${name}`);
+      await open(page, host, state, "light");
+      const one = await page.evaluate(() => {
+        const stop = document.querySelector("#access-chip-stop")?.getBoundingClientRect();
+        const words = document.querySelector<HTMLElement>(".sv-access-chip-words");
+        return {
+          stopWhole: stop !== undefined && stop.left >= 0 && stop.top >= 0 && stop.right <= innerWidth + 1 && stop.bottom <= innerHeight + 1 && stop.width > 0,
+          words: words?.textContent ?? "",
+          cut: words === null || words.scrollWidth > words.clientWidth + 1 || words.getBoundingClientRect().right > innerWidth + 1,
+          label: document.querySelector("#access-chip")?.getAttribute("aria-label") ?? "",
+          title: document.querySelector("#access-chip-open")?.getAttribute("title") ?? "",
+        };
+      });
+      seen.push({ state: name, size: size.name, ...one });
+    }
+    await context.close();
+  }
+}, 600_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await host?.close();
+  renderer?.remove();
+});
+
+describe("what an agent is using, named at its longest, on the chip (W3A-47)", () => {
+  it("leaves Stop wholly in the window, at every size and in the small window", () => {
+    expect(seen.filter((one) => !one.stopWhole).map((one) => `${one.state} at ${one.size}`), "Stop pushed out of the window").toEqual([]);
+  });
+
+  it("draws its words shortened rather than cut, the whole a hover away and in what a screen reader hears", () => {
+    for (const one of seen) {
+      const whole = WHOLE[one.state]!;
+      expect(one.cut, `${one.state} at ${one.size}: the chip's words are cut by their box`).toBe(false);
+      expect(one.label, `${one.state} at ${one.size}`).toBe(`Access: ${whole}`);
+      expect(one.title, `${one.state} at ${one.size}`).toBe(whole);
+      expect(one.words === whole || one.words.includes("…"), `${one.state} at ${one.size}: "${one.words}"`).toBe(true);
+    }
+  });
+
+  it("gives way with the agent's own name first, then what it is using, and shortens nothing that fits", () => {
+    const at = (state: string, size: string): string => seen.find((one) => one.state === state && one.size === size)?.words ?? "";
+    // Room for the whole sentence: nothing is shortened.
+    expect(at("session-long-hold", "1280×800")).toBe(WHOLE["session-long-hold"]);
+    // In the small window, a long name gives way first, to its first words, and what it is using keeps its start: the page's site.
+    expect(at("small-long-named-hold", "380×300")).toMatch(/^Visual Studio… is using docs\.google\.[^ ]*…$/);
+    // A short name is kept whole, and the address gives way.
+    expect(at("small-long-hold", "380×254")).toMatch(/^Claude Code is using docs\.google\.[^ ]*…$/);
+    // At 900×680 the name is kept whole, and the address gives way, keeping all it has room for.
+    expect(at("session-long-hold", "900×680")).toMatch(/^Visual Studio Code Insiders Agent Extension is using docs\.google\.com\/document\/d\/[^ ]+…$/);
+    // At 200 %, the address keeps its site and the start of its path, and the name gives way to its first words.
+    expect(at("session-long-hold", "1280×800 at 200 %")).toMatch(/^Visual Studio[^…]*… is using docs\.google\.com\/document\/d\/1aBcDeFgHiJk[^ ]*…$/);
+  });
+});
+
+describe("the order the chip's words give way in (W3A-47), counted in characters", () => {
+  const LONG = { agent: "Visual Studio Code Insiders Agent Extension", target: "docs.google.com/document/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789/edit#heading=h.quarterly" };
+  const chip = (agent: string, target: string) => ({ words: `${agent} is using ${target}`, agent, target });
+  const within = (room: number) => (text: string): boolean => text.length <= room;
+
+  it("keeps the words whole when they fit, and a fixed sentence too", () => {
+    expect(fitChipWords(chip("Claude Code", "TextEdit"), within(80))).toBe("Claude Code is using TextEdit");
+    expect(fitChipWords({ words: "1 request waiting" }, within(80))).toBe("1 request waiting");
+  });
+
+  it("keeps a page's site and the start of its path, then the agent's first words, then the rest of the address", () => {
+    const fitted = fitChipWords(chip(LONG.agent, LONG.target), within(100));
+    expect(fitted).toBe("Visual Studio Code Insiders Agent Extension is using docs.google.com/document/d/1aBcDeFgHiJkLmNoPqR…");
+    expect(fitChipWords(chip(LONG.agent, LONG.target), within(72))).toBe("Visual Studio Code… is using docs.google.com/document/d/1aBcDeFgHiJkLmN…");
+    expect(fitChipWords(chip(LONG.agent, LONG.target), within(40))).toBe("Visual Studio… is using docs.google.com…");
+    for (const room of [100, 72, 40]) expect(fitChipWords(chip(LONG.agent, LONG.target), within(room)).length).toBeLessThanOrEqual(room);
+  });
+
+  it("keeps a short name whole while the address gives way", () => {
+    expect(fitChipWords(chip("Claude Code", LONG.target), within(36))).toBe("Claude Code is using docs.google.co…");
+  });
+
+  it("shortens the name past its first words only when nothing else is left to give", () => {
+    expect(fitChipWords(chip(LONG.agent, LONG.target), within(24))).toBe("Visual… is using docs…");
+  });
+});

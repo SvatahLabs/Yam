@@ -41,7 +41,7 @@
  * argument and nothing else. Both allocators are given the vector; neither is
  * given a command line to parse.
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
 
 export interface PtyOptions {
   readonly command: string;
@@ -91,6 +91,35 @@ export interface PtyReadiness {
  * a platform check: what matters is whether the program is actually there.
  */
 export function ptyReadiness(prefer?: "expect" | "python3"): PtyReadiness {
+  return readinessWith(prefer, present) as PtyReadiness;
+}
+
+/** Is a program on this host, and does it answer its probe — without holding the caller's event loop. */
+function presentAsync(program: string, probe: readonly string[]): Promise<boolean> {
+  return new Promise((done) => {
+    execFile(program, [...probe], { encoding: "utf8", timeout: 10_000, windowsHide: true }, (error) => done(error === null));
+  });
+}
+
+/**
+ * `ptyReadiness`, asynchronously (PA-08, CA-F07). The broker opens terminals,
+ * and probing `expect` or `python3` with `spawnSync` held its event loop for
+ * as long as the probe took — so a stop waited behind it. The same answer, by
+ * the same probes; only the waiting moved off the loop.
+ */
+export async function ptyReadinessAsync(prefer?: "expect" | "python3"): Promise<PtyReadiness> {
+  return await readinessWith(prefer, presentAsync);
+}
+
+function readinessWith(prefer: "expect" | "python3" | undefined, has: (program: string, probe: readonly string[]) => boolean): PtyReadiness;
+function readinessWith(prefer: "expect" | "python3" | undefined, has: (program: string, probe: readonly string[]) => Promise<boolean>): Promise<PtyReadiness>;
+function readinessWith(
+  prefer: "expect" | "python3" | undefined,
+  has: (program: string, probe: readonly string[]) => boolean | Promise<boolean>,
+): PtyReadiness | Promise<PtyReadiness> {
+  // One body for both: a probe that answers at once is answered at once.
+  const then = <T, U>(value: T | Promise<T>, next: (one: T) => U | Promise<U>): U | Promise<U> =>
+    value instanceof Promise ? value.then(next) : next(value);
   /*
    * A caller may name the allocator (`YAM_PTY_ALLOCATOR`), which is how both of
    * them come to be *driven* on a host that has both rather than one being
@@ -113,22 +142,30 @@ export function ptyReadiness(prefer?: "expect" | "python3"): PtyReadiness {
   const named = prefer ?? (process.env["YAM_PTY_ALLOCATOR"] as "expect" | "python3" | undefined);
   if (named !== undefined) {
     const probe = named === "expect" ? ["-v"] : ["-c", "import pty"];
-    return present(named, probe)
-      ? { ready: true, allocator: named }
-      : {
-          ready: false,
-          reason: `\`${named}\` was asked for and is not on this host.`,
-        };
+    return then(has(named, probe), (found): PtyReadiness =>
+      found
+        ? { ready: true, allocator: named }
+        : {
+            ready: false,
+            reason: `\`${named}\` was asked for and is not on this host.`,
+          },
+    );
   }
-  if (present("expect", ["-v"])) return { ready: true, allocator: "expect" };
-  if (present("python3", ["-c", "import pty"])) return { ready: true, allocator: "python3" };
-  return {
-    ready: false,
-    reason:
-      "no pseudo-terminal could be allocated: `expect` is not on this host (it ships with macOS " +
-      "and is the `expect` package on Linux) and neither is a `python3` with its `pty` module. " +
-      "Install either one and this surface works with no further change.",
-  };
+  return then(has("expect", ["-v"]), (expect): PtyReadiness | Promise<PtyReadiness> =>
+    expect
+      ? { ready: true, allocator: "expect" }
+      : then(has("python3", ["-c", "import pty"]), (python): PtyReadiness =>
+          python
+            ? { ready: true, allocator: "python3" }
+            : {
+                ready: false,
+                reason:
+                  "no pseudo-terminal could be allocated: `expect` is not on this host (it ships with macOS " +
+                  "and is the `expect` package on Linux) and neither is a `python3` with its `pty` module. " +
+                  "Install either one and this surface works with no further change.",
+              },
+        ),
+  );
 }
 
 /**
@@ -212,8 +249,10 @@ const PYTHON_BRIDGE = [
 ].join("\n");
 
 /** Open a pseudo-terminal running the command. */
-export function openPty(options: PtyOptions & { allocator?: "expect" | "python3" }): Pty {
-  const readiness = ptyReadiness(options.allocator);
+export function openPty(options: PtyOptions & { allocator?: "expect" | "python3"; probed?: boolean }): Pty {
+  // A caller that has already probed (asynchronously) says so, and nothing is probed again here.
+  const readiness: PtyReadiness =
+    options.probed === true && options.allocator !== undefined ? { ready: true, allocator: options.allocator } : ptyReadiness(options.allocator);
   if (!readiness.ready) throw new Error(readiness.reason);
   const allocator = readiness.allocator!;
 

@@ -1,6 +1,6 @@
 # The experience: the app, the cockpit, and one brand
 
-Status: **implemented** — 25 of 26 tasks done and one partly, on 2026-09-12; the
+Status: **implemented** — 25 of 26 tasks done and one partly, on 2026-09-12; the **EX-03 to EX-08** (layout, words, errors, looked at, tried by people) were added on 2026-10-10 at the owner's word and are planned as the computer-control spec's [wave 2U](../computer-control/tasks.md#wave-2u--make-it-usable); they are not implemented.
 record of building it is [progress/wave-1.md](progress/wave-1.md) and the
 walkthrough is a command now (`evals/self/yam-on-yam/app-walk.mjs`). Written from
 a walkthrough of 2026-09-11 in
@@ -94,6 +94,48 @@ it had not.
 | CX-03 | P1 | **Where you are is on the screen.** The rail strip stays: a terminal has no window chrome to carry it, which is the argument that does *not* apply to the app. |
 | CX-04 | P1 | **The zero states instruct.** Each names the key that changes it, as `AX-07` requires of the app. |
 | CX-05 | P2 | **The two renderers agree about modes.** Which mode an action belongs to is the model's, read by both; `tools/repo-checks/test/action-modes.test.ts` holds them to it. |
+
+## Layout, words and errors (owner, 2026-10-10)
+
+Added after wave 2 of the computer-control work, when the owner looked at the
+app and said what this document's four properties had not caught: *"The Yam UI
+is not at all user friendly. The UX is confusing, the buttons overlap. The
+computer use UX also suffers from these issues."* Every check above reads the
+accessibility tree: whether a control exists, is named, is in order and does
+what it says. None looks at what a person sees. The screenshots wave 2's
+verification took show it plainly:
+
+- On Session, the address field runs under the *Adapter* menu at the default
+  window size, and has in every committed screenshot since September.
+- The status line printed a raw exception with a cache path in it
+  (`Could not launch chromium: browserType.launch: Executable doesn't exist at
+  /Users/…/ms-playwright/chromium-1248/…`), cut off at the window's edge.
+- The Access screen names a request `AR_45D98AD0EFC6DB0A91ED306C`, an expiry
+  `2026-10-10T23:52:34.903Z`, a broker `67187 · this one` in
+  `/var/folders/k8/c2g_8tx51kg…`, and a permission `program.start`; it says
+  "Yam, 0 cockpit, 0 watch".
+- The breadcrumb reads *Session / Session*; the header says *nothing connected ·
+  do*; two sessions show *ready* while the browser they need never started.
+- The cockpit cut its own zero states mid-word (*"Choo…"*), and its request
+  overlay showed one ask of three.
+
+So "usable" gains three properties, each checked on the packaged application
+and the cockpit as `EX-N1` requires, and two practices.
+
+| Property | Means | Checked as |
+|---|---|---|
+| **Legible** | What is drawn can be read: nothing overlaps, nothing is cut | The geometry of every control and its text, at two sizes and both themes |
+| **Plain** | What is said is in a person's words | Every rendered string against the vocabulary list |
+| **Recoverable** | A failure says what happened and what to do | Each failure a person can meet, injected, and what the screen then says |
+
+| ID | Priority | Requirement and acceptance condition |
+|---|---|---|
+| EX-03 | P0 | **Nothing overlaps and nothing is cut.** At 1280×800 and 1440×900, in light and dark, on every screen and in every state the screen fixtures produce (empty, one item, many, long names, an error, a request waiting, stopped, a view that is not a person's): no interactive control's box overlaps another's or another's label; no label, heading, button, tab or status text is clipped by its box; nothing a person needs lies outside a scroll they can reach; every target is at least 24×24 CSS pixels (WCAG 2.2, 2.5.8). A value may be shortened only where the whole of it is a hover or a focus away and can be copied. A geometry pass over the packaged app's DOM, in the gate, fails on any of these and names the screen, the state and the two elements. |
+| EX-04 | P0 | **A person's words.** No rendered string carries internal vocabulary: adapter names as names (`playwright`, `ax`, `appium`, `process`, `http`), permission identifiers (`program.start`), wave or task ids, process ids, temporary or repository paths, a request's or a session's id as its label, timestamps in ISO form, or exception text (`browserType.launch`, a stack frame). Identifiers sit behind *Copy id*; times read relative ("in 9 minutes") with the exact time a hover away; an agent is named by what the person called it, or the name it gives itself marked as such. Everything rendered goes through the words check, template literals included. Extends `REQ-CLI-9` and `SF-20` from the command line to every screen. |
+| EX-05 | P0 | **An error says what happened and what to do.** Every failure a person can meet maps to a sentence and an action — a button where one exists (*Install the browser Yam drives*, *Start Yam's broker again*, *Open the setting*) — with the raw message behind *Details*. The e2e injects each one (the browser missing, the broker unreachable, the service gone, a permission refused, a file unreadable) and checks the sentence, the action, and that no raw text is shown. A state that is not true is not shown: a session whose browser never started is not *ready*. |
+| EX-06 | P1 | **One word for one thing.** A glossary names each concept once across the app, the cockpit, the command line's person-facing words and the documentation, with the word a person sees and the word the code uses. A check fails on a retired term in rendered text. Renaming a concept a person sees is the owner's decision. |
+| EX-07 | P0 | **Looked at, every wave.** The contact sheet — every screen in every state at both sizes and both themes, from the code as committed — is regenerated in the same commit as the change that alters it, and a person reads it and signs it off in the wave's record. A baseline nobody looked at is not a baseline (computer-control W2-04). |
+| EX-08 | P0 | **Tried by people.** The owner and at least three other people, thinking aloud, do the first-use path (computer-control design §16.5) and the core tasks — connect a page, record and run a flow, pair an agent and answer its request, take a grant back, stop everything — on the packaged app. Each failure, hesitation over ten seconds or wrong turn is a finding with a task. A second round after the fixes measures the change. This is formative; computer-control CA-V05 stays the summative test. |
 
 ## Non-functional
 

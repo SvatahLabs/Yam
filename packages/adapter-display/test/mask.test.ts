@@ -1,0 +1,338 @@
+/**
+ * Masking and its canaries (CC-09; design §11.4; CA-K02's Done).
+ *
+ * Three canaries, each a window of a known colour, each contributing zero
+ * pixels to a screenshot of the display it sits on: one outside the scope,
+ * one the window system cannot attribute, and one that appears between the
+ * window listing and the grab. "Zero" two ways: the canary's colour counted
+ * in the frame, and a differential — the same scene with the canary drawn in
+ * two colours gives byte-identical frames. At scale 1.0 and at the computer
+ * profile's budget on a 2560×1600 display. Live on Xvfb, the same cases run
+ * against the X11 driver (CA-K04).
+ *
+ * Shown failing without the rule: `revealable` returning `undefined` for an
+ * out-of-scope owner lets the red canary through (counted, and the two
+ * colours differ); `maskImage` painting by `bounds` instead of `frameBounds`
+ * leaves the canary's frame (progress/wave-3a.md).
+ */
+import { describe, expect, it } from "vitest";
+import { FrameRefused, sameTable, takeFrame, type FrameSource } from "../src/capture.js";
+import { MASK_COLOUR, MASKED_REGIONS_MAX, countColour, maskImage } from "../src/mask.js";
+import { decodePng } from "../src/png.js";
+import type { GuardSet } from "../src/scope.js";
+import type { Box, Monitor, RawImage, WindowInfo } from "../src/types.js";
+
+type RGB = readonly [number, number, number];
+const ROOT: RGB = [10, 80, 160];
+const GREEN: RGB = [0, 200, 0];
+const RED: RGB = [255, 0, 0];
+const BLUE: RGB = [0, 0, 255];
+const MAGENTA: RGB = [255, 0, 255];
+const YELLOW: RGB = [250, 250, 0];
+const PURPLE: RGB = [120, 0, 120];
+
+const IN_SCOPE = { pid: 100, start: "t100", executable: "/usr/bin/editor" };
+const OTHER = { pid: 200, start: "t200", executable: "/usr/bin/mail" };
+const YAM = { pid: 300, start: "t300", executable: "/opt/Yam/yam" };
+
+const window = (id: string, owner: WindowInfo["owner"], bounds: Box, extra: Partial<WindowInfo> = {}): WindowInfo => ({
+  id,
+  ...(owner === undefined ? {} : { owner }),
+  bounds,
+  overrideRedirect: false,
+  opaque: true,
+  visible: true,
+  ...extra,
+});
+
+interface Painted {
+  readonly window: WindowInfo;
+  readonly colour: RGB;
+}
+
+/** Draw a scene: the root's colour, then each window's frame in its colour, bottom first. */
+function draw(width: number, height: number, scene: readonly Painted[]): RawImage {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) data.set([...ROOT, 255], i);
+  for (const { window: w, colour } of scene) {
+    if (!w.visible) continue;
+    const b = w.frameBounds ?? w.bounds;
+    for (let y = Math.max(0, b.y); y < Math.min(height, b.y + b.height); y += 1) {
+      for (let x = Math.max(0, b.x); x < Math.min(width, b.x + b.width); x += 1) data.set([...colour, 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+function source(width: number, height: number, listings: () => { listed: Painted[]; grabbed: Painted[] }): FrameSource {
+  const monitor: Monitor = { id: "primary", name: "Screen 0", bounds: { x: 0, y: 0, width, height }, scaleFactor: 1 };
+  let current: { listed: Painted[]; grabbed: Painted[] } | undefined;
+  return {
+    monitors: async () => [monitor],
+    windows: async () => {
+      current = listings();
+      return current.listed.map((one) => one.window);
+    },
+    capture: async () => {
+      const scene = current!.grabbed;
+      return { image: draw(width, height, scene), windows: scene.map((one) => one.window) };
+    },
+  };
+}
+
+const GUARD: GuardSet = { view: { executables: ["/usr/bin/editor"] }, pointer: {}, keyboard: {}, excluded: { executables: ["/opt/Yam/yam"] } };
+
+/** The in-scope editor, with the out-of-scope and the unattributable canaries over part of it. */
+function scene(red: RGB, blue: RGB, width: number, _height: number): Painted[] {
+  const s = width / 1280;
+  return [
+    { window: window("0xe", IN_SCOPE, { x: 50 * s, y: 50 * s, width: 800 * s, height: 600 * s }), colour: GREEN },
+    { window: window("0xc1", OTHER, { x: 100 * s, y: 100 * s, width: 200 * s, height: 150 * s }), colour: red },
+    { window: window("0xc2", undefined, { x: 400 * s, y: 300 * s, width: 180 * s, height: 120 * s }), colour: blue },
+  ];
+}
+
+describe.each([
+  ["scale 1.0, 1280×800", 1280, 800, {}],
+  ["the computer profile's budget, 2560×1600", 2560, 1600, { maxLongEdge: 1568, maxPixels: 1_150_000 }],
+] as const)("the canaries contribute zero pixels (CC-09) at %s", (_name, width, height, limits) => {
+  it("the out-of-scope and the unattributable canary: none of their colour, and a frame that does not change with it", async () => {
+    const shoot = async (red: RGB, blue: RGB) => {
+      const fixed = scene(red, blue, width, height);
+      const taken = await takeFrame(source(width, height, () => ({ listed: fixed, grabbed: fixed })), { ...limits }, GUARD);
+      return { taken, image: decodePng(taken.png) };
+    };
+    const a = await shoot(RED, BLUE);
+    expect(countColour(a.image, RED)).toBe(0);
+    expect(countColour(a.image, BLUE)).toBe(0);
+    // The editor is still there, so the mask did not just blank everything.
+    if (width === 1280) expect(countColour(a.image, GREEN)).toBeGreaterThan(400_000);
+    else expect(countColour(a.image, GREEN)).toBeGreaterThan(300_000);
+    // The differential: other canary colours, the same bytes.
+    const b = await shoot(YELLOW, PURPLE);
+    expect(Buffer.from(b.taken.png).equals(Buffer.from(a.taken.png))).toBe(true);
+    // The frame lists the masked regions with their reason, and names nothing.
+    expect(a.taken.record.frame.masked.length).toBeGreaterThanOrEqual(3);
+    for (const region of a.taken.record.frame.masked) expect(Object.keys(region).sort()).toEqual(["box", "reason"]);
+    expect(new Set(a.taken.record.frame.masked.map((one) => one.reason))).toEqual(new Set(["not shared"]));
+    expect(JSON.stringify(a.taken.record.frame)).not.toMatch(/mail|editor|0xc1|0xc2/);
+  });
+
+  it("the canary that appears between the listing and the grab: retried, then masked like any other", async () => {
+    const shoot = async (colour: RGB) => {
+      const base = scene(RED, BLUE, width, height);
+      const s = width / 1280;
+      const appearing: Painted = { window: window("0xc3", OTHER, { x: 600 * s, y: 100 * s, width: 160 * s, height: 160 * s }), colour };
+      let call = 0;
+      // The first listing is taken before it maps; the grab sees it. Every later listing has it.
+      const taken = await takeFrame(source(width, height, () => (call++ === 0 ? { listed: base, grabbed: [...base, appearing] } : { listed: [...base, appearing], grabbed: [...base, appearing] })), { ...limits }, GUARD);
+      return taken;
+    };
+    const a = await shoot(MAGENTA);
+    expect(a.attempts).toBe(2);
+    expect(countColour(decodePng(a.png), MAGENTA)).toBe(0);
+    const b = await shoot(YELLOW);
+    expect(Buffer.from(b.png).equals(Buffer.from(a.png))).toBe(true);
+  });
+});
+
+describe("masking's other cases (design §11.4)", () => {
+  const width = 400;
+  const height = 300;
+  const shoot = (painted: Painted[], guard: GuardSet = GUARD) => maskImage(draw(width, height, painted), { x: 0, y: 0 }, painted.map((one) => one.window), guard);
+  const editor: Painted = { window: window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }), colour: GREEN };
+
+  it("keeps a translucent window's region opaque, even an in-scope one's", () => {
+    const glass: Painted = { window: window("0xg", IN_SCOPE, { x: 10, y: 10, width: 50, height: 50 }, { opaque: false }), colour: RED };
+    const masked = shoot([editor, glass]);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, MASK_COLOUR.slice(0, 3) as unknown as RGB)).toBe(2500);
+  });
+
+  it("keeps another application's override-redirect menu over an in-scope window opaque", () => {
+    const menu: Painted = { window: window("0xm", OTHER, { x: 100, y: 100, width: 80, height: 120 }, { overrideRedirect: true }), colour: RED };
+    expect(countColour(shoot([editor, menu]).image, RED)).toBe(0);
+  });
+
+  it("reveals the in-scope application's own menu", () => {
+    const menu: Painted = { window: window("0xm", IN_SCOPE, { x: 100, y: 100, width: 80, height: 120 }, { overrideRedirect: true, transientFor: "0xe" }), colour: YELLOW };
+    expect(countColour(shoot([editor, menu]).image, YELLOW)).toBe(80 * 120);
+  });
+
+  it("keeps the root opaque: nothing reveals it", () => {
+    const small: Painted = { window: window("0xe", IN_SCOPE, { x: 0, y: 0, width: 100, height: 100 }), colour: GREEN };
+    const masked = shoot([small]);
+    expect(countColour(masked.image, ROOT)).toBe(0);
+    expect(masked.revealed).toBe(100 * 100);
+  });
+
+  it("keeps Yam's windows opaque under a scope of `*` (W2-39's part in this wave)", () => {
+    const yam: Painted = { window: window("0xy", YAM, { x: 20, y: 20, width: 60, height: 60 }), colour: RED };
+    const everything: GuardSet = { ...GUARD, view: { all: true } };
+    const masked = shoot([editor, yam], everything);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, GREEN)).toBe(400 * 300 - 60 * 60);
+    // And a new copy of Yam, a pid the set never named, is the same executable.
+    const another: Painted = { window: window("0xy2", { ...YAM, pid: 999, start: "t999" }, { x: 200, y: 20, width: 60, height: 60 }), colour: RED };
+    expect(countColour(shoot([editor, another], everything).image, RED)).toBe(0);
+  });
+
+  it("masks a window's decorations with it: the frame, not only the client area", () => {
+    const framed: Painted = {
+      window: window("0xc", OTHER, { x: 105, y: 125, width: 90, height: 70 }, { frameId: "0xf", frameBounds: { x: 100, y: 100, width: 100, height: 100 } }),
+      colour: RED,
+    };
+    expect(countColour(shoot([editor, framed]).image, RED)).toBe(0);
+  });
+
+  /* Beyond a window's box (W3A-11): what the X11 driver now reports, painted as the mask must. */
+  const fill = (image: RawImage, box: Box, colour: RGB): void => {
+    for (let y = box.y; y < box.y + box.height; y += 1) for (let x = box.x; x < box.x + box.width; x += 1) image.data.set([...colour, 255], (y * image.width + x) * 4);
+  };
+
+  const inner = (id: string, owner: WindowInfo["owner"], box: Box) => ({ id, box, ...(owner === undefined ? {} : { owner }), opaque: true });
+  const both: GuardSet = { ...GUARD, view: { executables: ["/usr/bin/editor", "/usr/bin/mail"] } };
+
+  it("masks a window another application made inside an in-scope one (W3A-11)", () => {
+    const inside = { x: 100, y: 100, width: 80, height: 60 };
+    const image = draw(width, height, [editor]);
+    fill(image, inside, RED);
+    const masked = maskImage(image, { x: 0, y: 0 }, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, inside)] })], GUARD);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, GREEN)).toBe(400 * 300 - 80 * 60);
+    expect(masked.masked).toEqual([{ box: inside, reason: "not shared" }]);
+  });
+
+  it("reveals it when the scope covers its application too: a browser's GPU process draws into a window inside the browser's (W3A-11)", () => {
+    const inside = { x: 100, y: 100, width: 80, height: 60 };
+    const image = draw(width, height, [editor]);
+    fill(image, inside, RED);
+    const table = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, table, both).image, RED)).toBe(80 * 60);
+    // Never inside a window that is not revealed, nor when it may blend with what is under it.
+    const around = [window("0xo", OTHER, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", IN_SCOPE, inside)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, around, GUARD).image, RED)).toBe(0);
+    const glass = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [{ ...inner("0xi", OTHER, inside), opaque: false }] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, glass, both).image, RED)).toBe(0);
+  });
+
+  it("masks what a third application made inside a revealed one, and one that may not be shown wherever two overlap (W3A-11)", () => {
+    const outer = { x: 100, y: 100, width: 120, height: 100 };
+    const third = { x: 140, y: 130, width: 40, height: 40 };
+    const image = draw(width, height, [editor]);
+    fill(image, outer, YELLOW);
+    fill(image, third, RED);
+    const nested = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, outer), inner("0xj", YAM, third)] })];
+    const masked = maskImage(image, { x: 0, y: 0 }, nested, both);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, YELLOW)).toBe(120 * 100 - 40 * 40);
+    // Listed the other way round, as a table that cannot say which is on top might: the one that may not be shown still wins.
+    const reversed = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xj", YAM, third), inner("0xi", OTHER, outer)] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, reversed, both).image, RED)).toBe(0);
+  });
+
+  it("gives what shows through a shaped window's hole to the window below it, masked when that is another application's (W3A-11)", () => {
+    const below = { x: 100, y: 80, width: 200, height: 150 };
+    const shaped = { x: 80, y: 60, width: 240, height: 190 };
+    // Its parts: the box less a hole at (120, 100), 160×110.
+    const parts = [
+      { x: 80, y: 60, width: 240, height: 40 },
+      { x: 80, y: 210, width: 240, height: 40 },
+      { x: 80, y: 100, width: 40, height: 110 },
+      { x: 280, y: 100, width: 40, height: 110 },
+    ];
+    const image = draw(width, height, []);
+    fill(image, below, RED);
+    for (const part of parts) fill(image, part, GREEN);
+    const table = [window("0xo", OTHER, below), window("0xs", IN_SCOPE, shaped, { shape: parts })];
+    const masked = maskImage(image, { x: 0, y: 0 }, table, GUARD);
+    expect(countColour(masked.image, RED)).toBe(0);
+    expect(countColour(masked.image, GREEN)).toBe(240 * 190 - 160 * 110);
+    // The pixels in the hole are the window's below: shown when it may be.
+    const shown = maskImage(image, { x: 0, y: 0 }, table, { ...GUARD, view: { all: true } });
+    expect(countColour(shown.image, RED)).toBe(160 * 110);
+    // A window inside the shaped one that may be shown claims nothing of the hole: it is clipped to the window's parts.
+    const over = [window("0xo", OTHER, below), window("0xs", IN_SCOPE, shaped, { shape: parts, embedded: [inner("0xg", IN_SCOPE, { x: 100, y: 90, width: 200, height: 120 })] })];
+    expect(countColour(maskImage(image, { x: 0, y: 0 }, over, GUARD).image, RED)).toBe(0);
+  });
+
+  it("takes a table that differs only in a window inside another, or a shape, for a changed one (W3A-11)", () => {
+    const plain = [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })];
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 })])).toBe(true);
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { embedded: [inner("0xi", OTHER, { x: 1, y: 1, width: 5, height: 5 })] })])).toBe(false);
+    expect(sameTable(plain, [window("0xe", IN_SCOPE, { x: 0, y: 0, width: 400, height: 300 }, { shape: [{ x: 0, y: 0, width: 400, height: 100 }] })])).toBe(false);
+  });
+
+  /* The masked list (W3A-13): the masked area, not its windows. */
+  const masks = (image: RawImage): boolean[] => {
+    const at: boolean[] = [];
+    for (let o = 0; o < image.data.length; o += 4) at.push(image.data[o] === MASK_COLOUR[0] && image.data[o + 1] === MASK_COLOUR[1] && image.data[o + 2] === MASK_COLOUR[2]);
+    return at;
+  };
+  const frameOf = async (painted: Painted[], width_: number, height_: number, limits: { maxLongEdge?: number; maxPixels?: number } = {}) => {
+    const taken = await takeFrame(source(width_, height_, () => ({ listed: painted, grabbed: painted })), limits, GUARD);
+    return { frame: taken.record.frame, image: decodePng(taken.png) };
+  };
+
+  it("lists the masked area, not its windows: one window or two side by side over it give the same list (W3A-13)", async () => {
+    const editorWide: Painted = { window: window("0xe", IN_SCOPE, { x: 0, y: 0, width: 1280, height: 800 }), colour: GREEN };
+    const one = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 300, height: 200 }), colour: RED }], 1280, 800);
+    const two = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 150, height: 200 }), colour: RED }, { window: window("0xb", undefined, { x: 250, y: 100, width: 150, height: 200 }), colour: BLUE }], 1280, 800);
+    expect(two.frame.masked).toEqual(one.frame.masked);
+    expect(one.frame.masked).toEqual([{ box: [100, 100, 300, 200], reason: "not shared" }]);
+    // And a masked window under another: no box says where the one beneath is.
+    const under = await frameOf([editorWide, { window: window("0xa", OTHER, { x: 100, y: 100, width: 300, height: 200 }), colour: RED }, { window: window("0xb", OTHER, { x: 120, y: 120, width: 60, height: 60 }), colour: BLUE }], 1280, 800);
+    expect(under.frame.masked).toEqual(one.frame.masked);
+  });
+
+  it("lists disjoint rectangles: exactly the masked pixels at 1.0, and at the budget every frame pixel a masked one is in (W3A-13)", async () => {
+    const shapedOther: Painted = {
+      window: window("0xs", OTHER, { x: 1500, y: 300, width: 400, height: 400 }, { shape: Array.from({ length: 100 }, (_, i) => ({ x: 1700 - i * 2, y: 300 + i * 4, width: i * 4 + 1, height: 4 })) }),
+      colour: RED,
+    };
+    const cases = [
+      ["the canaries at 1.0", scene(RED, BLUE, 2560, 1600), {}, true],
+      ["the canaries at the budget", scene(RED, BLUE, 2560, 1600), { maxLongEdge: 1568, maxPixels: 1_150_000 }, false],
+      // A shaped window's curve is a rectangle a row: past MASKED_REGIONS_MAX the area is cut on a coarser grid, never smaller.
+      ["a shaped window too, at 1.0", [...scene(RED, BLUE, 2560, 1600), shapedOther], {}, false],
+      ["a shaped window too, at the budget", [...scene(RED, BLUE, 2560, 1600), shapedOther], { maxLongEdge: 1568, maxPixels: 1_150_000 }, false],
+    ] as const;
+    for (const [what, painted, limits, exact] of cases) {
+      const { frame, image } = await frameOf([...painted], 2560, 1600, limits);
+      const boxes = frame.masked.map((one) => one.box);
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) expect(a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3], `${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)} overlap`).toBe(false);
+      }
+      expect(boxes.length, what).toBeLessThanOrEqual(MASKED_REGIONS_MAX);
+      const listed = new Array<boolean>(frame.width * frame.height).fill(false);
+      for (const [x, y, bw, bh] of boxes) for (let yy = y; yy < y + bh; yy += 1) for (let xx = x; xx < x + bw; xx += 1) listed[yy * frame.width + xx] = true;
+      const shown = masks(image);
+      expect(shown.every((masked, p) => !masked || listed[p]), `${what}: a masked pixel is not listed`).toBe(true);
+      if (exact) expect(listed.every((one, p) => one === shown[p]), `${what}: the list is not exactly the masked pixels`).toBe(true);
+    }
+  });
+
+  it("refuses after the table changed four times running: listing and grab never agreed", async () => {
+    const fixed = scene(RED, BLUE, 1280, 800);
+    let call = 0;
+    const flicker = source(1280, 800, () => {
+      call += 1;
+      const appearing: Painted = { window: window("0xc3", OTHER, { x: 600, y: 100, width: 160, height: 160 }), colour: MAGENTA };
+      return call % 2 === 1 ? { listed: fixed, grabbed: [...fixed, appearing] } : { listed: [...fixed, appearing], grabbed: fixed };
+    });
+    await expect(takeFrame(flicker, {}, GUARD)).rejects.toMatchObject({ name: "FrameRefused", reason: "changed during capture", attempts: 4 });
+    expect(call).toBe(4);
+  });
+
+  it("refuses a display that is not there and a region off it", async () => {
+    const fixed = scene(RED, BLUE, 1280, 800);
+    const steady = source(1280, 800, () => ({ listed: fixed, grabbed: fixed }));
+    await expect(takeFrame(steady, { display: "second" }, GUARD)).rejects.toBeInstanceOf(FrameRefused);
+    await expect(takeFrame(steady, { region: [1200, 700, 200, 200] }, GUARD)).rejects.toMatchObject({ reason: "region off the display" });
+    const part = await takeFrame(steady, { region: [100, 100, 200, 150] }, GUARD);
+    expect(part.record.frame.origin).toEqual({ x: 100, y: 100 });
+    expect([part.record.frame.width, part.record.frame.height]).toEqual([200, 150]);
+    // The out-of-scope canary filled that whole region.
+    expect(countColour(decodePng(part.png), RED)).toBe(0);
+  });
+});

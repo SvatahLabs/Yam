@@ -1,5 +1,5 @@
- yam Runs  yam-fixtures  http://127.0.0.1:55702              1 run  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Runs  yam-fixtures                                      1 run  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Filters · 1 of 1           │┃ 2 Runs                                       ┃
 │ BEHAVIOR                     │┃ ▌comp     test     aborted  6 · 1 … 12 h a…  ┃
@@ -20,5 +20,5 @@
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+ 3 Run comp has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open run  [ ] screen  q quit

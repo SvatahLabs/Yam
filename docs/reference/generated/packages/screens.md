@@ -12,6 +12,9 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
+| `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
+| `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access (D12). |
 | `Action` | interface | `export interface Action` | One action (LLD §13.7). |
 | `ActionArgs` | interface | `export interface ActionArgs extends ScreenParams` | What an action was given: the screen's params, plus whatever the row supplied. |
 | `actionById` | function | `export function actionById(id: string): Action \| undefined` | One action by id, or `undefined`. The renderers and the SDK both use this. |
@@ -20,9 +23,13 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ActionCommands` | interface | `export interface ActionCommands` |  |
 | `ActionInput` | interface | `export interface ActionInput` | One thing an action must be given before it runs. |
 | `ActionOutcome` | interface | `export interface ActionOutcome` | What an action answered with. Renderers show `message`; agents read the rest. |
-| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
+| `ACTIONS` | variable | `ACTIONS: readonly Action[] = [...ACTIONS_ONLY, ...ACCESS_ACTIONS, ...GO_TO]` | Every action, in palette order: Actions first, then Go to (LLD §13.7). |
 | `actionsForScreen` | function | `export function actionsForScreen(screen: ScreenId): readonly Action[]` | The actions a screen offers, in registry order. |
+| `ADAPTER_WORDS` | variable | `ADAPTER_WORDS: Readonly<Record<string, string>> ` | Each adapter in words: what "Connect using" offers and a list names (EX-04). |
+| `adapterWords` | function | `export function adapterWords(adapter: string): string` | An adapter's name in words, or a plain fallback for one this build does not know. |
+| `addressLabel` | function | `export function addressLabel(address: string): string` | An address as a label: the host and the path. Text, not `new URL(…)`: a |
 | `AGENT_SERVER` | variable | `AGENT_SERVER = { command: "npx", args: ["-y", "@svatah/yam-mcp"] } as const` | The server command an agent is told to use (SF-07, PK-05). |
+| `agentName` | function | `export function agentName(label: string, others: readonly string[] = []): { readonly name: string; readonly folder?: string }` | An agent's label as a person reads it (EX-04). A broker labels an MCP agent |
 | `AgentsState` | interface | `export interface AgentsState extends ScreenStateBase` |  |
 | `agentTestView` | function | `export function agentTestView(value: unknown): AgentTestView \| undefined` | `surface.test-agent`'s value → what the panel says was verified. |
 | `AgentTestView` | interface | `export interface AgentTestView` | What a connection test came to, for the agent panel (T16, SF-07). |
@@ -32,6 +39,8 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `apiResponseView` | function | `export function apiResponseView(value: unknown): ApiResponseView \| undefined` | A response object → what the screen shows of it. |
 | `ApiResponseView` | interface | `export interface ApiResponseView` | What `POST /api/request` answered, when one has been sent on this screen. |
 | `ApiState` | interface | `export interface ApiState extends ScreenStateBase` |  |
+| `APP_FIXES` | variable | `APP_FIXES = { retry: "app.retry", reopen: "app.reopen", chooseProject: "app.choose-project" } as const` | The fixes only the app can make, so not in the registry: load the screen |
+| `applyAccessEvent` | function | `export function applyAccessEvent(state: AccessState, event: ServiceEventLike): AccessState` | Fold one of the broker's access events into the state (design §16.4), as |
 | `applyEvent` | function | `export function applyEvent(state: RunState, event: ServiceEventLike): RunState` | Fold one event into a run's state (LLD §13.5's stream, §13.7's live screen). |
 | `applyHealEvent` | function | `export function applyHealEvent(state: HealState, event: ServiceEventLike): HealState` | Fold one event into the Heal screen's state (LLD §13.5's stream). |
 | `applyRecordEvent` | function | `export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceEventLike): T` | Fold one event into the Record screen's state (LLD §13.5's stream). |
@@ -45,7 +54,13 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
+| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked";` |  |
+| `chipOf` | function | `export function chipOf(` | Which state the chip is in. "Controlling" is an agent holding a target: the |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
+| `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
+| `connectArgs` | function | `export function connectArgs(` | The connect action's arguments for a kind (CA-X03): the adapter the person |
+| `ConnectKind` | typealias | `export type ConnectKind = "page" \| "app" \| "api" \| "program";` | The four things the form offers, in the order a new person meets them. |
+| `ConnectKindWords` | interface | `export interface ConnectKindWords` |  |
 | `DataResponse` | interface | `export interface DataResponse` |  |
 | `DataRow` | interface | `export interface DataRow` |  |
 | `DataState` | interface | `export interface DataState extends ScreenStateBase` |  |
@@ -53,8 +68,19 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `DESKTOP_HOLDER` | variable | `DESKTOP_HOLDER = "Yam desktop"` | How this desktop names itself when it takes a target (SF-13, T16). |
 | `Diagnostic` | interface | `export interface Diagnostic` |  |
 | `dotted` | variable | `dotted = (...parts: ReadonlyArray<string \| undefined>): string =>` | `["a", "b"]` → `"a · b"`, dropping the empties. The mockups' subtitle style. |
+| `drawnFindings` | function | `export function drawnFindings(text: string, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a sentence the model wrote breaks as it is drawn (W2U-17). |
 | `envelopeError` | function | `export function envelopeError(value: unknown): string \| undefined` | The `error.message` of a failed/refused envelope, when it carries one. |
 | `EVERY_SCREEN_IS_MODELLED` | variable | `EVERY_SCREEN_IS_MODELLED: boolean = SCREEN_IDS.every((id) =>` | Every screen id has exactly one screen. The renderers rely on it; so does `--json`. |
+| `everythingSentence` | function | `export function everythingSentence(request: AccessRequestRow): string \| undefined` | What a request would allow, said plainly when it is everything (design §3.4, |
+| `exactly` | function | `export function exactly(at: string \| undefined): string \| undefined` | The exact time, for a hover: "Wednesday 9 September 2026, 18:51" in the person's own locale and zone. |
+| `Failure` | interface | `export interface Failure` | A failure as a renderer has it (W2U-58): what the system said, and — when |
+| `FailureAction` | interface | `export interface FailureAction` |  |
+| `FailureKind` | typealias | `export type FailureKind ` | An error says what happened and what to do (EX-05; computer-control CA-X05). |
+| `failureLine` | function | `export function failureLine(failure: string \| Failure, fallback?: string): string` | The same, as one line for a terminal (the cockpit): the sentence and the |
+| `FailureRead` | interface | `export interface FailureRead` | What a failure said, taken apart (EX-05; the wave 2U verification, W2U-57). |
+| `FAILURES` | variable | `FAILURES: readonly Entry[] = [` | The catalogue, first match wins (EX-05). Each entry's sentence carries no path, id or exception text. |
+| `failureWords` | function | `export function failureWords(failure: string \| Failure, fallback = "That did not work. Details says what Yam was told."): FailureWords` | A raw message as a person reads it (EX-05): the catalogue's sentence and |
+| `FailureWords` | interface | `export interface FailureWords` |  |
 | `FakeCall` | interface | `export interface FakeCall` | What the fake was asked, in order. A test asserts on the screen rule with it. |
 | `FakeNotFound` | class | `export class FakeNotFound extends Error` | A route the fixtures have no answer for. Screens treat it as an empty screen. |
 | `FakeResponses` | interface | `export interface FakeResponses` | Every response the fake can give, keyed the way the fixtures file is. |
@@ -64,16 +90,37 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `FlowRow` | interface | `export interface FlowRow` | One row of the flow list (the `Main` artboard's left column). |
 | `flowsScreen` | variable | `flowsScreen: Screen<FlowsState> ` |  |
 | `FlowsState` | interface | `export interface FlowsState extends ScreenStateBase` |  |
+| `folderOf` | variable | `folderOf = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() \|\| path` | A folder by its name, the last part of its path: a path is a hover away, not a label (EX-04). |
+| `foldName` | function | `declare function foldName(name: string): string;` | A name as a person reads it: two names that fold to the same are, to a person, the same name. |
+| `hasHidden` | function | `export function hasHidden(scope: string): boolean` | Whether a scope has a character a person could not see, or one that could pass for a mark of Yam's own (W3A-19). |
 | `HealProposal` | interface | `export interface HealProposal` | One repair the healer proposes: before, after, and why (REQ-HEAL-2). |
 | `HealState` | interface | `export interface HealState extends ScreenStateBase` |  |
+| `heldName` | function | `export function heldName(hold: { readonly target: string; readonly label?: string; readonly kind?: string; readonly adapter?: string }): string` | What a hold is on, as a person reads it (W2U-75; the glossary): an app by its |
+| `heldWords` | function | `export function heldWords(keys: readonly string[], buttons: readonly string[]): string` | What may still be held down, in a person's words (design §8; CA-K05): a |
+| `HIDDEN` | variable | `HIDDEN = "•••"` | What is drawn where a secret was: the dots a password field draws. |
+| `HIDDEN_CHARACTERS` | variable | `HIDDEN_CHARACTERS ` | What a request says when what it asks for has such characters (W2U-35): in words, with what the marks are. |
+| `hideAddressSecrets` | function | `export function hideAddressSecrets(text: string): string` | Text with every address in it kept but for its user name and password and |
 | `importResultView` | function | `export function importResultView(value: unknown): ImportState["result"]` | `POST /migrate`'s answer → the rows the screen shows. |
 | `ImportState` | interface | `export interface ImportState extends ScreenStateBase` |  |
+| `INPUT_SHOWN_MS` | variable | `INPUT_SHOWN_MS = 10_000` | How long the chip says "controlling" after a batch of input (design §16.2). |
+| `isProject` | function | `export function isProject(answer: unknown): boolean` | Whether `GET /project`'s answer is a project (W2U-91, CX-03). |
+| `KNOWN_WORDS` | variable | `KNOWN_WORDS: Readonly<Record<KnownEffect, { readonly label: string; readonly sentence: string }>> ` | A known program's setting, in a person's words (D12). |
+| `KnownEffect` | typealias | `export type KnownEffect = "allow" \| "ask" \| "deny";` | A known program's setting (D12). |
+| `KnownRow` | interface | `export interface KnownRow` | One line of the known programs (D12). |
+| `letGoWords` | function | `export function letGoWords(keys: readonly string[], buttons: readonly string[]): string` | What to do about it: let go of "it", or of "each" where more than one thing is down (W3B-104: "each" was said of Shift alone). |
 | `loadRecord` | function | `export async function loadRecord(` | Load the **record** mode's half of a Session (TV-M04). |
 | `loadSurface` | function | `export async function loadSurface(` | Load the **do** mode's half of a Session (TV-M04). |
 | `modeFrom` | function | `export function modeFrom(value: unknown): SessionMode` | `--mode`, validated against the model's own list; `do` when unsaid. |
+| `NEEDS_PROJECT` | variable | `NEEDS_PROJECT ` | What needs a project on Session, said before a person starts it (W2U-91). |
 | `needsProject` | function | `export function needsProject(screen: ScreenId): boolean` |  |
+| `NOT_PAIRED` | variable | `NOT_PAIRED = "not paired — this is the name it gives itself"` | What a view says beside the name of an asker that is not a paired agent |
+| `NOT_PAIRED_NAME` | variable | `NOT_PAIRED_NAME = "not paired — it uses the name of an agent you paired"` | What a view says instead when that name is, or reads as, the name of an |
+| `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). The broker's |
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
+| `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
+| `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. |
+| `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
 | `Pill` | interface | `export interface Pill` | A pill: a word, and the tone that colours it. The word is never omitted. |
 | `PlanResponse` | interface | `export interface PlanResponse` |  |
 | `PlanStep` | interface | `export interface PlanStep` | One compiled step, as the Plan tab and the editor's gutter read it. |
@@ -86,13 +133,16 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase (REQ-AUTO-4). |
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
-| `problemFor` | function | `export function problemFor(code: string \| undefined, message: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
+| `problemFor` | function | `export function problemFor(code: string \| undefined, raw: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |
 | `ProjectResponse` | interface | `export interface ProjectResponse` | What the service's answers look like, as far as a screen reads them. |
 | `RAIL` | variable | `RAIL: ReadonlyArray<` |  |
+| `readFailure` | function | `export function readFailure(failure: string \| Failure): FailureRead` | A failure's text, taken apart into what was said, its code and its status. |
 | `RecordDecision` | interface | `export interface RecordDecision` | One grounding waiting on a reviewer (REQ-ADE-4, the `record.decision` event). |
 | `RecordLoad` | typealias | `export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;` | The view, plus the provenance the loader collected for it. |
 | `RecordView` | interface | `export interface RecordView` | What the **record** mode of Session is about (TV-M04). |
 | `refAt` | function | `export function refAt(` | The control under a point of the picture: the smallest box that contains it. |
+| `refusalText` | function | `export function refusalText(cause: unknown): string` | What a refused call said, in the words of whoever refused it (W2U-57): the |
+| `relative` | function | `export function relative(at: string \| undefined, now: number): string \| undefined` | A time, relative to now: "in 6 minutes", "4 minutes ago", "just now". The |
 | `RunInspector` | interface | `export interface RunInspector` |  |
 | `runScreen` | variable | `runScreen: Screen<RunState> ` |  |
 | `RunsFilters` | interface | `export interface RunsFilters` | The filter chips the artboard shows. `all` is not a filter. |
@@ -103,37 +153,49 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `runStateFrom` | function | `export function runStateFrom(` | Build the whole state from a summary, its results and its audit. |
 | `RunStepRow` | interface | `export interface RunStepRow` |  |
 | `RunStoryRow` | interface | `export interface RunStoryRow` |  |
+| `said` | function | `export function said(permission: string, scope: readonly string[]): SaidAsk` | An ask or a permission, as a sentence's parts: "start" + "bash -c npm run build". |
+| `SaidAsk` | interface | `export interface SaidAsk` | One ask in words: the verb, and the scope exactly as asked. |
 | `SaidSentence` | interface | `export interface SaidSentence` | One sentence the person said, and what became of it. |
 | `SayView` | interface | `export interface SayView` | The **say** mode's own state (TV-15). |
+| `scopeArguments` | function | `export function scopeArguments(scope: string): string[]` | A scope as the arguments a person judges (design §7.1; W2U-15): the words |
+| `ScopePiece` | interface | `export interface ScopePiece` | One piece of a scope as it is drawn: what it says, or a character a person could not see, as a mark. |
+| `scopePieces` | function | `export function scopePieces(text: string): ScopePiece[]` | A scope, or one of its arguments, as the pieces a renderer draws (design |
 | `Screen` | interface | `export interface Screen<S extends ScreenStateBase = ScreenStateBase>` | One screen (LLD §13.7). |
 | `SCREEN_IDS` | variable | `SCREEN_IDS = [` | The twelve screens (LLD §13.7). |
 | `screenById` | function | `export function screenById(id: ScreenId): Screen<ScreenStateBase>` | One screen by id. Throws rather than answering `undefined`: ids are a union. |
 | `ScreenId` | typealias | `export type ScreenId = (typeof SCREEN_IDS)[number];` |  |
 | `ScreenParams` | interface | `export interface ScreenParams` | What a screen was asked to show: which flow, which run, which binding. |
 | `SCREENS` | variable | `SCREENS: readonly Screen<ScreenStateBase>[] = [` | Every screen, in rail order (LLD §13.7's information architecture). |
-| `ScreenService` | interface | `export interface ScreenService` | A screen asks for what it renders and gets `unknown`; it parses with `@svatah/yam-schema`. |
+| `ScreenService` | interface | `export interface ScreenService` |  |
 | `ScreenStateBase` | interface | `export interface ScreenStateBase` | Every screen's state carries these, so a renderer's chrome is written once. |
 | `SECONDARY_SCREENS` | variable | `SECONDARY_SCREENS = [` |  |
 | `SECRET_PLACEHOLDER` | variable | `SECRET_PLACEHOLDER = `<${SECRET_VARIABLE}>`` | What stands for the secret in a copied MCP call, in `args` and in `secrets`. |
 | `SECRET_VARIABLE` | variable | `SECRET_VARIABLE = "YAM_SECRET"` | The environment variable a copied command reads a secret from. |
 | `secretField` | function | `export function secretField(described: Record<string, unknown> \| undefined): boolean` | Whether a described control takes a secret (SF-15). |
+| `secretKey` | function | `export function secretKey(name: string): boolean` | Whether a query or fragment key names a secret, by its words. |
 | `Section` | interface | `export interface Section` |  |
 | `SectionId` | typealias | `export type SectionId = "session" \| "automations" \| "activity" \| "settings";` | The four destinations (`SF-16`, `REQ-ADE-11`). |
 | `sectionOf` | function | `export function sectionOf(screen: ScreenId): SectionId` |  |
 | `SECTIONS` | variable | `SECTIONS: readonly Section[] = [` |  |
 | `ServiceConnectionInfo` | interface | `export interface ServiceConnectionInfo` | Where the connection is, for the renderers' chrome and for `--json`. |
 | `ServiceEventLike` | interface | `export interface ServiceEventLike` | One line of the event stream, as far as a screen cares. |
-| `SESSION_MODES` | variable | `SESSION_MODES = ["record", "say", "do"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
+| `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does |
+| `SESSION_MODES` | variable | `SESSION_MODES = ["do", "record", "say"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
+| `sessionKindWord` | function | `export function sessionKindWord(kind: string, adapter: string): string` | What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". |
 | `SessionMode` | typealias | `export type SessionMode = (typeof SESSION_MODES)[number];` |  |
+| `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". The label is |
 | `sessionScreen` | variable | `sessionScreen: Screen<SessionState> ` |  |
 | `SessionState` | interface | `export interface SessionState extends ScreenStateBase` |  |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
+| `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |
 | `StepInspector` | interface | `export interface StepInspector` | What the inspector shows about the selected step. |
 | `StepResultResponse` | interface | `export interface StepResultResponse` |  |
+| `stillHeldSentence` | function | `export function stillHeldSentence(keys: readonly string[], buttons: readonly string[]): string` | The whole sentence Access, the cockpit and `yam access watch` say of what may still be held down (design §8). |
+| `StreamCallbacks` | interface | `export interface StreamCallbacks` | What a subscriber is told about the stream itself, as against the events on it (W2U-59). |
 | `SummaryResponse` | interface | `export interface SummaryResponse` |  |
 | `SurfaceActionField` | interface | `export interface SurfaceActionField` | One field of an action's form, as the catalogue describes it. |
 | `SurfaceActionOffer` | interface | `export interface SurfaceActionOffer` | One action this surface can perform, with what it needs. |
@@ -153,6 +215,16 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SurfaceTargetRow` | interface | `export interface SurfaceTargetRow` | One target the service discovered — an adapter, or a URL through one. |
 | `SurfaceTreeLine` | interface | `export interface SurfaceTreeLine` | One line of the semantic tree, as the inspector draws it. |
 | `SurfaceView` | interface | `export interface SurfaceView` | What the **do** mode of Session is about (TV-M04). |
+| `SwitchState` | typealias | `export type SwitchState = "off" \| "ask" \| "allowed";` | A switch's state (D12). |
+| `targetName` | function | `export function targetName(key: string): string` | A target's name for a sentence, from its key alone: what `heldName` says when nothing else is known. |
 | `ToolsResponse` | interface | `export interface ToolsResponse` | `GET /tools` — `{ tools: { tools, refused }, invocations }`. |
 | `TREE_MAX_NODES` | variable | `TREE_MAX_NODES = 200` | How many nodes the inspector's tree asks for. Bounded, and it says when it truncated. |
 | `treeLines` | function | `export function treeLines(` | A snapshot's flat nodes → the indented lines the tree pane draws. |
+| `unpairedMark` | function | `export function unpairedMark(name: string, pairedNames: readonly string[]): string` | The mark beside an unpaired asker's name, for a view that has the names of |
+| `visibleScope` | function | `export function visibleScope(scope: string): string` | A scope with every character a person could not see drawn as its mark: for a view that draws text, a terminal's (W2U-35). |
+| `whileStopped` | function | `export function whileStopped(` | What an answer does while its agent is stopped, in words (design §8; W1B-06; |
+| `whyOf` | function | `export function whyOf(permission: string): string` | Why a permission matters, in the second person. |
+| `WORDS_RULES` | variable | `WORDS_RULES: readonly WordsRule[] = [` |  |
+| `WordsFinding` | interface | `export interface WordsFinding` | One finding: which rule, the words that matched, and the string they were in. |
+| `wordsFindings` | function | `export function wordsFindings(text: string, where: { code?: boolean; yours?: boolean } = {}, rules: readonly WordsRule[] = WORDS_RULES): WordsFinding[]` | Every rule a string breaks. `code` marks a command a person may type, which |
+| `WordsRule` | interface | `export interface WordsRule` | A rule, the reason it exists, and what it finds in a string. |

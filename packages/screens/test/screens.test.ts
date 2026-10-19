@@ -31,6 +31,7 @@ import {
   type FakeResponses,
   type FlowsState,
   type ScreenId,
+  type AccessState,
   type AgentsState,
   type RunState,
   loadRecord,
@@ -44,17 +45,18 @@ const FIXTURES = JSON.parse(
 
 const service = (): ReturnType<typeof fakeService> => fakeService(FIXTURES);
 
-describe("who is connected over MCP (TV-M05, TV-13)", () => {
+describe("who is connected over MCP (TV-M05, TV-13), on Access since D3", () => {
   it("has an empty list when the service does not answer", async () => {
-    const state = (await screenById("agents").load(service(), {})) as AgentsState;
-    expect(state.clients).toEqual([]);
+    const state = (await screenById("access").load(service(), {})) as AccessState;
+    expect(state.agents).toEqual([]);
   });
 
-  it("says an agent is driving when it holds a target", async () => {
+  it("says an agent is controlling when it holds a target, to a view the broker lists no agents to", async () => {
     /*
      * The screen knew what was exposed and what had been called, and nothing
      * about who was connected — so neither renderer could say an agent was
-     * driving, which SF-13 requires before a handoff means anything.
+     * driving, which SF-13 requires before a handoff means anything. Who is
+     * connected moved from Agents and tools to Access (D3, CA-U02).
      */
     const fake = fakeService({
       ...FIXTURES,
@@ -72,10 +74,11 @@ describe("who is connected over MCP (TV-M05, TV-13)", () => {
         ],
       },
     } as FakeResponses);
-    const state = (await screenById("agents").load(fake, {})) as AgentsState;
-    expect(state.clients.map((one) => one.name)).toEqual(["claude-code", "cursor"]);
-    expect(state.clients[0]!.pill.label).toBe("driving");
-    expect(state.clients[1]!.pill.label).toBe("connected");
+    const state = (await screenById("access").load(fake, {})) as AccessState;
+    expect(state.agents.map((one) => one.label)).toEqual(["claude-code", "cursor"]);
+    expect(state.agents[0]!.pill.label).toBe("controlling");
+    expect(state.agents[1]!.pill.label).toBe("connected");
+    expect("clients" in ((await screenById("agents").load(fake, {})) as AgentsState)).toBe(false);
   });
 });
 
@@ -405,6 +408,20 @@ describe("the other ten screens against the fixtures project", () => {
     expect(rows.find((one) => one.runId === "comp")!.status.label).toBe("aborted");
   });
 
+  it("Runs says a failing step's error in words, and keeps the runner's text for Details (EX-04)", async () => {
+    const raw = "elementHandle.click: Timeout 10000ms exceeded.";
+    const comp = FIXTURES.runById!["comp"]!;
+    const results = (comp.results as Array<{ status?: string; failure?: { message?: string } }>).map((one) =>
+      one.status === "failed" ? { ...one, failure: { ...one.failure, message: raw } } : one,
+    );
+    const state = (await screenById("runs").load(fakeService({ ...FIXTURES, runById: { comp: { ...comp, results } } }), {})) as unknown as {
+      inspector: { failure: { sentence: string; details: string } };
+    };
+    expect(state.inspector.failure.sentence).not.toContain("elementHandle");
+    expect(state.inspector.failure.sentence).toMatch(/^Yam waited 10 seconds/);
+    expect(state.inspector.failure.details).toBe(raw);
+  });
+
   it("Bindings lists the store and counts what is unverified", async () => {
     const state = (await screenById("bindings").load(service(), {})) as unknown as {
       rows: Array<{ elementId: string; verified: { label: string } }>;
@@ -467,7 +484,7 @@ describe("the other ten screens against the fixtures project", () => {
     const byLabel = Object.fromEntries(state.rows.map((one) => [one.label, one.value]));
     // T10.2 groups the rows; the labels within a group are what the screen says.
     expect(byLabel["Name"]).toBe("yam-fixtures");
-    expect(byLabel["Adapter"]).toBe("playwright");
+    expect(byLabel["Connect using"]).toBe("Browser");
     // A boolean, never the key (REQ-NFR-6, REQ-ADE-4).
     expect(["available", "none"]).toContain(byLabel["Model credential"]);
   });
@@ -715,7 +732,19 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
     expect(state.failure?.message).toMatch(/cannot watch/);
     // Advice for whoever is looking at the window, never a CLI flag (REQ-ADE-4).
     expect(state.failure?.advice).not.toMatch(/--/);
-    expect(state.failure?.advice).toMatch(/press Record again/);
+    // The button that records again, and where it is: Session has a Record mode, not a Record button (W2U-18).
+    expect(state.failure?.advice).toMatch(/press Record on Flows again/);
+  });
+
+  it("names the control a sentence means, where it is (W2U-18)", async () => {
+    const action = (id: string) => ACTIONS.find((one) => one.id === id)!;
+    // Record on Flows sends a person to Do, and names the button there that records.
+    const started = await action("capture.start").run(fakeService(FIXTURES), {});
+    expect(started.message).toContain(`press ${action("surface.record-start").label}`);
+    // A binding session that failed is started again with Bind targets, on Flows, where it was started.
+    const failed = applyRecordEvent(await capture(), { kind: "record.failed", sessionId: "cap-1", message: "The page did not load." });
+    expect(action("record.start").screen).toBe("flows");
+    expect(failed.failure?.advice).toContain(`press ${action("record.start").label} on Flows again`);
   });
 
   it("offers Record and Bind targets as different actions, on different keys", () => {
@@ -733,16 +762,53 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
     expect(ACTIONS.find((one) => one.id === "capture.stop")!.screen).toBe("session");
   });
 
-  it("starts a capture through the service and lands on Session, in record mode", async () => {
-    const fake = service();
-    const outcome = await ACTIONS.find((one) => one.id === "capture.start")!.run(fake, { name: "Sign in" });
-    expect(outcome.ok).toBe(true);
-    expect(outcome.goTo).toBe("session");
-    expect(outcome.params?.mode, "a capture lands in the mode that shows it").toBe("record");
-    expect(outcome.params).toEqual({ mode: "record", sessionId: "cap-1", capturing: true });
+  describe("Record on Flows records in Do, and opens no browser of its own (owner's UAT, 2026-10-18)", () => {
+    const record = ACTIONS.find((one) => one.id === "capture.start")!;
+    const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result });
+    const open = (...ids: string[]): ReturnType<typeof fakeService> =>
+      fakeService({
+        ...FIXTURES,
+        surface: { sessions: ok({ sessions: ids.map((sessionId) => ({ sessionId, adapter: "playwright", kind: "web", status: "ready" })) }), events: ok({ events: [], steps: [{}, {}] }) },
+      });
 
-    const stop = await ACTIONS.find((one) => one.id === "capture.stop")!.run(fake, { sessionId: "cap-1" });
-    expect(stop.ok).toBe(true);
+    it("with nothing connected, goes to Do to connect a page", async () => {
+      const fake = open();
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.message).toMatch(/Connect a page, then press Record/);
+      expect(fake.calls.map((one) => one.method)).not.toContain("postCapture");
+    });
+
+    it("with one page open, records that page from the step it is at", async () => {
+      const fake = open("s_1");
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { selected: "s_1", mode: "do", recording: 2 } });
+      const takes = fake.calls.filter((one) => one.method === "postSessionsBySessionControl");
+      expect(takes.map((one) => one.args[1])).toEqual([{ action: "take", holder: "Yam desktop" }]);
+      expect(fake.calls.map((one) => one.method)).not.toContain("postCapture");
+    });
+
+    it("takes no page from whoever controls it: Do's Record is that handoff", async () => {
+      const fake = fakeService({
+        ...FIXTURES,
+        surface: {
+          sessions: ok({ sessions: [{ sessionId: "s_1", adapter: "playwright", kind: "web", status: "ready" }] }),
+          control: { schemaVersion: "1.0", requestId: "req_test", status: "refused", error: { code: "CONTROL_BUSY", message: "Claude Code (MCP) controls this page." } },
+        },
+      });
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.params?.["recording"]).toBeUndefined();
+      expect(outcome.message).toMatch(/controls this page\. Press Record to take it/);
+      const takes = fake.calls.filter((one) => one.method === "postSessionsBySessionControl");
+      expect(takes.map((one) => (one.args[1] as { force?: boolean }).force)).toEqual([undefined]);
+    });
+
+    it("with several pages open, asks which in Do", async () => {
+      const outcome = await record.run(open("s_1", "s_2"), {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.message).toMatch(/2 pages are open/);
+    });
   });
 });
 

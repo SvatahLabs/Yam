@@ -205,6 +205,63 @@ describe("import boundaries (LLD §1)", () => {
     expect(lintForbiddenImport("cli", "gateway")).toHaveLength(0);
   });
 
+  // ── computer-control CA-F02: the broker, the catalogue and MCP join the list ──
+
+  it("rejects the service importing the broker, which it did until CA-F02", () => {
+    const errors = lintForbiddenImport("service", "surface-control");
+    expect(errors.map((e) => e.message).join("\n")).toContain(
+      "@svatah/yam-service must not import @svatah/yam-surface-control",
+    );
+  });
+
+  it("rejects the broker importing the model gateway (CC-19)", () => {
+    const errors = lintForbiddenImport("surface-control", "gateway");
+    expect(errors.map((e) => e.message).join("\n")).toContain(
+      "@svatah/yam-surface-control must not import @svatah/yam-gateway",
+    );
+  });
+
+  // ── computer control CA-K01: the display adapter, which every screenshot passes through ──
+
+  it("rejects the display adapter importing the model gateway (CC-19)", () => {
+    const errors = lintForbiddenImport("adapter-display", "gateway");
+    expect(errors.map((e) => e.message).join("\n")).toContain(
+      "@svatah/yam-adapter-display must not import @svatah/yam-gateway",
+    );
+  });
+
+  it("rejects the display adapter importing the service", () => {
+    const errors = lintForbiddenImport("adapter-display", "service");
+    expect(errors.map((e) => e.message).join("\n")).toContain(
+      "@svatah/yam-adapter-display must not import @svatah/yam-service",
+    );
+  });
+
+  it("rejects the display adapter reaching the gateway or the service by a relative or a dynamic import", () => {
+    for (const forbidden of ["gateway", "service"]) {
+      expect(lintForbiddenRelativeImport("adapter-display", forbidden).length, `relative ${forbidden}`).toBeGreaterThan(0);
+      expect(lintForbiddenDynamicImport("adapter-display", forbidden).length, `dynamic ${forbidden}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("rejects the broker and the screens importing the display adapter", () => {
+    expect(lintForbiddenImport("surface-control", "adapter-display").length).toBeGreaterThan(0);
+    expect(lintForbiddenImport("screens", "adapter-display").length).toBeGreaterThan(0);
+    expect(lintForbiddenImport("conformance", "adapter-display").length).toBeGreaterThan(0);
+  });
+
+  it("rejects an adapter importing the service", () => {
+    const errors = lintForbiddenImport("adapter-playwright", "service");
+    expect(errors.map((e) => e.message).join("\n")).toContain(
+      "@svatah/yam-adapter-playwright must not import @svatah/yam-service",
+    );
+  });
+
+  it("rejects the screen model importing the catalogue or the MCP server", () => {
+    expect(lintForbiddenImport("screens", "contract").length).toBeGreaterThan(0);
+    expect(lintForbiddenImport("screens", "mcp").length).toBeGreaterThan(0);
+  });
+
   it("reports no boundary error anywhere in the workspace as committed", () => {
     const errors = boundaryErrors(lint(fromRoot("packages")));
     expect(errors).toEqual([]);

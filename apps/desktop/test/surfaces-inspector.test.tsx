@@ -231,3 +231,27 @@ describe("the connection test says what the handshake verified (T16, SF-07)", ()
     expect(panel).toContain("No MCP handshake has been tried");
   });
 });
+
+/*
+ * W2-49: "Connect an agent" closed itself. It was drawn by a component defined
+ * inside the panel's render, a new component every render, so React replaced
+ * the disclosure each time the inspector drew again — an agent connecting, a
+ * request, any answer — and a person who had opened it to pair an agent found
+ * it shut under the pointer. The desktop e2e's pairing case met it as a
+ * button "detached from the DOM" and "not visible".
+ */
+describe("Connect an agent stays open while the inspector draws again (W2-49)", () => {
+  it("is the same disclosure, still open, after the inspector re-renders", async () => {
+    const state = await loaded({});
+    const props = { state, params: { mode: "do" as const }, actions: actionsForScreen("session"), onParams: () => undefined };
+    const { container, rerender } = render(<SessionInspector {...props} onAction={() => undefined} />);
+    const before = container.querySelector("details#inspector-agent") as HTMLDetailsElement | null;
+    expect(before, "the panel is not the collapsed disclosure here").not.toBeNull();
+    before!.open = true;
+    // Any update draws the inspector again: here, an answer to something else.
+    rerender(<SessionInspector {...props} onAction={() => undefined} lastOutcome={{ id: "surface.refresh", ok: true, value: {} }} />);
+    const after = container.querySelector("details#inspector-agent") as HTMLDetailsElement | null;
+    expect(after, "the disclosure was replaced").toBe(before);
+    expect(after?.open, "it closed itself").toBe(true);
+  });
+});

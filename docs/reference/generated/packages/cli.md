@@ -18,7 +18,7 @@ The yam CLI and MCP server
 | `COMMANDS` | variable | `COMMANDS: readonly CommandHelp[] = [` | Every command, with its own help. Order is the order `yam help` lists them, then the nouns. |
 | `compileProject` | function | `export function compileProject(` | Compile a loaded project with the grammar alone. Offline, always. |
 | `CONFIG_FILES` | variable | `CONFIG_FILES: string[]` |  |
-| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor>` | The broker this machine is using, started if there is not one — and exactly |
+| `connectToBroker` | function | `export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor>` | `registry` (PA-21): the broker registry a broker this starts joins, for a |
 | `defaultCasesPath` | function | `export function defaultCasesPath(): string` | Where the cases live, relative to the repository this package is built in. |
 | `depthOf` | function | `export function depthOf(` | How much colour this process should send. Measured once, per process. |
 | `diagnostic` | function | `export function diagnostic<C extends DiagnosticCode>(code: C, ...params: Parameters<(typeof CATALOGUE)[C]>): Diagnostic` | A row of the catalogue, with its parameters filled in. |
@@ -42,7 +42,7 @@ The yam CLI and MCP server
 | `loadBindings` | function | `export function loadBindings(` | The bindings store, or a `ConfigError` naming the file (P2-F2). |
 | `loadConfig` | function | `declare function loadConfig(root: string, env?: NodeJS.ProcessEnv):` | The config with the selected endpoint applied (Draft 2.22, REQ-CLI-11). |
 | `LoadedProject` | interface | `export interface LoadedProject` |  |
-| `loadProject` | function | `export async function loadProject(root: string, options: { honourCi?: boolean } = {}): Promise<LoadedProject>` |  |
+| `loadProject` | function | `export async function loadProject(root: string, options: { honourEnvironment?: boolean } = {}): Promise<LoadedProject>` |  |
 | `main` | function | `export async function main(argv: readonly string[], io: CommandIo): Promise<ExitCode>` |  |
 | `ModelGroundingOptions` | interface | `export interface ModelGroundingOptions` |  |
 | `newRunId` | function | `declare function newRunId(now?: Date, random?: () => number): string;` | A lexicographically sortable id, which is what a run directory wants. |

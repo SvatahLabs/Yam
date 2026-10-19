@@ -12,7 +12,8 @@
  * each goes on a page.
  */
 import { useEffect, useState } from "react";
-import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, Field, InspectorSection, KeyValues, Pill, Section, Shortened, Table, withCode } from "@svatah/yam-ui";
+import { folderOf, type FailureAction } from "@svatah/yam-screens";
 import type {
   Action,
   AgentsState,
@@ -22,7 +23,7 @@ import type {
   ScreenParams,
   SettingsState,
 } from "@svatah/yam-screens";
-import { Code, Counts, EmptyInspector, Toolbar } from "./parts.js";
+import { Breakable, Code, Counts, EmptyInspector, Toolbar } from "./parts.js";
 
 /** What every one of these six takes. */
 export interface ScreenProps<S> {
@@ -49,7 +50,29 @@ export interface ScreenProps<S> {
    * function from the model. Surfaces uses it to draw dispatch and verification
    * separately; a screen that does not need it ignores it.
    */
-  readonly lastOutcome?: { readonly id: string; readonly ok: boolean; readonly value: unknown };
+  readonly lastOutcome?: { readonly id: string; readonly ok: boolean; readonly value: unknown; readonly message?: string; readonly code?: string };
+  /** A failure's way out (CA-X05): a registry action, or one of the app's own. */
+  readonly onFix?: (action: FailureAction) => void;
+  /**
+   * Why an action may not run from this window now, when it may not (design
+   * §10.2; W2U-44): the shell's answer, which its `runAction` holds to as well.
+   * An access action drawn on another screen — *Pair an agent* on Session — has
+   * only this to say it raises access while an agent may drive Yam: the
+   * screen's own state knows nothing of who decides.
+   */
+  readonly unavailable?: (id: string) => string | undefined;
+  /**
+   * Open a project, as the top bar's button does (W2U-91): for a screen that
+   * says it needs one, to offer the way beside the sentence rather than
+   * describe where the way is.
+   */
+  readonly onOpenProject?: () => void;
+  /**
+   * Whether a project is open, for a half that does not load one (W2U-91):
+   * Session hands Do's inspector the record half's answer, because Save as
+   * automation writes into a project and Do's own state does not know.
+   */
+  readonly projectOpen?: boolean;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -154,7 +177,7 @@ export function AgentsInspector(props: ScreenProps<AgentsState>): React.JSX.Elem
 
       <InspectorSection id="inspector-refused" title="Refused">
         {props.state.refused.length === 0 ? (
-          <p className="sv-empty">Every exposed story is idempotent (REQ-AUTO-8).</p>
+          <p className="sv-empty">Every exposed story is idempotent.</p>
         ) : (
           <KeyValues
             rows={props.state.refused.map((one) => ({ key: one.story, value: one.reason }))}
@@ -221,7 +244,7 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
             rowKey={(row) => row.name}
             selected={state.selected ?? ""}
             onSelect={(selected) => props.onParams({ ...props.params, selected })}
-            empty="No named request in api/. Save one from the form above to keep it."
+            empty="No named request yet. Add one to api/ as a .yaml file, and it is listed here to send and change."
             columns={[
               {
                 key: "name",
@@ -229,7 +252,9 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
                 cell: (row) => (
                   <span className="sv-flow-row">
                     <span className="sv-flow-name">{row.name}</span>
-                    <span className="sv-flow-meta sv-mono">{row.url}</span>
+                    <span className="sv-flow-meta sv-mono">
+                      <Breakable text={row.url} />
+                    </span>
                   </span>
                 ),
               },
@@ -245,7 +270,8 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
         <div className="sv-editor sv-split">
           <div className="sv-steps" id="api-request" aria-label="Request">
             {request === undefined ? (
-              <p className="sv-empty">Choose a request.</p>
+              // Nothing to choose from is not a choice to make (W2U-18).
+              <p className="sv-empty">{state.requests.length === 0 ? "Nothing to send yet." : "Choose a request."}</p>
             ) : (
               <>
                 <div className="sv-panel-head">
@@ -343,8 +369,9 @@ export function ApiScreen(props: ScreenProps<ApiState>): React.JSX.Element {
             </div>
             {state.response === undefined ? (
               <p className="sv-empty">
-                Press Send. Nothing is written to the project, and a response body is
-                never stored.
+                {/* The button is Send request, and with no request there is nothing to press it for (W2U-18). */}
+                {request === undefined ? "Nothing has been sent." : "Press Send request to see the answer here."}{" "}
+                Nothing is written to the project, and a response body is never stored.
               </p>
             ) : (
               <>
@@ -376,7 +403,9 @@ export function ApiInspector(props: ScreenProps<ApiState>): React.JSX.Element {
   if (request === undefined) {
     return (
       <EmptyInspector id="inspector-empty" title="Inspector">
-        Choose a named request to see where it lives and what it sends.
+        {props.state.requests.length === 0
+          ? "A named request shows here, with where it lives and what it sends, once there is one."
+          : "Choose a named request to see where it lives and what it sends."}
       </EmptyInspector>
     );
   }
@@ -386,7 +415,7 @@ export function ApiInspector(props: ScreenProps<ApiState>): React.JSX.Element {
         <KeyValues
           rows={[
             { key: "Method", value: <span className="sv-mono">{request.method}</span> },
-            { key: "URL", value: <span className="sv-mono">{request.url}</span> },
+            { key: "URL", value: <span className="sv-mono"><Breakable text={request.url} /></span> },
             { key: "File", value: <span className="sv-mono">{request.file ?? "—"}</span> },
             { key: "Headers", value: String(request.headers.length) },
           ]}
@@ -436,7 +465,7 @@ export function DataScreen(props: ScreenProps<DataState>): React.JSX.Element {
           rowKey={(row) => row.path}
           selected={state.selected ?? ""}
           onSelect={(selected) => props.onParams({ ...props.params, selected })}
-          empty="This project has no run data. `data.yaml` is where it goes."
+          empty="This project has no run data yet. It goes in data.yaml."
           columns={[
             { key: "path", header: "key", monospace: true, cell: (row) => row.path },
             {
@@ -487,17 +516,21 @@ export function DataInspector(props: ScreenProps<DataState>): React.JSX.Element 
             ? [
                 {
                   key: "Reads",
-                  value: <span className="sv-mono">${`{${chosen.reads ?? "?"}}`}</span>,
+                  value: (
+                    <span className="sv-mono">
+                      <Breakable text={"${" + (chosen.reads ?? "?") + "}"} />
+                    </span>
+                  ),
                 },
               ]
-            : [{ key: "Value", value: <span className="sv-mono">{chosen.value}</span> }]),
+            : [{ key: "Value", value: <span className="sv-mono"><Breakable text={chosen.value} /></span> }]),
         ]}
       />
       {chosen.secret ? (
         <p className="sv-card">
           The value is never shown, never saved to <span className="sv-mono">data.yaml</span>, and
-          never reaches a prompt, the audit, a result, a trace or a screenshot (REQ-NFR-6). What is
-          edited here is the <i>name</i> of the variable it is read from.
+          never reaches a prompt, the audit, a result, a trace or a screenshot. What is edited here
+          is the <i>name</i> of the variable it is read from.
         </p>
       ) : null}
     </InspectorSection>
@@ -524,13 +557,13 @@ export function ImportScreen(props: ScreenProps<ImportState>): React.JSX.Element
             id="import-source"
             label="Prototype database"
             value={state.source ?? ""}
-            placeholder="~/Library/Application Support/yam/db"
+            placeholder="The prototype's database folder"
             monospace
             onChange={(source) => props.onParams({ ...props.params, source })}
             onSubmit={() => props.onAction("import.prototype")}
           />
           <span className="sv-toolbar-sub">
-            into <span className="sv-mono">{state.root ?? "—"}</span> — the open project, and
+            into <span className="sv-mono" title={state.root}>{state.root === undefined ? "—" : folderOf(state.root)}</span> — the open project, and
             nowhere else
           </span>
         </div>
@@ -590,8 +623,12 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
       <InspectorSection id="inspector-confinement" title="Where it may write">
         <KeyValues
           rows={[
-            { key: "Reads", value: <span className="sv-mono">{state.source ?? "—"}</span> },
-            { key: "Writes", value: <span className="sv-mono">{state.root ?? "—"}</span> },
+            // What the person typed, shown as they typed it; and the project by its folder, its path a hover and a Copy away (EX-04).
+            { key: "Reads", value: <span className="sv-mono" data-yours="true">{state.source ?? "—"}</span> },
+            {
+              key: "Writes",
+              value: state.root === undefined ? "—" : <Shortened id="import-writes-copy" label="Copy the path" value={state.root} shown={folderOf(state.root)} monospace />,
+            },
             { key: "Refuses", value: "anything outside it" },
           ]}
         />
@@ -603,8 +640,14 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
       </InspectorSection>
 
       <InspectorSection id="inspector-cli" title="The same thing from a terminal">
+        {/* In the project's folder, so the command names no path of the person's but the one they typed (EX-04). */}
+        <p className="sv-card">
+          In the project&apos;s folder{state.root === undefined ? "" : <>, <span title={state.root}>{folderOf(state.root)}</span></>}:
+        </p>
         <p className="sv-card sv-mono">
-          yam migrate {state.root ?? "<dest>"} --from-prototype {state.source ?? "<src>"}
+          <code>
+            yam migrate . --from-prototype <span data-yours="true">{state.source ?? "<src>"}</span>
+          </code>
         </p>
       </InspectorSection>
 
@@ -625,13 +668,19 @@ export function ImportInspector(props: ScreenProps<ImportState>): React.JSX.Elem
  * Settings
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function SettingsScreen(props: ScreenProps<SettingsState>): React.JSX.Element {
+export function SettingsScreen(props: ScreenProps<SettingsState> & { readonly appearance?: React.ReactNode }): React.JSX.Element {
   const { state } = props;
   const groups = [...new Set(state.rows.map((one) => one.group))];
   return (
     <>
       <Toolbar state={state} actions={props.actions} onAction={props.onAction} />
-      <div className="sv-main" style={{ flexDirection: "column" }}>
+      {/* One page that scrolls, with every table whole in it (W3A-07). */}
+      <div className="sv-main sv-scroll sv-stack" style={{ flexDirection: "column" }}>
+        {props.appearance === undefined ? null : (
+          <Section id="settings-appearance" title="Appearance">
+            <div className="sv-section-pad">{props.appearance}</div>
+          </Section>
+        )}
         {groups.map((group) => (
           <Table<SettingsState["rows"][number]>
             key={group}
@@ -642,7 +691,20 @@ export function SettingsScreen(props: ScreenProps<SettingsState>): React.JSX.Ele
             empty="Nothing here yet. Import a prototype database, or add a value to data.yaml."
             columns={[
               { key: "label", header: "setting", cell: (row) => row.label },
-              { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+              {
+                key: "value",
+                header: "value",
+                monospace: true,
+                cell: (row) =>
+                  row.whole !== undefined ? (
+                    <Shortened id={`settings-${row.label.toLowerCase()}-copy`} label="Copy the path" value={row.whole} shown={row.value} monospace />
+                  ) : row.yours === true ? (
+                    // The configuration as written is the person's, as a flow's text is (W2U-17).
+                    <span data-yours="true">{row.value}</span>
+                  ) : (
+                    row.value
+                  ),
+              },
             ]}
           />
         ))}
@@ -662,7 +724,7 @@ export function SettingsInspector(props: ScreenProps<SettingsState>): React.JSX.
           state.diagnostics.map((one, at) => (
             <p key={at} className="sv-card">
               <Pill tone={one.severity.tone} label={one.severity.label} />{" "}
-              <span className="sv-mono">{one.code}</span> {one.message}
+              <span className="sv-mono">{one.code}</span> {withCode(one.message)}
             </p>
           ))
         )}
@@ -672,9 +734,14 @@ export function SettingsInspector(props: ScreenProps<SettingsState>): React.JSX.
         {/*
           Every screen says which endpoints it was built from (§13.6's screen
           rule made visible). This is the screen where a reader would look for
-          it, so it is drawn rather than only carried in `--json`.
+          it, so it is drawn rather than only carried in `--json` — behind a
+          disclosure, because a route is a developer's word, not a person's
+          (EX-04, CA-X06).
         */}
-        <KeyValues rows={state.sources.map((one, at) => ({ key: `#${at + 1}`, value: one }))} />
+        <details className="sv-disclosure" id="inspector-sources-details">
+          <summary id="inspector-sources-summary">The service's routes this screen read</summary>
+          <KeyValues rows={state.sources.map((one, at) => ({ key: `#${at + 1}`, value: <code>{one}</code> }))} />
+        </details>
       </InspectorSection>
     </>
   );

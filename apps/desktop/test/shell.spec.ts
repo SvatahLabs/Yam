@@ -44,8 +44,10 @@
 import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -54,6 +56,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { developerSettingPath } from "../src/main/debugging";
+import { findingsOf } from "./see/findings";
 
 /*
  * `process.cwd()`, not `import.meta.url`: `apps/desktop` is not `"type": "module"`
@@ -180,6 +185,15 @@ let app: { origin: string; child: ChildProcess };
 let project: string;
 let desktopApp: ChildProcess;
 
+/**
+ * This suite's own profile (W1B-31). A packaged Yam refuses a debugging port
+ * unless the developer setting is on in its profile (design §10.2, D11), so the
+ * suite starts it on a throwaway profile with the setting on, as a person
+ * setting up a test would — never the person's own, whose setting, recent
+ * projects and window it would otherwise read and write.
+ */
+const PROFILE_DIR = join(tmpdir(), `yam-profile-desktop-${String(process.pid)}`);
+
 /** This suite's own broker, so it shares none with the packages beside it. */
 const BROKER_STATE_DIR = join(tmpdir(), `yam-broker-desktop-${String(process.pid)}`);
 let browser: Browser;
@@ -294,7 +308,13 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
     "utf8",
   );
 
-  desktopApp = spawn(executable, [`--remote-debugging-port=${DEBUG_PORT}`], {
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
+  mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
+  const setting = developerSettingPath(PROFILE_DIR);
+  writeFileSync(setting, `${JSON.stringify({ allowDebugging: true })}\n`, { mode: 0o600 });
+  chmodSync(setting, 0o600);
+
+  desktopApp = spawn(executable, [`--user-data-dir=${PROFILE_DIR}`, `--remote-debugging-port=${DEBUG_PORT}`], {
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
@@ -309,6 +329,14 @@ heal: { onFail: false, relocalizeThreshold: 0.72, margin: 0.1, useModel: false }
        * that a fixture three concurrent suites share and none declares.
        */
       YAM_BROKER_STATE_DIR: BROKER_STATE_DIR,
+      /*
+       * The app's Stop reaches every broker on the account, as `yam stop` does
+       * (CA-U04). A suite must not stop the person's own: this narrows it to
+       * the suite's broker, as `yam stop --registry` does.
+       */
+      YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry"),
+      // And its broker joins that registry instead of the account's (W3A-05): it is inside the suite's own state.
+      YAM_TEST_REGISTRY: join(BROKER_STATE_DIR, "registry"),
       YAM_A11Y: "1",
       // The packaged application carries its own CLI; this points at the
       // workspace's so a rebuild is picked up without repackaging.
@@ -380,6 +408,7 @@ test.afterAll(async () => {
     /* Already gone, or never started. */
   }
   rmSync(BROKER_STATE_DIR, { recursive: true, force: true });
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
   if (project !== undefined) rmSync(project, { recursive: true, force: true });
 });
 
@@ -474,7 +503,9 @@ test("opens into Session by default, with the four-section rail (T14, SF-02, SF-
    * Surfaces drew. The connect bar is on the screen with no project (SF-02).
    */
   await expect(page.locator("#toolbar-title")).toHaveText("Session");
-  await expect(page.locator("#session-mode-do")).toHaveAttribute("aria-selected", "true");
+  // Do is the one mode, so no strip of one tab (owner's UAT, 2026-10-18); what it does is said.
+  await expect(page.locator(".sv-modes")).toHaveCount(0);
+  await expect(page.locator("#session-mode-explain")).toBeVisible();
   await expect(page.locator("#surfaces-url")).toBeVisible();
   await expect(page.locator("#action-surface-connect")).toBeVisible();
   await expect(page.locator("#surfaces-discovery")).toBeVisible();
@@ -537,6 +568,7 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * decision and finishes on its own. That is the shape a person sees when they
    * press Record on a flow they have recorded before.
    */
+  await goTo("flows", "Flows");
   await page.locator("#flows-list").getByText("simple.flow", { exact: true }).click();
 
   const record = page.locator("#action-record-start");
@@ -565,7 +597,7 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * with the merge. Back to Flows for the run.
    */
   page = await livePage();
-  await expect(page.locator("#session-mode-record")).toHaveAttribute("aria-selected", "true", {
+  await expect(page.locator("#record-session")).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("heading", { name: "Session" })).toBeVisible({
@@ -582,6 +614,7 @@ test("Run on the Flows screen starts a run and opens the Run screen", async () =
    * says so here rather than making every other test pay for it.
    */
   test.setTimeout(240_000);
+  await goTo("flows", "Flows");
   await page.locator("#flows-list").getByText("guards-and-compensation.flow").click();
 
   const run = page.locator("#action-run-flow");
@@ -714,20 +747,24 @@ test("the Run toolbar keeps its buttons on one line, however long the title", as
     );
   }
 
-  // And when there is not enough room, the bar is still one 40px row of
-  // one-line buttons: what gives is the title.
+  /*
+   * And when there is not enough room, the buttons are still one row of
+   * one-line buttons, and nothing is cut (CA-X02, EX-03). What gives was the
+   * title, cut with an ellipsis (P9-F5); since wave 2U nothing is cut: the
+   * title wraps over its subtitle and the buttons that do not fit are shed
+   * into the palette. So the bar may be two lines of words tall, never a
+   * second row of buttons.
+   */
   expect(cramped.wrap).toBe("nowrap");
-  expect(roomy.height).toBeLessThanOrEqual(41);
-  expect(cramped.height, "the toolbar grew a second row").toBeLessThanOrEqual(41);
+  expect(roomy.height, "the bar is a title over its subtitle, no more").toBeLessThanOrEqual(80);
   for (const button of cramped.buttons) {
-    // A wrapped label turns a 28px control into a 44px one.
-    expect(button.height, `"${button.label}" wrapped onto two lines`).toBeLessThanOrEqual(30);
+    // A wrapped label turns a 32px control into a 50px one.
+    expect(button.height, `"${button.label}" wrapped onto two lines`).toBeLessThanOrEqual(34);
     expect(button.whiteSpace, `"${button.label}" may wrap`).toBe("nowrap");
     expect(button.flexShrink, `"${button.label}" may be squeezed`).toBe("0");
   }
-  expect(cramped.title?.nowrap).toBe("nowrap");
-  expect(cramped.title?.ellipsis).toBe("ellipsis");
-  expect(cramped.title?.clipped, "the title was not the thing that gave").toBe(true);
+  expect(cramped.title?.ellipsis, "the title is cut with an ellipsis").not.toBe("ellipsis");
+  expect(cramped.title?.clipped, "the title was cut").toBe(false);
 });
 
 test("the inspector says each of its headings once", async () => {
@@ -942,10 +979,38 @@ async function unnamedControls(): Promise<string[]> {
  * packaged build and nobody had packaged one — a case that cannot run is a case
  * that cannot fail.
  */
-async function goToMode(mode: "record" | "say" | "do"): Promise<void> {
-  await goTo("session", "Session");
-  await page.locator(`#session-mode-${mode}`).click();
-  await expect(page.locator(`#session-mode-${mode}`)).toHaveAttribute("aria-selected", "true");
+async function goToMode(mode: "record" | "do"): Promise<void> {
+  if (mode === "do") {
+    await goTo("session", "Session");
+    // From the view Bind targets opens, the way back is a button (owner's UAT, 2026-10-18).
+    const back = page.locator("#session-back-to-do");
+    // A running session redraws the screen on each event, so the press is repeated until Do shows.
+    await expect(async () => {
+      if ((await back.count()) > 0) await back.click({ timeout: 2_000 });
+      await expect(back).toHaveCount(0, { timeout: 2_000 });
+    }, "Back to Do did not go back to Do").toPass({ timeout: 30_000 });
+    return;
+  }
+  /*
+   * The owner's UAT (2026-10-18) took the mode strip away: Session is Do, and
+   * Record is a button of Do's. The record view is what Bind targets on Flows
+   * opens, so that is the way here, and the view is reused when it is showing.
+   */
+  page = await livePage();
+  if ((await page.locator("#record-session").count()) > 0) return;
+  await goTo("flows", "Flows");
+  await page.locator("#flows-list").getByText("simple.flow", { exact: true }).click();
+  // Below about 1280 wide the Flows bar puts Bind targets in ⌘K, which is where a person finds it then.
+  const bind = page.locator("#action-record-start");
+  if (await bind.isVisible()) {
+    await bind.click();
+  } else {
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await palette.locator("#palette-record-start").click();
+  }
+  await expect(page.locator("#record-session")).toBeVisible({ timeout: 120_000 });
 }
 
 /** Reach a screen the way a person does: the rail, or the palette's Go-to row. */
@@ -1001,6 +1066,7 @@ test.describe("every screen (T10.1, T10.2)", () => {
     ["api", "API"],
     ["data", "Data"],
     ["import", "Import prototype database"],
+    ["access", "Access"],
     ["settings", "Settings"],
     ["run", "Run"],
     ["heal", "Heal review"],
@@ -1100,78 +1166,35 @@ test("the Heal review offers the runs worth healing", async () => {
   await goTo("heal", "Heal review");
   await expect(page.locator("#heal-candidates")).toBeVisible();
   await expect(page.locator("#heal-proposals")).toBeVisible();
-  // Nothing is written until a proposal is applied, and the screen says so.
-  await expect(page.locator("#heal-proposals")).toContainText("Nothing is written");
+  /*
+   * What the screen says follows from what there is to heal (W2U-18, W2U-79).
+   * With a run that failed, Heal run <id> is the way, and nothing is written
+   * until a proposal is applied; with none, there is nothing to propose — and
+   * this suite's runs, which pass or are stopped, leave none. This expected
+   * "Nothing is written" whatever there was, which W2U-18's sentence made
+   * false, and the packaged runs on the final head failed on it.
+   */
+  if ((await page.locator("#heal-candidates tbody tr").count()) === 0) {
+    await expect(page.locator("#heal-candidates")).toContainText("No run has a failure to heal.");
+    await expect(page.locator("#heal-proposals")).toContainText("Nothing to propose: no run has a failure.");
+  } else {
+    await expect(page.locator("#heal-proposals")).toContainText(/Press Heal run \S+ to propose a repair/);
+    await expect(page.locator("#heal-proposals")).toContainText("Nothing is written until you apply a proposal");
+    await expect(page.locator("#action-heal-run")).toBeVisible();
+  }
 });
 
-test("the Record review chooses its gateway and says what a fake session is", async () => {
+test("the Record review offers no gateway chooser once its session runs", async () => {
+  /*
+   * This chose the fake gateway from the review's toolbar. The review is now
+   * reached only by Bind targets, which starts its session with the gateway
+   * the service picks (credential, then display, then the fake one), so a
+   * chooser there changed nothing — and its long name pushed the bar's ⌘K
+   * count off the end at 1280 wide (owner's UAT, 2026-10-18).
+   */
+  test.setTimeout(240_000);
   await goToMode("record");
-  const gateway = page.locator("#record-gateway");
-  await expect(gateway).toBeVisible();
-
-  /*
-   * The gateway is *chosen*, and the note belongs to the choice (T18).
-   *
-   * This case used to assert `#record-fake-gateway` unconditionally, on the
-   * reasoning that a service with no model credential falls back to the fake
-   * gateway. It does not: the order is credential → `anthropic`, else a display
-   * → `human`, else `fake`, and a machine with a display lands on `human`. So
-   * the note was absent and the case failed — and had failed silently since,
-   * because the packaged build this suite needs could not be produced (T18's
-   * first defect) and every case here skipped.
-   *
-   * What is asserted now is the rule rather than one machine's default: every
-   * gateway says whether it is available and why, and *choosing* the fake one
-   * makes the screen say what a fake session is.
-   */
-  await expect(gateway).toContainText(/human|anthropic|fake/);
-
-  /*
-   * Chosen by keyboard, which is how `Chooser` is chosen from.
-   *
-   * It is Radix's select: the options live in a portal above the screen, so a
-   * click on one is intercepted by whatever the trigger happens to be under.
-   * Focus the trigger, open it, walk to the option by its words, take it — the
-   * same gesture `surfaces-dogfood.mjs` uses, and the same one SF-18 requires
-   * to work.
-   */
-  await gateway.focus();
-  await page.keyboard.press("Enter");
-  const listbox = page.locator('[role="listbox"]');
-  await listbox.waitFor({ timeout: 10_000 });
-  /*
-   * The listbox existing is not the listbox listening (wave 5).
-   *
-   * This walked straight from `waitFor` into `ArrowDown`, and the keys pressed
-   * while Radix was still mounting the portal went nowhere: the highlight never
-   * moved, `Enter` took whatever was under it — `human`, the current value —
-   * and the case then failed on the *note*, three lines later, saying only that
-   * `#record-fake-gateway` was not found. It passed run on its own and failed
-   * run after another, which is the shape of every flake worth removing.
-   *
-   * It had never been seen because this whole suite skips without a packaged
-   * build (T18's first defect), and a tree with no packaged build is what
-   * `pnpm -r test` runs in. Wave 5 packages the application for the Yam-on-Yam
-   * suite, so these thirty-eight cases run — and this one failed on master too,
-   * once packaged.
-   *
-   * So: wait for something to be highlighted, which is Radix saying the listbox
-   * is ready; walk by re-reading the highlight after each press; and assert
-   * what was *chosen* before asserting what the choice makes the screen say.
-   */
-  const highlighted = page.locator('[role="option"][data-highlighted]').first();
-  await highlighted.waitFor({ timeout: 10_000 });
-  for (let step = 0; step < 12; step += 1) {
-    const said = ((await highlighted.textContent().catch(() => "")) ?? "").trim();
-    if (said.startsWith("fake")) break;
-    await page.keyboard.press("ArrowDown");
-    await expect(highlighted).not.toHaveText(said, { timeout: 5_000 });
-  }
-  await expect(highlighted, "the walk never reached the fake gateway").toContainText("fake");
-  await page.keyboard.press("Enter");
-
-  await expect(gateway, "the gateway that was chosen").toContainText("fake");
-  await expect(page.locator("#record-fake-gateway")).toContainText("committed with Yam");
+  await expect(page.locator("#record-gateway")).toHaveCount(0);
   await expect(page.locator("#record-flows")).toBeVisible();
 });
 
@@ -1221,7 +1244,9 @@ test("the Import screen previews into the open project and nowhere else", async 
 test("the Settings screen shows the project and never a credential", async () => {
   await goTo("settings", "Settings");
   await expect(page.locator("#settings-project")).toContainText("yam-fixtures");
-  await expect(page.locator("#settings-run")).toContainText("playwright");
+  // The way it connects, in words (CA-X06): "Browser", not the adapter's name.
+  await expect(page.locator("#settings-run")).toContainText("Connect using");
+  await expect(page.locator("#settings-run")).toContainText("Browser");
   // A boolean, never the key (REQ-NFR-6, REQ-ADE-4).
   await expect(page.locator("#settings-service")).toContainText(/available|none/);
   await expect(page.locator("#inspector-diagnostics")).toBeVisible();
@@ -1336,12 +1361,15 @@ async function atWidth<T>(px: number, read: () => Promise<T>): Promise<T> {
  * listbox a person can open with the keyboard is operable, whatever a
  * synthesised press does.
  *
- * It matters because Adapter is part of the **first task**. A control on the
- * only thing a new person can do that cannot be operated is not a styling
- * question.
+ * It matters because it is part of the **first task**, behind Advanced since
+ * CA-X03 as "Connect using". A control on the only thing a new person can do
+ * that cannot be operated is not a styling question.
  */
 test("the adapter chooser opens and chooses, from the keyboard (SF-18)", async () => {
   await goTo("session", "Session");
+  /* "Connect using" is behind Advanced since CA-X03: the adapter is chosen for a person, and choosable. */
+  const advanced = page.locator("#surfaces-advanced");
+  if ((await advanced.getAttribute("open")) === null) await page.locator("#surfaces-advanced-summary").click();
   const chooser = page.locator("#surfaces-adapter");
   await expect(chooser).toBeVisible({ timeout: 60_000 });
 
@@ -1353,7 +1381,7 @@ test("the adapter chooser opens and chooses, from the keyboard (SF-18)", async (
    * placeholder — and the first task's form invited a decision nobody has to
    * make.
    */
-  await expect(chooser).toContainText("Automatic");
+  await expect(chooser).toContainText("Chosen for you");
 
   await chooser.focus();
   await page.keyboard.press("Enter");
@@ -1438,9 +1466,9 @@ test("the work grows with the window and nothing is lost when it shrinks (AX-17)
   }
 });
 
-test("the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)", async () => {
+test("the Record screen's toolbar keeps its title and availableWhen (P10-F3)", async () => {
+  test.setTimeout(240_000);
   await goToMode("record");
-  await expect(page.locator("#record-gateway")).toBeVisible({ timeout: 60_000 });
 
   for (const width of [1440, 1100]) {
     const measured = await atWidth(width, async () =>
@@ -1482,9 +1510,9 @@ test("the Record screen's toolbar keeps its title, its select and availableWhen 
       }),
     );
 
-    // 1. The bar is one row and nothing is off its end.
+    // 1. The bar is one row of controls — a title over a subtitle that may wrap, beside them (CA-X02) — and nothing is off its end.
     expect(measured.barHeight, `${width}px: the toolbar is ${measured.barHeight}px tall`)
-      .toBeLessThanOrEqual(48);
+      .toBeLessThanOrEqual(120);
     expect(measured.overflow, `${width}px: the toolbar overflows by ${measured.overflow}px`)
       .toBeLessThanOrEqual(1);
     for (const button of measured.buttons) {
@@ -1508,11 +1536,8 @@ test("the Record screen's toolbar keeps its title, its select and availableWhen 
       `${width}px: the title "${measured.titleText}" has room for ${measured.titleFits} characters`,
     ).toBeGreaterThanOrEqual(Math.min(12, measured.titleText.length));
 
-    // 3. The gateway select is one line, inside the bar.
-    expect(measured.select, `${width}px: the Record toolbar has no gateway select`).not.toBeNull();
-    expect(measured.select!.lines, `${width}px: the select is ${measured.select!.height}px tall`)
-      .toBe(1);
-    expect(measured.select!.inside, `${width}px: the select runs past the toolbar`).toBe(true);
+    // 3. A running session has its gateway: no select in the bar (owner's UAT, 2026-10-18).
+    expect(measured.select, `${width}px: the Record toolbar draws a gateway select`).toBeNull();
 
     /*
      * 4. `availableWhen`, rendered. No session is open on this screen, so the
@@ -1566,8 +1591,14 @@ test("a toolbar that runs out of room sheds into the palette, and says so (P10-F
           )
           .map((one) => one.id),
         shedText: (bar.querySelector(".sv-toolbar-shed")?.textContent ?? "").trim(),
-        titleWidth: title.clientWidth,
-        titleFloor: parseFloat(getComputedStyle(title).minWidth),
+        /* How far apart the tops of the controls still on the bar are: one row is none. */
+        rowSpread: (() => {
+          const tops = buttons.filter((one) => !one.hidden).map((one) => one.getBoundingClientRect().top);
+          return tops.length === 0 ? 0 : Math.max(...tops) - Math.min(...tops);
+        })(),
+        /* The floor is the heading's — the title over its subtitle (CA-X02) — not the title's alone. */
+        titleWidth: (title.closest(".sv-toolbar-heading") as HTMLElement).clientWidth,
+        titleFloor: parseFloat(getComputedStyle(title.closest(".sv-toolbar-heading") as HTMLElement).minWidth),
       };
     });
 
@@ -1627,8 +1658,13 @@ test("a toolbar that runs out of room sheds into the palette, and says so (P10-F
      * for one, and a bar that grows rather than one that hides its controls.
      */
     if (one.width > 960) {
-      expect(one.height, `${one.width}px: the toolbar wrapped to ${one.height}px`)
-        .toBeLessThanOrEqual(48);
+      /*
+       * One row of controls, beside a title over its subtitle (CA-X02). The bar
+       * grows when the subtitle wraps — it is never cut since wave 2U — so its
+       * height is not the measure; a second row of controls is.
+       */
+      expect(one.rowSpread, `${one.width}px: the toolbar's controls wrapped onto a second row`).toBeLessThanOrEqual(2);
+      expect(one.height, `${one.width}px: the toolbar is ${one.height}px tall`).toBeLessThanOrEqual(120);
     } else {
       expect(
         one.overflow,
@@ -1825,7 +1861,7 @@ test("a saved API request is edited and saved through the app (K7)", async () =>
   await page.locator("#action-api-save").click();
   await expect(page.locator("#status-context")).toContainText(/Saved/, { timeout: 60_000 });
 
-  // Re-read from the service: it is on disk, in `api/<name>.yaml`.
+  // Re-read from the service: it is on disk, in the file that declares the name.
   await page.locator("#rail-flows").click();
   await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
   await page.locator("#palette-go-api").click();
@@ -1837,6 +1873,19 @@ test("a saved API request is edited and saved through the app (K7)", async () =>
       { timeout: 60_000 },
     )
     .toBe(1);
+
+  /*
+   * In the file it came from, as the project reads it (W2U-80). Save wrote a
+   * second file, `api/active count.yaml`, with the headers a list the
+   * project's check refuses and without what the editor does not show; Flows
+   * and Settings then reported it.
+   */
+  expect(readdirSync(join(project, "api"))).toEqual(["active-count.yaml"]);
+  const saved = readFileSync(join(project, "api", "active-count.yaml"), "utf8");
+  expect(saved).toMatch(/^headers:\n(?: {2}.+\n)* {2}X-Yam-Test: k7\n/m);
+  expect(saved).toMatch(/^timeoutMs: 5000$/m);
+  await page.locator("#rail-flows").click();
+  await expect(page.locator("#flows-lint")).not.toContainText("api/");
 });
 
 
@@ -1848,8 +1897,8 @@ test("the bar keeps what you can do and sheds what you cannot (P-W2-F6)", async 
    * the one enabled control on it and the only way to close the browser. The
    * person could not stop, and killed the browser.
    */
+  test.setTimeout(240_000);
   await goToMode("record");
-  await expect(page.locator("#record-gateway")).toBeVisible({ timeout: 60_000 });
 
   for (const width of [1900, 1500, 1100]) {
     const measured = await atWidth(width, async () =>
@@ -1879,6 +1928,8 @@ test("the bar keeps what you can do and sheds what you cannot (P-W2-F6)", async 
 });
 
 test("Session offers only the mode's own actions (REQ-ADE-14)", async () => {
+  // Bind targets starts a session to reach the record view.
+  test.setTimeout(240_000);
   /*
    * Seventeen actions on one bar is what the merge produced, and there is no
    * window width at which seventeen fit. Which mode an action belongs to is the
@@ -1944,8 +1995,8 @@ test("a live session says so where every mode can see it (P-W2-F7)", async () =>
    * whether to go and look.
    */
   await goToMode("do");
-  const strip = page.locator(".sv-modes");
-  await expect(strip).toBeVisible();
+  // The badges sit in the row under the title, which every view of Session draws.
+  await expect(page.locator(".sv-modes-row")).toBeVisible();
   /* Nothing is connected in this fixture, so neither badge is on. */
   await expect(page.locator("#session-recording")).toHaveCount(0);
   await expect(page.locator("#session-connected")).toHaveCount(0);
@@ -1969,9 +2020,36 @@ test("a filled connect form connects, and does not ask again (P-W2-F11)", async 
    * would prove it never did.
    */
   await expect(page.locator("#sv-ask")).toHaveCount(0);
-  await expect(page.locator("#status-context")).not.toContainText("URL, application name", {
+  await expect(page.locator("#status-context")).not.toContainText("What to connect to", {
     timeout: 15_000,
   });
+  /*
+   * And a session that did not open is not listed (CA-X03, EX-05): the broker
+   * made its record before it opened the page, and left it — *ready* — when the
+   * open threw.
+   */
+  await expect(page.locator("#status-context")).not.toHaveText("", { timeout: 30_000 });
+  await expect(page.locator("#surfaces-sessions")).not.toContainText("65535");
+});
+
+test("a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)", async () => {
+  test.setTimeout(120_000);
+  await goToMode("do");
+  await page.locator("#connect-kind-page").click();
+  await expect(page.locator("#connect-kind-page")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#surfaces-advanced")).not.toHaveAttribute("open", "");
+  const address = `${app.origin}/booking`;
+  await page.locator("#surfaces-url").fill(address);
+  await page.locator("#action-surface-connect").click();
+  const named = `Page · ${address.replace(/^https?:\/\//, "")}`;
+  await expect(page.locator("#surfaces-sessions")).toContainText(named, { timeout: 60_000 });
+  // Chosen, the inspector says the same, and the adapter only in words (EX-04).
+  await page.locator("#surfaces-sessions tbody tr").filter({ hasText: named }).first().click();
+  await expect(page.locator("#inspector-session")).toContainText(named, { timeout: 30_000 });
+  await expect(page.locator("#inspector-session")).toContainText("Browser");
+  await expect(page.locator("#inspector-session")).not.toContainText("playwright");
+  await page.locator("#action-surface-disconnect").click();
+  await expect(page.locator("#surfaces-sessions")).not.toContainText(named, { timeout: 30_000 });
 });
 
 test("an empty connect form asks for the target (TV-06)", async () => {
@@ -1980,6 +2058,543 @@ test("an empty connect form asks for the target (TV-06)", async () => {
   await page.locator("#surfaces-url").fill("");
   await page.locator("#action-surface-connect").click();
   await expect(page.locator("#sv-ask")).toBeVisible();
-  await expect(page.locator("#sv-ask")).toContainText("URL, application name, or endpoint");
+  await expect(page.locator("#sv-ask")).toContainText("What to connect to");
   await page.keyboard.press("Escape");
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Access, from wherever a person is (PA-09, PA-10; computer-control CA-U03)
+ *
+ * An agent of this suite's own — this process, introduced to the suite's broker
+ * as an MCP server over HTTP introduces each of its sessions — asks for
+ * something, and a person answers it on Session without going anywhere. What
+ * each answer did is read from the broker, as the agent sees it, and from the
+ * audit the broker wrote: never from what the screen said.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** The suite's broker, from its descriptor. */
+function suiteBroker(): { url: string; token: string } {
+  return JSON.parse(readFileSync(join(BROKER_STATE_DIR, "broker.json"), "utf8")) as { url: string; token: string };
+}
+
+async function brokerFetch(path: string, init: { method?: string; connection?: string; body?: unknown } = {}): Promise<Record<string, unknown>> {
+  const broker = suiteBroker();
+  const answer = await fetch(`${broker.url}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      authorization: `Bearer ${broker.token}`,
+      "content-type": "application/json",
+      ...(init.connection === undefined ? {} : { "x-yam-connection": init.connection }),
+    },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  });
+  return (await answer.json()) as Record<string, unknown>;
+}
+
+/** An agent, as its MCP server introduces it; `launch` is that server's flags. */
+async function introduceAgent(name: string, launch: Record<string, unknown> = {}): Promise<string> {
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name }, pid: process.pid, launch } });
+  return String(hello["connection"]);
+}
+
+/**
+ * Confirm an agent's configuration as a person does once (D10): its own status
+ * names it, and the confirmation is written into this suite's broker state as
+ * the confirm route writes it (the state is the suite's own).
+ */
+async function confirmAgent(connection: string): Promise<void> {
+  const status = await brokerFetch("/access", { connection });
+  const configuration = (status["you"] as { configuration?: string } | undefined)?.configuration;
+  if (configuration === undefined) throw new Error(`no configuration in the agent's status: ${JSON.stringify(status)}`);
+  const dir = join(BROKER_STATE_DIR, "access");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const path = join(dir, "confirmations.json");
+  const kept = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { confirmations: unknown[] }).confirmations : [];
+  writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: [...kept, { configuration, by: "the suite, as the person", at: new Date().toISOString() }] })}\n`, { mode: 0o600 });
+}
+
+/**
+ * The agent asks, once, with a reason; answers the request's id.
+ *
+ * Every agent this suite introduces is this process, which the broker takes
+ * for one MCP server serving them unpaired: it takes four new requests a
+ * minute from such a server, and ten from all agents (design §7.4; W2U-07).
+ * The cases that ask make five within seconds of each other, so a request
+ * refused for the minute's limit waits the minute out, once — and each case
+ * that asks is given two minutes for it.
+ */
+async function raise(connection: string, program: string): Promise<string> {
+  const ask = async (): Promise<Record<string, unknown>> =>
+    await brokerFetch("/access/requests", { method: "POST", connection, body: { asks: [{ permission: "program.start", scope: [program] }], reason: `check ${program}` } });
+  let made = await ask();
+  if (made["request"] === undefined && JSON.stringify(made).includes("in the last minute")) {
+    await new Promise((done) => setTimeout(done, 61_000));
+    made = await ask();
+  }
+  const request = made["request"] as { id: string } | undefined;
+  if (request === undefined) throw new Error(`the broker did not take the request: ${JSON.stringify(made)}`);
+  return String(request.id);
+}
+
+/** What the agent sees of its own request, grants and stop. */
+async function asTheAgent(connection: string): Promise<{ status: (id: string) => string | undefined; grants: Array<{ id: string; permission: string; scope: string[] }>; stopped: boolean }> {
+  const status = await brokerFetch("/access", { connection });
+  const requests = (status["requests"] ?? []) as Array<{ id: string; status: string }>;
+  return {
+    status: (id) => requests.find((one) => one.id === id)?.status,
+    grants: (status["grants"] ?? []) as Array<{ id: string; permission: string; scope: string[] }>,
+    stopped: status["stopped"] === true,
+  };
+}
+
+/** Every entry the suite's broker wrote to its audit. */
+function audited(): Array<{ kind: string; principal?: { label?: string; kind?: string }; detail?: Record<string, unknown> }> {
+  const dir = join(BROKER_STATE_DIR, "audit");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((one) => one.endsWith(".jsonl"))
+    .flatMap((one) => readFileSync(join(dir, one), "utf8").split("\n"))
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as { kind: string; detail?: Record<string, unknown> });
+}
+
+/** Wait out the panel's click guard, as a person reading it would. */
+const readIt = async (): Promise<void> => await new Promise((done) => setTimeout(done, 900));
+
+test("a request on Session takes no focus, ignores a click in its first 750 ms, and is allowed there (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  await goTo("session", "Session");
+  await page.locator("#toolbar-title").focus();
+  const agent = await introduceAgent("e2e-asker");
+  const request = await raise(agent, "uptime");
+  await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#request-panel")).toContainText("check uptime");
+  // Arriving takes nothing from the person: focus is where they left it.
+  expect(await page.evaluate(() => document.activeElement?.id ?? "")).toBe("toolbar-title");
+  // A click the moment it appears — a person mid-click, or an agent timing one — is no answer.
+  await page.evaluate(() => (document.getElementById("request-panel-allow-disconnect") as HTMLButtonElement | null)?.click());
+  await new Promise((done) => setTimeout(done, 300));
+  expect((await asTheAgent(agent)).status(request)).toBe("pending");
+  await readIt();
+  await page.locator("#request-panel-allow-disconnect").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
+  const decided = audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request);
+  expect(decided?.detail?.["status"]).toBe("approved");
+  expect(String(decided?.detail?.["by"] ?? "")).toContain("Yam");
+});
+
+test("a person revokes what they just allowed, on Session (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-revoked");
+  const request = await raise(agent, "hostname");
+  await expect(page.locator("#request-panel")).toContainText("check hostname", { timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-allow-disconnect").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("approved");
+  const granted = (await asTheAgent(agent)).grants.find((one) => one.permission === "program.start" && one.scope.includes("hostname"));
+  expect(granted, "the approval granted nothing").toBeDefined();
+  /*
+   * The id as the app makes it (`rowId` in parts.tsx), trimmed of a dash at
+   * either end (W2-52): a grant id is random base64url, and one ending in `-`
+   * or `_` made `…-` here while the app's button was `…` — the case waited for
+   * a button that was there under another id, a few runs in a hundred.
+   */
+  const revoke = page.locator(`#receipt-revoke-${granted!.id.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase()}`);
+  await expect(revoke).toBeVisible({ timeout: 20_000 });
+  await revoke.click();
+  await expect.poll(async () => (await asTheAgent(agent)).grants.some((one) => one.id === granted!.id), { timeout: 20_000 }).toBe(false);
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
+  expect(audited().some((one) => one.detail?.["event"] === "access.revoked" && one.detail?.["grant"] === granted!.id)).toBe(true);
+});
+
+test("a request on Session is denied there (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-denied");
+  const request = await raise(agent, "whoami");
+  await expect(page.locator("#request-panel")).toContainText("check whoami", { timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
+  expect(audited().find((one) => one.detail?.["event"] === "access.decided" && one.detail?.["request"] === request)?.detail?.["status"]).toBe("denied");
+});
+
+test("the chip stops every agent and resumes them, on Session (CA-U03)", async () => {
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-stopped");
+  await expect(page.locator("#access-chip-stop")).toBeVisible({ timeout: 30_000 });
+  await page.locator("#access-chip-stop").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
+  await expect(page.locator("#access-chip")).toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  // The chip's one button has just turned into Resume, and takes no press for a moment (W2-50).
+  await readIt();
+  await page.locator("#access-chip-resume").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
+  await expect(page.locator("#crumb-section")).toHaveText("Session");
+  const events = audited().map((one) => String(one.detail?.["event"] ?? ""));
+  expect(events.lastIndexOf("access.resumed")).toBeGreaterThan(events.lastIndexOf("access.stopped"));
+  // The stop is the person's, made in Yam (W2-09): the service told the broker it was an unattributed command line.
+  const stopped = audited().filter((one) => one.detail?.["event"] === "access.stopped").at(-1);
+  expect(stopped?.detail?.["by"]).toBe("You (Yam)");
+});
+
+test("one key stops every agent from any screen (CA-U03)", async () => {
+  await goTo("flows", "Flows");
+  /*
+   * The last case's Resume has to have reached the chip, or a "Resume" still
+   * on it from that case is the one pressed here — as the chip turns back to
+   * Stop, which stopped every agent again (W2-50).
+   */
+  await expect(page.locator("#access-chip")).not.toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  const agent = await introduceAgent("e2e-chord");
+  await page.keyboard.press("Control+Alt+Shift+Escape");
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(true);
+  await expect(page.locator("#access-chip")).toHaveAttribute("data-chip", "stopped", { timeout: 20_000 });
+  await readIt();
+  await page.locator("#access-chip-resume").click();
+  await expect.poll(async () => (await asTheAgent(agent)).stopped, { timeout: 20_000 }).toBe(false);
+});
+
+test("every control on a request is named and id'd, and a key reaches it (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  await goTo("session", "Session");
+  const agent = await introduceAgent("e2e-named");
+  const request = await raise(agent, "date");
+  await expect(page.locator("#request-panel")).toContainText("check date", { timeout: 30_000 });
+  const unnamed = await unnamedControls();
+  expect(unnamed, unnamed.join("\n")).toEqual([]);
+  await expect(page.locator("#request-panel [aria-live='polite']")).toContainText("e2e-named");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+A" : "Control+Shift+A");
+  expect(await page.evaluate(() => document.activeElement?.closest("#request-panel") !== null)).toBe(true);
+  // To the request itself, never to one of its answers: ⌘⇧A then Enter allowed (W2U-45).
+  expect(await page.evaluate(() => (document.activeElement?.closest("button") ?? null) === null), "⌘⇧A moved focus to an answer").toBe(true);
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(agent)).status(request), { timeout: 20_000 }).toBe("denied");
+});
+
+test("while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  await goTo("session", "Session");
+  // Its server's flags name Yam (`--allow-app Yam`): it may drive this window, so it could click Allow.
+  const driver = await introduceAgent("e2e-yam-driver", { allowApps: ["Yam"] });
+  /*
+   * Once its configuration is confirmed (D10, wave 3b): until then what the
+   * flag allows is held as asking, it may not drive Yam, and the app's answers
+   * stay live — which is right, and failed this case as written before D10.
+   */
+  await confirmAgent(driver);
+  const asker = await introduceAgent("e2e-asker-inert");
+  const request = await raise(asker, "id");
+  await expect(page.locator("#request-panel")).toContainText("check id", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-allow-disconnect")).toBeDisabled({ timeout: 30_000 });
+  await expect(page.locator("#request-panel-inert")).toContainText("from a terminal");
+  // The terminal command that shows this request and takes an answer, without an id to copy by hand (CA-X04, EX-04).
+  await expect(page.locator("#request-panel-inert")).toContainText("yam access watch");
+  // Lowering access is never inert.
+  await expect(page.locator("#request-panel-deny")).toBeEnabled();
+  // The grant goes when the agent does; the answers come back.
+  await brokerFetch("/goodbye", { method: "POST", connection: driver });
+  await expect(page.locator("#request-panel-allow-disconnect")).toBeEnabled({ timeout: 30_000 });
+  await readIt();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(asker)).status(request), { timeout: 20_000 }).toBe("denied");
+});
+
+test("the Access screen says whether the stop chord is registered (CA-U04)", async () => {
+  await goTo("access", "Access");
+  // Registered by the main process when the service opened, or not and why: either way, said here.
+  await expect(page.locator("#inspector-you")).toContainText(/Stop every agent.*(from anywhere|is taken by another app)/s, { timeout: 30_000 });
+  await expect(page.locator("#inspector-you")).not.toContainText("not registered by this app");
+});
+
+test("the OS permissions are measured where the app's broker runs (CA-U06)", async () => {
+  test.skip(process.platform !== "darwin", "macOS attaches its permissions to a program; elsewhere the row is AT-SPI's bus or UI Automation");
+  /*
+   * Whom macOS holds responsible for the broker the app's service started:
+   * the program its permissions are attached to. This suite starts the
+   * executable directly, and macOS hands responsibility down only from an
+   * application launchd started, so here that is the broker's own Node; a
+   * person's launch, through LaunchServices, makes it the app
+   * (`scripts/os-holder.mjs`, the CA-U06 evidence in progress/wave-2.md).
+   * Either way the screen must say what macOS says of the broker — not of
+   * the app, nor of the renderer that draws the row.
+   */
+  const { responsibleProgram, isYamProgram } = (await import(pathToFileURL(join(ROOT, "packages", "adapter-ax", "dist", "index.js")).href)) as {
+    responsibleProgram(options: { pid: number }): Promise<{ name: string; bundlePath?: string }>;
+    isYamProgram(who: { name: string; bundlePath?: string }): boolean;
+  };
+  await goTo("access", "Access");
+  const table = page.locator("#access-os");
+  await expect(table).toContainText("Accessibility", { timeout: 60_000 });
+  await expect(table).toContainText("Screen Recording");
+  const { pid } = JSON.parse(readFileSync(join(BROKER_STATE_DIR, "broker.json"), "utf8")) as { pid: number };
+  const broker = await responsibleProgram({ pid });
+  await expect(table).toContainText(`${broker.name}${isYamProgram(broker) ? "" : ", not Yam"}`);
+});
+
+test("a person pairs an agent from Session, and its configuration carries the agent's credential (CA-U07)", async () => {
+  await goTo("session", "Session");
+  // Shut until a session exists (AX-06): opened here, as a person would.
+  const shut = await page.locator("#inspector-agent").evaluate((element) => element instanceof HTMLDetailsElement && !element.open);
+  if (shut) await page.locator("#inspector-agent-summary").click();
+  await page.locator("#action-access-pair").click();
+  await expect(page.locator("#sv-ask")).toBeVisible();
+  await page.locator("#sv-ask input").fill("e2e paired agent");
+  await page.locator("#sv-ask-submit").click();
+  await expect(page.locator("#agent-pairing")).toContainText("Paired as e2e paired agent", { timeout: 30_000 });
+  const configuration = JSON.parse((await page.locator("#agent-mcp-config").textContent()) ?? "{}") as { mcpServers?: { yam?: { env?: Record<string, string> } } };
+  const credential = configuration.mcpServers?.yam?.env?.["YAM_AGENT_KEY"];
+  expect(credential).toMatch(/^yam_agent_/);
+  // What the broker makes of the configuration: an MCP server presenting it is the paired agent, whatever its client says.
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "anything at all" }, pid: process.pid, credential } });
+  const principal = hello["principal"] as { agent?: string; label?: string };
+  expect(principal.agent).toMatch(/^a_/);
+  expect(principal.label).toMatch(/^e2e paired agent \(MCP\)/);
+  // The credential is in the configuration only: the policy keeps its hash.
+  expect(readFileSync(join(BROKER_STATE_DIR, "access", "policy.json"), "utf8")).not.toContain(credential!);
+});
+
+test("a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)", async () => {
+  // It asks, and may wait out the broker's minute for it (`raise`).
+  test.setTimeout(120_000);
+  /*
+   * The broker labels a client that declares a paired agent's name with that
+   * agent's label, and the panel told them apart by label: it showed the
+   * impostor's request under the paired name, marked nothing, and offered
+   * "Allow always" (the wave 2 verification's attack 2, 1b). A paired agent of
+   * this case's own, paired from Session as a person would; a client that only
+   * gives its name; and the paired agent itself, by its credential.
+   */
+  await goTo("session", "Session");
+  const shut = await page.locator("#inspector-agent").evaluate((element) => element instanceof HTMLDetailsElement && !element.open);
+  if (shut) await page.locator("#inspector-agent-summary").click();
+  await page.locator("#action-access-pair").click();
+  await expect(page.locator("#sv-ask")).toBeVisible();
+  await page.locator("#sv-ask input").fill("e2e twin");
+  await page.locator("#sv-ask-submit").click();
+  await expect(page.locator("#agent-pairing")).toContainText("Paired as e2e twin", { timeout: 30_000 });
+  const configuration = JSON.parse((await page.locator("#agent-mcp-config").textContent()) ?? "{}") as { mcpServers?: { yam?: { env?: Record<string, string> } } };
+  const credential = configuration.mcpServers?.yam?.env?.["YAM_AGENT_KEY"];
+  expect(credential).toMatch(/^yam_agent_/);
+  /** "More answers" open, whatever the last request left it as. */
+  const moreAnswers = async (): Promise<void> => {
+    if (((await page.locator("#request-panel-more").textContent()) ?? "").includes("More")) await page.locator("#request-panel-more").click();
+  };
+
+  // The impostor: an MCP session giving the paired agent's name, without its credential.
+  const twin = await introduceAgent("e2e twin");
+  const asked = await raise(twin, "pwd");
+  await expect(page.locator("#request-panel")).toContainText("check pwd", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-agent")).toContainText("e2e twin");
+  // It gives the paired agent's very name, and the mark says so (W2U-32).
+  await expect(page.locator("#request-panel-unpaired")).toHaveText("not paired — it uses the name of an agent you paired");
+  await readIt();
+  await moreAnswers();
+  await expect(page.locator("#request-panel-deny-always")).toBeVisible();
+  await expect(page.locator("#request-panel-allow-always")).toHaveCount(0);
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(twin)).status(asked), { timeout: 20_000 }).toBe("denied");
+
+  // The paired agent, by its credential: the same name, no mark, and always is offered.
+  const hello = await brokerFetch("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "e2e twin" }, pid: process.pid, credential } });
+  const own = String(hello["connection"]);
+  const mine = await raise(own, "uname");
+  await expect(page.locator("#request-panel")).toContainText("check uname", { timeout: 30_000 });
+  await expect(page.locator("#request-panel-agent")).toContainText("e2e twin");
+  await expect(page.locator("#request-panel-unpaired")).toHaveCount(0);
+  await readIt();
+  await moreAnswers();
+  await expect(page.locator("#request-panel-allow-always")).toBeVisible();
+  await page.locator("#request-panel-deny").click();
+  await expect.poll(async () => (await asTheAgent(own)).status(mine), { timeout: 20_000 }).toBe("denied");
+});
+
+/**
+ * What a person sees, on the packaged app itself (EX-03, EX-04, EX-N1; CA-X01).
+ *
+ * `see.test.ts` measures every fixture state in the built renderer; this
+ * measures the screens the packaged app shows against a live service and
+ * broker, at 1280×800 and 1440×900, light and dark — the same geometry pass and
+ * words check, held to `test/see/ledger-packaged.json` the same way: nothing
+ * new, and a fixed finding taken off.
+ *
+ * And at smaller windows (W2U-13): every screen at 1100×760, the size the
+ * wave's contract names; and the first-use path — Session, Record, a request
+ * waiting over Session, and Access — at 900×680 and at 1280×800 zoomed to
+ * 200 %, a 640×400 page drawn with two device pixels to a CSS pixel. That is
+ * where the verification's walk counted 14, 16 and 9 geometry findings.
+ */
+test("what a person sees on the packaged app, at every size and in both themes (EX-03, EX-04, CA-X01)", async () => {
+  test.setTimeout(1_200_000);
+  /** A row to select when there is one: this test may run alone, before any run exists. */
+  const selectIf = async (selector: string, text?: string): Promise<void> => {
+    const rows = text === undefined ? page.locator(selector) : page.locator(selector).filter({ hasText: text });
+    if ((await rows.count()) > 0) await rows.first().click({ timeout: 5_000 }).catch(() => undefined);
+  };
+  const STATES: Array<[string, () => Promise<void>]> = [
+    ["session", async () => goTo("session", "Session")],
+    ["session-record", async () => goToMode("record")],
+    ["flows", async () => {
+      await goTo("flows", "Flows");
+      await selectIf("#flows-list li, #flows-list [role=option], #flows-list button", "guards-and-compensation.flow");
+    }],
+    ["runs", async () => {
+      await goTo("runs", "Runs");
+      await selectIf("#runs-table tbody tr");
+    }],
+    ["bindings", async () => goTo("bindings", "Bindings")],
+    ["agents", async () => goTo("agents", "Agents and tools")],
+    ["api", async () => goTo("api", "API")],
+    ["data", async () => goTo("data", "Data")],
+    ["import", async () => goTo("import", "Import prototype database")],
+    ["settings", async () => goTo("settings", "Settings")],
+    ["access", async () => goTo("access", "Access")],
+  ];
+  const FIRST_USE = new Set(["session", "session-record", "access"]);
+  const SIZES: Array<{ name: string; width: number; height: number; scale: number; only?: ReadonlySet<string> }> = [
+    { name: "1280x800", width: 1280, height: 800, scale: 1 },
+    { name: "1440x900", width: 1440, height: 900, scale: 1 },
+    { name: "1100x760", width: 1100, height: 760, scale: 1 },
+    { name: "900x680", width: 900, height: 680, scale: 1, only: FIRST_USE },
+    { name: "1280x800-at-200%", width: 640, height: 400, scale: 2, only: FIRST_USE },
+  ];
+  const found = new Map<string, string>();
+  // A name of this run's own: three denials of one name in five minutes and the broker stops asking for it.
+  const run = Date.now().toString(36);
+  for (const size of SIZES) {
+    for (const theme of ["light", "dark"] as const) {
+      page = await livePage();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: size.scale, mobile: false });
+      await page.emulateMedia({ colorScheme: theme });
+      try {
+        const at = `${size.name} ${theme}`;
+        for (const [name, reach] of STATES.filter(([one]) => size.only === undefined || size.only.has(one))) {
+          const started = Date.now();
+          await reach();
+          await page.waitForTimeout(700);
+          for (const one of await findingsOf(page, `packaged:${name}`, at)) found.set(one.key, `${one.detail} [${at}]`);
+          process.stdout.write(`[see] ${at} ${name} ${String(Date.now() - started)} ms\n`);
+        }
+        // And a request waiting over Session, read after its click guard; then denied.
+        await goTo("session", "Session");
+        // Introduced once Access has loaded, which is when the app's service has reached its broker.
+        const agent = await introduceAgent(`e2e onlooker ${run} ${size.name} ${theme}`);
+        // In the full suite the cases before this one can have spent the broker's minute: `raise` waits it out once.
+        const asked = await raise(agent, "uptime");
+        await expect(page.locator("#request-panel")).toBeVisible({ timeout: 30_000 });
+        await readIt();
+        for (const one of await findingsOf(page, "packaged:session-request", at)) found.set(one.key, `${one.detail} [${at}]`);
+        await page.locator("#request-panel-deny").click();
+        await expect.poll(async () => (await asTheAgent(agent)).status(asked), { timeout: 20_000 }).toBe("denied");
+      } finally {
+        await page.emulateMedia({ colorScheme: null });
+        await cdp.send("Emulation.clearDeviceMetricsOverride");
+        await cdp.detach();
+      }
+    }
+  }
+  const ledger = new Set((JSON.parse(readFileSync(join(APP_DIR, "test", "see", "ledger-packaged.json"), "utf8")) as { findings: string[] }).findings);
+  if (process.env["YAM_SEE_REPORT"]) writeFileSync(process.env["YAM_SEE_REPORT"], JSON.stringify([...found].map(([key, detail]) => ({ key, detail })), null, 2) + "\n");
+  const fresh = [...found].filter(([key]) => !ledger.has(key)).map(([key, detail]) => `${key}\n    ${detail}`);
+  const fixed = [...ledger].filter((key) => !found.has(key));
+  expect(fresh, "new findings on the packaged app").toEqual([]);
+  expect(fixed, "fixed: take these off test/see/ledger-packaged.json").toEqual([]);
+});
+
+/*
+ * W2-15 (the owner's answer of 2026-10-11): a request raised on a broker other
+ * than the app's reached neither the app's panel nor the cockpit. A second
+ * broker of this suite's own — its own state, listed in the suite's registry,
+ * as `yam surface broker --registry` lists a test's — has an agent ask; the
+ * app shows the request, says it is on another copy of Yam, and the answer
+ * reaches that broker.
+ */
+test("a request raised on another copy of Yam on this computer is shown, and answered there (W2-15)", async () => {
+  test.setTimeout(120_000);
+  const second = mkdtempSync(join(tmpdir(), "yam-second-broker-"));
+  const child = spawn(process.execPath, [CLI, "surface", "broker", "--registry", join(BROKER_STATE_DIR, "registry")], {
+    env: { ...process.env, YAM_BROKER_STATE_DIR: second, YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry") },
+    stdio: "ignore",
+  });
+  try {
+    const descriptor = join(second, "broker.json");
+    await expect.poll(() => existsSync(descriptor), { timeout: 30_000 }).toBe(true);
+    const { url, token } = JSON.parse(readFileSync(descriptor, "utf8")) as { url: string; token: string };
+    const there = async (path: string, init: { method?: string; connection?: string; body?: unknown } = {}): Promise<Record<string, unknown>> =>
+      (await (
+        await fetch(`${url}${path}`, {
+          method: init.method ?? "GET",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init.connection === undefined ? {} : { "x-yam-connection": init.connection }) },
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+        })
+      ).json()) as Record<string, unknown>;
+    const hello = await there("/hello", { method: "POST", body: { kind: "agent", transport: "http", client: { name: "e2e elsewhere" }, pid: process.pid } });
+    const agent = String(hello["connection"]);
+    const made = await there("/access/requests", { method: "POST", connection: agent, body: { asks: [{ permission: "program.start", scope: ["whoami"] }], reason: "check whoami" } });
+    const request = String((made["request"] as { id: string }).id);
+
+    await goTo("session", "Session");
+    await expect(page.locator("#request-panel")).toContainText("whoami", { timeout: 45_000 });
+    await expect(page.locator("#request-panel-elsewhere")).toContainText("another copy of Yam");
+    await readIt();
+    await page.locator("#request-panel-deny").click();
+    // Answered through the broker that asked: its own record says denied.
+    await expect
+      .poll(async () => ((await there("/access", { connection: agent }))["requests"] as Array<{ id: string; status: string }>).find((one) => one.id === request)?.status, { timeout: 20_000 })
+      .toBe("denied");
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((done) => setTimeout(done, 500));
+    rmSync(second, { recursive: true, force: true });
+  }
+});
+
+/*
+ * CA-X05 (EX-05), on the packaged app: the broker stops under the window. Its
+ * own broker, by its descriptor, with SIGTERM so it takes its record out of
+ * the account's registry as it goes. A person sees either the screen again —
+ * Yam started a broker when it next asked — or what happened in words with
+ * *Start it again*; never the connection error, an address or a path. Either
+ * way a new broker answers afterwards.
+ */
+test("a broker that stops is said in words, and Yam starts it again (CA-X05)", async () => {
+  test.setTimeout(120_000);
+  const descriptor = join(BROKER_STATE_DIR, "broker.json");
+  const pidNow = (): number | undefined => {
+    try {
+      return (JSON.parse(readFileSync(descriptor, "utf8")) as { pid?: number }).pid;
+    } catch {
+      return undefined;
+    }
+  };
+  await goTo("access", "Access");
+  const before = pidNow();
+  expect(before, "the suite's broker is running").toBeDefined();
+  process.kill(before!, "SIGTERM");
+  await expect.poll(() => { try { process.kill(before!, 0); return true; } catch { return false; } }, { timeout: 20_000 }).toBe(false);
+
+  await goTo("session", "Session");
+  await goTo("access", "Access");
+  const raw = [/ECONNREFUSED/, /127\.0\.0\.1/, /broker\.json/, /\/Users\//, /\/var\/folders/, /\bfailed:/];
+  const shownNow = async (): Promise<string> => await page.evaluate(() => document.body.innerText);
+  const noticed = (await page.locator("#screen-error").count()) > 0;
+  test.info().annotations.push({ type: "what the person saw", description: noticed ? "the notice, then Start it again" : "the screen again: a broker was started when Yam next asked" });
+  if (noticed) {
+    for (const mark of raw) expect(await shownNow()).not.toMatch(mark);
+    await expect(page.locator("#screen-error-fix")).toHaveText("Start it again");
+    await page.locator("#screen-error-fix").click();
+  }
+  await expect(page.locator("#screen-error")).toHaveCount(0, { timeout: 45_000 });
+  await expect.poll(() => pidNow(), { timeout: 30_000 }).not.toBe(before);
+  for (const mark of raw) expect(await shownNow()).not.toMatch(mark);
 });

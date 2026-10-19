@@ -1,0 +1,80 @@
+<div class="proposal-board">
+<style>
+.proposal-board { background:var(--bg0); padding:0; }
+.proposal-tag { display:flex; gap:10px; align-items:center; padding:8px 16px; background:#2a2414; color:#e5b04c; font-size:12px; border-bottom:1px solid rgba(229,176,76,0.35); }
+.proposal-tag b { color:#f2c66a; }
+.acc-chip { display:inline-flex; align-items:center; gap:8px; height:24px; padding:0 4px 0 10px; border-radius:999px; border:1px solid rgba(229,176,76,0.45); background:var(--abort-soft); color:var(--fg); font-size:12px; white-space:nowrap; }
+.acc-chip .btn { height:20px; padding:0 8px; font-size:11.5px; }
+.acc-sec { margin:10px 16px 0; border:1px solid var(--line); border-radius:var(--r2); background:var(--bg1); overflow:hidden; }
+.acc-sec .hd { display:flex; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid var(--line); font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--dim); }
+.acc-sec .hd .spacer { flex:1; }
+.acc-row { display:grid; grid-template-columns:150px minmax(0,1fr) auto; gap:10px; align-items:center; padding:6px 12px; border-bottom:1px solid var(--line); font-size:12px; }
+.acc-row:last-child { border-bottom:none; }
+.acc-row.sel { background:var(--bg3); box-shadow:inset 2px 0 0 var(--accent); }
+.acc-row .what { color:var(--fg2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acc-row .btn { height:22px; font-size:11.5px; padding:0 8px; }
+.quote { margin:4px 16px 0; padding:6px 10px; border-left:2px solid var(--line2); color:var(--fg2); font-size:12px; }
+.quote .src { display:block; font-size:10.5px; color:var(--dim); letter-spacing:0.06em; text-transform:uppercase; }
+.warn-line { margin:8px 16px 0; padding:8px 10px; border:1px solid rgba(229,176,76,0.4); background:var(--abort-soft); border-radius:var(--r2); font-size:12px; color:var(--fg); }
+.decide { display:flex; flex-wrap:wrap; gap:6px; padding:10px 16px 0; }
+</style>
+<div class="proposal-tag"><b>Proposal · TV-20</b> Drawn before the Access screen exists (CA-U01). Once it is built, this board is replaced by a screenshot of the built screen.</div>
+<div class="app" style="width:1440px;height:1000px">
+<header class="topbar"><div class="brand"><span class="mark"></span>Yam</div><div class="crumb"><span class="sep">/</span><b>yam-fixtures</b><span class="sep">/</span><span>Settings</span><span class="sep">/</span><span>Access</span></div><div class="spacer"></div><div class="palette-hint" role="button" aria-label="Command palette"><span>Search or run a command</span><kbd>⌘K</kbd></div>
+<span class="acc-chip" id="access-chip" role="status" aria-label="1 request waiting, Claude Code is using TextEdit"><span class="dot" style="background:var(--abort)"></span>1 request · Claude Code using TextEdit<button class="btn danger" id="access-chip-stop" aria-label="Stop every agent">Stop <kbd>⌃⌥⇧⎋</kbd></button></span>
+<span class="env"><span class="dot"></span>service</span></header>
+@@SIDEBAR(access,waiting)
+<section class="workspace">
+  <div class="toolbar"><h1>Access</h1><span class="sub">2 agents · 1 request · 6 grants</span><div class="spacer"></div>
+    <button class="btn" id="access-connect" aria-label="Connect an agent">Connect an agent</button>
+    <button class="btn" id="access-grant" aria-label="Grant">Grant <kbd>G</kbd></button>
+    <button class="btn danger" id="access-stop" aria-label="Stop every agent">Stop everything</button>
+  </div>
+  <div style="flex:1;min-height:0;overflow:hidden;padding-bottom:10px">
+    <div class="acc-sec" aria-label="Requests"><div class="hd">Requests <span class="pill warn">1 waiting</span><span class="spacer"></span><span>you answer from here, or with <span class="mono">yam access approve</span></span></div>
+      <div class="acc-row sel"><span>Claude Code</span><span class="what">use Terminal and type "npm run build⏎"</span><span><span class="pill fail">high</span> <span class="mono">0:41</span></span></div>
+    </div>
+    <div class="acc-sec" aria-label="Agents"><div class="hd">Agents<span class="spacer"></span><span>who is connected · Activity has what they did</span></div>
+      <div class="acc-row"><span>Claude Code</span><span class="what">stdio · paired · verified · ~/proj · since 14:02</span><span><span class="pill info">using TextEdit</span></span></div>
+      <div class="acc-row"><span>cursor</span><span class="what">http · unpaired · named only by itself · since 15:10</span><span><span class="pill neutral">idle</span></span></div>
+    </div>
+    <div class="acc-sec" aria-label="Grants"><div class="hd">Grants · by agent<span class="spacer"></span><span>by permission</span></div>
+      <div class="acc-row"><span>Claude Code</span><span class="what">use TextEdit · until it disconnects · you, 14:09</span><button class="btn" aria-label="Revoke use TextEdit">Revoke</button></div>
+      <div class="acc-row"><span>Claude Code</span><span class="what">start programs: bash · from its configuration · a shell runs anything</span><button class="btn" aria-label="Revoke start bash">Revoke</button></div>
+      <div class="acc-row"><span>every script</span><span class="what">use Yam · until 16:30 · for the self-test</span><button class="btn" aria-label="Revoke use Yam">Revoke</button></div>
+      <div class="acc-row"><span>cursor</span><span class="what">open pages at https://docs.example.com · until 17:00</span><button class="btn" aria-label="Revoke open docs">Revoke</button></div>
+    </div>
+    <div class="acc-sec" aria-label="Shared sessions"><div class="hd">Shared sessions</div>
+      <div class="acc-row"><span>s_19 · chromium</span><span class="what">shared with cursor since 15:12</span><button class="btn" aria-label="Take back s_19">Take back</button></div>
+    </div>
+    <div class="acc-sec" aria-label="Operating system permissions"><div class="hd">OS permissions · measured where the broker runs<span class="spacer"></span><button class="btn ghost" style="height:20px">Recheck</button></div>
+      <div class="acc-row"><span>Accessibility</span><span class="what">granted · held by Yam</span><span class="pill pass">ok</span></div>
+      <div class="acc-row"><span>Screen Recording</span><span class="what">denied · held by Yam · enables screenshots of other apps</span><button class="btn" aria-label="Open the Screen Recording setting">Open setting</button></div>
+      <div class="acc-row"><span>Input Monitoring</span><span class="what">not asked · optional · lets Yam see your own hand</span><button class="btn" aria-label="Request Input Monitoring">Request…</button></div>
+    </div>
+    <div class="acc-sec" aria-label="Brokers"><div class="hd">Brokers · stop reaches every one</div>
+      <div class="acc-row"><span>4121 · this one</span><span class="what">~/Library/Application Support/yam · started by Yam.app</span><span class="pill pass">usual place</span></div>
+      <div class="acc-row"><span>5022</span><span class="what">/tmp/agent-state · started by @svatah/yam 0.2.0</span><span class="pill warn">not the usual place</span></div>
+    </div>
+  </div>
+</section>
+<aside class="inspector" aria-label="Request ar_7f3c">
+  <h3>Request ar_7f3c</h3>
+  <h2>Claude Code (MCP) · ~/proj</h2>
+  <div class="kv"><span>who</span><span>paired · verified</span><span>wants</span><span>use Terminal</span><span>and type</span><span class="mono">npm run build⏎</span><span>expires</span><span>in 0:41</span></div>
+  <div class="quote"><span class="src">In its words</span>"run the build to check it"</div>
+  <div class="warn-line">Terminal runs commands as you: allowing it allows everything you can do.</div>
+  <div class="decide">
+    <button class="btn" id="request-allow-disconnect" aria-label="Allow until Claude Code disconnects">Allow until it disconnects</button>
+    <button class="btn" id="request-allow-once" aria-label="Allow once">Allow once</button>
+    <button class="btn danger" id="request-deny" aria-label="Deny">Deny</button>
+    <button class="btn ghost" id="request-more" aria-label="More answers">More ▾</button>
+  </div>
+  <h3>You</h3>
+  <div class="kv"><span>deciding as</span><span>you, in Yam</span><span>watching</span><span>this window · 1 cockpit</span><span>stop chord</span><span>⌃⌥⇧⎋ registered</span></div>
+  <h3>Recent</h3>
+  <div class="audit" style="padding:0 16px">15:41 Claude Code · use TextEdit · allowed by you<br>15:40 cursor · start python3 · denied by you<br>15:12 s_19 shared with cursor<br>09:00 retention removed 2026-09-02 (older than the log keeps)</div>
+</aside>
+<footer class="statusbar"><span>Settings · Access</span><span class="spacer"></span><span><kbd>⌘⇧A</kbd>to the request</span><span><kbd>⌘K</kbd>commands</span></footer>
+</div>
+</div>

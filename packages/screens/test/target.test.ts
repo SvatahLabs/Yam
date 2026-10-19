@@ -71,6 +71,6 @@ describe("the action says what it needs", () => {
      * The label may not promise more than the field takes. It said "a browser,
      * app, device or API" while accepting a URL only.
      */
-    expect(needs[0]?.label).toBe("URL, application name, or endpoint");
+    expect(needs[0]?.label).toBe("What to connect to: a page's address or an app's name");
   });
 });

@@ -31,6 +31,9 @@
  */
 import { offeredActions, defaultActionForRole, type ActionForm } from "@svatah/yam-schema/action-forms";
 import type { CapabilityFlag, SurfaceKind } from "@svatah/yam-schema";
+import { hideAddressSecrets } from "../address.js";
+import { failureWords, type FailureAction } from "../failures.js";
+import { sessionName } from "../connect.js";
 import { DESKTOP_HOLDER } from "../holder.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { Pill, ScreenParams, ScreenStateBase } from "../types.js";
@@ -94,6 +97,10 @@ export interface SurfaceSessionRow {
   readonly sessionId: string;
   readonly adapter: string;
   readonly kind: string;
+  /** What the broker kept of what it was opened on (an address without its query, an app's name). */
+  readonly label?: string;
+  /** The session named by what it is: "Page · shop.example.com/pay" (CA-X03). */
+  readonly name: string;
   readonly status: string;
   readonly targetId?: string;
   readonly createdAt?: string;
@@ -101,6 +108,11 @@ export interface SurfaceSessionRow {
   readonly selected: boolean;
   /** Who holds this target, when anyone does (SF-13, T16). */
   readonly controller?: string;
+  /**
+   * Who holds it, as a person reads it: the holder, marked when it is an
+   * agent nobody paired (W3A-82), as every other place that names one is.
+   */
+  readonly controllerSaid?: string;
   /** Whether that is this desktop. */
   readonly heldByYou: boolean;
   /** "You control" / "agent-1 controls" / "Nobody" — never a bare colour. */
@@ -168,6 +180,8 @@ export interface SurfaceActionOffer {
 /** The session the inspector is about. */
 export interface SurfaceSessionView {
   readonly sessionId: string;
+  /** "Page · shop.example.com/pay" (CA-X03). */
+  readonly name: string;
   readonly adapter: string;
   readonly kind: string;
   readonly status: string;
@@ -175,6 +189,8 @@ export interface SurfaceSessionView {
   readonly capabilities: Readonly<Record<string, boolean>>;
   /** Who holds this target (SF-13, T16). */
   readonly controller?: string;
+  /** The holder, marked when it is an agent nobody paired (W3A-82). */
+  readonly controllerSaid?: string;
   readonly heldByYou: boolean;
   readonly control: string;
 }
@@ -183,6 +199,13 @@ export interface SurfaceSessionView {
 export interface SurfaceAgentSetup {
   /** The configuration, ready to copy into a client. */
   readonly config: string;
+  /**
+   * The same, for an agent that may ask to use this computer: `--profile
+   * computer` (computer-control design §16.5 step 1, CA-U03). The profile's
+   * tools arrive with computer control (CC-14); until then it is the surface
+   * profile, and the agent asks for an application with `access_request`.
+   */
+  readonly computerConfig: string;
   /** The server command in that configuration, as one line: what the connection test starts. */
   readonly command: string;
   /** Whether the broker an agent would share answered just now. */
@@ -216,8 +239,10 @@ export type SurfacePreview =
     }
   | {
       readonly shown: false;
-      /** Why not, in the service's or the adapter's own words. */
+      /** Why not, in a person's words: the catalogue's sentence for what the adapter said (W2U-56). */
       readonly message: string;
+      /** What the service or the adapter said, word for word, for *Details*, when it was not already the sentence. */
+      readonly details?: string;
       /** The SF-17 state that refusal is, when it is one. */
       readonly problem?: SurfaceProblem;
     };
@@ -244,6 +269,59 @@ export interface SurfaceProblem {
   readonly nextAction: string;
   /** The action id that does it, when an action does. */
   readonly nextActionId?: string;
+  /** The code the broker answered with, when there was one. */
+  readonly code?: string;
+  /**
+   * What happened and what to do, in a person's words (EX-05; W2U-56): the
+   * failure catalogue's sentence for the service's words, or the state's own
+   * when the catalogue has none. The alert, the Last action card and the
+   * cockpit's footer draw this — they drew `message`, which is the broker's
+   * own text ("locator.click: Timeout 30000ms exceeded. Call log: …").
+   */
+  readonly sentence: string;
+  /** The way out: the catalogue's action, or — when it knows nothing of this failure — the state's own next action. */
+  readonly fix?: FailureAction;
+  /** What the service said, word for word but for an address's secrets (W2U-54): *Details*. */
+  readonly details: string;
+  /** The same for a terminal, which has no Details: the sentence and the command that fixes it. */
+  readonly line: string;
+}
+
+/**
+ * Each state in a person's words, for a failure the catalogue does not know
+ * and whose own words are not a sentence a person can read (W2U-56).
+ */
+const STATE_WORDS: Readonly<Record<SurfaceProblemKind, string>> = {
+  stale: "That control is not there any more: the page or app changed. Refresh, then choose it again.",
+  busy: "Someone else is using this right now, so Yam did not act on it. Wait for them to finish, or take control.",
+  unsupported: "This page or app cannot do that. Choose another action.",
+  permission: "Yam may not do that here. Allow it, then check again.",
+  unknown: "Yam did not hear back in time, so it does not know whether that happened. Look at it as it is now before doing anything again.",
+  disconnected: "That session is no longer open. Connect to it again.",
+};
+
+/**
+ * A state, said through the failure catalogue (EX-05; W2U-56): its sentence
+ * and fix when the catalogue knows the failure, and the state's own words and
+ * next action when it does not. A failure the catalogue knows says what to do
+ * in its sentence, so the state's generic next action is not added to it.
+ */
+function said(
+  state: { readonly kind: SurfaceProblemKind; readonly message: string; readonly nextAction: string; readonly nextActionId?: string },
+  code: string | undefined,
+  raw: string,
+): SurfaceProblem {
+  const words = failureWords({ message: raw, ...(code === undefined ? {} : { code }) }, STATE_WORDS[state.kind]);
+  const own: FailureAction | undefined = state.nextActionId === undefined ? undefined : { id: state.nextActionId, label: state.nextAction };
+  const fix = words.action ?? (words.kind === "unknown" ? own : undefined);
+  return {
+    ...state,
+    ...(code === undefined ? {} : { code }),
+    sentence: words.sentence,
+    ...(fix === undefined ? {} : { fix }),
+    details: words.details,
+    line: fix?.cli === undefined ? words.sentence : `${words.sentence} To fix it: ${fix.cli}`,
+  };
 }
 
 /** What an act (and its optional postcondition) came to (SF-11). */
@@ -295,6 +373,8 @@ export interface SurfaceView {
    * lazily — so this is drawn as an alert *within* Surfaces with a Recheck.
    */
   readonly discoveryMessage?: string;
+  /** What the broker said when it could not list, word for word: for *Details*, never the sentence (EX-05, SF-17). */
+  readonly discoveryDetails?: string;
   /**
    * What the discovery pane says when it has nothing to list (SF-17).
    *
@@ -369,11 +449,16 @@ function sessionPill(status: string): Pill {
   }
 }
 
-/** An adapter's readiness → its pill: ready, or the honest unavailable word. */
-function adapterPill(available: boolean, registered: boolean): Pill {
+/**
+ * An adapter's readiness → its pill: ready, or the honest word for not (CA-X03).
+ * The whole screen, ready, is for agents (CA-K05): Session does not connect a
+ * person to the screen they are already using, so it says who it is for.
+ */
+function adapterPill(available: boolean, registered: boolean, adapter = ""): Pill {
+  if (available && adapter === "display") return { tone: "pass", label: "for agents" };
   if (available) return { tone: "pass", label: "ready" };
-  if (!registered) return { tone: "skip", label: "not installed" };
-  return { tone: "abort", label: "unavailable" };
+  if (!registered) return { tone: "skip", label: "not in this copy" };
+  return { tone: "abort", label: "not ready" };
 }
 
 /** The `result` of a succeeded envelope, or `undefined` for a failure/refusal. */
@@ -418,7 +503,18 @@ function envelopeCode(value: unknown): string | undefined {
  * unqualified Retry, because a mutation whose outcome is unknown must never be
  * repeated on a guess (SF-14).
  */
-export function problemFor(code: string | undefined, message: string): SurfaceProblem | undefined {
+export function problemFor(code: string | undefined, raw: string): SurfaceProblem | undefined {
+  const state = stateFor(code, raw);
+  return state === undefined ? undefined : said(state, code, raw);
+}
+
+/** The SF-17 state a code puts the inspector in, with the service's words. */
+function stateFor(
+  code: string | undefined,
+  raw: string,
+): { readonly kind: SurfaceProblemKind; readonly message: string; readonly nextAction: string; readonly nextActionId?: string } | undefined {
+  // The service's words, with an address's password and tokens masked (W2U-54).
+  const message = hideAddressSecrets(raw);
   switch (code) {
     case "STALE_REFERENCE":
       return {
@@ -436,9 +532,9 @@ export function problemFor(code: string | undefined, message: string): SurfacePr
     case "UNSUPPORTED_OPERATION":
     case "ADAPTER_UNAVAILABLE":
     case "ADAPTER_NOT_REGISTERED":
-      return { kind: "unsupported", message, nextAction: "Choose an action this surface supports" };
+      return { kind: "unsupported", message, nextAction: "Choose an action this page or app supports" };
     case "PERMISSION_REQUIRED":
-      return { kind: "permission", message, nextAction: "Grant the permission, then Recheck", nextActionId: "surface.discover" };
+      return { kind: "permission", message, nextAction: "Allow it, then Check again", nextActionId: "surface.discover" };
     case "OUTCOME_UNKNOWN":
     case "TIMEOUT":
       return {
@@ -473,7 +569,7 @@ function adapterRows(result: Record<string, unknown> | undefined): SurfaceAdapte
       ...(typeof row["reason"] === "string" ? { reason: row["reason"] } : {}),
       prerequisites: Array.isArray(row["prerequisites"]) ? (row["prerequisites"] as string[]) : [],
       ...(typeof row["install"] === "string" ? { install: row["install"] } : {}),
-      pill: adapterPill(available, registered),
+      pill: adapterPill(available, registered, adapter),
     };
   });
 }
@@ -499,30 +595,36 @@ function targetRows(result: Record<string, unknown> | undefined): SurfaceTargetR
 function sessionRows(
   result: Record<string, unknown> | undefined,
   selected?: string,
+  unpaired: ReadonlySet<string> = new Set(),
 ): SurfaceSessionRow[] {
   const sessions = result?.["sessions"];
   if (!Array.isArray(sessions)) return [];
-  return sessions.map((one) => {
+  return sessions.map((one, at) => {
     const row = (typeof one === "object" && one !== null ? one : {}) as Record<string, unknown>;
     const sessionId = String(row["sessionId"] ?? "");
     const status = String(row["status"] ?? "");
+    const adapter = String(row["adapter"] ?? "");
+    const kind = String(row["kind"] ?? "");
+    const label = typeof row["label"] === "string" ? row["label"] : undefined;
     return {
       sessionId,
-      adapter: String(row["adapter"] ?? ""),
-      kind: String(row["kind"] ?? ""),
+      adapter,
+      kind,
+      ...(label === undefined ? {} : { label }),
+      name: sessionName({ kind, adapter, ...(label === undefined ? {} : { label }) }, at),
       status,
       ...(typeof row["targetId"] === "string" ? { targetId: row["targetId"] } : {}),
       ...(typeof row["createdAt"] === "string" ? { createdAt: row["createdAt"] } : {}),
       pill: sessionPill(status),
       selected: sessionId === selected,
-      ...(typeof row["controller"] === "string" ? { controller: row["controller"] } : {}),
+      ...(typeof row["controller"] === "string" ? { controller: row["controller"], controllerSaid: unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"] } : {}),
       heldByYou: row["controller"] === DESKTOP_HOLDER,
       control:
         typeof row["controller"] !== "string"
           ? "Nobody"
           : row["controller"] === DESKTOP_HOLDER
             ? "You control"
-            : `${row["controller"]} controls`,
+            : `${unpaired.has(row["controller"]) ? `${row["controller"]} (not paired)` : row["controller"]} controls`,
     };
   });
 }
@@ -689,7 +791,8 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
           : "failed";
 
   const summary = !dispatched
-    ? (actMessage ?? "The action was refused.")
+    ? // What it came to in words (W2U-56); the broker's own message is in `raw`, behind Details.
+      (problem?.sentence ?? failureWords({ message: actMessage ?? "The action was refused.", ...(actCode === undefined ? {} : { code: actCode }) }).sentence)
     : verification === "none"
       ? "Dispatched. Not verified — no postcondition was given."
       : verification === "passed"
@@ -713,7 +816,8 @@ export function surfaceOutcomeView(value: unknown): SurfaceOutcomeView | undefin
       : {}),
     ...(actCode === undefined ? {} : { errorCode: actCode }),
     ...(problem === undefined ? {} : { problem }),
-    raw: JSON.stringify(value, null, 2),
+    // What Details shows, and what is copied from it: never an address's password or token (W2U-54).
+    raw: hideAddressSecrets(JSON.stringify(value, null, 2)),
   };
 }
 
@@ -791,8 +895,8 @@ export function agentTestView(value: unknown): AgentTestView | undefined {
     const adapters = Array.isArray(brokerResult?.["adapters"]) ? (brokerResult["adapters"] as unknown[]) : [];
     checks.push(
       brokerOk
-        ? `The surface broker answered with ${plural(adapters.length, "adapter")}, so an agent using this configuration reaches the same sessions.`
-        : `The surface broker did not answer: ${envelopeError(both.broker) ?? "no reason was given"}.`,
+        ? `Yam answered with ${plural(adapters.length, "way")} to connect, so an agent using this configuration reaches the same sessions.`
+        : `The part of Yam that keeps your sessions did not answer: ${envelopeError(both.broker) ?? "no reason was given"}.`,
     );
   }
   return { ok: brokerOk && (shake === undefined || handshakeOk), handshake, checks };
@@ -859,13 +963,32 @@ export async function loadSurface(
     const adapters = adapterRows(targetsResult);
     const found = targetRows(targetsResult);
     const groups = platformGroups(adapters, found);
-    const rows = sessionRows(succeededResult(sessions), params.selected);
+    /*
+     * Which holders are agents nobody paired (W3A-82): the same mark Access
+     * puts beside them. Read only when an agent holds a session, only to mark
+     * it, and never waited on for long: a view that may not list agents, or a
+     * broker slow to answer it, marks none rather than holding Session back.
+     */
+    const listedSessions = succeededResult(sessions)?.["sessions"];
+    const heldByAnAgent = Array.isArray(listedSessions) && listedSessions.some((one) => typeof (one as Record<string, unknown>)?.["controller"] === "string" && (one as Record<string, unknown>)["controller"] !== DESKTOP_HOLDER);
+    const unpaired = heldByAnAgent
+      ? await Promise.race([
+          (async (): Promise<Set<string>> => {
+            const listed = ((await service.getAccessAgents()) ?? {}) as { agents?: Array<Record<string, unknown>> };
+            return new Set((listed.agents ?? []).filter((one) => one["paired"] !== true && typeof one["holder"] === "string").map((one) => one["holder"] as string));
+          })().catch(() => new Set<string>()),
+          new Promise<Set<string>>((done) => {
+            const timer = setTimeout(() => done(new Set()), 1_500);
+            (timer as { unref?: () => void }).unref?.();
+          }),
+        ])
+      : new Set<string>();
+    const rows = sessionRows(succeededResult(sessions), params.selected, unpaired);
     const anyConnectable = adapters.some((one) => one.available);
 
     const discoveryError =
       discovery === "error"
-        ? (envelopeError(targets) ??
-          "Could not reach the surface broker. `yam surface targets` shows the same list from a terminal.")
+        ? "Yam could not ask this computer what it can connect to, so nothing is listed. Press Check again. Connecting still works, and starts what it needs."
         : undefined;
 
     /*
@@ -874,8 +997,8 @@ export async function loadSurface(
      */
     const discoveryEmpty =
       discovery === "error"
-        ? "Nothing could be listed, because Yam could not ask. This is not a statement about what you have installed. Press Recheck targets to ask again; the connect form works either way and starts the broker when you use it."
-        : "No adapter is installed. `yam surface targets` shows the same list from a terminal.";
+        ? "Nothing could be listed, because Yam could not ask. This says nothing about what this computer has. Press Check again; connecting works either way."
+        : "This copy of Yam has no way to connect to anything. Run yam surface targets in a terminal to see why.";
 
     /* ── the connected surface (T15) ─────────────────────────────────────── */
 
@@ -907,12 +1030,14 @@ export async function loadSurface(
 
       session = {
         sessionId: chosen.sessionId,
+        name: chosen.name,
         adapter: String(capsResult?.["adapter"] ?? chosen.adapter),
         kind,
         status: chosen.status,
         pill: chosen.pill,
         capabilities,
         ...(chosen.controller === undefined ? {} : { controller: chosen.controller }),
+        ...(chosen.controllerSaid === undefined ? {} : { controllerSaid: chosen.controllerSaid }),
         heldByYou: chosen.heldByYou,
         control: chosen.control,
       };
@@ -922,12 +1047,13 @@ export async function loadSurface(
        * Act and be refused.
        */
       if (chosen.controller !== undefined && !chosen.heldByYou) {
-        problem ??= {
-          kind: "busy",
-          message: `${chosen.controller} holds this target.`,
-          nextAction: "Take control to act on it",
-          nextActionId: "surface.take-control",
-        };
+        // In the broker's own words for it, so the catalogue says who has it and offers to take it (W2U-56).
+        const held = `"${chosen.controller}"${chosen.controllerSaid !== chosen.controller ? " (not paired)" : ""} holds this target. Take control to act on it.`;
+        problem ??= said(
+          { kind: "busy", message: held, nextAction: "Take control to act on it", nextActionId: "surface.take-control" },
+          "CONTROL_BUSY",
+          held,
+        );
       }
       problem ??= problemFor(envelopeCode(caps), envelopeError(caps) ?? "");
 
@@ -983,12 +1109,8 @@ export async function loadSurface(
         // with the way out rather than showing an empty inspector (SF-17).
         problem ??= problemFor(envelopeCode(described), envelopeError(described) ?? "");
         if (element === undefined && problem === undefined && params.ref !== "") {
-          problem = {
-            kind: "stale",
-            message: `The control ${params.ref} is not on the surface any more.`,
-            nextAction: "Refresh and select again",
-            nextActionId: "surface.refresh",
-          };
+          const gone = `The control ${params.ref} is not there any more.`;
+          problem = said({ kind: "stale", message: gone, nextAction: "Refresh and select again", nextActionId: "surface.refresh" }, undefined, gone);
         }
       }
 
@@ -1007,11 +1129,10 @@ export async function loadSurface(
 
     const subtitle =
       session === undefined
-        ? dotted(
-            plural(rows.length, "session"),
-            `${adapters.filter((one) => one.available).length} of ${adapters.length} adapters ready`,
-          )
-        : dotted(session.adapter, session.kind, `${tree.length} controls`);
+        ? rows.length === 0
+          ? "Nothing connected yet"
+          : `${plural(rows.length, "session")} open`
+        : dotted(session.name, plural(tree.length, "control"));
 
     return {
       ...sources.envelope(
@@ -1032,8 +1153,8 @@ export async function loadSurface(
                * machines. What is ready is named by the discovery panel, which
                * asks the host rather than the copy.
                */
-              "Nothing is connected. Enter a URL, an application name or an endpoint above, then press Connect surface."
-            : `${plural(rows.length, "open session")}`
+              "Nothing is connected yet. Choose what to connect to — a page, an app on this computer, an API or a program — and press Connect."
+            : `${plural(rows.length, "session")} open. Choose one to work in it.`
           : (element?.name ?? "Click a control, or search its name."),
       ),
       groups,
@@ -1041,6 +1162,7 @@ export async function loadSurface(
       ...(params.selected === undefined ? {} : { selected: params.selected }),
       discovery,
       ...(discoveryError === undefined ? {} : { discoveryMessage: discoveryError }),
+      ...(discovery === "error" && envelopeError(targets) !== undefined ? { discoveryDetails: hideAddressSecrets(envelopeError(targets)!) } : {}),
       discoveryEmpty,
       anyConnectable,
       agent: {
@@ -1054,13 +1176,18 @@ export async function loadSurface(
           null,
           2,
         ),
+        computerConfig: JSON.stringify(
+          { mcpServers: { yam: { command: AGENT_SERVER.command, args: [...AGENT_SERVER.args, "--profile", "computer"] } } },
+          null,
+          2,
+        ),
         command: [AGENT_SERVER.command, ...AGENT_SERVER.args].join(" "),
         brokerReady: discovery === "ready",
         handshake: { tone: "neutral", label: "not tried" },
         checks: [
           discovery === "ready"
-            ? "The surface broker answered, so an agent using this configuration reaches the same sessions."
-            : "The surface broker did not answer; an agent would start one on its first call.",
+            ? "Yam answered, so an agent using this configuration reaches the same sessions."
+            : "The part of Yam that keeps your sessions did not answer; an agent would start it on its first call.",
           /*
            * What loading did *not* check, said as plainly as what it did. The
            * handshake starts a process, which is a thing a person asks for with
@@ -1103,7 +1230,7 @@ async function loadPreview(
     return {
       shown: false,
       message:
-        "This client cannot fetch a picture. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
+        "This window cannot fetch a picture. `yam surface screenshot --session <id> --path <file.png>` writes one to a file.",
     };
   }
   sources.note("GET /sessions/:session/screenshot.png");
@@ -1113,7 +1240,15 @@ async function loadPreview(
   } catch (cause) {
     const refusal = refusalOf(cause);
     const problem = problemFor(refusal.code, refusal.message);
-    return { shown: false, message: refusal.message, ...(problem === undefined ? {} : { problem }) };
+    // In words, with what the adapter said behind Details: a locked screen's refusal named a file under the person's home (W2U-56).
+    const words = failureWords({ message: refusal.message, ...(refusal.code === undefined ? {} : { code: refusal.code }) });
+    const sentence = problem?.sentence ?? words.sentence;
+    return {
+      shown: false,
+      message: sentence,
+      ...(words.details === sentence ? {} : { details: words.details }),
+      ...(problem === undefined ? {} : { problem }),
+    };
   }
   const info = pngInfo(bytes);
   if (info === undefined) {

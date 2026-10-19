@@ -9,7 +9,7 @@
  * the diff is read.
  */
 import { InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { ago, type Action, type HealState, type ScreenParams } from "@svatah/yam-screens";
+import { actionById, ago, type Action, type HealState, type ScreenParams } from "@svatah/yam-screens";
 import { EmptyInspector, Toolbar } from "./parts.js";
 
 export interface HealProps {
@@ -33,13 +33,27 @@ export interface HealProps {
 export function HealScreen(props: HealProps): React.JSX.Element {
   const { state } = props;
   const now = Date.now();
+  /*
+   * Heal the run chosen on the left, here (W2U-18). This screen said "Press
+   * Heal to repair this run's locator failures" and had no Heal: the action is
+   * the Run screen's, and only the cockpit offered it here (`h`, "heal the
+   * selected run"). The button is the Run screen's, named as it is there, and
+   * is drawn when there is a run to heal. Until something is proposed it is
+   * the step to take, so it is the primary, which a narrow bar never puts
+   * away into ⌘K: at 1100 pixels the bar shed it, under a sentence telling a
+   * person to press it. Once there is a proposal, applying it is the step.
+   */
+  const heal = actionById("heal.run");
+  const runId = state.runId;
+  const proposing = heal !== undefined && runId !== undefined && state.proposals.length === 0;
   return (
     <>
       <Toolbar
         state={state}
-        actions={props.actions}
-        onAction={props.onAction}
-        primary="heal.apply"
+        actions={heal === undefined || runId === undefined ? props.actions : [...props.actions, heal]}
+        onAction={(id, args) => props.onAction(id, id === "heal.run" ? { ...args, runId } : args)}
+        primary={proposing ? "heal.run" : "heal.apply"}
+        labelFor={(one) => (one.id === "heal.run" && runId !== undefined ? `Heal run ${runId}` : undefined)}
       />
 
       <div className="sv-main">
@@ -85,7 +99,11 @@ export function HealScreen(props: HealProps): React.JSX.Element {
             rowKey={(row) => row.elementId}
             selected={state.proposal?.elementId ?? ""}
             onSelect={(bindingId) => props.onParams({ ...props.params, bindingId })}
-            empty="Press Heal to repair this run's locator failures. Nothing is written until you apply a proposal."
+            empty={
+              runId === undefined
+                ? "Nothing to propose: no run has a failure."
+                : `Press Heal run ${runId} to propose a repair for the controls it could not find. Nothing is written until you apply a proposal.`
+            }
             columns={[
               { key: "element", header: "element", monospace: true, cell: (row) => row.elementId },
               { key: "method", header: "method", cell: (row) => row.method },

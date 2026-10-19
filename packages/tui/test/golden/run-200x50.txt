@@ -1,5 +1,5 @@
- yam Run comp  yam-fixtures  http://127.0.0.1:55702                                                                                         test behavior · invoker user via cli · 9.29 s  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Run comp  yam-fixtures                                                                                                                 test behavior · invoker user via cli · 9.29 s  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────┐
 │ 1 Stories                    │┃ 2 Run comp · aborted                                                                                                           ┃│ 3 Step 5 · Click the pay button    │
 │ I want to book a… failed     │┃ ▌✓  1 Click the Book a slot link                                                                         testid #0    51 ms    ┃│ failure       locator              │
@@ -38,7 +38,7 @@
 │ 00.270 read       h2 · ok · 1 ms                                                                                                                                                                   ▓ │
 │ 00.271 state      ok · 0 ms                                                                                                                                                                        ▓ │
 │ 02.052 locate     checkout.pay-button · testid "pay" · matched nothing · ok · 1781 ms                                                                                                              ▓ │
-│ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                                                                                                         ▓ │
+│ 03.844 locate     checkout.pay-button · role button "Pay" · matched nothing · ok · 1792 ms                                                                                                         ░ │
 │ 05.628 locate     checkout.pay-button · text "Pay" · matched nothing · ok · 1785 ms                                                                                                                ░ │
 │ 07.413 locate     checkout.pay-button · css "[data-testid="pay"]" · matched nothing · ok · 1784 ms                                                                                                 ░ │
 │ 09.187 locate     checkout.pay-button · xpath "//*[@data-testid='pay']" · matched nothing · ok · 1775 ms                                                                                           ░ │
@@ -47,4 +47,4 @@
 │ 09.236 state      ok · 1 ms                                                                                                                                                                        ░ │
 │ yam ui --json streams these same lines to stdout for an agent                                                                                                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the same thing again  R resume from the failing step  s stop this run between steps  h heal this run  q quit
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the same thing again  R resume from the failing step  h heal this run  q quit

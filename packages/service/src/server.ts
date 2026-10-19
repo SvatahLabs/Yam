@@ -23,16 +23,15 @@
  * app reads it from the child process it spawned. It is not a server, it has no
  * users, and REQ-ADE-7 says it never becomes one.
  */
-import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, normalize, relative, resolve, sep } from "node:path";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { basename, dirname, join, normalize, relative, resolve, sep } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import websocket from "@fastify/websocket";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { Document as YamlDocument, parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
+import { apiRequestSchema } from "@svatah/yam-schema";
 import type { ProjectHandle, ServiceApi } from "./api.js";
-import { readClients } from "@svatah/yam-surface-control";
-import { EventBus, type ServiceEvent } from "./events.js";
+import { EventBus, isAccessEvent, type ServiceEvent } from "./events.js";
 import { openApiDocument } from "./openapi.js";
 import { mcpTestCommand, mcpTestTimeout, testMcpServer, type McpTestResult } from "./agent-test.js";
 
@@ -52,7 +51,18 @@ export interface ServeOptions {
   readonly token?: string;
   readonly version?: string;
   readonly logger?: boolean;
+  /**
+   * The app's per-launch secret, when the app started this service (design
+   * §3.3). The app's main process hands it over an inherited pipe and adds it
+   * to its renderer's requests; a request that carries it is the person, and
+   * the only one allowed with `Origin: null`. Never on the command line, in the
+   * environment or in a file.
+   */
+  readonly appSecret?: string;
 }
+
+/** The header the app's main process adds to its renderer's requests (design §3.3). */
+export const APP_SECRET_HEADER = "x-yam-app";
 
 export interface RunningService {
   readonly url: string;
@@ -99,11 +109,65 @@ export async function createService(options: ServeOptions): Promise<RunningServi
 
   const OPEN = new Set(["/health", "/openapi.json"]);
 
+  /** Whether a request came from the app's own renderer: the person (design §3.3). */
+  const fromApp = (request: FastifyRequest): boolean => {
+    const presented = request.headers[APP_SECRET_HEADER];
+    return options.appSecret !== undefined && sameSecret(typeof presented === "string" ? presented : undefined, options.appSecret);
+  };
+
+  /*
+   * The service's door (PA-20, design §16.2).
+   *
+   * It checked the token and nothing else, so a page in a browser that had the
+   * token — or a page on a rebound DNS name — was a client like any other. Now
+   * `Host` must be this service's own loopback address, and a request that
+   * carries an `Origin` is refused unless it is the app's renderer: a `file://`
+   * page sends `Origin: null`, and so do sandboxed frames and `data:` pages,
+   * so `null` passes only with the per-launch secret the app's main process
+   * adds. Clients that are not pages — the cockpit, the SDK, a script — send no
+   * `Origin` and are unaffected.
+   */
   fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
+    const address = fastify.server.address();
+    const port = typeof address === "object" && address !== null ? address.port : undefined;
+    const host = request.headers.host;
+    if (port !== undefined && host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
+      await reply.code(421).send({
+        error: "wrong-host",
+        message: `This service answers only at 127.0.0.1:${port}.`,
+      });
+      return;
+    }
+    const origin = request.headers.origin;
+    if (origin !== undefined && !(origin === "null" && fromApp(request))) {
+      await reply.code(403).send({
+        error: "forbidden-origin",
+        message: "This service drives your projects, so a web page may not call it.",
+      });
+      return;
+    }
+  });
+
+  /*
+   * A route that runs the project's code or changes it asks the broker first,
+   * and does what it is told (computer-control design §4, T15). After the
+   * token: a request without one never reaches the question.
+   */
+  fastify.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (reply.sent || api.decideRoute === undefined) return;
+    if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) return;
+    const route = `${request.method} ${request.routeOptions.url ?? request.url.split("?")[0]}`;
+    const refused = await api.decideRoute(route, root, { person: fromApp(request) });
+    if (refused !== undefined) await reply.code(403).send(refused);
+  });
+
+  fastify.addHook("onRequest", async (request: FastifyRequest, reply: FastifyReply) => {
+    if (reply.sent) return;
     if (OPEN.has(request.url.split("?")[0] ?? "")) return;
     const header = request.headers.authorization ?? "";
-    const given = header.startsWith("Bearer ") ? header.slice(7) : request.headers["x-yam-token"];
-    if (given !== token) {
+    const fallback = request.headers["x-yam-token"];
+    const given = header.startsWith("Bearer ") ? header.slice(7) : typeof fallback === "string" ? fallback : undefined;
+    if (!sameSecret(given, token)) {
       await reply.code(401).send({
         error: "unauthorised",
         message:
@@ -126,6 +190,8 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     return {
       root,
       config: loaded.config,
+      // Whether this folder is a project, which `config.project` cannot say (W2U-91).
+      configured: loaded.configured !== false,
       flows: loaded.project.flows.map((flow) => flow.file),
       stories: [...loaded.project.stories.entries()].map(([name, { story, file }]) => ({
         name,
@@ -490,17 +556,85 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     return { ok: true, file: relative(root, file).split(sep).join("/") };
   });
 
-  /** Save a named request under `api/<name>.yaml` (LLD §13.5). */
+  /**
+   * Save a named request (LLD §13.5, K7).
+   *
+   * Into the file that declares the name — "active count" is in
+   * `api/active-count.yaml` — and over what that file holds, so a field the
+   * editor does not show (`followRedirects`, `timeoutMs`) is kept and one sent
+   * as null is removed. A name no file declares gets a file of its own,
+   * `api/<name>.yaml` with its spaces as dashes, with the name in it: the name
+   * in a step is the `name:` in the file, not the filename.
+   *
+   * What would be written is checked as the project checks it, and refused with
+   * nothing written when the project would not read it (W2U-80). This route
+   * wrote whatever it was sent to `api/<name>.yaml`: the API screen's Save sent
+   * its form, the headers a list of rows, and saving "active count" made a
+   * second file beside the one it came from, which Flows then reported as
+   * broken, while the request the person had edited stayed as it was.
+   */
   fastify.put<{ Params: { name: string }; Body: unknown }>(
     "/api/:name",
     async (request, reply) => {
       const loaded = await load();
+      const name = request.params.name;
       const dir = String((loaded.config as { api?: { dir?: string } }).api?.dir ?? "api");
-      const path = insideProject(root, join(dir, `${request.params.name}.yaml`));
+      const declared = loaded.project.apis.files?.get(name);
+      const path = insideProject(root, declared ?? join(dir, `${name.trim().replace(/\s+/g, "-")}.yaml`));
       if (path === undefined) return reply.code(400).send({ error: "outside-project" });
 
+      const supplied = request.body;
+      if (typeof supplied !== "object" || supplied === null || Array.isArray(supplied)) {
+        return reply
+          .code(400)
+          .send({ error: "no-request", message: "Send the request's fields: { method, url, headers, … }." });
+      }
+
+      /*
+       * Edited as a document, not rewritten from an object, so the file keeps
+       * its comments and its order: it is the person's file, as a flow is.
+       */
+      let document = new YamlDocument({});
+      if (existsSync(path)) {
+        const read = parseDocument(readFileSync(path, "utf8"));
+        const raw = read.toJS() as unknown;
+        // A file that is not a mapping has nothing to keep; what is written replaces it.
+        if (read.errors.length === 0 && typeof raw === "object" && raw !== null && !Array.isArray(raw)) document = read;
+      }
+      const fileName = basename(path).replace(/\.ya?ml$/, "");
+      // The name the file answers to now: its `name:`, or, without one, its own name.
+      const named = document.get("name");
+      const holds = typeof named === "string" ? named : existsSync(path) ? fileName : undefined;
+      if (declared === undefined && holds !== undefined && holds !== name) {
+        return reply.code(409).send({
+          error: "name-taken",
+          message: `${relative(root, path).split(sep).join("/")} holds the request named "${holds}". Give "${name}" another name, or save "${holds}" itself.`,
+        });
+      }
+
+      for (const [key, value] of Object.entries(supplied as Record<string, unknown>)) {
+        if (key === "name") continue;
+        if (value === null) document.delete(key);
+        else document.set(key, value);
+      }
+      if (fileName !== name && named === undefined) {
+        // First, where a reader looks for it.
+        const fields = document.toJS() as Record<string, unknown>;
+        document = new YamlDocument({ name, ...fields });
+      }
+
+      const checked = apiRequestSchema.safeParse({ name, ...(document.toJS() as Record<string, unknown>) });
+      if (!checked.success) {
+        return reply.code(400).send({
+          error: "invalid-request",
+          message: checked.error.issues
+            .map((issue) => `${issue.path.length === 0 ? "the request" : issue.path.join(".")}: ${issue.message}`)
+            .join("; "),
+        });
+      }
+
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, stringifyYaml(request.body), "utf8");
+      writeFileSync(path, document.toString(), "utf8");
       return { ok: true, file: relative(root, path).split(sep).join("/") };
     },
   );
@@ -851,6 +985,19 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     },
   );
 
+  /* ── CA-X05: install the browser a page needs (EX-05) ─────────────────────── */
+
+  fastify.post<{ Body?: { browser?: string } }>("/browser/install", async (request, reply) => {
+    if (api.installBrowser === undefined) {
+      return reply.code(501).send({ error: "not-available", message: "This build cannot install a browser." });
+    }
+    const browser = request.body?.browser ?? "chromium";
+    if (!["chromium", "firefox", "webkit"].includes(browser)) {
+      return reply.code(400).send({ error: "unknown-browser", message: "`browser` is chromium, firefox or webkit." });
+    }
+    return reply.code(200).send(await api.installBrowser(browser));
+  });
+
   /* ── T5.7: bindings verify and heal review (REQ-ADE-5) ───────────────────── */
 
   fastify.post<{ Body?: { id?: string; headed?: boolean } }>(
@@ -916,6 +1063,26 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * remains because the record review's re-pick reads the driven session
    * through it (REQ-ADE-4).
    */
+  /*
+   * The access operations (computer-control design §14.1, CA-F09), at the
+   * broker's routes, answered by the broker with its status and body. The
+   * broker decides who may: the app's renderer reaches it as the person, and
+   * anything else as this service, which is never the person.
+   */
+  for (const operation of api.accessOperations ?? []) {
+    fastify.route({
+      method: operation.method,
+      url: operation.path,
+      handler: async (request, reply) => {
+        const params = (request.params ?? {}) as Record<string, unknown>;
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const query = (request.query ?? {}) as Record<string, unknown>;
+        const answer = await operation.run({ ...query, ...body, ...params }, { person: fromApp(request) });
+        return await reply.code(answer.status).send(answer.body);
+      },
+    });
+  }
+
   for (const operation of api.surfaceOperations ?? []) {
     const route = operation.path.replace(/:session\b/g, ":session");
     fastify.route({
@@ -926,7 +1093,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         const body = (request.body ?? {}) as Record<string, unknown>;
         const query = (request.query ?? {}) as Record<string, unknown>;
         try {
-          const result = await operation.run({ ...query, ...body, ...params });
+          const result = await operation.run({ ...query, ...body, ...params }, { person: fromApp(request) });
           /*
            * The envelope carries the outcome; the status code carries whether
            * the service could answer at all. A refusal is a 200 with
@@ -955,9 +1122,9 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * The desktop's preview draws it beside the tree. The catalogue's own
    * `POST /sessions/:session/screenshot` answers with *where the broker wrote a
    * file*, which is a path on this machine a renderer cannot read and should
-   * not be handed — so this takes the screenshot through that same operation
-   * into a directory of its own under the OS temporary directory, sends the
-   * bytes, and deletes the directory whatever happened.
+   * not be handed — so this takes the screenshot through that same operation,
+   * reads the file the broker stored, sends the bytes, and deletes the file
+   * whatever happened.
    *
    * The status carries what a client needs to know without parsing an image as
    * JSON: 200 is always `image/png`; 404 is a session the broker does not have;
@@ -973,27 +1140,33 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         message: "This service was started without the surface operations, so it cannot take a screenshot.",
       });
     }
-    // A directory rather than a file name: created owner-only, and nothing
-    // else can be at the path the broker is told to write.
-    const dir = mkdtempSync(join(tmpdir(), "yam-preview-"));
-    const path = join(dir, "screenshot.png");
+    /*
+     * The broker chooses where the file goes (PA-20, design §11.5): this route
+     * used to make a directory of its own and tell the broker to write there,
+     * which only worked because the broker wrote wherever it was told. Now the
+     * broker writes into its own store and answers with the path; this route
+     * reads it and removes it, because a screenshot holds whatever was on the
+     * screen and this route is its only reader.
+     */
+    let stored: string | undefined;
     try {
       let envelope: unknown;
       try {
-        envelope = await operation.run({ session: request.params.session, path });
+        envelope = await operation.run({ session: request.params.session }, { person: fromApp(request) });
       } catch (error) {
         return await reply.code(502).send({
           error: "broker-unreachable",
           message: error instanceof Error ? error.message : String(error),
         });
       }
-      const answer = (envelope ?? {}) as { status?: unknown; error?: { code?: unknown } };
+      const answer = (envelope ?? {}) as { status?: unknown; error?: { code?: unknown }; result?: { path?: unknown } };
       if (answer.status !== "succeeded") {
         const code = answer.error?.code;
         const missing = code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED";
         return await reply.code(missing ? 404 : 422).send(envelope);
       }
-      if (!existsSync(path)) {
+      stored = typeof answer.result?.path === "string" ? answer.result.path : undefined;
+      if (stored === undefined || !existsSync(stored)) {
         return await reply.code(422).send({
           schemaVersion: "1.0",
           status: "failed",
@@ -1004,14 +1177,14 @@ export async function createService(options: ServeOptions): Promise<RunningServi
           },
         });
       }
-      const bytes = readFileSync(path);
+      const bytes = readFileSync(stored);
       return await reply.code(200).type("image/png").header("cache-control", "no-store").send(bytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      if (stored !== undefined) rmSync(stored, { force: true });
     }
   });
 
-  fastify.post<{ Body?: { path?: string; lines?: unknown[]; name?: string } }>(
+  fastify.post<{ Body?: { path?: string; lines?: unknown[]; name?: string; into?: "proposals" | "flows" } }>(
     "/trajectory/compile",
     async (request, reply) => {
       if (api.compileTrajectory === undefined) {
@@ -1032,6 +1205,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
         ...(body.path === undefined ? {} : { path: body.path }),
         ...(body.lines === undefined ? {} : { lines: body.lines }),
         ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.into === "flows" ? { into: "flows" as const } : {}),
       });
     },
   );
@@ -1054,7 +1228,7 @@ export async function createService(options: ServeOptions): Promise<RunningServi
    * quiet is dropped by the reader, so this never reports an agent nobody can
    * hand control to.
    */
-  fastify.get("/agents/clients", async () => ({ clients: readClients() }));
+  fastify.get("/agents/clients", async () => ({ clients: api.agentClients?.() ?? [] }));
 
   /**
    * Start the MCP server an agent is told to use, and complete a handshake
@@ -1137,13 +1311,54 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     openStreams.clear();
   });
 
-  fastify.get("/events", { websocket: true }, (socket) => {
+  /*
+   * The broker's access events, for the person's subscribers (design §16.4,
+   * CA-F09). The service subscribes while at least one is listening, as the
+   * person it was started by, and rebroadcasts into the bus — where only a
+   * subscriber that is the app's renderer is sent them. Anyone else with the
+   * service's token is a client like any other, and the token is in a file
+   * every program of the user can read.
+   */
+  let personListeners = 0;
+  let unsubscribeAccess: (() => void) | undefined;
+  let subscribing: Promise<void> | undefined;
+  const personListening = (): void => {
+    personListeners += 1;
+    if (api.subscribeAccess === undefined || unsubscribeAccess !== undefined || subscribing !== undefined) return;
+    subscribing = api
+      .subscribeAccess((event) => events.emit(event as ServiceEvent))
+      .then((stop) => {
+        if (personListeners === 0) stop();
+        else unsubscribeAccess = stop;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        subscribing = undefined;
+      });
+  };
+  const personLeft = (): void => {
+    personListeners -= 1;
+    if (personListeners === 0) {
+      unsubscribeAccess?.();
+      unsubscribeAccess = undefined;
+    }
+  };
+  fastify.addHook("onClose", async () => {
+    unsubscribeAccess?.();
+    unsubscribeAccess = undefined;
+  });
+
+  fastify.get("/events", { websocket: true }, (socket, request) => {
+    const person = fromApp(request);
+    if (person) personListening();
     const unsubscribe = events.subscribe((event: ServiceEvent) => {
+      if (isAccessEvent(event) && !person) return;
       socket.send(JSON.stringify(event));
     });
     const end = (): void => {
       openStreams.delete(end);
       unsubscribe();
+      if (person) personLeft();
       socket.close();
     };
     openStreams.add(end);
@@ -1167,12 +1382,16 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     // emitted — `fetch` does not resolve a body until the first byte arrives.
     reply.raw.write(": open\n\n");
 
+    const person = fromApp(request);
+    if (person) personListening();
     const unsubscribe = events.subscribe((event) => {
+      if (isAccessEvent(event) && !person) return;
       reply.raw.write(`event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`);
     });
     const end = (): void => {
       openStreams.delete(end);
       unsubscribe();
+      if (person) personLeft();
       reply.raw.end();
     };
     openStreams.add(end);
@@ -1336,4 +1555,18 @@ export function missingInputs(
     }
   }
   return missing;
+}
+
+/**
+ * Whether a presented secret is the expected one, in a time that does not
+ * depend on where the two first differ (PA-20, the assessment's defect 3: this
+ * was `!==`, which returns at the first wrong character). Both sides are
+ * hashed first, so their lengths are always equal — `timingSafeEqual` throws on
+ * unequal lengths, and checking the length first would itself say something.
+ */
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }

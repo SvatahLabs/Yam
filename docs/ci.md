@@ -18,7 +18,7 @@ only place a publish can happen (`scripts/publish.mjs`, T8.5).
 | `app-installers` | ubuntu, macOS, Windows | the app packages on all three and the packaged app opens a project (REQ-ADE-6) |
 | `desktop-conformance` (windows, uia) | Windows | the Windows UI Automation gate (REQ-ADP-6) |
 | `desktop-conformance` (macos, ax) | macOS | the macOS Accessibility gate (REQ-ADP-7) |
-| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP |
+| `yam-on-yam` | macOS | Yam drives the packaged Yam through the command line and MCP. Its command-line pass over the accessibility tree is a script, which may drive Yam only after a person names Yam for scripts on the broker the suite uses — it runs on a broker of its own, never the person's (`export YAM_BROKER_STATE_DIR=…`, then `yam access grant app.drive Yam --agent unattributed --until 30m` and the suite, both with it); without that it is reported `blocked`, as it is in CI, where nobody can |
 | `registry-mcp` | ubuntu, **nightly** and on dispatch | the published `@svatah/yam-mcp` from npm, in an empty directory: the README's browser install, `surface doctor`, and one page connected and read over the protocol |
 | `self-parity` | macOS, **nightly** and on dispatch | Yam verifies Yam: every check in `evals/self/checks.yaml` run through Yam and through an external oracle, passing only at 100 percent agreement (REQ-SELF-2). Green since 2026-09-21; nightly while it costs 26 minutes a run |
 | `desktop-conformance-linux` | ubuntu | the Linux AT-SPI gate (SF-23), against the packaged app on a virtual display. Blocking since Draft 2.29; what it measured is in the [support matrix](reference/generated/support-matrix.md) |
@@ -64,6 +64,12 @@ So `scripts/desktop-conformance.mjs` exiting **2** — "this runner cannot host 
 gate" — fails the leg, as exit 1, "the adapter is not conformant", always has
 (T7.2). It used to pass with a warning, which would have kept the leg green over
 a gate that had stopped running.
+
+The gate launches the app on a throwaway profile, with a broker state and a stop
+registry of its own inside it, and removes all three when it ends; it quits only
+the app it launched. It finds the app by its name, as the accessibility API does,
+so it also exits 2 when a Yam it did not start is already running — on a
+person's Mac that may be their own, and the gate would read it (W2U-40).
 
 If a future hosted image stops granting it, attach one Mac. About twenty minutes:
 
@@ -222,9 +228,36 @@ On a Mac with the Accessibility permission granted:
 ```bash
 pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build
 pnpm --filter @svatah/yam-desktop package
-node scripts/seed-app-recents.mjs
+node scripts/seed-app-recents.mjs --my-profile
 node packages/cli/dist/bin.js eval self --report /tmp/self-parity.md
 ```
 
+`seed-app-recents` puts the fixtures project first in **your own** Yam's Recent
+list, and refuses without `--my-profile`: the gate's accessibility side still
+starts the app on your profile (W2-06), and its flows open the first recent
+project. The gate's other app, the one its attaching side drives, runs on a
+throwaway profile with a broker of its own.
+
 `pnpm self` is the same run with `--update`, which refreshes the committed
 reports and is for a person, not for CI.
+
+### The X11 display suite — by hand, until it is a leg
+
+The display driver's suite (computer control, wave 3a) is not a CI leg yet:
+CA-K08 makes it one, in wave 3b. It places windows, moves the pointer and
+presses keys across a whole X server, so it does not run in the workspace
+job's `pnpm -r test`, where one `xvfb-run` server is shared with every other
+package's windows: there its files are skipped, saying so, and only the
+readiness checks run (on servers of their own where they need one).
+`scripts/display-conformance.mjs` runs it on an X server it is given — never a
+display a person is using — with a window manager or without one, and exits 2
+naming what is missing:
+
+```bash
+sudo apt-get install xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils
+pnpm install --frozen-lockfile && pnpm browsers && pnpm -r build
+Xvfb :99 -screen 0 1280x800x24 -listen tcp -ac &      # TCP: a client it cannot attribute
+Xvfb :98 -screen 0 2560x1600x24 -listen tcp -ac &     # the scaled cases
+node scripts/display-conformance.mjs --wm none --display :99 --large :98
+DISPLAY=:99 openbox & node scripts/display-conformance.mjs --wm openbox --display :99 --large :98
+```

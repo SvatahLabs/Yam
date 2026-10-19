@@ -21,9 +21,10 @@
  * Arguments that come from the caller's own machine — `--input` reading a file
  * or stdin — are read here, where that file and that stdin exist.
  */
+import { releaseLeftPressed } from "@svatah/yam-adapter-display";
 import { VERSION } from "../version.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import {
@@ -40,6 +41,8 @@ import {
   SURFACE_CLI_SUBCOMMANDS,
   acquireStartLock,
   brokerState,
+  brokerStateDir,
+  brokerEnvironment,
   callBroker,
   createAdapterFactory,
   discoverBroker,
@@ -54,6 +57,7 @@ import {
 import { createSurface, listAdapters } from "@svatah/yam-surface";
 import { registerAllAdapters } from "../adapters.js";
 import { yamBin } from "./ui.js";
+import { brokerOsHooks } from "./surface-doctor.js";
 
 /**
  * What this build calls itself when it starts a broker (PK-08).
@@ -94,7 +98,7 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
   if (sub === undefined || !SURFACE_CONTROL_SUBCOMMANDS.has(sub)) {
     return undefined as unknown as ExitCode;
   }
-  if (sub === "broker") return await runBroker(io);
+  if (sub === "broker") return await runBroker(io, stringOption(args, "registry"));
 
   const json = boolOption(args, "json");
   try {
@@ -124,10 +128,11 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
     }
     const request = operationFor(sub, args);
     const broker = await connectToBroker(io);
-    const result = (await callBroker(broker, request.operation, request.args)) as Record<
+    const answered = (await callBroker(broker, request.operation, request.args)) as Record<
       string,
       unknown
     >;
+    const result = sub === "screenshot" ? copyScreenshot(answered, stringOption(args, "path")) : answered;
     io.out(JSON.stringify(result, null, json ? 2 : 0));
     /*
      * When a session is not here, say *which broker* answered.
@@ -156,6 +161,28 @@ export async function surfaceControlCommand(args: ParsedArgs, io: CommandIo): Pr
   }
 }
 
+/**
+ * `--path`, honoured by the process that was given it (PA-20, design §11.5).
+ *
+ * The broker used to write wherever `--path` said — resolved against the
+ * broker's own working directory, which is whichever directory the first
+ * client that started it was in — and any process that could reach the broker
+ * could aim that write at any file this user owns. Now the broker writes only
+ * into its own store and answers with the stored path; the copy happens here,
+ * relative to the directory the person typed the command in, and the stored
+ * file is removed once it has been copied.
+ */
+function copyScreenshot(answer: Record<string, unknown>, path: string | undefined): Record<string, unknown> {
+  if (path === undefined || answer["status"] !== "succeeded") return answer;
+  const result = (answer["result"] ?? {}) as Record<string, unknown>;
+  const stored = result["path"];
+  if (typeof stored !== "string") return answer;
+  const destination = resolve(path);
+  copyFileSync(stored, destination);
+  rmSync(stored, { force: true });
+  return { ...answer, result: { ...result, path: destination } };
+}
+
 /** The exit code a result envelope means (SF-06). */
 function exitFor(result: Record<string, unknown>): ExitCode {
   /*
@@ -170,6 +197,8 @@ function exitFor(result: Record<string, unknown>): ExitCode {
   if (status !== "failed" && status !== "refused") return EXIT.ok;
   const code = (result as { error?: { code?: string } }).error?.code;
   if (code === "CHECK_FAILED") return 20 as ExitCode;
+  // Agents were stopped (PA-08): its own code, so a script can tell a stop from a refusal (design §14.1).
+  if (code === "ACCESS_STOPPED") return 24 as ExitCode;
   if (code === "SESSION_NOT_FOUND" || code === "SESSION_CLOSED") return 21 as ExitCode;
   /*
    * The adapter cannot, and waiting will not change it: an action it never
@@ -185,6 +214,8 @@ function exitFor(result: Record<string, unknown>): ExitCode {
     return 22 as ExitCode;
   }
   if (code === "CONNECT_FAILED") return 23 as ExitCode;
+  // A person stopped agents (PA-08); waiting will not change it until they resume.
+  if (code === "ACCESS_STOPPED") return 24 as ExitCode;
   if (code === "INVALID_ARGUMENT") return EXIT.usage;
   if (code === "TIMEOUT") return 75 as ExitCode;
   return EXIT.failed;
@@ -222,7 +253,14 @@ function exitFor(result: Record<string, unknown>): ExitCode {
  * process was still there. `brokerState` separates the three cases, and only
  * one of them is a reason to replace anything.
  */
-export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> {
+/**
+ * `registry` (PA-21): the broker registry a broker this starts joins, for a
+ * test that must not reach — or be reached by — every other broker on the
+ * machine. Never set by anything that ships: an agent's configuration can set
+ * an environment, not this, so a broker it starts is always in the account's
+ * own registry.
+ */
+export async function connectToBroker(io: CommandIo, options: { readonly registry?: string } = {}): Promise<BrokerDescriptor> {
   const deadline = Date.now() + 60_000;
   let announcedWait = false;
   /** What the loop was waiting for, so the deadline's message says which. */
@@ -297,7 +335,7 @@ export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> 
             if ((await brokerState(still)).state === "gone") break;
           }
           removeBrokerDescriptor();
-          return await startBrokerProcess(io, lock, deadline);
+          return await startBrokerProcess(io, lock, deadline, options.registry);
         } finally {
           lock.release();
         }
@@ -332,7 +370,7 @@ export async function connectToBroker(io: CommandIo): Promise<BrokerDescriptor> 
        */
       const now = discoverBroker();
       if (now !== undefined && (await brokerState(now)).state === "serving") return now;
-      return await startBrokerProcess(io, lock, deadline);
+      return await startBrokerProcess(io, lock, deadline, options.registry);
     } finally {
       lock.release();
     }
@@ -352,9 +390,10 @@ async function startBrokerProcess(
   io: CommandIo,
   lock: StartLock,
   deadline: number,
+  registry?: string,
 ): Promise<BrokerDescriptor> {
   io.err("starting the surface broker; it holds your sessions between commands.");
-  const child = spawn(process.execPath, [yamBin(), "surface", "broker"], {
+  const child = spawn(process.execPath, [yamBin(), "surface", "broker", ...(registry === undefined ? [] : ["--registry", registry])], {
     detached: true,
     stdio: "ignore",
     /*
@@ -362,7 +401,13 @@ async function startBrokerProcess(
      * broker it becomes can keep the lock held until it has published its
      * descriptor — the parent command may exit before then.
      */
-    env: { ...process.env, YAM_BROKER_START_LOCK: "held" },
+    /*
+     * An environment of its own (PA-21, design §6): the names a broker needs
+     * and a `PATH` of fixed directories. This was `process.env`, so the first
+     * client's `PATH`, `PYTHONPATH` or `NODE_OPTIONS` chose what the broker —
+     * and every terminal and probe it starts — ran.
+     */
+    env: { ...brokerEnvironment(process.env), YAM_BROKER_START_LOCK: "held" },
   });
   child.unref();
 
@@ -395,7 +440,7 @@ async function startBrokerProcess(
  * is the window the lock exists to close. Without the distinction the spawned
  * broker would wait for a lock its own parent is holding.
  */
-async function runBroker(io: CommandIo): Promise<ExitCode> {
+async function runBroker(io: CommandIo, registry?: string): Promise<ExitCode> {
   const spawnedUnderLock = process.env["YAM_BROKER_START_LOCK"] === "held";
   let lock: StartLock | undefined;
   if (!spawnedUnderLock) {
@@ -419,6 +464,29 @@ async function runBroker(io: CommandIo): Promise<ExitCode> {
     registeredAdapters,
     startedBy: STARTED_BY,
     idleMs: IDLE_MS,
+    // Its own process: `SIGUSR2` stops every agent (design §8), and every view and stop can find it (PA-21).
+    stopOnSignal: true,
+    /*
+     * In the account's registry whatever the command line says (W1B-01).
+     * `--registry` lists it in a suite's own registry as well, so that suite's
+     * views and stops keep to its brokers; it never takes it out of the one the
+     * person's `yam access status` and `yam stop` read, because an agent's
+     * configuration can name a command that passes the flag.
+     */
+    register: registry === undefined ? true : { dir: registry, account: true },
+    /*
+     * How long an agent's call waits for a person (design §7.3). Never longer
+     * than the 25 seconds the broker allows; shorter only for a test that
+     * cannot wait that long.
+     */
+    ...(Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) > 0 ? { askWaitMs: Number(process.env["YAM_BROKER_ASK_WAIT_MS"]) } : {}),
+    // The doctor's own checks, in this process: the one that injects (PA-12, CA-U06).
+    ...brokerOsHooks(),
+    // `yam access adopt-broker`: go, so that the app's service starts the next one under the app.
+    onAdopt: () => {
+      removeBrokerDescriptor();
+      setTimeout(() => void broker.close().then(() => process.exit(0)), 100);
+    },
     onIdle: () => {
       /*
        * Nothing has been asked for a quarter of an hour. Close the sessions
@@ -437,6 +505,13 @@ async function runBroker(io: CommandIo): Promise<ExitCode> {
     pid: process.pid,
     startedAt: new Date().toISOString(),
   });
+  /*
+   * What a screen helper noted pressed and left down when it died with the
+   * broker before this one (design §8; W3A-30): let go of as this broker
+   * starts, by a helper started for nothing else, so it does not stay down
+   * until a person presses it or the X server resets.
+   */
+  void releaseLeftPressed({ stateDir: brokerStateDir() }).catch(() => undefined);
   /*
    * The lock covers the decision and the publication, not the lifetime. Until
    * the descriptor exists there is nothing for another client to find, and that
@@ -506,6 +581,13 @@ function operationFor(
           // already running (T18, SF-04). The broker refuses more than one.
           app: stringOption(args, "app"),
           attach: stringOption(args, "attach"),
+          /*
+           * The whole screen (computer-control design §10.1), which the broker
+           * refuses in this version (CA-K01). Passed on, not dropped: dropped,
+           * `--display primary` was a connect that named no target, and opened a
+           * blank browser that answered `succeeded`.
+           */
+          display: stringOption(args, "display"),
           adapter: stringOption(args, "adapter"),
           headed: boolOption(args, "headed") || undefined,
           /*
@@ -516,6 +598,8 @@ function operationFor(
            * exists to carry "without shell quoting hazards" (SF-06).
            */
           launch: launchFor(args),
+          // `--secret <value>`, repeatable, as for `act`: a token in the address, the endpoint or the program's arguments (W1B-32).
+          secrets: stringOptions(args, "secret").length === 0 ? undefined : stringOptions(args, "secret"),
         }),
       };
 
@@ -634,10 +718,43 @@ function operationFor(
     }
 
     case "screenshot":
+      // `--path` is this process's business: the broker writes into its own
+      // store, and `surfaceControlCommand` copies from there (design §11.5).
       return {
         operation: "screenshot",
-        args: defined({ session, path: stringOption(args, "path") }),
+        args: defined({
+          session,
+          // A display session's frame (design §11.2).
+          display: stringOption(args, "display"),
+          maxLongEdge: args.options["max-long-edge"] === undefined ? undefined : Number(args.options["max-long-edge"]),
+          maxPixels: args.options["max-pixels"] === undefined ? undefined : Number(args.options["max-pixels"]),
+        }),
       };
+
+    case "input": {
+      /*
+       * Input on a display session (design §12.1): the events from `--input`,
+       * a file or stdin, as `act`'s arguments are, so text with quotes or
+       * spaces survives the shell. The broker refuses it in this version
+       * (CA-K01).
+       */
+      const input = (inputFor(args) ?? {}) as { events?: unknown };
+      if (!Array.isArray(input.events)) {
+        throw new Error("`yam surface input` needs --input <file.json> or --input - with {\"events\": [...]}.");
+      }
+      return {
+        operation: "input",
+        args: defined({
+          session,
+          events: input.events,
+          frame: stringOption(args, "frame"),
+          screenshot: boolOption(args, "screenshot") || undefined,
+          idempotencyKey: stringOption(args, "idempotency-key"),
+          holder: stringOption(args, "holder") ?? CLI_HOLDER,
+          secrets: stringOptions(args, "secret").length === 0 ? undefined : stringOptions(args, "secret"),
+        }),
+      };
+    }
 
     default:
       throw new Error(`Unknown surface subcommand "${sub}".`);

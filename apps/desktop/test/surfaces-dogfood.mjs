@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, extname, resolve } from "node:path";
 import { createServer, request as proxyRequest } from "node:http";
 import { chromium } from "@playwright/test";
+import { ownBroker } from "../../../scripts/lib/app-profile.mjs";
 
 const APP_DIR = process.cwd();
 const ROOT = join(APP_DIR, "..", "..");
@@ -24,11 +25,14 @@ const ROOT = join(APP_DIR, "..", "..");
  * machine's broker that closed a person's own sessions — a `yam serve` they had
  * open, an agent mid-task. Every service and CLI this script starts inherits
  * the variable, so they all reach the same private broker.
+ *
+ * And a stop registry of its own beside it (W2U-40): the services' Stop, like
+ * `yam stop`, reaches every broker on the account unless `YAM_STOP_REGISTRY`
+ * names one, which this did not. `ownBroker()` sets both, and removes the state
+ * it made, broker first, when the run ends.
  */
 const PRIVATE_BROKER = (process.env["YAM_BROKER_STATE_DIR"] ?? "").trim() === "";
-if (PRIVATE_BROKER) {
-  process.env["YAM_BROKER_STATE_DIR"] = mkdtempSync(join(tmpdir(), "yam-dogfood-broker-"));
-}
+ownBroker();
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 // Where the evidence goes: a directory named by SURFACES_EVIDENCE_DIR, so a
 // verifier can keep it beside the spec, else a temporary one.

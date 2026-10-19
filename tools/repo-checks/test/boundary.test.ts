@@ -16,6 +16,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { fromRoot, REPO_ROOT } from "../src/repo.js";
 
 /** Every source file of a package, without its tests or its build. */
@@ -139,6 +140,31 @@ describe("every rule bites (TV-T10)", () => {
   });
 });
 
+/** One row of the rail the design draws: its name, and whether it is drawn under the row above. */
+interface RailRow {
+  readonly label: string;
+  readonly under: boolean;
+}
+
+/** The rail `macros.mjs` draws on every app artboard, row by row, expanded as `build.mjs` expands it. */
+async function drawnRail(): Promise<RailRow[]> {
+  const { expand } = (await import(pathToFileURL(fromRoot("docs/spec/design/macros.mjs")).href)) as {
+    expand: (body: string) => string;
+  };
+  return [...expand("@@SIDEBAR(session)").matchAll(/<div ([^>]*?)class="nav[^"]*"[^>]*?aria-label="([^",]+)/g)].map(
+    (row) => ({ label: row[2]!, under: /padding-left/.test(row[1]!) }),
+  );
+}
+
+/** Why a screen of a section's sub-rail is not drawn under that section; nothing when it is. */
+function misplaced(rows: readonly RailRow[], label: string, section: string): string | undefined {
+  const at = rows.findIndex((one) => one.label === label);
+  if (at < 0) return `the artboards' rail has no ${label}`;
+  if (!rows[at]!.under) return `${label} is drawn as a destination of its own, not under ${section}`;
+  const above = rows.slice(0, at).reverse().find((one) => !one.under);
+  return above?.label === section ? undefined : `${label} is drawn under ${above?.label ?? "nothing"}, not ${section}`;
+}
+
 /**
  * The rail is one rail (TV-A01, REQ-ADE-11, SF-16).
  *
@@ -171,5 +197,36 @@ describe("the rail the model declares is the rail that is drawn (TV-A01)", () =>
   it("builds the app's rail from the model rather than from a list of its own", () => {
     const shell = readFileSync(fromRoot("apps/desktop/src/renderer/shell/Shell.tsx"), "utf8");
     expect(shell).toMatch(/SECTIONS\.map\(/);
+  });
+
+  /*
+   * Access is the first screen under Settings (computer-control design §16.1,
+   * PA-10, CA-U01). The first rule reads only the sections' names, so with
+   * Access deleted from `macros.mjs` all three of these still passed (W2-24).
+   * This one reads the rail as it is drawn.
+   */
+  it("draws Access under Settings, where the model files it (CA-U01)", async () => {
+    const { RAIL, SECTIONS } = (await import("@svatah/yam-screens")) as {
+      RAIL: ReadonlyArray<{ section: string; screen: string; label: string }>;
+      SECTIONS: ReadonlyArray<{ id: string; label: string }>;
+    };
+    const access = RAIL.find((one) => one.screen === "access");
+    const section = SECTIONS.find((one) => one.id === access?.section);
+    expect(section?.label, "the model files Access under no section, or not under Settings").toBe("Settings");
+    expect(misplaced(await drawnRail(), access!.label, section!.label)).toBeUndefined();
+  });
+
+  it("catches a rail without Access, or with Access anywhere but under Settings", async () => {
+    const without = (await drawnRail()).filter((one) => one.label !== "Access");
+    expect(misplaced(without, "Access", "Settings")).toBe("the artboards' rail has no Access");
+
+    const elsewhere = [...without];
+    const automations = elsewhere.findIndex((one) => one.label === "Automations");
+    elsewhere.splice(automations + 1, 0, { label: "Access", under: true });
+    expect(misplaced(elsewhere, "Access", "Settings")).toBe("Access is drawn under Automations, not Settings");
+
+    expect(misplaced([...without, { label: "Access", under: false }], "Access", "Settings")).toBe(
+      "Access is drawn as a destination of its own, not under Settings",
+    );
   });
 });

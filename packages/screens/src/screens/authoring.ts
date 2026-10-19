@@ -21,12 +21,25 @@
  * event stream, through `applyRecordEvent` and `applyHealEvent` below. The
  * renderers subscribe; neither of them decides what an event means.
  */
+import { failureWords } from "../failures.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { ScreenService } from "../service.js";
 import { actionsForScreen } from "../registry.js";
 import type { ServiceEventLike } from "../service.js";
 import type { Pill, Screen, ScreenParams, ScreenStateBase } from "../types.js";
 import { parseBinding } from "../bindings.js";
+
+/**
+ * The day something was recorded, in words ("2 September 2026"), not an ISO
+ * timestamp (EX-04). A day, in UTC, so every renderer and every machine draws
+ * the same thing; the exact moment is in the binding's file.
+ */
+function onDay(at: string | undefined): string | undefined {
+  if (at === undefined) return undefined;
+  const then = new Date(at);
+  if (!Number.isFinite(then.getTime())) return at;
+  return then.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
 import type {
   BindingFileResponse,
   BindingListRow,
@@ -96,6 +109,9 @@ export interface RunsInspector {
     readonly text: string;
     readonly failureClass: Pill;
     readonly message: string;
+    /** What went wrong in a person's words where the failure catalogue knows it (EX-04, W2U-57); the message word for word is `details`. */
+    readonly sentence: string;
+    readonly details: string;
     readonly screenshot?: string;
   };
   /** `results.jsonl`, `audit.jsonl`, and how many screenshots the run wrote. */
@@ -199,6 +215,7 @@ const runsScreen: Screen<RunsState> = {
     }));
 
     const failing = results.find((one) => one.status === "failed");
+    const words = failing?.failure?.message === undefined ? undefined : failureWords(failing.failure.message);
     const inspector: RunsInspector | undefined =
       chosen === undefined
         ? undefined
@@ -228,6 +245,9 @@ const runsScreen: Screen<RunsState> = {
                       label: failing.failure?.class ?? "unknown",
                     },
                     message: failing.failure?.message?.split("\n")[0] ?? "",
+                    // The catalogue's sentence for a failure it knows (a runner's timeout); the message as it is otherwise.
+                    sentence: words === undefined || words.kind === "unknown" ? (failing.failure?.message?.split("\n")[0] ?? "") : words.sentence,
+                    details: words?.details ?? "",
                     ...(failing.failure?.screenshot === undefined
                       ? {}
                       : { screenshot: failing.failure.screenshot.split("/").pop()! }),
@@ -458,7 +478,7 @@ const bindingsScreen: Screen<BindingsState> = {
             provenance: [
               { key: "Grounded by", value: entry?.provenance?.model ?? "—" },
               { key: "Prompt", value: entry?.provenance?.promptVersion ?? "—" },
-              { key: "Recorded", value: entry?.recordedAt ?? entry?.provenance?.at ?? "—" },
+              { key: "Recorded", value: onDay(entry?.recordedAt ?? entry?.provenance?.at) ?? "—" },
               {
                 key: "Cost",
                 value:
@@ -554,6 +574,16 @@ export interface RecordView {
   };
   /** A session that ended badly: the alert the artboard shows (Draft 2.7). */
   readonly failure?: { message: string; advice: string };
+  /**
+   * Whether a project is open, for a recording to be written into (W2U-91).
+   *
+   * The service's own answer, `configured`: a folder with no config file is
+   * not a project, whatever its name. A service that does not say — an older
+   * one, or one that did not answer — is read as having one, because "could
+   * not ask" is not "there is none", and a Record that refused on a missing
+   * answer would refuse in every project.
+   */
+  readonly projectOpen: boolean;
 }
 
 /** `{ by, value, score }` off whatever shape a candidate arrived in. */
@@ -585,6 +615,25 @@ function rowsOf(value: unknown, keys: readonly string[]): Array<{ key: string; v
 export type RecordLoad = RecordView & Omit<ScreenStateBase, "screen">;
 
 /**
+ * Whether `GET /project`'s answer is a project (W2U-91, CX-03).
+ *
+ * `configured` is the service's word for it: a folder with no config file
+ * still loads, named after itself, so `config.project` alone is always there
+ * from a real service and could never say no — which is how the cockpit's
+ * strip never marked anything shut, and how the app's private workspace read
+ * as a project to Record. An answer with no configuration at all is not one
+ * either. The caller decides what an answer that never came means; this is
+ * only asked of one that did.
+ */
+export function isProject(answer: unknown): boolean {
+  const project = (typeof answer === "object" && answer !== null ? answer : {}) as ProjectResponse;
+  return project.configured !== false && typeof project.config?.project === "string";
+}
+
+/* The fallback a failed `GET /project` answers with, told apart from an answer by identity. */
+const UNANSWERED: ProjectResponse = Object.freeze({}) as ProjectResponse;
+
+/**
  * Load the **record** mode's half of a Session (TV-M04).
  *
  * The capture semantics are `REQ-REC-13`'s and unchanged: what moved is where
@@ -595,7 +644,7 @@ export async function loadRecord(
   params: ScreenParams = {},
 ): Promise<RecordLoad> {
     const sources = new Sources();
-    const project = await sources.get<ProjectResponse>("GET /project", () => service.getProject(), {});
+    const project = await sources.get<ProjectResponse>("GET /project", () => service.getProject(), UNANSWERED);
     const credential = project.gateway?.credential === true;
     const display = project.gateway?.display === true;
     const file = params.file ?? project.flows?.[0];
@@ -620,9 +669,14 @@ export async function loadRecord(
       gateways: [
         {
           id: "human",
-          label: display
-            ? "human — you click each element in the browser that opens"
-            : "human — no display on the service's machine",
+          /*
+           * As short as the others (W2U-82): a chosen gateway is drawn whole in
+           * the bar, and "human — you click each element in the browser that
+           * opens" was cut at 1100 pixels on the machine most people record on,
+           * one with a display and no credential, where it is the default.
+           * Record says the rest under the bar once it is chosen.
+           */
+          label: display ? "human — you click each element" : "human — no display on the service's machine",
           available: display,
         },
         {
@@ -660,6 +714,8 @@ export async function loadRecord(
       steps: [],
       capturing: params.capturing === true,
       sentences: [],
+      // A service that did not answer is not one that said there is none.
+      projectOpen: project === UNANSWERED || isProject(project),
     };
 }
 
@@ -787,7 +843,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
         message: String(event["message"] ?? "The recording stopped."),
         advice:
           "Nothing was written. Check that the application is running at the project's " +
-          "base URL, then press Record again.",
+          "base URL, then press Record on Flows again.",
       },
     };
   }
@@ -820,7 +876,7 @@ export function applyRecordEvent<T extends RecordView>(state: T, event: ServiceE
         advice: String(
           event["advice"] ??
             "Nothing was written to the bindings store. Check that the application is " +
-              "running at the project's base URL, then press Record again.",
+              "running at the project's base URL, then press Bind targets on Flows again.",
         ),
       },
     };

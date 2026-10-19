@@ -18,13 +18,17 @@ import type { ReactElement } from "react";
 import {
   Button,
   Chooser,
+  ConfirmDialog,
   Field,
+  Switch,
   NAMED_COMPONENTS,
   Pill,
   RailItem,
   TabStrip,
   Table,
   UnnamedControlError,
+  Shortened,
+  StatusLine,
 } from "../src/index.js";
 
 /*
@@ -51,6 +55,12 @@ const RENDERERS: Record<string, (named: { label?: string; id?: string }) => Reac
     />
   ),
   RailItem: (named) => <RailItem label={named.label!} id={named.id!} />,
+  ConfirmDialog: (named) => (
+    <ConfirmDialog label={named.label!} id={named.id!} open confirmLabel="Ask" onConfirm={() => undefined} onCancel={() => undefined} />
+  ),
+  Switch: (named) => <Switch label={named.label!} id={named.id!} checked={false} />,
+  Shortened: (named) => <Shortened label={named.label!} id={named.id!} value="~/Workspace/checkout" />,
+  StatusLine: (named) => <StatusLine label={named.label!} id={named.id!} message="Nothing is connected." />,
   TabStrip: (named) => (
     <TabStrip
       label={named.label!}
@@ -138,5 +148,19 @@ describe("the accelerator is drawn and not announced (LLD §13.7)", () => {
     // keys sheet is where they are announced.
     expect(button.textContent).toContain("Run");
     expect(button.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("the Access screen's primitives (computer-control CA-U03)", () => {
+  it("a confirmation puts focus on Cancel, never on the thing it slows down", () => {
+    render(<ConfirmDialog label="Ask macOS now?" id="os-confirm" open confirmLabel="Ask" onConfirm={() => undefined} onCancel={() => undefined} />);
+    expect(document.activeElement?.id).toBe("os-confirm-cancel");
+    expect(screen.getByRole("alertdialog").getAttribute("aria-labelledby")).toBe("os-confirm-title");
+  });
+
+  it("a switch says it is one, and whether it is on", () => {
+    render(<Switch label="Keep typed text in the log" id="typed-text" checked />);
+    const one = screen.getByRole("switch", { name: "Keep typed text in the log" });
+    expect(one.getAttribute("aria-checked")).toBe("true");
   });
 });

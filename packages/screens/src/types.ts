@@ -45,6 +45,7 @@ export const SCREEN_IDS = [
   "api",
   "data",
   "import",
+  "access",
   "settings",
 ] as const;
 
@@ -57,8 +58,39 @@ export type ScreenId = (typeof SCREEN_IDS)[number];
  * it belongs to and `session.ts` imports this file — a type both the screen and
  * the registry need cannot live inside one of them.
  */
-export const SESSION_MODES = ["record", "say", "do"] as const;
+/*
+ * Do first (owner's UAT, 2026-10-18): Do is where something is connected, and
+ * Record and Say both act on what Do connected, so the strip reads in the
+ * order a person works and the mode Session opens in is its first.
+ */
+export const SESSION_MODES = ["do", "record", "say"] as const;
+
+/*
+ * The modes a strip offers (owner's UAT, 2026-10-18): Do alone. Record is Do's
+ * own Record button now, and Say is hidden until a sentence can be grounded
+ * against the open session and shown before it runs (TV-T07c). The record
+ * mode stays a view: Bind targets still opens it, and a grounding decision
+ * is answered there. Flows' Record records in Do.
+ */
+export const SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"];
 export type SessionMode = (typeof SESSION_MODES)[number];
+
+/**
+ * What needs a project on Session, said before a person starts it (W2U-91).
+ *
+ * Do needs none: it connects, looks and acts. Record writes a flow, Say
+ * writes the lines of one, and Save as automation writes a proposal — each
+ * into a project. With none open the owner connected a page, went to Record,
+ * and was sent to Flows "with a project open", with no way to open one. Each
+ * renderer puts its own way to open or make one beside these: the app a
+ * button, the cockpit the command. Here, not in `session.ts`, because the
+ * registry's refusal says the third and `session.ts` imports the registry.
+ */
+export const NEEDS_PROJECT = {
+  record: "Recording writes a flow into a project, and none is open.",
+  say: "A step said in words is written into a project's flow, and none is open.",
+  save: "Saving as an automation writes into a project, and none is open.",
+} as const;
 
 /**
  * What a screen was asked to show: which flow, which run, which binding.
@@ -92,6 +124,13 @@ export interface ScreenParams {
   readonly mode?: string;
   /** Which row the inspector is describing, when a screen has rows. */
   readonly selected?: string;
+  /**
+   * `access`: the copy of Yam the selected request waits on, for one on
+   * another copy (W2U-10, W3A-53). Two copies may give one id, and each is a
+   * request of its own: its id alone does not say which is chosen, nor where
+   * its answer goes.
+   */
+  readonly broker?: string;
   /**
    * `surfaces`: the snapshot the selected control (`ref`) was chosen from
    * (SF-10). The broker refuses the reference once the surface has moved on,
@@ -138,6 +177,13 @@ export interface ScreenParams {
    */
   readonly preview?: boolean;
   /**
+   * `session`: Do is recording (owner's UAT, 2026-10-18), and how many steps
+   * the session had taken when Record was pressed — the recording is the
+   * steps after it. A parameter, because what Do's actions do does not change
+   * and a reload must not forget that a recording is on.
+   */
+  readonly recording?: number;
+  /**
    * What a call is *for*, when a caller says (REQ-BEH-4, SF-12).
    *
    * Optional everywhere: direct control never requires a prose sentence. When
@@ -162,7 +208,11 @@ export interface ScreenStateBase {
   readonly screen: ScreenId;
   readonly title: string;
   readonly subtitle: string;
-  /** The status bar's context, left-hand side. */
+  /**
+   * The status bar's context, left-hand side: a name as it is written, or a
+   * sentence that begins as one. A command a person may type in it is marked
+   * `like this`, and a renderer draws it as a command, never the marks (W2U-17).
+   */
   readonly status: string;
   /** The endpoints this state was assembled from, in call order. */
   readonly sources: readonly string[];
@@ -195,6 +245,13 @@ export interface ActionOutcome {
   readonly params?: ScreenParams;
   /** Whatever the service answered, unchanged. */
   readonly value?: unknown;
+  /**
+   * The code a refusal came with, when the broker or the service gave one
+   * (`CONNECT_FAILED`, `TIMEOUT`, `PERMISSION_REQUIRED`): what the failure
+   * catalogue matches on with the words, so it says what the failure is
+   * (W2U-58).
+   */
+  readonly code?: string;
 }
 
 /**
@@ -255,6 +312,14 @@ export interface Action {
   readonly modes?: readonly SessionMode[];
   /** Whether this action can run against this state. The palette greys the rest. */
   availableWhen(state: ScreenStateBase): boolean;
+  /**
+   * Why it cannot, in a sentence a person can act on (computer-control design
+   * §16.1, CA-U02): "This view is not a person's…", "An agent can use Yam right
+   * now; answer from a terminal…". A greyed control that does not say why is a
+   * control a person cannot get past. Absent: the action has no reason to give
+   * beyond its screen not having loaded.
+   */
+  unavailable?(state: ScreenStateBase): string | undefined;
   run(service: ScreenService, args: ActionArgs): Promise<ActionOutcome>;
 }
 
@@ -277,6 +342,12 @@ export interface ActionInput {
    * into that form, stopped connecting at all.
    */
   readonly satisfiedBy?: readonly string[];
+  /**
+   * The prompt as what is chosen makes it (W3A-23), where it depends on that:
+   * how long to allow a request offers once only for a request a waiting
+   * call made. A renderer asks this first, and falls back to `label`.
+   */
+  readonly labelFor?: (state: ScreenStateBase, args: Readonly<Record<string, unknown>>) => string;
 }
 
 /** One screen (LLD §13.7). */

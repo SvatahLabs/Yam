@@ -68,3 +68,57 @@ describe("every operation is reachable on all three surfaces", () => {
     expect(deps.sort()).toEqual(["@svatah/yam-schema", "zod"]);
   });
 });
+
+/*
+ * Computer control's part of the contract (CA-K01, design §10–§14): a fourth
+ * connect target, the `input` operation in the `computer` profile only, the
+ * frame-carrying screenshot, and the seventeen `computer_*` tools as data.
+ */
+describe("the display surface in the contract (CA-K01)", () => {
+  it("changes the fingerprint: a broker of the pre-3a head is not one this build talks to", () => {
+    // `computer-experiment` at 46cf8a8, measured from its build (progress/wave-3a.md).
+    expect(catalogueFingerprint()).not.toBe("d605fef0b326f860");
+  });
+
+  it("names a display as one of four targets, never two at once", async () => {
+    const { connectInputSchema } = await import("../src/index.js");
+    expect(connectInputSchema.safeParse({ display: "primary" }).success).toBe(true);
+    for (const two of [{ display: "primary", url: "https://example.com/" }, { display: "primary", app: "TextEdit" }, { display: "primary", attach: "http://127.0.0.1:9222" }]) {
+      expect(connectInputSchema.safeParse(two).success, JSON.stringify(two)).toBe(false);
+    }
+  });
+
+  it("puts `input` in the computer profile alone, so no agent lists it before CA-K06", async () => {
+    const { operationByName, operationsInProfile } = await import("../src/index.js");
+    const input = operationByName("input");
+    expect(input?.mcp.toolName).toBe("surface_input");
+    expect(input?.mcp.profile).toBe("computer");
+    expect(input?.mutation).toBe(true);
+    expect(operationsInProfile("computer").map((op) => op.name)).toEqual(["input"]);
+    expect(SURFACE_TOOL_NAMES).not.toContain("surface_input");
+  });
+
+  it("takes a batch of one to fifty events, whole coordinates only", async () => {
+    const { inputInputSchema } = await import("../src/index.js");
+    const click = { type: "click", at: { x: 10, y: 20 } };
+    expect(inputInputSchema.safeParse({ session: "s", events: [click] }).success).toBe(true);
+    expect(inputInputSchema.safeParse({ session: "s", events: [] }).success).toBe(false);
+    expect(inputInputSchema.safeParse({ session: "s", events: Array(51).fill(click) }).success).toBe(false);
+    for (const at of [{ x: -1, y: 0 }, { x: 1.5, y: 0 }, { x: Number.NaN, y: 0 }, { x: Number.POSITIVE_INFINITY, y: 0 }, { x: 1e12, y: 0 }, { x: "1", y: 0 }]) {
+      expect(inputInputSchema.safeParse({ session: "s", events: [{ type: "click", at }] }).success, JSON.stringify(at)).toBe(false);
+    }
+    expect(inputInputSchema.safeParse({ session: "s", events: [{ type: "hold", keys: "shift", durationMs: 10_001 }] }).success).toBe(false);
+    expect(inputInputSchema.safeParse({ session: "s", events: [{ type: "wait", durationMs: 10_000 }] }).success).toBe(true);
+  });
+
+  it("lists the seventeen computer tools as data, each mapping onto screenshot or input", async () => {
+    const { COMPUTER_TOOLS } = await import("../src/index.js");
+    expect(COMPUTER_TOOLS).toHaveLength(17);
+    expect(new Set(COMPUTER_TOOLS.map((tool) => tool.name)).size).toBe(17);
+    for (const tool of COMPUTER_TOOLS) {
+      expect(tool.name).toMatch(/^computer_[a-z_]+$/);
+      expect(tool.maps).toMatch(/^(screenshot|cursor|input\.(click|drag|move|down|up|scroll|type|key|hold|wait))$/);
+      expect(tool.readOnly).toBe(tool.maps === "screenshot" || tool.maps === "cursor");
+    }
+  });
+});

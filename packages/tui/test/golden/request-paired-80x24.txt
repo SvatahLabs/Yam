@@ -1,0 +1,24 @@
+ yam Session       ● 1 request waiting · ^o  Nothing connected yet  live  80×24
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Can connect to            │┃ 2 Sessions                                    ┃
+│ A page          unknown   ▓ │┃ no session open · press c to connect          ┃
+│ An app on this  unknown   ▓ │┃ something                                     ┃
+│ computer                  ▓ │┃                                               ┃
+│ An API          unknown   ░ │┃                                               ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Ways to connect                                                            │
+│ unknown · Yam could not ask · press r to check again                         │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 Selected has no room at this width · press 3 to open it below
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Request from Claude Code · high risk                                         │
+│ wants to start npm run build                                                 │
+│ A program runs as you. A program that runs other programs runs anything.     │
+│ in its own words: "run the build to check it"                                │
+│ o once  t until it disconnects  A always  n deny  v view  esc                │
+└──────────────────────────────────────────────────────────────────────────────┘
+esc back to the screen  ^x stop every agent

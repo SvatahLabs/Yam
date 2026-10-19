@@ -75,6 +75,12 @@ export function openApiDocument(version: string): Record<string, unknown> {
                 type: "object",
                 properties: {
                   root: { type: "string" },
+                  configured: {
+                    type: "boolean",
+                    description:
+                      "Whether a config file was found: false for a folder that is not a project, " +
+                      "whose `config.project` is only the folder's name.",
+                  },
                   flows: { type: "array", items: { type: "string" } },
                   stories: {
                     type: "array",
@@ -292,11 +298,26 @@ export function openApiDocument(version: string): Record<string, unknown> {
       },
       "/api/{name}": {
         put: {
-          summary: "Save a named request under api/<name>.yaml",
+          summary: "Save a named request into the file that declares its name",
+          description:
+            "Into the file that declares `name` — \"active count\" is in `api/active-count.yaml` — " +
+            "over what that file holds: a field sent is set, a field sent as null is removed, and a " +
+            "field not sent is kept, as are the file's comments. A name no file declares gets " +
+            "`api/<name>.yaml`, its spaces as dashes, with the name in it.\n\n" +
+            "What would be written is checked as the project checks it (`surface.api-request`): " +
+            "**400** `invalid-request`, with nothing written, when the project would not read it; " +
+            "**409** `name-taken` when the file it would go to answers to another name.",
           security: bearer,
           parameters: [{ name: "name", in: "path", required: true, schema: { type: "string" } }],
-          requestBody: json(ref("surface.api-request")),
-          responses: { 200: { description: "The file written", ...json({ type: "object" }) } },
+          requestBody: json({
+            type: "object",
+            description: "The request's fields to change; null removes one. The name is the path's.",
+          }),
+          responses: {
+            200: { description: "The file written", ...json({ type: "object" }) },
+            400: { description: "Not a request the project would read; nothing was written", ...json({ type: "object" }) },
+            409: { description: "The file answers to another name; nothing was written", ...json({ type: "object" }) },
+          },
         },
       },
       "/api": {
@@ -459,6 +480,22 @@ export function openApiDocument(version: string): Record<string, unknown> {
           },
         },
       },
+      "/browser/install": {
+        post: {
+          summary: "Install the browser this build drives (CA-X05)",
+          description:
+            "The app's *Install the browser*, when a page would not open because its browser is " +
+            "missing; the same as `yam surface install-browser`. Answers whether it worked, the command " +
+            "that does the same by hand, and the installer's last lines.",
+          security: bearer,
+          requestBody: json({ type: "object", properties: { browser: { type: "string", enum: ["chromium", "firefox", "webkit"] } } }),
+          responses: {
+            200: { description: "Whether it was installed", ...json({ type: "object" }) },
+            400: { description: "Not a browser this build drives", ...json({ type: "object" }) },
+            501: { description: "This build cannot install a browser", ...json({ type: "object" }) },
+          },
+        },
+      },
       "/bindings/verify": {
         post: {
           summary: "Dry-resolve the store, or one binding",
@@ -510,7 +547,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
             "from a live session with `GET /sessions/:session/events`, which is what the desktop's " +
             "Save as automation promotes (T17, SF-19). Every binding in the proposal is unverified.",
           security: bearer,
-          requestBody: json({ type: "object", properties: { path: { type: "string" }, lines: { type: "array" }, name: { type: "string" } } }),
+          requestBody: json({ type: "object", properties: { path: { type: "string" }, lines: { type: "array" }, name: { type: "string" }, into: { type: "string", enum: ["proposals", "flows"] } } }),
           responses: { 200: { description: "Where the proposal went, and the rate", ...json({ type: "object" }) } },
         },
       },
@@ -618,8 +655,9 @@ export function openApiDocument(version: string): Record<string, unknown> {
             type: "object",
             description:
               "Name one target. A URL launches a browser, `attach` joins one that is " +
-              "already running by its DevTools endpoint, and `app` drives an application " +
-              "that is already running, by process name. The broker refuses two at once.",
+              "already running by its DevTools endpoint, `app` drives an application " +
+              "that is already running, by process name, and `display` is the whole screen, " +
+              "which no one may open in this version. The broker refuses two at once.",
             properties: {
               /*
                * `app` and `attach` were absent, so the generated clients had no
@@ -630,6 +668,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
               url: { type: "string" },
               app: { type: "string" },
               attach: { type: "string" },
+              display: { type: "string" },
               adapter: { type: "string" },
               headed: { type: "boolean" },
               intent: { type: "string" },
@@ -735,6 +774,20 @@ export function openApiDocument(version: string): Record<string, unknown> {
         },
       },
       /*
+       * Input on a display session (computer-control design §12.1, CA-K01): a
+       * catalogue operation the service routes like every other, decided at
+       * the broker (CA-K05). And inside a web page (CC-12, CA-K09).
+       */
+      "/sessions/{session}/input": {
+        post: {
+          summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)",
+          security: bearer,
+          parameters: [{ name: "session", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "What each event came to", ...json({ type: "object" }) } },
+        },
+      },
+      /*
        * Not a catalogue operation: the operation above answers with where the
        * broker wrote a file, and this is the picture itself, for a client that
        * draws it (T15). It is not in the catalogue because the CLI and MCP each
@@ -805,6 +858,228 @@ export function openApiDocument(version: string): Record<string, unknown> {
               },
             },
           },
+        },
+      },
+      /*
+       * ── The access operations (computer-control design §14.1, CA-F09) ──────
+       *
+       * Answered by the broker, which decides who is asking: the app's
+       * renderer is the person; anything else is the service, never the
+       * person. Written out, as the surface operations are, because the
+       * service may not import the catalogue; `tools/repo-checks/test/
+       * access-catalogue-openapi.test.ts` holds them to it.
+       */
+      "/access": {
+        get: {
+          summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests": {
+        get: {
+          summary: "Requests waiting for a person (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests/{id}/approve": {
+        post: {
+          summary: "Approve a request: once, until the agent disconnects, or for a time (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/requests/{id}/deny": {
+        post: {
+          summary: "Deny a request, or for good; an agent may withdraw its own",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/grants": {
+        get: {
+          summary: "Every grant, by agent and permission (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Grant a permission to an agent (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/grants/{id}": {
+        delete: {
+          summary: "Revoke a grant (person; an agent its own)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/shares": {
+        get: {
+          summary: "The sessions a person has shared, and with which agent (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Share a session with an agent (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/shares/{session}/{agent}": {
+        delete: {
+          summary: "Take back a session shared with an agent (person)",
+          security: bearer,
+          parameters: [
+            { name: "session", in: "path", required: true, schema: { type: "string" } },
+            { name: "agent", in: "path", required: true, schema: { type: "string" } },
+          ],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/chord": {
+        post: {
+          summary: "Say whether the app's global stop chord is registered (person, the app)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/confirmations": {
+        post: {
+          summary: "Confirm an agent configuration's launch grants, once (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/stop": {
+        post: {
+          summary: "Stop every agent, or one, now (anyone: a stop only lowers access)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/resume": {
+        post: {
+          summary: "Let agents act again after a stop (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/log": {
+        get: {
+          summary: "The audit, verified with ?verify=true (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/os": {
+        get: {
+          summary: "The operating system's permissions (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/os/{permission}": {
+        post: {
+          summary: "Ask the operating system for a permission (person)",
+          security: bearer,
+          parameters: [{ name: "permission", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/agents": {
+        get: {
+          summary: "Every agent, connected or gone (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        post: {
+          summary: "Pair an agent: a record with its own credential, and the configuration that carries it (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/agents/{id}": {
+        patch: {
+          summary: "Rename an agent (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+        delete: {
+          summary: "Forget an agent and its grants (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls": {
+        get: {
+          summary: "What Yam may control and which programs it knows: each switch, and each known program (person)",
+          security: bearer,
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/switches": {
+        post: {
+          summary: "Turn one capability Off, to Ask, or Allowed (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/known": {
+        post: {
+          summary: "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/controls/known/{id}": {
+        delete: {
+          summary: "Take a program off the known programs (person)",
+          security: bearer,
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/access/broker/adopt": {
+        post: {
+          summary: "Move the broker under the app (person)",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
+        },
+      },
+      "/decide": {
+        post: {
+          summary: "Ask the decision point about an operation that runs outside the broker",
+          security: bearer,
+          requestBody: json({ type: "object" }),
+          responses: { 200: { description: "The broker's answer", ...json({ type: "object" }) }, 403: { description: "Only a person may do this", ...json({ type: "object" }) } },
         },
       },
       "/openapi.json": {

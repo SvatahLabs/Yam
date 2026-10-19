@@ -15,8 +15,16 @@
  * in the cockpit and clicking it in the app reach the same state.
  */
 import type { StatusTone } from "@svatah/yam-ui-tokens";
+import { columnsOf, unmarked } from "./layout.js";
 import {
+  CONNECT_KINDS,
+  NEEDS_PROJECT,
+  relative,
+  visibleScope,
+  type SaidAsk,
+  adapterWords,
   ago,
+  failureLine,
   type AgentsState,
   type ApiState,
   type BindingsState,
@@ -30,6 +38,7 @@ import {
   type ScreenParams,
   type ScreenStateBase,
   type SettingsState,
+  type AccessState,
   type SessionState,
   type SurfaceView,
 } from "@svatah/yam-screens";
@@ -51,7 +60,61 @@ export interface Line {
   readonly cells: readonly Cell[];
   /** What `Enter` on this row re-loads the screen with. */
   readonly select?: ScreenParams;
+  /**
+   * A sentence rather than a row of a table: its growing cell is wrapped onto
+   * the rows under it instead of cut (W2-25) — for what a person has to read
+   * to its end, such as why a view cannot decide and what to do instead.
+   * `"arguments"` is a command: wrapped only between its arguments, and one
+   * wider than a row carried on behind ↪ (W2U-15).
+   */
+  readonly wrap?: boolean | "arguments";
+  /**
+   * A row of a table that is never cut (W3B-96): drawn as one row where all of
+   * it fits, and where it does not, its growing cell wrapped and each cell
+   * after it on a row of its own under it, indented as a wrapped sentence is.
+   * A permission beside how long it lasts was cut at both ends, "use th…
+   * until it disconne…", at every width the cockpit's Access pane gets.
+   */
+  readonly fold?: boolean;
+  /**
+   * Which ask of which waiting request this line draws (design §7.1; W2U-47).
+   * A frame reports the rows it put on screen, and an allow waits until every
+   * row of every ask has been there: the line says what it is, so the cockpit
+   * does not work out from the model what a pane happened to draw.
+   */
+  readonly ask?: { readonly request: string; readonly at: number };
+  /**
+   * A line that offers an action, by id (W3A-88): drawn as the key this screen
+   * binds to it and the registry's word for it, as a zero state's next action
+   * is (TV-01, TV-06) — neither is spelled here — and not drawn where no key
+   * on the screen runs it.
+   */
+  readonly offer?: string;
+  /**
+   * A notice in a list, not a row to choose (W3B-106): the cursor passes over
+   * it — `j`, `k` and where it starts — so nothing is drawn as chosen on it
+   * and nothing a key does to the chosen row can be asked of it. What a screen
+   * helper may still hold was the first row of "What agents may do", the
+   * cursor on it, with `r take back the permission` beside it.
+   */
+  readonly inert?: true;
 }
+
+/** The line the cursor is on: `at`, or the next line after it that is not a notice, or the last one before it that is not (W3B-106). */
+export function cursorLine(lines: readonly Line[], at: number): number {
+  if (lines[at]?.inert !== true) return at;
+  for (let next = at + 1; next < lines.length; next += 1) if (lines[next]?.inert !== true) return next;
+  for (let back = at - 1; back >= 0; back -= 1) if (lines[back]?.inert !== true) return back;
+  return at;
+}
+
+/**
+ * A request as the cockpit keeps what it has drawn and read of it: its copy of
+ * Yam and its id there (W2U-10; W3A-28) — what a line's `ask.request` names.
+ * Two copies can give one id, and by the id alone another copy's request
+ * counted as read once one was.
+ */
+export const requestKey = (request: { readonly id: string; readonly broker?: string }): string => `${request.broker ?? ""}\u0000${request.id}`;
 
 export interface PaneContent {
   readonly title: string;
@@ -100,7 +163,17 @@ const none: PaneContent = { title: "—", lines: [], empty: "nothing here · pre
  * The twelve
  * ──────────────────────────────────────────────────────────────────────────── */
 
-export function paneModel(state: ScreenStateBase, now: number = Date.now()): PaneModel {
+export function paneModel(state: ScreenStateBase, now: number = Date.now(), params: ScreenParams = {}): PaneModel {
+  /*
+   * A screen that did not load is not that screen with nothing in it (EX-05;
+   * W2U-59). Its rows are its load's fallbacks, so with the service stopped
+   * Session drew "no session open · press c to connect something" and Flows
+   * "no flow files · run `yam init` to write one" — and an invalid
+   * yam.config.yaml the same empty Flows. The main pane says what failed, in
+   * the failure catalogue's words and with the command that fixes it, and the
+   * others claim nothing. Access says its own sentence, below.
+   */
+  if (state.error !== undefined && state.screen !== "access") return didNotLoad(state);
   switch (state.screen) {
     case "flows":
       return flows(state as FlowsState, now);
@@ -123,6 +196,8 @@ export function paneModel(state: ScreenStateBase, now: number = Date.now()): Pan
       return session(state as SessionState);
     case "import":
       return importing(state as ImportState);
+    case "access":
+      return access(state as AccessState, params);
     case "settings":
       return settings(state as SettingsState);
     default:
@@ -134,7 +209,8 @@ function flows(state: FlowsState, now: number): PaneModel {
   return {
     tree: {
       title: "Flows",
-      empty: "no flow files · run `yam init` to write one",
+      // Not yam init, which refuses in a project that is already one (W2U-18): R records a flow, as Record does in the app.
+      empty: "no flow files yet · record one from what you do",
       nextActions: ["capture.start", "flows.compile"],
       lines: state.files.map((file) => ({
         key: file.file,
@@ -166,7 +242,7 @@ function flows(state: FlowsState, now: number): PaneModel {
         ? {}
         : {
             footer: {
-              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${state.lint[0]?.message ?? ""}`,
+              text: `lint: ${state.lint.length} — ${state.lint[0]?.code ?? ""} ${unmarked(state.lint[0]?.message ?? "")}`,
               tone: "abort" as const,
             },
           }),
@@ -212,10 +288,12 @@ function flows(state: FlowsState, now: number): PaneModel {
         // is part of the key rather than a fallback for a missing line.
         key: `${one.code ?? ""}-${one.line ?? ""}-${at}`,
         cells: [
-          dim(String(one.line ?? ""), { width: 5 }),
+          // Line 0 is the whole file: there is no line to name (W2U-81).
+          dim(one.line === undefined || one.line < 1 ? "" : String(one.line), { width: 5 }),
           dim(one.code ?? "", { width: 22 }),
           {
-            text: one.message ?? "",
+            // A terminal has no code type: the key the check marks is drawn plain.
+            text: unmarked(one.message ?? ""),
             grow: true,
             tone: one.severity === "error" ? ("fail" as const) : ("abort" as const),
           },
@@ -348,7 +426,7 @@ function runs(state: RunsState, now: number): PaneModel {
     },
     main: {
       title: "Runs",
-      empty: state.total === 0 ? "`yam run` writes one" : "no run matches these filters",
+      empty: state.total === 0 ? "yam run writes one" : "no run matches these filters",
       lines: state.rows.map((row) => ({
         key: row.runId,
         cells: [
@@ -387,7 +465,7 @@ function runs(state: RunsState, now: number): PaneModel {
                     heading("failing step"),
                     { key: "failing", cells: [text(inspector.failure.text, { grow: true })] },
                     kv("class", inspector.failure.failureClass.label, "fail"),
-                    { key: "why", cells: [dim(inspector.failure.message, { grow: true })] },
+                    { key: "why", cells: [dim(inspector.failure.sentence, { grow: true })] },
                     ...(inspector.failure.screenshot === undefined
                       ? []
                       : [kv("screenshot", inspector.failure.screenshot)]),
@@ -490,13 +568,26 @@ function bindings(state: BindingsState): PaneModel {
   };
 }
 
+/**
+ * What a mode that writes into a project says with none here (W2U-91).
+ *
+ * A terminal has no Open button. The cockpit is opened on a folder, so the way
+ * in is the command that makes that folder a project and the cockpit started
+ * again in it — or the cockpit started in a project's folder instead.
+ */
+const projectWay = (needs: string): string =>
+  `${needs} Quit, run yam init here to make one, then yam ui again; or run yam ui in a project's folder.`;
+
 function record(state: RecordView): PaneModel {
   const decision = state.decision;
+  /* No project, and nothing already being recorded: nothing here can start (W2U-91). */
+  const noProject = !state.projectOpen && !state.capturing && state.sessionId === undefined;
   return {
     tree: {
       title: "Gateway",
-      empty: "no gateway · press ↑↓ to choose one",
-      lines: [
+      /* A gateway for a recording that cannot start is a choice that does nothing (W2U-91). */
+      empty: noProject ? "a gateway is chosen once a project is open" : "no gateway · press ↑↓ to choose one",
+      lines: noProject ? [] : [
         ...state.gateways.map((one) => ({
           key: one.id,
           cells: [
@@ -516,15 +607,22 @@ function record(state: RecordView): PaneModel {
       ],
     },
     main: {
-      title:
-        state.sessionId === undefined
-          ? "Record · nothing connected"
+      title: noProject
+        ? "Record · needs a project"
+        : state.sessionId === undefined
+          ? "Record · nothing being recorded"
           : state.capturing
-            ? `Recording what you do · ${state.sessionId}`
-            : `Session ${state.sessionId}`,
-      empty:
-        state.sessionId === undefined
-          ? "press c to connect something to watch, then ^s to start capturing"
+            ? "Recording what you do"
+            : "Ready to record",
+      /*
+       * It said "press c to connect something to watch, then ^s to start
+       * capturing" (W2U-91): c connects only in Do, ^s starts nothing on
+       * Session, and a recording is started from Flows.
+       */
+      empty: noProject
+        ? projectWay(NEEDS_PROJECT.record)
+        : state.sessionId === undefined
+          ? "nothing is being bound · m goes back to Do, where R records a flow from what you do"
           : state.capturing
             ? "drive the application; each thing you do becomes a sentence"
             : "waiting for the first grounding",
@@ -732,29 +830,12 @@ function heal(state: HealState, now: number): PaneModel {
 
 function agents(state: AgentsState): PaneModel {
   const chosen = state.tools.find((one) => one.selected);
-  const driving = state.clients.filter((one) => one.holds !== undefined);
   return {
     tree: {
-      /*
-       * Who is connected, above what they may call (TV-M05, TV-13). An agent
-       * driving a target is the fact a person needs before a handoff means
-       * anything, and it was in neither renderer.
-       */
-      title:
-        state.clients.length === 0
-          ? `Tools · ${state.tools.length}`
-          : `${state.clients.length} connected · ${state.tools.length} tools`,
-      empty: "no story is exposed as a tool · run `yam tool serve --expose` to choose them",
+      // Who is connected is on Access now (D3; CA-U02); this is what they may call.
+      title: `Tools · ${state.tools.length}`,
+      empty: "no story is exposed as a tool · run yam tool serve --expose to choose them",
       lines: [
-        ...state.clients.map((one) => ({
-          key: `client:${one.id}`,
-          cells: [
-            text(one.name, { grow: true }),
-            dim(one.transport, { width: 6 }),
-            pill(one.pill, 10),
-          ],
-          select: { selected: one.id },
-        })),
         ...state.tools.map((one) => ({
         key: one.name,
         cells: [
@@ -770,11 +851,8 @@ function agents(state: AgentsState): PaneModel {
       ],
     },
     main: {
-      title:
-        driving.length === 0
-          ? "Invocations"
-          : `Invocations · ${driving[0]!.name} is driving ${driving[0]!.holds ?? ""}`,
-      empty: "no agent has called a tool yet · run `yam tool serve` to expose them",
+      title: "Invocations",
+      empty: "no agent has called a tool yet · run yam tool serve to expose them",
       lines: state.invocations.map((one, at) => ({
         key: `invocation-${at}`,
         cells: [
@@ -812,7 +890,7 @@ function agents(state: AgentsState): PaneModel {
           dim(one.reason, { grow: true }),
         ],
       })),
-      footer: dim("`yam tool serve` exposes them over MCP"),
+      footer: dim("yam tool serve exposes them over MCP"),
     },
   };
 }
@@ -983,7 +1061,7 @@ function data(state: DataState): PaneModel {
  */
 function session(state: SessionState): PaneModel {
   if (state.mode === "record") return record(state.record);
-  if (state.mode === "do") return surfaces(state.surface);
+  if (state.mode === "do") return surfaces(state.surface, state.recording);
 
   const say = state.say;
   return {
@@ -992,13 +1070,14 @@ function session(state: SessionState): PaneModel {
       empty: "nothing connected · press c to connect something",
       lines: state.surface.sessions.map((one) => ({
         key: one.sessionId,
-        cells: [text(one.sessionId, { width: 10 }), dim(one.adapter, { grow: true }), pill(one.pill)],
+        cells: [text(one.name, { grow: true }), pill(one.pill)],
         select: { selected: one.sessionId },
       })),
     },
     main: {
-      title: "Say · one sentence at a time",
-      empty: "nothing said yet · press i to type a sentence",
+      /* Say writes the lines of a flow, into a project (W2U-91). */
+      title: state.project ? "Say · one sentence at a time" : "Say · needs a project",
+      empty: state.project ? "nothing said yet · press i to type a sentence" : projectWay(NEEDS_PROJECT.say),
       lines: say.sentences.map((one, at) => ({
         key: `${at}:${one.text}`,
         cells: [
@@ -1037,12 +1116,12 @@ function session(state: SessionState): PaneModel {
   };
 }
 
-function surfaces(state: SurfaceView): PaneModel {
+function surfaces(state: SurfaceView, recording?: number): PaneModel {
   const session = state.session;
   const offer = state.offers.find((one) => one.chosen);
   return {
     tree: {
-      title: session === undefined ? "What you can connect to" : "Current surface",
+      title: session === undefined ? "Can connect to" : "What is on it",
       empty:
         session === undefined
           ? // The model's sentence, which says whether nothing is installed or
@@ -1050,21 +1129,28 @@ function surfaces(state: SurfaceView): PaneModel {
             // exactly as the desktop did (SF-17).
             state.discoveryEmpty
           : state.httpSurface
-            ? "an HTTP surface has no controls"
-            : "press S to take a fresh snapshot",
+            ? "an API has no controls to show · send it a request"
+            : // s, which takes it (W3A-60): "S" was bound to nothing.
+              "press s to take a fresh snapshot",
       lines:
         session === undefined
-          ? state.groups.flatMap((group) => [
-              heading(group.family),
-              ...group.adapters.map((one) => ({
-                key: `adapter-${one.adapter}`,
-                cells: [
-                  text(one.adapter, { width: 12 }),
-                  pill(one.pill, 13),
-                  dim(one.available ? "" : (one.reason ?? one.prerequisites.join(", ")), { grow: true }),
-                ],
-              })),
-            ])
+          ? // The four kinds, ready or not, in words (CA-X03), as the app draws them.
+            CONNECT_KINDS.map((one) => {
+              const ready = state.groups.some((group) => group.adapters.some((each) => each.available && one.adapters.includes(each.adapter)));
+              /* Unknown is not "not here": with no answer from the broker, nothing is claimed either way. */
+              const known = state.discovery === "ready";
+              /*
+               * The kind's name whole, wrapped beside its state (W3A-87): it was
+               * 24 columns and the state 10 in a pane of 34 at the most, so
+               * "An app on this computer" was "An app on this…" at every size,
+               * and the sentence after them was never drawn at all.
+               */
+              return {
+                key: `kind-${one.id}`,
+                cells: [text(one.label, { grow: true }), pill({ tone: ready ? "pass" : "neutral", label: ready ? "ready" : known ? "not here" : "unknown" }, 10)],
+                wrap: true,
+              };
+            })
           : state.tree.map((line) => ({
               key: `node-${line.ref}`,
               cells: [
@@ -1078,22 +1164,42 @@ function surfaces(state: SurfaceView): PaneModel {
             })),
     },
     main: {
-      title: session === undefined ? "Sessions" : `Session ${session.sessionId}`,
+      /* Recording, where the app draws it: beside what is being recorded (owner's UAT, 2026-10-18). */
+      title: session === undefined ? "Sessions" : recording === undefined ? session.name : `● Recording · ${session.name}`,
       /* What this list is, not what the status bar already said (`EX-05`). */
       empty: "no session open · press c to connect something",
-      lines: state.sessions.map((one) => ({
-        key: `session-${one.sessionId}`,
-        cells: [
-          text(one.selected ? `▸ ${one.sessionId}` : `  ${one.sessionId}`, { width: 20 }),
-          text(one.adapter, { width: 12 }),
-          dim(one.kind, { width: 8 }),
-          pill(one.pill, 14),
-        ],
-        select: { selected: one.sessionId, ref: undefined },
-      })),
-      ...(state.problem === undefined
-        ? {}
-        : { footer: { text: `${state.problem.message} ${state.problem.nextAction}`, tone: "abort" as const } }),
+      lines: [
+        ...state.sessions.map((one) => ({
+          key: `session-${one.sessionId}`,
+          cells: [
+            text(one.selected ? `▸ ${one.name}` : `  ${one.name}`, { grow: true }),
+            pill(one.pill, 10),
+            dim(one.controller === undefined ? "" : `in use by ${one.heldByYou ? "you" : (one.controllerSaid ?? one.controller)}`, { width: 22 }),
+          ],
+          select: { selected: one.sessionId, ref: undefined },
+        })),
+        /*
+         * What is wrong with the session, as the sentence and the command that
+         * fixes it (EX-05; W2U-56). It was a footer of the broker's own words —
+         * "Target is held by … (operation op_…). Wait or request handoff." — and
+         * a terminal has no Details to keep them: the command prints them. A
+         * sentence, not a footer: a footer is one row, and it cut the command
+         * off. After the sessions, so their rows keep their places; Enter does
+         * nothing on it.
+         */
+        ...(recording === undefined
+          ? []
+          : [
+              {
+                key: "recording",
+                cells: [text("Recording: each action you take (a) is a step. S stops and writes the flow into flows/.", { grow: true, tone: "info" as const })],
+                wrap: true,
+              },
+            ]),
+        ...(state.problem === undefined
+          ? []
+          : [{ key: "problem", cells: [text(state.problem.line, { grow: true, tone: "abort" as const })], wrap: true }]),
+      ],
     },
     inspector: {
       title: state.element === undefined ? "Selected" : (state.element.name ?? state.element.ref),
@@ -1102,7 +1208,7 @@ function surfaces(state: SurfaceView): PaneModel {
         state.element === undefined
           ? session === undefined
             ? []
-            : [kv("adapter", session.adapter), kv("kind", session.kind)]
+            : [kv("what", session.name), kv("connected using", adapterWords(session.adapter))]
           : [
               kv("what", state.element.summary),
               kv("reference", state.element.ref),
@@ -1113,12 +1219,18 @@ function surfaces(state: SurfaceView): PaneModel {
             ],
     },
     audit: {
-      title: "Adapters",
-      empty: "none reported · press s to refresh the surface",
+      title: "Ways to connect",
+      /*
+       * What is known, as Can connect to above it says it (W3A-60): with the
+       * broker not asked, each kind there is "unknown", and this said "none
+       * reported", which is the broker's answer when it has none. And the key
+       * that checks again, r: s refreshes an open session's tree.
+       */
+      empty: state.discovery === "ready" ? "none reported · press r to check again" : "unknown · Yam could not ask · press r to check again",
       lines: state.groups.flatMap((group) =>
         group.adapters.map((one) => ({
           key: `cap-${one.adapter}`,
-          cells: [dim(group.family, { width: 12 }), text(one.adapter, { width: 12 }), pill(one.pill, 13)],
+          cells: [text(adapterWords(one.adapter), { grow: true }), pill(one.pill, 18)],
         })),
       ),
     },
@@ -1172,7 +1284,7 @@ function importing(state: ImportState): PaneModel {
     },
     audit: {
       title: "migration-review.md",
-      empty: "nothing imported yet · run `yam import prototype <file>` to bring one in",
+      empty: "nothing imported yet · run yam import prototype <file> to bring one in",
       lines: (result?.notes ?? []).map((note, at) => ({
         key: `note-${at}`,
         cells: [
@@ -1188,8 +1300,304 @@ function importing(state: ImportState): PaneModel {
   };
 }
 
+/*
+ * Access (PA-10, computer-control design §16.3; CA-U02, CA-U05): the sections
+ * and who is connected, the selected section's rows — requests first, they
+ * are what waits — the selection, and recent decisions. A view that is not a
+ * person's says so where the decisions would be.
+ */
+
+/**
+ * A sentence as lines no wider than `width` columns, broken between words: a
+ * pane cuts a line at its edge, and a sentence cut there is half a sentence.
+ */
+const wrapped = (sentence: string, width: number): string[] => {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of sentence.split(/\s+/)) {
+    if (line !== "" && columnsOf(line) + 1 + columnsOf(word) > width) {
+      lines.push(line);
+      line = word;
+    } else line = line === "" ? word : `${line} ${word}`;
+  }
+  return line === "" ? lines : [...lines, line];
+};
+
+/** A screen whose load failed: the catalogue's line, wrapped, where the screen's rows would be. */
+function didNotLoad(state: ScreenStateBase): PaneModel {
+  const unknown = (title: string): PaneContent => ({ title, lines: [], empty: "—" });
+  return {
+    tree: unknown("—"),
+    main: {
+      title: state.title,
+      lines: [{ key: "did-not-load", cells: [text(failureLine({ message: state.error!, source: "load" }), { grow: true, tone: "fail" as const })], wrap: true }],
+      empty: "—",
+    },
+    inspector: unknown("—"),
+    audit: unknown("—"),
+  };
+}
+
+/**
+ * The request chosen on Access: by its id and, for one on another copy of
+ * Yam, that copy (`broker`, a screen parameter) — as the app chooses it
+ * (W3A-53, W3A-84). Two copies may give one id, and by the id alone the
+ * first listed was shown and answered whichever was chosen.
+ */
+export function chosenRequest(state: AccessState, params: ScreenParams): AccessState["requests"][number] | undefined {
+  return state.requests.find((one) => one.id === state.selected && one.broker === params.broker) ?? state.requests.find((one) => one.id === state.selected) ?? state.requests[0];
+}
+
+function access(state: AccessState, params: ScreenParams): PaneModel {
+  /*
+   * Access that did not load (W2-26) is not Access with nothing in it: a
+   * broker or a service that did not answer says nothing about who is
+   * connected or what waits, so no pane draws its zero state. The main pane
+   * says the model's sentence — wrapped to the narrowest it gets, 36 columns
+   * inside a 60-column terminal — and the others claim nothing.
+   */
+  if (state.error !== undefined) {
+    const unknown = (title: string): PaneContent => ({ title, lines: [], empty: "—" });
+    return {
+      tree: unknown("Access"),
+      main: {
+        title: `Access · ${state.subtitle}`,
+        lines: wrapped(state.error, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+        empty: "—",
+      },
+      inspector: unknown("You"),
+      audit: unknown("Recent"),
+    };
+  }
+  const request = chosenRequest(state, params);
+  const now = Date.now();
+  // Each character a person could not see drawn as its mark where it is (W2U-35).
+  const ask = (one: SaidAsk): string => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`);
+  const risk = (level: string): string => (level === "high" ? "high risk" : level === "medium" ? "some risk" : "low risk");
+  const views = [
+    ...(state.views.app ? ["Yam's window"] : []),
+    ...(state.views.cockpit > 0 ? [state.views.cockpit === 1 ? "a terminal" : `${state.views.cockpit} terminals`] : []),
+    ...(state.views.watch > 0 ? [state.views.watch === 1 ? "yam access watch" : `${state.views.watch} watching`] : []),
+  ];
+  const osWords: Record<string, string> = { granted: "allowed", denied: "not allowed", unknown: "not known", "not-applicable": "not needed here", "prompt-pending": "waiting for you" };
+  /* This computer's permissions: their names' column, and what to do about one that is not ready (W3A-87, W3A-88). */
+  const osWidth = Math.max(13, ...state.os.map((one) => columnsOf(one.permission)));
+  const toDo = (row: AccessState["os"][number]): string | undefined => (row.state === "granted" || row.state === "not-applicable" || row.fix === undefined || row.fix === "" ? undefined : row.fix);
+  /* How long each permission lasts, or what holds it, in a column as wide as the widest of them (W3B-96): at 18, "until it disconne…". */
+  const lasts = (one: AccessState["grants"][number]): string =>
+    // Held until its configuration is confirmed (D10) and none can be named just now (the agents unread): not "its configuration", which a permission it uses without asking says (found re-checking W3B-51).
+    one.suspended ? "paused" : one.confirm !== undefined ? "C confirms it" : one.origin === "launch" && one.effect === "ask" ? "once you confirm it" : one.takeBack !== undefined ? "its configuration" : one.untilAt !== undefined ? `until ${relative(one.untilAt, now) ?? "later"}` : one.lifetime;
+  const lastsWidth = Math.max(0, ...state.grants.map((one) => columnsOf(lasts(one))));
+  /* In a person's words, as the app says them (CA-X04): names, asks as sentences, times relative to now. */
+  return {
+    tree: {
+      /*
+       * A list of agents that could not be read is no count and no "No agent is
+       * connected" (W3A-92, W3A-56): the model's sentence says so, as the app's
+       * Agents section does. The cockpit drew "Agents · 0 connected" over "No
+       * agent is connected", which nobody checked.
+       */
+      title: state.stop.global ? "Agents · stopped" : state.agentsNote !== undefined ? "Agents · not checked" : `Agents · ${state.agents.filter((one) => one.connected).length} connected`,
+      empty: state.agentsNote ?? "No agent is connected. Choose Connect an agent in Yam to set one up, or run yam access agents.",
+      lines: state.agents.map((one) => ({
+        key: `agent:${one.id}`,
+        cells: [text(one.folder === undefined ? one.name : `${one.name} in ${one.folder}`, { grow: true }), pill(one.pill, 12)],
+      })),
+    },
+    main: {
+      title: state.requests.length === 0 ? `What agents may do · ${state.grants.length}` : `Waiting for you · ${state.requests.length}`,
+      empty: "No agent may do anything beyond what Yam allows by itself. Run yam access grant to allow one.",
+      lines: [
+        // What a screen helper may have left down, because nothing could let go of it (design §8; CA-K05): first, in the fail tone, a notice the cursor passes over (W3B-106).
+        ...(state.stillHeld ?? []).flatMap((held) =>
+          wrapped(held.words, 36).map((one, at) => ({ key: `held-${held.session}-${at}`, inert: true as const, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] })),
+        ),
+        // A copy of Yam this view could not read, said where its requests would be (W2U-09), never passed over.
+        ...(state.unreached === undefined
+          ? []
+          : wrapped(state.unreached.sentence, 36).map((one, at) => ({ key: `unreached-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "abort" as const } : {}) })] }))),
+        /*
+         * A row for each copy's request, though two give one id (W3A-84): keyed
+         * by its copy and its id, chosen by both, and one on another copy of
+         * Yam says so under it, as the app's row does — what tells two rows of
+         * one id apart.
+         */
+        ...state.requests.flatMap((one) => [
+          {
+            key: `request:${requestKey(one)}`,
+            cells: [text(one.name, { width: 14 }), text(one.said.map(ask).join("; "), { grow: true }), pill({ tone: one.risk === "high" ? "fail" : one.risk === "medium" ? "abort" : "neutral", label: risk(one.risk) }, 11)],
+            select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) },
+          },
+          ...(one.elsewhere === true ? [{ ...kv("", "on another copy of Yam"), key: `request-elsewhere:${requestKey(one)}`, select: { selected: one.id, ...(one.broker === undefined ? {} : { broker: one.broker }) } }] : []),
+        ]),
+        ...(state.requests.length === 0 ? [] : [heading(`what agents may do · ${state.grants.length}`)]),
+        ...state.grants.flatMap((one) => [
+          {
+            key: `grant:${one.id}`,
+            // Whole, never cut (W3B-96): on one row where it fits, how long it lasts under the permission where it does not.
+            fold: true,
+            cells: [
+              text(one.name, { width: 14 }),
+              // Held until its configuration is confirmed (D10): what it would allow, beside "C confirms it" — not a refusal, whether or not the configuration can be named just now.
+              text(`${one.effect === "allow" || one.confirm !== undefined || (one.origin === "launch" && one.effect === "ask") ? "" : "not "}${ask(one.said)}`, { grow: true }),
+              // What a configuration allows says so, as the app's row does (PA-06; W2U-74); `r` on it says where it is changed.
+              dim(lasts(one), { width: lastsWidth }),
+            ],
+            select: { selected: one.id },
+          },
+          // Given to an agent nobody paired: said under it, as under a request (W2U-33).
+          ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `grant-unpaired:${one.id}`, wrap: true }]),
+        ]),
+        ...(state.shares.length === 0
+          ? []
+          : [
+              heading("sessions you shared"),
+              ...state.shares.flatMap((one, at) => [
+                { ...kv("a session", `shared with ${one.name}`), key: `share-${String(at)}` },
+                ...(one.unpaired === undefined ? [] : [{ ...kv("", one.unpaired, "abort"), key: `share-unpaired-${String(at)}`, wrap: true }]),
+              ]),
+            ]),
+        /*
+         * What Yam may control, and with whom (D12, W2U-90; design §16.3): each
+         * switch, and each known program, chosen with j k and changed with
+         * `w` and `p`, which ask what to change it to. A name an agent gives
+         * itself, and a shell or an interpreter, is never Allow, and the line
+         * under it says why.
+         */
+        ...(state.switches.length === 0
+          ? []
+          : [
+              heading(`what Yam may control · ${state.switches.some((one) => one.state === "off") ? `${String(state.switches.filter((one) => one.state === "off").length)} off` : "nothing off"}`),
+              ...(state.controlsNote === undefined ? [] : wrapped(state.controlsNote, 36).map((one, at) => ({ key: `controls-unread-${at}`, cells: [text(one, { grow: true, ...(at === 0 ? { tone: "fail" as const } : {}) })] }))),
+              ...state.switches.map((one) => ({
+                key: `switch:${one.capability}`,
+                cells: [
+                  text(one.name, { width: 14 }),
+                  pill({ tone: one.state === "off" ? "fail" : one.state === "allowed" ? "pass" : "neutral", label: one.label }, 9),
+                  dim(one.covers, { grow: true }),
+                ],
+                // What it covers whole, wrapped under itself: cut, "Read what you cop…" said nothing (EX-03).
+                wrap: true,
+                select: { selected: one.capability },
+              })),
+            ]),
+        ...(state.switches.length === 0 && state.known.length === 0
+          ? []
+          : [
+              heading(`known programs · ${state.known.filter((one) => one.listed).length} listed`),
+              ...state.known.flatMap((one) => [
+                {
+                  key: `known:${one.id ?? one.names.agent ?? one.names.program ?? one.names.name ?? one.who}`,
+                  cells: [text(one.who, { width: 14 }), pill({ tone: one.effect === "deny" ? "fail" : one.effect === "allow" ? "pass" : "neutral", label: one.label }, 9), dim(`known by ${one.by}`, { grow: true })],
+                  wrap: true,
+                  select: { selected: one.names.agent ?? one.names.program ?? one.names.name ?? one.who },
+                },
+                // What the settings say, when Yam reads it otherwise; then why it is never Allow.
+                ...(one.note === undefined ? [] : [{ ...kv("", one.note, "abort"), key: `known-note:${one.who}`, wrap: true }]),
+                ...(one.noAllow === undefined
+                  ? []
+                  : [{ ...kv("", one.names.program !== undefined ? "never Allow: it runs any code it is handed; pair the agent" : "never Allow: it is only the name it gives itself", "abort"), key: `known-name:${one.who}`, wrap: true }]),
+              ]),
+              { ...kv("", state.unlisted), key: "known-unlisted", wrap: true },
+              ...(state.knownNote === undefined ? [] : [{ ...kv("", state.knownNote, "abort"), key: "known-note", wrap: true }]),
+            ]),
+      ],
+    },
+    inspector: {
+      title: request === undefined ? "You" : `Request from ${request.name}`,
+      empty: "Nothing is waiting for you.",
+      lines:
+        request === undefined
+          ? [
+              kv("who answers", state.you.channel === "none" ? "not this view" : state.you.channel === "app" ? "you, in Yam" : "you, in this terminal", state.you.decides ? "pass" : "abort"),
+              // Wrapped, not cut: its last words are where a person can decide instead (design §16.1; W2-25).
+              ...(state.you.reason === undefined ? [] : [{ key: "why", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
+              kv("also shows in", views.length === 0 ? "nowhere else" : views.join(", ")),
+              /*
+               * This computer's permissions, measured where Yam runs (PA-12,
+               * CA-U06), in words, under the app's heading for them, each name
+               * whole (W3A-87): in the key column of 13 the others have,
+               * "Screen Recording" was "Screen Recor…".
+               */
+              ...(state.os.length === 0 ? [] : [{ ...heading("this computer's permissions"), wrap: true }]),
+              ...state.os.flatMap((row) => [
+                {
+                  key: `os:${row.permission}`,
+                  cells: [
+                    dim(row.permission, { width: osWidth }),
+                    {
+                      text: `${osWords[row.state] ?? row.state}${row.holder === undefined ? "" : row.holder.isYam ? ", for Yam" : `, for ${row.holder.program} (not Yam)`}`,
+                      grow: true,
+                      tone: (row.state === "granted" ? "pass" : row.state === "denied" ? "fail" : "abort") as StatusTone,
+                    },
+                  ],
+                  wrap: true,
+                },
+                /*
+                 * What to do about it, under it (W3A-88): what to start or
+                 * install, as the app says it where a macOS row has its button
+                 * (W3A-70). The cockpit has no button, so a macOS row says its
+                 * sentence too. Loaded, and drawn nowhere: "Screen helper  not
+                 * known", and nothing about installing anything.
+                 */
+                ...(toDo(row) === undefined ? [] : [{ key: `os-fix:${row.permission}`, cells: [dim("", { width: osWidth }), text(unmarked(toDo(row)!), { grow: true })], wrap: true }]),
+              ]),
+              // And Check again once it is done, as the app offers it beside them.
+              ...(state.os.some((row) => toDo(row) !== undefined) ? [{ key: "os-recheck", cells: [], offer: "access.os-recheck" }] : []),
+              // None to show: why, and what to do — the model's sentence, the app's zero state too (W2-27).
+              ...(state.os.length > 0 || state.osNote === undefined ? [] : wrapped(state.osNote, 36).map((one, at) => ({ key: `os-none-${at}`, cells: [dim(one, { grow: true })] }))),
+            ]
+          : [
+              /*
+               * Where `v` brings a request to be read, and `a` answers it
+               * (design §16.3; W2-14): who asks and every ask whole, wrapped
+               * under its key, and each ask a row of its own — every one after
+               * the first had the same key, and React wrote its warning into
+               * the frame of any request asking for three things.
+               */
+              { ...kv("who", request.folder === undefined ? request.name : `${request.name} in ${request.folder}`), wrap: true },
+              // Where it waits, for one on another copy of Yam: where its answers go (W2U-10, W3A-84), as the app's inspector says it.
+              ...(request.elsewhere === true ? [{ ...kv("waits on", "another copy of Yam on this computer"), wrap: true as const }] : []),
+              // Beside its name, an unpaired asker's: the name is only what it calls itself (W2-13), and whose it is when a paired agent's (W2U-32).
+              ...(request.unpaired === undefined ? [] : [{ ...kv("", request.unpaired, "abort"), key: "unpaired", wrap: true }]),
+              ...request.said.map((one, at) => ({ ...kv(at === 0 ? "wants to" : "", ask(one)), key: `wants-${String(at)}`, wrap: "arguments" as const, ask: { request: requestKey(request), at } })),
+              // A batch on the screen: what it would do, every line whole, read before Allow like an ask (CA-K05) — broken between its words, as an ask's arguments are (W2U-15, W3A-19).
+              ...(request.would ?? []).map((line, at) => ({
+                ...kv(at === 0 ? "it would" : "", visibleScope(line)),
+                key: `would-${String(at)}`,
+                wrap: "arguments" as const,
+                ask: { request: requestKey(request), at: request.said.length + at },
+              })),
+              // That what it asks for has hidden characters, in words (W2U-35).
+              ...(request.hidden === undefined ? [] : [{ ...kv("", request.hidden, "abort"), key: "hidden", wrap: true }]),
+              { ...kv("why", `${risk(request.risk)}: ${request.why}`, request.risk === "high" ? "fail" : "abort"), wrap: true },
+              ...(request.reason === undefined ? [] : [{ ...kv("in its words", `"${request.reason}"`), wrap: true }]),
+              // While its agent is stopped, what an answer does then (design §8; W2U-12).
+              ...(request.stopped === undefined ? [] : [{ ...kv("", request.stopped, "abort"), key: "stopped", wrap: true }]),
+              kv("goes away", relative(request.expiresAt, now) ?? "soon"),
+              ...(state.you.reason === undefined ? [] : [{ key: "why-not", cells: [dim(state.you.reason, { grow: true })], wrap: true }]),
+            ],
+    },
+    audit: {
+      title: "Recent",
+      empty: "Nothing has been decided yet. Requests and your answers appear here; run yam access log for the full record.",
+      lines: state.recent.flatMap((one, at) => [
+        {
+          key: `recent-${at}`,
+          cells: [dim(relative(one.at, now) ?? "", { width: 15 }), text(one.agent, { width: 14 }), text(one.summary, { grow: true }), dim(one.outcome, { width: 22 })],
+        },
+        // The agent the line is about, when nobody paired it (W2U-33).
+        ...(one.unpaired === undefined
+          ? []
+          : [{ key: `recent-${at}-unpaired`, cells: [dim("", { width: 15 }), text(one.unpaired, { grow: true, tone: "abort" as const })], wrap: true }]),
+      ]),
+    },
+  };
+}
+
 function settings(state: SettingsState): PaneModel {
   const groups = [...new Set(state.rows.map((one) => one.group))];
+  const folder = state.rows.find((one) => one.label === "Folder")?.value;
   return {
     tree: {
       title: "Settings",
@@ -1198,7 +1606,7 @@ function settings(state: SettingsState): PaneModel {
     },
     main: {
       title: "Settings",
-      empty: "no project here · run `yam init` to start one",
+      empty: "no project here · run yam init to start one",
       lines: groups.flatMap((group) => [
         heading(group),
         ...state.rows
@@ -1206,13 +1614,18 @@ function settings(state: SettingsState): PaneModel {
           .map((one) => kv(one.label.toLowerCase(), one.value)),
       ]),
     },
+    /*
+     * Where the values come from, in a person's words: the file and its
+     * folder. The service's routes were listed here ("GET /project"), a
+     * developer's word (EX-04, CA-X06); `--json` still carries them.
+     */
     inspector: {
-      title: "Sources",
+      title: "Where this comes from",
       empty: "—",
-      lines: state.sources.map((one, at) => ({
-        key: `source-${at}`,
-        cells: [dim(one, { grow: true })],
-      })),
+      lines: [
+        { key: "file", cells: [text(`yam.config.yaml${folder === undefined || folder === "" ? "" : ` in ${folder}`}`, { grow: true })] },
+        { key: "json", cells: [dim("yam ui --screen settings --json lists what the service read", { grow: true })] },
+      ],
     },
     audit: {
       title: `Diagnostics · ${state.diagnostics.length}`,
@@ -1222,7 +1635,8 @@ function settings(state: SettingsState): PaneModel {
         cells: [
           pill(one.severity, 8),
           dim(one.code, { width: 22 }),
-          text(one.message, { grow: true }),
+          // The check marks a key as a document would; a terminal draws it plain, as Flows' Lint pane does (W2U-81).
+          text(unmarked(one.message), { grow: true }),
         ],
       })),
     },

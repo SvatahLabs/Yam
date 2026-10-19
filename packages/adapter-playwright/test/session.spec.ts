@@ -200,6 +200,34 @@ test.describe("capabilities (LLD §2.4)", () => {
         const gone = await surface.locate({ by: "webmcp", tool: "book-the-slot", score: 1 });
         return declared.length === 1 && gone.length === 0;
       },
+      /*
+       * Points inside a page (CC-12, CA-K09). The pointer: a click by point in
+       * the viewport's frame, read back from the page's own record of what it
+       * received (the oracle page, which the adapter does not write) — a
+       * trusted click at that point, on the element there. The keyboard: keys
+       * and text into the field a click focused, read back from the field.
+       */
+      pointer: async () => {
+        await surface.act("navigate", undefined, { url: "/oracle" });
+        await surface.screenshotFrame(join(mkdtempSync(join(tmpdir(), "yam-frame-")), "f.png"));
+        const ran = await surface.input({ events: [{ type: "click", at: { x: 100, y: 120 } }] });
+        const clicks = JSON.parse(String((await surface.act("evaluate", undefined, { expression: "JSON.stringify(window.oracle.events.filter((e) => e.type === 'click'))" })).value)) as Array<Record<string, unknown>>;
+        return ran.outcomes[0]?.status === "succeeded" && clicks.length === 1 && clicks[0]!["isTrusted"] === true && clicks[0]!["clientX"] === 100 && clicks[0]!["clientY"] === 120 && clicks[0]!["target"] === "target";
+      },
+      keyboard: async () => {
+        await surface.act("navigate", undefined, { url: "/oracle" });
+        await surface.screenshotFrame(join(mkdtempSync(join(tmpdir(), "yam-frame-")), "f.png"));
+        const ran = await surface.input({ events: [{ type: "click", at: { x: 600, y: 56 } }, { type: "type", text: "hix" }, { type: "key", keys: "BackSpace" }, { type: "key", keys: "shift+1" }] });
+        const value = (await surface.act("evaluate", undefined, { expression: "document.getElementById('field').value" })).value;
+        return ran.outcomes.every((one) => one.status === "succeeded") && value === "hi!";
+      },
+      /*
+       * Not the clipboard, which is the computer's and not the page's, and not
+       * a point's element, which `point` brings (CA-K10). If the adapter ever
+       * claimed either, these are the calls that would have to find one.
+       */
+      clipboard: async () => typeof (surface as { clipboard?: unknown }).clipboard === "function",
+      hitTest: async () => typeof (surface as { hitTest?: unknown }).hitTest === "function",
     };
 
     for (const flag of CAPABILITY_FLAGS) {

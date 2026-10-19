@@ -37,6 +37,7 @@
   "dependencies": {
     "@svatah/yam-adapter-appium": "workspace:*",
     "@svatah/yam-adapter-atspi": "workspace:*",
+    "@svatah/yam-adapter-display": "workspace:*",
     "@svatah/yam-adapter-ax": "workspace:*",
     "@svatah/yam-adapter-bidi": "workspace:*",
     "@svatah/yam-adapter-http": "workspace:*",
@@ -56,6 +57,7 @@
     "@svatah/yam-recorder": "workspace:*",
     "@svatah/yam-runtime": "workspace:*",
     "@svatah/yam-schema": "workspace:*",
+    "@svatah/yam-screens": "workspace:*",
     "@svatah/yam-sdk": "workspace:*",
     "@svatah/yam-service": "workspace:*",
     "@svatah/yam-spec": "workspace:*",

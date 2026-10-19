@@ -33,9 +33,9 @@
  * their Appium 1.x will work needs the first number, and the second is a
  * promise nobody here can keep.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
-import { adapterDriver } from "@svatah/yam-surface";
+import { adapterDriver, adapterProbe } from "@svatah/yam-surface";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
 
@@ -58,12 +58,24 @@ export interface AdapterProbe {
   readonly range?: string;
 }
 
-/** Run a probe command, bounded, and answer with its first line of output. */
-function ask(command: string, args: readonly string[], timeoutMs = 10_000): string | undefined {
-  const ran = spawnSync(command, [...args], { encoding: "utf8", timeout: timeoutMs });
-  if (ran.error !== undefined || ran.status !== 0) return undefined;
-  const said = `${ran.stdout ?? ""}${ran.stderr ?? ""}`.trim();
-  return said === "" ? undefined : said.split("\n")[0];
+/**
+ * Run a probe command, bounded, and answer with its first line of output.
+ *
+ * Asynchronous (PA-08, CA-F07): this was `spawnSync`, which held the broker's
+ * event loop for as long as the probe took — up to its ten-second timeout per
+ * command — so a stop, or any other client, waited behind a `python3 -c`.
+ */
+function ask(command: string, args: readonly string[], timeoutMs = 10_000): Promise<string | undefined> {
+  return new Promise((done) => {
+    execFile(command, [...args], { encoding: "utf8", timeout: timeoutMs, windowsHide: true }, (error, stdout, stderr) => {
+      if (error !== null) {
+        done(undefined);
+        return;
+      }
+      const said = `${stdout ?? ""}${stderr ?? ""}`.trim();
+      done(said === "" ? undefined : said.split("\n")[0]);
+    });
+  });
 }
 
 /** Ask an HTTP endpoint, briefly, and answer with the JSON it gave. */
@@ -125,6 +137,7 @@ export const DRIVEN_RANGES: Readonly<Record<string, string>> = {
   http: "any HTTP/1.1 or HTTP/2 endpoint",
   process: "a pseudo-terminal from expect(1) or python3's pty module",
   atspi: "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it",
+  display: "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them",
 };
 
 /**
@@ -286,7 +299,7 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
       if (platform() !== "darwin") {
         return { present: false, reason: `the accessibility API is macOS's; this host is ${platform()}.` };
       }
-      const version = ask("sw_vers", ["-productVersion"]);
+      const version = await ask("sw_vers", ["-productVersion"]);
       return version === undefined
         ? { present: false, reason: "macOS did not answer `sw_vers`." }
         : {
@@ -302,7 +315,7 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
       if (platform() !== "win32") {
         return { present: false, reason: `UI Automation is Windows'; this host is ${platform()}.` };
       }
-      const version = ask("cmd", ["/c", "ver"]);
+      const version = await ask("cmd", ["/c", "ver"]);
       return { present: true, ...(version === undefined ? {} : { version }) };
     }
 
@@ -321,9 +334,9 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
             "`pty` module provides; no Windows terminal surface is implemented.",
         };
       }
-      const expect = ask("expect", ["-v"]);
+      const expect = await ask("expect", ["-v"]);
       if (expect !== undefined) return { present: true, version: expect };
-      const python = ask("python3", ["-c", "import pty, sys; print(sys.version.split()[0])"]);
+      const python = await ask("python3", ["-c", "import pty, sys; print(sys.version.split()[0])"]);
       if (python !== undefined) return { present: true, version: `python3 ${python}` };
       return {
         present: false,
@@ -346,7 +359,7 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
        * every Linux host, and the doctor refused the adapter before anything
        * could be asked of the bus.
        */
-      const gdbus = ask("gdbus", ["help"]) === undefined ? undefined : "gdbus (GLib)";
+      const gdbus = await ask("gdbus", ["help"]) === undefined ? undefined : "gdbus (GLib)";
       if (gdbus === undefined) {
         return {
           present: false,
@@ -355,7 +368,7 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
             "`libglib2.0-bin`) so the accessibility bus can be reached.",
         };
       }
-      const bus = ask("gdbus", [
+      const bus = await ask("gdbus", [
         "call",
         "--session",
         "--dest",
@@ -376,6 +389,24 @@ async function runProbe(adapter: string): Promise<AdapterProbe> {
               "sure `at-spi2-registryd` is running.",
           }
         : { present: true, version: gdbus };
+    }
+
+    case "display": {
+      /*
+       * Asked of the adapter (computer-control design §13.6): only its helper
+       * can ask the X server whether XTEST and the X Resource extension are
+       * there, and this package may not import an adapter (LLD §1). The
+       * adapter registered how it answers; one that has not registered in this
+       * process cannot be asked.
+       */
+      const own = adapterProbe("display");
+      if (own === undefined) return { present: false, reason: "the display adapter is not registered in this process." };
+      const answer = await own();
+      return {
+        present: answer.present,
+        ...(answer.version === undefined ? {} : { version: answer.version }),
+        ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+      };
     }
 
     default:

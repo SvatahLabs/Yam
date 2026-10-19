@@ -22,10 +22,10 @@
  *   * a failed session is an alert whose advice is written for whoever is
  *     looking at it, never a CLI flag.
  */
-import { Alert, Chooser, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { Alert, Button, Chooser, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, RecordLoad, ScreenParams, ScreenStateBase } from "@svatah/yam-screens";
 import { a11yVariant } from "../a11y-variant.js";
-import { Code, EmptyInspector, GLYPH, Toolbar } from "./parts.js";
+import { Breakable, Code, EmptyInspector, GLYPH, Toolbar } from "./parts.js";
 
 /**
  * A half, with the screen it is being drawn on (TV-M04).
@@ -97,7 +97,13 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
    * model-free repair can survive measures the variant rather than the healer.
    */
   const inWorkspace = a11yVariant() === 2;
-  const gateway = (
+  /*
+   * With no project open there is no recording to start (W2U-91): Session says
+   * so above this, with the way to open one, and a gateway to choose for it
+   * would be a control for something that cannot happen.
+   */
+  const noProject = !state.projectOpen && !state.capturing;
+  const gateway = noProject ? null : (
     <Chooser
       id="record-gateway"
       label="Gateway"
@@ -122,9 +128,12 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
       >
         {/*
           A capture has no gateway to choose: nothing is grounded by a model,
-          because the person is pointing at the element by using it.
+          because the person is pointing at the element by using it. And a
+          session that is running has its gateway already (owner's UAT,
+          2026-10-18): a chooser there changed nothing, and its long name
+          pushed the bar's ⌘K count off the end at 1280 wide.
         */}
-        {inWorkspace || state.capturing ? null : gateway}
+        {inWorkspace || state.capturing || state.sessionId !== undefined ? null : gateway}
       </Toolbar>
 
       <div className="sv-main">
@@ -136,9 +145,13 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
             rowKey={(row) => row.file}
             selected={state.file ?? ""}
             onSelect={(file) => props.onParams({ ...props.params, file })}
-            empty="No flow files yet. Connect something in Do and press Start capture to write one."
+            empty={
+              noProject
+                ? "Flows are kept in a project, and none is open."
+                : "No flow files yet. Record a new flow to write one from what you do."
+            }
             columns={[
-              { key: "file", header: "flow", cell: (row) => row.file.split("/").pop() ?? row.file },
+              { key: "file", header: "flow", cell: (row) => <Breakable text={row.file.split("/").pop() ?? row.file} /> },
             ]}
           />
         </aside>
@@ -178,7 +191,14 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               every time the screen renders would be noise; what this is, is a
               label on the session.
             */}
-            {state.gateway === "fake" ? (
+            {state.gateway === "human" && !noProject ? (
+              <p id="record-human-gateway" className="sv-card">
+                <Pill tone="info" label="human gateway" /> When a step needs an element, you click it
+                in the browser that opens. No model is asked.
+              </p>
+            ) : null}
+
+            {state.gateway === "fake" && !noProject ? (
               <p id="record-fake-gateway" className="sv-card">
                 <Pill tone="info" label="fake gateway" /> The groundings come from answers
                 committed with Yam, not from a model. Nothing is sent anywhere and nothing is
@@ -209,7 +229,7 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
                 {state.sentences.length === 0 ? (
                   <p className="sv-empty">
                     Drive the application in the browser that opened. Each click and each value
-                    you enter becomes a sentence here. Press Stop when you are done.
+                    you enter becomes a sentence here. Press Stop recording when you are done.
                   </p>
                 ) : (
                   <ol className="sv-audit">
@@ -234,14 +254,38 @@ export function RecordScreen(props: RecordProps): React.JSX.Element {
               </div>
             ) : null}
 
-            {state.capturing || state.sentences.length > 0 ? null : decision === undefined ? (
-              <p className="sv-empty">
-                {state.sessionId === undefined
-                  ? "No recording session yet. Connect something in Do and press Start capture " +
-                    "to record a flow from what you do; with a project open, Flows can start one " +
-                    "against a flow you already have."
-                  : "The session is running. A grounding appears here when the recorder needs a decision."}
-              </p>
+            {state.capturing || state.sentences.length > 0 || (noProject && decision === undefined) ? null : decision === undefined ? (
+              state.sessionId === undefined ? (
+                /*
+                 * The way in, here (owner's UAT, 2026-10-18). This said "Press
+                 * Record on Flows" and drew nothing to press: the two ways to
+                 * start were Flows' actions, and Record is where a person looks
+                 * for them. The same actions, so the same as Flows and `yam
+                 * record`.
+                 */
+                <div id="record-start">
+                  <p className="sv-empty">
+                    Record a new flow in Do: each action you take on the page there becomes a step.
+                    Or choose a flow on the left and bind its targets.
+                  </p>
+                  <div className="sv-record-start-actions">
+                    <Button
+                      id="record-new-flow"
+                      label="Record a new flow"
+                      variant="primary"
+                      onPress={() => props.onAction("capture.start")}
+                    />
+                    <Button
+                      id="record-bind-flow"
+                      label={state.file === undefined ? "Bind targets" : `Bind targets of ${state.file.split("/").pop() ?? state.file}`}
+                      disabled={state.file === undefined}
+                      onPress={() => props.onAction("record.start", state.file === undefined ? {} : { file: state.file })}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="sv-empty">The session is running. A grounding appears here when the recorder needs a decision.</p>
+              )
             ) : (
               <>
                 <div className="sv-panel-head">
@@ -316,8 +360,8 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
         {props.state.capturing
           ? "Each element you use is bound as you use it, from what the page says about " +
             "it — a test id, a role and name, the text. The sentences are on the left."
-          : "A grounding shows the candidate bundle and the fingerprint before the " +
-            "binding is written. Accept, re-pick, or reject."}
+          : "When the recorder cannot tell which control a step means, it shows here what it " +
+            "found, before anything is written, and offers Accept, Re-pick and Reject."}
       </EmptyInspector>
     );
   }
@@ -341,10 +385,10 @@ export function RecordInspector(props: RecordProps): React.JSX.Element {
           label="Resolver order"
           rows={[...decision.candidates]}
           rowKey={(row) => `${row.by}-${row.value}`}
-          empty="The model proposed no candidate. Press Pick again to choose the control yourself."
+          empty="The model proposed no candidate. Press Re-pick to choose the control yourself."
           columns={[
             { key: "by", header: "by", monospace: true, cell: (row) => row.by },
-            { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+            { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },
             {
               key: "score",
               header: "score",

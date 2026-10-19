@@ -22,6 +22,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { callBroker, readClients } from "@svatah/yam-surface-control";
+import { connectToBroker } from "@svatah/yam";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -34,7 +37,9 @@ import {
   PINNED_PROTOCOL_VERSION,
   type RunningHttpMcp,
 } from "../src/http.js";
+import { AGENT_KEY_HEADER, forgetPaired, pairAgent } from "@svatah/yam-surface-control";
 import { MCP_CORPUS, answer } from "./corpus.js";
+import { confirmClient } from "./fixtures/confirm.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 /* The server is its own binary now (PK-05). */
@@ -248,10 +253,12 @@ describe("two clients do not see each other's sessions (SF-08, SF-13)", () => {
 
   it("attributes a surface operation to the client that made it, not to the other", async () => {
     /*
-     * The broker is shared on purpose, and the holder is the name the client
-     * gave at initialization. So a lease one client takes is a lease the other
-     * is refused, by name — which is the observable difference between two
-     * clients sharing a broker and one client with two connections.
+     * The broker is shared on purpose, and each client is its own agent. So a
+     * session one client opened is one the other is refused — which is the
+     * observable difference between two clients sharing a broker and one
+     * client with two connections. (Before PA-15 the other was refused only
+     * while the first held the target, by its holder's name; now it is refused
+     * the session itself, held or not.)
      */
     const one = await openClient("agent-alpha");
     const two = await openClient("agent-beta");
@@ -282,11 +289,11 @@ describe("two clients do not see each other's sessions (SF-08, SF-13)", () => {
             arguments: { session, action: "click", ref },
           }),
         );
-        expect((refused["error"] as { code?: string } | undefined)?.code).toBe("CONTROL_BUSY");
+        expect((refused["error"] as { code?: string } | undefined)?.code).toBe("PERMISSION_REQUIRED");
         expect(
           `${(refused["error"] as { message?: string } | undefined)?.message ?? ""}`,
-          "the refusal names who holds it",
-        ).toContain("agent-alpha");
+          "the refusal says whose it is not",
+        ).toContain("opened by someone else");
       } finally {
         await one.client.callTool({ name: "surface_close", arguments: { session } });
       }
@@ -356,17 +363,26 @@ describe("disconnect and cancellation, of the revision pinned (SF-08)", () => {
     const session = (connected["result"] as { sessionId: string }).sessionId;
     await first.client.close();
 
-    const second = await openClient("comes-back");
+    /*
+     * Looked at as the person would: another agent lists only its own
+     * sessions (PA-15), so it is the broker's own list, asked by this test's
+     * process — which is not an agent — that shows the session survived.
+     */
+    const broker = await connectToBroker({ out: () => undefined, err: () => undefined });
     try {
-      const listed = answer(
-        await second.client.callTool({ name: "surface_sessions", arguments: {} }),
-      );
-      const ids = ((listed["result"] as { sessions: Array<{ sessionId: string }> }).sessions ?? [])
-        .map((one) => one.sessionId);
+      const listed = (await callBroker(broker, "sessions", {})) as { result: { sessions: Array<{ sessionId: string }> } };
+      const ids = listed.result.sessions.map((one) => one.sessionId);
       expect(ids, "the session outlived the client that opened it").toContain(session);
+      const second = await openClient("comes-back");
+      try {
+        const theirs = answer(await second.client.callTool({ name: "surface_sessions", arguments: {} }));
+        const seen = ((theirs["result"] as { sessions: Array<{ sessionId: string }> }).sessions ?? []).map((one) => one.sessionId);
+        expect(seen, "another agent does not list it").not.toContain(session);
+      } finally {
+        await second.client.close();
+      }
     } finally {
-      await second.client.callTool({ name: "surface_close", arguments: { session } });
-      await second.client.close();
+      await callBroker(broker, "close", { session });
     }
   }, 180_000);
 
@@ -523,4 +539,144 @@ describe("the event store that makes resumption possible (SF-08)", () => {
     });
     expect(seen).toEqual([]);
   });
+});
+
+describe("an HTTP client stays listed while it is connected (PA-20, CA-F10)", () => {
+  /*
+   * The record was written once at initialize, and a reader drops a record
+   * not refreshed in thirty seconds — so every HTTP client fell out of the
+   * list half a minute after it connected. The heartbeat is shortened here so
+   * the test can watch two refreshes rather than wait for the real interval.
+   */
+  it("refreshes its record, and removes it when the client leaves", async () => {
+    const quick = await startHttpMcp({ io, clientName: "heartbeat-test", heartbeatMs: 100 });
+    const transport = new StreamableHTTPClientTransport(new URL(quick.url), {
+      requestInit: { headers: { authorization: `Bearer ${quick.token}` } },
+    });
+    const client = new Client({ name: "heartbeat", version: "0" });
+    try {
+      await client.connect(transport);
+      const id = `http-${String(transport.sessionId)}`;
+      const file = join(String(process.env["YAM_BROKER_STATE_DIR"]), "clients", `${id}.json`);
+      const at = (): number => (JSON.parse(readFileSync(file, "utf8")) as { at: number }).at;
+      const first = at();
+      await new Promise((done) => setTimeout(done, 350));
+      expect(at()).toBeGreaterThan(first);
+      expect(readClients().some((one) => one.id === id && one.name === "heartbeat-test")).toBe(true);
+
+      await transport.terminateSession();
+      await client.close();
+      await new Promise((done) => setTimeout(done, 250));
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      await client.close().catch(() => undefined);
+      await quick.close();
+    }
+  });
+});
+
+describe("each HTTP MCP session is its own agent (computer-control design §3.5, CA-F03)", () => {
+  /*
+   * One HTTP server holds several MCP sessions, and two of them can give the
+   * same name. Before CA-F03 they were one holder — the name — so either could
+   * act through the other's hold. Each session now introduces itself to the
+   * broker separately and gets a holder of its own.
+   */
+  it("gives two sessions that call themselves the same two holders", async () => {
+    const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
+    const open = async (): Promise<{ client: Client; holder: string }> => {
+      const transport = new StreamableHTTPClientTransport(new URL(twins.url), {
+        requestInit: { headers: { authorization: `Bearer ${twins.token}` } },
+      });
+      const client = new Client({ name: "twin", version: "0" });
+      await client.connect(transport);
+      // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who each session is.
+      await confirmClient(client);
+      const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
+        result: { sessionId: string };
+      };
+      const taken = answer(
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } }),
+      ) as { result: { holder: string } };
+      await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+      await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+      return { client, holder: taken.result.holder };
+    };
+    const one = await open();
+    const two = await open();
+    try {
+      expect(one.holder).toBe("twin (MCP)");
+      expect(two.holder).toBe("twin (MCP) 2");
+    } finally {
+      await one.client.close();
+      await two.client.close();
+      await twins.close();
+    }
+  }, 120_000);
+});
+
+describe("a client is listed under its own name, as an agent (CA-F03)", () => {
+  it("lists a client that calls itself the desktop as an MCP client", async () => {
+    const listed = await startHttpMcp({ io });
+    const transport = new StreamableHTTPClientTransport(new URL(listed.url), {
+      requestInit: { headers: { authorization: `Bearer ${listed.token}` } },
+    });
+    const client = new Client({ name: "Yam desktop", version: "0" });
+    try {
+      await client.connect(transport);
+      const id = `http-${String(transport.sessionId)}`;
+      // The record is rewritten when the client's `initialized` arrives, just after connect returns.
+      const until = Date.now() + 5_000;
+      while (readClients().find((one) => one.id === id)?.name !== "Yam desktop (MCP)" && Date.now() < until) {
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      expect(readClients().find((one) => one.id === id)?.name).toBe("Yam desktop (MCP)");
+    } finally {
+      await client.close();
+      await listed.close();
+    }
+  });
+});
+
+describe("each HTTP MCP session presents its own pairing (PA-16, W1B-16, CA-U07)", () => {
+  /*
+   * Over HTTP the server is a person's program and its MCP sessions are the
+   * agents, so the credential is each session's: the header on the request
+   * that initializes it. Two sessions declaring one name are then the paired
+   * agent and an unpaired client — told apart by the credential, not the name.
+   */
+  it("gives the session that sent the paired agent's key that agent, and the other its declared name", async () => {
+    const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+    const { agent, credential } = pairAgent(state, { name: "the reviewer", by: "http.test.ts" });
+    const twins = await startHttpMcp({ io, allowPrograms: ["bash"] });
+    const open = async (key?: string): Promise<{ client: Client; holder: string }> => {
+      const transport = new StreamableHTTPClientTransport(new URL(twins.url), {
+        requestInit: { headers: { authorization: `Bearer ${twins.token}`, ...(key === undefined ? {} : { [AGENT_KEY_HEADER]: key }) } },
+      });
+      const client = new Client({ name: "same-name", version: "0" });
+      await client.connect(transport);
+      // Its configuration confirmed, so --allow-program starts bash (D10): this test is about who each session is.
+      await confirmClient(client);
+      const connected = answer(await client.callTool({ name: "surface_connect", arguments: { app: "bash", adapter: "process" } })) as {
+        result: { sessionId: string };
+      };
+      const taken = answer(
+        await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "take" } }),
+      ) as { result: { holder: string } };
+      await client.callTool({ name: "surface_control", arguments: { session: connected.result.sessionId, action: "release" } });
+      await client.callTool({ name: "surface_close", arguments: { session: connected.result.sessionId } });
+      return { client, holder: taken.result.holder };
+    };
+    const paired = await open(credential);
+    const plain = await open();
+    try {
+      expect(paired.holder).toBe("the reviewer (MCP)");
+      expect(plain.holder).toBe("same-name (MCP)");
+    } finally {
+      await paired.client.close();
+      await plain.client.close();
+      await twins.close();
+      forgetPaired(state, agent.id);
+    }
+  }, 120_000);
 });

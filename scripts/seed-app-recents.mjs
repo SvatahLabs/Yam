@@ -1,17 +1,29 @@
 #!/usr/bin/env node
 /**
- * Put a project into the app's Recent list (T11.2, T11.4).
+ * Put a project into the Recent list of the person's own Yam (T11.2, T11.4).
  *
- *   node scripts/seed-app-recents.mjs [--project evals/fixtures]
+ *   node scripts/seed-app-recents.mjs --my-profile [--project evals/fixtures]
  *
- * `evals/self`'s flows open the fixtures project **through the app's own Recent
- * list**, because that is the gesture a person makes and the one T11.2's
- * Validate names. The Recent list is `<userData>/preferences.json`, which the
- * app writes when somebody opens a project — so on a machine where nobody has,
- * the list is empty and the first sentence of every self flow has nothing to
- * click.
+ * **This writes the profile of the person who runs it** — their own Yam's
+ * `preferences.json` — and that is what it is for. It is the one script here
+ * that reaches into the person's profile on purpose, and so it does nothing
+ * unless told so with `--my-profile`, and nothing at all under a test runner,
+ * which must never write a person's profile whatever it is told (W2U-40).
  *
- * This writes that one entry, in the shape `withRecentProject` writes it, and
+ * Why it exists: `evals/self`'s flows open the fixtures project **through the
+ * app's own Recent list**, because that is the gesture a person makes and the
+ * one T11.2's Validate names, and the accessibility side of `yam eval self`
+ * still starts the app from `evals/self/yam.config.yaml` on the person's own
+ * profile (W2-06, open). On a machine where nobody has opened a project the
+ * list is empty and the first sentence of every self flow has nothing to
+ * click; on a person's, it is whatever they opened last. `pnpm self` and CI's
+ * self-parity job run this first, with the flag: on a hosted runner the
+ * profile is nobody's. Every other harness that needs the list — the copies
+ * `self-record` and `self-parity-bite` run, `yam eval self`'s attaching side —
+ * seeds a throwaway profile of its own instead (`scripts/lib/app-profile.mjs`),
+ * and this goes when W2-06 gives the accessibility side one too.
+ *
+ * It writes that one entry, in the shape `withRecentProject` writes it, and
  * nothing else: the theme and the window size are left as they are, and a
  * project already in the list is moved to the front rather than duplicated.
  *
@@ -27,6 +39,25 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
+
+/** The runners whose tests must never reach a person's profile, by the variable each sets. */
+const runner = ["VITEST", "JEST_WORKER_ID", "NODE_TEST_CONTEXT"].find((name) => (process.env[name] ?? "") !== "");
+if (runner !== undefined) {
+  process.stderr.write(
+    `seed-app-recents writes the Recent list of the person running it, and a test runner is running it (${runner} is set). ` +
+      "A test gives the app a throwaway profile with its Recent list already in it: `throwawayProfile({ recentProjects })` " +
+      "in scripts/lib/app-profile.mjs.\n",
+  );
+  process.exit(2);
+}
+if (!args.includes("--my-profile")) {
+  process.stderr.write(
+    "seed-app-recents writes your own Yam's Recent list (its preferences.json), so it asks first.\n" +
+      "Run it with --my-profile if that is what you want; a harness that needs the list seeds a throwaway profile instead.\n",
+  );
+  process.exit(2);
+}
+
 const at = args.indexOf("--project");
 const project = resolve(at < 0 ? join(ROOT, "evals", "fixtures") : args[at + 1]);
 

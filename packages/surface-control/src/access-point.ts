@@ -1,0 +1,1536 @@
+/**
+ * The decision point, applied to the broker's operations (PA-01, computer-
+ * control design §1, §4, §5, CA-F04).
+ *
+ * Before an operation reaches the dispatcher, the broker works out what it
+ * needs — a page opened, a program started, an application driven, a file
+ * uploaded, script run — and asks `decide` about each, in the order the MCP
+ * server's checks ran, so the first refusal is the one an agent got before.
+ * Then the rules that were MCP's alone and are about *who holds what* rather
+ * than what is allowed: an agent cannot open a second session on a target
+ * somebody else holds, or close a session somebody else holds; and a program
+ * an agent starts gets a shell's environment, not the broker's, with nothing
+ * in it that turns an allowed program into another one.
+ *
+ * Every client meets this: MCP, a command line an agent's shell runs, the
+ * service, a raw call. The MCP server no longer refuses a launch or a page
+ * before asking the broker: its early refusal said less and was not recorded
+ * (W3B-40).
+ */
+import { basename, resolve } from "node:path";
+import { ACCESS_OPERATIONS, permissionByName, type AccessOperationDescriptor, type AccessRequest, type ErrorNext, type Grant, type Permission, type Principal } from "@svatah/yam-contract";
+import type { AgentSurface } from "@svatah/yam-surface";
+import type { BrokerOperation } from "./server.js";
+import { makeRequestId, refusedEnvelope } from "./envelope.js";
+import { DISPLAY_ADAPTER } from "./dispatcher.js";
+import { inputRequestSchema } from "@svatah/yam-schema";
+import type { DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import {
+  NOT_SHARED_WINDOW,
+  YamIdentity,
+  applicationCheck,
+  batchAsks,
+  batchChecks,
+  batchHides,
+  batchPreview,
+  displayTarget,
+  guardFor,
+  judgeApplications,
+  type JudgedApplication,
+} from "./display-access.js";
+import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
+import { CAPABILITY_PERMISSIONS, type Capability, type KnownProgram, type SwitchState } from "@svatah/yam-contract";
+import { codeSigner, knownFor, type SignerOf } from "./known-programs.js";
+import { CLOSE_HELD_REFUSAL, HELD_TARGET_REFUSAL, programsStarted, urlsIn } from "./launch-rules.js";
+import type { Connection, Principals } from "./principals.js";
+import type { ProcessFacts, ProcessTable } from "./process-table.js";
+import { checkoutOf, looksLikeYamApp } from "./yam-app.js";
+import { confirmedConfigurations, readPolicy } from "./policy.js";
+import { withheldAt, withoutSecrets } from "./redaction.js";
+import { ASK_WAIT_MS, batchOf, type AccessRequests, type AskerView } from "./requests.js";
+import { isStopped, type StopState } from "./stop.js";
+import type { AuditLog } from "./audit.js";
+import { targetIdFor, type SessionEntry, type SessionOwner, type SessionStore } from "./sessions.js";
+import type { CoordinationStore } from "./coordination.js";
+
+export interface AccessPointContext {
+  readonly principals: Principals;
+  readonly stateDir: string;
+  readonly sessions: SessionStore;
+  readonly coordination?: CoordinationStore;
+  readonly table: ProcessTable;
+  /** Whether a person view is live; none exists before wave 1b. */
+  readonly personViewLive: () => boolean;
+  /** Sessions a person shared with an agent (PA-15). */
+  readonly shares?: Shares;
+  /** The request queue (PA-07); without one, `ask` is a refusal as it was in wave 1a. */
+  readonly requests?: AccessRequests;
+  /** How long a call waits for a person while a view is live (design §7.3). */
+  readonly askWaitMs?: number;
+  /** The clock grants that end at a time are read against. */
+  readonly now?: () => number;
+  /** The stop state, read from disk on every call so a busy broker cannot delay it (design §8). */
+  readonly stop?: () => StopState;
+  /** The audit, which every decision is written to (design §9). */
+  readonly audit?: AuditLog;
+  /** Yam, by identity (W3A-10): what the guard set excludes as Yam's, whatever a grant says. */
+  readonly yam?: YamIdentity;
+  /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker (CA-K05). */
+  readonly launchedForSessions?: () => Promise<Array<{ pid: number; start?: string }>>;
+  /** The processes no agent may reach as hosts of a person's view: the terminals a live cockpit or `yam access watch` runs in (§10.2). */
+  readonly viewHosts?: () => Promise<number[]>;
+  /** How an executable's code signature is read on macOS (D12): the system's own, or a test's. */
+  readonly signerOf?: SignerOf;
+}
+
+/** What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. */
+export interface Controls {
+  readonly switches: Partial<Record<Capability, SwitchState>>;
+  readonly known?: KnownProgram;
+}
+
+/**
+ * The switches, and the known program a connection is (D12; design §5.4),
+ * read from the person's policy at every decision, as the grants are. Only an
+ * agent is a known program: a script has no identity to name, and a person is
+ * never held to the list.
+ */
+export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls> {
+  const policy = readPolicy(ctx.stateDir);
+  if (connection.principal.kind !== "agent" || policy.known.length === 0) return { switches: policy.switches };
+  const agent = ctx.principals.agentOf(connection);
+  const known = await knownFor(
+    policy.known,
+    {
+      ...(agent?.paired === undefined ? {} : { paired: agent.paired }),
+      ...(agent?.host === undefined ? {} : { host: agent.host }),
+      ...(agent?.name === undefined ? {} : { declared: agent.name }),
+    },
+    ctx.signerOf ?? codeSigner,
+  );
+  return { switches: policy.switches, ...(known === undefined ? {} : { known }) };
+}
+
+/** Who a connection is, as the audit records it (design §9). */
+export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string } {
+  const principal = connection.principal;
+  return {
+    id: principal.id,
+    kind: principal.kind,
+    label: principal.label,
+    ...(principal.process === undefined ? {} : { verified: principal.process.verified }),
+    ...(principal.actingFor === undefined ? {} : { actingFor: principal.actingFor }),
+  };
+}
+
+export const STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was done.";
+
+/** An agent's operations a stop refuses: everything that acts, as against looking (design §8; see progress). */
+function actsWhileStopped(operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  return operation === "connect" || operation === "act" || operation === "request" || operation === "input" || (operation === "control" && args["action"] === "take");
+}
+
+/**
+ * Whether a session was opened on something on the person's display (W2U-68):
+ * an application, by its name — what `app.drive` was asked about — or a
+ * browser that was already running, by its endpoint — what `web.attach` was.
+ * Its target says which (`targetIdFor`, on the same condition as `checksFor`);
+ * a desktop adapter opens nothing without an application's name. A page in a
+ * browser Yam started, and a terminal's program, are neither.
+ */
+function touchesTheDisplay(entry: SessionEntry | undefined): boolean {
+  const target = entry?.targetId ?? "";
+  // And a session on the display itself (W3A-17), whose acts are `input`.
+  return target.startsWith("app:") || target.startsWith("attach:") || target.startsWith("display:");
+}
+
+/** Whether a session is on the whole screen (computer-control design §10.1). */
+export function isDisplaySession(entry: SessionEntry | undefined): entry is SessionEntry {
+  return entry !== undefined && (entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:"));
+}
+
+/** `ACCESS_STOPPED`, and nothing to retry until a person resumes. */
+export function stoppedRefusal(session: string | undefined): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, "ACCESS_STOPPED", STOPPED_MESSAGE) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, next: { kind: "do-not-retry" } } };
+}
+
+/**
+ * Sessions a person has shared with an agent (PA-15, `yam access share`). In
+ * the broker's memory, as its sessions are: a share ends with the session, or
+ * when a person takes it back (`yam access unshare`, W1B-18).
+ */
+export class Shares {
+  /** Session → agent → when it was shared. */
+  private readonly bySession = new Map<string, Map<string, string>>();
+  add(session: string, agent: string, at = new Date().toISOString()): void {
+    const agents = this.bySession.get(session) ?? new Map<string, string>();
+    if (!agents.has(agent)) agents.set(agent, at);
+    this.bySession.set(session, agents);
+  }
+  has(session: string, agent: string): boolean {
+    return this.bySession.get(session)?.has(agent) === true;
+  }
+  /** Take one back (W1B-18); whether there was one. */
+  remove(session: string, agent: string): boolean {
+    const agents = this.bySession.get(session);
+    const had = agents?.delete(agent) === true;
+    if (agents !== undefined && agents.size === 0) this.bySession.delete(session);
+    return had;
+  }
+  list(): Array<{ session: string; agent: string; at: string }> {
+    return [...this.bySession].flatMap(([session, agents]) => [...agents].map(([agent, at]) => ({ session, agent, at })));
+  }
+  forget(session: string): void {
+    this.bySession.delete(session);
+  }
+}
+
+/**
+ * A button the session holds across calls is let go before a person is asked
+ * (CA-K11; design §12.1): the answer can take minutes, and the bound is ten
+ * seconds; a drag held through the question is one the person cannot see
+ * the end of.
+ */
+async function letGoBeforeAsking(ctx: AccessPointContext, session: string | undefined): Promise<void> {
+  const surface = session === undefined ? undefined : ctx.sessions.get(session)?.surface;
+  if (surface?.heldButton?.() !== undefined) await surface.letGo?.("asking");
+}
+
+/**
+ * Who a connection opens a session as (PA-15). An agent's sessions are its
+ * agent's — the one an attributed shell acts for — so its command line reaches
+ * what its MCP server opened, and nothing else does.
+ */
+export function ownerOf(connection: Connection): SessionOwner {
+  const principal = connection.principal;
+  return {
+    id: principal.kind === "agent" ? (principal.actingFor ?? principal.id) : principal.kind === "person" ? "person" : principal.id,
+    kind: principal.kind,
+    label: principal.label,
+  };
+}
+
+/** Operations that look at a session or capture it, rather than change it (PA-15). */
+const SESSION_READS = new Set<string>(["snapshot", "read", "check", "screenshot", "events", "describe", "capabilities"]);
+
+const NOT_YOURS =
+  "This session was opened by someone else. An agent uses the sessions it opened and the ones a person shares with it. Nothing was done.";
+
+/**
+ * Whether an agent may use the session an operation names (PA-15, design
+ * §3.5). Its own and the ones a person shared with it, yes; looking at
+ * another principal's needs `session.observe`, which asks by default; acting
+ * on one never — a person shares it, or takes it over. A person and an
+ * unattributed client keep today's behaviour (D4).
+ */
+export async function sessionUse(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown> | undefined> {
+  if (connection.principal.kind !== "agent") return undefined;
+  const session = sessionOf(args);
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  // An unknown session is the dispatcher's to answer, as it always was.
+  if (session === undefined || entry === undefined) return undefined;
+  const me = ownerOf(connection).id;
+  if (entry.owner?.id === me || ctx.shares?.has(session, me) === true) return undefined;
+  const reading = SESSION_READS.has(operation) || (operation === "control" && (args["action"] ?? "status") === "status");
+  if (reading) {
+    const decision = await decideFor(ctx, connection, "session.observe", entry.owner?.id ?? "nobody");
+    if (decision.effect === "allow") return undefined;
+    // Looking needs a grant; it is not asked for here, because a share is what the person gives.
+  }
+  const envelope = refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", NOT_YOURS, {
+    kind: "grant",
+    permissions: ["session.observe"],
+  }) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return {
+    ...envelope,
+    error: {
+      ...envelope.error,
+      next: {
+        kind: "tell-person",
+        sentence: `I need to use a session someone else opened (${session}). You can share it with me by running: yam access share --session ${session} --agent ${me}`,
+      },
+    },
+  };
+}
+
+/** What an agent may list: the sessions it opened and the ones shared with it. */
+export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean {
+  if (connection.principal.kind !== "agent") return true;
+  const me = ownerOf(connection).id;
+  return session.owner?.id === me || ctx.shares?.has(session.sessionId, me) === true;
+}
+
+const YAM = YAM_NAMES;
+
+/**
+ * Whether a process is Yam's own app (design §10.2): the packaged executable,
+ * or Electron running the desktop app from a checkout. By what it runs — the
+ * executable's real path, which every process table now reads from the OS
+ * rather than from `argv[0]` (W1A-02) — not by what it calls its window.
+ * Saying yes too often only keeps agents off more, so the shape of the path is
+ * enough here; the person's app channel asks for more (`isYamAppExecutable`).
+ */
+export function isYamProcess(facts: ProcessFacts): boolean {
+  if (looksLikeYamApp(facts.executable)) return true;
+  if (checkoutOf(facts.executable) !== undefined || /^electron(\.exe)?$/i.test(basename(facts.executable.replace(/\\/g, "/")))) {
+    return /apps[\\/]desktop|yam-desktop/i.test([facts.cwd ?? "", ...facts.command].join("\n"));
+  }
+  return false;
+}
+
+const YAM_EXCLUDED =
+  "An agent may not drive Yam itself: it is where you decide what agents may do. A person can name Yam for an agent, for a test suite.";
+
+/** What an operation needs, in the order the MCP server checked it (design §4). */
+export function checksFor(operation: BrokerOperation, args: Record<string, unknown>): Check[] {
+  const checks: Check[] = [];
+  if (operation === "connect") {
+    const url = typeof args["url"] === "string" ? args["url"] : undefined;
+    const attach = typeof args["attach"] === "string" ? args["attach"] : undefined;
+    const app = typeof args["app"] === "string" ? args["app"] : undefined;
+    const adapter = typeof args["adapter"] === "string" ? args["adapter"] : undefined;
+    const launch = (args["launch"] ?? undefined) as { bundle?: string; path?: string; args?: string[] } | undefined;
+    if (url !== undefined) checks.push({ permission: "web.open", target: url });
+    if (attach !== undefined) checks.push({ permission: "web.attach", target: attach });
+    for (const program of programsStarted({
+      ...(adapter === undefined ? {} : { adapter }),
+      ...(app === undefined ? {} : { app }),
+      ...(launch === undefined ? {} : { launch }),
+    })) {
+      checks.push({ permission: "program.start", target: program, ...(launch?.args === undefined ? {} : { args: launch.args }) });
+    }
+    if (app !== undefined && adapter !== "process") checks.push({ permission: "app.drive", target: app });
+  }
+  if (operation === "act") {
+    const action = args["action"];
+    const actArgs = (args["args"] ?? {}) as Record<string, unknown>;
+    if (action === "navigate") {
+      for (const url of urlsIn(actArgs["url"])) checks.push({ permission: "web.open", target: url });
+    }
+    for (const path of action === "upload" ? uploadTargets(actArgs) : []) checks.push({ permission: "file.upload", target: path });
+    // D2: script in a page asks, as `SF-15` required and nothing enforced.
+    if (action === "evaluate") checks.push({ permission: "web.script", target: "this page" });
+  }
+  // What the call declared secret goes with each check, so no record of it keeps one (W1B-22).
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  return secrets.length === 0 ? checks : checks.map((one) => ({ ...one, secrets }));
+}
+
+/**
+ * Every local file an upload names, under every name an adapter reads it by,
+ * resolved where the broker resolves it (W1B-19): the first of one name was
+ * checked while an adapter uploaded every file of another. `*` when it names
+ * no file, which only a wildcard grant covers.
+ */
+function uploadTargets(actArgs: Record<string, unknown>): string[] {
+  const named = [actArgs["paths"], actArgs["path"], actArgs["files"]].flatMap((one) =>
+    typeof one === "string" ? [one] : Array.isArray(one) ? one.filter((each): each is string => typeof each === "string") : [],
+  );
+  return named.length === 0 ? ["*"] : named.map((one) => resolve(one));
+}
+
+/** Whether a check's target is Yam itself, by name or by the process that owns it (design §10.2). */
+async function exclusionOf(check: Check, table: ProcessTable): Promise<string | undefined> {
+  if (check.permission === "app.drive") {
+    return YAM.test(check.target.trim()) ? YAM_EXCLUDED : undefined;
+  }
+  if (check.permission === "web.attach" && table.listenerOf !== undefined) {
+    let port: number | undefined;
+    try {
+      const url = new URL(check.target);
+      port = Number(url.port !== "" ? url.port : url.protocol === "https:" || url.protocol === "wss:" ? 443 : 80);
+    } catch {
+      return undefined;
+    }
+    const pid = await table.listenerOf(port);
+    if (pid === undefined) return undefined;
+    /*
+     * The renderer's debugging port is served by the app's own main process.
+     * Only the listener itself is judged: a browser an agent started through a
+     * broker the app started has Yam among its ancestors, and is not Yam.
+     */
+    const facts = await table.read(pid);
+    if (facts !== undefined && isYamProcess(facts)) return YAM_EXCLUDED;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a grant names Yam (design §10.2; W2U-26): a scope entry, never a
+ * wildcard, that is Yam — one of Yam's names, or, for `web.attach`, an
+ * endpoint Yam's own process serves, its renderer's debugging port, which an
+ * agent is refused just as it is refused Yam by name (`exclusionOf`, W1A-10).
+ * A grant that names Yam is what lifts that exclusion, so this one rule is
+ * asked wherever naming Yam matters: the hour a grant naming Yam may last
+ * unless it is to a paired agent (W2-35), and the app's answers going inert
+ * while such a grant lets an agent see or drive Yam (W2-11). Each spelled
+ * Yam's names out for itself, and a grant of Yam's debugging port passed both:
+ * it let an agent join Yam's renderer with the app's answers live, for ten
+ * years. An endpoint is Yam's while Yam's process serves it, so it is judged
+ * when asked.
+ */
+export async function namesYam(table: ProcessTable, grant: { readonly permission: Permission; readonly scope: readonly string[] }): Promise<boolean> {
+  for (const entry of grant.scope) {
+    if (entry.includes("*")) continue;
+    if (YAM.test(entry.trim())) return true;
+    if (grant.permission === "web.attach" && (await exclusionOf({ permission: "web.attach", target: entry.trim() }, table)) !== undefined) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the application an agent's new session drives is Yam, whatever name
+ * it was asked for by (design §10.2). Asked after the session opens — an
+ * adapter only knows which process a name means once it has looked — and
+ * before it is handed back: a refusal here closes it unused. A person who named
+ * Yam was asked about Yam already; nothing else counts as naming it.
+ */
+export async function excludedSession(
+  ctx: AccessPointContext,
+  connection: Connection,
+  args: Record<string, unknown>,
+  surface: AgentSurface | undefined,
+): Promise<Record<string, unknown> | undefined> {
+  if (connection.principal.kind !== "agent" || surface?.targetProcesses === undefined) return undefined;
+  const app = typeof args["app"] === "string" ? args["app"].trim() : undefined;
+  if (app !== undefined && YAM.test(app)) return undefined;
+  let pids: readonly number[];
+  try {
+    pids = await surface.targetProcesses();
+  } catch {
+    pids = [];
+  }
+  for (const pid of pids) {
+    const facts = await ctx.table.read(pid);
+    if (facts === undefined || !isYamProcess(facts)) continue;
+    const check: Check = { permission: "app.drive", target: "Yam", excluded: YAM_EXCLUDED };
+    const decision = decide(connection.principal, check, {
+      grants: grantsFor(ctx, connection).grants,
+      personViewLive: ctx.personViewLive(),
+      ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
+    });
+    if (decision.effect !== "allow") return refusal(asDeny(decision), { ...check, ...(app === undefined ? {} : { target: app }) }, undefined);
+  }
+  return undefined;
+}
+
+/**
+ * Whether a session drives Yam (design §10.2), judged as an agent's own is: its
+ * application named as Yam, a process it drives that is Yam's, or a browser
+ * joined at a port Yam's own process serves. An agent's own session on Yam is
+ * refused unless a person named Yam for it (`excludedSession`); one a person
+ * hands it is not asked about, so a person who shares a session on Yam names
+ * Yam for that agent. Either way, while the session is open the app's own
+ * answers are inert: the broker asks this as an agent or a script opens a
+ * session (W2U-27) and as a person shares one (W2-12).
+ */
+export async function drivesYam(ctx: AccessPointContext, session: SessionEntry): Promise<boolean> {
+  const target = session.targetId ?? "";
+  if (target.startsWith("app:") && YAM.test(target.slice("app:".length).trim())) return true;
+  const port = /^attach:loopback:(\d+)$/.exec(target)?.[1];
+  if (port !== undefined && (await exclusionOf({ permission: "web.attach", target: `http://127.0.0.1:${port}` }, ctx.table)) !== undefined) return true;
+  let pids: readonly number[];
+  try {
+    pids = (await session.surface.targetProcesses?.()) ?? [];
+  } catch {
+    pids = [];
+  }
+  for (const pid of pids) {
+    const facts = await ctx.table.read(pid);
+    if (facts !== undefined && isYamProcess(facts)) return true;
+  }
+  return false;
+}
+
+/**
+ * The environment an agent may hand a program it starts (design §4): never a
+ * variable that turns an allowed program into another one, or that speaks for
+ * Yam.
+ */
+const REFUSED_ENVIRONMENT = [
+  /^PATH$/,
+  /^LD_/,
+  /^DYLD_/,
+  /^BASH_ENV$/,
+  /^ENV$/,
+  /^GIT_/,
+  /^PAGER$/,
+  /^EDITOR$/,
+  /^VISUAL$/,
+  /^PYTHON/,
+  /^NODE_OPTIONS$/,
+  /^DISPLAY$/,
+  /^XAUTHORITY$/,
+  /^YAM_/,
+];
+
+export function refusedEnvironment(env: Readonly<Record<string, unknown>> | undefined): string[] {
+  return Object.keys(env ?? {}).filter((name) => REFUSED_ENVIRONMENT.some((pattern) => pattern.test(name)));
+}
+
+export const PERSON_ONLY =
+  "Only a person can do this, from Yam or from their own terminal: it changes what agents may do. Nothing was changed.";
+
+/**
+ * The access operations that raise what an agent may do (W2U-69).
+ *
+ * The app's answers that are inert while any agent may drive Yam (design
+ * §10.2), as the views gate them (the screens' `raising`). Asking the
+ * operating system for a permission raises; opening its setting does not.
+ * Lowering — deny, revoke, unshare, stop, forget — is never inert: it is never
+ * an agent's way in.
+ */
+export const RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request", "switch", "known", "forget-known"]);
+
+/**
+ * Whether this access call raises what an agent may do (W2U-69). A switch
+ * turned *Off* and a program set to *Deny* only lower it (D12); anything else
+ * a switch or a known program is set to may raise it, and taking a program off
+ * the list may lift a *Deny*.
+ */
+export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean {
+  if (name === "switch") return input["state"] !== "off";
+  if (name === "known") return input["effect"] !== "deny";
+  return RAISING_ACCESS.has(name) && !(name === "os-request" && input["open"] === true);
+}
+
+/**
+ * The app's raising call, refused while an agent may drive Yam (W2U-69).
+ *
+ * In the words the app says it in (design §10.2), and where the person can
+ * answer instead: a terminal of their own, which an agent driving Yam's
+ * window cannot type into as them.
+ */
+export function inertRefusal(drivers: readonly string[]): Record<string, unknown> {
+  const who = drivers.length === 0 ? "An agent" : drivers.join(", ");
+  return refusedEnvelope(
+    makeRequestId(),
+    undefined,
+    "PERMISSION_REQUIRED",
+    `${who} can use Yam right now, so Yam's own answers are off: an agent that can click could answer for you. Nothing was changed. ` +
+      "Answer from a terminal of your own (yam access), or take back what lets it use Yam.",
+    { kind: "excluded", permissions: [] },
+  );
+}
+
+/**
+ * A live terminal view's raising call, refused while an agent may type into a
+ * terminal (design §10.2, §16.3; W3B-56).
+ *
+ * The cockpit and `yam access watch` take their answers as keys, and an agent
+ * that may type into a terminal may type into the one they run in: ancestry
+ * cannot prove a terminal is not theirs (a multiplexer's server is nobody's
+ * child). So their answers that raise access are off, as the app's are while
+ * an agent may drive Yam, and the person is sent to the command line, which
+ * types nothing of an agent's for it. No to a request, a stop, taking back:
+ * all still work there.
+ */
+export function terminalInertRefusal(typists: readonly string[]): Record<string, unknown> {
+  return refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", terminalInertSentence(typists), { kind: "excluded", permissions: [] });
+}
+
+/** Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. */
+export function terminalInertSentence(typists: readonly string[]): string {
+  // A sentence starts with a capital, though a grant to every agent is "every agent".
+  const named = typists.join(", ");
+  const who = typists.length === 0 ? "An agent" : `${named.charAt(0).toUpperCase()}${named.slice(1)}`;
+  return (
+    `${who} may type into a terminal, so this view's answers that allow are off: an agent that can type here could answer for you. Nothing was changed. ` +
+    "No, stop and take back still work here. To allow, run yam access approve in a terminal no agent may type into, or take back what lets it type."
+  );
+}
+
+/**
+ * The access operation a request is for, by its method and route (design
+ * §14.1), or nothing when it is none. `/decide` is answered on its own: every
+ * caller may ask it.
+ */
+export function accessRouteOf(method: string, url: string): AccessOperationDescriptor | undefined {
+  const path = url.split("?")[0] ?? "";
+  return ACCESS_OPERATIONS.find((one) => {
+    if (one.service.method !== method || one.service.path === "/decide") return false;
+    const pattern = new RegExp(`^${one.service.path.replace(/:[a-zA-Z]+/g, "[^/]+")}$`);
+    return pattern.test(path);
+  });
+}
+
+/**
+ * What a batch's one entry in the audit holds of how it was decided (design
+ * §9, §12.1; W3B-38): every decision the batch needed, each with its source,
+ * and the frame it was judged against — the one it named, or the latest.
+ * Only `input` has one; the broker writes it into the batch's entry, and the
+ * decisions are not written as entries of their own.
+ */
+export interface BatchAudit {
+  readonly frame?: string;
+  readonly decisions?: ReadonlyArray<Record<string, unknown>>;
+}
+
+export type Admission =
+  | { readonly refused: Record<string, unknown>; readonly audit?: BatchAudit }
+  | { readonly args: Record<string, unknown>; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" }; readonly audit?: BatchAudit };
+
+/** A refusal by a stop, as a batch's entry holds it: no permission was decided, the stop decided it (W3B-38). */
+const STOPPED_DECISION: Readonly<Record<string, unknown>> = { effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" };
+
+const sessionOf = (args: Record<string, unknown>): string | undefined =>
+  typeof args["session"] === "string" ? args["session"] : undefined;
+
+function refusal(decision: Extract<Decision, { effect: "deny" }>, check: Check, session: string | undefined): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, decision.code, decision.message, {
+    kind: decision.kind,
+    permissions: [check.permission],
+  }) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, next: decision.next } };
+}
+
+/**
+ * The grants that might apply to a connection: the person's policy, its
+ * agent's launch grants, and approvals — and, for a known program set to
+ * *Allow*, the grants it has for what is *Allowed* (D12).
+ */
+export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string } {
+  const policy = readPolicy(ctx.stateDir);
+  // A configuration's launch grants, held as *ask* until a person confirms it (§5.3, D10).
+  const configuration = ctx.principals.agentOf(connection)?.configuration;
+  let launch = heldUntilConfirmed(ctx.principals.launchGrantsFor(connection), configuration !== undefined && confirmedConfigurations(ctx.stateDir).has(configuration));
+  const known: Grant[] = [];
+  if (controls?.known?.effect === "allow" && connection.principal.kind === "agent") {
+    known.push(...knownGrants(connection.principal.id, controls.known, controls.switches, new Date((ctx.now ?? Date.now)()).toISOString()));
+    /*
+     * The person allowed this agent by its identity, which says more than its
+     * configuration's flags do: what those flags hold as *ask* until the
+     * configuration is confirmed (D10) is not asked again for what is
+     * *Allowed*. Only the held flags go; a person's own *ask* stays.
+     */
+    const allowed = new Set(known.map((one) => one.permission));
+    launch = launch.filter((one) => !(one.reason === UNCONFIRMED && allowed.has(one.permission)));
+  }
+  return {
+    grants: [...policy.grants, ...launch, ...(ctx.requests?.grants() ?? []), ...known],
+    ...(policy.ok ? {} : { policyProblem: policy.reason }),
+  };
+}
+
+/** One question to the decision point, as `POST /decide` asks it (design §4). */
+export async function decideFor(
+  ctx: AccessPointContext,
+  connection: Connection,
+  permission: Permission,
+  target: string,
+): Promise<Decision> {
+  return await decideCheck(ctx, connection, { permission, target });
+}
+
+/** One check, decided for this connection with everything that might apply; recorded unless `quietly`. */
+export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision> {
+  const { decision, record } = await judge(ctx, connection, check);
+  // Every access decision, with its source (design §9).
+  if (!quietly) ctx.audit?.append({ kind: "decision", principal: auditPrincipal(connection), decision: record });
+  return decision;
+}
+
+/**
+ * One check decided, and the decision as the audit keeps it (design §9): the
+ * permission and what it was for, the effect, and its source — the grant that
+ * decided it, with the scope that grant names and where it came from (the
+ * person's policy, an answer, the flags a server was started with and
+ * whether its configuration is confirmed), `switch` for a capability the
+ * person turned Off, `default` when nothing applied — and never a secret the
+ * call declared (W1B-22).
+ */
+async function judge(ctx: AccessPointContext, connection: Connection, check: Check): Promise<{ decision: Decision; record: Record<string, unknown> }> {
+  const excluded = await exclusionOf(check, ctx.table);
+  const controls = await controlsFor(ctx, connection);
+  const { grants } = grantsFor(ctx, connection, controls);
+  const agent = ctx.principals.agentOf(connection);
+  const stop = ctx.stop?.();
+  const decision = decide(connection.principal, { ...check, ...(excluded === undefined ? {} : { excluded }) }, {
+    grants,
+    personViewLive: ctx.personViewLive(),
+    now: (ctx.now ?? Date.now)(),
+    switches: controls.switches,
+    ...(controls.known === undefined ? {} : { known: { id: controls.known.id, effect: controls.known.effect, label: controls.known.label } }),
+    ...(stop === undefined ? {} : { stopped: { global: stop.global, agents: stop.agents } }),
+    ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
+    ...(agent === undefined ? {} : { configuration: agent.configuration }),
+  });
+  const secrets = check.secrets ?? [];
+  const grant = decision.grant;
+  const record: Record<string, unknown> = {
+    permission: check.permission,
+    target: withoutSecrets(check.target, secrets),
+    effect: decision.effect,
+    source: grant?.id ?? (decision.effect === "allow" ? decision.because : decision.effect === "deny" && decision.kind === "off" ? "switch" : "default"),
+    // What the grant covers, and where it came from (PA-13: the permission and its scope): a launch grant's id is the broker's, and starts again with it.
+    ...(grant === undefined ? {} : { scope: grant.scope.map((one) => withoutSecrets(one, secrets)), origin: grant.origin }),
+    // A server's flags reach computer control only once its configuration is confirmed (D10): whether it was.
+    ...(grant?.origin === "launch" && CONFIRMED_ONLY.has(grant.permission) ? { confirmed: grant.reason !== UNCONFIRMED } : {}),
+    // Which known program it was, when one was (D12): what the person set, and the audit keeps.
+    ...(controls.known === undefined ? {} : { known: controls.known.id }),
+    ...(decision.effect === "deny" ? { code: decision.code, kind: decision.kind } : {}),
+  };
+  return { decision, record };
+}
+
+/** A request, as a refusal carries it, so a view or the agent can follow it up (design §7.3). */
+const requestDetails = (request: AccessRequest | undefined): Record<string, unknown> =>
+  request === undefined ? {} : { accessRequest: { id: request.id, status: request.status, expiresAt: request.expiresAt } };
+
+/** A refusal about asking: retryable, because nothing was done and an answer could change it (§7.3). */
+function askRefusal(
+  session: string | undefined,
+  message: string,
+  check: Check,
+  next: ErrorNext,
+  request: AccessRequest | undefined,
+  retryable: boolean,
+): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, "PERMISSION_REQUIRED", message, {
+    kind: "grant",
+    permissions: [check.permission],
+    ...requestDetails(request),
+  }) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return { ...envelope, error: { ...envelope.error, retryable, next } };
+}
+
+/** What a request says a call would do, in a person's words (design §7.1). */
+export function previewOf(check: Check): string {
+  switch (check.permission) {
+    case "program.start":
+      return `start ${[check.target, ...(check.args ?? [])].join(" ")}`;
+    case "web.open":
+      return `open ${check.target}`;
+    case "web.attach":
+      return `join the browser at ${check.target}`;
+    case "web.script":
+      return `run its own script in ${check.target}`;
+    case "screen.view":
+      // A display itself: what opening a session on it, and a screenshot of it, would show.
+      if (check.target.startsWith("display:")) return displayWords(check.target);
+      return `use ${check.target}`;
+    case "app.drive":
+    case "input.pointer":
+    case "input.keyboard":
+      return `use ${check.target}`;
+    case "file.upload":
+      return `put files from ${check.target} into a page`;
+    case "project.run":
+      return `run the flows of ${check.target}`;
+    case "project.edit":
+      return `change the flows of ${check.target}`;
+    default: {
+      const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
+      return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1).replace(/\.$/, "")}: ${check.target}`;
+    }
+  }
+}
+
+/**
+ * What a waiting call's request shows (W1B-19). Its scope is the program, so
+ * allowing it until the agent disconnects, or for a while, allows the program
+ * with any arguments; the call it waits on, which *once* allows alone, is
+ * said beside that rather than in its place.
+ *
+ * With where in it a declared secret may be withheld (W2-21, W2U-30): the
+ * arguments of the call it waits on — a password among them is what a secret
+ * is for — and an address's user part, query and fragment. Every other word
+ * the person reads says what they would allow, the words around the scope as
+ * much as the scope: a secret of ", with any arguments" had the person read
+ * "start sh[secret]" and allow `sh` with any arguments.
+ */
+function waitingPreview(check: Check): { readonly text: string; readonly open: ReadonlyArray<readonly [number, number]> } {
+  if (check.permission === "program.start" && check.args !== undefined && check.args.length > 0) {
+    const asked = `start ${check.target}, with any arguments (it asked to run: ${check.target} `;
+    const text = `${asked}${check.args.join(" ")})`;
+    return { text, open: [[asked.length, text.length - 1]] };
+  }
+  const text = previewOf(check);
+  const spans = withholdable(check.permission, check.target);
+  const open: Array<readonly [number, number]> = [];
+  for (let at = check.target === "" ? -1 : text.indexOf(check.target); at >= 0; at = text.indexOf(check.target, at + 1)) {
+    for (const [from, to] of spans) open.push([at + from, at + to]);
+  }
+  return { text, open };
+}
+
+/**
+ * Where in an address a declared secret may still be withheld from what a
+ * person reads (W2-21): its user part, its query and its fragment, which the
+ * person need not read to know where it goes. Its scheme, host and path they
+ * must read, and every other scope is read whole: a program, a file, an
+ * application.
+ */
+function withholdable(permission: Permission, scope: string): Array<readonly [number, number]> {
+  if (permission !== "web.open" && permission !== "web.attach") return [];
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(scope);
+  if (scheme === null) return [];
+  const spans: Array<readonly [number, number]> = [];
+  let path = scheme[0].length;
+  if (scope.startsWith("//", path)) {
+    const authority = path + 2;
+    const ends = scope.slice(authority).search(/[/?#]/);
+    path = ends < 0 ? scope.length : authority + ends;
+    const user = scope.lastIndexOf("@", path - 1);
+    if (user >= authority) spans.push([authority, user + 1]);
+  }
+  const rest = scope.slice(path).search(/[?#]/);
+  if (rest >= 0) spans.push([path + rest, scope.length]);
+  return spans;
+}
+
+/**
+ * What of what the person is asked to allow the secrets a call declared would
+ * hide in the request it makes (design §7.1): a character of the preview that
+ * withholding them would cover — inside a word, across words, or through what
+ * an earlier secret put in its place — anywhere but where `waitingPreview`
+ * says a secret may be withheld. The scope, when one of those characters is
+ * the scope's (W2-21); the words, when they are only the words around it,
+ * which say as much about what is allowed (W2U-30); nothing, when none is.
+ */
+function hiddenPart(preview: ReturnType<typeof waitingPreview>, scope: string, secrets: readonly string[]): "scope" | "words" | undefined {
+  if (secrets.length === 0) return undefined;
+  const withheld = withheldAt(preview.text, secrets);
+  const scopeAt = new Set<number>();
+  for (let at = scope === "" ? -1 : preview.text.indexOf(scope); at >= 0; at = preview.text.indexOf(scope, at + 1)) {
+    for (let index = at; index < at + scope.length; index += 1) scopeAt.add(index);
+  }
+  let words = false;
+  for (let at = 0; at < withheld.length; at += 1) {
+    if (withheld[at] !== true || preview.open.some(([from, to]) => at >= from && at < to)) continue;
+    if (scopeAt.has(at)) return "scope";
+    words = true;
+  }
+  return words ? "words" : undefined;
+}
+
+/** A batch that declared as secret part of what the person would read beside what it types (W2-21; the wave 3b verification). */
+const HIDDEN_IN_A_BATCH =
+  'This call declared as secret part of what it asks the person to allow — an application it would touch, or the words that say what it would do there — so they would read "[secret]" in its place and approve what they cannot see. Nothing was asked, and nothing was sent.';
+
+/** What a request would allow, named for a refusal that must not repeat the secret (W2-21). */
+const WHAT_IT_ALLOWS: Partial<Record<Permission, string>> = {
+  "program.start": "the program it starts",
+  "file.upload": "the file it uploads",
+  "web.open": "the address's scheme, host or path",
+  "web.attach": "the endpoint's scheme, host or path",
+};
+
+/**
+ * Nothing asked, because the person could not read what they would allow
+ * (W2-21). The call's own arguments are what must change, and the same call
+ * will never be asked about; the agent is told what to change — the part of
+ * the scope, or the words that say what it allows (W2U-30).
+ */
+function hiddenRefusal(session: string | undefined, permission: Permission, part: "scope" | "words"): Record<string, unknown> {
+  const what = part === "words" ? "the words that say what it allows" : (WHAT_IT_ALLOWS[permission] ?? "what it asks to use");
+  const envelope = refusedEnvelope(
+    makeRequestId(),
+    session,
+    "INVALID_ARGUMENT",
+    `This call declared as secret part of what it asks the person to allow — ${what} — so they would read "[secret]" in its place ` +
+      "and approve what they cannot see. Nothing was asked, and nothing was done.",
+  ) as { error: Record<string, unknown> } & Record<string, unknown>;
+  return {
+    ...envelope,
+    error: {
+      ...envelope.error,
+      next: {
+        kind: "do-not-retry",
+        sentence: `Call again without declaring ${what} secret: a person allows only what they can read. A secret is for a value such as a password, an argument, or a token in an address's query.`,
+      },
+    },
+  };
+}
+
+export type Asked =
+  | { readonly allowed: true; readonly access?: { readonly request: AccessRequest; readonly decision: "approved" }; readonly spent?: Grant }
+  | { readonly refused: Record<string, unknown> };
+
+/**
+ * Decide one check, asking the person when the answer is theirs (PA-07,
+ * design §7). An agent's `ask` makes one request — or finds the identical one
+ * waiting — for exactly this call. With nobody to ask it is refused at once,
+ * with today's message and a sentence to pass on, and the request stays for a
+ * person to answer. With a person view live the call waits a bounded time;
+ * approved in it, the call goes ahead, and otherwise it is refused with the
+ * request and a next step. Nothing is ever retried for the agent.
+ */
+export async function decideAsking(
+  ctx: AccessPointContext,
+  connection: Connection,
+  check: Check,
+  operation: string,
+  args: Record<string, unknown>,
+): Promise<Asked> {
+  const session = sessionOf(args);
+  const agent = ctx.principals.agentOf(connection);
+  const batch = agent === undefined ? undefined : batchOf(agent.id, operation, args);
+  const asked = { ...check, ...(batch === undefined ? {} : { batch }) };
+  const decision = await decideCheck(ctx, connection, asked);
+  /*
+   * An *Allow once* is spent here, with nothing awaited between the decision
+   * and the spending; one another call spent meanwhile — two calls the same,
+   * waiting on one request, or one sent as the other was decided again — is
+   * not spent twice: this call is decided from the start, and asked again.
+   * The once grant spent is handed back, for a guard set that reads the
+   * grants that are left (a screenshot allowed once was masked whole). The
+   * wave 3b verification, checker "check-driver" (W3B-45's single-check case).
+   */
+  const spent = (grant: Grant | undefined): { spent?: Grant } | undefined => {
+    if (grant === undefined) return {};
+    if (ctx.requests?.consume(grant) === false) return undefined;
+    return grant.lifetime.kind === "once" ? { spent: grant } : {};
+  };
+  if (decision.effect === "allow") {
+    const used = spent(decision.grant);
+    if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+    return { allowed: true, ...used };
+  }
+  const waitable = decision.effect === "ask" || decision.asked === true;
+  if (!waitable || agent === undefined || ctx.requests === undefined) {
+    return { refused: refusal(asDeny(decision), check, session) };
+  }
+  const scope = normalizeScope(check.permission, check.target) ?? check.target;
+  const preview = waitingPreview({ ...check, target: scope });
+  /*
+   * What a person approves is what they read (design §7.1; W2-21). A declared
+   * secret is withheld from the preview (W1B-22), so a call that declared the
+   * program it starts, or a folder of the file it uploads, had the person read
+   * "start [secret]" and approve blind, while the grant and the call used the
+   * real value — and one that declared the words beside them, "start
+   * sh[secret]", had the person allow `sh` with any arguments (W2U-30). Such a
+   * call is not asked about at all.
+   */
+  const hidden = hiddenPart(preview, scope, check.secrets ?? []);
+  if (hidden !== undefined) return { refused: hiddenRefusal(session, check.permission, hidden) };
+  await letGoBeforeAsking(ctx, session);
+  const made = ctx.requests.ask(
+    {
+      agent: agent.id,
+      configuration: agent.configuration,
+      label: agent.label,
+      ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+      // An unpaired agent's server, which a new name does not change (W2U-07).
+      ...(agent.server === undefined ? {} : { server: agent.server }),
+    },
+    {
+      asks: [{ permission: check.permission, scope: [scope] }],
+      ...(batch === undefined ? {} : { batch }),
+      preview: [withoutSecrets(preview.text, check.secrets ?? [])],
+      ...(check.secrets === undefined ? {} : { secrets: check.secrets }),
+      ...(typeof args["reason"] === "string" ? { reason: args["reason"] } : {}),
+    },
+  );
+  /*
+   * A refusal names a request as its own only when one was made for this call
+   * (W3B-60): with three already waiting, nobody to ask named the agent's
+   * oldest request, for another permission, as this call's.
+   */
+  const request = "request" in made ? made.request : undefined;
+  if (decision.effect === "deny") {
+    // Nobody to ask: today's message, word for word, and a sentence to pass on; the request stays answerable.
+    return { refused: askRefusal(session, decision.message, check, decision.next, request, true) };
+  }
+  if ("refused" in made) {
+    const next: ErrorNext =
+      made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" };
+    return { refused: askRefusal(session, made.refused, check, next, undefined, made.why === "quota") };
+  }
+  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  if (answered.status === "approved") {
+    const again = await decideCheck(ctx, connection, asked);
+    if (again.effect === "allow") {
+      const used = spent(again.grant);
+      if (used === undefined) return await decideAsking(ctx, connection, check, operation, args);
+      return { allowed: true, access: { request: answered, decision: "approved" }, ...used };
+    }
+    return { refused: refusal(asDeny(again), check, session) };
+  }
+  if (answered.status === "denied") {
+    return { refused: askRefusal(session, "The person said no. Nothing was done.", check, { kind: "do-not-retry" }, answered, false) };
+  }
+  return {
+    refused: askRefusal(
+      session,
+      `Yam asked the person to let ${agent.name} ${previewOf(check)} (request ${answered.id}). Nothing was done.`,
+      check,
+      { kind: "wait-for-person", request: answered.id, checkWith: "access_status" },
+      answered,
+      true,
+    ),
+  };
+}
+
+/** An `ask` with nobody asked, as the refusal it is. */
+function asDeny(decision: Decision): Extract<Decision, { effect: "deny" }> {
+  if (decision.effect === "deny") return decision;
+  return {
+    effect: "deny",
+    code: "PERMISSION_REQUIRED",
+    kind: "grant",
+    message: decision.effect === "ask" ? decision.message : "This needs a person's permission. Nothing was done.",
+    next: { kind: "tell-person", sentence: "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again." },
+  };
+}
+
+/**
+ * Whether a call would reach the display (computer-control design §10–§12):
+ * a connect that names a display or the display adapter — with a target or
+ * none, since the broker opens a connect that names no target — `input` on a
+ * display session, and a screenshot or a snapshot of one. In wave 3a every
+ * such call was refused here for everyone; from wave 3b each is decided
+ * (`admitDisplay`), and this says which calls that is.
+ */
+export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean {
+  if (operation === "connect") return args["display"] !== undefined || args["adapter"] === DISPLAY_ADAPTER;
+  if (operation === "input" || operation === "screenshot" || operation === "snapshot") {
+    const session = sessionOf(args);
+    return isDisplaySession(session === undefined ? undefined : ctx.sessions.get(session));
+  }
+  return false;
+}
+
+/** The display a call names, as the window system names it: `primary` is the broker's own. */
+export function displayIdOf(id: string): string {
+  return id === "primary" ? primaryDisplay() : id;
+}
+
+/** The names a stop of this connection's agent may give it, for the helper to hear one (design §8). */
+function stopNames(ctx: AccessPointContext, connection: Connection): string[] {
+  const agent = ctx.principals.agentOf(connection);
+  return agent === undefined ? [] : [...new Set([agent.id, agent.configuration, ...(agent.paired === undefined ? [] : [agent.paired])])];
+}
+
+/** The guard set for a connection on a display, from its live grants (design §12.4). */
+async function guardOf(
+  ctx: AccessPointContext,
+  connection: Connection,
+  display: string,
+  extra: { batch?: string; allowed?: { system?: boolean; clipboardRead?: boolean; clipboardWrite?: boolean }; spent?: readonly Grant[] } = {},
+): Promise<DisplayGuardSet> {
+  const agent = ctx.principals.agentOf(connection);
+  const controls = await controlsFor(ctx, connection);
+  // What is switched off travels with the batch too, so the driver refuses it where it injects (D12).
+  const off = (Object.keys(controls.switches) as Capability[]).filter((one) => controls.switches[one] === "off").flatMap((one) => CAPABILITY_PERMISSIONS[one]);
+  return guardFor({
+    principal: connection.principal,
+    ...(connection.principal.actingFor === undefined ? {} : { actingFor: connection.principal.actingFor }),
+    ...(agent === undefined ? {} : { configuration: agent.configuration }),
+    // And what this batch was allowed once, spent as it was decided.
+    grants: [...grantsFor(ctx, connection, controls).grants, ...(extra.spent ?? [])],
+    ...(off.length === 0 ? {} : { off }),
+    personViewLive: ctx.personViewLive(),
+    display,
+    ...(extra.batch === undefined ? {} : { batch: extra.batch }),
+    now: (ctx.now ?? Date.now)(),
+    ...(extra.allowed === undefined ? {} : { allowed: extra.allowed }),
+    yam: ctx.yam ?? new YamIdentity(ctx.stateDir),
+    except: (await ctx.launchedForSessions?.()) ?? [],
+    pids: (await ctx.viewHosts?.()) ?? [],
+  });
+}
+
+/** A refusal of a whole batch before anything was sent: the envelope, and every event's outcome. */
+function batchRefusal(
+  session: string | undefined,
+  events: readonly unknown[],
+  code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED" | "INVALID_ARGUMENT" | "STALE_REFERENCE" | "UNSUPPORTED_OPERATION",
+  message: string,
+  extra: { next?: ErrorNext | { kind: "screenshot" }; details?: Record<string, unknown>; retryable?: boolean; index?: number } = {},
+): Record<string, unknown> {
+  const envelope = refusedEnvelope(makeRequestId(), session, code, message, extra.details) as { error: Record<string, unknown> } & Record<string, unknown>;
+  const at = extra.index ?? 0;
+  const outcomes = events.map((event, index) => {
+    const type = typeof (event as { type?: unknown })?.type === "string" ? String((event as { type: string }).type) : "?";
+    return index === at ? { index, type, status: "refused", code, reason: message } : { index, type, status: "not-run" };
+  });
+  return {
+    ...envelope,
+    result: { outcomes, verified: false },
+    error: { ...envelope.error, ...(extra.retryable === undefined ? {} : { retryable: extra.retryable }), ...(extra.next === undefined ? {} : { next: extra.next }) },
+  };
+}
+
+/**
+ * Decide a batch's checks as one, and ask once for it (design §7.1, §12.1):
+ * allowed when every check is; refused at once when one is refused in a way
+ * no answer changes — excluded, stopped, denied; otherwise one request names
+ * every application it would touch and everything it would type, and *Allow
+ * once* approves this batch alone, by the hash of who asks, the session, the
+ * frame and the events (§5.1).
+ *
+ * Each decision is kept for the batch's one entry in the audit (§9; W3B-38),
+ * not written as an entry of its own: the permission and what it was for, the
+ * effect, its source, and — for what was asked — the request and the
+ * person's answer. They were entries of their own, which nothing but where
+ * they lay in the log tied to the batch.
+ */
+async function decideBatch(
+  ctx: AccessPointContext,
+  connection: Connection,
+  checks: readonly Check[],
+  batchArgs: { session: string; frame: string | null; events: readonly unknown[] },
+  preview: readonly string[],
+  secrets: readonly string[],
+  reason: string | undefined,
+  forAsker?: (waiting: readonly Check[]) => Promise<AskerView | undefined>,
+): Promise<
+  | { readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" }; readonly spent: readonly Grant[]; readonly decisions: ReadonlyArray<Record<string, unknown>> }
+  | { readonly refused: Record<string, unknown>; readonly decisions: ReadonlyArray<Record<string, unknown>> }
+> {
+  const agent = ctx.principals.agentOf(connection);
+  const batch = agent === undefined ? undefined : batchOf(agent.id, "input", batchArgs);
+  const ask = (check: Check): Check => ({ ...check, ...(batch === undefined ? {} : { batch }), ...(secrets.length === 0 ? {} : { secrets }) });
+  let records: Array<Record<string, unknown>> = [];
+  const decideAll = async (): Promise<Decision[]> => {
+    const out: Decision[] = [];
+    records = [];
+    for (const check of checks) {
+      const judged = await judge(ctx, connection, ask(check));
+      out.push(judged.decision);
+      records.push(judged.record);
+    }
+    return out;
+  };
+  /* The decisions as the entry keeps them; those a request asked about, with it and the person's answer. */
+  const kept = (asked?: { readonly request: AccessRequest; readonly waiting: (at: number) => boolean }): ReadonlyArray<Record<string, unknown>> =>
+    records.map((one, at) => (asked === undefined || !asked.waiting(at) ? one : { ...one, request: asked.request.id, answer: asked.request.status }));
+  const allowedOf = (decisions: readonly Decision[]): Set<Permission> => new Set(checks.filter((_, at) => decisions[at]!.effect === "allow").map((one) => one.permission));
+  /*
+   * What an *Allow once* gave is spent as the batch is decided, with nothing
+   * awaited between, so a second batch the same as this one is asked again
+   * (W3B-45's follow-up: spent after the guard set was made, a second batch
+   * sent meanwhile ran too). The caller hands what was spent to the guard set,
+   * which reads the grants that are left: without it the guard covered none of
+   * what the person had just allowed, and the driver refused the batch where it
+   * injects (W3B-45, the look checker).
+   */
+  /*
+   * Undefined when an *Allow once* this batch was decided under had been spent
+   * meanwhile by another batch the same as this one: two such batches waiting
+   * on the one request, or one sent as the other was decided again, each
+   * found the grant live while the other's decisions were awaited, and both
+   * ran (the wave 3b verification, checker "check-driver"). The loop below
+   * is synchronous, so one batch spends all of a request's once grants or
+   * none of them.
+   */
+  const spend = (decisions: readonly Decision[]): Grant[] | undefined => {
+    const spent: Grant[] = [];
+    for (const one of decisions) {
+      if (one.effect !== "allow" || one.grant === undefined) continue;
+      if (ctx.requests?.consume(one.grant) === false) return undefined;
+      if (one.grant.lifetime.kind === "once") spent.push(one.grant);
+    }
+    return spent;
+  };
+  /* Spent by another batch: this one is decided from the start, and asked about again. */
+  const anew = () => decideBatch(ctx, connection, checks, batchArgs, preview, secrets, reason, forAsker);
+  const refuse = (decision: Extract<Decision, { effect: "deny" }>, check: Check, request?: AccessRequest) => ({
+    refused: batchRefusal(batchArgs.session, batchArgs.events, decision.code, decision.message, {
+      next: decision.next,
+      details: { kind: decision.kind, permissions: [check.permission], ...requestDetails(request) },
+      retryable: decision.asked === true,
+    }),
+  });
+  const decisions = await decideAll();
+  if (decisions.every((one) => one.effect === "allow")) {
+    const spent = spend(decisions);
+    if (spent === undefined) return await anew();
+    return { allowed: allowedOf(decisions), ...(batch === undefined ? {} : { batch }), spent, decisions: kept() };
+  }
+  // Refused in a way no answer changes: excluded, stopped, or what a person denied.
+  const final = decisions.findIndex((one) => one.effect === "deny" && one.asked !== true);
+  if (final !== -1) return { ...refuse(decisions[final] as Extract<Decision, { effect: "deny" }>, checks[final]!), decisions: kept() };
+  const first = decisions.findIndex((one) => one.effect !== "allow");
+  if (agent === undefined || ctx.requests === undefined) return { ...refuse(asDeny(decisions[first]!), checks[first]!), decisions: kept() };
+  const waitingAt = (at: number): boolean => decisions[at]!.effect !== "allow";
+  const waiting = checks.filter((_, at) => waitingAt(at));
+  const seen = await forAsker?.(waiting);
+  await letGoBeforeAsking(ctx, batchArgs.session);
+  const made = ctx.requests.ask(
+    {
+      agent: agent.id,
+      configuration: agent.configuration,
+      label: agent.label,
+      ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+      ...(agent.server === undefined ? {} : { server: agent.server }),
+    },
+    {
+      asks: batchAsks(waiting),
+      ...(batch === undefined ? {} : { batch }),
+      preview: [...preview],
+      ...(secrets.length === 0 ? {} : { secrets: [...secrets] }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(seen === undefined ? {} : { forAsker: seen }),
+    },
+  );
+  const request = "request" in made ? made.request : undefined;
+  // What the agent is told names no application: one in the sensitive set or the exclusions is not said (§7.3).
+  const asked = `Yam asked the person to let ${agent.name} use what this would touch on the screen${request === undefined ? "" : ` (request ${request.id})`}. Nothing was done.`;
+  const waitRefusal = (message: string, next: ErrorNext, retryable: boolean, about?: AccessRequest) => ({
+    refused: batchRefusal(batchArgs.session, batchArgs.events, "PERMISSION_REQUIRED", message, {
+      next,
+      retryable,
+      details: { kind: "grant", permissions: [...new Set(waiting.map((one) => one.permission))], ...requestDetails(about) },
+    }),
+    decisions: kept(about === undefined ? undefined : { request: about, waiting: waitingAt }),
+  });
+  // A request named as the batch's own only when one was made for it (W3B-60; see decideAsking).
+  const nobody = decisions.find((one) => one.effect === "deny") as Extract<Decision, { effect: "deny" }> | undefined;
+  // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
+  if (nobody !== undefined) return waitRefusal(nobody.message, nobody.next, true, request);
+  if ("refused" in made) {
+    return waitRefusal(made.refused, made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" }, made.why === "quota");
+  }
+  const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
+  if (answered.status === "approved") {
+    // Decided again under what the answer made: the entry keeps these, each the request asked about with it.
+    const again = await decideAll();
+    const after = kept({ request: answered, waiting: waitingAt });
+    if (again.every((one) => one.effect === "allow")) {
+      const spent = spend(again);
+      if (spent === undefined) return await anew();
+      return { allowed: allowedOf(again), ...(batch === undefined ? {} : { batch }), access: { request: answered, decision: "approved" }, spent, decisions: after };
+    }
+    const still = again.findIndex((one) => one.effect !== "allow");
+    return { ...refuse(asDeny(again[still]!), checks[still]!, answered), decisions: after };
+  }
+  if (answered.status === "denied") return waitRefusal("The person said no. Nothing was done.", { kind: "do-not-retry" }, false, answered);
+  return waitRefusal(asked, { kind: "wait-for-person", request: answered.id, checkWith: "access_status" }, true, answered);
+}
+
+/**
+ * What the agent that asks for a batch reads of its request (design §7.3).
+ * The broker names every application under the batch's points and with its
+ * keyboard — the agent named none of them — and one the agent may not see,
+ * an agent that read its request back learnt what it was: a click where its
+ * screenshot was masked came back as "xterm runs commands as you…" (the wave
+ * 3b verification, W3B-34). An application it may not see — outside its
+ * `screen.view`, in the sensitive set and not named, excluded, or the
+ * terminal a person's view runs in, as its screenshot masks them — is "a
+ * window not shared with you" here. Nothing, when it may see them all: it
+ * reads the request as the person does.
+ */
+async function askerView(
+  ctx: AccessPointContext,
+  connection: Connection,
+  plan: InputPlan,
+  apps: readonly JudgedApplication[],
+  secrets: readonly string[],
+  waiting: readonly Check[],
+): Promise<AskerView | undefined> {
+  const hosts = new Set((await ctx.viewHosts?.()) ?? []);
+  const unseen = new Set<string>();
+  for (const [at, app] of apps.entries()) {
+    if (unseen.has(app.name)) continue;
+    const seen =
+      app.excluded === undefined &&
+      !hosts.has(plan.applications[at]!.pid) &&
+      (await decideCheck(ctx, connection, applicationCheck("screen.view", app, plan.display), true)).effect === "allow";
+    // By its name: two windows that share one, the agent may see one and not the other, and the name would say what the other is.
+    if (!seen) unseen.add(app.name);
+  }
+  if (unseen.size === 0) return undefined;
+  const shown = (app: JudgedApplication): JudgedApplication => (unseen.has(app.name) ? { name: NOT_SHARED_WINDOW, names: [] } : app);
+  return {
+    asks: batchAsks(waiting.map((check) => (check.application !== undefined && unseen.has(check.target) ? { ...check, target: NOT_SHARED_WINDOW } : check))),
+    preview: batchPreview(plan, apps.map(shown), secrets),
+  };
+}
+
+/**
+ * The display, decided (computer-control design §4, §10–§12; CA-K05): what
+ * wave 3a refused here for everyone now goes through the decision point.
+ *
+ * - A connect that names a display, or the display adapter, needs
+ *   `screen.view` on that display, and opens with the names a stop of its
+ *   agent may give it.
+ * - A screenshot of a display session needs the same, and is masked by what
+ *   the principal's `screen.view` grants cover.
+ * - A snapshot of one lists what those grants cover, and every other window
+ *   as not shared.
+ * - `input` is resolved first, its checks decided as one and asked about
+ *   once, and run under the guard set the principal's grants make.
+ *
+ * Answers nothing for a call that does not reach the display.
+ */
+async function admitDisplay(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Admission | undefined> {
+  if (!reachesTheDisplay(ctx, operation, args)) return undefined;
+  const session = sessionOf(args);
+  if (operation === "connect") {
+    const id = typeof args["display"] === "string" ? args["display"] : "primary";
+    const display = displayIdOf(id);
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    /*
+     * Named as the window system names it from here on, so one hold covers a
+     * display however a session named it — `primary` or `:99` (§10.1) — and
+     * two sessions on it cannot inject at once.
+     */
+    const admitted: Record<string, unknown> = { ...args, display, displayOpen: { id: display, principals: stopNames(ctx, connection) } };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  const entry = ctx.sessions.get(session!)!;
+  const display = entry.surface.displayName?.() ?? "primary";
+  if (operation === "snapshot") return { args: { ...args, guard: await guardOf(ctx, connection, display) } };
+  if (operation === "screenshot") {
+    const answered = await decideAsking(ctx, connection, { permission: "screen.view", target: displayTarget(display), display }, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    // What the person allowed once is spent already: the guard set is handed it, for this screenshot alone.
+    const agent = ctx.principals.agentOf(connection);
+    const once = answered.spent === undefined || agent === undefined ? {} : { spent: [answered.spent], batch: batchOf(agent.id, operation, args) };
+    const admitted = { ...args, guard: await guardOf(ctx, connection, display, once) };
+    return answered.access === undefined ? { args: admitted } : { args: admitted, access: answered.access };
+  }
+  // input: resolved first (§12.1), every check decided as one, asked about once.
+  const parsed = inputRequestSchema.safeParse({
+    ...(args["frame"] === undefined ? {} : { frame: args["frame"] }),
+    events: args["events"],
+    ...(args["screenshot"] === undefined ? {} : { screenshot: args["screenshot"] }),
+  });
+  const events = Array.isArray(args["events"]) ? (args["events"] as unknown[]) : [];
+  if (!parsed.success) {
+    return { refused: batchRefusal(session, events, "INVALID_ARGUMENT", "A batch is one to fifty events, each a pointer or key event as the input operation describes them. Nothing was sent.") };
+  }
+  if (entry.surface.resolveInput === undefined) {
+    return { refused: batchRefusal(session, events, "UNSUPPORTED_OPERATION", "This session cannot take input on the screen. Nothing was sent.") };
+  }
+  const plan = await entry.surface.resolveInput(parsed.data);
+  if (plan.refused !== undefined) {
+    const { index, code, message, next, details } = plan.refused;
+    const known = ["INVALID_ARGUMENT", "STALE_REFERENCE"] as const;
+    const as = (known as readonly string[]).includes(code) ? (code as (typeof known)[number]) : "INVALID_ARGUMENT";
+    return {
+      refused: batchRefusal(session, events, as, message, { index, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }), retryable: as === "STALE_REFERENCE" }),
+      ...(plan.frame === undefined ? {} : { audit: { frame: plan.frame } }),
+    };
+  }
+  const yam = ctx.yam ?? new YamIdentity(ctx.stateDir);
+  // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
+  for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
+  const except = (await ctx.launchedForSessions?.()) ?? [];
+  const apps = judgeApplications(plan, yam, except);
+  const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
+  const checks = batchChecks(plan, apps);
+  /*
+   * What a person allows is what they read (W2-21): a secret may hide what a
+   * batch types and presses, and nothing else. One that would hide an
+   * application, a display or the words around what it types is not asked
+   * about, as `hiddenRefusal` refuses a single call (the wave 3b verification).
+   */
+  if (batchHides(plan, apps, checks, secrets)) {
+    return {
+      refused: batchRefusal(session, events, "INVALID_ARGUMENT", HIDDEN_IN_A_BATCH, {
+        next: { kind: "do-not-retry", sentence: "Call again declaring secret only what the batch types or presses: a person allows only what they can read. A secret is for a value such as a password." },
+      }),
+      ...(plan.frame === undefined ? {} : { audit: { frame: plan.frame } }),
+    };
+  }
+  const decided = await decideBatch(
+    ctx,
+    connection,
+    checks,
+    { session: session!, frame: plan.frame ?? null, events: parsed.data.events },
+    batchPreview(plan, apps, secrets),
+    secrets,
+    typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
+    async (waiting) => await askerView(ctx, connection, plan, apps, secrets, waiting),
+  );
+  // What the batch's entry keeps of how it was decided (§9; W3B-38): the frame it was judged against, and every decision.
+  const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions };
+  if ("refused" in decided) return { refused: decided.refused, audit };
+  // What the person allowed once is spent already: the guard set is handed it, and covers it for this batch alone.
+  const guard = await guardOf(ctx, connection, display, {
+    ...(decided.batch === undefined ? {} : { batch: decided.batch }),
+    allowed: { system: decided.allowed.has("input.system"), clipboardRead: decided.allowed.has("clipboard.read"), clipboardWrite: decided.allowed.has("clipboard.write") },
+    spent: decided.spent,
+  });
+  // The frame the batch was decided against: a point resolves there, and nowhere else (§5.1's hash names it).
+  const admitted = { ...args, ...(plan.frame === undefined ? {} : { frame: plan.frame }), guard };
+  return decided.access === undefined ? { args: admitted, audit } : { args: admitted, access: decided.access, audit };
+}
+
+/** Whether an operation may go ahead, and with what arguments (design §1, §4, §18). */
+export async function admit(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+): Promise<Admission> {
+  const principal: Principal = connection.principal;
+  // What only the broker hands the dispatcher — the guard set, how a display opens — never comes from a caller.
+  const { guard: _guard, displayOpen: _displayOpen, ...clean } = args;
+  args = clean;
+  const session = sessionOf(args);
+
+  /*
+   * A stopped agent acts on nothing until a person resumes (PA-08, design
+   * §8): the stop file, read now, says so — whatever the broker was doing
+   * when it was written.
+   */
+  const agent = ctx.principals.agentOf(connection);
+  const stop = ctx.stop?.();
+  const stoppedHere = agent !== undefined && stop !== undefined && (isStopped(stop, agent.id, agent.configuration) || (agent.paired !== undefined && stop.agents.includes(agent.paired)));
+  // A batch's entry says the stop refused it (§9; W3B-38).
+  const stopAudit = operation === "input" ? { audit: { ...(typeof args["frame"] === "string" ? { frame: args["frame"] } : {}), decisions: [STOPPED_DECISION] } } : {};
+  if (stoppedHere && actsWhileStopped(operation, args)) {
+    return { refused: stoppedRefusal(session), ...stopAudit };
+  }
+  /*
+   * And what acts in a session already open on the display, for anyone but
+   * the person on the app channel, as the decision point's own rule has it
+   * (§5.2; W2U-68): an application driven through its accessibility interface,
+   * or a browser that was already running. Opening one is decided, and so is
+   * what an action opens, uploads or runs as script; a key pressed or a
+   * button clicked in it asks nothing, so a script, or the person's terminal
+   * an agent's shell can pass for (§3.4), went on driving it through a stop.
+   * Looking at it is not acting, and neither is holding it: in a stop the
+   * person takes any target (§8 step 5).
+   */
+  const onTheApp = principal.kind === "person" && principal.channel === "app";
+  const entry = session === undefined ? undefined : ctx.sessions.get(session);
+  if (stop?.global === true && !onTheApp && (operation === "act" || operation === "request" || operation === "input") && touchesTheDisplay(entry)) {
+    return { refused: stoppedRefusal(session), ...stopAudit };
+  }
+  /*
+   * And looking at the display, or opening a session on it, during a stop of
+   * everyone (W3A-17; W2U-70: a display screenshot is looking at the screen),
+   * for anyone but the person on the app channel: the decision point refuses
+   * `screen.view` then too, and this says so before a request is made.
+   */
+  if (stop?.global === true && !onTheApp && reachesTheDisplay(ctx, operation, args) && operation !== "snapshot") {
+    return { refused: stoppedRefusal(session), ...stopAudit };
+  }
+
+  /*
+   * And acting in a session already open on an application or a browser
+   * that was running, once the person turned Apps off or set this agent to
+   * Deny (D12): opening one is decided, and a key pressed in it asks nothing,
+   * so without this a switch turned off after the session opened would leave
+   * it driven. Looking is not acting, as for a stop.
+   */
+  if (principal.kind !== "person" && (operation === "act" || operation === "request") && entry !== undefined && /^(app|attach):/.test(entry.targetId ?? "")) {
+    const controls = await controlsFor(ctx, connection);
+    const decision = controls.switches.apps === "off"
+      ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, switches: controls.switches })
+      : controls.known?.effect === "deny"
+        ? decide(principal, { permission: "app.drive", target: entry.targetId ?? "" }, { grants: [], personViewLive: false, known: { id: controls.known.id, effect: "deny", label: controls.known.label } })
+        : undefined;
+    if (decision !== undefined && decision.effect === "deny") return { refused: refusal(decision, { permission: "app.drive", target: entry.targetId ?? "" }, session) };
+  }
+
+  let access: { request: AccessRequest; decision: "approved" } | undefined;
+  let audit: BatchAudit | undefined;
+  const display = await admitDisplay(ctx, connection, operation, args);
+  if (display !== undefined) {
+    if ("refused" in display) return display;
+    args = display.args;
+    access = display.access;
+    audit = display.audit;
+  }
+  /*
+   * What a flag allows and nobody has confirmed is decided last (D10): where
+   * another check of the same call is refused anyway — a program no flag
+   * names, beside one a flag names — that refusal is the call's, word for
+   * word as before D10, and nothing is asked about the held one. Looked at
+   * first and not recorded; the loop below records what it decides.
+   */
+  const asked = display === undefined ? checksFor(operation, args) : [];
+  const held = new Set<Check>();
+  for (const check of asked.length > 1 ? asked : []) {
+    const quiet = await decideCheck(ctx, connection, check, true);
+    if (quiet.effect !== "allow" && quiet.grant?.reason === UNCONFIRMED) held.add(check);
+  }
+  const checks = [...asked.filter((one) => !held.has(one)), ...asked.filter((one) => held.has(one))];
+  for (const check of checks) {
+    const answered = await decideAsking(ctx, connection, check, operation, args);
+    if ("refused" in answered) return { refused: answered.refused };
+    access = answered.access ?? access;
+  }
+  const kept = audit === undefined ? {} : { audit };
+  if (principal.kind !== "agent") return { args, ...kept };
+  const admitted = await admitAgent(ctx, connection, operation, args, session);
+  return { ...("refused" in admitted || access === undefined ? admitted : { ...admitted, access }), ...kept };
+}
+
+/** The rules that were MCP's alone, now every agent's, after the decision point has allowed the call. */
+async function admitAgent(
+  ctx: AccessPointContext,
+  connection: Connection,
+  operation: BrokerOperation,
+  args: Record<string, unknown>,
+  session: string | undefined,
+): Promise<Admission> {
+
+  /*
+   * Not a second way onto a target somebody holds (SF-13). A hold is kept per
+   * session, so a fresh session on the same running application or browser was
+   * an unheld one — around the person who had taken it back. MCP's check, now
+   * every client's.
+   */
+  if (operation === "connect") {
+    const target = targetIdFor({
+      ...(typeof args["adapter"] === "string" ? { adapter: args["adapter"] } : {}),
+      ...(typeof args["app"] === "string" ? { app: args["app"] } : {}),
+      ...(typeof args["attach"] === "string" ? { attach: args["attach"] } : {}),
+      ...(typeof args["display"] === "string" ? { display: args["display"] } : {}),
+    });
+    if (target !== undefined) {
+      for (const row of ctx.sessions.list()) {
+        if (row.targetId !== target) continue;
+        const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(row.sessionId));
+        if (held !== undefined && held.holder !== connection.holder) {
+          return { refused: refusedEnvelope(makeRequestId(), undefined, "CONTROL_BUSY", HELD_TARGET_REFUSAL(held.holder)) };
+        }
+      }
+    }
+    /*
+     * A program an agent starts gets a shell's environment, not the broker's
+     * (SF-15): the broker may have been started by a client whose environment
+     * holds a model credential or a service token. And none of the variables
+     * that make an allowed program another one (design §4).
+     */
+    if (args["adapter"] === "process") {
+      const launch = (args["launch"] ?? {}) as Record<string, unknown>;
+      const refused = refusedEnvironment(launch["env"] as Record<string, unknown> | undefined);
+      if (refused.length > 0) {
+        return {
+          refused: refusedEnvelope(
+            makeRequestId(),
+            undefined,
+            "PERMISSION_REQUIRED",
+            `An agent may not set ${refused.join(", ")} for a program it starts: each can make an allowed program run another one. Nothing was started.`,
+            { kind: "grant", permissions: ["program.start"] },
+          ),
+        };
+      }
+      return { args: { ...args, launch: { ...launch, inheritEnv: false } } };
+    }
+  }
+
+  /*
+   * Not a session somebody else holds (SF-13). `close` takes no holder, so an
+   * agent could close the target a person had taken back from it. MCP's check,
+   * now every client's.
+   */
+  if (operation === "close" && session !== undefined) {
+    const entry = ctx.sessions.get(session);
+    const held = entry === undefined ? undefined : ctx.coordination?.getControl(ctx.sessions.targetKeyOf(session));
+    if (held !== undefined && held.holder !== connection.holder) {
+      return { refused: refusedEnvelope(makeRequestId(), session, "CONTROL_BUSY", CLOSE_HELD_REFUSAL(held.holder)) };
+    }
+  }
+  return { args };
+}

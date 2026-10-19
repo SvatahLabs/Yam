@@ -18,3 +18,5 @@
  * not be a contract.
  */
 export * from "./catalogue.js";
+export * from "./access.js";
+export * from "./access-operations.js";

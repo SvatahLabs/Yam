@@ -21,9 +21,9 @@ export interface AppKey {
 
 const SCREEN_KEYS: Partial<Record<ScreenId, readonly AppKey[]>> = {
   session: [
-    { key: "C", action: "surface.connect", label: "Connect a surface" },
-    { key: "S", action: "surface.refresh", label: "Refresh the surface tree" },
-    { key: "R", action: "surface.discover", label: "Recheck available targets" },
+    { key: "C", action: "surface.connect", label: "Connect" },
+    { key: "S", action: "surface.refresh", label: "Refresh the tree" },
+    { key: "R", action: "surface.discover", label: "Check what you can connect to again" },
     { key: "A", action: "record.accept", label: "Accept the grounding" },
     { key: "P", action: "record.repick", label: "Re-pick in the session" },
     { key: "X", action: "record.reject", label: "Reject the grounding" },

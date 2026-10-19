@@ -1,10 +1,10 @@
- yam Agents and tools  yam-… 0 exposed · 0 refused · 0 invocations  live  80×24
+ yam Agents and tools        0 exposed · 0 refused · 0 invocations  live  80×24
 ‹a Agents and tools  p API  d Data  i Import prototype database  r Runs  ›
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Tools · 0                  │┃ 2 Invocations                                ┃
-│ no story is exposed as a to… │┃ no agent has called a tool yet · run `yam t… ┃
-│                              │┃                                              ┃
-│                              │┃                                              ┃
+│ no story is exposed as a     │┃ no agent has called a tool yet · run yam     ┃
+│ tool · run yam tool serve    │┃ tool serve to expose them                    ┃
+│ --expose to choose them      │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
 │                              │┃                                              ┃
@@ -18,7 +18,7 @@
 │ 4 Refused                                                                    │
 │ every exposed story is idempotent                                            │
 │                                                                              │
-│ `yam tool serve` exposes them over MCP                                       │
+│ yam tool serve exposes them over MCP                                         │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
-^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit
+ 3 Tool has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open run  [ ] screen  q quit

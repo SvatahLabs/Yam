@@ -1,9 +1,10 @@
-import type { AgentSurface } from "@svatah/yam-surface";
+import type { AgentSurface, DisplayGuardSet, InputHit } from "@svatah/yam-surface";
+import type { InputEvent, InputResult } from "@svatah/yam-schema";
 import type { ReadKind, CheckSubject, Ref, ActArgs } from "@svatah/yam-schema";
-import { SurfaceError } from "@svatah/yam-surface";
-import { ACTION_FORMS } from "@svatah/yam-schema";
+import { SurfaceError, UnsupportedError } from "@svatah/yam-surface";
+import { ACTION_FORMS, REDACTED_VALUE } from "@svatah/yam-schema";
 import { makeRequestId, successEnvelope, failedEnvelope, refusedEnvelope } from "./envelope.js";
-import { targetIdFor, type SessionStore } from "./sessions.js";
+import { targetIdFor, type SessionOwner, type SessionStore } from "./sessions.js";
 import type { ErrorCode } from "@svatah/yam-contract";
 import {
   discoverTargets,
@@ -16,9 +17,12 @@ import { hashInput } from "./coordination.js";
 import type { EventStore } from "./events.js";
 import type { RedactionPolicy } from "./redaction.js";
 import type { PromotionStore } from "./promotion.js";
+import { defaultScreenshotStore, type ScreenshotStore } from "./screenshots.js";
 import {
   addSecretLiteral,
+  createRedactionPolicy,
   forgetSecrets,
+  isPrintableKey,
   redactObject,
   withholdFieldValues,
   withholdSecrets,
@@ -58,19 +62,52 @@ export interface DispatchContext {
   redaction?: RedactionPolicy;
   /** What a session did, in a shape that compiles into a proposal (T17). */
   promotion?: PromotionStore;
+  /** The only place screenshots are written (PA-20, design §11.5). */
+  screenshots?: ScreenshotStore;
+  /** This call's cancellation: a stop aborts an agent's call at its next cancellation point (design §8). */
+  signal?: AbortSignal;
+  /**
+   * What a display session is opened with (computer-control design §6, §8):
+   * the broker's state, where its helper registers, notes what it presses and
+   * reads the stop; and who to tell when what a helper held may still be down.
+   */
+  display?: {
+    readonly stateDir: string;
+    readonly onStillHeld?: (session: string, held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+  };
 }
 
 /**
  * An answer with every secret withheld: the ones declared for everybody, and
  * the ones this session's own caller declared (SF-15).
+ *
+ * And the ones this call declared (W2U-55), which matter where there is no
+ * session to have kept them: a connect that failed has none, and its message
+ * is the address it was given. A failed answer goes through here as a
+ * succeeded one does — `handleError` — because a failure's message is where an
+ * adapter writes the address or the text it was working with.
  */
 function maybeRedact(
   ctx: DispatchContext,
   result: Record<string, unknown>,
   session: string | undefined,
+  declared: readonly string[] = [],
 ): Record<string, unknown> {
-  if (!ctx.redaction) return result;
-  return redactObject(ctx.redaction, result, session) as Record<string, unknown>;
+  const own = declared.filter((one) => one !== "");
+  if (!ctx.redaction && own.length === 0) return result;
+  const policy = ctx.redaction ?? createRedactionPolicy();
+  return redactObject(own.length === 0 ? policy : { ...policy, literals: [...policy.literals, ...own] }, result, session) as Record<string, unknown>;
+}
+
+/**
+ * Keep what a call declared secret with its session (SF-15), so every later
+ * answer and event of that session withholds it too. `act` has done this since
+ * SF-15; `connect` and `request` declared secrets the audit honoured (W1B-22,
+ * W1B-32) and the session's answers and events did not (W2U-55).
+ */
+function declare(ctx: DispatchContext, session: string, secrets: readonly string[] | undefined): void {
+  if (!ctx.redaction) return;
+  for (const secret of secrets ?? []) addSecretLiteral(ctx.redaction, secret, session);
 }
 
 /**
@@ -87,29 +124,75 @@ function maybeRedact(
 export const DEFAULT_HOLDER = "this client";
 
 /**
+ * One agent, one queue (computer-control design §12.1; CA-K06). MCP hosts
+ * call tools in parallel, and a second mutation on a target while the first
+ * one's lease was in flight was refused `CONTROL_BUSY` naming its holder —
+ * even when that holder was the caller itself, so an agent was refused by its
+ * own previous call. Calls from one holder to one target now wait for each
+ * other, in the order they arrived, within the running call's deadline; a
+ * call from anyone else, or from a caller that names no holder, is refused as
+ * before.
+ */
+const turns = new Map<string, Promise<void>>();
+
+/** Wait for the calls of this holder on this target that came first; answers how to give the turn up, or nothing when the wait ran out. */
+async function waitTurn(key: string, untilMs: number): Promise<(() => void) | undefined> {
+  const before = turns.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((done) => (release = done));
+  const chained = before.then(() => mine);
+  turns.set(key, chained);
+  const left = untilMs - Date.now();
+  const waited = await Promise.race([before.then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), Math.max(0, left)).unref())]);
+  const end = (): void => {
+    release();
+    if (turns.get(key) === chained) turns.delete(key);
+  };
+  if (!waited) {
+    // Its place is given up once the calls before it are done, so a later one does not wait on it.
+    void before.then(end);
+    return undefined;
+  }
+  return end;
+}
+
+/**
  * Take the target for one mutation (SF-13, SF-14).
  *
- * Every mutation goes through here — `act` and `request` alike — so the rules
- * are applied once: refused while somebody else holds control, refused while
- * another mutation is in flight, and on the operation record from dispatch to
+ * Every mutation goes through here — `act`, `request` and `input` alike — so
+ * the rules are applied once: refused while somebody else holds control,
+ * refused while another holder's mutation is in flight, queued behind this
+ * holder's own (CA-K06), and on the operation record from dispatch to
  * outcome so a caller that lost its connection can ask what became of it. The
  * first cut had `request` check control and nothing else, which left the lease
  * and the record to `act` alone.
  */
-function beginMutation(
+async function beginMutation(
   ctx: DispatchContext,
   input: { session: string; holder?: string; deadlineMs?: number },
   requestId: string,
   operationName: string,
-): { refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } } {
+): Promise<{ refusal: Record<string, unknown> } | { mutation: { end(outcome: "succeeded" | "failed"): void } }> {
   const coordination = ctx.coordination;
   if (!coordination) return { mutation: { end: () => undefined } };
-  const targetKey = `${input.session}:target`;
+  // By target, not session: two sessions on one application contend as one (PA-15).
+  const targetKey = ctx.sessions.targetKeyOf(input.session);
   const me = input.holder ?? DEFAULT_HOLDER;
   const held = heldByAnother(ctx, input.session, input.holder, requestId, operationName);
   if (held !== undefined) return { refusal: held };
+  // This holder's own calls first, in arrival order, within the running one's deadline. A caller
+  // that names no holder is nobody this broker can tell apart, and is refused while one runs, as before.
+  const left = coordination.leaseLeftMs(targetKey);
+  const until = Date.now() + (left ?? input.deadlineMs ?? 30_000);
+  const turn = input.holder === undefined ? () => undefined : await waitTurn(`${targetKey}\u0000${me}`, until);
+  if (turn === undefined) {
+    return {
+      refusal: refusedEnvelope(requestId, input.session, "CONTROL_BUSY", "Your previous call on this target is still running past its time. Wait for it, then call again.", { holder: me }),
+    };
+  }
   const lease = coordination.acquireLease(input.session, targetKey, me, input.deadlineMs);
   if (!lease.acquired) {
+    turn();
     ctx.events?.emit({
       sessionId: input.session,
       kind: "lease.refused",
@@ -121,7 +204,8 @@ function beginMutation(
         requestId,
         input.session,
         "CONTROL_BUSY",
-        `Target is held by "${lease.holder}" (operation ${lease.operationId}). Wait or request handoff.`,
+        // What the caller can do: wait and call again. No tool asks for a handoff, and the operation's id is in details (W3B-62).
+        `Target is held by "${lease.holder}" while a call of theirs runs. Wait for it to finish, then try again.`,
         { holder: lease.holder, operationId: lease.operationId },
       ),
     };
@@ -138,6 +222,7 @@ function beginMutation(
       end(outcome) {
         coordination.releaseLease(targetKey, outcome);
         coordination.completeOperation(record.operationId, outcome);
+        turn();
       },
     },
   };
@@ -158,7 +243,9 @@ function heldByAnother(
   requestId: string,
   operationName: string,
 ): Record<string, unknown> | undefined {
-  const held = ctx.coordination?.getControl(`${session}:target`);
+  const pressing = buttonHeldByAnother(ctx, session, requestId, operationName);
+  if (pressing !== undefined) return pressing;
+  const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(session));
   const me = holder ?? DEFAULT_HOLDER;
   if (held === undefined || held.holder === me) return undefined;
   ctx.events?.emit({
@@ -174,6 +261,31 @@ function heldByAnother(
     `"${held.holder}" holds this target. Take control to act on it.`,
     { holder: held.holder, since: new Date(held.since).toISOString() },
   );
+}
+
+/**
+ * Refuse a mutation on a screen where another session holds a mouse button
+ * down across calls (CA-K11): a click or a key now would land in the middle of
+ * its drag. The hold is short — let go after ten seconds with no call — so the
+ * caller is told to wait, and who holds it.
+ */
+function buttonHeldByAnother(ctx: DispatchContext, session: string, requestId: string, operationName: string): Record<string, unknown> | undefined {
+  const targetKey = ctx.sessions.targetKeyOf(session);
+  for (const other of ctx.sessions.list()) {
+    if (other.sessionId === session || ctx.sessions.targetKeyOf(other.sessionId) !== targetKey) continue;
+    const pressed = ctx.sessions.get(other.sessionId)?.surface.heldButton?.();
+    if (pressed === undefined) continue;
+    const holder = other.owner?.label ?? "another session";
+    ctx.events?.emit({ sessionId: session, kind: "lease.refused", operationName, data: { holder, held: pressed.button } });
+    return refusedEnvelope(
+      requestId,
+      session,
+      "CONTROL_BUSY",
+      `"${holder}" is holding the ${pressed.button} mouse button down on this screen, in the middle of a drag. Wait a few seconds for it to let go, then try again.`,
+      { holder, held: pressed.button },
+    );
+  }
+  return undefined;
 }
 
 export async function dispatchTargets(
@@ -206,12 +318,30 @@ export async function dispatchTargets(
   return successEnvelope(requestId, undefined, { targets, adapters }, elapsed);
 }
 
+/**
+ * A page's name for a list: its origin and path, never its query, its
+ * fragment or any credentials in it — where a token in an address lives
+ * (W1B-32). An address that will not parse is named by what it was.
+ */
+function pageName(address: string): string {
+  try {
+    const url = new URL(address);
+    return `${url.protocol}//${url.host}${url.pathname === "/" ? "" : url.pathname}`;
+  } catch {
+    return address.replace(/[?#].*$/, "");
+  }
+}
+
 export async function dispatchConnect(
   ctx: DispatchContext,
   input: {
     url?: string;
     app?: string;
     attach?: string;
+    /** The whole screen (computer-control design §10.1), opened as the decision point admitted it. */
+    display?: string;
+    /** Set by the broker from the decision point — never by the caller: how the display session opens. */
+    displayOpen?: { readonly id: string; readonly principals?: readonly string[] };
     /** Adapter-specific launch details (design.md; T22). */
     launch?: {
       bundle?: string;
@@ -226,10 +356,21 @@ export async function dispatchConnect(
     headed?: boolean;
     adapterFactory: (name: string, options?: { headed?: boolean }) => Promise<AgentSurface>;
     registeredAdapters?: string[];
+    /** Who is opening it (PA-15), set by the broker from the connection — never by the caller. */
+    owner?: SessionOwner;
+    /** Values never to come back (W1B-32): in the session's answers and events, and in this call's failure (W2U-55). */
+    secrets?: readonly string[];
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
+  /*
+   * The session made for this connect, until it is known to have opened
+   * (CA-X03, EX-05). The store's record is made first, so an open that throws
+   * — a browser that will not launch — must take it out again: it was left,
+   * and every list showed it *ready* for a browser that never started.
+   */
+  let opening: { sessionId: string; surface: AgentSurface } | undefined;
   try {
     /*
      * One target, named once (SF-04, T18).
@@ -239,18 +380,37 @@ export async function dispatchConnect(
      * validate for, and "no silent switch to another adapter, tab or foreground
      * application" has to hold at the place the session is actually made.
      */
-    const named = [input.url, input.app, input.attach].filter((one) => one !== undefined);
+    const named = [input.url, input.app, input.attach, input.display].filter((one) => one !== undefined);
     if (named.length > 1) {
       return refusedEnvelope(
         requestId,
         undefined,
         "INVALID_ARGUMENT",
         "Name one target: a URL launches a browser, an endpoint joins one that is already " +
-          "running, and an application name drives an application that is already running.",
+          "running, an application name drives an application that is already running, and a " +
+          "display is the whole screen.",
       );
     }
-    const adapterName = input.adapter ?? "playwright";
-    if (input.registeredAdapters) {
+    /*
+     * A display session opens only as the decision point admitted it
+     * (CA-K05): it hands the dispatcher how — the display, and who a stop of
+     * this agent names. A dispatcher reached some other way has none, and is
+     * refused, as wave 3a refused everyone.
+     */
+    const onDisplay = input.display !== undefined || input.adapter === DISPLAY_ADAPTER;
+    if (onDisplay && (input.displayOpen === undefined || ctx.display === undefined)) {
+      return refusedEnvelope(requestId, undefined, "PERMISSION_REQUIRED", "A session on the whole screen opens only through Yam's decision point. Nothing was done.", { kind: "grant", permissions: ["screen.view"] });
+    }
+    const adapterName = onDisplay ? DISPLAY_ADAPTER : (input.adapter ?? "playwright");
+    /*
+     * The whole screen is not refused by the platform table: on a computer
+     * Yam has no driver for, the adapter says so itself, in a person's words
+     * ("…cannot control the whole screen on this kind of computer yet").
+     */
+    if (input.registeredAdapters && onDisplay && !input.registeredAdapters.includes(DISPLAY_ADAPTER)) {
+      return refusedEnvelope(requestId, undefined, "ADAPTER_NOT_REGISTERED", `Adapter "${DISPLAY_ADAPTER}" is not registered.`, { adapter: DISPLAY_ADAPTER });
+    }
+    if (input.registeredAdapters && !onDisplay) {
       const readiness = checkAdapterReadiness(adapterName, input.registeredAdapters);
       if (!readiness.available) {
         return refusedEnvelope(
@@ -290,11 +450,18 @@ export async function dispatchConnect(
       adapter: adapterName,
       ...(input.app === undefined ? {} : { app: input.app }),
       ...(input.attach === undefined ? {} : { attach: input.attach }),
+      ...(input.display === undefined ? {} : { display: input.display }),
     });
+    const label = input.url !== undefined ? pageName(input.url) : input.attach !== undefined ? pageName(input.attach) : onDisplay ? "The whole screen" : input.app;
     const sessionId = ctx.sessions.create(surface, adapterName, {
       mode,
       ...(targetId === undefined ? {} : { targetId }),
+      ...(input.owner === undefined ? {} : { owner: input.owner }),
+      ...(label === undefined ? {} : { label }),
     });
+    opening = { sessionId, surface };
+    // What it declared is the session's from here on: the address it opens is in its answers and events (W2U-55).
+    declare(ctx, sessionId, input.secrets);
 
     /*
      * `SessionInit` already carried all three of these; nothing but the
@@ -304,7 +471,16 @@ export async function dispatchConnect(
      * a packaged application's renderer reachable through the same operation
      * as any other web target.
      */
-    await surface.open({
+    if (onDisplay) {
+      if (surface.openDisplay === undefined) throw new UnsupportedError("This build cannot open a session on the whole screen.");
+      const shared = ctx.display!;
+      await surface.openDisplay({
+        id: input.displayOpen!.id,
+        stateDir: shared.stateDir,
+        ...(input.displayOpen!.principals === undefined ? {} : { principals: input.displayOpen!.principals }),
+        ...(shared.onStillHeld === undefined ? {} : { onStillHeld: (held) => shared.onStillHeld!(sessionId, held) }),
+      });
+    } else await surface.open({
       ...(input.url === undefined ? {} : { baseUrl: input.url }),
       ...(input.app === undefined ? {} : { processName: input.app }),
       ...(input.attach === undefined ? {} : { attach: { cdpUrl: input.attach } }),
@@ -328,6 +504,7 @@ export async function dispatchConnect(
       await surface.act("navigate", undefined, { url: input.url });
     }
 
+    opening = undefined;
     const caps = surface.capabilities();
     const elapsed = Date.now() - start;
     ctx.events?.emit({
@@ -344,8 +521,13 @@ export async function dispatchConnect(
     }, elapsed);
     return maybeRedact(ctx, envelope, sessionId);
   } catch (err) {
+    if (opening !== undefined) {
+      ctx.sessions.remove(opening.sessionId);
+      if (ctx.redaction) forgetSecrets(ctx.redaction, opening.sessionId);
+      await opening.surface.close().catch(() => undefined);
+    }
     const elapsed = Date.now() - start;
-    return handleError(requestId, undefined, err, elapsed, true);
+    return handleError(ctx, requestId, undefined, err, elapsed, true, input.secrets);
   }
 }
 
@@ -356,6 +538,8 @@ export async function dispatchSnapshot(
     root?: string;
     maxNodes?: number;
     interactiveOnly?: boolean;
+    /** Set by the broker for a display session: what the principal may see (design §10.1). */
+    guard?: DisplayGuardSet;
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
@@ -364,11 +548,26 @@ export async function dispatchSnapshot(
   if (!entry) {
     return sessionNotFound(requestId, input.session);
   }
+  /*
+   * The windows of the whole screen, each the principal may not see listed as
+   * not shared (§10.1): by the guard set the broker made, and only by it.
+   */
+  if (isDisplay(entry)) {
+    try {
+      const snap = entry.surface.displaySnapshot === undefined || input.guard === undefined ? await entry.surface.snapshot() : await entry.surface.displaySnapshot(input.guard);
+      // Where the pointer is, in display units: what `computer_cursor_position` answers in a screenshot's space (§14.3).
+      const cursor = await entry.surface.cursor?.().catch(() => undefined);
+      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, truncated: false, ...(cursor === undefined ? {} : { cursor }) }, Date.now() - start), input.session);
+    } catch (err) {
+      return handleError(ctx, requestId, input.session, err, Date.now() - start);
+    }
+  }
   try {
     const snap = await entry.surface.snapshot({
       root: input.root as Ref | undefined,
       maxNodes: input.maxNodes,
       interactiveOnly: input.interactiveOnly,
+      ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
     });
     const elapsed = Date.now() - start;
 
@@ -400,7 +599,7 @@ export async function dispatchSnapshot(
     }, elapsed);
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -431,9 +630,7 @@ export async function dispatchAct(
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
-  if (ctx.redaction) {
-    for (const secret of input.secrets ?? []) addSecretLiteral(ctx.redaction, secret, input.session);
-  }
+  declare(ctx, input.session, input.secrets);
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
@@ -553,9 +750,20 @@ export async function dispatchAct(
     }
   }
 
-  const begun = beginMutation(ctx, input, requestId, input.action);
+  const begun = await beginMutation(ctx, input, requestId, input.action);
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
+
+  /*
+   * `act screenshot` writes where the broker says, never where it was told
+   * (PA-20, design §11.5). Every adapter honours `args.path`, so a caller's
+   * path here was a write anywhere this user can write, under an action an
+   * agent's client may treat as harmless. The stored path is the answer.
+   */
+  const store = ctx.screenshots ?? defaultScreenshotStore();
+  const screenshotPath = input.action === "screenshot" ? store.next() : undefined;
+  const actArgs: ActArgs | undefined =
+    screenshotPath === undefined ? input.args : ({ ...(input.args ?? {}), path: screenshotPath } as ActArgs);
 
   ctx.events?.emit({
     sessionId: input.session,
@@ -588,9 +796,11 @@ export async function dispatchAct(
     const result = await entry.surface.act(
       input.action as Parameters<AgentSurface["act"]>[0],
       input.ref as Ref | undefined,
-      input.args,
+      actArgs,
       input.ref2 as Ref | undefined,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
+    if (screenshotPath !== undefined) store.seal(screenshotPath);
     const elapsed = Date.now() - start;
 
     const navigating = input.action === "navigate" || input.action === "goBack" || input.action === "goForward";
@@ -650,7 +860,7 @@ export async function dispatchAct(
     return maybeRedact(ctx, envelope, input.session);
   } catch (err) {
     mutation.end("failed");
-    const answer = handleError(requestId, input.session, err, Date.now() - start);
+    const answer = handleError(ctx, requestId, input.session, err, Date.now() - start);
     // An adapter's own refusal is a refusal in the record too, not a failure.
     ctx.events?.emit({
       sessionId: input.session,
@@ -658,7 +868,7 @@ export async function dispatchAct(
       operationName: input.action,
       data: { ref: input.ref, error: err instanceof Error ? err.message : String(err) },
     });
-    return maybeRedact(ctx, answer, input.session);
+    return answer;
   }
 }
 
@@ -682,13 +892,14 @@ export async function dispatchRead(
       input.kind,
       input.ref as Ref | undefined,
       input.name,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
     const elapsed = Date.now() - start;
     // Redacted like an action's answer: reading back a field is how a typed
     // secret would otherwise come straight back out (SF-15).
     return maybeRedact(ctx, successEnvelope(requestId, input.session, { value }, elapsed), input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -730,6 +941,7 @@ export async function dispatchCheck(
       literalValues(input.predicate) as Parameters<AgentSurface["check"]>[0],
       input.subject,
       input.ref as Ref | undefined,
+      ctx.signal === undefined ? undefined : { signal: ctx.signal },
     );
     const elapsed = Date.now() - start;
     if (!result.ok) {
@@ -741,7 +953,7 @@ export async function dispatchCheck(
     }
     return maybeRedact(ctx, successEnvelope(requestId, input.session, result, elapsed), input.session);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -766,7 +978,7 @@ export async function dispatchClose(
   } catch (err) {
     ctx.sessions.remove(input.session);
     ctx.references?.invalidateSession(input.session);
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -780,13 +992,18 @@ export async function dispatchSessions(
    * cannot hand over, and the desktop shows it beside each session.
    */
   const sessions = ctx.sessions.list().map((one) => {
-    const held = ctx.coordination?.getControl(`${one.sessionId}:target`);
-    return {
+    const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(one.sessionId));
+    /*
+     * Each row withheld of what its own session declared (W2U-55): its label
+     * is the address it opened, and a secret in that address's path is in the
+     * label as much as in the session's answers.
+     */
+    return maybeRedact(ctx, {
       ...one,
       ...(held === undefined
         ? {}
         : { controller: held.holder, controlledSince: new Date(held.since).toISOString() }),
-    };
+    }, one.sessionId);
   });
   return successEnvelope(requestId, undefined, { sessions });
 }
@@ -834,7 +1051,7 @@ export async function dispatchControl(
     return refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", "This broker does not arbitrate control.");
   }
 
-  const targetKey = `${input.session}:target`;
+  const targetKey = ctx.sessions.targetKeyOf(input.session);
   const me = input.holder ?? DEFAULT_HOLDER;
   const action = input.action ?? "status";
 
@@ -932,7 +1149,7 @@ export async function dispatchDescribe(
     const elapsed = Date.now() - start;
     return successEnvelope(requestId, input.session, desc, elapsed);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
@@ -951,10 +1168,18 @@ export async function dispatchRequest(
     request: Record<string, unknown>;
     withSessionCookies?: boolean;
     holder?: string;
+    /**
+     * Values never to come back (W2U-55), as for `act` (SF-15). The access
+     * point and the audit already withheld what a request declared (W1B-22);
+     * its answer — the response, or the failure, which names the address —
+     * and the session's events did not.
+     */
+    secrets?: readonly string[];
   },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
+  declare(ctx, input.session, input.secrets);
   const entry = ctx.sessions.get(input.session);
   if (!entry) {
     return sessionNotFound(requestId, input.session);
@@ -972,7 +1197,7 @@ export async function dispatchRequest(
     );
   }
   // A request is a mutation, and takes the target like one (SF-13, SF-14).
-  const begun = beginMutation(ctx, input, requestId, "request");
+  const begun = await beginMutation(ctx, input, requestId, "request");
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
   try {
@@ -1000,13 +1225,250 @@ export async function dispatchRequest(
       operationName: "request",
       data: { error: err instanceof Error ? err.message : String(err) },
     });
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
+}
+
+/** The display adapter's name (computer-control design §2). */
+export const DISPLAY_ADAPTER = "display";
+
+/** Whether a session is on the whole screen (computer-control design §10.1). */
+function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
+  return entry.adapter === DISPLAY_ADAPTER || (entry.targetId ?? "").startsWith("display:");
+}
+
+/**
+ * Whether a session takes points inside a page (computer-control CC-12,
+ * CA-K09): a web session whose adapter runs input through the page's own
+ * mouse and keyboard, in its viewport's frame. It was opened under `web.open`,
+ * and nothing it sends leaves the page, so it needs no guard set, no operating
+ * system permission and no helper. A native application's session is neither
+ * this nor a display, and takes no input by point.
+ */
+function takesPointsInPage(entry: { adapter: string; targetId?: string; surface: { kind: string } }): boolean {
+  return !isDisplay(entry) && entry.surface.kind === "web";
+}
+
+/**
+ * A batch's envelope status (design §12.1): the first event that did not
+ * succeed says it, as the computer-use convention has it — run in order, stop
+ * at the first failure, answer every event — with every outcome in the result.
+ */
+function batchEnvelope(requestId: string, session: string, result: InputResult, elapsed: number): Record<string, unknown> {
+  const first = result.outcomes.find((one) => one.status === "refused" || one.status === "failed");
+  if (first === undefined) return successEnvelope(requestId, session, result, elapsed);
+  const known = new Set<ErrorCode>(["PERMISSION_REQUIRED", "STALE_REFERENCE", "INVALID_ARGUMENT", "CONTROL_BUSY", "ACCESS_STOPPED", "TIMEOUT", "OUTCOME_UNKNOWN", "UNSUPPORTED_OPERATION"]);
+  // A driver's own codes (OUT_OF_SCOPE, EXCLUDED, …) stay on the outcome; the envelope's is the contract's.
+  const code: ErrorCode = known.has(first.code as ErrorCode) ? (first.code as ErrorCode) : first.status === "refused" ? "PERMISSION_REQUIRED" : "OUTCOME_UNKNOWN";
+  const envelope = (first.status === "refused" ? refusedEnvelope(requestId, session, code, first.reason ?? "Refused.") : failedEnvelope(requestId, session, code, first.reason ?? "Failed.")) as Record<string, unknown> & { error: Record<string, unknown> };
+  return {
+    ...envelope,
+    result,
+    error: { ...envelope.error, ...(first.next === undefined ? {} : { next: first.next, retryable: true }), details: { ...(first.details ?? {}), event: first.index, ...(first.code === undefined ? {} : { outcome: first.code }) } },
+    timing: { totalMs: elapsed },
+  };
+}
+
+/**
+ * Input on a display session (computer-control design §12.1). The decision
+ * point has resolved the batch, decided it as one, and handed over the guard
+ * set the principal's grants make (`guard`); the session runs it, each event
+ * checked against that set where it is injected. Holds and leases are by the
+ * display (§10.1), so two principals cannot inject into one at once.
+ *
+ * And inside a page (CC-12, CA-K09): a web session runs the batch through the
+ * page's own mouse and keyboard, with points in its viewport's frame, under
+ * the rules any act on the session has — whose session it is (PA-15), a stop,
+ * a hold — and no guard set, because nothing it sends leaves the page. Any
+ * other session, a native application's included, takes no input by point,
+ * whatever its grants: refused here, before its adapter is called.
+ */
+export async function dispatchInput(
+  ctx: DispatchContext,
+  input: {
+    session: string;
+    frame?: string;
+    events: InputEvent[];
+    screenshot?: boolean;
+    secrets?: readonly string[];
+    holder?: string;
+    deadlineMs?: number;
+    guard?: DisplayGuardSet;
+  },
+): Promise<Record<string, unknown>> {
+  const requestId = makeRequestId();
+  const start = Date.now();
+  declare(ctx, input.session, input.secrets);
+  const entry = ctx.sessions.get(input.session);
+  if (!entry) return sessionNotFound(requestId, input.session);
+  const inPage = takesPointsInPage(entry);
+  if ((!isDisplay(entry) && !inPage) || typeof entry.surface.input !== "function") {
+    return refusedEnvelope(requestId, input.session, "UNSUPPORTED_OPERATION", "This session takes no input by point: use act on its elements.", { adapter: entry.adapter });
+  }
+  if (!inPage && input.guard === undefined) {
+    return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Input on the whole screen goes only through Yam's decision point. Nothing was sent.", { kind: "grant", permissions: ["input.pointer", "input.keyboard"] });
+  }
+  const begun = await beginMutation(ctx, input, requestId, "input");
+  if ("refusal" in begun) return begun.refusal;
+  const { mutation } = begun;
+  try {
+    const store = ctx.screenshots ?? defaultScreenshotStore();
+    const path = input.screenshot === true ? store.next() : undefined;
+    // The evidence beside the result is the broker's, never the agent's (design §15): kept in the event and the steps below.
+    const { hits, ...result } = await entry.surface.input(
+      { ...(input.frame === undefined ? {} : { frame: input.frame }), events: input.events, ...(input.screenshot === undefined ? {} : { screenshot: input.screenshot }) },
+      { ...(input.guard === undefined ? {} : { guard: input.guard }), ...(ctx.signal === undefined ? {} : { signal: ctx.signal }), ...(path === undefined ? {} : { screenshotPath: path }) },
+    );
+    const hitOf = (index: number): InputHit | undefined => hits?.find((one) => one.index === index);
+    if (path !== undefined && result.frame !== undefined) store.seal(path);
+    const ok = result.outcomes.every((one) => one.status === "succeeded");
+    mutation.end(ok ? "succeeded" : "failed");
+    ctx.events?.emit({
+      sessionId: input.session,
+      kind: "input.dispatched",
+      operationName: "input",
+      data: {
+        ...(input.frame === undefined ? {} : { frame: input.frame }),
+        outcomes: result.outcomes.map((one) => ({ index: one.index, type: one.type, status: one.status, ...(one.application === undefined ? {} : { application: one.application }), ...evidenceOf(hitOf(one.index)) })),
+      },
+    });
+    for (const outcome of result.outcomes) {
+      const event = input.events[outcome.index];
+      const step = event === undefined ? undefined : inputStep(event, outcome, input.secrets, hitOf(outcome.index));
+      if (step !== undefined) ctx.promotion?.record(input.session, step);
+    }
+    const envelope = batchEnvelope(requestId, input.session, path === undefined || result.frame === undefined ? result : ({ ...result, path } as InputResult), Date.now() - start);
+    return maybeRedact(ctx, envelope, input.session);
+  } catch (err) {
+    mutation.end("failed");
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
+  }
+}
+
+/**
+ * One event's evidence as the session's `input.dispatched` event keeps it
+ * (design §15; CA-K10): the frame, the display point, and for an event that
+ * reached an application its window and the element there. A person reads it
+ * in Activity. The adapter already kept every other window out of it: an
+ * event that did not run carries only the frame and the point the agent sent.
+ */
+function evidenceOf(hit: InputHit | undefined): Record<string, unknown> {
+  if (hit === undefined) return {};
+  return {
+    ...(hit.frame === undefined ? {} : { frame: hit.frame }),
+    ...(hit.point === undefined ? {} : { point: { x: hit.point.x, y: hit.point.y } }),
+    ...(hit.application === undefined ? {} : { application: hit.application }),
+    ...(hit.window === undefined ? {} : { window: hit.window }),
+    ...(hit.url === undefined ? {} : { url: hit.url }),
+    ...(hit.element === undefined ? {} : { element: hit.element }),
+  };
+}
+
+/**
+ * What promotion keeps of one input event (CC-13, design §15; CA-K07).
+ *
+ * A promoted session is compiled into a proposal a person reviews and a flow
+ * replays, and no coordinate ever enters a flow: a point is where something
+ * was on one screen once, and a replay that clicked it would click whatever
+ * is there now. So the step is built from what the event *was* — its type,
+ * button, keys, the application that received it — by naming each field it
+ * keeps, never by copying the event and deleting the points, so a field a
+ * later event type adds is left out until somebody decides it is not a
+ * place. The frame and the point stay in the session's `input.dispatched`
+ * event, where a person reading Activity sees them.
+ *
+ * An event that was refused or never ran did nothing, and is not a step; one
+ * that failed is, with why, as a trajectory records what happened.
+ *
+ * Typed text follows `act`'s rule (SF-15): a value typed with nothing to say
+ * what it went into is withheld whole, as act's `type` without a described
+ * field is (`failClosed`), and the compiler makes it a `secret` input. On a
+ * display nothing describes the field the keyboard is in in this wave, so
+ * typed text never reaches a promotion. A key that types a character is
+ * typed text one key at a time, and is withheld the same way, declared or
+ * not (PA-13; W3B-39): only with secrets declared, a secret typed as a string
+ * was withheld and the same secret pressed key by key was kept whole, in
+ * order. A named key and a shortcut (`Return`, `ctrl+s`) are kept, and an
+ * event whose keys include one that types a character is withheld whole.
+ */
+function inputStep(event: InputEvent, outcome: InputResult["outcomes"][number], secrets: readonly string[] | undefined, hit?: InputHit): Parameters<PromotionStore["record"]>[1] | undefined {
+  if (outcome.status !== "succeeded" && outcome.status !== "failed") return undefined;
+  const keys = (value: string): string => (value.split(/\s+/).some(isPrintableKey) ? REDACTED_VALUE : value);
+  const kept: Record<string, unknown> = { type: event.type };
+  switch (event.type) {
+    case "click":
+      if (event.button !== undefined) kept["button"] = event.button;
+      if (event.count !== undefined) kept["count"] = event.count;
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "down":
+    case "up":
+      if (event.button !== undefined) kept["button"] = event.button;
+      break;
+    case "drag":
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "scroll":
+      kept["direction"] = event.direction;
+      kept["amount"] = event.amount;
+      if (event.modifiers !== undefined) kept["modifiers"] = event.modifiers;
+      break;
+    case "type": {
+      const withheld = withholdSecrets({ value: event.text }, { ...(secrets === undefined ? {} : { secrets }), failClosed: true });
+      kept["value"] = withheld?.["value"];
+      break;
+    }
+    case "key":
+      kept["keys"] = keys(event.keys);
+      if (event.repeat !== undefined) kept["repeat"] = event.repeat;
+      break;
+    case "keyDown":
+    case "keyUp":
+      kept["key"] = keys(event.key);
+      break;
+    case "hold":
+      kept["keys"] = keys(event.keys);
+      kept["durationMs"] = event.durationMs;
+      break;
+    case "wait":
+      kept["durationMs"] = event.durationMs;
+      break;
+    case "move":
+      break;
+  }
+  const application = outcome.application !== undefined && outcome.application !== "" ? outcome.application : hit?.application;
+  if (application !== undefined) kept["application"] = application;
+  /*
+   * The element hit-testing found under a pointer event (CC-21): its role,
+   * name and description, which the compiler turns into the sentence for it
+   * and an unverified binding. Never its window, the frame or the point:
+   * those are where, and stay in the session's event.
+   */
+  if (hit?.element !== undefined && outcome.status === "succeeded") {
+    const { role, name, description } = hit.element;
+    kept["element"] = { role, ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) };
+  }
+  return {
+    call: "input",
+    args: kept,
+    // In a page, the page it was on, as `act` records it: where a binding for its element applies (CC-21).
+    ...(hit?.url === undefined || outcome.status !== "succeeded" ? {} : { url: hit.url }),
+    ...(outcome.status === "failed" ? { error: outcome.reason ?? "The event did not run to the end." } : {}),
+  };
 }
 
 export async function dispatchScreenshot(
   ctx: DispatchContext,
-  input: { session: string; path?: string },
+  input: {
+    session: string;
+    path?: string;
+    display?: string;
+    region?: [number, number, number, number];
+    maxLongEdge?: number;
+    maxPixels?: number;
+    /** Set by the broker for a display session: what the principal may see (design §11.4). */
+    guard?: DisplayGuardSet;
+  },
 ): Promise<Record<string, unknown>> {
   const requestId = makeRequestId();
   const start = Date.now();
@@ -1015,16 +1477,60 @@ export async function dispatchScreenshot(
     return sessionNotFound(requestId, input.session);
   }
   try {
-    const outPath = input.path ?? `screenshot-${Date.now()}.png`;
+    /*
+     * The broker chooses the path, inside its own store (PA-20, design §11.5).
+     * `input.path` is accepted and ignored, so a client built against the old
+     * contract keeps working: `yam surface screenshot --path` copies the
+     * stored file where the person asked, from the person's own process.
+     */
+    const store = ctx.screenshots ?? defaultScreenshotStore();
+    const outPath = store.next();
+    if (isDisplay(entry)) {
+      /*
+       * The whole screen, masked by what the principal may see before anything
+       * is written (§11.4): only through the guard set the broker made.
+       */
+      if (entry.surface.screenshotFrame === undefined || input.guard === undefined) {
+        return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "A screenshot of the whole screen goes only through Yam's decision point. Nothing was captured.", { kind: "grant", permissions: ["screen.view"] });
+      }
+      const frame = await entry.surface.screenshotFrame(
+        outPath,
+        {
+          ...(input.display === undefined ? {} : { display: input.display }),
+          ...(input.region === undefined ? {} : { region: input.region }),
+          ...(input.maxLongEdge === undefined ? {} : { maxLongEdge: input.maxLongEdge }),
+          ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
+        },
+        { guard: input.guard, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) },
+      );
+      store.seal(outPath);
+      return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+    }
+    if (takesPointsInPage(entry) && entry.surface.screenshotFrame !== undefined) {
+      // A page's viewport, with the frame a point inside it is given in (CC-12, CA-K09).
+      const frame = await entry.surface.screenshotFrame(
+        outPath,
+        {
+          ...(input.region === undefined ? {} : { region: input.region }),
+          ...(input.maxLongEdge === undefined ? {} : { maxLongEdge: input.maxLongEdge }),
+          ...(input.maxPixels === undefined ? {} : { maxPixels: input.maxPixels }),
+        },
+        ctx.signal === undefined ? {} : { signal: ctx.signal },
+      );
+      store.seal(outPath);
+      return successEnvelope(requestId, input.session, { path: outPath, width: frame.width, height: frame.height, frame }, Date.now() - start);
+    }
     await entry.surface.screenshot(outPath);
+    store.seal(outPath);
     const elapsed = Date.now() - start;
     return successEnvelope(requestId, input.session, { path: outPath }, elapsed);
   } catch (err) {
-    return handleError(requestId, input.session, err, Date.now() - start);
+    return handleError(ctx, requestId, input.session, err, Date.now() - start);
   }
 }
 
 function handleError(
+  ctx: DispatchContext,
   requestId: string,
   sessionId: string | undefined,
   err: unknown,
@@ -1045,6 +1551,19 @@ function handleError(
    * act on.
    */
   opening = false,
+  /** What the call declared secret, withheld when no session holds it (a connect that failed). */
+  declared: readonly string[] = [],
+): Record<string, unknown> {
+  return maybeRedact(ctx, errorEnvelope(requestId, sessionId, err, elapsedMs, opening), sessionId, declared);
+}
+
+/** A failure as an envelope, in the adapter's words: `handleError` withholds what was declared from it. */
+function errorEnvelope(
+  requestId: string,
+  sessionId: string | undefined,
+  err: unknown,
+  elapsedMs: number,
+  opening: boolean,
 ): Record<string, unknown> {
   if (err instanceof SurfaceError) {
     const code = opening && surfaceErrorToCode(err) === "SESSION_CLOSED"

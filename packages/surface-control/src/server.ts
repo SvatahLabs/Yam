@@ -19,8 +19,11 @@
  * Loopback and a bearer token, always. The descriptor that carries the token is
  * written owner-only into the user's state directory, never into the project.
  */
+import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { dirname, join } from "node:path";
 import {
   dispatchAct,
   dispatchCapabilities,
@@ -33,6 +36,7 @@ import {
   dispatchRequest,
   dispatchRead,
   dispatchScreenshot,
+  dispatchInput,
   dispatchSessions,
   dispatchSnapshot,
   dispatchTargets,
@@ -44,9 +48,48 @@ import { createReferenceStore } from "./references.js";
 import { createCoordinationStore } from "./coordination.js";
 import { createEventStore } from "./events.js";
 import { createPromotionStore } from "./promotion.js";
-import { isProcessAlive } from "./broker.js";
+import { brokerStateDir, isProcessAlive } from "./broker.js";
+import { createScreenshotStore } from "./screenshots.js";
+import { AGENT_KEY_VARIABLE, AGENT_SUFFIX, Principals, cleanName, type Connection, type HelloDeclaration } from "./principals.js";
+import { ancestry, processTableFor, type ProcessTable } from "./process-table.js";
+import { gate } from "./gate.js";
+import {
+  PERSON_ONLY,
+  Shares,
+  accessRouteOf,
+  admit,
+  decideAsking,
+  drivesYam,
+  excludedSession,
+  auditPrincipal,
+  inertRefusal,
+  terminalInertRefusal,
+  namesYam,
+  ownerOf,
+  raisesAccess,
+  previewOf,
+  sessionUse,
+  visibleTo,
+  isDisplaySession,
+  type AccessPointContext,
+  type BatchAudit,
+} from "./access-point.js";
+import { heldUntilConfirmed, namesPrincipal, normalizeScope, terminalName, wildcardEntry } from "./decide.js";
+import { withoutSecrets } from "./redaction.js";
+import { confirmedConfigurations, forgetKnown, forgetPaired, pairAgent, pairedByCredential, readPolicy, renamePaired, revokeTemporary, setKnown, setSwitch, writePolicy } from "./policy.js";
+import { allowRefusedFor, asRead, codeSigner, executableLabel, realPathOf } from "./known-programs.js";
+import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
+import { PersonViews } from "./views.js";
+import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
+import { YamIdentity } from "./display-access.js";
+import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
+import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
+import { randomBytes } from "node:crypto";
+import type { Capability, Grant, KnownIdentity, KnownProgram, Permission } from "@svatah/yam-contract";
+import { CAPABILITIES, CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, NAME_NOT_ALLOWED, OPERATIONS, PERMISSION_NAMES, RUNS_CODE_NOT_ALLOWED, SWITCH_WORDS, accessOperationByName, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import type { Socket } from "node:net";
 import { createRedactionPolicy, type RedactionPolicy } from "./redaction.js";
-import { failedEnvelope, makeRequestId } from "./envelope.js";
+import { failedEnvelope, makeRequestId, refusedEnvelope } from "./envelope.js";
 import { catalogueFingerprint } from "@svatah/yam-contract";
 
 /** One operation, by the name the catalogue gives it. */
@@ -64,7 +107,54 @@ export type BrokerOperation =
   | "control"
   | "events"
   | "request"
-  | "screenshot";
+  | "screenshot"
+  | "input";
+
+/**
+ * The configuration a paired agent is given (PA-16, design §16.5): the server
+ * every agent is told to use, the profile the person chose, and the
+ * credential, in the environment its MCP client starts the server with.
+ */
+export function pairedConfiguration(credential: string, profile?: string, env: Readonly<Record<string, string | undefined>> = process.env): Record<string, unknown> {
+  /*
+   * A broker whose state was moved — a suite's, or the test build's own
+   * (W3B-26) — is not the one an agent's server finds by itself: the agent
+   * joined the account's broker, which never issued its credential, as an
+   * agent nobody paired. So the configuration says where this one is.
+   */
+  const state = (env["YAM_BROKER_STATE_DIR"] ?? "").trim();
+  const registry = (env["YAM_TEST_REGISTRY"] ?? "").trim();
+  const moved = state === "" ? {} : { YAM_BROKER_STATE_DIR: state, ...(registry === "" ? {} : { YAM_TEST_REGISTRY: registry }) };
+  return {
+    mcpServers: {
+      yam: {
+        command: "npx",
+        args: ["-y", "@svatah/yam-mcp", ...(profile === undefined || profile === "surface" ? [] : ["--profile", profile])],
+        env: { [AGENT_KEY_VARIABLE]: credential, ...moved },
+      },
+    },
+  };
+}
+
+/** One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). */
+export interface OsPermissionRow {
+  readonly permission: string;
+  readonly state: "granted" | "denied" | "unknown" | "not-applicable" | "prompt-pending";
+  readonly holder?: { readonly program: string; readonly path?: string; readonly isYam: boolean };
+  readonly enables: readonly string[];
+  readonly fix?: string;
+  readonly canRequest: boolean;
+  readonly settings?: string;
+  /** The doctor's check it is, `adapter/name`. */
+  readonly check: string;
+}
+
+/** A permission named as a person names it: "Screen Recording", "screen-recording" or "ax/screen-recording". */
+function matchesPermission(row: OsPermissionRow, asked: string): boolean {
+  const plain = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const wanted = plain(asked);
+  return wanted !== "" && [row.permission, row.check, row.check.split("/").pop() ?? ""].some((one) => plain(one) === wanted);
+}
 
 export interface BrokerOptions {
   readonly token: string;
@@ -83,6 +173,60 @@ export interface BrokerOptions {
    * is true, unactionable, and the only thing the message said.
    */
   readonly startedBy?: string;
+  /**
+   * The broker's state directory, where its screenshot store lives (design §6).
+   * Defaults to `brokerStateDir()`.
+   */
+  readonly stateDir?: string;
+  /** What the OS says about processes; a test hands in a written-down tree. */
+  readonly processTable?: ProcessTable;
+  /**
+   * How long sessions and holds last (PA-17): idle, in all, and an explicit
+   * hold. Defaults are thirty minutes idle, eight hours, and two hours.
+   */
+  readonly limits?: { readonly sessionIdleMs?: number; readonly sessionMaxMs?: number; readonly holdMaxMs?: number };
+  /** The clock the limits run on, so a test can drive one past. */
+  readonly now?: () => number;
+  /**
+   * The operating system's permissions, measured in this process (PA-12,
+   * CA-U06): the command line passes the doctor's own checks as rows, so the
+   * Access screen and `yam surface doctor --json` say the same thing about the
+   * process that will inject. Without it the broker says where to look.
+   */
+  readonly osPermissions?: () => Promise<ReadonlyArray<OsPermissionRow>>;
+  /** Ask the operating system for one permission, on this process's behalf. */
+  readonly requestOsPermission?: (check: string) => Promise<boolean | undefined>;
+  /**
+   * Go, so that the app starts the next broker under itself (`yam access
+   * adopt-broker`, CA-U06). Called before the answer is sent: stop being
+   * found at once, and close after.
+   */
+  readonly onAdopt?: () => void;
+  /** What one writer may add to the audit (W1B-26); the defaults are `AUDIT_WRITER_BYTES_PER_*`. */
+  readonly auditBudget?: { readonly perHourBytes?: number; readonly perDayBytes?: number };
+  /**
+   * How long an agent's call waits for a person while a view is live (design
+   * §7.3); at most, and by default, 25 seconds.
+   */
+  readonly askWaitMs?: number;
+  /**
+   * Take `SIGUSR2` as a stop of every agent (design §8). Only a broker that is
+   * its own process: a test that starts one in its own process does not want
+   * a signal handler installed there.
+   */
+  readonly stopOnSignal?: boolean;
+  /**
+   * Register in the per-user broker registry (PA-21), so every view lists it
+   * and every stop reaches it. A broker that is its own process does; one a
+   * test starts inside itself need not. `dir` lists it in a registry of a
+   * suite's own, whose views and stops keep to their own brokers, and is the
+   * registry `GET /access` reads; `account` keeps it in the account's as well,
+   * which a broker that is its own process always is (W1B-01): a flag on its
+   * command line is something an agent's configuration can set.
+   */
+  readonly register?: boolean | { readonly dir: string; readonly account?: boolean };
+  /** How an executable's code signature is read on macOS (D12): the system's `codesign`, unless a test hands in its own. */
+  readonly signerOf?: (path: string) => Promise<string | undefined>;
 }
 
 export interface RunningBroker {
@@ -90,8 +234,23 @@ export interface RunningBroker {
   readonly server: Server;
   /** Sessions still open here; what `close` leaves behind. */
   readonly sessions: DispatchContext["sessions"];
+  /** Who is connected, as the broker decided (CA-F03). */
+  readonly principals: Principals;
+  /** Close every session and release every hold past its limit now (PA-17), and end every agent whose server has gone (W3B-42); answers the sessions closed. */
+  sweep(): Promise<string[]>;
   close(): Promise<void>;
 }
+
+/** The header every `/op` carries after `/hello` (design §3.2). */
+export const CONNECTION_HEADER = "x-yam-connection";
+
+/**
+ * The longest a grant that names Yam lasts, unless it is to a paired agent
+ * (W2-35, the owner's answer of 2026-10-11), and the sentence that says so —
+ * one, for a grant a person makes and for an approval (W2U-71).
+ */
+const YAM_GRANT_MAX_MS = 60 * 60_000;
+const YAM_FOR_AN_HOUR = "A grant that names Yam lasts an hour at most, unless it is to a paired agent. Give --until 1h or less, or pair the agent.";
 
 /** Every operation, by name, so adding one to the catalogue is one line here. */
 type DispatchFn = (context: DispatchContext, args: Record<string, unknown>) => Promise<unknown>;
@@ -110,6 +269,7 @@ const DISPATCH: Record<BrokerOperation, DispatchFn> = {
   events: (context, args) => dispatchEvents(context, args as never),
   request: (context, args) => dispatchRequest(context, args as never),
   screenshot: (context, args) => dispatchScreenshot(context, args as never),
+  input: (context, args) => dispatchInput(context, args as never),
 };
 
 /** Read a whole request body, refusing one that is implausibly large. */
@@ -132,24 +292,1519 @@ async function readBody(request: NodeJS.ReadableStream, limit = 4_000_000): Prom
  * holds, must not be a startup failure a person has to diagnose.
  */
 export async function startBroker(options: BrokerOptions): Promise<RunningBroker> {
-  const sessions = createSessionStore();
+  /*
+   * The person's own limits, from their policy file, where the caller named
+   * none (PA-17: "explicit holds have a configurable maximum").
+   */
+  const chosen = readPolicy(options.stateDir ?? brokerStateDir()).settings;
+  const minutes = (value: number | undefined, unit: number): number | undefined => (value === undefined ? undefined : value * unit);
+  const limits = options.limits ?? {
+    sessionIdleMs: minutes(chosen.sessionIdleMinutes, 60_000),
+    sessionMaxMs: minutes(chosen.sessionMaxHours, 3_600_000),
+    holdMaxMs: minutes(chosen.holdMaxMinutes, 60_000),
+  };
+  const sessions = createSessionStore({
+    ...(limits.sessionIdleMs === undefined ? {} : { idleMs: limits.sessionIdleMs }),
+    ...(limits.sessionMaxMs === undefined ? {} : { maxMs: limits.sessionMaxMs }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
   const references = createReferenceStore();
-  const coordination = createCoordinationStore();
+  const coordination = createCoordinationStore({
+    ...(limits.holdMaxMs === undefined ? {} : { holdMaxMs: limits.holdMaxMs }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
+  const shares = new Shares();
+  /*
+   * The sessions found to drive Yam: one a person shared, asked as they
+   * shared it (W2-12), and one an agent or a script opened, asked as it
+   * opened (W2U-27). While one is open, whoever opened it and whoever it is
+   * shared with may drive Yam, and the app's own answers are inert (design
+   * §10.2). An agent's own counts whatever happens to the grant it was
+   * opened under: taken back, or run out within its hour (W2-35), the grant
+   * goes, and the session and what the agent does in it do not.
+   */
+  const onYam = new Set<string>();
   const events = createEventStore();
   const promotion = createPromotionStore();
   const redaction: RedactionPolicy = createRedactionPolicy();
-  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion };
-  const withAdapterInfo = (args: Record<string, unknown>): Record<string, unknown> => ({
+  const screenshots = createScreenshotStore(join(options.stateDir ?? brokerStateDir(), "screenshots"));
+  const context: DispatchContext = { sessions, references, coordination, events, redaction, promotion, screenshots };
+  const table = options.processTable ?? processTableFor();
+  /*
+   * Asking (PA-07): the request queue, and the person views that are told of
+   * each request the moment it is made (design §7.1).
+   */
+  const stateDir = options.stateDir ?? brokerStateDir();
+  const registryOf = (): string => (typeof options.register === "object" ? options.register.dir : registryDir());
+  /*
+   * The audit (PA-13, design §9), with the person's own limits and choice
+   * about typed text from their policy file.
+   */
+  /*
+   * What each writer has added to the audit lately (W1B-26). A writer is an
+   * agent's configuration, so reconnecting resets nothing, or every
+   * unattributed caller together, since a script is a new connection at every
+   * command. A person is never limited. Entries are charged to whoever they
+   * name as their principal.
+   */
+  const budget = new AuditBudget({ ...(options.now === undefined ? {} : { now: options.now }), ...options.auditBudget });
+  const writers = new Map<string, readonly string[]>();
+  /* Every budget the connection's entries count against (W2-17): `principals.writersOf` says which. */
+  const writersOf = (connection: Connection): readonly string[] => {
+    const mine = principals.writersOf(connection);
+    if (mine.length > 0) writers.set(connection.principal.id, mine);
+    return mine;
+  };
+  const audit = new AuditLog({
+    stateDir,
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(chosen.auditRetentionDays === undefined ? {} : { retentionDays: chosen.auditRetentionDays }),
+    ...(chosen.auditMaxMegabytes === undefined ? {} : { maxBytes: chosen.auditMaxMegabytes * 1024 * 1024 }),
+    ...(chosen.auditFloorDays === undefined ? {} : { floorDays: chosen.auditFloorDays }),
+    onAppend: (entry, bytes) => {
+      for (const writer of entry.principal === undefined ? [] : (writers.get(entry.principal.id) ?? [])) budget.charge(writer, bytes);
+    },
+  });
+  /** The window each limited writer was last told of, so the audit says it once a window, not once a call. */
+  const limitedSaid = new Map<string, string>();
+  const typedText = chosen.auditTypedText === true;
+  const record = (kind: "access", detail: Record<string, unknown>, connection?: Connection): void => {
+    audit.append({ kind, ...(connection === undefined ? {} : { principal: auditPrincipal(connection) }), detail });
+  };
+  /*
+   * Every agent and unattributed operation, reads included; a person's
+   * changes, not their reads (design §9). What was done and to what, never
+   * what was typed.
+   */
+  /*
+   * A call of the session's owner that did not succeed lets go of a button its
+   * session holds across calls (CA-K11; design §12.1): whatever was refused, a
+   * drag the agent is in the middle of should not go on behind the refusal.
+   * Refusals inside a batch the driver lets go of itself; this is the rest —
+   * the decision point, the gate, a stale frame. Only the owner's: another
+   * caller's refusal on someone else's session says nothing about its drag.
+   */
+  const letGoOnRefusal = (connection: Connection, args: Record<string, unknown>, answer: unknown): void => {
+    const status = (answer as { status?: string } | undefined)?.status;
+    if (status === "succeeded" || typeof args["session"] !== "string") return;
+    const entry = sessions.get(args["session"]);
+    if (entry?.surface.heldButton?.() === undefined || entry.owner?.id !== ownerOf(connection).id) return;
+    void entry.surface.letGo?.("refused");
+  };
+  const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown, decided?: BatchAudit): void => {
+    letGoOnRefusal(connection, args, answer);
+    const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
+    if (connection.principal.kind === "person" && !mutation) return;
+    const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string }; result?: { outcomes?: unknown } };
+    /*
+     * One input batch, one entry (design §9; PA-13): the session, the frame,
+     * and each event's point, application and outcome — typed text and
+     * printable keys as their length — whatever came of it, a refusal too.
+     * With what decided it (W3B-38): each decision and its source, and the
+     * frame it was judged against — the latest, when the caller named none.
+     */
+    if (operation === "input") {
+      const outcomes = Array.isArray(envelope.result?.outcomes) ? (envelope.result.outcomes as Array<{ index: number; status: string; application?: string; code?: string; typed?: number }>) : [];
+      audit.append({
+        kind: "input",
+        principal: auditPrincipal(connection),
+        operation: {
+          name: "input",
+          ...(typeof args["session"] === "string" ? { session: args["session"] } : {}),
+          ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }),
+          ...(decided?.frame !== undefined ? { frame: decided.frame } : typeof args["frame"] === "string" ? { frame: args["frame"] } : {}),
+          events: inputAuditEvents(args, outcomes, { typedText }),
+        },
+        ...(decided?.decisions === undefined ? {} : { decisions: decided.decisions }),
+        outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
+      });
+      return;
+    }
+    audit.append({
+      kind: "operation",
+      principal: auditPrincipal(connection),
+      operation: { name: operation, ...(envelope.requestId === undefined ? {} : { requestId: envelope.requestId }), ...auditArgs(operation, args, { typedText }) },
+      outcome: `${envelope.status ?? "unknown"}${envelope.error?.code === undefined ? "" : ` ${envelope.error.code}`}`,
+    });
+  };
+  /*
+   * What only a person may do, refused to someone else (PA-13: every access
+   * decision; W1B-02). An agent approving its own request, granting itself a
+   * permission or reading the log is the attempt a person most needs to find,
+   * and it used to be answered before anything was written. Recorded as
+   * whoever asked, with the request or grant it reached for and nothing else
+   * the caller sent.
+   */
+  const recordRefusedAccess = (connection: Connection, name: string, url: string | undefined, requestId: string): void => {
+    const reached = /\/requests\/(ar_[A-Za-z0-9_-]{1,64})(?:[/?]|$)/.exec(url ?? "")?.[1];
+    const grant = /\/grants\/(g_[A-Za-z0-9_-]{1,64})(?:[/?]|$)/.exec(url ?? "")?.[1];
+    audit.append({
+      kind: "operation",
+      principal: auditPrincipal(connection),
+      operation: { name: `access.${name}`, requestId, ...(reached === undefined ? {} : { request: reached }), ...(grant === undefined ? {} : { grant }) },
+      outcome: "refused PERMISSION_REQUIRED",
+    });
+  };
+  const views = new PersonViews();
+  const requests = new AccessRequests({
+    stateDir,
+    ...(options.now === undefined ? {} : { now: options.now }),
+    onEvent: (event) => {
+      // The request as it may be told: a secret the call declared is in no event and no entry (W1B-22).
+      const secrets = event.secrets ?? [];
+      const asks = event.request.asks.map((one) => ({ ...one, scope: one.scope.map((entry) => withoutSecrets(entry, secrets)) }));
+      /*
+       * Its preview is kept with the secrets withheld already, by a call and by
+       * a batch alike, so it is told as kept: withheld again, a second secret
+       * matched across the first's "[secret]" and the words after it, and the
+       * live views read "press [secret[secret]" where the list said "press
+       * [secret] in gedit" (W3B-28's re-check).
+       */
+      const request = secrets.length === 0 ? event.request : { ...event.request, asks };
+      // With who asks, as a person reads it: a notification names the agent (W2-36). Views are the person's (design §16.4).
+      views.broadcast(event.kind, { request, ...(event.label === undefined ? {} : { label: event.label }), ...(event.by === undefined ? {} : { by: event.by }) });
+      record("access", {
+        event: event.kind,
+        request: event.request.id,
+        agent: event.request.principal,
+        status: event.request.status,
+        asks,
+        ...(event.by === undefined ? {} : { by: event.by }),
+      });
+    },
+  });
+  const principals = new Principals({
+    table,
+    // What an agent was allowed until it disconnected goes when it does (design §5.1).
+    onAgentGone: (agent) => {
+      requests.forgetAgent(agent);
+      views.broadcast("agent.left", { agent });
+      record("access", { event: "agent.left", agent });
+      /*
+       * When an agent's connection ends, its batches are cancelled, its
+       * presses released and its display session closed (design §8): closing
+       * the session closes its helper's standard input, and the helper lets
+       * go of everything before it ends.
+       */
+      for (const call of running.get(agent) ?? []) call.abort();
+      for (const row of sessions.list()) {
+        const entry = sessions.get(row.sessionId);
+        if (entry?.owner?.id !== agent || !isDisplaySession(entry)) continue;
+        void DISPATCH.close(context, { session: row.sessionId }).catch(() => undefined);
+      }
+    },
+    onAgentConnected: (agent) => {
+      // The paired agent it is, by its record, as the agents list says it: a view tells it from a client giving its name by this (W2-13).
+      views.broadcast("agent.connected", { agent: { id: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { agent: agent.agent }) } });
+      record("access", { event: "agent.connected", agent: agent.id, label: agent.label, transport: agent.transport, ...(agent.agent === undefined ? {} : { paired: agent.agent }) });
+    },
+    // A paired agent's credential, against the person's policy (PA-16, CA-U07).
+    paired: (credential) => {
+      const found = pairedByCredential(stateDir, credential);
+      return found === undefined ? undefined : { id: found.id, name: found.name };
+    },
+  });
+  /*
+   * Yam, by identity (W3A-10): its executables' fingerprints, learnt from the
+   * app's own connection and kept in this state, and the processes it runs as
+   * itself — this broker among them (CA-K05).
+   */
+  const yam = new YamIdentity(stateDir);
+  /*
+   * What a helper held and nothing could let go of (design §8): a release-only
+   * replacement that was itself stopped is killed after five seconds, and the
+   * person is told, in words, what may still be down — on the Access screen
+   * and in `yam access watch` — until the session closes.
+   */
+  const stillHeld = new Map<string, { keys: readonly string[]; buttons: readonly string[]; at: string }>();
+  /** The last batch of input that reached the screen: a view loaded within ten seconds of it draws "controlling" (§16.2). */
+  let lastInput: { session: string; by: string; agent?: string; applications: readonly string[]; at: string } | undefined;
+  context.display = {
+    stateDir,
+    onStillHeld: (session, held) => {
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      stillHeld.set(session, { ...held, at });
+      views.broadcast("display.held", { session, keys: held.keys, buttons: held.buttons, at });
+      record("access", { event: "display.held", session, keys: held.keys, buttons: held.buttons });
+    },
+  };
+  /** What the broker started for sessions, by pid and start: not Yam's, though Yam started the broker. */
+  const launchedForSessions = async (): Promise<Array<{ pid: number; start?: string }>> => {
+    const out: Array<{ pid: number; start?: string }> = [...principals.launchedAll()];
+    for (const row of sessions.list()) {
+      for (const pid of sessions.get(row.sessionId)?.surface.launchedProcesses?.() ?? []) {
+        const facts = await table.read(pid).catch(() => undefined);
+        out.push(facts === undefined ? { pid } : { pid, start: facts.start });
+      }
+    }
+    return out;
+  };
+  /** The processes a live person view runs under, up to the first the account did not start: its terminal among them (§10.2). */
+  const viewHosts = async (): Promise<number[]> => {
+    const pids = new Set<number>();
+    for (const view of views.list()) {
+      if (view.pid === undefined || view.kind === "app") continue;
+      /*
+       * Read a process at a time where the table cannot answer the whole chain
+       * at once: Linux's cannot, and taking that as no chain left the terminal
+       * of every live view on Linux open to an agent's keys (`ancestry`).
+       */
+      const chain = await ancestry(table, view.pid, 16).catch(() => []);
+      for (const one of chain) if (one.pid > 1) pids.add(one.pid);
+    }
+    return [...pids];
+  };
+  const access: AccessPointContext = {
+    principals,
+    yam,
+    launchedForSessions,
+    viewHosts,
+    ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
+    stateDir: options.stateDir ?? brokerStateDir(),
+    sessions,
+    coordination,
+    table,
+    // With no person view live, asking is refusing, with today's message (design §4).
+    personViewLive: () => views.live() > 0,
+    shares,
+    requests,
+    askWaitMs: Math.min(options.askWaitMs ?? ASK_WAIT_MS, ASK_WAIT_MS),
+    ...(options.now === undefined ? {} : { now: options.now }),
+    // Read on every call: a stop written while this broker was busy is in force the moment it is free, and the rest of it is done then (W1B-13).
+    stop: () => stopOnDisk(),
+    audit,
+  };
+
+  /*
+   * Stop (PA-08, design §8). The file is the stop; what follows is what the
+   * broker does about it when it hears: cancel the stopped agents' running
+   * calls, revoke what they were allowed for a while, release their holds so
+   * the person can take any target, and tell every person view.
+   */
+  const running = new Map<string, Set<AbortController>>();
+  /** The stop this broker has done all of (W1B-13, below). */
+  let actedOn: StopState = NOT_STOPPED;
+  /**
+   * A stop of everyone that a signal asked for and the state directory could
+   * not hold (W2-20, below): this broker keeps it, read with the file's on
+   * every call, until a person resumes.
+   */
+  let unwritten: StopState | undefined;
+  const applyStop = (state: StopState, agent?: string): void => {
+    actedOn = state;
+    /*
+     * One agent is its configuration (W1B-05): every connection it has made,
+     * whether the stop named one of them or the configuration itself. A paired
+     * agent is its record (PA-16): a stop that names `a_…` is every connection
+     * that presented its credential, under any name and in any configuration —
+     * which neither a connection's id nor its configuration ever equals, so
+     * its running calls went on and its approvals for a while outlived the
+     * stop (W2-19).
+     */
+    const configuration = agent === undefined ? undefined : (principals.agentOfId(agent)?.configuration ?? agent);
+    const stopsOne = (id: string): boolean => {
+      const known = principals.agentOfId(id);
+      return id === agent || known?.configuration === configuration || (known?.paired !== undefined && known.paired === agent);
+    };
+    for (const [owner, calls] of running) {
+      if (agent !== undefined && !stopsOne(owner)) continue;
+      for (const call of calls) call.abort();
+    }
+    // Approvals for a while are its configuration's, so each connection's configuration is revoked with it.
+    const stoppedAgents =
+      agent === undefined
+        ? undefined
+        : [
+            ...new Set([
+              agent,
+              configuration!,
+              ...principals
+                .knownAgents()
+                .filter((one) => stopsOne(one.id))
+                .flatMap((one) => [one.id, ...(one.configuration === undefined ? [] : [one.configuration])]),
+            ]),
+          ];
+    /*
+     * And the person's own grants for a while, which live in the policy (design
+     * §8 step 4; W2U-06): `yam access grant --until 1h`, the app's *Allow an
+     * agent to do something*. Only what answering a request had made was taken
+     * back, which lives in memory, so a person's grant for an hour was only
+     * suspended, and held again after the resume — while the app's stop banner
+     * said it had been taken back. A stop of everyone stops every principal a
+     * grant can name: each connection, configuration and paired agent, every
+     * agent (`*`), and scripts (`unattributed`), whom the decision point stops
+     * too (§5.2). For scripts that is the stronger reading of §8's "every
+     * agent", and the one that holds: a grant naming Yam for scripts (W1B-17)
+     * was not even suspended by a stop until a stop refused a script's
+     * `app.drive` too (W2U-68). A stop of one agent takes back that agent's
+     * alone, and not a grant to every agent or to scripts, whom it did not
+     * stop. What lasts — a paired agent's *always* — is suspended, as before.
+     * A policy that cannot be written keeps them, suspended as every grant is:
+     * the stop is not held up for it (W2-20).
+     */
+    let fromPolicy: Grant[] = [];
+    try {
+      fromPolicy = revokeTemporary(stateDir, stoppedAgents);
+    } catch {
+      // Suspended, then, and not revoked: the stop itself is on disk, or held here (W2-20).
+    }
+    const revoked = [...requests.revoke(stoppedAgents), ...fromPolicy];
+    const holders = principals.holdersOf(agent);
+    for (const held of coordination.listControls()) {
+      if (!holders.has(held.holder)) continue;
+      coordination.releaseControl(held.targetKey, held.holder, true);
+      views.broadcast("control.changed", { target: held.targetKey, from: held.holder, released: "stopped" });
+    }
+    void signalHelpers(stateDir);
+    views.broadcast("access.stopped", { stop: state, revoked: revoked.map((one) => one.id) });
+    /*
+     * What this stop did: the agent it named, or everyone — not every agent
+     * stopped before it, which made each entry longer than the last and the
+     * stop route, which anyone may call, a way to fill the audit (W1B-26).
+     */
+    record("access", {
+      event: "access.stopped",
+      global: state.global,
+      ...(agent === undefined ? {} : { agent }),
+      stoppedAgents: state.agents.length,
+      by: state.by ?? "someone",
+      revoked: revoked.map((one) => one.id),
+    });
+  };
+  /*
+   * A stop this broker only finds on disk (W1B-13). Every trigger writes the
+   * file and then tells the broker, and gives up on one that does not answer
+   * — `yam stop` waits two seconds. A broker busy for longer was stopped by
+   * the file alone: it refused every call once it was free, and did none of
+   * the rest of design §8 — what it was running went on, what agents were
+   * allowed for a while outlived the stop, their holds stayed, and nothing
+   * logged it or told the person's views. So a stop on disk that this broker
+   * has not done is done when it is found: at every read of the stop, on a
+   * watch of the file that a broker held still hears as soon as it runs
+   * again, and at start. The route and the signal go through here too, so a
+   * stop is done once, by whichever finds it first. A stop of one agent names
+   * its configuration on disk too, as the route does, and is done once for
+   * the configuration and every connection it has made.
+   */
+  const stopOnDisk = (): StopState => {
+    const onDisk = readStop(stateDir);
+    // With the stop this broker holds, when a signal's could not be written (W2-20).
+    let state = unwritten === undefined || onDisk.global ? onDisk : { ...onDisk, global: true, by: unwritten.by, at: unwritten.at };
+    const was = actedOn;
+    actedOn = state;
+    if (state.global) {
+      if (!was.global) applyStop(state);
+      return state;
+    }
+    const done = new Set<string>();
+    for (const agent of state.agents.filter((one) => !was.agents.includes(one))) {
+      const configuration = principals.agentOfId(agent)?.configuration ?? agent;
+      if (done.has(configuration)) continue;
+      done.add(configuration);
+      if (configuration !== agent && state.configurations?.[agent] !== configuration) {
+        try {
+          state = writeStop(stateDir, { agent, configuration, by: state.by ?? "someone" });
+        } catch {
+          // The connection's own stop is on disk already; the decision point reads it.
+        }
+      }
+      applyStop(state, agent);
+    }
+    return state;
+  };
+  const stopFile = stopPath(stateDir);
+  const onStopFile = (): void => {
+    try {
+      stopOnDisk();
+    } catch {
+      // The next read of the stop does it.
+    }
+  };
+  watchFile(stopFile, { interval: 250, persistent: false }, onStopFile);
+  // A stop that outlived the broker before this one: there is nothing it was running, but it is logged and shown.
+  onStopFile();
+  if (options.stopOnSignal === true && process.platform !== "win32") {
+    process.on("SIGUSR2", () => {
+      const by = "a signal to the broker";
+      try {
+        writeStop(stateDir, { by });
+      } catch {
+        /*
+         * A state directory that cannot hold the stop — its `access` a file,
+         * say (W2-20). The write threw out of this handler and ended the
+         * broker every agent and view was using, where the route, meeting the
+         * same damage, answers and goes on (W1B-21). A signal has nobody to
+         * answer, so the broker keeps the stop itself and does all of it.
+         */
+        unwritten = { global: true, agents: [], by, at: new Date((options.now ?? Date.now)()).toISOString() };
+      }
+      onStopFile();
+    });
+  }
+
+  /*
+   * The limits are enforced, not only stored (PA-17: "today's 30-minute TTL
+   * has no caller"). A session past its idle or absolute limit is closed as a
+   * `close` would close it; a hold past its limit is released when next
+   * looked at (the coordination store).
+   */
+  const sweep = async (): Promise<string[]> => {
+    // On its own: a damaged audit file kept every sweep from expiring a session (W1B-21).
+    try {
+      audit.prune();
+    } catch {
+      // Tried again at the next sweep; `yam access log --verify` names what is wrong.
+    }
+    // An agent whose server has gone without a goodbye is gone: its display sessions close, and their helpers let go (W3B-42).
+    await principals.noticeGone();
+    const expired = await sessions.expireSessions();
+    for (const id of expired) {
+      references.invalidateSession(id);
+      shares.forget(id);
+      onYam.delete(id);
+      events.emit({ sessionId: id, kind: "session.closed", operationName: "expire", data: { reason: "expired" } });
+    }
+    return expired;
+  };
+  /*
+   * A sweep that fails is tried again in thirty seconds; it must not take the
+   * broker with it. Its rejection went uncaught, and Node ends a process on
+   * one: a damaged audit file stopped the broker at every sweep (W1B-10).
+   */
+  const sweeper = setInterval(() => void sweep().catch(() => undefined), 30_000);
+  sweeper.unref();
+  /*
+   * Which connection tokens each TCP connection has been checked for (design
+   * §3.2). A token proves nothing on its own: it is checked against the process
+   * that holds the socket the first time it arrives on each new connection, so
+   * a token copied out of one process's memory is refused from another.
+   */
+  const checked = new WeakMap<Socket, Set<string>>();
+  const withAdapterInfo = (args: Record<string, unknown>, connection: Connection): Record<string, unknown> => ({
     ...args,
-    adapterFactory: options.factory,
+    adapterFactory: connection.principal.kind === "agent" ? recordingLaunches(connection) : options.factory,
     registeredAdapters: options.registeredAdapters,
   });
+
+  /**
+   * What an agent may see in a listing: its own sessions and the ones shared
+   * with it (PA-15) — the list of sessions, and every session's events when
+   * it asked for all of them.
+   */
+  const visibleOnly = (connection: Connection, operation: BrokerOperation, args: Record<string, unknown>, answer: unknown): unknown => {
+    if (connection.principal.kind !== "agent") return answer;
+    const envelope = answer as { result?: Record<string, unknown> };
+    if (operation === "sessions" && Array.isArray(envelope.result?.["sessions"])) {
+      const rows = envelope.result["sessions"] as Array<{ sessionId: string; owner?: { id: string; kind: "person" | "agent" | "unattributed"; label: string } }>;
+      return { ...envelope, result: { ...envelope.result, sessions: rows.filter((row) => visibleTo(access, connection, row)) } };
+    }
+    if (operation === "events" && typeof args["session"] !== "string" && Array.isArray(envelope.result?.["events"])) {
+      const rows = envelope.result["events"] as Array<{ sessionId?: string }>;
+      const mine = (row: { sessionId?: string }): boolean => {
+        const entry = row.sessionId === undefined ? undefined : sessions.get(row.sessionId);
+        return entry !== undefined && visibleTo(access, connection, { sessionId: entry.sessionId, ...(entry.owner === undefined ? {} : { owner: entry.owner }) });
+      };
+      return { ...envelope, result: { ...envelope.result, events: rows.filter(mine) } };
+    }
+    return answer;
+  };
+
+  /*
+   * The access operations a person (or, where the catalogue says, an agent
+   * about itself) may call, by name (design §14.1). Each answers a status and
+   * a body; the caller check above has already run.
+   */
+  type AccessHandler = (connection: Connection, input: Record<string, unknown>) => Promise<[number, unknown]>;
+  /*
+   * What only a person is shown beside the status (design §16.1): the stop as
+   * it stands, the live views, who holds what, what is shared, the last
+   * decisions and retention cuts (W1B-26), and who may see or drive Yam —
+   * while anyone may, the app's own decision controls are inert (§10.2).
+   */
+  /** The app's stop chord, as it last reported it (CA-U04). */
+  let chord: { keys: string; registered: boolean; reason?: string } | undefined;
+  /**
+   * Who may see or drive Yam right now, by the names a person knows them by:
+   * while anyone may, the app's answers that raise access are inert (design
+   * §10.2) — drawn so by the views from a person's status, and refused here to
+   * the app's channel (W2U-69).
+   */
+  /** Every connected agent's launch grants as they stand: held as *ask* until its configuration is confirmed (D10). */
+  const heldLaunchGrants = (): Grant[] => {
+    const confirmed = confirmedConfigurations(stateDir);
+    return principals.liveLaunchGrantsByConfiguration().flatMap((one) => heldUntilConfirmed(one.grants, one.configuration !== undefined && confirmed.has(one.configuration)));
+  };
+  const yamDriversNow = async (): Promise<string[]> => {
+    const now = (options.now ?? Date.now)();
+    const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    /*
+     * Whatever sees or drives an application, not `app.drive` alone (W2-11):
+     * the approval an agent asks for by default, *Use application*, is
+     * `screen.view`, `input.pointer` and `input.keyboard` (D7), and a grant of
+     * any of them naming Yam left the app's answers live. And `web.attach`,
+     * which joins a browser: Yam's renderer, when it names Yam's debugging
+     * endpoint (W2U-26). Whether a grant names Yam is `namesYam`'s to say,
+     * as it is for the hour such a grant may last.
+     */
+    const seesOrDrives = (permission: Permission): boolean =>
+      permission === "app.drive" || permission === "web.attach" || permissionByName(permission)?.computerControl === true;
+    const naming: Grant[] = [];
+    for (const grant of [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()]) {
+      if (seesOrDrives(grant.permission) && grant.effect === "allow" && live(grant) && (await namesYam(table, grant))) naming.push(grant);
+    }
+    // A session on Yam that is closed drives nothing.
+    for (const session of onYam) if (sessions.get(session) === undefined) onYam.delete(session);
+    return [...new Set([
+      ...naming.map((grant) => principals.labelFor(grant.principal)),
+      // A session on Yam an agent or a script opened, while it is open (W2U-27): by the label its agent goes by now.
+      ...[...onYam].flatMap((session) => {
+        const owner = sessions.get(session)?.owner;
+        if (owner === undefined || owner.kind === "person") return [];
+        return [owner.kind === "agent" && principals.agentOfId(owner.id) !== undefined ? principals.labelFor(owner.id) : owner.label];
+      }),
+      // A session on Yam a person shared with an agent, while it is shared and open (W2-12).
+      ...shares
+        .list()
+        .filter((one) => onYam.has(one.session))
+        .map((one) => principals.labelFor(one.agent)),
+    ])];
+  };
+  /**
+   * Who may type into a terminal right now, by the names a person knows them
+   * by (design §10.2, §16.3; W3B-56): while anyone may, the cockpit's and
+   * `yam access watch`'s answers that raise access are off — drawn so by the
+   * cockpit from a person's status, said by the watch, and refused here to
+   * a live terminal view. Any terminal counts, not only the one a view runs
+   * in: ancestry cannot prove a terminal does not host a view, since a
+   * multiplexer's server is no terminal's child. An agent may type into one:
+   * - on the display, by `input.keyboard` on a terminal a grant names, as a
+   *   terminal proving itself is judged (§3.3) — `*` and a whole display never
+   *   cover one there (§4);
+   * - through its accessibility interface, by `app.drive` on a terminal a
+   *   grant names: `*` is not one (§4, §5.4);
+   * - in an application session on a terminal it, or a script, opened, or a
+   *   person shared with it, while it is open: `app.drive` is decided as a
+   *   session opens, not at each act (W2U-27).
+   */
+  const terminalTypistsNow = (): string[] => {
+    const now = (options.now ?? Date.now)();
+    const live = (grant: Grant): boolean => grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > now;
+    const types = (grant: Grant): boolean =>
+      (grant.permission === "input.keyboard" || grant.permission === "app.drive") && grant.scope.some((entry) => !wildcardEntry(entry) && terminalName(entry));
+    const typing = [...readPolicy(stateDir).grants, ...requests.grants(), ...heldLaunchGrants()].filter((grant) => grant.effect === "allow" && live(grant) && types(grant));
+    const onTerminal = sessions.list().filter((row) => {
+      const target = sessions.get(row.sessionId)?.targetId ?? "";
+      return target.startsWith("app:") && terminalName(target.slice("app:".length));
+    });
+    const open = new Set(onTerminal.map((row) => row.sessionId));
+    return [...new Set([
+      ...typing.map((grant) => principals.labelFor(grant.principal)),
+      ...onTerminal.flatMap((row) => {
+        const owner = sessions.get(row.sessionId)?.owner;
+        if (owner === undefined || owner.kind === "person") return [];
+        return [owner.kind === "agent" && principals.agentOfId(owner.id) !== undefined ? principals.labelFor(owner.id) : owner.label];
+      }),
+      ...shares
+        .list()
+        .filter((one) => open.has(one.session))
+        .map((one) => principals.labelFor(one.agent)),
+    ])];
+  };
+  /** Whether a connection is a live cockpit's or watch's own process: what its keys send, it sends. */
+  const isTerminalView = (connection: Connection): boolean => {
+    const pid = connection.principal.process?.pid;
+    return pid !== undefined && views.list().some((view) => view.kind !== "app" && view.pid === pid);
+  };
+  /*
+   * What a hold is on, for a person's view to name it by (W2U-75): the session
+   * open on its target — the label it was opened with (an app's name as it was
+   * asked for, a page's address without its query), its kind and how Yam
+   * reaches it. The key is how the store files a hold — "target:app:textedit",
+   * "s_…:target" — and the person's status gave it alone, so the chip said
+   * "Claude Code is using target:app:textedit". A hold outlives its session
+   * when the session closes; it has its key alone then.
+   */
+  const heldOn = (key: string): Record<string, unknown> => {
+    const on = sessions.list().find((row) => sessions.targetKeyOf(row.sessionId) === key);
+    return on === undefined ? {} : { ...(on.label === undefined ? {} : { label: on.label }), kind: on.kind, adapter: on.adapter };
+  };
+  const forAPerson = async (): Promise<Record<string, unknown>> => {
+    const stop = stopOnDisk();
+    const yamDrivers = await yamDriversNow();
+    const quiet = new Set(["agent.connected", "agent.left"]);
+    return {
+      stop: {
+        global: stop.global,
+        agents: stop.agents,
+        ...(stop.by === undefined ? {} : { by: stop.by }),
+        ...(stop.at === undefined ? {} : { at: stop.at }),
+        ...(chord === undefined ? {} : { chord }),
+      },
+      views: views.counts(),
+      holds: coordination.listControls().map((one) => ({ target: one.targetKey, holder: one.holder, ...heldOn(one.targetKey) })),
+      shares: shares.list(),
+      // What may still be down, by session, because nothing could let go of it (design §8).
+      stillHeld: [...stillHeld].filter(([session]) => sessions.get(session) !== undefined).map(([session, held]) => ({ session, ...held })),
+      ...(lastInput !== undefined && (options.now ?? Date.now)() - Date.parse(lastInput.at) < 10_000 ? { input: lastInput } : {}),
+      // What Yam may control, and which programs it knows (D12): drawn on Access.
+      controls: controlsNow(),
+      recent: audit
+        .tail(30, (entry) => entry.kind === "retention-cut" || (entry.kind === "access" && !quiet.has(String(entry.detail?.["event"] ?? ""))))
+        .map((entry) => ({ at: entry.at, kind: entry.kind, ...(entry.principal === undefined ? {} : { who: entry.principal.label }), ...(entry.detail === undefined ? {} : { detail: entry.detail }) })),
+      yamDrivers,
+      terminalTypists: terminalTypistsNow(),
+    };
+  };
+
+  /*
+   * Both renderers load the whole Access state for their chip, at every agent
+   * event, so a measurement is kept for thirty seconds and one in flight is
+   * shared. An ask measures afresh: who holds the permission is read at the
+   * moment it would be spent. A setting a person changes takes effect when the
+   * program restarts, which is a new broker and a new measurement.
+   */
+  let osMeasured: { at: number; rows: Promise<ReadonlyArray<OsPermissionRow>> } | undefined;
+  const osRows = async (fresh = false): Promise<ReadonlyArray<OsPermissionRow>> => {
+    const now = Date.now();
+    if (fresh || osMeasured === undefined || now - osMeasured.at > 30_000) {
+      const rows = (options.osPermissions?.() ?? Promise.resolve([])).catch(() => {
+        osMeasured = undefined;
+        return [] as ReadonlyArray<OsPermissionRow>;
+      });
+      osMeasured = { at: now, rows };
+    }
+    return await osMeasured.rows;
+  };
+
+  /*
+   * The switches and the known programs as a person reads them (D12; design
+   * §5.4): every capability, its state — *Ask* when the person never set it —
+   * and the permissions it covers; and every known program, as Yam reads it:
+   * one that can never be Allow says why, and an Allow the policy holds for
+   * it anyway is Ask, with what the policy says beside it. A policy that
+   * cannot be read is said, never shown as everything allowed.
+   */
+  const controlsNow = (): Record<string, unknown> => {
+    const policy = readPolicy(stateDir);
+    return {
+      // With the contract's words, so every view draws the same ones and none restates them.
+      switches: CAPABILITIES.map((capability) => ({
+        capability,
+        state: policy.switches[capability] ?? "ask",
+        permissions: [...CAPABILITY_PERMISSIONS[capability]],
+        name: CAPABILITY_WORDS[capability].name,
+        covers: CAPABILITY_WORDS[capability].covers,
+      })),
+      states: SWITCH_WORDS,
+      known: policy.known.map(asRead),
+      unlisted: "ask",
+      nameNotAllowed: NAME_NOT_ALLOWED,
+      ...(policy.ok ? {} : { problem: policy.reason }),
+    };
+  };
+
+  const ACCESS_HANDLERS: Record<string, AccessHandler> = {
+    controls: async () => [200, controlsNow()],
+
+    /* Turn one capability Off, to Ask, or Allowed (D12): the next call's answer. */
+    switch: async (connection, input) => {
+      const parsed = accessOperationByName("switch")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Name a capability — ${CAPABILITIES.join(", ")} — and off, ask or allowed.`)];
+      }
+      const asked = parsed.data as { capability: Capability; state: "off" | "ask" | "allowed" };
+      try {
+        setSwitch(stateDir, asked.capability, asked.state);
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      views.broadcast("access.decided", { switch: asked, by: connection.principal.label });
+      record("access", { event: "access.switched", capability: asked.capability, state: asked.state, name: CAPABILITY_WORDS[asked.capability].name }, connection);
+      return [200, { ok: true, capability: asked.capability, state: asked.state, sentence: `${CAPABILITY_WORDS[asked.capability].name}: ${SWITCH_WORDS[asked.state].label}. ${SWITCH_WORDS[asked.state].sentence}` }];
+    },
+
+    /*
+     * Allow, ask about or deny a known program (D12). Its identity is one Yam
+     * verifies — a paired agent by its record, a program by its real path and,
+     * on macOS, its signature — or a name an agent gives itself, which may be
+     * *Ask* or *Deny* and is refused *Allow*, with why. So is a program that
+     * runs whatever code it is handed, an interpreter or a shell: as a host it
+     * names every agent and script started with it (the wave 3b verification:
+     * `node` set to Allow let any node-hosted agent click unasked). A
+     * connected agent named by its connection is its paired record when it
+     * presented one, and otherwise only the name it gave.
+     */
+    known: async (connection, input) => {
+      const parsed = accessOperationByName("known")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say allow, ask or deny, and name the agent, the program by its path, or the name it gives itself.")];
+      }
+      const asked = parsed.data as { effect: "allow" | "ask" | "deny"; agent?: string; program?: string; name?: string };
+      const named = [asked.agent, asked.program, asked.name].filter((one) => one !== undefined).length;
+      if (named !== 1) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name one: the agent, the program by its path, or the name it gives itself.")];
+      }
+      const policy = readPolicy(stateDir);
+      let identity: KnownIdentity;
+      let label: string;
+      if (asked.agent !== undefined) {
+        const record_ = asked.agent.startsWith("a_") ? policy.agents.find((one) => one.id === asked.agent) : undefined;
+        const paired = record_ ?? policy.agents.find((one) => one.id === principals.agentOfId(asked.agent!)?.paired);
+        if (paired !== undefined) {
+          identity = { kind: "agent", agent: paired.id };
+          label = paired.name;
+        } else {
+          // Not paired: all Yam knows of it is the name it gave, which any program can give.
+          const listed = principals.agentList().find((one) => one["id"] === asked.agent);
+          if (listed === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${asked.agent}; yam access agents lists them.`)];
+          const name = principals.agentOfId(asked.agent)?.name ?? (String(listed["label"] ?? "").replace(/ \(.*$/, "").trim() || "an agent");
+          identity = { kind: "name", name };
+          label = name;
+        }
+      } else if (asked.program !== undefined) {
+        const path = realPathOf(asked.program);
+        if (!existsSync(path)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no program at ${asked.program}.`)];
+        // Before its signature: whatever signed it, an interpreter or a shell runs any code it is handed. By the name typed too (`/bin/sh` may be `dash`).
+        if (asked.effect === "allow" && (runsAnyCode(path) || runsAnyCode(asked.program))) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", RUNS_CODE_NOT_ALLOWED)];
+        }
+        const signer = process.platform === "darwin" ? await (options.signerOf ?? codeSigner)(path) : undefined;
+        if (asked.effect === "allow" && process.platform === "darwin" && signer === undefined) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `Yam could not check the signature of ${path}, so it cannot tell that program from another put in its place. It can be Ask or Deny; pair the agent to allow it.`)];
+        }
+        identity = { kind: "executable", path, ...(signer === undefined ? {} : { signer }) };
+        label = executableLabel(path);
+      } else {
+        identity = { kind: "name", name: cleanName(asked.name!, 200) };
+        label = identity.name;
+      }
+      const refusedAllow = asked.effect === "allow" ? allowRefusedFor(identity) : undefined;
+      if (refusedAllow !== undefined) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", refusedAllow)];
+      let kept: KnownProgram;
+      try {
+        kept = setKnown(stateDir, {
+          id: `k_${randomBytes(9).toString("base64url")}`,
+          identity,
+          label,
+          effect: asked.effect,
+          setBy: connection.principal.label,
+          setAt: new Date((options.now ?? Date.now)()).toISOString(),
+        });
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      views.broadcast("access.decided", { known: kept, by: connection.principal.label });
+      record("access", { event: "access.known", known: kept.id, effect: kept.effect, identity: kept.identity.kind, label: kept.label }, connection);
+      return [200, { ok: true, known: kept }];
+    },
+
+    /* Take a program off the known programs (D12): it is asked about again, as anything unlisted is. */
+    "forget-known": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const gone = forgetKnown(stateDir, id);
+      if (gone === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no known program ${id}.`)];
+      views.broadcast("access.revoked", { known: id, by: connection.principal.label });
+      record("access", { event: "access.known-forgotten", known: id, label: gone.label }, connection);
+      return [200, { ok: true, forgotten: id }];
+    },
+
+    /*
+     * Share a session with an agent (PA-15): it may then use it as its own.
+     * A person only; the agent is named by the id `yam access agents` lists.
+     */
+    share: async (_connection, input) => {
+      const session = typeof input["session"] === "string" ? input["session"] : undefined;
+      const agent = typeof input["agent"] === "string" ? input["agent"] : undefined;
+      if (session === undefined || agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the session and the agent to share it with.")];
+      }
+      const entry = sessions.get(session);
+      if (entry === undefined) {
+        return [404, failedEnvelope(makeRequestId(), session, "SESSION_NOT_FOUND", `There is no session ${session} on this broker.`)];
+      }
+      shares.add(session, agent, new Date((options.now ?? Date.now)()).toISOString());
+      /*
+       * A session on Yam, shared, is the person naming Yam for that agent
+       * (W2-12). The agent will use it with nothing asked again, so whether it
+       * drives Yam is asked here, as it is of a session an agent opens.
+       */
+      if (await drivesYam(access, entry)) onYam.add(session);
+      record("access", { event: "access.shared", session, agent }, _connection);
+      return [200, { ok: true, session, agent }];
+    },
+    shares: async () => [200, { shares: shares.list() }],
+    /* The app's report of its stop chord (CA-U04): what the Access screen shows beside the stop. */
+    chord: async (_connection, input) => {
+      if (typeof input["keys"] !== "string" || typeof input["registered"] !== "boolean") {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Say which keys, and whether they were registered.")];
+      }
+      chord = { keys: input["keys"].slice(0, 40), registered: input["registered"], ...(typeof input["reason"] === "string" ? { reason: input["reason"].slice(0, 200) } : {}) };
+      return [200, { ok: true }];
+    },
+    /*
+     * Take a share back (W1B-18, owner 2026-10-10). The agent's next call on
+     * the session is refused as any other agent's is, and what it held there
+     * is released, so the session's owner can take it again.
+     */
+    unshare: async (connection, input) => {
+      const session = typeof input["session"] === "string" ? input["session"] : undefined;
+      const agent = typeof input["agent"] === "string" ? input["agent"] : undefined;
+      if (session === undefined || agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the session and the agent to take it back from.")];
+      }
+      if (!shares.remove(session, agent)) {
+        return [404, failedEnvelope(makeRequestId(), session, "INVALID_ARGUMENT", `Session ${session} is not shared with ${agent}.`)];
+      }
+      const held = sessions.get(session) === undefined ? undefined : coordination.getControl(sessions.targetKeyOf(session));
+      if (held !== undefined && principals.holdersOf(agent).has(held.holder)) {
+        coordination.releaseControl(held.targetKey, held.holder, true);
+        views.broadcast("control.changed", { target: held.targetKey, from: held.holder, released: "unshared" });
+      }
+      record("access", { event: "access.unshared", session, agent }, connection);
+      return [200, { ok: true, session, agent }];
+    },
+
+    /*
+     * What the caller may do (design §14.1): an agent about itself only — its
+     * grants, its requests, whether anyone is watching — so it can ask for
+     * what it needs before it fails; a person about everyone.
+     */
+    status: async (connection) => {
+      const agent = principals.agentOf(connection);
+      /*
+       * Every grant that applies to it, by the rule the decision point names
+       * principals by: its connection, the agent it acts for, its
+       * configuration, its paired record and every agent. A paired agent's
+       * own answer listed none of its record's grants — its *always* among
+       * them, which was what allowed it — nor any grant to every agent (W2-31).
+       */
+      const mine = (grant: Grant): boolean =>
+        agent !== undefined && namesPrincipal(grant, connection.principal, connection.principal.actingFor, agent.configuration);
+      const everything = connection.principal.kind === "person";
+      /*
+       * An unattributed caller sees what a person granted every script, while
+       * it lasts (W1B-17): the self-test suite asks before its command-line
+       * pass whether a person named Yam for it.
+       */
+      const forScripts = (grant: Grant): boolean =>
+        connection.principal.kind === "unattributed" &&
+        grant.principal === "unattributed" &&
+        (grant.lifetime.kind !== "until" || Date.parse(grant.lifetime.until) > (options.now ?? Date.now)());
+      /*
+       * What a configuration allows (PA-06): an agent's own, and to a person
+       * every connected agent's — what their MCP servers' flags let them do,
+       * which the person sees "from this agent's configuration" (W2U-74).
+       * Asked of the person's own connection, which no flags started, it was
+       * none: no Access screen ever drew one, and only `GET /access/grants`
+       * knew them. Connected ones only, as who may drive Yam reads them: what
+       * a configuration allows ends when its agent disconnects.
+       */
+      const launched = everything
+        ? heldLaunchGrants()
+        : heldUntilConfirmed(principals.launchGrantsFor(connection), agent !== undefined && confirmedConfigurations(stateDir).has(agent.configuration));
+      const grants = [...readPolicy(access.stateDir).grants, ...launched, ...requests.grants()].filter((grant) => everything || mine(grant) || forScripts(grant));
+      /*
+       * Stopped as the decision point stops it: by its connection, its
+       * configuration, or its paired record (W2-37). A paired agent stopped
+       * by its record had every call refused and was told it was not stopped.
+       */
+      const stop = stopOnDisk();
+      const stopped = isStopped(stop, agent?.id, agent?.configuration) || (agent?.paired !== undefined && stop.agents.includes(agent.paired));
+      return [
+        200,
+        {
+          you: {
+            kind: connection.principal.kind,
+            label: connection.principal.label,
+            ...(agent === undefined ? {} : { id: agent.id }),
+            // Its own configuration, by fingerprint: what a person confirms for it (§5.3, D10), and what it can tell them to.
+            ...(agent === undefined ? {} : { configuration: agent.configuration }),
+            ...(connection.principal.channel === undefined ? {} : { channel: connection.principal.channel }),
+          },
+          stopped,
+          /*
+           * Every broker on this account (PA-21), for a person: one whose state
+           * is somewhere of its own is marked, because a view or a stop that
+           * did not know of it would miss it.
+           */
+          ...(everything
+            ? {
+                brokers: registeredBrokers(registryOf()).map((one) => ({
+                  pid: one.pid,
+                  stateDir: one.stateDir,
+                  canonical: one.canonical,
+                  startedAt: one.startedAt,
+                  ...(one.startedBy === undefined ? {} : { startedBy: one.startedBy }),
+                  ...(one.pid === process.pid ? { thisOne: true } : {}),
+                })),
+              }
+            : {}),
+          watched: views.live() > 0,
+          ...(everything ? await forAPerson() : {}),
+          grants,
+          /*
+           * An agent's own, as it may read them (design §7.3): what a batch
+           * would touch that it may not see is not named — the broker found
+           * it under the agent's points, and the person reads it (W3B-34).
+           */
+          requests: requests
+            .list()
+            .filter((one) => everything || (agent !== undefined && requests.askerOf(one.id)?.configuration === agent.configuration))
+            .map((one) => (everything ? one : requests.forAsker(one))),
+        },
+      ];
+    },
+
+    /*
+     * An agent asks, once, for what a task needs, with its reason (PA-07,
+     * `access_request`). Answered at once with the request: the person answers
+     * it in their own time, and the agent checks with `access_status`.
+     */
+    request: async (connection, input) => {
+      const agent = principals.agentOf(connection);
+      if (agent === undefined) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Only an agent asks for access; a person grants it.")];
+      }
+      const parsed = accessOperationByName("request")!.inputSchema.safeParse(input);
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request names what it asks for, each a permission and a scope, and a reason.")];
+      }
+      const asked = parsed.data as { asks: Array<{ permission: Permission; scope: string[] }>; reason: string };
+      // Asked as it will be granted and shown: trimmed, dot segments resolved, and no entry that reads as nothing (W1B-19).
+      const asks = asked.asks.map((one) => ({ permission: one.permission, scope: one.scope.map((entry) => normalizeScope(one.permission, entry)) }));
+      if (asks.some((one) => one.scope.length === 0 || one.scope.some((entry) => entry === undefined))) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A request cannot name an empty scope: the person would read nothing, and it would cover more than they read.")];
+      }
+      const made = requests.ask(
+        {
+          agent: agent.id,
+          configuration: agent.configuration,
+          label: agent.label,
+          ...(agent.paired === undefined ? {} : { paired: agent.paired }),
+          // An unpaired agent's server, which a new name does not change (W2U-07).
+          ...(agent.server === undefined ? {} : { server: agent.server }),
+        },
+        {
+          asks: asks as Array<{ permission: Permission; scope: string[] }>,
+          // A wildcard is said in words: "*" at the end of a list reads as a typo, and it grants everything (W1B-04).
+          preview: asks.map((one) => previewOf({ permission: one.permission, target: (one.scope as string[]).map((each) => (each === "*" ? "anything (*)" : each)).join(", ") })),
+          reason: asked.reason,
+        },
+      );
+      if ("refused" in made) {
+        return [made.why === "unreadable" ? 400 : 429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", made.refused, { kind: "grant", permissions: asked.asks.map((one) => one.permission) })];
+      }
+      return [
+        200,
+        {
+          request: made.request,
+          next:
+            views.live() > 0
+              ? { kind: "wait-for-person", request: made.request.id, checkWith: "access_status" }
+              : { kind: "tell-person", sentence: `I asked Yam for access (request ${made.request.id}). Open Yam, or run yam access watch in a terminal, to answer it.` },
+        },
+      ];
+    },
+
+    requests: async () => [200, { requests: requests.list({ status: "pending" }) }],
+
+    /*
+     * The audit, for a person (design §9): the entries, the last `limit` of
+     * them, and with `verify` the chain walked and what is wrong with it.
+     */
+    log: async (_connection, input) => {
+      const verify = input["verify"] === true || input["verify"] === "true";
+      const limit = Number(input["limit"]);
+      const { entries } = audit.read();
+      const shown = Number.isInteger(limit) && limit > 0 ? entries.slice(-limit) : entries;
+      if (!verify) return [200, { entries: shown }];
+      const checked = audit.verify();
+      return [200, { entries: shown, verified: checked.ok, problems: checked.problems }];
+    },
+
+    /*
+     * A person's answer (design §7.2): until the agent disconnects by default,
+     * once, or for a time. *Always* is for a paired agent, which wave 2 makes.
+     */
+    approve: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const now = (options.now ?? Date.now)();
+      const until = parseUntil(typeof input["until"] === "string" ? input["until"] : undefined, now);
+      if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      /*
+       * Allowing a request makes a grant, so one that names Yam lasts an hour
+       * at most here too, unless the agent that asked is paired (W2-35, the
+       * owner's answer of 2026-10-11; W2U-71): only a grant a person made
+       * directly was held to it, and allowing a request for `app.drive
+       * ["Yam"]`, or for Yam's debugging address, with `--until 3650d` named
+       * Yam for ten years. Naming Yam is `namesYam`'s rule, as for the grant.
+       * Until the agent disconnects is left as it was: whether that must end
+       * within the hour too is an open question for the owner.
+       */
+      const asked = requests.get(id);
+      const asker = requests.askerOf(id);
+      const pastAnHour = until === "always" || (typeof until === "object" && !(Date.parse(until.until) - now <= YAM_GRANT_MAX_MS));
+      if (asked?.status === "pending" && asker !== undefined && asker.paired === undefined && pastAnHour) {
+        for (const one of asked.asks) {
+          if (await namesYam(table, one)) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", YAM_FOR_AN_HOUR)];
+        }
+      }
+      const answered = requests.approve(id, connection.principal.label, until);
+      if ("refused" in answered) {
+        return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
+      }
+      // Always is the person's policy, for a paired agent (PA-16): kept on disk, so it outlives the broker.
+      const kept = answered.grants.filter((one) => one.lifetime.kind === "always");
+      if (kept.length > 0) writePolicy(stateDir, [...readPolicy(stateDir).grants, ...kept]);
+      return [200, { request: answered.request, grants: answered.grants }];
+    },
+
+    /*
+     * No (design §7.2). A person may make it for good, which is a policy grant
+     * that refuses without asking; an agent may withdraw a request of its own.
+     */
+    deny: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const asker = requests.askerOf(id);
+      const agent = principals.agentOf(connection);
+      if (connection.principal.kind !== "person") {
+        if (agent === undefined || asker === undefined || asker.configuration !== agent.configuration || input["always"] === true) {
+          return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+        }
+      }
+      const answered = requests.deny(id, connection.principal.label);
+      if ("refused" in answered) {
+        return [requests.get(id) === undefined ? 404 : 409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", answered.refused)];
+      }
+      if (input["always"] === true) {
+        const at = new Date((options.now ?? Date.now)()).toISOString();
+        const kept = readPolicy(access.stateDir);
+        const refusals: Grant[] = answered.request.asks.map((one) => ({
+          id: `g_${randomBytes(9).toString("base64url")}`,
+          // A paired agent's, whatever name it gives next; otherwise its configuration's (W1B-16).
+          principal: answered.asker.paired ?? answered.asker.configuration,
+          permission: one.permission,
+          scope: [...one.scope],
+          effect: "deny",
+          lifetime: { kind: "always" },
+          attendance: "attended",
+          origin: "policy",
+          createdBy: connection.principal.label,
+          createdAt: at,
+          reason: `denied for good, request ${answered.request.id}`,
+        }));
+        writePolicy(access.stateDir, [...kept.grants, ...refusals]);
+        record("access", { event: "access.denied-always", request: answered.request.id, grants: refusals.map((one) => one.id) }, connection);
+      }
+      // An agent withdrawing its own reads it as it may (§7.3; W3B-34); a person reads it whole.
+      return [200, { request: connection.principal.kind === "person" ? answered.request : requests.forAsker(answered.request) }];
+    },
+
+    /*
+     * Stop every agent, or one (PA-08). Anyone may: a stop only lowers
+     * access. A trigger that could reach the disk has written the file
+     * already; this writes it again, widening and never narrowing, and does
+     * what the broker does about it.
+     */
+    stop: async (connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      // One agent is its configuration as well as this connection, which a reconnect replaces (W1B-05).
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      /*
+       * A trigger's notice of a stop it has written here already says when
+       * (W2-48). If this state no longer carries that stop, a person resumed
+       * between the writing and the notice, and writing it again would undo
+       * their resume: the desktop e2e's chord, then Resume, stopped every
+       * agent again once the app's notice came as the app and so arrived
+       * later (W2-09). The notice is then done with, as the state stands.
+       */
+      if (typeof input["written"] === "string") {
+        const now = readStop(stateDir);
+        if (!(agent === undefined ? now.global : isStopped(now, agent, configuration))) return [200, { ok: true, stop: stopOnDisk(), lifted: true }];
+      }
+      writeStop(stateDir, { ...(agent === undefined ? {} : { agent }), ...(configuration === undefined ? {} : { configuration }), by: connection.principal.label });
+      // Done once: the trigger wrote the file before it told this broker, which may have found it already (W1B-13).
+      return [200, { ok: true, stop: stopOnDisk() }];
+    },
+
+    /*
+     * Every grant, for a person (design §14.1): the person's policy, every
+     * agent's launch grants, and what answers and direct grants allowed for a
+     * while. `agent` narrows it to one.
+     */
+    grants: async (_connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" ? input["agent"] : undefined;
+      // As the decision point holds them: what a configuration's flags allow is *ask* until a person confirms it (D10; W3B-55, L17).
+      const confirmed = confirmedConfigurations(stateDir);
+      const launch = principals.agentList().flatMap((one) => {
+        const id = String(one["id"]);
+        const configuration = principals.agentOfId(id)?.configuration;
+        return heldUntilConfirmed(principals.launchGrantsFor({ token: "", holder: "", principal: { id, kind: "agent", label: "", transport: "cli" } }), configuration !== undefined && confirmed.has(configuration));
+      });
+      const all = [...readPolicy(stateDir).grants, ...launch, ...requests.grants()];
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      return [200, { grants: all.filter((one) => agent === undefined || one.principal === agent || one.principal === configuration || one.principal === "agent:*") }];
+    },
+
+    /*
+     * A person grants (design §5, §14.1): a permission and its scope, to an
+     * agent (`*` for every agent, `unattributed` for scripts), for a lifetime,
+     * attended or — for a display and a time — unattended. Until the agent
+     * disconnects lives in memory; a time or always is the person's policy.
+     */
+    grant: async (connection, input) => {
+      const parsed = accessOperationByName("grant")!.inputSchema.safeParse({
+        ...input,
+        scope: Array.isArray(input["scope"]) ? input["scope"] : typeof input["scope"] === "string" ? String(input["scope"]).split(",") : ["*"],
+      });
+      if (!parsed.success) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "A grant names a permission, what it covers, and the agent it is for.")];
+      }
+      const asked = parsed.data as { permission: Permission; scope: string[]; agent: string; until?: string; unattended?: { display: string; until: string } };
+      // Unattended for a time (design §5.3): a duration such as 2h becomes the moment it ends.
+      if (asked.unattended !== undefined) {
+        const ends = parseUntil(asked.unattended.until, (options.now ?? Date.now)());
+        if (typeof ends === "object" && "until" in ends) asked.unattended = { ...asked.unattended, until: ends.until };
+      }
+      const named = asked.agent === "*" ? "agent:*" : asked.agent;
+      const asUntil = asked.until ?? (named.startsWith("p_") ? "disconnect" : undefined);
+      // Always, to a connection of a paired agent, is to the paired agent (PA-16).
+      const principal = asUntil === "always" && named.startsWith("p_") ? (principals.agentOfId(named)?.paired ?? named) : named;
+      const until = parseUntil(asked.until ?? (principal.startsWith("p_") ? "disconnect" : undefined), (options.now ?? Date.now)());
+      if (typeof until === "object" && "invalid" in until) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", until.invalid)];
+      if (until === "once") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Once is for a call that is waiting; a grant lasts until the agent disconnects, for a time, or always.")];
+      if (until === "disconnect" && !principal.startsWith("p_")) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Until it disconnects is for one connected agent; name one with --agent, or give a time with --until.")];
+      }
+      /*
+       * Always only for a paired agent (D7, PA-16): every other principal — a
+       * connection, a configuration, every script, every agent — is a name
+       * something else can take, and *always* would follow the name.
+       */
+      if (until === "always" && !readPolicy(stateDir).agents.some((one) => one.id === principal)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Always is only for a paired agent, and this one is not paired. Pair it (yam access agents --pair), or give a time with --until.")];
+      }
+      /*
+       * A grant that names Yam lasts an hour at most, unless it is to a paired
+       * agent (W2-35, the owner's answer of 2026-10-11): W1B-17's time box for
+       * scripts refused only *always*, so `--until 3650d` named Yam for every
+       * script for ten years. Until it disconnects can last as long, so it is
+       * refused for an unpaired principal too. Naming Yam is `namesYam`'s
+       * rule, the inert answers' too: Yam's debugging endpoint, granted to
+       * `web.attach`, names it as surely as its name (W2U-26).
+       */
+      const pairedTo = readPolicy(stateDir).agents.some((one) => one.id === principal);
+      if (!pairedTo && (await namesYam(table, asked))) {
+        const now = (options.now ?? Date.now)();
+        const ends = until === "disconnect" || until === "always" ? Number.POSITIVE_INFINITY : Date.parse(until.until);
+        if (!(ends - now <= YAM_GRANT_MAX_MS)) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", YAM_FOR_AN_HOUR)];
+      }
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      const grant: Grant = {
+        id: `g_${randomBytes(9).toString("base64url")}`,
+        principal,
+        permission: asked.permission,
+        scope: asked.scope,
+        effect: "allow",
+        lifetime: until === "disconnect" ? { kind: "disconnect" } : until === "always" ? { kind: "always" } : { kind: "until", until: until.until },
+        attendance: asked.unattended === undefined ? "attended" : { unattended: asked.unattended },
+        origin: "policy",
+        createdBy: connection.principal.label,
+        createdAt: at,
+      };
+      if (until === "disconnect") requests.addGrant(grant);
+      else writePolicy(stateDir, [...readPolicy(stateDir).grants, grant]);
+      views.broadcast("access.decided", { grant, by: connection.principal.label });
+      record("access", { event: "access.granted", grant: grant.id, permission: grant.permission, scope: grant.scope, principal: grant.principal }, connection);
+      return [200, { grant }];
+    },
+
+    /*
+     * Revoke a grant (design §14.1): a person any; an agent its own only —
+     * revoking lowers access, so an agent giving one up is welcome.
+     */
+    revoke: async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const agent = principals.agentOf(connection);
+      const person = connection.principal.kind === "person";
+      const policy = readPolicy(stateDir).grants;
+      const fromPolicy = policy.find((one) => one.id === id);
+      const fromMemory = requests.grants().find((one) => one.id === id);
+      const found = fromPolicy ?? fromMemory;
+      if (found === undefined) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no grant ${id}.`)];
+      const own = agent !== undefined && (found.principal === agent.id || found.principal === agent.configuration);
+      if (!person && !own) {
+        return [403, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] })];
+      }
+      if (fromPolicy !== undefined) writePolicy(stateDir, policy.filter((one) => one.id !== id));
+      else requests.revokeGrant(id);
+      views.broadcast("access.revoked", { grant: id, by: connection.principal.label });
+      record("access", { event: "access.revoked", grant: id }, connection);
+      return [200, { ok: true, revoked: id }];
+    },
+
+    /*
+     * Confirm an agent configuration's launch grants, once (PA-06, design
+     * §5.3): recorded against its fingerprint, which a changed flag, directory
+     * or host changes. Until then what its flags grant of computer control,
+     * programs and applications is asked about, not allowed (D10).
+     */
+    confirm: async (connection, input) => {
+      const configuration = typeof input["configuration"] === "string" ? input["configuration"] : "";
+      if (!/^cfg_[0-9a-f]{8,}$/.test(configuration)) {
+        return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Name the configuration by the fingerprint yam access agents shows.")];
+      }
+      const path = join(stateDir, "access", "confirmations.json");
+      let kept: Array<{ configuration: string; by: string; at: string }> = [];
+      try {
+        kept = (JSON.parse(readFileSync(path, "utf8")) as { confirmations: typeof kept }).confirmations;
+      } catch {
+        kept = [];
+      }
+      const at = new Date((options.now ?? Date.now)()).toISOString();
+      kept = [...kept.filter((one) => one.configuration !== configuration), { configuration, by: connection.principal.label, at }];
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      writeFileSync(path, `${JSON.stringify({ schemaVersion: 1, confirmations: kept }, null, 2)}\n`, { mode: 0o600 });
+      // Told to the person's views with who may drive Yam now, so the app's answers are inert at once (W3B-43; W2U-44).
+      views.broadcast("access.confirmed", { configuration, by: connection.principal.label, yamDrivers: await yamDriversNow() });
+      record("access", { event: "access.confirmed", configuration }, connection);
+      return [200, { ok: true, configuration }];
+    },
+
+    /* Every agent, for a person (design §14.1, §16.1). */
+    agents: async () => {
+      /*
+       * Every agent: each connection, and each paired agent (PA-16) — the
+       * paired ones listed once more by their record, so one that is not
+       * connected now is still there to rename or forget.
+       */
+      const connected = principals.agentList();
+      const paired = readPolicy(stateDir).agents.map((one) => ({
+        id: one.id,
+        label: `${one.name}${AGENT_SUFFIX}`,
+        connected: connected.some((each) => each["agent"] === one.id && each["connected"] === true),
+        transport: "paired",
+        verified: false,
+        paired: true,
+        agent: one.id,
+        holder: `${one.name}${AGENT_SUFFIX}`,
+        since: one.createdAt,
+        ...(one.profile === undefined ? {} : { profile: one.profile }),
+      }));
+      return [200, { agents: [...paired, ...connected] }];
+    },
+
+    /*
+     * Pair an agent (PA-16, design §16.5): a record with a credential of its
+     * own, and the configuration that carries it — answered once; the policy
+     * keeps the credential's hash only.
+     */
+    pair: async (connection, input) => {
+      const parsed = accessOperationByName("pair")!.inputSchema.safeParse(input);
+      if (!parsed.success) return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Pairing names the agent, as you will recognise it.")];
+      const asked = parsed.data as { name: string; profile?: "surface" | "computer" };
+      const name = cleanName(asked.name, 200);
+      if (name === "") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Pairing names the agent, as you will recognise it.")];
+      let made: ReturnType<typeof pairAgent>;
+      try {
+        made = pairAgent(stateDir, { name, ...(asked.profile === undefined ? {} : { profile: asked.profile }), by: connection.principal.label, now: (options.now ?? Date.now)() });
+      } catch (error) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", error instanceof Error ? error.message : String(error))];
+      }
+      record("access", { event: "agent.paired", agent: made.agent.id, name }, connection);
+      views.broadcast("agent.connected", { agent: { id: made.agent.id, label: `${name}${AGENT_SUFFIX}`, transport: "paired", agent: made.agent.id } });
+      return [
+        200,
+        {
+          agent: { id: made.agent.id, name },
+          credential: made.credential,
+          configuration: pairedConfiguration(made.credential, asked.profile),
+        },
+      ];
+    },
+
+    "rename-agent": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      const name = typeof input["name"] === "string" ? input["name"].trim() : "";
+      if (name === "") return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "Give the agent a name.")];
+      // A paired agent's name is its record's (PA-16): kept, and every connection of it renamed with it.
+      const paired = id.startsWith("a_") ? id : principals.agentOfId(id)?.paired;
+      if (paired !== undefined && renamePaired(stateDir, paired, cleanName(name, 200))) {
+        principals.renamePaired(paired, name);
+        record("access", { event: "agent.renamed", agent: paired }, connection);
+        return [200, { ok: true, agent: paired }];
+      }
+      if (!principals.rename(id, name)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+      record("access", { event: "agent.renamed", agent: id }, connection);
+      return [200, { ok: true, agent: id }];
+    },
+
+    /* Forget an agent and its grants (design §14.1). */
+    "forget-agent": async (connection, input) => {
+      const id = typeof input["id"] === "string" ? input["id"] : "";
+      /*
+       * A paired agent (PA-16): its record, its credential and its grants go,
+       * and its connections are unpaired from here — a configuration that
+       * still carries the credential is an unpaired client from now on.
+       */
+      if (id.startsWith("a_")) {
+        if (!forgetPaired(stateDir, id)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+        principals.unpair(id);
+        requests.revoke([id]);
+        record("access", { event: "agent.forgotten", agent: id }, connection);
+        return [200, { ok: true, agent: id }];
+      }
+      const configuration = principals.agentOfId(id)?.configuration;
+      if (!principals.forgetAgent(id)) return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no agent ${id}.`)];
+      requests.revoke([id, ...(configuration === undefined ? [] : [configuration])]);
+      writePolicy(stateDir, readPolicy(stateDir).grants.filter((one) => one.principal !== id && one.principal !== configuration));
+      record("access", { event: "agent.forgotten", agent: id }, connection);
+      return [200, { ok: true, agent: id }];
+    },
+
+    /*
+     * The operating system's permissions, which program holds each, and the
+     * fix (PA-12, CA-U06): the doctor's checks, run in this process, because
+     * the broker is what injects and a permission is held per program.
+     */
+    os: async () => {
+      if (options.osPermissions === undefined) {
+        return [200, { rows: [], platform: process.platform, note: "This broker was started without the doctor's checks; yam surface doctor reports them." }];
+      }
+      const rows = await osRows();
+      return [200, { rows, platform: process.platform, measuredAt: new Date(osMeasured?.at ?? Date.now()).toISOString(), ...(rows.length === 0 ? { note: "This operating system has no permission for Yam to ask for." } : {}) }];
+    },
+
+    /*
+     * Ask, or open the setting. macOS asks a program once, ever: asking on
+     * behalf of a terminal would spend that once on the terminal, so the broker
+     * asks only when Yam is the program that holds the permission, and says how
+     * to make it so otherwise (PA-12).
+     */
+    "os-request": async (connection, input) => {
+      const asked = typeof input["permission"] === "string" ? input["permission"] : "";
+      const rows = await osRows(input["open"] !== true);
+      const row = rows.find((one) => matchesPermission(one, asked));
+      if (row === undefined) {
+        return [404, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `There is no OS permission "${asked}" here; yam access os lists them.`)];
+      }
+      /*
+       * Opening the setting is the caller's: the app's service, or the command
+       * a person typed — never the renderer (CA-U06) and never a process a
+       * person is not sitting at. The broker names the setting and records it.
+       */
+      if (input["open"] === true) {
+        if (row.settings === undefined) {
+          return [400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${row.permission} has no setting to open here. ${row.fix ?? ""}`.trim())];
+        }
+        record("access", { event: "os.setting-opened", permission: row.permission }, connection);
+        return [200, { ok: true, permission: row.permission, settings: row.settings }];
+      }
+      if (row.state === "granted") return [200, { ok: true, permission: row.permission, state: "granted" }];
+      if (row.holder?.isYam !== true || options.requestOsPermission === undefined) {
+        const holder = row.holder?.program ?? "the program running the broker";
+        return [
+          409,
+          refusedEnvelope(
+            makeRequestId(),
+            undefined,
+            "PERMISSION_REQUIRED",
+            `Nothing was asked: macOS would attach ${row.permission} to ${holder}, not to Yam, and it asks a program only once. ` +
+              "Move the broker under Yam (yam access adopt-broker) and ask again, or open the setting (yam access os --open).",
+            { kind: "os", permissions: [] },
+          ),
+        ];
+      }
+      const granted = await options.requestOsPermission(row.check);
+      osMeasured = undefined;
+      record("access", { event: "os.requested", permission: row.permission, granted: granted === true }, connection);
+      return [200, { ok: true, permission: row.permission, state: granted === true ? "granted" : granted === false ? "denied" : "unknown" }];
+    },
+
+    /*
+     * Go, so that the app's service starts the next broker under the app,
+     * which then holds the operating system's permissions (CA-U06). Refused
+     * while sessions are open: going closes them, and that is the person's to
+     * do first, not a side effect of a settings button.
+     */
+    "adopt-broker": async (connection) => {
+      if (options.onAdopt === undefined) {
+        return [501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", "This broker cannot hand itself over; stop it and let the app start one.")];
+      }
+      const open = sessions.list().length;
+      if (open > 0) {
+        return [409, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", `${open === 1 ? "A session is" : `${open} sessions are`} open here; moving the broker would close ${open === 1 ? "it" : "them"}. Close ${open === 1 ? "it" : "them"} first.`)];
+      }
+      record("access", { event: "broker.adopted", by: connection.principal.label }, connection);
+      /*
+       * Out of every registry before the answer, so that no view lists it and
+       * the next command starts its successor rather than finding this one
+       * on its way out; the command line removes its descriptor in `onAdopt`
+       * and closes it once the answer is sent.
+       */
+      for (const unregister of unregisters) unregister();
+      options.onAdopt();
+      return [200, { ok: true, note: "This broker is going; the next call through Yam starts one under the app." }];
+    },
+
+    /* Only a person resumes (PA-08); the caller check above has seen to that. */
+    resume: async (connection, input) => {
+      const agent = typeof input["agent"] === "string" && input["agent"] !== "" && input["agent"] !== "*" ? input["agent"] : undefined;
+      /*
+       * A stop is done before a resume lifts it (design §8; W2U-29). A
+       * trigger writes the stop and then tells this broker; a person who
+       * resumed in between — before this broker's watch of the file looked,
+       * and before any call read it — had a stop lifted that was never done,
+       * and the trigger's notice, finding it lifted, left it so (W2-48): the
+       * agents' running calls went on, what they were allowed for a while
+       * stayed, and the audit had a resume with no stop. So whatever stop on
+       * disk this broker has not done, it does now, once, as it does one it
+       * finds; then the person's resume lifts it.
+       */
+      stopOnDisk();
+      // Resuming one agent lifts the stop on its configuration too (W1B-05).
+      const configuration = agent === undefined ? undefined : principals.agentOfId(agent)?.configuration;
+      if (configuration !== undefined) writeResume(stateDir, { agent: configuration });
+      const state = writeResume(stateDir, agent === undefined ? {} : { agent });
+      // A stop this broker held for want of a state that could (W2-20) is everyone's, and ends with everyone's resume.
+      if (agent === undefined) unwritten = undefined;
+      actedOn = state;
+      views.broadcast("access.resumed", { stop: state, by: connection.principal.label });
+      record("access", { event: "access.resumed", ...(agent === undefined ? {} : { agent }) }, connection);
+      return [200, { ok: true, stop: state }];
+    },
+  };
+
+  /**
+   * What an agent's connect starts is that agent's (design §3.4 rule 2) — the
+   * agent's, not the connection's, so a shell an attributed command line opens
+   * is the agent's too (W1A-03; this recorded under the connection's own id,
+   * which names no agent). Recorded the moment the adapter has started it,
+   * before the broker reads another request: a program that introduces itself
+   * at once cannot arrive first and be nobody's. The environment says so too;
+   * this is what still says so where the environment cannot be read (macOS)
+   * or was cleared.
+   */
+  const recordingLaunches = (connection: Connection): AdapterFactoryFn => async (name, connectOptions) => {
+    const surface = await options.factory(name, connectOptions);
+    const agent = connection.principal.actingFor ?? connection.principal.id;
+    const open = surface.open.bind(surface);
+    surface.open = async (init) => {
+      try {
+        await open(init);
+      } finally {
+        principals.launching(agent, surface.launchedProcesses?.() ?? []);
+      }
+    };
+    return surface;
+  };
 
   let idle: ReturnType<typeof setTimeout> | undefined;
   const touch = (): void => {
     if (options.idleMs === undefined || options.idleMs <= 0) return;
     if (idle !== undefined) clearTimeout(idle);
-    idle = setTimeout(() => options.onIdle?.(), options.idleMs);
+    // A person watching is not idle: their view holds the broker up.
+    idle = setTimeout(() => (views.live() > 0 ? touch() : options.onIdle?.()), options.idleMs);
     idle.unref();
   };
 
@@ -165,7 +1820,9 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
       };
       touch();
 
-      if (request.headers.authorization !== `Bearer ${options.token}`) {
+      const header = request.headers.authorization ?? "";
+      const given = header.startsWith("Bearer ") ? header.slice(7) : undefined;
+      if (!sameSecret(given, options.token)) {
         // No detail: an unauthenticated caller learns nothing about what is here.
         send(401, { error: "unauthorized" });
         return;
@@ -187,17 +1844,253 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
          * enough to act on: a person cannot tell which of the three is the old
          * one. This says so, and the mismatch message repeats it.
          */
+        const policy = readPolicy(access.stateDir);
         send(200, {
           ok: true,
           sessions: sessions.list().length,
           contract: catalogueFingerprint(),
           startedBy: options.startedBy ?? "an unnamed build of Yam",
           pid: process.pid,
+          /*
+           * Whether the person's policy is in force (PA-05). A file others can
+           * read or change is refused and the defaults apply — never "allow
+           * everything" — and this is where that is said until the Access
+           * screen says it (wave 2).
+           */
+          policy: policy.ok ? "in force" : policy.reason,
         });
         return;
       }
-      if (request.method !== "POST" || request.url !== "/op") {
+      const socket = { clientPort: request.socket.remotePort ?? 0, serverPort: request.socket.localPort ?? 0 };
+
+      if (request.method === "POST" && request.url === "/hello") {
+        /*
+         * Who is asking (PA-02, design §3.2). What the client says is a claim;
+         * what the process that holds this socket is, the broker reads.
+         */
+        let declared: HelloDeclaration;
+        try {
+          declared = JSON.parse(await readBody(request)) as HelloDeclaration;
+        } catch {
+          send(400, { error: "invalid-hello", message: "The introduction is not JSON." });
+          return;
+        }
+        if (typeof declared.pid !== "number" || typeof declared.transport !== "string") {
+          send(400, { error: "invalid-hello", message: "An introduction names the process and the transport." });
+          return;
+        }
+        const answer = await principals.hello(declared, socket);
+        if ("refused" in answer) {
+          send(401, { error: "unverified", message: answer.refused });
+          return;
+        }
+        const seen = checked.get(request.socket) ?? new Set<string>();
+        seen.add(answer.connection.token);
+        checked.set(request.socket, seen);
+        /*
+         * The app's own connection, judged the app by its executable's real
+         * path and the build beside it (§3.3): Yam's executable, whose
+         * fingerprint is Yam wherever a copy of it lies, and a process whose
+         * descendants are Yam's (W3A-10).
+         */
+        const proven = answer.connection.principal;
+        if (proven.kind === "person" && proven.channel === "app" && proven.process !== undefined) {
+          yam.learn(proven.process.executable);
+          const facts = await table.read(proven.process.pid).catch(() => undefined);
+          yam.root({ pid: proven.process.pid, ...(facts === undefined ? {} : { start: facts.start }) });
+        }
+        send(200, {
+          connection: answer.connection.token,
+          principal: answer.connection.principal,
+          ...(answer.connection.notAPerson === undefined ? {} : { notAPerson: answer.connection.notAPerson }),
+        });
+        return;
+      }
+
+      const access_ = accessRouteOf(request.method ?? "", request.url ?? "");
+      if (access_ === undefined && (request.method !== "POST" || (request.url !== "/op" && request.url !== "/goodbye" && request.url !== "/decide"))) {
         send(404, { error: "not-found" });
+        return;
+      }
+
+      const presented = request.headers[CONNECTION_HEADER];
+      const connection = principals.connection(typeof presented === "string" ? presented : undefined);
+      if (connection === undefined) {
+        /*
+         * Every client introduces itself first (design §3.2). A client built
+         * before this did not, and the fingerprint already refuses it; one that
+         * skipped it on purpose is refused here, so no request is anonymous.
+         */
+        send(428, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT",
+          "This client did not introduce itself to the broker (POST /hello). Update it to the same build of Yam."));
+        return;
+      }
+      const seen = checked.get(request.socket) ?? new Set<string>();
+      if (!seen.has(connection.token)) {
+        if (!(await principals.holdsSocket(connection, socket.clientPort, socket.serverPort))) {
+          send(401, { error: "unverified", message: "This connection token belongs to another process." });
+          return;
+        }
+        seen.add(connection.token);
+        checked.set(request.socket, seen);
+      }
+      /*
+       * A writer past what it may add to the audit (W1B-26) is refused before
+       * anything is done, and the audit says so once a window. A stop is
+       * never refused — anyone may stop, and a stop only lowers access — nor is
+       * an agent asking about itself, or saying goodbye.
+       */
+      const mine = writersOf(connection);
+      const exempt = access_?.name === "stop" || access_?.name === "status" || request.url === "/goodbye";
+      // Past any of its budgets, it waits for the last of them to open again.
+      const limits = exempt ? [] : mine.map((one) => ({ writer: one, until: budget.over(one) })).filter((one) => one.until !== undefined);
+      const latest = limits.sort((a, b) => b.until!.getTime() - a.until!.getTime())[0];
+      const writer = latest?.writer;
+      const limitedUntil = latest?.until;
+      if (writer !== undefined && limitedUntil !== undefined) {
+        const until = limitedUntil.toISOString();
+        if (limitedSaid.get(writer) !== until) {
+          limitedSaid.set(writer, until);
+          record("access", { event: "audit.limited", writer, until, perHourBytes: budget.perHourBytes, perDayBytes: budget.perDayBytes }, connection);
+        }
+        const message =
+          `This ${connection.principal.kind === "agent" ? "agent" : "command line"} has done more in a short time than Yam keeps a record of, ` +
+          `so Yam is refusing it until ${until}. Nothing was done.`;
+        if (request.url === "/decide") {
+          send(200, { effect: "deny", reason: message, next: { kind: "tell-person", sentence: message } });
+        } else {
+          send(429, refusedEnvelope(makeRequestId(), undefined, "PERMISSION_REQUIRED", message, { kind: "grant", permissions: [] }));
+        }
+        return;
+      }
+      if (access_ !== undefined) {
+        /*
+         * The access operations (design §3.5, §14.1). Who may call each is
+         * settled here, before any of them exists: an agent or an unattributed
+         * process asking for what only a person may do is refused, whatever
+         * the route goes on to do. Wave 1b fills in what a person gets.
+         */
+        if (access_.caller === "person" && connection.principal.kind !== "person") {
+          const refusedId = makeRequestId();
+          recordRefusedAccess(connection, access_.name, request.url, refusedId);
+          send(403, refusedEnvelope(refusedId, undefined, "PERMISSION_REQUIRED", PERSON_ONLY, { kind: "excluded", permissions: [] }));
+          return;
+        }
+        if (access_.name === "watch") {
+          // A person view (design §7.1): the stream is the registration, and ends with it.
+          const asked = new URL(request.url ?? "/", "http://broker").searchParams.get("view");
+          views.open(
+            response,
+            connection.principal.channel ?? "terminal",
+            { requests: requests.list({ status: "pending" }) },
+            asked === "cockpit" ? "cockpit" : "watch",
+            connection.principal.process?.pid,
+          );
+          return;
+        }
+        const handler = ACCESS_HANDLERS[access_.name];
+        if (handler === undefined) {
+          send(501, failedEnvelope(makeRequestId(), undefined, "UNSUPPORTED_OPERATION", `This build of Yam cannot ${access_.description.charAt(0).toLowerCase()}${access_.description.slice(1)} yet.`));
+          return;
+        }
+        let input: Record<string, unknown> = {};
+        try {
+          const text = request.method === "GET" || request.method === "DELETE" ? "" : await readBody(request);
+          input = text.trim() === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+        } catch {
+          send(400, failedEnvelope(makeRequestId(), undefined, "INVALID_ARGUMENT", "The request body is not JSON."));
+          return;
+        }
+        const query = new URL(request.url ?? "/", "http://broker").searchParams;
+        for (const [name, value] of query) input[name] ??= value;
+        const id = /\/(?:requests|grants|agents|known)\/([^/?]+)/.exec(request.url ?? "")?.[1];
+        // `DELETE /access/shares/:session/:agent` (W1B-18): the generated clients send no query.
+        const shared = /^\/access\/shares\/([^/?]+)\/([^/?]+)/.exec(request.url ?? "");
+        if (shared !== null) input = { ...input, session: decodeURIComponent(shared[1]!), agent: decodeURIComponent(shared[2]!) };
+        if (id !== undefined) input["id"] ??= decodeURIComponent(id);
+        // `POST /access/os/:permission` (CA-U06).
+        const permission = /^\/access\/os\/([^/?]+)/.exec(request.url ?? "")?.[1];
+        if (permission !== undefined) input["permission"] ??= decodeURIComponent(permission);
+        /*
+         * The inert rule, here as well as in the views (design §10.2; W2U-69).
+         * While any agent may drive Yam, the app's answers that raise access
+         * are off: an agent that can click Yam's window could answer for the
+         * person. The views drew them so from `yamDrivers`, and this route
+         * took a raising call from the app's channel whatever that said — so
+         * a control drawn live by mistake, or an agent driving the window
+         * that reached the bridge behind it, raised access all the same. The
+         * call is refused, and recorded as refused, with where the person can
+         * answer. The person's own terminal, and lowering access, are as they
+         * were.
+         */
+        if (connection.principal.kind === "person" && connection.principal.channel === "app" && raisesAccess(access_.name, input)) {
+          const drivers = await yamDriversNow();
+          if (drivers.length > 0) {
+            const refused = inertRefusal(drivers);
+            recordRefusedAccess(connection, access_.name, request.url, (refused as { requestId?: string }).requestId ?? makeRequestId());
+            send(403, refused);
+            return;
+          }
+        }
+        /*
+         * And for the terminal views (design §10.2, §16.3; W3B-56): while an
+         * agent may type into a terminal, a raising call from a live cockpit's
+         * or watch's own process may be its keys. The views draw and say them
+         * off; this refuses what reaches the broker anyway. The person's
+         * command line, and lowering access, are as they were.
+         */
+        if (connection.principal.kind === "person" && connection.principal.channel === "terminal" && raisesAccess(access_.name, input) && isTerminalView(connection)) {
+          const typists = terminalTypistsNow();
+          if (typists.length > 0) {
+            const refused = terminalInertRefusal(typists);
+            recordRefusedAccess(connection, access_.name, request.url, (refused as { requestId?: string }).requestId ?? makeRequestId());
+            send(403, refused);
+            return;
+          }
+        }
+        const [code, body] = await handler(connection, input);
+        // The routes a person or the agent itself may call (deny, revoke) refuse inside their handlers.
+        if (code === 403 && connection.principal.kind !== "person") {
+          recordRefusedAccess(connection, access_.name, request.url, (body as { requestId?: string }).requestId ?? makeRequestId());
+        }
+        send(code, body);
+        return;
+      }
+      if (request.url === "/goodbye") {
+        principals.forget(connection.token);
+        send(200, { ok: true });
+        return;
+      }
+
+      if (request.url === "/decide") {
+        /*
+         * An operation that runs outside the broker — a project's run, record or
+         * heal, in the service or in MCP's project tools — asks here and does
+         * what it is told (design §4, T15). The caller enforces the answer; the
+         * question is asked of the one decision point.
+         */
+        let asked: { permission?: unknown; target?: unknown };
+        try {
+          asked = JSON.parse(await readBody(request)) as { permission?: unknown; target?: unknown };
+        } catch {
+          send(400, { error: "invalid-decide", message: "The question is not JSON." });
+          return;
+        }
+        if (typeof asked.permission !== "string" || !(PERMISSION_NAMES as readonly string[]).includes(asked.permission) || typeof asked.target !== "string") {
+          send(400, { error: "invalid-decide", message: "A question names a permission and a target." });
+          return;
+        }
+        // Asked the person, as any other operation is, when the answer is theirs (design §7).
+        const answered = await decideAsking(access, connection, { permission: asked.permission as Permission, target: asked.target }, "decide", {
+          permission: asked.permission,
+          target: asked.target,
+        });
+        if ("allowed" in answered) {
+          send(200, { effect: "allow", reason: answered.access === undefined ? "allowed" : `approved in ${answered.access.request.id}` });
+        } else {
+          const error = (answered.refused as { error: { code: string; message: string; next?: unknown; details?: { kind?: string } } }).error;
+          send(200, { effect: "deny", code: error.code, kind: error.details?.kind, reason: error.message, next: error.next });
+        }
         return;
       }
 
@@ -215,9 +2108,138 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           );
           return;
         }
-        const args = body.args ?? {};
+        /*
+         * A caller that goes away cancels its call from the moment the call
+         * arrives (design §8; W3B-08), and a call can wait in its admission:
+         * while a person is asked about it, for up to ASK_WAIT_MS. Listened for
+         * only once the call was admitted, a caller that went away meanwhile
+         * was never noticed — the person allowed the request, and the batch ran
+         * for an agent that was gone (wave 3b's verification, in the X11 image).
+         */
+        const call = new AbortController();
+        response.once("close", () => {
+          if (!response.writableEnded) call.abort();
+        });
+        const admitted = await admit(access, connection, operation as BrokerOperation, body.args ?? {});
+        const approved = "args" in admitted ? admitted.access : undefined;
+        if (call.signal.aborted && !("refused" in admitted)) {
+          // Gone while it was decided: nothing of it runs, and the log says so.
+          recordOperation(connection, operation as string, body.args ?? {}, refusedEnvelope(makeRequestId(), typeof body.args?.["session"] === "string" ? body.args["session"] : undefined, "SESSION_CLOSED", "The caller went away before this ran, so nothing of it was run."));
+          return;
+        }
+        if ("refused" in admitted) {
+          recordOperation(connection, operation as string, body.args ?? {}, admitted.refused, admitted.audit);
+          send(200, admitted.refused);
+          return;
+        }
+        const gated = gate(connection, operation as BrokerOperation, admitted.args);
+        if ("refused" in gated) {
+          recordOperation(connection, operation as string, body.args ?? {}, gated.refused, admitted.audit);
+          send(200, gated.refused);
+          return;
+        }
+        // Sessions belong to whoever opened them (PA-15): after today's rules, so their refusals stay byte for byte.
+        const notYours = await sessionUse(access, connection, operation as BrokerOperation, gated.args);
+        if (notYours !== undefined) {
+          recordOperation(connection, operation as string, body.args ?? {}, notYours, admitted.audit);
+          send(200, notYours);
+          return;
+        }
+        const args: Record<string, unknown> = { ...gated.args };
+        if (operation === "connect") args["owner"] = ownerOf(connection);
+        else delete args["owner"];
+        if (typeof args["session"] === "string") sessions.touch(args["session"]);
         const needsAdapterInfo = operation === "connect" || operation === "targets";
-        send(200, await run(context, needsAdapterInfo ? withAdapterInfo(args) : args));
+        /*
+         * An agent's call can be cancelled by a stop (design §8): at its next
+         * cancellation point where the adapter has one, and otherwise by not
+         * waiting for it — its outcome is then unknown, and said so.
+         */
+        const owner = principals.agentOf(connection)?.id;
+        if (owner !== undefined) running.set(owner, (running.get(owner) ?? new Set()).add(call));
+        /*
+         * A caller that goes away mid-call cancels it (design §8): a batch
+         * holding a button for its agent ran on to its end after the agent's
+         * host was killed — 8 s, its own wait — because the broker counts an
+         * agent gone only when its connection record lapses (wave 3b's
+         * scenario 10, in the X11 image). The answer's connection closing
+         * before it is written is the caller gone: listened for as the call
+         * arrived, above.
+         */
+        const cancelled = new Promise<Record<string, unknown>>((done) =>
+          call.signal.addEventListener("abort", () =>
+            done(
+              failedEnvelope(
+                makeRequestId(),
+                typeof args["session"] === "string" ? args["session"] : undefined,
+                "OUTCOME_UNKNOWN",
+                response.destroyed ? "The caller went away while this was running; whether it took effect is unknown." : "Agents were stopped while this was running; whether it took effect is unknown.",
+              ),
+            ),
+          ),
+        );
+        let answer: unknown;
+        try {
+          answer = await Promise.race([
+            run({ ...context, signal: call.signal }, needsAdapterInfo ? withAdapterInfo(args, connection) : args),
+            cancelled,
+          ]);
+        } finally {
+          if (owner !== undefined) running.get(owner)?.delete(call);
+        }
+        answer = visibleOnly(connection, operation as BrokerOperation, args, answer);
+        if (operation === "connect" && connection.principal.kind === "agent") {
+          const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
+          const opened = typeof sessionId === "string" ? sessions.get(sessionId)?.surface : undefined;
+          const excluded = await excludedSession(access, connection, args, opened);
+          if (excluded !== undefined && typeof sessionId === "string") {
+            // Closed unused, and the agent told why (design §10.2).
+            await DISPATCH.close(context, { session: sessionId }).catch(() => undefined);
+            recordOperation(connection, operation as string, body.args ?? {}, excluded);
+            send(200, excluded);
+            return;
+          }
+        }
+        /*
+         * A session on Yam that an agent or a script opened, because a person
+         * named Yam for it, turns the app's answers off for as long as it is
+         * open (W2U-27): asked now, as a share is asked when it is made.
+         */
+        if (operation === "connect" && connection.principal.kind !== "person") {
+          const sessionId = (answer as { result?: { sessionId?: unknown } }).result?.sessionId;
+          const entry = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
+          if (entry !== undefined && (await drivesYam(access, entry))) onYam.add(entry.sessionId);
+        }
+        // Asked and approved within the wait: the result says so (design §7.3).
+        if (approved !== undefined && answer !== null && typeof answer === "object") {
+          answer = { ...(answer as Record<string, unknown>), access: { request: approved.request.id, decision: approved.decision } };
+        }
+        recordOperation(connection, operation as string, body.args ?? {}, answer, admitted.audit);
+        // What a person view shows as it happens (design §16.4): who holds what, and a screen captured.
+        const succeeded = (answer as { status?: string } | null)?.status === "succeeded";
+        if (succeeded && operation === "control" && (args["action"] === "take" || args["action"] === "release")) {
+          views.broadcast("control.changed", { session: args["session"], action: args["action"], by: connection.principal.label });
+        }
+        if (succeeded && operation === "screenshot") views.broadcast("screenshot.taken", { session: args["session"], by: connection.principal.label });
+        /*
+         * Input dispatched, once a batch (design §16.4): what the chip's
+         * "controlling" state is drawn from, for ten seconds after it (§16.2),
+         * with the applications it reached — those its grants covered.
+         */
+        if (operation === "input") {
+          const outcomes = ((answer as { result?: { outcomes?: Array<{ status: string; application?: string }> } } | null)?.result?.outcomes ?? []);
+          if (outcomes.some((one) => one.status === "succeeded")) {
+            lastInput = {
+              session: String(args["session"]),
+              by: connection.principal.label,
+              ...(owner === undefined ? {} : { agent: owner }),
+              applications: [...new Set(outcomes.filter((one) => one.status === "succeeded" && one.application !== undefined).map((one) => one.application!))],
+              at: new Date((options.now ?? Date.now)()).toISOString(),
+            };
+            views.broadcast("input.dispatched", lastInput);
+          }
+        }
+        send(200, answer);
       } catch (error) {
         /*
          * The envelope even here, and an honest code. A body that would not
@@ -236,7 +2258,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
           ),
         );
       }
-    })();
+    })().catch((error: unknown) => {
+      /*
+       * A route that throws answers, and the broker goes on (W1B-21): an
+       * unhandled rejection ends a Node process, and a damaged audit file
+       * under a person's `yam access log --verify`, or a state directory that
+       * could not hold a stop, ended the broker every agent and view was using.
+       */
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      const text = JSON.stringify(
+        failedEnvelope(makeRequestId(), undefined, "OUTCOME_UNKNOWN", `Yam could not finish this: ${error instanceof Error ? error.message : String(error)}. Whether any of it took effect is unknown.`),
+      );
+      response.writeHead(500, { "content-type": "application/json", "content-length": Buffer.byteLength(text) });
+      response.end(text);
+    });
   });
 
   await new Promise<void>((done, fail) => {
@@ -246,29 +2284,287 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
   touch();
 
   const { port } = server.address() as AddressInfo;
+  const registries =
+    options.register === undefined || options.register === false
+      ? []
+      : [
+          ...new Set([
+            registryOf(),
+            ...(typeof options.register === "object" && options.register.account === true ? [registryDir()] : []),
+          ]),
+        ];
+  const unregisters = registries.map((dir) =>
+    registerBroker(
+      {
+        pid: process.pid,
+        url: `http://127.0.0.1:${port}`,
+        token: options.token,
+        stateDir,
+        startedAt: new Date().toISOString(),
+        ...(options.startedBy === undefined ? {} : { startedBy: options.startedBy }),
+      },
+      dir,
+    ),
+  );
   return {
     url: `http://127.0.0.1:${port}`,
     server,
     sessions,
+    principals,
+    sweep,
     async close() {
       if (idle !== undefined) clearTimeout(idle);
+      clearInterval(sweeper);
+      unwatchFile(stopFile, onStopFile);
+      views.close();
+      for (const unregister of unregisters) unregister();
       await sessions.closeAll();
       await new Promise<void>((done) => server.close(() => done()));
     },
   };
 }
 
-/** Ask a running broker to perform one operation. */
+/**
+ * A broker reached under a declared identity (design §3.2).
+ *
+ * `hello` is what the client says it is; the broker decides what it is. A
+ * descriptor without one introduces itself as this process, claiming to be the
+ * person at a terminal — which the broker grants only to a process that proves
+ * it (§3.3) and answers as unattributed otherwise.
+ */
+export interface BrokerAddress {
+  readonly url: string;
+  readonly token: string;
+  readonly hello?: Omit<HelloDeclaration, "pid"> & { readonly pid?: number };
+  /**
+   * Which of this process's identities this is, when it has several of the
+   * same kind: one HTTP MCP server introduces each of its MCP sessions
+   * separately (design §3.5). Not sent; it keeps their connections apart.
+   */
+  readonly instance?: string;
+}
+
+/** The connection token this process holds per broker and identity. */
+const connections = new Map<string, Promise<{ connection: string; principal: unknown; notAPerson?: string }>>();
+
+const identityKey = (address: BrokerAddress): string =>
+  `${address.url}\u0000${address.token}\u0000${address.instance ?? ""}\u0000${JSON.stringify(address.hello ?? null)}`;
+
+/**
+ * Introduce this process to a broker, or answer the introduction already made.
+ * `signal` ends an introduction this call makes, as a call with a time limit
+ * gives it (W3A-45); one that ends is forgotten, and the next call introduces
+ * this process again.
+ */
+export async function helloBroker(address: BrokerAddress, signal?: AbortSignal): Promise<{ connection: string; principal: unknown; notAPerson?: string }> {
+  const key = identityKey(address);
+  let made = connections.get(key);
+  if (made === undefined) {
+    const declaration: HelloDeclaration = {
+      kind: "person",
+      channel: "terminal",
+      transport: "cli",
+      ...(address.hello ?? {}),
+      pid: address.hello?.pid ?? process.pid,
+    };
+    made = (async () => {
+      const response = await fetch(`${address.url}/hello`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json" },
+        body: JSON.stringify(declaration),
+        ...(signal === undefined ? {} : { signal }),
+      });
+      const body = (await response.json()) as { connection?: string; principal?: unknown; message?: string; notAPerson?: string };
+      if (!response.ok || typeof body.connection !== "string") {
+        throw new Error(`The broker refused this process's introduction: ${body.message ?? response.status}`);
+      }
+      // Why a claim to be the person was not taken, for `yam access` to say (design §3.3).
+      return { connection: body.connection, principal: body.principal, ...(body.notAPerson === undefined ? {} : { notAPerson: body.notAPerson }) };
+    })();
+    connections.set(key, made);
+    made.catch(() => connections.delete(key));
+  }
+  return await made;
+}
+
+/**
+ * How long a goodbye waits for the broker (W3B-42): a server leaving is not
+ * held open by a broker that does not answer, which notices the server gone at
+ * its next sweep instead.
+ */
+const GOODBYE_WAIT_MS = 3_000;
+
+/** Tell a broker this identity is leaving (an MCP session closing). */
+export async function goodbyeBroker(address: BrokerAddress): Promise<void> {
+  const key = identityKey(address);
+  const made = connections.get(key);
+  if (made === undefined) return;
+  connections.delete(key);
+  const signal = AbortSignal.timeout(GOODBYE_WAIT_MS);
+  try {
+    const { connection } = await Promise.race([made, new Promise<never>((_, fail) => signal.addEventListener("abort", () => fail(signal.reason as Error)))]);
+    await fetch(`${address.url}/goodbye`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection },
+      signal,
+    });
+  } catch {
+    // A broker that is gone has forgotten us already; one that did not answer in time finds the server gone.
+  }
+}
+
+/**
+ * Ask the decision point about an operation that runs outside the broker — a
+ * project's run, record or heal (design §4). The caller enforces the answer.
+ */
+export async function decideBroker(
+  address: BrokerAddress,
+  permission: string,
+  target: string,
+): Promise<{ effect: "allow" | "deny"; reason: string; code?: string; next?: Record<string, unknown> }> {
+  const { connection } = await helloBroker(address);
+  const response = await fetch(`${address.url}/decide`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${address.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+    body: JSON.stringify({ permission, target }),
+  });
+  if (!response.ok) return { effect: "deny", reason: `The broker would not decide (${String(response.status)}).` };
+  return (await response.json()) as { effect: "allow" | "deny"; reason: string; code?: string; next?: Record<string, unknown> };
+}
+
+/**
+ * Call one of the broker's access routes (design §14.1), as whoever
+ * `address.hello` says. Answers the status and the body; a body that is not
+ * JSON is answered as text.
+ *
+ * `within` is how long the broker has to answer, its introduction included
+ * (W3A-45): past it the call is let go and fails, saying the broker did not
+ * answer. None by default — a person's own answer, a pairing, an export take
+ * as long as they take — and the views give their reads one: a broker that
+ * took the connection and never answered held them, and the app's chip with
+ * them, for as long as Node would wait.
+ */
+export async function accessBroker(
+  address: BrokerAddress,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: Record<string, unknown>,
+  options: { readonly within?: number } = {},
+): Promise<{ status: number; body: unknown }> {
+  const limit = options.within === undefined ? undefined : answerWithin(options.within);
+  const signal = limit?.signal;
+  const send = async (): Promise<Response> => {
+    const { connection } = await untilAborted(helloBroker(address, signal), signal);
+    return await fetch(`${address.url}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${address.token}`,
+        [CONNECTION_HEADER]: connection,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  };
+  try {
+    let response = await send();
+    if (response.status === 428) {
+      connections.delete(identityKey(address));
+      response = await send();
+    }
+    const text = await response.text();
+    try {
+      return { status: response.status, body: JSON.parse(text) as unknown };
+    } catch {
+      return { status: response.status, body: text };
+    }
+  } catch (error) {
+    // Let go because the time ran out: said as that, whatever the fetch threw.
+    if (signal?.aborted === true) throw signal.reason;
+    throw error;
+  } finally {
+    limit?.clear();
+  }
+}
+
+/** A signal that ends a call after `ms`, with why in a person's words (W3A-45). */
+function answerWithin(ms: number): { readonly signal: AbortSignal; clear(): void } {
+  const controller = new AbortController();
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const timer = setTimeout(() => controller.abort(new Error(`Yam's broker did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`)), ms);
+  timer.unref?.();
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
+/** `work`, or the signal's reason as soon as it aborts: an introduction another call made may have no limit of its own. */
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return await work;
+  if (signal.aborted) throw signal.reason;
+  return await new Promise<T>((resolve, reject) => {
+    const stop = (): void => reject(signal.reason as Error);
+    signal.addEventListener("abort", stop, { once: true });
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", stop);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", stop);
+        reject(error as Error);
+      },
+    );
+  });
+}
+
+/**
+ * Open the broker's event stream (design §16.4), as a person view. Answers the
+ * response, whose body is server-sent events; a caller that is not a person is
+ * answered 403 and no stream.
+ */
+export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal, view?: "cockpit" | "watch"): Promise<Response> {
+  const { connection } = await helloBroker(address);
+  // Which person view this is, for the Access screen's count (design §16.1).
+  return await fetch(`${address.url}/access/events${view === undefined ? "" : `?view=${view}`}`, {
+    headers: { authorization: `Bearer ${address.token}`, [CONNECTION_HEADER]: connection, accept: "text/event-stream" },
+    ...(signal === undefined ? {} : { signal }),
+  });
+}
+
+/**
+ * Ask a running broker to perform one operation, as whoever `address.hello` says.
+ *
+ * `signal` is the caller's own cancellation: aborted, the request is let go,
+ * and the broker, seeing its caller gone, cancels the operation where it
+ * stands (design §8, §12.1) — a batch at its next event, what it holds let go.
+ */
 export async function callBroker(
-  descriptor: { url: string; token: string },
+  descriptor: BrokerAddress,
   operation: BrokerOperation,
   args: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<unknown> {
-  const response = await fetch(`${descriptor.url}/op`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${descriptor.token}`, "content-type": "application/json" },
-    body: JSON.stringify({ operation, args }),
-  });
+  const send = async (): Promise<Response> => {
+    const { connection } = await helloBroker(descriptor, signal);
+    return await fetch(`${descriptor.url}/op`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${descriptor.token}`,
+        "content-type": "application/json",
+        [CONNECTION_HEADER]: connection,
+      },
+      body: JSON.stringify({ operation, args }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  };
+  let response = await send();
+  /*
+   * A broker that restarted under the same descriptor has forgotten every
+   * introduction; introduce this process again, once.
+   */
+  if (response.status === 428) {
+    connections.delete(identityKey(descriptor));
+    response = await send();
+  }
   return (await response.json()) as unknown;
 }
 
@@ -382,4 +2678,18 @@ export async function brokerState(
     return { state: "busy" };
   }
   return { state: "gone" };
+}
+
+/**
+ * Whether a presented secret is the expected one, in a time that does not
+ * depend on where the two first differ (PA-20, the assessment's defect 3: this
+ * was `!==`, which returns at the first wrong character). Both sides are
+ * hashed first, so their lengths are always equal — `timingSafeEqual` throws on
+ * unequal lengths, and checking the length first would itself say something.
+ */
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }

@@ -80,7 +80,14 @@ export function redactString(policy: RedactionPolicy, value: string, session?: s
   };
   for (const literal of literals) {
     if (literal.length < SHORTEST_SUBSTRING_SECRET) continue;
-    splitBy((text) => text.split(literal));
+    /*
+     * As written and however an address encodes it (W1B-22): the audit has
+     * withheld every form since W1B-22, and an answer only the one written,
+     * so a failure that quoted the address it was sent to — `new URL(…)`
+     * writes a space as %20, a form as + — kept the secret (W2U-55).
+     */
+    const forms = secretPattern(literal);
+    splitBy((text) => text.split(forms));
   }
   for (const pattern of policy.patterns) {
     const every = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
@@ -151,8 +158,130 @@ export function withholdSecrets(
     describesSecretField(evidence.describe) ||
     (evidence.failClosed === true && evidence.describe === undefined);
   if (withhold && typeof out["value"] === "string" && out["value"] !== "") out["value"] = REDACTED;
+  /*
+   * A secret typed key by key (PA-13, design §9): one printable key matches no
+   * declared secret on its own, so each would be kept, one call at a time,
+   * and the secret could be read back in order. A call that declares secrets
+   * keeps no printable key it presses; a named one (`Enter`, `ctrl+s`) stays.
+   */
+  if ((evidence.secrets ?? []).length > 0 && isPrintableKey(out["key"])) out["key"] = REDACTED;
   return out;
 }
+
+/** A key code that types a character (the `KeyboardEvent.code` names adapters accept). */
+const TYPING_CODE =
+  /^(?:Key[A-Za-z]|Digit\d|Numpad\d|Numpad(?:Add|Subtract|Multiply|Divide|Decimal|Comma|Equal)|Space|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+/**
+ * An X keysym that types one character (design §12.2): the display's keys are
+ * named so — `minus`, `exclam`, `at`, the keypad's `KP_4` — and an agent
+ * pressing a secret key by key names them so. Matched without regard to case,
+ * as the display's key table is. `KP_Enter` types none, and is not here.
+ */
+const TYPING_KEYSYM =
+  /^(?:space|spacebar|minus|equal|bracketleft|bracketright|backslash|semicolon|apostrophe|grave|comma|period|slash|exclam|at|numbersign|dollar|percent|asciicircum|ampersand|asterisk|parenleft|parenright|underscore|plus|braceleft|braceright|bar|colon|quotedbl|less|greater|question|asciitilde|kp_\d|kp_(?:add|subtract|multiply|divide|decimal|equal|separator|space))$/i;
+/**
+ * Modifiers under which a key still types a character: Shift, and Alt, Option
+ * or AltGr, which type a layout's second set — by every name the display
+ * driver reads them by: `Shift_L`, `Alt_R`, `Meta_L` (an Alt there) and Caps
+ * Lock (W3B-39's second re-check: `Shift_L+p` typed P and was kept by name).
+ */
+const TYPING_MODIFIER = /^(?:shift|alt|option|altgr|altgraph|shift_[lr]|alt_[lr]|meta_[lr]|caps_lock|capslock)$/i;
+
+/** What a withheld secret reads as. */
+const WITHHELD = "[secret]";
+
+/**
+ * Text with every declared secret withheld, as written and however an address
+ * encodes it (W1B-22): each character as itself or percent-encoded, in either
+ * case, once or twice, and a space as `+` too. An empty secret withholds
+ * nothing.
+ *
+ * In any case of its letters (W3A-72): an address's parser writes its host in
+ * lower case — new URL() in adapter-http, the broker's own name for a session —
+ * and a host is the same in any case, so a secret declared in a host was kept,
+ * lower-cased, in a failure, the session's events and its name.
+ */
+export function withoutSecrets(text: string, secrets: readonly string[]): string {
+  let out = text;
+  for (const secret of secrets) {
+    if (secret !== "") out = out.replace(secretPattern(secret), WITHHELD);
+  }
+  return out;
+}
+
+/**
+ * Which characters of `text` `withoutSecrets` withholds, one flag for each
+ * UTF-16 unit: those a secret matched, and those a later secret matched
+ * together with what an earlier one put in its place — the passes run in
+ * order, as `withoutSecrets` runs them. What a request may not hide is asked
+ * of this (W2-21).
+ */
+export function withheldAt(text: string, secrets: readonly string[]): boolean[] {
+  const withheld = text.split("").map(() => false);
+  // The text as each pass leaves it, every unit knowing where it came from; a placeholder came from nowhere.
+  let units: Array<{ readonly unit: string; readonly from?: number }> = text.split("").map((unit, from) => ({ unit, from }));
+  for (const secret of secrets) {
+    if (secret === "") continue;
+    const current = units.map((one) => one.unit).join("");
+    const next: typeof units = [];
+    let done = 0;
+    for (const match of current.matchAll(secretPattern(secret))) {
+      const end = match.index + match[0].length;
+      next.push(...units.slice(done, match.index));
+      for (const one of units.slice(match.index, end)) if (one.from !== undefined) withheld[one.from] = true;
+      next.push(...WITHHELD.split("").map((unit) => ({ unit })));
+      done = end;
+    }
+    units = [...next, ...units.slice(done)];
+  }
+  return withheld;
+}
+
+/** One byte percent-encoded, in either case, or encoded twice (`%2F`, `%2f`, `%252F`). */
+const encodedByte = (byte: number): string =>
+  `%(?:25)?${[...byte.toString(16).padStart(2, "0")].map((digit) => (/[a-f]/.test(digit) ? `[${digit}${digit.toUpperCase()}]` : digit)).join("")}`;
+
+/** A secret, character by character, in every form `withoutSecrets` withholds. */
+function secretPattern(secret: string): RegExp {
+  const encoder = new TextEncoder();
+  const parts = [...secret].map((char) => {
+    const literal = char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const encoded = [...encoder.encode(char)].map(encodedByte).join("");
+    return `(?:${literal}|${encoded}${char === " " ? "|\\+" : ""})`;
+  });
+  return new RegExp(parts.join(""), "gi");
+}
+
+/**
+ * A key that types a character, as against a named key or a shortcut: one
+ * character, a key code that types one (`KeyH`, `Digit2`, `Space`), or either
+ * with Shift alone held (`Shift+H`). Only one character used to count, so a
+ * secret pressed as `Shift+H`, `KeyU`, `Space` was kept key by key by name
+ * (W1B-12). A chord with Control, Alt or Meta is a shortcut, kept by name.
+ */
+export function isPrintableKey(key: unknown): key is string {
+  if (typeof key !== "string") return false;
+  if ([...key].length === 1) return true;
+  /*
+   * However it is spelled (W1B-22): `Shift + H` with spaces, which the AX
+   * adapter trims, a numpad operator, and a key under Alt, Option or AltGr,
+   * which types a character on macOS and on many layouts — each was kept by
+   * name, key by key. A chord with Control or Meta is a shortcut.
+   */
+  const parts = key.split("+").map((one) => one.trim());
+  const last = parts[parts.length - 1]!;
+  /*
+   * And what is not a named key that types nothing is taken to type (W3B-39's
+   * re-check): the display reads any keysym name, so `adiaeresis`, `eacute`,
+   * `Cyrillic_a` and `U00FC` each type a letter, and were kept by name.
+   */
+  const types = [...last].length === 1 || TYPING_CODE.test(last) || TYPING_KEYSYM.test(last) || !NAMED_KEY.test(last);
+  return types && parts.slice(0, -1).every((one) => TYPING_MODIFIER.test(one));
+}
+
+/** The keys that type no character, by any name a driver takes: what a step may keep by name. */
+const NAMED_KEY =
+  /^(?:Return|Enter|KP_Enter|Tab|ISO_Left_Tab|BackSpace|Backspace|Delete|Del|KP_Delete|Escape|Esc|Insert|KP_Insert|Home|End|Prior|Next|Page_Up|Page_Down|PageUp|PageDown|Left|Right|Up|Down|Arrow(?:Left|Right|Up|Down)|KP_(?:Left|Right|Up|Down|Home|End|Prior|Next|Page_Up|Page_Down|Begin)|F\d{1,2}|(?:Shift|Control|Ctrl|Alt|Meta|Super|Hyper)(?:_[LR])?|Cmd|Command|Option|Win|AltGr|AltGraph|Caps_Lock|CapsLock|Num_Lock|NumLock|Scroll_Lock|ScrollLock|Print|PrintScreen|Sys_Req|Pause|Break|Menu|ContextMenu|Clear|Help|Undo|Redo|Find|Cancel|XF86\w+|Multi_key|Mode_switch|ISO_Level3_Shift)$/i;
 
 /**
  * What a call about a secret field may keep of the field's own value (SF-15).

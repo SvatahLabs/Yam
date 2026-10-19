@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { isSecretField, type ElementDescription } from "@svatah/yam-schema";
 import {
   actionCommands,
+  drawnFindings,
   secretField,
   shellWord,
   SECRET_PLACEHOLDER,
@@ -158,8 +159,11 @@ describe("the MCP call is the same act (SF-07)", () => {
 
 describe("the notes say what will stop either working (SF-10, SF-13)", () => {
   it("says a reference belongs to its snapshot and expires when the page changes", () => {
-    const { notes } = actionCommands({ session: "s_1", action: "click", ref: "r2", snapshotId: "snap_1" });
-    expect(notes[0]).toContain("snap_1");
+    const { cli, notes } = actionCommands({ session: "s_1", action: "click", ref: "r2", snapshotId: "snap_1" });
+    // The snapshot is the command's to name (--snapshot snap_1); the note says which one in words (W2U-62).
+    expect(cli).toContain("--snapshot snap_1");
+    expect(notes[0]).toContain("belongs to the snapshot the command names");
+    expect(notes[0]).not.toContain("snap_1");
     expect(notes[0]).toContain("expires when the page changes");
     expect(notes.join(" ")).toContain("`surface_act` names no snapshot");
   });
@@ -174,6 +178,22 @@ describe("the notes say what will stop either working (SF-10, SF-13)", () => {
     });
     expect(notes.join(" ")).toContain("agent-1 holds this target");
     expect(notes.join(" ")).toContain("`yam surface check`");
+  });
+
+  /*
+   * W2U-17, W2U-62. The notes are drawn under *What Copy command and Copy MCP
+   * call copy*, a disclosure no fixture state opens, so the words pass never
+   * read them: one ended "(SF-13)", one said the reference "belongs to
+   * snapshot snap_1", and the commands in them were drawn with their
+   * backticks. Every note any act can bring, as the app draws it, through
+   * every rule. Not a fixture state that opens the disclosure: the command and
+   * the MCP call drawn above the notes carry the session's and the snapshot's
+   * ids because they are what is copied, and the words check would name them.
+   */
+  it("says nothing the words check would name, in any note (W2U-17, W2U-62)", () => {
+    const every = actionCommands({ session: "s_1", action: "type", ref: "r2", snapshotId: "snap_1", args: { value: "x" }, secret: true, holder: "Claude Code (MCP)", verify: true }).notes;
+    expect(every.length, "a note that never shows is not checked").toBeGreaterThanOrEqual(5);
+    expect(every.flatMap((note) => drawnFindings(note)).map((one) => `${one.rule} "${one.match}": ${one.text}`)).toEqual([]);
   });
 });
 

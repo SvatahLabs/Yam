@@ -132,6 +132,11 @@ export class BrokenAdapter implements AgentSurface {
         restore: true,
         // An overclaiming adapter claims this too, which is the point of the fixture.
         windowChrome: true,
+        // Computer control is the display adapter's alone (computer-control design §10).
+        pointer: false,
+        keyboard: false,
+        clipboard: false,
+        hitTest: false,
       };
     }
     return { ...NO_CAPABILITIES, restore: true };

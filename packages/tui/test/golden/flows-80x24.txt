@@ -1,10 +1,10 @@
- yam Flows  yam-… 7 files · 22 stories · 30 bindings, 1 unverified  live  80×24
+ yam Flows        7 files · 22 stories · 30 bindings, 1 unverified  live  80×24
  s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  ›
 ┌──────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Flows                  │┃ 2 flows/guards-and-compensation.flow             ┃
 │ booking-comp… not run    │┃ ▌  1   // Guards and compensation, end to end …▓ ┃
 │ booking-work… not run    │┃   2   //                                       ▓ ┃
-│ execution.fl… not run    │┃   3   // `booking-compensation.flow` beside th…▓ ┃
+│ execution.fl… not run    │┃   3   // `booking-compensation.flow` beside th…░ ┃
 │ aborted    run 12 h ago  │┃   4   // faithful sibling of `execution.flow`.…░ ┃
 │ natural_lang… not run    │┃   5   // the two guarantees T5.4 is about, on …░ ┃
 │ simple.flow   not run    │┃   6   //                                       ░ ┃
@@ -17,8 +17,8 @@
 └──────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                       │
-│ 0     W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, wh… │
-│ 0     W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, w… │
+│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, w…▓ │
+│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, …░ │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
+ 3 Inspect has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

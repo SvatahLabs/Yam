@@ -13,7 +13,8 @@
  * every button is named and id'd (P8-F3), and a packaged app that cannot resolve
  * a Node runtime renders an alert naming the three places it looked (§13.6).
  */
-import { Alert, Button } from "@svatah/yam-ui";
+import { Button, FailureNotice } from "@svatah/yam-ui";
+import { failureWords } from "@svatah/yam-screens";
 import { useEffect, useState } from "react";
 import { bridge } from "../bridge.js";
 import { a11yVariant } from "../a11y-variant.js";
@@ -63,9 +64,13 @@ export function Welcome({
           <span className="sv-brand-mark" aria-hidden="true" />
           Yam
         </span>
+        {/*
+          In a person's words (W3A-89): it said "A project directory is the only
+          source of truth" and "a file the CLI also reads or writes".
+        */}
         <p className="sv-empty">
-          A project directory is the only source of truth. Everything this window shows is a file
-          the CLI also reads or writes.
+          A project is a folder of files. Everything this window shows is in them, and yam in a
+          terminal reads and writes the same files.
         </p>
       </header>
 
@@ -75,10 +80,15 @@ export function Welcome({
           §16). The `id` is what survives — it is the `automationId` the desktop
           adapters read, and the healing case's ground-truth key.
         */}
+        {/*
+          The one thing to press (W3A-89): once a project did not open, the
+          alert's "Choose another folder" is, and this steps back — both did the
+          same, both drawn as the thing to press.
+        */}
         <Button
           id="project-open"
           label={a11yVariant() === 1 ? "Choose a project…" : "Open a project…"}
-          variant="primary"
+          variant={error === undefined ? "primary" : "default"}
           onPress={() => void choose()}
         />
         {recent.slice(0, 3).map((one, at) => (
@@ -92,10 +102,17 @@ export function Welcome({
         ))}
       </div>
 
+      {/*
+        What happened and what to do (CA-X05, EX-05): the catalogue's sentence,
+        another folder to choose, and the service's own words behind Details.
+      */}
       {error === undefined ? null : (
-        <Alert id="project-error" tone="fail">
-          {error}
-        </Alert>
+        <FailureNotice
+          id="project-error"
+          sentence={failureWords(error, "Yam could not open that project. Choose it again, or another one.").sentence}
+          action={{ id: "project-error-choose", label: "Choose another folder", onPress: () => void choose() }}
+          details={error}
+        />
       )}
 
       {log.length === 0 ? null : (

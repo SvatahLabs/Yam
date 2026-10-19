@@ -19,7 +19,7 @@ import { SCREEN_IDS, screenById, type ScreenId, type ScreenParams } from "@svata
 import type { ScreenService } from "@svatah/yam-screens";
 import { DEFAULT_SCREEN, keyMap } from "./keys.js";
 import { App } from "./app.js";
-import { asJson, loadUi } from "./model.js";
+import { asJson, loadUi, type UiState } from "./model.js";
 
 export { App } from "./app.js";
 export { PANES, asJson, loadUi, focusPane, moveCursor, nextPane, resize } from "./model.js";
@@ -89,8 +89,11 @@ export interface UiOptions {
  * what makes T9.4's Validate checkable: "its `--json` output equals the model's
  * state", and a cockpit that had massaged a number for the terminal would fail
  * the comparison.
+ *
+ * Answers what it printed, so the command can exit failed for a screen that
+ * did not load (W2-26): its state says why, and the exit code says that it did.
  */
-export async function printJson(options: UiOptions): Promise<void> {
+export async function printJson(options: UiOptions): Promise<UiState> {
   const out = options.out ?? ((text: string) => process.stdout.write(`${text}\n`));
   const ui = await loadUi(
     options.service,
@@ -99,6 +102,7 @@ export async function printJson(options: UiOptions): Promise<void> {
     options.connection,
   );
   out(JSON.stringify(asJson(ui), null, 2));
+  return ui;
 }
 
 /**

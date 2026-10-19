@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { SCHEMA_VERSION, PUBLISHED_SCHEMAS, generateJsonSchemas, schemaFileName } from "../src/index.js";
+import { SCHEMA_VERSION, PUBLISHED_SCHEMAS, generateJsonSchemas, inputOutcomeSchema, schemaFileName } from "../src/index.js";
 
 const JSON_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "json");
 
@@ -103,5 +103,25 @@ describe("the automation fields Draft 2 added survive generation", () => {
     const target = read("target-ref");
     expect(target).toContain("desktop");
     expect(target).toContain("window");
+  });
+});
+
+describe("the display input's outcome (computer-control design §7.3, §12.1)", () => {
+  it("carries a refusal's next step and details: a stale point offers a fresh screenshot (CC-08; W3A-39)", () => {
+    const stale = {
+      index: 0,
+      type: "click",
+      status: "refused",
+      code: "STALE_REFERENCE",
+      reason: "Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.",
+      next: { kind: "screenshot" },
+      details: { kind: "frame" },
+    };
+    expect(inputOutcomeSchema.parse(stale)).toEqual(stale);
+    const published = JSON.parse(readFileSync(join(JSON_DIR, schemaFileName("surface.display-input-result")), "utf8")) as unknown;
+    const text = JSON.stringify(published);
+    expect(text, "the published outcome has no next").toContain('"next"');
+    expect(text).toContain('"screenshot"');
+    expect(text, "the published outcome has no details").toContain('"details"');
   });
 });

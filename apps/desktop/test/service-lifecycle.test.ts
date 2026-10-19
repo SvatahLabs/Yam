@@ -12,11 +12,13 @@
  * connection afterwards is the renderer's business (`test/parity.test.ts`).
  */
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { request as httpRequest } from "node:http";
 import {
+  APP_SECRET,
   isStale,
   lockPathFor,
   parseHandshake,
@@ -184,6 +186,36 @@ describe("opening the fixture project (T3.6)", () => {
       fetch(`${url}/project`, { headers: { authorization: `Bearer ${token}` } }),
     ).rejects.toThrow();
   }, 120_000);
+
+  it("hands the service this launch's secret, which is what lets the renderer in (CA-F03)", async () => {
+    const running = await startOrAdopt({ project: PROJECT, userDataDir: fresh(), cli: CLI, runtime: RUNTIME });
+    started.push(running);
+    const knock = (headers: Record<string, string>): Promise<number> =>
+      new Promise((done, fail) => {
+        const url = new URL(`${running.connection.url}/project`);
+        const call = httpRequest(
+          { host: url.hostname, port: url.port, path: url.pathname, headers: { authorization: `Bearer ${running.connection.token}`, ...headers } },
+          (response) => {
+            response.resume();
+            response.on("end", () => done(response.statusCode ?? 0));
+          },
+        );
+        call.on("error", fail);
+        call.end();
+      });
+    // The renderer is a file:// page: `Origin: null`, with the header the main process adds.
+    expect(await knock({ origin: "null", "x-yam-app": APP_SECRET })).toBe(200);
+    expect(await knock({ origin: "null" })).toBe(403);
+    expect(await knock({ origin: "null", "x-yam-app": "x".repeat(43) })).toBe(403);
+  }, 120_000);
+
+  it.skipIf(process.platform === "win32")("writes the lock, which holds the token, owner-only (PA-20)", () => {
+    const path = lockPathFor(fresh(), PROJECT);
+    writeLock(path, { url: "http://127.0.0.1:1", token: "secret", project: resolve(PROJECT), pid: 1 });
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+    expect(readLock(path)?.token).toBe("secret");
+  });
 
   it("clears a stale lock rather than adopting a service that is gone", async () => {
     const dir = fresh();

@@ -18,8 +18,8 @@
  * failing the line.
  */
 import { useState } from "react";
-import { Alert, Button, Field, Pill, Table } from "@svatah/yam-ui";
-import type { SessionMode, SessionState } from "@svatah/yam-screens";
+import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -36,8 +36,14 @@ const envelope = <T,>(state: SessionState, half: T, screen: string): T =>
     ...(state.error === undefined ? {} : { error: state.error }),
   }) as T;
 
+/* With Do's recording on it, which its toolbar's Record and Stop recording read. */
 const surfaceOf = (state: SessionState): DrawnSurfaceLoad =>
-  envelope(state, state.surface, "session") as DrawnSurfaceLoad;
+  ({
+    ...envelope(state, state.surface, "session"),
+    ...(state.recording === undefined ? {} : { recording: state.recording }),
+    // Record's `availableWhen` reads it; the toolbar is handed this half only.
+    projectOpen: state.project,
+  }) as unknown as DrawnSurfaceLoad;
 const recordOf = (state: SessionState): DrawnRecordLoad =>
   envelope(state, state.record, "session") as DrawnRecordLoad;
 
@@ -58,10 +64,27 @@ export function ModeStrip(props: {
   readonly capturing?: boolean;
   readonly sentences?: number;
   readonly connected?: boolean;
+  /**
+   * Whether a project is open (W2U-91). Record and Say write into one, and a
+   * tab that said nothing about it was a door a person found shut only once
+   * through it; so the tab says so, before it is chosen.
+   */
+  readonly project?: boolean;
+  /** Do is recording (owner's UAT, 2026-10-18): said beside the screen's name, as a capture is. */
+  readonly recording?: boolean;
 }): React.JSX.Element {
+  /*
+   * Tabs only where there is a choice (owner's UAT, 2026-10-18). Do is the one
+   * mode a strip offers now, and a strip of one tab is a label pretending to be
+   * a control. Bind targets still opens the record view, so from there the
+   * way back is a button.
+   */
+  const tabs = SHOWN_SESSION_MODES.length > 1 ? SHOWN_SESSION_MODES : [];
   return (
+    <div className="sv-modes-row">
+    {tabs.length === 0 ? null : (
     <div className="sv-modes" role="tablist" aria-label="Session mode">
-      {(["record", "say", "do"] as const).map((one) => (
+      {tabs.map((one) => (
         <button
           key={one}
           /*
@@ -78,11 +101,10 @@ export function ModeStrip(props: {
           className={props.mode === one ? "sv-mode active" : "sv-mode"}
           onClick={() => props.onMode(one)}
         >
-          {one === "record" ? "Record" : one === "say" ? "Say" : "Do"}
-          {one === "record" && props.capturing === true ? (
-            <span className="sv-mode-live" id="session-recording">
-              <span className="sv-mode-dot" aria-hidden="true" />
-              {`recording · ${props.sentences ?? 0}`}
+          {SESSION_MODE_WORDS[one].label}
+          {one !== "do" && props.project === false && !(one === "record" && props.capturing === true) ? (
+            <span className="sv-mode-needs" id={`session-${one}-needs`}>
+              needs a project
             </span>
           ) : null}
           {one === "do" && props.connected === true ? (
@@ -93,6 +115,27 @@ export function ModeStrip(props: {
           ) : null}
         </button>
       ))}
+    </div>
+    )}
+      {SHOWN_SESSION_MODES.includes(props.mode) ? null : (
+        <Button id="session-back-to-do" label="Back to Do" variant="ghost" onPress={() => props.onMode("do")} />
+      )}
+      {props.capturing === true ? (
+        <span className="sv-mode-live" id="session-recording">
+          <span className="sv-mode-dot" aria-hidden="true" />
+          {`recording · ${props.sentences ?? 0}`}
+        </span>
+      ) : null}
+      {props.mode === "do" && props.recording === true ? (
+        <span className="sv-mode-live sv-recording" id="session-do-recording" role="status">
+          <span className="sv-mode-dot" aria-hidden="true" />
+          Recording
+        </span>
+      ) : null}
+      {/* What the chosen mode does, said where it is chosen (CA-X03; the glossary keeps the names). */}
+      <p className="sv-modes-explain" id="session-mode-explain">
+        {SESSION_MODE_WORDS[props.mode].explain}
+      </p>
     </div>
   );
 }
@@ -116,7 +159,10 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       onMode={(mode) => props.onParams({ ...props.params, mode })}
       capturing={record.capturing === true}
       sentences={record.sentences?.length ?? 0}
-      connected={surface.session !== undefined}
+      // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
+      connected={surface.session !== undefined || surface.sessions.length > 0}
+      project={state.project}
+      recording={state.recording !== undefined}
     />
   );
   /*
@@ -142,6 +188,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
     return (
       <>
         {strip}
+        <NeedsProject {...props} mode="record" />
         <ConnectFirst {...props} mode="record" />
         <RecordScreen {...forMode} state={record} />
       </>
@@ -151,6 +198,19 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
     return (
       <>
         {strip}
+        {/*
+          Record writes into a project (owner's UAT, 2026-10-18). A disabled
+          button says nothing about why, so with a page open and no project,
+          the sentence and the way to open one are beside it.
+        */}
+        {state.project === false && surface.session !== undefined ? (
+          <p className="sv-hint" id="session-do-record-needs-project">
+            {NEEDS_PROJECT.record}{" "}
+            {props.onOpenProject === undefined ? null : (
+              <Button id="session-do-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
+            )}
+          </p>
+        ) : null}
         <SurfacesScreen {...forMode} state={surface} />
       </>
     );
@@ -175,18 +235,61 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
 function ConnectFirst(
   props: ScreenProps<SessionState> & { readonly mode: "record" | "say" },
 ): React.JSX.Element | null {
-  if (props.state.surface.session !== undefined) return null;
+  // The project comes first, and says so in its own place (W2U-91).
+  if (needsProject(props.state)) return null;
+  /*
+   * What is open is open, chosen or not (W3A-51), as the mode strip and the
+   * status line say (W2U-89). This asked only whether a session was chosen,
+   * and with a page open and none chosen — after Connect something else, or
+   * Flows and back, which clears the choice — Record and Say said "Nothing is
+   * connected" beside "1 session open".
+   */
+  if (props.state.surface.session !== undefined || props.state.surface.sessions.length > 0) return null;
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-surface`}>
       {props.mode === "record"
-        ? "Nothing is connected, so there is nothing to watch."
-        : "Nothing is connected, so a sentence has nothing to act on."}{" "}
+        ? "Nothing is connected, so there is nothing to watch yet."
+        : "Nothing is connected, so a step said in words has nothing to act on yet."}{" "}
       <Button
         id={`session-${props.mode}-connect`}
-        label="Connect a surface"
+        label="Choose what to connect"
         variant="ghost"
         onPress={() => props.onParams({ ...props.params, mode: "do" })}
       />
+    </Alert>
+  );
+}
+
+/** Whether this state is a mode that cannot start for want of a project (W2U-91). */
+const needsProject = (state: SessionState): boolean => state.project === false && state.record.capturing !== true;
+
+/**
+ * The way in, when the way in is a project (W2U-91).
+ *
+ * The owner's first session: with no project open, Do connected a page, Record
+ * offered itself, and its pane said "No recording session yet. With a project
+ * open, press Record on Flows…" — and nothing on the screen opened or made a
+ * project. ConnectFirst sent a person to connect, which they had done. So the
+ * mode says what it needs before anything is started, and the control that
+ * gets it is beside the sentence: the top bar's Open a project, and how to make
+ * one, as the welcome window and a folder that is not a project say it.
+ */
+function NeedsProject(
+  props: ScreenProps<SessionState> & { readonly mode: "record" | "say" },
+): React.JSX.Element | null {
+  if (!needsProject(props.state)) return null;
+  return (
+    <Alert tone="abort" id={`session-${props.mode}-needs-project`}>
+      {NEEDS_PROJECT[props.mode]} Open a folder that has one, or choose or make any other
+      folder and Yam starts a project in it.{" "}
+      {props.onOpenProject === undefined ? null : (
+        <Button
+          id={`session-${props.mode}-open-project`}
+          label="Open a project"
+          variant="primary"
+          onPress={props.onOpenProject}
+        />
+      )}
     </Alert>
   );
 }
@@ -214,9 +317,15 @@ function SayMode(
   const say = props.state.say;
   const [line, setLine] = useState("");
   const [held, setHeld] = useState<string | undefined>(undefined);
+  /*
+   * With no project, nothing to write a sentence into (W2U-91): the field and
+   * Say it wait for one, so Open a project is the one thing to press (W3A-89).
+   * Say took a sentence anyway, and said it was "on the flow below".
+   */
+  const waits = needsProject(props.state);
   const submit = (): void => {
     const text = line.trim();
-    if (text === "") return;
+    if (text === "" || waits) return;
     setHeld(text);
     setLine("");
   };
@@ -224,6 +333,7 @@ function SayMode(
   return (
     <div className="sv-say">
       {props.strip}
+      <NeedsProject {...props} mode="say" />
       <ConnectFirst {...props} mode="say" />
       <div className="sv-say-line" role="group" aria-label="Say what to do">
         <Field
@@ -231,6 +341,7 @@ function SayMode(
           label="Say what to do"
           value={line}
           placeholder="click the Sign in button"
+          disabled={waits}
           onChange={setLine}
           onSubmit={submit}
         />
@@ -238,7 +349,7 @@ function SayMode(
           id="session-say-submit"
           label="Say it"
           variant="primary"
-          disabled={line.trim() === ""}
+          disabled={line.trim() === "" || waits}
           onPress={submit}
         />
       </div>
@@ -281,23 +392,26 @@ function SayMode(
 export function SessionInspector(props: ScreenProps<SessionState>): React.JSX.Element {
   const { state } = props;
   if (state.mode === "record") return <RecordInspector {...props} state={recordOf(state)} />;
-  if (state.mode === "do") return <SurfacesInspector {...props} state={surfaceOf(state)} />;
+  // Do's inspector offers Save as automation, which writes into a project (W2U-91).
+  if (state.mode === "do") return <SurfacesInspector {...props} state={surfaceOf(state)} projectOpen={state.project} />;
+  /*
+   * An inspector section, as Do's and Record's are (W2U-21). It was a bare `h2`
+   * at the browser's own size — 21 px, bigger than any title, flush against
+   * the inspector's edge — over lower-case labels no other inspector used.
+   */
   return (
-    <div className="sv-isec">
-      <h2>Will be written</h2>
-      <dl className="sv-kv">
-        <dt>flow</dt>
-        <dd>{state.say.file ?? "not yet named"}</dd>
-        <dt>lines</dt>
-        <dd>{state.say.flow.length}</dd>
-        <dt>bindings</dt>
-        <dd>
-          {state.say.bindings}
-          {state.say.unverified > 0 ? `, ${state.say.unverified} unverified` : ""}
-        </dd>
-        <dt>on disk</dt>
-        <dd>{state.say.written ? "written" : "nothing yet"}</dd>
-      </dl>
-    </div>
+    <InspectorSection id="inspector-say" title="Will be written">
+      <KeyValues
+        rows={[
+          { key: "Flow", value: state.say.file ?? "not yet named" },
+          { key: "Lines", value: state.say.flow.length },
+          {
+            key: "Bindings",
+            value: `${String(state.say.bindings)}${state.say.unverified > 0 ? `, ${String(state.say.unverified)} unverified` : ""}`,
+          },
+          { key: "On disk", value: state.say.written ? "written" : "nothing yet" },
+        ]}
+      />
+    </InspectorSection>
   );
 }

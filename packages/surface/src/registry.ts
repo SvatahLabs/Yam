@@ -41,6 +41,48 @@ export function adapterDriver(name: string): AdapterDriver | undefined {
   return drivers.get(name);
 }
 
+/**
+ * One readiness check an adapter makes of the host (computer-control design
+ * §13.6): a line of `yam surface doctor`, and a row of the Access screen when
+ * the doctor maps it to one.
+ */
+export interface AdapterCheck {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail: string;
+  readonly fix?: string;
+  /** `true` when this platform cannot run the adapter at all. */
+  readonly skipped?: boolean;
+  readonly state?: string;
+}
+
+/** What an adapter says of this host when it is asked (design §13.6). */
+export interface AdapterProbeAnswer {
+  readonly present: boolean;
+  readonly version?: string;
+  readonly reason?: string;
+  readonly checks?: readonly AdapterCheck[];
+}
+
+const probes = new Map<string, () => Promise<AdapterProbeAnswer>>();
+
+/**
+ * Register how an adapter answers readiness (computer-control design §13.6).
+ *
+ * For an adapter whose readiness only it can measure — the display adapter
+ * asks the X server through its own helper — so `probeAdapter`, which may not
+ * import an adapter (LLD §1), asks the adapter rather than a copy of its
+ * checks, and the doctor and the probe agree because they are one function.
+ */
+export function registerAdapterProbe(name: string, probe: () => Promise<AdapterProbeAnswer>): void {
+  probes.set(name, probe);
+}
+
+/** How `name` answers readiness, when it registered a way to. */
+export function adapterProbe(name: string): (() => Promise<AdapterProbeAnswer>) | undefined {
+  return probes.get(name);
+}
+
 const registry = new Map<string, AdapterFactory>();
 
 /**
@@ -64,6 +106,7 @@ export function registerAdapter(name: string, factory: AdapterFactory, driver?: 
 /** Remove a registration. Returns false when the name was not registered. */
 export function unregisterAdapter(name: string): boolean {
   drivers.delete(name);
+  probes.delete(name);
   return registry.delete(name);
 }
 

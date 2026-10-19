@@ -73,7 +73,37 @@ export type ServiceEvent =
   | { readonly kind: "heal.failed"; readonly healId: string; readonly message: string }
   /* ── the tool panel (T5.8, REQ-ADE-8) ──────────────────────────────────── */
   | { readonly kind: "tool.invocation"; readonly invocation: unknown }
-  | { readonly kind: "log"; readonly at: string; readonly level: string; readonly message: string };
+  | { readonly kind: "log"; readonly at: string; readonly level: string; readonly message: string }
+  /*
+   * ── access, from the broker's person-only stream (computer-control design
+   * §16.4, CA-F09): requests, answers, revocations, stop and resume, agents
+   * coming and going, control changing hands, input and screenshots. Sent only
+   * to a subscriber the service knows is the person — the app's renderer.
+   */
+  | { readonly kind: AccessEventKind; readonly [key: string]: unknown };
+
+/** The access events (design §16.4): the broker's, rebroadcast to the person's subscribers only. */
+export const ACCESS_EVENT_KINDS = [
+  "access.requested",
+  "access.decided",
+  "access.revoked",
+  "access.stopped",
+  "access.resumed",
+  /** A configuration a person confirmed (D10), with who may drive Yam now (W3B-43). */
+  "access.confirmed",
+  "agent.connected",
+  "agent.left",
+  "control.changed",
+  "input.dispatched",
+  "screenshot.taken",
+  /** What a screen helper held may still be down: nothing could let go of it (computer-control design §8). */
+  "display.held",
+] as const;
+export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number];
+
+export function isAccessEvent(event: { readonly kind: string }): boolean {
+  return (ACCESS_EVENT_KINDS as readonly string[]).includes(event.kind);
+}
 
 export const SERVICE_EVENT_KINDS = [
   "step.result",
@@ -96,6 +126,7 @@ export const SERVICE_EVENT_KINDS = [
   "heal.failed",
   "tool.invocation",
   "log",
+  ...ACCESS_EVENT_KINDS,
 ] as const;
 
 type Listener = (event: ServiceEvent) => void;

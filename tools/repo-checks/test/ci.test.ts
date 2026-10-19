@@ -57,6 +57,8 @@ describe("the CI workflow (T0.2, T13.2)", () => {
       "desktop-conformance",
       // T23: the Linux AT-SPI gate, nightly until it has been green (SF-23).
       "desktop-conformance-linux",
+      // CA-K08: computer control on Linux X11, the suite with and without a window manager, scenarios 3 and 13.
+      "display-conformance-x11",
       "grounding-eval",
       "model-evals",
       "quick-start",
@@ -246,6 +248,37 @@ describe("the CI workflow (T0.2, T13.2)", () => {
     expect(script).not.toMatch(/pnpm -r test|pnpm test\b|vitest|playwright test/);
   });
 
+  /*
+   * CA-K08: the X11 leg. Its steps are what wave 3b ran in the X11 image on
+   * the implementing machine; "required on pull requests" waits for wave 5
+   * (the owner, 2026-10-13), so this holds its shape, not a branch rule.
+   */
+  it("runs computer control's X11 leg: both servers, the suite with no window manager and under openbox, and scenarios 3 and 13 (CA-K08)", () => {
+    const job = github.jobs["display-conformance-x11"]!;
+    expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job.if).toBeUndefined();
+    expect(job["continue-on-error"]).toBeUndefined();
+    const script = githubCommands("display-conformance-x11").join("\n");
+    // What the suite checks for, installed explicitly.
+    for (const pkg of ["xvfb", "libxres1", "openbox", "xdotool", "xinput", "x11-utils", "x11-xserver-utils"]) expect(script).toContain(pkg);
+    expect(script).toContain("Xvfb :99 -screen 0 1280x800x24 -listen tcp -ac");
+    expect(script).toContain("Xvfb :98 -screen 0 2560x1600x24 -listen tcp -ac");
+    expect(script).toMatch(/display-conformance\.mjs --wm none --display :99 --large :98/);
+    expect(script).toMatch(/display-conformance\.mjs --wm openbox --display :99 --large :98/);
+    expect(script).toContain("_NET_SUPPORTING_WM_CHECK");
+    expect(script).toContain("node scripts/display-scenarios.mjs --display :99");
+    // The support matrix's display rows, derived from the run's own summaries.
+    expect(script).toContain("--summary reports/display-x11-none.json");
+    expect(script).toContain("--summary reports/display-x11-openbox.json");
+    expect(script).toContain("node scripts/display-evidence.mjs");
+    // Exit 2 fails the leg, as on the other desktop legs.
+    expect(script).toContain('if [ "$code" = "2" ]');
+    expect(script).not.toContain("exit 0");
+    expect(script.match(/exit "\$code"/g)).toHaveLength(3);
+    // The X11 suite has its runner to itself: no workspace test run beside it.
+    expect(script).not.toMatch(/pnpm -r test|pnpm test\b|playwright test/);
+  });
+
   it("runs the Appium subset through its script on an emulator (T4.2)", () => {
     const steps = github.jobs["appium-emulator"]!.steps;
     const emulator = steps.find((step) => (step.uses ?? "").startsWith("reactivecircus/android-emulator-runner@"));
@@ -264,7 +297,8 @@ describe("the CI workflow (T0.2, T13.2)", () => {
 
   it("runs the self-parity gate without committing or updating the tracked reports (T11.5)", () => {
     const script = githubCommands("self-parity").join("\n");
-    expect(script).toContain("node scripts/seed-app-recents.mjs");
+    // It writes the profile of whoever runs it, and refuses unless told so (W2U-40).
+    expect(script).toContain("node scripts/seed-app-recents.mjs --my-profile");
     expect(script).toContain("eval self");
     // `pnpm self` is `eval self --update`, which rewrites `reports/`.
     expect(script).not.toContain("--update");

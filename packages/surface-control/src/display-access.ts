@@ -1,0 +1,438 @@
+/**
+ * The display, behind the decision point (computer-control design §4, §5,
+ * §7.1, §10.2, §12.4; CA-K05).
+ *
+ * What wave 3a walled off — a session on the display, `input`, a screenshot of
+ * it — now goes through the one decision point, as every other operation does:
+ *
+ * - **A session on a display** needs `screen.view` on that display (`display:
+ *   <id>`): an agent that may see some application on it may open one, and its
+ *   screenshot shows that application alone. With none, it asks to see the
+ *   screen, whose answer covers what `*` does there.
+ * - **A screenshot** of it needs the same, and shows what the principal's
+ *   `screen.view` grants cover; everything else is masked (§11.4).
+ * - **`input`** is resolved first (§12.1): each application it would touch
+ *   needs `input.pointer` or `input.keyboard`, by event, and a reserved chord
+ *   `input.system`, a clipboard chord or the X11 middle click `clipboard.*`.
+ *   One request covers the batch, and *Allow once* approves that batch by
+ *   hash.
+ *
+ * Then the guard set (§12.4): what the principal's live grants cover, made
+ * here and handed to the driver with the batch, which checks every event
+ * against it where it injects it — the hard exclusions honoured whatever the
+ * grants say, the sensitive set outside every wildcard.
+ *
+ * And Yam, by identity (W2-39's other half; W3A-10, the owner's answer of
+ * 2026-10-13): not by a list of paths. Yam is what its executable is — its
+ * contents' fingerprint, wherever it lies, so a copy at another path is Yam —
+ * and every process its app and its broker started for themselves; what the
+ * broker started for a session is not Yam's, though Yam is among its
+ * ancestors.
+ */
+import { mkdirSync, readdirSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  LINUX_NEVER_EXECUTABLES,
+  LINUX_SENSITIVE_EXECUTABLES,
+  linuxApplication,
+  linuxNamesFor,
+  type Grant,
+  type Permission,
+  type Principal,
+} from "@svatah/yam-contract";
+import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
+import { grantLive, namesDisplay, namesPrincipal, primaryDisplay, wildcardEntry, type Check } from "./decide.js";
+import { readPlainFile } from "./plain-file.js";
+import { withheldAt, withoutSecrets } from "./redaction.js";
+import { looksLikeYamApp } from "./yam-app.js";
+
+/** What every refusal about a window no agent may use says: never which application it was (design §7.3). */
+export const EXCLUDED_WINDOW = "That would reach a window no agent may use.";
+
+/**
+ * What an agent reads in its own request for an application it may not see
+ * (design §7.3): what its screenshot and snapshot call such a window — not
+ * shared — and nothing that says what it is (W3B-34).
+ */
+export const NOT_SHARED_WINDOW = "a window not shared with you";
+
+/**
+ * A display's own target, for opening a session on it, for a screenshot of it
+ * and for what a batch asks of it: `display:primary` for the broker's own —
+ * the person's screen, which every view says as "your screen" — and
+ * `display:<id>` for another (W3B-47). The broker's own was asked for by its
+ * X name, `display::99`, so a person read "see everything on the screen named
+ * :99" (":0" on a desktop) for their own screen.
+ */
+export const displayTarget = (id: string): string => (id === "primary" || id === primaryDisplay() ? "display:primary" : `display:${id}`);
+
+/** A process as `pid@start`, as the guard compares descent. */
+const tag = (one: { readonly pid: number; readonly start?: string }): string => `${String(one.pid)}@${one.start ?? "?"}`;
+
+/**
+ * Yam, by identity (W3A-10): the fingerprints of Yam's executables, and the
+ * processes Yam runs as itself — its app, its broker — whose descendants are
+ * Yam's unless the broker started them for a session.
+ *
+ * A fingerprint is learnt from what the broker verifies is Yam's app: the
+ * app's own connection (§3.3, judged by its executable's real path and the
+ * build beside it), an executable whose path is Yam's shape, and the broker's
+ * own when the app runs it. It is kept in the broker's state, so a broker
+ * started after the app has gone still knows Yam, and a copy started later is
+ * caught by its contents. Keeping too many only keeps agents off more; the
+ * file is the user's, as the policy is (§17 T1).
+ */
+/** The executables of the processes running now: Linux's /proc; elsewhere none (no display driver runs there yet). */
+function runningExecutables(): string[] {
+  if (process.platform !== "linux") return [];
+  const out: string[] = [];
+  for (const entry of readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      out.push(readlinkSync(`/proc/${entry}/exe`));
+    } catch {
+      // Gone, or another account's.
+    }
+  }
+  return out;
+}
+
+export class YamIdentity {
+  private readonly prints = new Set<string>();
+  private readonly roots = new Map<string, { readonly pid: number; readonly start?: string }>();
+  private readonly path: string;
+  private scanned = Number.NEGATIVE_INFINITY;
+
+  constructor(
+    stateDir: string,
+    private readonly running: () => readonly string[] = runningExecutables,
+  ) {
+    this.path = join(stateDir, "access", "yam-executables.json");
+    try {
+      const kept = JSON.parse(readPlainFile(this.path)) as { fingerprints?: unknown };
+      for (const one of Array.isArray(kept.fingerprints) ? kept.fingerprints : []) if (typeof one === "string" && /^[0-9a-f]{32}$/.test(one)) this.prints.add(one);
+    } catch {
+      // None kept yet.
+    }
+    // The broker itself is Yam's, and so is what it starts for itself: its helpers.
+    this.root({ pid: process.pid });
+    if (looksLikeYamApp(process.execPath)) this.learn(process.execPath);
+  }
+
+  /** Yam's executable, verified as such by the caller: its fingerprint is kept. */
+  learn(executable: string): void {
+    const print = executableFingerprint(executable);
+    if (print === undefined || this.prints.has(print)) return;
+    this.prints.add(print);
+    try {
+      mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+      const temporary = `${this.path}.${String(process.pid)}.tmp`;
+      writeFileSync(temporary, `${JSON.stringify({ schemaVersion: 1, fingerprints: [...this.prints] }, null, 2)}\n`, { mode: 0o600 });
+      renameSync(temporary, this.path);
+    } catch {
+      // Kept in memory for this broker; the next learns it again.
+    }
+  }
+
+  /**
+   * Learn what the running processes whose executable is Yam's shape are
+   * (W2-39 in wave 3b's run under openbox): until Yam's app said hello on its
+   * own channel, no fingerprint was known, and a copy of Yam's executable
+   * under another name was an ordinary application — one click through, in
+   * one run of four. Such a process is already Yam by its path (`isYam`), so
+   * learning its contents only keeps agents off more. At most every two
+   * seconds; called before an application is judged or a guard set is made.
+   */
+  learnRunning(now: number = Date.now()): void {
+    if (now - this.scanned < 2_000) return;
+    this.scanned = now;
+    for (const executable of this.running()) if (looksLikeYamApp(executable)) this.learn(executable);
+  }
+
+  /** A process Yam runs as itself: everything it starts is Yam's, but for what the broker starts for a session. */
+  root(process_: { readonly pid: number; readonly start?: string }): void {
+    if (this.roots.size > 64) this.roots.clear();
+    this.roots.set(tag(process_), process_);
+  }
+
+  /** Whether a process is Yam's, by what it is and what started it; `except` is what the broker started for sessions. */
+  isYam(app: Pick<PlannedApplication, "executable" | "fingerprint" | "ancestors">, except: readonly { pid: number; start?: string }[] = []): boolean {
+    if (app.executable !== undefined && looksLikeYamApp(app.executable)) return true;
+    if (app.fingerprint !== undefined && this.prints.has(app.fingerprint)) return true;
+    const chain = app.ancestors ?? [];
+    const under = (roots: Iterable<{ pid: number; start?: string }>): boolean =>
+      [...roots].some((root) => chain.some((one) => (root.start === undefined ? one.startsWith(`${String(root.pid)}@`) : one === tag(root))));
+    return under(this.roots.values()) && !under(except);
+  }
+
+  /** The exclusions the guard set carries for Yam. */
+  exclusions(except: readonly { pid: number; start?: string }[]): Pick<Exclusions, "fingerprints" | "trees" | "treeExcept"> {
+    this.learnRunning();
+    return { fingerprints: [...this.prints], trees: [...this.roots.values()], treeExcept: except };
+  }
+}
+
+/** An application a batch would touch, as the decision point names and judges it. */
+export interface JudgedApplication {
+  /** A person's name for it: what the request says. */
+  readonly name: string;
+  readonly names: readonly string[];
+  readonly executable?: string;
+  readonly sensitive?: string;
+  /** Yam's own, or one never driven: no grant covers it (§10.2). */
+  readonly excluded?: "yam" | "never";
+}
+
+/** How the decision point names and judges each application a batch would touch. */
+export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[] {
+  // An application Yam cannot yet place may be a copy of it: what runs as Yam is learnt first.
+  if (plan.applications.some((app) => app.fingerprint !== undefined && !yam.isYam(app, except))) yam.learnRunning();
+  return plan.applications.map((app) => {
+    const known = linuxApplication({ ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }) });
+    const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
+    return {
+      name: known.name,
+      names: known.names,
+      ...(app.executable === undefined ? {} : { executable: app.executable }),
+      ...(known.category === undefined ? {} : { sensitive: known.category }),
+      ...(excluded === undefined ? {} : { excluded }),
+    };
+  });
+}
+
+/** One check about one application on a display (design §4). */
+export function applicationCheck(permission: Permission, app: JudgedApplication, display: string): Check {
+  return {
+    permission,
+    target: app.name,
+    display,
+    application: { names: app.names, ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.sensitive === undefined ? {} : { sensitive: app.sensitive }) },
+    ...(app.excluded === undefined ? {} : { excluded: EXCLUDED_WINDOW, ...(app.excluded === "never" ? { hard: true as const } : {}) }),
+  };
+}
+
+/**
+ * Every check a batch needs (design §4, §12.1): `input.pointer` on each
+ * application a pointer event would land on, `input.keyboard` on each one a
+ * key or a pointer event's modifiers would reach, and the chords' and the
+ * middle click's own permissions on the display. Each once, in the order the
+ * batch first needs it.
+ */
+export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[] {
+  const checks: Check[] = [];
+  const seen = new Set<string>();
+  const add = (check: Check): void => {
+    const key = `${check.permission}\u0000${check.target}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    checks.push(check);
+  };
+  for (const event of plan.events) {
+    if (typeof event.pointer === "number") add(applicationCheck("input.pointer", apps[event.pointer]!, plan.display));
+    if (typeof event.keyboard === "number") add(applicationCheck("input.keyboard", apps[event.keyboard]!, plan.display));
+    for (const need of event.needs) add({ permission: need, target: displayTarget(plan.display), display: plan.display });
+  }
+  return checks;
+}
+
+/** What a sensitive application allows, said first in the request (design §7.1, §10.2). */
+const RISK: Readonly<Record<string, string>> = {
+  terminals: "runs commands as you: allowing it allows everything you can do",
+  "runs code": "runs programs and code as you: allowing it allows everything you can do",
+  browsers: "can open local files and addresses, and a drop puts a file into a page",
+  credentials: "holds your passwords",
+  "system settings": "changes how your computer is set up",
+  "operating system shell": "starts programs and searches your computer",
+};
+
+/**
+ * What a request for a batch shows a person (design §7.1): every application
+ * it would touch, what it would do there, and every character it would type,
+ * never cut — with a declared secret withheld, which is all a secret may hide
+ * there. A sensitive application's risk is said before anything else.
+ *
+ * Withheld as every answer and event withholds it (`withoutSecrets`): in any
+ * case of its letters, and however an address encodes it (W1B-22, W3A-72).
+ * It was withheld only as written here, so the request a view loads later
+ * kept "TOK3NXYZ" where its event, which `withoutSecrets` reads, said
+ * "[secret]" (the wave 3b verification).
+ */
+export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[] {
+  const lines = batchLines(plan, apps).map((parts) => parts.map((part) => (part.typed === true ? withoutSecrets(part.text, secrets) : part.text)).join(""));
+  // A line a person reads once: the same line twice in a row says nothing more.
+  return lines.filter((line, at) => line !== lines[at - 1]);
+}
+
+/**
+ * Whether the secrets a batch declared would hide from the person anything
+ * but what it types and presses (design §7.1; W2-21, W2U-30): an application
+ * it would touch, a display it asks for, or the words of a line around what
+ * it types. The request's event withholds a secret wherever it is in a line
+ * and in what is asked for, so a secret declared as the application's name —
+ * in any case of its letters (W3A-72) — had the person read "type into
+ * [secret]: …" and allow the real application blind; a batch that would is
+ * not asked about (the wave 3b verification).
+ */
+export function batchHides(plan: InputPlan, apps: readonly JudgedApplication[], checks: readonly Check[], secrets: readonly string[]): boolean {
+  if (secrets.every((one) => one === "")) return false;
+  if (checks.some((check) => withheldAt(check.target, secrets).some((one) => one))) return true;
+  return batchLines(plan, apps).some((parts) => {
+    // One flag for each UTF-16 unit, as withheldAt answers: whether it is what the batch types or presses.
+    const open = parts.flatMap((part) => Array.from({ length: part.text.length }, () => part.typed === true));
+    return withheldAt(parts.map((part) => part.text).join(""), secrets).some((withheld, at) => withheld && open[at] !== true);
+  });
+}
+
+/** One line of a batch's request, in parts: what it types or presses (`typed`), which a secret may hide, and the words around it. */
+type BatchLine = ReadonlyArray<{ readonly text: string; readonly typed?: true }>;
+
+/** Every line of a batch's request, as `batchPreview` says it, before a secret is withheld. */
+function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchLine[] {
+  const lines: BatchLine[] = [];
+  const said = (text: string): BatchLine => [{ text }];
+  const touched = [...new Set(plan.events.flatMap((one) => [one.pointer, one.keyboard]).filter((one): one is number => typeof one === "number"))];
+  for (const index of touched) {
+    const app = apps[index]!;
+    if (app.sensitive !== undefined) lines.push(said(`${app.name} ${RISK[app.sensitive] ?? "is one Yam asks about by name"}.`));
+  }
+  const where = (index: number | null | undefined): string => (typeof index === "number" ? apps[index]!.name : "a window Yam cannot name");
+  for (const event of plan.events) {
+    switch (event.type) {
+      case "type":
+        lines.push([{ text: `type into ${where(event.keyboard)}: “` }, { text: event.text ?? "", typed: true }, { text: "”" }]);
+        break;
+      case "key":
+      case "keyDown":
+      case "hold":
+        lines.push([{ text: "press " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        break;
+      case "keyUp":
+        lines.push([{ text: "let go of " }, { text: event.keys ?? "", typed: true }, { text: ` in ${where(event.keyboard)}` }]);
+        break;
+      case "move":
+        lines.push(said(`move the pointer over ${where(event.pointer)}`));
+        break;
+      case "scroll":
+        lines.push(said(`scroll in ${where(event.pointer)}`));
+        break;
+      case "drag":
+        lines.push(said(`drag in ${where(event.pointer)}`));
+        break;
+      case "wait":
+        break;
+      default:
+        lines.push(said(`${event.type === "down" ? "press the mouse button" : event.type === "up" ? "let go of the mouse button" : "click"} in ${where(event.pointer)}`));
+    }
+    for (const need of event.needs) {
+      lines.push(said(need === "input.system" ? "press keys your computer keeps for itself" : need === "clipboard.read" ? "paste what you last copied" : "change what is on your clipboard"));
+    }
+  }
+  return lines;
+}
+
+/**
+ * The approval bundle a request for a batch asks for (design §4, D7): *Use
+ * application* — `screen.view`, `input.pointer` and `input.keyboard` scoped to
+ * it — for every application the batch needs and was not allowed, and each
+ * chord or clipboard permission it needs on the display.
+ */
+export function batchAsks(waiting: readonly Check[]): Array<{ permission: Permission; scope: string[] }> {
+  const asks: Array<{ permission: Permission; scope: string[] }> = [];
+  const add = (permission: Permission, scope: string): void => {
+    if (!asks.some((one) => one.permission === permission && one.scope[0] === scope)) asks.push({ permission, scope: [scope] });
+  };
+  for (const check of waiting) {
+    if (check.permission === "input.pointer" || check.permission === "input.keyboard" || check.permission === "screen.view") {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"] as const) add(permission, check.target);
+    } else add(check.permission, check.target);
+  }
+  return asks;
+}
+
+/** Who the guard set is made for, and how the decision point names them. */
+export interface GuardContext {
+  readonly principal: Principal;
+  readonly actingFor?: string;
+  readonly configuration?: string;
+  readonly grants: readonly Grant[];
+  readonly personViewLive: boolean;
+  readonly display: string;
+  readonly batch?: string;
+  readonly now: number;
+  /** What the batch's decisions allowed beyond pointing and typing. */
+  readonly allowed?: { readonly system?: boolean; readonly clipboardRead?: boolean; readonly clipboardWrite?: boolean };
+  /** Yam, and what the broker started for sessions. */
+  readonly yam: YamIdentity;
+  readonly except: readonly { pid: number; start?: string }[];
+  /** Processes no agent may reach: the terminals that host a live cockpit or `yam access watch` (§10.2). */
+  readonly pids?: readonly number[];
+  /** The permissions a switch the person turned *Off* covers (D12): none of them, whatever the grants say. */
+  readonly off?: readonly Permission[];
+}
+
+/**
+ * The guard set the driver checks every event and every screenshot against
+ * (design §12.4), from the principal's live grants: what each of `screen.view`,
+ * `input.pointer` and `input.keyboard` allows, less what a grant denies; the
+ * hard exclusions — Yam by identity, what is never driven, the terminals
+ * hosting a person's view — whatever they say; and the sensitive set outside
+ * every wildcard. A person on any channel is covered everywhere but the
+ * exclusions. An attended grant counts only while a person view is live, an
+ * unattended one only on its display and until its time, *once* only for its
+ * batch.
+ */
+export function guardFor(ctx: GuardContext): DisplayGuardSet {
+  const person = ctx.principal.kind === "person";
+  const off = (permission: Permission): boolean => !person && (ctx.off?.includes(permission) ?? false);
+  const matcher = (permission: Permission): AppMatcher => {
+    if (person) return { all: true };
+    if (off(permission)) return {};
+    const applies = ctx.grants.filter(
+      (grant) =>
+        grant.permission === permission &&
+        namesPrincipal(grant, ctx.principal, ctx.actingFor, ctx.configuration ?? ctx.principal.configuration) &&
+        grantLive(grant, { ...(ctx.batch === undefined ? {} : { batch: ctx.batch }), display: ctx.display, now: ctx.now }),
+    );
+    let all = false;
+    const names = new Set<string>();
+    const executables = new Set<string>();
+    const exceptNames = new Set<string>();
+    const exceptExecutables = new Set<string>();
+    for (const grant of applies) {
+      if (grant.effect === "allow" && grant.attendance === "attended" && !ctx.personViewLive) continue;
+      if (grant.effect === "ask") continue;
+      for (const raw of grant.scope) {
+        const entry = raw.trim();
+        if (grant.effect === "deny") {
+          if (wildcardEntry(entry)) return {};
+          if (entry.startsWith("exe:")) exceptExecutables.add(entry.slice(4));
+          else for (const one of linuxNamesFor(entry)) exceptNames.add(one);
+          continue;
+        }
+        if (entry === "*" || namesDisplay(entry, ctx.display)) all = true;
+        else if (entry.startsWith("exe:")) executables.add(entry.slice(4));
+        else if (!wildcardEntry(entry)) for (const one of linuxNamesFor(entry)) names.add(one);
+      }
+    }
+    return {
+      ...(all ? { all: true } : {}),
+      ...(names.size === 0 ? {} : { names: [...names] }),
+      ...(executables.size === 0 ? {} : { executables: [...executables] }),
+      ...(exceptNames.size + exceptExecutables.size === 0 ? {} : { except: { ...(exceptNames.size === 0 ? {} : { names: [...exceptNames] }), ...(exceptExecutables.size === 0 ? {} : { executables: [...exceptExecutables] }) } }),
+    };
+  };
+  return {
+    view: matcher("screen.view"),
+    pointer: matcher("input.pointer"),
+    keyboard: matcher("input.keyboard"),
+    excluded: {
+      ...ctx.yam.exclusions(ctx.except),
+      names: [...LINUX_NEVER_EXECUTABLES],
+      ...(ctx.pids === undefined || ctx.pids.length === 0 ? {} : { pids: [...ctx.pids] }),
+    },
+    ...(person ? {} : { sensitive: { names: [...LINUX_SENSITIVE_EXECUTABLES] } }),
+    ...(person || (ctx.allowed?.system === true && !off("input.system")) ? { system: true } : {}),
+    ...(person || (ctx.allowed?.clipboardRead === true && !off("clipboard.read")) ? { clipboardRead: true } : {}),
+    ...(person || (ctx.allowed?.clipboardWrite === true && !off("clipboard.write")) ? { clipboardWrite: true } : {}),
+  };
+}

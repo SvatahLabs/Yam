@@ -45,6 +45,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { throwawayProfile } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APP_DIR = join(ROOT, "apps", "desktop");
@@ -98,14 +99,23 @@ for (const [what, path] of [["the CLI", cli], ["the app build", entry]]) {
 /** A free port, so a stray Electron from an earlier run cannot block this one. */
 const PORT = 9300 + Math.floor(Math.random() * 400);
 const electron = join(ROOT, "node_modules", "electron", "cli.js");
+/*
+ * A profile of its own (W1B-31). The development Electron is not packaged, so
+ * the developer setting does not apply to it, but without this it would read
+ * and write the person's own profile.
+ */
+const profile = throwawayProfile({ prefix: "yam-tree-profile-" });
+process.on("exit", () => profile.remove());
 const child = spawn(
   process.execPath,
-  [electron, `--remote-debugging-port=${PORT}`, "--remote-allow-origins=*", APP_DIR],
+  [electron, ...profile.args, `--remote-debugging-port=${PORT}`, "--remote-allow-origins=*", APP_DIR],
   {
     cwd: APP_DIR,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
+      // A broker of its own, not the person's (W2-10).
+      ...profile.env,
       YAM_CLI: cli,
       YAM_A11Y: "1",
       ...(variant === "0" ? {} : { YAM_A11Y_VARIANT: variant }),

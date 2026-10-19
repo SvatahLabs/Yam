@@ -35,7 +35,8 @@ export interface ProjectHandle {
     >;
     readonly compositions: ReadonlyMap<string, { readonly names: readonly string[] }>;
     readonly runs: ReadonlyMap<string, readonly string[]>;
-    readonly apis: { readonly requests: ReadonlyMap<string, unknown> };
+    /** The named requests, and the file each name is declared in (`api/active-count.yaml`). */
+    readonly apis: { readonly requests: ReadonlyMap<string, unknown>; readonly files?: ReadonlyMap<string, string> };
     readonly data: {
       readonly values: Readonly<Record<string, unknown>>;
       readonly secrets: ReadonlySet<string>;
@@ -43,6 +44,13 @@ export interface ProjectHandle {
   };
   readonly steps: { ids(): string[] };
   readonly diagnostics: ReadonlyArray<{ readonly severity: string; readonly [key: string]: unknown }>;
+  /**
+   * Whether a config file was found (W2U-91). `config.project` cannot say: a
+   * folder with none is named after itself, so the app's private workspace
+   * read as a project. Absent means a loader that does not know, and is read
+   * as a project, as it always was.
+   */
+  readonly configured?: boolean;
 }
 
 export interface CompileOutcome {
@@ -201,19 +209,71 @@ export interface ServiceApi {
    * catalogue reached the CLI and MCP and not the HTTP API, and the generated
    * document described an API nobody served.
    */
+  /**
+   * Who is connected over MCP right now (TV-M05), as the CLI reads it from the
+   * broker's state directory.
+   *
+   * Injected like the surface operations, because the service may not import
+   * the broker's package (computer-control design §2): it imported
+   * `readClients` directly, which is the one thing that kept
+   * `@svatah/yam-surface-control` off the import-boundary list. Optional; a
+   * service without it lists nobody, which is true of it.
+   */
+  agentClients?(): ReadonlyArray<Readonly<Record<string, unknown>>>;
+
+  /**
+   * Ask the broker's decision point whether a route that runs the project's
+   * code or changes it may go ahead (computer-control design §4, T15). The
+   * route is `METHOD /path` as registered; the answer is a refusal envelope,
+   * or `undefined` to go ahead. Injected: the service may not import the
+   * broker, and the CLI knows which routes need which permission.
+   */
+  decideRoute?(route: string, project: string, caller: { readonly person: boolean }): Promise<Record<string, unknown> | undefined>;
+
+  /**
+   * The access operations (computer-control design §14.1, CA-F09), served at
+   * the broker's own routes and answered by the broker, which decides who is
+   * asking: `caller.person` when the request came from the app's renderer,
+   * and the service itself otherwise. Injected, because the service may not
+   * import the broker.
+   */
+  accessOperations?: ReadonlyArray<{
+    readonly name: string;
+    readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+    /** As the catalogue writes it, with `:id` and the like. */
+    readonly path: string;
+    readonly run: (args: Record<string, unknown>, caller: { readonly person: boolean }) => Promise<{ status: number; body: unknown }>;
+  }>;
+
+  /**
+   * Subscribe to the broker's access events (design §16.4), which are for
+   * person channels only: the service opens the stream as the person it was
+   * started by — the app, or a person at a terminal — and the broker refuses
+   * it otherwise. Answers how to stop; rejects when the broker refused.
+   */
+  subscribeAccess?(onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void): Promise<() => void>;
+
   surfaceOperations?: ReadonlyArray<{
     readonly name: string;
     readonly method: "GET" | "POST" | "DELETE";
     /** As the catalogue writes it, with `:session` for the path parameter. */
     readonly path: string;
-    readonly run: (args: Record<string, unknown>) => Promise<unknown>;
+    /**
+     * `caller.person` when the request came from the app's renderer, which the
+     * broker is then told is the person (design §3.3); everything else reaches
+     * the broker as the service, unattributed.
+     */
+    readonly run: (args: Record<string, unknown>, caller?: { readonly person: boolean }) => Promise<unknown>;
   }>;
 
 
-  /** Compile a captured trajectory into `proposals/<date>/` (T5.5). */
+  /**
+   * Compile a captured trajectory into `proposals/<date>/` (T5.5), or, with
+   * `into: "flows"`, a person's recording in Do into `flows/` and the store.
+   */
   compileTrajectory?(
     loaded: ProjectHandle,
-    options: { path?: string; lines?: readonly unknown[]; name?: string },
+    options: { path?: string; lines?: readonly unknown[]; name?: string; into?: "proposals" | "flows" },
   ): Promise<unknown>;
 
   /** The tools a project would expose, and the invocations one has served. */
@@ -236,4 +296,10 @@ export interface ServiceApi {
     loaded: ProjectHandle,
     options: { source: string; project?: string },
   ): Promise<unknown>;
+
+  /**
+   * Install the browser this build drives (computer-control CA-X05): the
+   * app's *Install the browser*, which is `yam surface install-browser`.
+   */
+  installBrowser?(browser: string): Promise<{ ok: boolean; browser: string; command: string; said: string }>;
 }

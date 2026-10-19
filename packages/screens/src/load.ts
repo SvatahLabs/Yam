@@ -40,13 +40,46 @@ export class Sources {
     }
   }
 
-  /** Like `get`, but a 404 is an expected answer and not a failure. */
+  /**
+   * Like `get`, but a refusal — a 404, a 502 — is an expected answer and not a
+   * failure.
+   *
+   * A call that got no answer at all is not one (W2U-59): with its service
+   * stopped, Runs, Bindings, Agents, API, Data, Heal and Run read every call
+   * through here, swallowed each failure as a 404, and drew "No runs yet",
+   * "0 elements" — a claim about the project from a service that never
+   * answered. An error with no HTTP status was never answered (`statusOf`).
+   */
   async optional<T>(name: string, call: () => Promise<unknown>, fallback: T): Promise<T> {
     this.names.push(name);
     try {
       return ((await call()) ?? fallback) as T;
-    } catch {
+    } catch (cause) {
+      if (statusOf(cause) === undefined) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.failure ??= `${name} failed: ${message}`;
+      }
       return fallback;
+    }
+  }
+
+  /**
+   * Call one endpoint whose refusal is an answer, and say which it was (W2-26).
+   *
+   * The broker refuses a view that is not a person's the person's routes, with
+   * 403, and that view still loads and says why it decides nothing. Anything
+   * else that went wrong — no answer at all, a broker that failed — is no
+   * answer, and `failed` says so: the caller says what happened in its own
+   * words (`fail`), because a screen that drew the fallback as if it had been
+   * answered would say "nothing is waiting" while something might be.
+   */
+  async answered<T>(name: string, call: () => Promise<unknown>, fallback: T): Promise<{ readonly value: T; readonly refused: boolean; readonly failed: boolean }> {
+    this.names.push(name);
+    try {
+      return { value: ((await call()) ?? fallback) as T, refused: false, failed: false };
+    } catch (cause) {
+      const refused = statusOf(cause) === 403;
+      return { value: fallback, refused, failed: !refused };
     }
   }
 
@@ -95,6 +128,16 @@ export class Sources {
       ...(this.failure === undefined ? {} : { error: this.failure }),
     };
   }
+}
+
+/**
+ * The HTTP status a client's error carries, when it carries one: the generated
+ * clients' `ServiceError`, the cockpit's broker refusal, the fake's. An error
+ * with none — a refused connection, a dropped one — was never answered.
+ */
+function statusOf(cause: unknown): number | undefined {
+  const status = (cause as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "number" ? status : undefined;
 }
 
 /** `["a", "b"]` → `"a · b"`, dropping the empties. The mockups' subtitle style. */

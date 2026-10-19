@@ -41,9 +41,19 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
+
+/*
+ * A broker of this run's own (W2U-40). The `yam surface …` timings below start
+ * one, and with nothing named it was the person's: these sessions and calls in
+ * their audit, this broker in their registry. Everything started below,
+ * the quick starts included, inherits it.
+ */
+ownBroker();
+
 const argv = process.argv.slice(2);
 const option = (name) => {
   const at = argv.indexOf(`--${name}`);

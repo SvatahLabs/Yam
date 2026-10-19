@@ -14,7 +14,9 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTIONS,
+  NEEDS_PROJECT,
   SESSION_MODES,
+  drawnFindings,
   fakeService,
   loadRecord,
   loadSurface,
@@ -163,5 +165,57 @@ describe("the actions keep their ids (TV-M02)", () => {
 
   it("declares no keys: the cockpit and the app each keep their own (TV-M03)", () => {
     expect(screenById("session")).not.toHaveProperty("keys");
+  });
+});
+
+/*
+ * W2U-91: the owner, in Do, connected a page with no project open, went to
+ * Record, and read "No recording session yet. With a project open, press
+ * Record on Flows…" with nothing there to open or make one. Recording writes
+ * a flow into a project, so the model says so before anything is started —
+ * and says it from the service's own answer, which both renderers read.
+ */
+describe("Record and Say need a project, and say so first (W2U-91)", () => {
+  /* What the service answers for the app's private workspace: a folder with no project in it. */
+  const NONE = { root: "/somewhere/workspace", config: { project: "workspace" }, configured: false, flows: [], stories: [] };
+  const loadWith = async (project: unknown, params: Record<string, unknown>): Promise<SessionState> =>
+    (await screenById("session").load(fakeService({ surface: SURFACE, project }), params)) as SessionState;
+
+  it("knows no project is open from the service's answer, not from a folder's name", async () => {
+    const state = await loadWith(NONE, { mode: "record" });
+    expect(state.project).toBe(false);
+    expect(state.record.projectOpen).toBe(false);
+  });
+
+  it("puts what Record and Say need in the status line, before anything is started", async () => {
+    const record = await loadWith(NONE, { mode: "record" });
+    expect(record.status).toBe(NEEDS_PROJECT.record);
+    expect(record.subtitle).toContain("needs a project");
+    expect(record.subtitle).not.toContain("ready to record");
+    const say = await loadWith(NONE, { mode: "say" });
+    expect(say.status).toBe(NEEDS_PROJECT.say);
+  });
+
+  it("leaves Do alone: connecting, looking and acting need no project", async () => {
+    const state = await loadWith(NONE, { mode: "do" });
+    for (const words of Object.values(NEEDS_PROJECT)) expect(state.status).not.toBe(words);
+  });
+
+  it("treats a service that does not say as one with a project open", async () => {
+    expect((await loadWith({ root: "/p", config: { project: "p" }, flows: [] }, { mode: "record" })).project).toBe(true);
+    expect((await load({ mode: "record" })).project).toBe(true);
+  });
+
+  it("does not offer Save as automation without a project, and says why", () => {
+    const save = screenById("session").actions.find((one) => one.id === "surface.save-automation")!;
+    const base = { screen: "session", title: "", subtitle: "", status: "", sources: ["x"], mode: "record", surface: { session: {} } };
+    expect(save.availableWhen({ ...base, project: true, record: { projectOpen: true } } as never)).toBe(true);
+    const without = { ...base, project: false, record: { projectOpen: false } } as never;
+    expect(save.availableWhen(without)).toBe(false);
+    expect(save.unavailable?.(without)).toBe(NEEDS_PROJECT.save);
+  });
+
+  it("writes each sentence in a person's words", () => {
+    for (const words of Object.values(NEEDS_PROJECT)) expect(drawnFindings(words), words).toEqual([]);
   });
 });

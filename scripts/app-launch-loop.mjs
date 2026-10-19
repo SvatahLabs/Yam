@@ -27,12 +27,28 @@
  *
  * Keeping the three apart is the point. A run where 1 and 2 are yes and 3 is no
  * is a locked display; a run where 1 is no is the app.
+ *
+ * ## On a profile and a broker of its own (W2U-40)
+ *
+ * This used to launch the app on the person's own profile and broker state:
+ * `open` passes the app none of this process's environment, and nothing named
+ * either, so every round ran in `~/Library/Application Support/Yam` — the
+ * person's preferences, their broker, their audit — and the first thing the
+ * loop did was delete the debug log there. Each run now has a throwaway
+ * profile (`scripts/lib/app-profile.mjs`), which holds the log too, with the
+ * app's broker state and stop registry inside it, all gone at the end.
+ *
+ * And it ends only what it started. The rounds used to quit "Yam" by its
+ * bundle identifier and `pkill` this build's executable, which reaches the
+ * person's own Yam just as well; a round now quits the app its profile names.
+ * The probes below still find the app by its name, so the loop refuses to
+ * start beside a Yam it did not start, rather than quitting it or reading it.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { besideAnotherYam, throwawayProfile, yamsRunning } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -45,20 +61,12 @@ const times = Number(option("times", "10"));
 const project = resolve(option("project", join(ROOT, "evals", "fixtures")));
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const PROCESS_NAME = "Yam";
-const BUNDLE_ID = process.env["YAM_APP_BUNDLE_ID"] ?? "com.electron.yam";
 
 const bundle = join(ROOT, "apps", "desktop", "out", "Yam-darwin-arm64", "Yam.app");
 const app =
   process.platform === "darwin"
     ? join(bundle, "Contents", "MacOS", "Yam")
     : join(ROOT, "apps", "desktop", "out", "Yam-win32-x64", "Yam.exe");
-
-/** Where Electron puts the app's user data, and so its debug log. */
-const userData =
-  process.platform === "darwin"
-    ? join(homedir(), "Library", "Application Support", "Yam")
-    : join(process.env["APPDATA"] ?? homedir(), "Yam");
-const debugLog = join(userData, "app-debug.log");
 
 if (!existsSync(app)) {
   process.stderr.write(
@@ -71,17 +79,29 @@ if (!existsSync(cli)) {
   process.exit(2);
 }
 
+/*
+ * A profile of the run's own, and a broker and a stop registry inside it
+ * (W2U-40): one for every round, so a round's window size is the one the round
+ * before it left, as it was on the person's profile, and gone when the run is.
+ */
+const profile = throwawayProfile({ prefix: "yam-launch-loop-profile-" });
+process.on("exit", () => profile.remove());
+/** The app's window-lifecycle log, in its user data — this run's profile. */
+const debugLog = join(profile.dir, "app-debug.log");
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** This checkout's app processes, by executable path, so nobody else's count. */
+/**
+ * The processes of the app this run launched (W2U-40).
+ *
+ * On macOS, everything started on this run's profile — the app, its helpers —
+ * found by the profile's directory on their command lines, so neither the
+ * person's own Yam nor another copy of this build is counted. Windows has no
+ * `ps` to read a command line from, so there it is still every process of that
+ * name, and the loop refuses to start beside one.
+ */
 function processIds() {
-  if (process.platform === "darwin") {
-    const found = spawnSync("pgrep", ["-f", app], { encoding: "utf8" });
-    return (found.stdout ?? "")
-      .split("\n")
-      .map((one) => Number(one.trim()))
-      .filter((one) => Number.isInteger(one) && one > 0);
-  }
+  if (process.platform === "darwin") return profile.processes();
   const found = spawnSync(
     "powershell.exe",
     [
@@ -178,14 +198,17 @@ function launch() {
     YAM_APP_PROJECT: project,
   };
   if (process.platform !== "darwin") {
-    return spawn(app, [], { stdio: "ignore", env: { ...process.env, ...environment } });
+    // On this run's profile, with its broker (W2U-40).
+    return spawn(app, [...profile.args], { stdio: "ignore", env: { ...process.env, ...environment, ...profile.env } });
   }
   // Through LaunchServices, so the process lands in the Aqua session a person
   // is looking at (LLD §7.5): a GUI application forked from a process that is
   // not in one never attaches to the WindowServer.
   const open = ["-n", "-F"];
   for (const [name, value] of Object.entries(environment)) open.push("--env", `${name}=${value}`);
-  open.push("-a", bundle);
+  // The profile's broker and stop registry, named: `open` passes the app none of ours (W2U-40).
+  open.push(...profile.openEnv);
+  open.push("-a", bundle, "--args", ...profile.args);
   const opened = spawnSync("open", open, { encoding: "utf8" });
   if (opened.status !== 0) {
     process.stderr.write(`\`open\` refused to launch ${bundle}: ${opened.stderr ?? ""}\n`);
@@ -194,40 +217,36 @@ function launch() {
   return undefined;
 }
 
-/** The graceful route, then a signal, then a harder one (Draft 2.13 §13.9). */
+/**
+ * The graceful route, then a signal, then a harder one (Draft 2.13 §13.9), to
+ * the app this run launched and to nothing else (W2U-40).
+ */
 async function quit() {
+  if (process.platform === "darwin") {
+    // Its Apple-event quit by process id, then this profile's processes alone.
+    const ended = profile.quit({ gracefulMs: 10_000, signalMs: 15_000 });
+    return { ms: ended.ms, route: ended.route === "nothing running" ? "already gone" : ended.route };
+  }
   const startedAt = Date.now();
   if (processIds().length === 0) return { ms: 0, route: "already gone" };
-
-  if (process.platform === "darwin") {
-    spawnSync("osascript", ["-e", `tell application id "${BUNDLE_ID}" to quit`], {
-      encoding: "utf8",
-      timeout: 10_000,
-    });
-  } else {
-    spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-Command",
-        `Get-Process -Name '${PROCESS_NAME}' -ErrorAction SilentlyContinue | ` +
-          "ForEach-Object { $_.CloseMainWindow() | Out-Null }",
-      ],
-      { encoding: "utf8", timeout: 20_000 },
-    );
-  }
+  spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      `Get-Process -Name '${PROCESS_NAME}' -ErrorAction SilentlyContinue | ` +
+        "ForEach-Object { $_.CloseMainWindow() | Out-Null }",
+    ],
+    { encoding: "utf8", timeout: 20_000 },
+  );
   for (let waited = 0; waited < 10_000; waited += 250) {
     if (processIds().length === 0) return { ms: Date.now() - startedAt, route: "graceful" };
     await sleep(250);
   }
-
-  if (process.platform === "darwin") spawnSync("pkill", ["-f", app], { encoding: "utf8" });
   for (let waited = 0; waited < 15_000; waited += 250) {
     if (processIds().length === 0) return { ms: Date.now() - startedAt, route: "signal" };
     await sleep(250);
   }
-
-  if (process.platform === "darwin") spawnSync("pkill", ["-9", "-f", app], { encoding: "utf8" });
   await sleep(1_000);
   return { ms: Date.now() - startedAt, route: "SIGKILL" };
 }
@@ -236,13 +255,23 @@ async function quit() {
 
 process.stderr.write(
   `Launching ${PROCESS_NAME} ${times} time(s) with ${project} open.\n` +
-    `  bundle: ${bundle}\n  log:    ${debugLog}\n\n`,
+    `  bundle:  ${bundle}\n  profile: ${profile.dir}\n  log:     ${debugLog}\n\n`,
 );
 
-// A leftover from an earlier run is the same defect as a leftover from the
-// previous round (P8-F1), so the first round gets the clean slate the rest do.
-await quit();
-rmSync(debugLog, { force: true });
+/*
+ * A leftover from an earlier run is the same defect as a leftover from the
+ * previous round (P8-F1), so the first round needs the clean slate the rest
+ * get. It used to make one by quitting whatever answered to "Yam" — which is
+ * the person's own Yam as readily as a leftover. A Yam this run did not start
+ * is not this run's to quit (W2U-40), and the probes would read it, so the
+ * loop refuses to start beside one.
+ */
+const others =
+  process.platform === "darwin" ? yamsRunning(PROCESS_NAME) : processIds().map((pid) => ({ pid, command: PROCESS_NAME }));
+if (others.length > 0) {
+  process.stderr.write(`${besideAnotherYam("The launch loop", others)}\n`);
+  process.exit(2);
+}
 
 /*
  * The services that were already running before any of this.

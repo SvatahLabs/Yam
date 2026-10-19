@@ -22,7 +22,7 @@
   "actions": [
     {
       "id": "surface.connect",
-      "label": "Connect surface",
+      "label": "Connect",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface connect [--url <url> | --app <name> | --attach <endpoint>]"
@@ -36,10 +36,17 @@
     },
     {
       "id": "surface.discover",
-      "label": "Recheck targets",
+      "label": "Check again",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface targets"
+    },
+    {
+      "id": "surface.install-browser",
+      "label": "Install the browser",
+      "group": "Actions",
+      "screen": "session",
+      "cli": "yam surface install-browser"
     },
     {
       "id": "surface.act",
@@ -50,7 +57,7 @@
     },
     {
       "id": "surface.check",
-      "label": "Check the surface",
+      "label": "Check the page or app",
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface check --session <id> --input <file.json>"
@@ -89,6 +96,18 @@
       "group": "Actions",
       "screen": "session",
       "cli": "yam surface control --session <id> --release"
+    },
+    {
+      "id": "surface.record-start",
+      "label": "Record",
+      "group": "Actions",
+      "screen": "session"
+    },
+    {
+      "id": "surface.record-stop",
+      "label": "Stop recording",
+      "group": "Actions",
+      "screen": "session"
     },
     {
       "id": "surface.test-agent",
@@ -276,6 +295,153 @@
       "cli": "yam trajectory compile <trajectory.jsonl>"
     },
     {
+      "id": "access.approve",
+      "label": "Allow the request",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access approve <request> --until <once|disconnect|2h>"
+    },
+    {
+      "id": "access.deny",
+      "label": "Deny the request",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access deny <request>"
+    },
+    {
+      "id": "access.revoke",
+      "label": "Take back a permission",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access revoke <grant>"
+    },
+    {
+      "id": "access.grant",
+      "label": "Allow an agent to do something",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access grant <permission> <scope> --agent <agent> --until <until>"
+    },
+    {
+      "id": "access.share",
+      "label": "Share a session",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access share --session <session> --agent <agent>"
+    },
+    {
+      "id": "access.unshare",
+      "label": "Take back a shared session",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access unshare --session <session> --agent <agent>"
+    },
+    {
+      "id": "access.confirm",
+      "label": "Confirm a configuration",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access confirm <configuration>"
+    },
+    {
+      "id": "access.stop",
+      "label": "Stop every agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam stop"
+    },
+    {
+      "id": "access.stop-agent",
+      "label": "Stop one agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam stop --agent <agent>"
+    },
+    {
+      "id": "access.resume",
+      "label": "Let agents act again",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access resume"
+    },
+    {
+      "id": "access.os-recheck",
+      "label": "Check this computer's permissions again",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os"
+    },
+    {
+      "id": "access.os-request",
+      "label": "Ask this computer for a permission",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os --request <permission>"
+    },
+    {
+      "id": "access.os-settings",
+      "label": "Open a permission's setting",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access os --open <permission>"
+    },
+    {
+      "id": "access.forget-agent",
+      "label": "Forget an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --forget <agent>"
+    },
+    {
+      "id": "access.pair",
+      "label": "Pair an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --pair <name>"
+    },
+    {
+      "id": "access.rename-agent",
+      "label": "Rename an agent",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access agents --rename <agent> --name <name>"
+    },
+    {
+      "id": "access.switch",
+      "label": "Change what Yam may control",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access switch <capability> <off|ask|allowed>"
+    },
+    {
+      "id": "access.known",
+      "label": "Allow, ask about or deny a program",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access known <allow|ask|deny> --agent <agent>"
+    },
+    {
+      "id": "access.forget-known",
+      "label": "Take a program off the known programs",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access known --forget <id>"
+    },
+    {
+      "id": "access.export-log",
+      "label": "Export the access log",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access log --export <file>"
+    },
+    {
+      "id": "access.adopt-broker",
+      "label": "Bring this copy of Yam under the app",
+      "group": "Actions",
+      "screen": "access",
+      "cli": "yam access adopt-broker"
+    },
+    {
       "id": "go.session",
       "label": "Go to Session",
       "group": "Go to",
@@ -334,6 +500,12 @@
       "label": "Go to Import prototype database",
       "group": "Go to",
       "screen": "import"
+    },
+    {
+      "id": "go.access",
+      "label": "Go to Access",
+      "group": "Go to",
+      "screen": "access"
     },
     {
       "id": "go.settings",

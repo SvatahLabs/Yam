@@ -12,10 +12,12 @@
  * terminal would fail that comparison, which is the point of making it.
  */
 import {
+  applyAccessEvent,
   applyEvent,
   applyHealEvent,
   applyRecordEvent,
   screenById,
+  type AccessState,
   type HealState,
   type RunState,
   type ScreenId,
@@ -39,6 +41,13 @@ export interface UiState {
   readonly focus: Pane;
   /** The row the cursor is on, per pane. `j`/`k` move it. */
   readonly cursor: Readonly<Record<Pane, number>>;
+  /**
+   * How far `j` has read into the cursor's line, in rows, where the line is
+   * taller than its pane (found fixing W3A-88): a sentence wrapped onto more
+   * rows than a pane has, read a row at a time. For the line it was read in;
+   * moving the cursor starts the next line at its top.
+   */
+  readonly lineScroll?: Readonly<Partial<Record<Pane, { readonly line: number; readonly rows: number }>>>;
   readonly paletteOpen: boolean;
   readonly paletteQuery: string;
   /**
@@ -56,7 +65,14 @@ export interface UiState {
      * The line was say-mode's alone, which is why `surface.connect` refused with
      * "Enter a URL to connect to" and gave nobody anywhere to enter one.
      */
-    readonly where: "say" | { readonly action: string; readonly field: string };
+    readonly where:
+      | "say"
+      | {
+          readonly action: string;
+          readonly field: string;
+          /** What was answered before this field, carried to the next (CA-U05: Grant asks for four). */
+          readonly answers?: Readonly<Record<string, string>>;
+        };
     readonly label: string;
     readonly text: string;
   };
@@ -136,6 +152,17 @@ export function applyToScreen(ui: UiState, event: ServiceEventLike): UiState {
     const folded: SessionState = { ...session, record: applyRecordEvent(session.record, event) };
     return { ...ui, state: folded as ScreenStateBase };
   }
+  /*
+   * Access follows the broker's events, as the chip on the status line does
+   * and as the app's Access does (W2U-49). It followed none: a request that
+   * arrived while Access was on screen was not listed — the status line read
+   * "● 1 request waiting · ^o" beside "0 requests waiting" — and one answered
+   * stayed listed, its inspector open and `a` offered.
+   */
+  if (ui.screen === "access") {
+    const state = applyAccessEvent(ui.state as AccessState, event);
+    return state === ui.state ? ui : { ...ui, state };
+  }
   return ui;
 }
 
@@ -150,10 +177,34 @@ export function nextPane(ui: UiState): UiState {
 }
 
 /** `j`/`k` and the arrows, clamped to what the focused pane actually has. */
-export function moveCursor(ui: UiState, by: number, rows: number): UiState {
-  const at = ui.cursor[ui.focus];
-  const next = Math.max(0, Math.min(rows - 1, at + by));
-  return { ...ui, cursor: { ...ui.cursor, [ui.focus]: next } };
+export function moveCursor(ui: UiState, by: number, rows: number, inert: (line: number) => boolean = () => false): UiState {
+  /* From the line it is drawn on, past any notice the cursor passes over (W3B-106); where there is none to go to, it stays. */
+  let at = Math.max(0, Math.min(rows - 1, ui.cursor[ui.focus]));
+  while (at < rows - 1 && inert(at)) at += 1;
+  let next = at + by;
+  while (next >= 0 && next < rows && inert(next)) next += by;
+  if (next < 0 || next >= rows) next = at;
+  const { [ui.focus]: _read, ...rest } = ui.lineScroll ?? {};
+  return { ...ui, cursor: { ...ui.cursor, [ui.focus]: next }, lineScroll: rest };
+}
+
+/**
+ * `j` or `k` in a line taller than its pane (found fixing W3A-88): a row
+ * further into it or back, while there is one, rather than the next line —
+ * `drawn` is what the pane's frame last put on screen, and `line` the keys of
+ * the cursor's line's rows.
+ */
+export function readInLine(ui: UiState, by: 1 | -1, drawn: { readonly rows: ReadonlyArray<{ readonly key: string }>; readonly from: number; readonly to: number } | undefined, line: string | undefined): UiState | undefined {
+  if (drawn === undefined || line === undefined) return undefined;
+  const mine = drawn.rows.flatMap((row, at) => (row.key === line || row.key.startsWith(`${line}~`) ? [at] : []));
+  const first = mine[0];
+  const last = mine.at(-1);
+  if (first === undefined || last === undefined || last - first + 1 <= drawn.to - drawn.from) return undefined;
+  const now = ui.lineScroll?.[ui.focus];
+  const read = now !== undefined && now.line === ui.cursor[ui.focus] ? now.rows : 0;
+  const next = read + by;
+  if (next < 0 || next > last - first + 1 - (drawn.to - drawn.from)) return undefined;
+  return { ...ui, lineScroll: { ...ui.lineScroll, [ui.focus]: { line: ui.cursor[ui.focus], rows: next } } };
 }
 
 /**

@@ -9,7 +9,7 @@
  * they go on a page and nothing else — `yam ui` draws the same state as four
  * panes of text and agrees about every one of them.
  */
-import { InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
+import { DetailsButton, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import { ago, type Action, type RunsState, type ScreenParams } from "@svatah/yam-screens";
 import { Counts, EmptyInspector, FilterChip, Toolbar } from "./parts.js";
 
@@ -67,6 +67,9 @@ export function RunsScreen(props: RunsProps): React.JSX.Element {
         <Table<RunsState["rows"][number]>
           id="runs-table"
           label="Runs"
+          titled
+          // Each run a block below 720 px: at 900×680 its When was past the table's box (W3A-68).
+          stack
           rows={[...state.rows]}
           rowKey={(row) => row.runId}
           selected={state.runId ?? ""}
@@ -180,7 +183,9 @@ export function RunsInspector(props: RunsProps): React.JSX.Element {
               },
             ]}
           />
-          <p className="sv-card">{inspector.failure.message}</p>
+          {/* What went wrong in words; what the runner said, word for word, behind Details (EX-04, W2U-57). */}
+          <p className="sv-card" id="inspector-failure-why">{inspector.failure.sentence}</p>
+          {inspector.failure.details === "" ? null : <DetailsButton id="inspector-failure-details" details={inspector.failure.details} />}
         </InspectorSection>
       )}
 

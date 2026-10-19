@@ -23,7 +23,40 @@
  * No Ink here and no `process`: this is arithmetic, so
  * `packages/tui/test/layout.test.ts` can check every width without a terminal.
  */
-import { FOOTER_KEYS } from "./keys.js";
+import stringWidth from "string-width";
+import { FOOTER_KEYS, FOOTER_ROUNDS, footerKeysAt } from "./keys.js";
+
+/**
+ * How many columns a terminal gives `text` (W3A-50): two for an East Asian
+ * wide character and an emoji, none for a mark that joins the character
+ * before it. Ink's own measure, so what the cockpit fits is what Ink lays out.
+ *
+ * Every width here was `.length`, which counts UTF-16 units. An agent named
+ * "通义灵码 (MCP)" is fourteen columns and ten units, so the status line was
+ * four columns over and Ink cut its end — the size at 60 columns, and with a
+ * long Japanese name "^x stop" itself at 80 — and a row drawn with the name
+ * was wider than its pane, so Ink wrapped it and the pane's title went off
+ * its top.
+ */
+export const columnsOf = (text: string): number => stringWidth(text);
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The first character of `text` as a person reads one: a letter with its marks, an emoji with its joiners. */
+const firstOf = (text: string): string => GRAPHEMES.segment(text)[Symbol.iterator]().next().value?.segment ?? "";
+
+/** The start of `text` that fits in `width` columns, in whole characters: a wide one that would straddle the edge is left out. */
+export function sliceColumns(text: string, width: number): string {
+  let kept = "";
+  let used = 0;
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    const wide = stringWidth(segment);
+    if (used + wide > width) break;
+    kept += segment;
+    used += wide;
+  }
+  return kept;
+}
 
 /**
  * The width at which the inspector still has room to be read (Draft 2.12 §13.7).
@@ -146,7 +179,8 @@ const MIN_CELL = 3;
  *
  * The arithmetic, in three steps:
  *
- * 1. Fixed cells ask for `width ?? text.length`; growers ask for nothing yet.
+ * 1. Fixed cells ask for `width`, or the columns their text takes; growers ask
+ *    for nothing yet.
  * 2. Whatever is left over is shared equally between the growers.
  * 3. If the total still exceeds the budget — which is the whole of the defect —
  *    the widest cells are capped until it fits (a water-fill, so the columns
@@ -161,7 +195,7 @@ export function budget(cells: readonly Sized[], width: number): number[] {
   if (available <= 0) return cells.map(() => 0);
 
   const sizes = cells.map((one) =>
-    one.grow === true ? 0 : Math.max(0, Math.floor(one.width ?? one.text.length)),
+    one.grow === true ? 0 : Math.max(0, Math.floor(one.width ?? columnsOf(one.text))),
   );
 
   const growers = cells.reduce((n, one) => n + (one.grow === true ? 1 : 0), 0);
@@ -250,6 +284,108 @@ export const drawnWidth = (sizes: readonly number[]): number => {
   return drawn.reduce((sum, one) => sum + one, 0) + Math.max(0, drawn.length - 1);
 };
 
+/**
+ * A sentence the model wrote, as the cockpit draws it (W2U-17). The model marks
+ * a command a person may type as a document does, `yam bindings prune`, and the
+ * app draws the mark as code; a terminal has no code style, so the command is
+ * drawn as its words and the marks are not drawn at all.
+ */
+export const unmarked = (text: string): string => text.replace(/`([^`\n]+)`/g, "$1");
+
+/**
+ * Text as lines no wider than `width`, every character of it kept (W2-14).
+ *
+ * The cockpit cut what did not fit with an ellipsis, which is right for a row
+ * in a table and wrong for a sentence a person acts on: the request overlay
+ * drew the first thing a request asked for and cut it at the edge, so the end
+ * of a program's arguments — an address it would send to — and the second and
+ * third things asked for were never on the screen, and a key allowed them all.
+ *
+ * A line is broken at a space where there is one, and inside a word only when
+ * the word is wider than the line: a path or an address is one word, and it is
+ * shown whole across lines rather than shortened. The spaces a line is broken
+ * at are the only characters that are not drawn.
+ */
+export function wrap(text: string, width: number): string[] {
+  const room = Math.max(1, Math.floor(width));
+  const lines: string[] = [];
+  for (const paragraph of text.split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(" ")) {
+      const joined = line === "" ? word : `${line} ${word}`;
+      if (columnsOf(joined) <= room) {
+        line = joined;
+        continue;
+      }
+      if (line !== "") lines.push(line);
+      let rest = word;
+      while (columnsOf(rest) > room) {
+        // At least one character a row: a wide one in a row narrower than it is a row of its own.
+        const head = sliceColumns(rest, Math.max(room, columnsOf(firstOf(rest))));
+        if (head.length === rest.length) break;
+        lines.push(head);
+        rest = rest.slice(head.length);
+      }
+      line = rest;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+/** What starts a row that carries on an argument too wide for one (W2U-15). */
+export const CARRIES_ON = "↪";
+
+/**
+ * A command as rows no wider than `width`, broken only between its arguments
+ * (design §7.1; W2U-15).
+ *
+ * A person judging a command must see where each argument begins and ends.
+ * `wrap` cut a word wider than its row at the row's edge and began the rest
+ * where a new argument would, so "./data/2026-09-01/export-of-every-…-the-o"
+ * and "nes-marked-archived.csv" read as two. Here an argument that fits a row
+ * is never split; one wider than any row starts a row of its own and carries
+ * on onto the rows under it behind `↪`, so they read as one argument.
+ */
+export function wrapArguments(text: string, width: number): string[] {
+  const room = Math.max(2, Math.floor(width));
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ").filter((one) => one !== "")) {
+    const joined = line === "" ? word : `${line} ${word}`;
+    if (columnsOf(joined) <= room) {
+      line = joined;
+      continue;
+    }
+    if (line !== "") lines.push(line);
+    if (columnsOf(word) <= room) {
+      line = word;
+      continue;
+    }
+    /*
+     * Wider than any row: a row of its own, and the rest carried on behind the
+     * mark — cut between letters, and never inside a hidden character's mark,
+     * `⟨U+202E⟩`, which is one thing a person reads (W2U-35).
+     */
+    const atoms = word.match(/⟨U\+[0-9A-F]{4,6}⟩|[\s\S]/gu) ?? [];
+    let row = "";
+    let size = 0;
+    for (const atom of atoms) {
+      const wide = columnsOf(atom);
+      if (size + wide > room && size > 0) {
+        lines.push(row);
+        row = CARRIES_ON;
+        size = 1;
+      }
+      row += atom;
+      size += wide;
+    }
+    line = row;
+  }
+  lines.push(line);
+  return lines;
+}
+
 /** One entry of the cockpit's footer: the key, and what it does. */
 export interface FooterKey {
   readonly key: string;
@@ -261,8 +397,10 @@ export interface FooterKey {
  * and a `q`, maintained by hand beside `COMMAND_KEYS` and free to drift from it.
  * It did: `g` was spent by the input handler and advertised by neither.
  */
-const CORE_KEYS: readonly FooterKey[] = FOOTER_KEYS.filter((one) => one.key !== "q");
 const QUIT_KEY: FooterKey = FOOTER_KEYS.find((one) => one.key === "q") as FooterKey;
+/** The cockpit's keys the footer draws once `round` rounds have given way, `q` and `?` apart: they close the line. */
+const coreAt = (round: number): readonly FooterKey[] => footerKeysAt(round).filter((one) => one.key !== "q" && one.key !== "?");
+const helpAt = (round: number): readonly FooterKey[] => footerKeysAt(round).filter((one) => one.key === "?");
 
 /** `^K commands` is four characters plus the two that separate it from the next. */
 const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.length;
@@ -270,22 +408,39 @@ const widthOf = (one: FooterKey): number => one.key.length + 1 + one.label.lengt
 /**
  * The footer's keys for a terminal this wide (P10-F9).
  *
- * The core six and `q` always; then as many of the screen's own single-letter
- * keys as still fit, in the cockpit's own table's order (TV-M03: the registry
- * has no accelerators; `keys.ts` is where a keystroke is decided). A screen with eight
+ * The core six and `q` where they fit; on a narrower terminal, without the
+ * keys that repeat another way and with `?`, which lists every key (W3A-87) —
+ * the six and `q` were kept "however narrow", and at 60 to 72 columns the
+ * terminal cut the footer and `q quit` went with it. Then as many of the
+ * screen's own single-letter keys as still fit, in the cockpit's own table's
+ * order (TV-M03: the registry has no accelerators; `keys.ts` is where a
+ * keystroke is decided). A screen with eight
  * actions on a hundred-column terminal used to wrap its footer onto a second
  * line and push a pane off the top of the terminal, which is the same defect as
  * the 104-character row one line lower down.
  */
 export function footerFor(
   columns: number,
-  bound: ReadonlyArray<{ key: string; label: string }>,
+  bound: ReadonlyArray<{ key: string; label: string; footer?: string }>,
 ): FooterKey[] {
   const gap = 2;
-  const fixed = [...CORE_KEYS, QUIT_KEY].reduce(
-    (sum, one) => sum + widthOf(one) + gap,
-    -gap,
-  );
+  /*
+   * One Enter, saying what Enter does here (W2U-34). The screen's own keys are
+   * read before the cockpit's, so where a screen binds Enter — API sends the
+   * request, Runs and Agents open the run's own screen — the footer's "Enter
+   * open" said what Enter does elsewhere, and the screen's binding was printed
+   * beside it as a bare carriage return.
+   */
+  const own = bound.find((one) => one.key === "Enter");
+  const width = (keys: readonly FooterKey[]): number => keys.reduce((sum, one) => sum + widthOf(one) + gap, -gap);
+  const at = (round: number): { core: FooterKey[]; tail: FooterKey[] } => ({
+    core: coreAt(round).map((one) => (one.key === "Enter" && own !== undefined ? { key: "Enter", label: own.footer ?? own.label.toLowerCase() } : one)),
+    tail: [...helpAt(round), QUIT_KEY],
+  });
+  let round = 0;
+  while (round < FOOTER_ROUNDS && width([...at(round).core, ...at(round).tail]) > columns) round += 1;
+  const { core, tail } = at(round);
+  const fixed = width([...core, ...tail]);
   let left = Math.max(0, Math.floor(columns) - fixed);
 
   const extra: FooterKey[] = [];
@@ -306,5 +461,5 @@ export function footerFor(
     left -= cost;
     extra.push(one);
   }
-  return [...CORE_KEYS, ...extra, QUIT_KEY];
+  return [...core, ...extra, ...tail];
 }

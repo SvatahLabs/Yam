@@ -27,7 +27,7 @@
  * with none (ssh, CI) the honest answer is that no application owns this at
  * all.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 
 /** The application a macOS permission would be attached to. */
 export interface ResponsibleProgram {
@@ -37,17 +37,28 @@ export interface ResponsibleProgram {
   readonly bundlePath?: string;
   /** False on a host where no application does: ssh, cron, a CI runner. */
   readonly isApplication: boolean;
+  /** The responsible process's own executable, when macOS named it (CA-U06). */
+  readonly executable?: string;
 }
 
 /** How this module reaches the host; replaced in tests. */
 export interface GrantRunner {
-  run(command: string, args: readonly string[]): { status: number | null; stdout: string };
+  run(command: string, args: readonly string[]): { status: number | null; stdout: string } | Promise<{ status: number | null; stdout: string }>;
 }
 
+/*
+ * Asynchronous (PA-08, CA-F07): the AX adapter runs in the broker, and these
+ * checks were `spawnSync` of `osascript` — up to twenty seconds of the
+ * broker's event loop, during which a stop waited.
+ */
 const systemGrantRunner: GrantRunner = {
   run(command, args) {
-    const ran = spawnSync(command, [...args], { encoding: "utf8", timeout: 20_000 });
-    return { status: ran.status, stdout: `${ran.stdout ?? ""}` };
+    return new Promise((done) => {
+      execFile(command, [...args], { encoding: "utf8", timeout: 20_000 }, (error, stdout) => {
+        const failed = error as (NodeJS.ErrnoException & { code?: number | string }) | null;
+        done({ status: failed === null ? 0 : typeof failed.code === "number" ? failed.code : null, stdout: `${stdout ?? ""}` });
+      });
+    });
   },
 };
 
@@ -58,15 +69,26 @@ const systemGrantRunner: GrantRunner = {
  * listing, because a probe a person is waiting on may not spawn a process per
  * ancestor.
  */
-export function responsibleProgram(
+export async function responsibleProgram(
   options: { runner?: GrantRunner; pid?: number; platform?: string } = {},
-): ResponsibleProgram {
+): Promise<ResponsibleProgram> {
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") {
     return { name: "this program", isApplication: false };
   }
   const runner = options.runner ?? systemGrantRunner;
-  const listing = runner.run("ps", ["-eo", "pid=,ppid=,comm="]);
+  /*
+   * Who macOS holds responsible, asked of macOS first (CA-U06). A broker the
+   * command line starts is detached: its parents are gone by the time anyone
+   * asks, and the walk below then finds no application — while the system
+   * still attaches its permissions to the application that started it. The
+   * kernel keeps that answer (`responsibility_get_pid_responsible_for_pid`);
+   * the developer tools' Python reaches it, by absolute path, as the process
+   * table does. Without them, the walk.
+   */
+  const asked = await askResponsible(runner, options.pid ?? process.pid);
+  if (asked !== undefined) return asked;
+  const listing = await runner.run("ps", ["-eo", "pid=,ppid=,comm="]);
   if (listing.status !== 0) return { name: "this program", isApplication: false };
 
   const parents = new Map<number, { parent: number; command: string }>();
@@ -100,6 +122,43 @@ export function responsibleProgram(
   };
 }
 
+/** The developer tools' Python, never `/usr/bin/python3`, which offers to install them instead. */
+const DEVELOPER_PYTHONS = [
+  "/Library/Developer/CommandLineTools/usr/bin/python3",
+  "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+];
+
+const RESPONSIBLE = [
+  "import ctypes, sys",
+  "lib = ctypes.CDLL(None)",
+  "ask = lib.responsibility_get_pid_responsible_for_pid",
+  "ask.restype = ctypes.c_int",
+  "ask.argtypes = [ctypes.c_int]",
+  "pid = ask(int(sys.argv[1]))",
+  "buf = ctypes.create_string_buffer(4096)",
+  "size = lib.proc_pidpath(pid, buf, 4096) if pid > 0 else 0",
+  "print(pid)",
+  "print(buf.value.decode('utf-8', 'replace') if size > 0 else '')",
+].join("\n");
+
+async function askResponsible(runner: GrantRunner, pid: number): Promise<ResponsibleProgram | undefined> {
+  const { existsSync } = await import("node:fs");
+  const python = DEVELOPER_PYTHONS.find((one) => existsSync(one));
+  if (python === undefined) return undefined;
+  const answer = await runner.run(python, ["-I", "-c", RESPONSIBLE, String(pid)]);
+  if (answer.status !== 0) return undefined;
+  const [held, path] = answer.stdout.split("\n");
+  if (held === undefined || !/^\d+$/.test(held.trim()) || Number(held) <= 0 || path === undefined || path.trim() === "") return undefined;
+  const bundle = bundleOf(path.trim());
+  if (bundle === undefined) return { name: path.trim().split("/").pop() ?? "this program", executable: path.trim(), isApplication: false };
+  return { name: (bundle.split("/").pop() ?? bundle).replace(/\.app$/, ""), bundlePath: bundle, executable: path.trim(), isApplication: true };
+}
+
+/** Whether a responsible program is Yam itself: the app, or the test build. */
+export function isYamProgram(who: ResponsibleProgram): boolean {
+  return who.bundlePath !== undefined && /^Yam( Test)?\.app$/i.test(who.bundlePath.split("/").pop() ?? "");
+}
+
 /** `/Applications/iTerm.app/Contents/MacOS/iTerm2` → `/Applications/iTerm.app`. */
 function bundleOf(command: string): string | undefined {
   const at = command.indexOf(".app/Contents/MacOS/");
@@ -120,10 +179,8 @@ export function nameFor(who: ResponsibleProgram): string {
  * `tmpdir` and read its exit code — a spawn, a write, and an answer that
  * conflated "not granted" with "the disk is full".
  */
-export function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(SCREEN_PREFLIGHT_SCRIPT, options);
+export async function screenRecordingGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(SCREEN_PREFLIGHT_SCRIPT, options);
 }
 
 /**
@@ -134,35 +191,52 @@ export function screenRecordingGranted(options: { runner?: GrantRunner; platform
  * this is called — so a caller must treat `false` as "send them to System
  * Settings" rather than "ask again".
  */
-export function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(ACCESSIBILITY_REQUEST_SCRIPT, options);
+export async function requestAccessibility(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(ACCESSIBILITY_REQUEST_SCRIPT, options);
 }
 
 /** The same, for Screen Recording. Also once per application, forever. */
-export function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(SCREEN_REQUEST_SCRIPT, options);
+export async function requestScreenRecording(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  return await askTcc(SCREEN_REQUEST_SCRIPT, options);
 }
 
-/** Whether Accessibility is granted, without showing anything. */
-export function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}):
-  | boolean
-  | undefined {
-  return askTcc(ACCESSIBILITY_PREFLIGHT_SCRIPT, options);
+/**
+ * Whether Accessibility is granted, without showing anything.
+ *
+ * `AXIsProcessTrusted`, through the developer tools' Python first (CA-U06):
+ * under an application's responsibility — the broker the Yam app starts —
+ * `osascript`'s bridged call ended with no status and no answer in 59 ms
+ * on this build's Mac, while the same C call from Python answered `False` in
+ * 47 ms. Without those tools, `osascript`, as before.
+ */
+export async function accessibilityGranted(options: { runner?: GrantRunner; platform?: string } = {}): Promise<boolean | undefined> {
+  if ((options.platform ?? process.platform) !== "darwin") return undefined;
+  const { existsSync } = await import("node:fs");
+  const python = DEVELOPER_PYTHONS.find((one) => existsSync(one));
+  if (python !== undefined) {
+    const ran = await (options.runner ?? systemGrantRunner).run(python, ["-I", "-c", AX_TRUSTED]);
+    const said = ran.stdout.trim();
+    if (ran.status === 0 && (said === "true" || said === "false")) return said === "true";
+  }
+  return await askTcc(ACCESSIBILITY_PREFLIGHT_SCRIPT, options);
 }
+
+const AX_TRUSTED = [
+  "import ctypes",
+  "ax = ctypes.CDLL('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')",
+  "ax.AXIsProcessTrusted.restype = ctypes.c_bool",
+  "print('true' if ax.AXIsProcessTrusted() else 'false')",
+].join("\n");
 
 /** Run one TCC script; `undefined` is "could not ask", never "no". */
-function askTcc(
+async function askTcc(
   script: string,
   options: { runner?: GrantRunner; platform?: string },
-): boolean | undefined {
+): Promise<boolean | undefined> {
   const platform = options.platform ?? process.platform;
   if (platform !== "darwin") return undefined;
   const runner = options.runner ?? systemGrantRunner;
-  const ran = runner.run("osascript", ["-l", "JavaScript", "-e", script]);
+  const ran = await runner.run("osascript", ["-l", "JavaScript", "-e", script]);
   if (ran.status !== 0) return undefined;
   const said = ran.stdout.trim();
   if (said === "true") return true;

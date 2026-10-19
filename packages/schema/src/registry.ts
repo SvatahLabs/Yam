@@ -39,6 +39,7 @@ import {
   surfaceReadMessageSchema,
   surfaceSnapshotMessageSchema,
 } from "./surface.js";
+import { frameRequestSchema, frameSchema, inputRequestSchema, inputResultSchema } from "./display.js";
 import { valueRefSchema } from "./values.js";
 
 /**
@@ -101,6 +102,10 @@ export const PUBLISHED_SCHEMAS: readonly PublishedSchema[] = [
   { name: "surface.element-description", description: "Agent surface: describe() output (LLD §2.1)", schema: elementDescriptionSchema },
   { name: "surface.api-request", description: "HTTP adapter: a named request (REQ-ADP-2)", schema: apiRequestSchema },
   { name: "surface.api-response", description: "HTTP adapter: a response (REQ-ADP-2)", schema: apiResponseSchema },
+  { name: "surface.display-input", description: "Display surface: an input batch (computer-control design §12.1)", schema: inputRequestSchema },
+  { name: "surface.display-input-result", description: "Display surface: what each event of a batch came to (computer-control design §12.1)", schema: inputResultSchema },
+  { name: "surface.display-frame", description: "Display surface: a frame, where it sits on the display and what was masked (computer-control design §11)", schema: frameSchema },
+  { name: "surface.display-frame-request", description: "Display surface: what a frame-carrying screenshot is asked for (computer-control design §11.2)", schema: frameRequestSchema },
 ];
 
 /** Look one up by base name. */

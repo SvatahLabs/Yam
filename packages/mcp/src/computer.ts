@@ -1,0 +1,327 @@
+/**
+ * The `computer` profile's seventeen tools (computer-control design §14.3;
+ * CA-K06), generated from the contract's table (`COMPUTER_TOOLS`).
+ *
+ * Each is a thin mapping onto the broker's `screenshot` or `input` on one
+ * display session per MCP connection — per MCP session over HTTP — opened on
+ * first use, through the same decision point as any connect, so the same
+ * grants, attendance, requests and stops apply. The parameter names are the
+ * computer-use vocabulary's, so an agent's training applies.
+ *
+ * Coordinates are in the last full screenshot's space, after a zoom too: the
+ * tools name that frame on every input, so a zoom never moves where a point
+ * lands. A coordinate before any screenshot is refused by the broker with
+ * `next: screenshot`. Every input tool returns a fresh screenshot once the
+ * screen settles (§12.5), unless asked not to, with the regions Yam did not
+ * share listed in words beside it; that screenshot becomes the frame the next
+ * coordinates are in. No screenshot is kept after it is returned (D8).
+ */
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { COMPUTER_TOOLS, type ComputerTool } from "@svatah/yam-contract";
+import type { BrokerOperation } from "@svatah/yam-surface-control";
+
+/** The `computer` profile's screenshot limits (design §11.2). */
+export const COMPUTER_MAX_LONG_EDGE = 1568;
+export const COMPUTER_MAX_PIXELS = 1_150_000;
+/** The longest a `hold_key` or a `wait` may last (design §12.1): a longer one is for a person to allow. */
+export const COMPUTER_HOLD_MAX_SECONDS = 10;
+
+interface FrameSeen {
+  readonly id: string;
+  readonly origin: { readonly x: number; readonly y: number };
+  readonly scale: number;
+  readonly width: number;
+  readonly height: number;
+  readonly masked: ReadonlyArray<{ readonly box: readonly number[]; readonly reason: string }>;
+}
+
+type ToolResult = { content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>; isError?: true };
+
+export interface ComputerDeps {
+  /** One broker operation, as this agent. */
+  call(operation: BrokerOperation, args: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** An envelope as a tool result, an error when it was refused or failed. */
+  text(value: unknown): ToolResult;
+  /** Who this agent is, for holds (SF-13). */
+  holder(): string;
+}
+
+/**
+ * What a window manager that brings a window forward on a click does with the
+ * click (openbox's click-to-focus; W3B-59): it holds the press and passes it
+ * on a moment later, to whatever window is under the point then.
+ */
+const PASSED_ON = (what: "click" | "press"): string =>
+  `Where the desktop brings a window forward on a ${what}, it may pass the ${what} on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.`;
+
+/** How long a button held across calls waits for the next call (CA-K11; the broker's `HELD_IDLE_MS`). */
+const HELD_IDLE_SECONDS = 10;
+
+/** What an answer says of a button the call left down (CA-K11): what may come next, and when it is let go. */
+function heldWords(held: { button?: string; letGoAfterMs?: number } | undefined): string | undefined {
+  if (held === undefined) return undefined;
+  const seconds = Math.round((held.letGoAfterMs ?? HELD_IDLE_SECONDS * 1000) / 1000);
+  return (
+    `The ${held.button ?? "left"} mouse button is still down. Move with computer_mouse_move and let go with computer_left_mouse_up. ` +
+    `With no call for ${String(seconds)} seconds, or any other action, Yam lets go of it where it was pressed.`
+  );
+}
+
+/** What each tool tells an agent: what it does, and what the screen may do meanwhile (W3A-04; W3B-59). */
+const DESCRIPTIONS: Readonly<Record<string, string>> = {
+  computer_screenshot:
+    "Take a screenshot of the whole screen. Coordinates you give the other tools are in this screenshot's pixels. " +
+    "Windows Yam may not show you are painted over and listed as regions not shared.",
+  computer_zoom:
+    "Take a closer screenshot of a region [x0, y0, x1, y1] of the last full screenshot. Coordinates stay in the last full screenshot's pixels.",
+  computer_left_click: `Click at a coordinate in the last screenshot, or where the pointer is. \`text\` holds keys to keep down, such as shift or ctrl+shift. ${PASSED_ON("click")}`,
+  computer_right_click: `Right-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_middle_click: `Middle-click at a coordinate in the last screenshot, or where the pointer is. On Linux a middle click pastes, which needs permission to read the clipboard. ${PASSED_ON("click")}`,
+  computer_double_click: `Double-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_triple_click: `Triple-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
+  computer_left_click_drag: `Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,
+  computer_mouse_move: "Move the pointer to a coordinate in the last screenshot. With the left mouse button held down, this drags.",
+  computer_left_mouse_down:
+    "Press the left mouse button where the pointer is and keep it down into your next calls, to drag in steps: computer_mouse_move, then computer_left_mouse_up where it should drop. " +
+    `While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or ${String(HELD_IDLE_SECONDS)} seconds with no call lets go of it where it was pressed, so nothing is dropped. ` +
+    `For a drag in one call, use computer_left_click_drag. ${PASSED_ON("press")}`,
+  computer_left_mouse_up: "Let go of the left mouse button where the pointer is, after computer_left_mouse_down. If the button is not down, nothing is sent.",
+  computer_cursor_position: "Where the pointer is, in the last full screenshot's pixels.",
+  computer_scroll: "Scroll at a coordinate, or where the pointer is: scroll_direction up, down, left or right, scroll_amount notches.",
+  computer_type:
+    "Type text into the window that has the keyboard. Where nothing gives a new window the keyboard by itself, click the window first, then type. " +
+    "If the keyboard moves to another window part-way, typing stops and the result says how far it got.",
+  computer_key: "Press a key or a chord — Return, ctrl+s, ctrl+a Delete — `repeat` times. Shortcuts the computer keeps for itself need their own permission.",
+  computer_hold_key: "Hold a key or a chord down for `duration` seconds, at most ten.",
+  computer_wait: "Wait `duration` seconds, at most ten, then take a screenshot.",
+};
+
+const INPUT_ANNOTATIONS = { destructiveHint: true, openWorldHint: true, readOnlyHint: false } as const;
+const READ_ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
+
+const point = z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]);
+
+/** Modifier words, as agents send them (design §12.2): `text` on a click or a scroll. */
+const MODIFIERS: Readonly<Record<string, "shift" | "ctrl" | "alt" | "super">> = {
+  shift: "shift",
+  ctrl: "ctrl",
+  control: "ctrl",
+  alt: "alt",
+  option: "alt",
+  super: "super",
+  cmd: "super",
+  command: "super",
+  meta: "super",
+  win: "super",
+};
+
+function modifiersOf(text: string | undefined): Array<"shift" | "ctrl" | "alt" | "super"> | string {
+  if (text === undefined || text.trim() === "") return [];
+  const out: Array<"shift" | "ctrl" | "alt" | "super"> = [];
+  for (const word of text.split(/[+\s]+/).filter((one) => one !== "")) {
+    const modifier = MODIFIERS[word.toLowerCase()];
+    if (modifier === undefined) return `"${word}" is not a key that can be held down for a click; use shift, ctrl, alt or super. Nothing was sent.`;
+    if (!out.includes(modifier)) out.push(modifier);
+  }
+  return out;
+}
+
+/** The parameters each tool takes, by the table's names (`?` optional). */
+function shapeOf(tool: ComputerTool): Record<string, z.ZodTypeAny> {
+  const shape: Record<string, z.ZodTypeAny> = {};
+  for (const raw of tool.parameters) {
+    const optional = raw.endsWith("?");
+    const name = optional ? raw.slice(0, -1) : raw;
+    const kinds: Record<string, z.ZodTypeAny> = {
+      coordinate: point.describe("[x, y] in the last full screenshot's pixels"),
+      start_coordinate: point.describe("[x, y] where the drag starts, in the last full screenshot's pixels"),
+      region: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative(), z.number().int().positive(), z.number().int().positive()]).describe("[x0, y0, x1, y1] in the last full screenshot's pixels"),
+      text: z.string().min(1).describe(tool.maps === "input.type" ? "The text to type" : tool.maps === "input.key" || tool.maps === "input.hold" ? "A key or chord: Return, ctrl+s, ctrl+a Delete" : "Keys to keep down, such as shift or ctrl+shift"),
+      repeat: z.number().int().min(1).max(100).describe("How many times, 1 to 100"),
+      duration: z.number().nonnegative().describe(`Seconds, at most ${String(COMPUTER_HOLD_MAX_SECONDS)}`),
+      scroll_direction: z.enum(["up", "down", "left", "right"]),
+      scroll_amount: z.number().int().min(1).max(100).describe("Notches"),
+    };
+    const kind = kinds[name];
+    if (kind === undefined) throw new Error(`The computer tool table names a parameter this server has no shape for: ${name}`);
+    shape[name] = optional ? kind.optional() : kind;
+  }
+  if (!tool.readOnly) shape["screenshot"] = z.boolean().optional().describe("Return a fresh screenshot once the screen settles (the default), or not");
+  return shape;
+}
+
+/** The regions a screenshot did not share, in words: where, and that nothing is said of what was there. */
+function maskedWords(frame: FrameSeen | undefined): string | undefined {
+  if (frame === undefined || frame.masked.length === 0) return undefined;
+  const boxes = frame.masked.map((one) => `[${one.box.join(", ")}]`);
+  const reasons = [...new Set(frame.masked.map((one) => one.reason))].join(", ");
+  return `Regions Yam did not share (${reasons}), painted over, as [x, y, width, height]: ${boxes.join(" ")}.`;
+}
+
+/** The broker's frame, as this server keeps it. */
+function frameIn(result: Record<string, unknown> | undefined): FrameSeen | undefined {
+  const frame = result?.["frame"] as FrameSeen | undefined;
+  return frame !== undefined && typeof frame.id === "string" ? frame : undefined;
+}
+
+/** A stored screenshot, inline, and gone from the broker's store once returned (D8). */
+function imageOf(path: unknown): { type: "image"; data: string; mimeType: string } | undefined {
+  if (typeof path !== "string" || !existsSync(path)) return undefined;
+  try {
+    return { type: "image", data: readFileSync(path).toString("base64"), mimeType: "image/png" };
+  } finally {
+    rmSync(path, { force: true });
+  }
+}
+
+export function registerComputerTools(server: McpServer, deps: ComputerDeps): void {
+  /** The display session this connection's tools act on, once opened. */
+  let session: string | undefined;
+  /** The last full screenshot: the space every coordinate is in. */
+  let full: FrameSeen | undefined;
+
+  /** The display session, opened on first use through the decision point (§14.3); or the refusal. */
+  const ensure = async (): Promise<{ session: string } | { refused: Record<string, unknown> }> => {
+    if (session !== undefined) return { session };
+    const opened = await deps.call("connect", { display: "primary" });
+    const id = (opened["result"] as { sessionId?: unknown } | undefined)?.sessionId;
+    if (opened["status"] !== "succeeded" || typeof id !== "string") return { refused: opened };
+    session = id;
+    return { session: id };
+  };
+
+  const answer = (envelope: Record<string, unknown>, frame: FrameSeen | undefined, path: unknown): ToolResult => {
+    const result = deps.text(envelope);
+    const image = imageOf(path);
+    const words = maskedWords(frame);
+    // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
+    const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
+    return {
+      ...result,
+      content: [
+        ...result.content,
+        ...(down === undefined ? [] : [{ type: "text" as const, text: down }]),
+        ...(words === undefined ? [] : [{ type: "text" as const, text: words }]),
+        ...(image === undefined ? [] : [image]),
+      ],
+    };
+  };
+
+  /** A full screenshot at the profile's limits, which becomes the space coordinates are in. */
+  const screenshot = async (): Promise<ToolResult> => {
+    const opened = await ensure();
+    if ("refused" in opened) return deps.text(opened.refused);
+    const taken = await deps.call("screenshot", { session: opened.session, maxLongEdge: COMPUTER_MAX_LONG_EDGE, maxPixels: COMPUTER_MAX_PIXELS });
+    const result = taken["result"] as Record<string, unknown> | undefined;
+    const frame = frameIn(result);
+    if (taken["status"] === "succeeded" && frame !== undefined) full = frame;
+    return answer(taken, frame, result?.["path"]);
+  };
+
+  /** A region of the last full screenshot, closer; coordinates stay where they were. */
+  const zoom = async (region: readonly number[]): Promise<ToolResult> => {
+    const opened = await ensure();
+    if ("refused" in opened) return deps.text(opened.refused);
+    if (full === undefined) {
+      return deps.text({ schemaVersion: "1.0", status: "refused", error: { code: "STALE_REFERENCE", message: "There is no screenshot to zoom into yet. Take a screenshot first.", retryable: true, next: { kind: "screenshot" } } });
+    }
+    const [x0, y0, x1, y1] = region as [number, number, number, number];
+    if (x1 <= x0 || y1 <= y0 || x1 > full.width || y1 > full.height) {
+      return deps.text({ schemaVersion: "1.0", status: "refused", error: { code: "INVALID_ARGUMENT", message: `[${String(x0)}, ${String(y0)}, ${String(x1)}, ${String(y1)}] is not a region inside the ${String(full.width)}×${String(full.height)} screenshot. Nothing was taken.`, retryable: false } });
+    }
+    const at = (value: number, axis: "x" | "y"): number => Math.round(full!.origin[axis] + value * full!.scale);
+    const left = at(x0, "x");
+    const top = at(y0, "y");
+    const taken = await deps.call("screenshot", {
+      session: opened.session,
+      region: [left, top, Math.max(1, at(x1, "x") - left), Math.max(1, at(y1, "y") - top)],
+      maxLongEdge: Math.max(full.width, full.height),
+      maxPixels: full.width * full.height,
+    });
+    const result = taken["result"] as Record<string, unknown> | undefined;
+    return answer(taken, frameIn(result), result?.["path"]);
+  };
+
+  /** One batch of input, in the last full screenshot's space; a settled screenshot back unless asked not to. */
+  const input = async (events: Array<Record<string, unknown>>, settle: boolean | undefined): Promise<ToolResult> => {
+    const opened = await ensure();
+    if ("refused" in opened) return deps.text(opened.refused);
+    const ran = await deps.call("input", {
+      session: opened.session,
+      ...(full === undefined ? {} : { frame: full.id }),
+      events,
+      screenshot: settle !== false,
+      holder: deps.holder(),
+    });
+    const result = ran["result"] as Record<string, unknown> | undefined;
+    const frame = frameIn(result);
+    // The settled screenshot is at the profile's limits: the agent sees it, and points into it next.
+    if (frame !== undefined) full = frame;
+    return answer(ran, frame, result?.["path"]);
+  };
+
+  const at = (coordinate: unknown): Record<string, unknown> => (Array.isArray(coordinate) ? { at: { x: coordinate[0], y: coordinate[1] } } : {});
+  const refused = (message: string): ToolResult => deps.text({ schemaVersion: "1.0", status: "refused", error: { code: "INVALID_ARGUMENT", message, retryable: false } });
+  const seconds = (value: unknown): number => Math.round(Math.min(Number(value ?? 0), COMPUTER_HOLD_MAX_SECONDS) * 1000);
+
+  for (const tool of COMPUTER_TOOLS) {
+    const register = server.registerTool.bind(server) as (name: string, config: Record<string, unknown>, handler: (args: Record<string, unknown>) => Promise<ToolResult>) => unknown;
+    register(
+      tool.name,
+      {
+        title: tool.name.replace(/^computer_/, "").replace(/_/g, " "),
+        description: DESCRIPTIONS[tool.name] ?? tool.name,
+        annotations: tool.readOnly ? READ_ANNOTATIONS : INPUT_ANNOTATIONS,
+        inputSchema: shapeOf(tool),
+      },
+      async (args) => {
+        const settle = args["screenshot"] as boolean | undefined;
+        switch (tool.maps) {
+          case "screenshot":
+            return tool.name === "computer_zoom" ? await zoom(args["region"] as number[]) : await screenshot();
+          case "cursor": {
+            const opened = await ensure();
+            if ("refused" in opened) return deps.text(opened.refused);
+            const looked = await deps.call("snapshot", { session: opened.session });
+            const cursor = (looked["result"] as { cursor?: { x: number; y: number } } | undefined)?.cursor;
+            if (looked["status"] !== "succeeded" || cursor === undefined) return deps.text(looked);
+            const inFull = full === undefined ? cursor : { x: Math.round((cursor.x - full.origin.x) / full.scale), y: Math.round((cursor.y - full.origin.y) / full.scale) };
+            return deps.text({ schemaVersion: "1.0", status: "succeeded", result: { cursor: inFull, space: full === undefined ? "display" : "screenshot" } });
+          }
+          default: {
+            const type = tool.maps.slice("input.".length);
+            const held = modifiersOf(args["text"] as string | undefined);
+            switch (type) {
+              case "click":
+                if (typeof held === "string") return refused(held);
+                return await input([{ type: "click", ...at(args["coordinate"]), button: tool.click!.button, count: tool.click!.count, ...(held.length === 0 ? {} : { modifiers: held }) }], settle);
+              case "drag":
+                if (typeof held === "string") return refused(held);
+                return await input([{ type: "drag", from: at(args["start_coordinate"])["at"], to: at(args["coordinate"])["at"], ...(held.length === 0 ? {} : { modifiers: held }) }], settle);
+              case "move":
+                return await input([{ type: "move", ...at(args["coordinate"]) }], settle);
+              case "down":
+              case "up":
+                return await input([{ type, button: "left" }], settle);
+              case "scroll":
+                if (typeof held === "string") return refused(held);
+                return await input([{ type: "scroll", ...at(args["coordinate"]), direction: args["scroll_direction"], amount: args["scroll_amount"], ...(held.length === 0 ? {} : { modifiers: held }) }], settle);
+              case "type":
+                return await input([{ type: "type", text: args["text"] }], settle);
+              case "key":
+                return await input([{ type: "key", keys: args["text"], ...(args["repeat"] === undefined ? {} : { repeat: args["repeat"] }) }], settle);
+              case "hold":
+                return await input([{ type: "hold", keys: args["text"], durationMs: seconds(args["duration"]) }], settle);
+              case "wait":
+                return await input([{ type: "wait", durationMs: seconds(args["duration"]) }], settle);
+              default:
+                return refused(`This server cannot run ${tool.name} yet.`);
+            }
+          }
+        }
+      },
+    );
+  }
+}

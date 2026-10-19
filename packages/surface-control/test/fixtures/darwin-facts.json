@@ -1,0 +1,126 @@
+{
+ "recorded": "2026-10-05, macOS 26.6.2 (25G83), Apple M3 Ultra: DARWIN_FACTS_HELPER's answers for four processes in one pseudo-terminal from script(1), and one outside any terminal",
+ "processes": {
+  "terminal": {
+   "pid": 54400,
+   "ppid": 54398,
+   "pgid": 54400,
+   "tdev": 268435463,
+   "tpgid": 54400,
+   "start": "1791258006.028489",
+   "sid": 54400,
+   "path": "/bin/bash",
+   "argv": [
+    "/bin/bash",
+    "/tmp/w1b-record.sh"
+   ],
+   "cwd": "/Users/me/proj",
+   "fd0": {
+    "chr": true,
+    "rdev": 268435463,
+    "path": "/dev/ttys007"
+   },
+   "fd1": {
+    "chr": true,
+    "rdev": 268435463,
+    "path": "/dev/ttys007"
+   }
+  },
+  "background": {
+   "pid": 54402,
+   "ppid": 54400,
+   "pgid": 54400,
+   "tdev": 268435463,
+   "tpgid": 54400,
+   "start": "1791258006.044587",
+   "sid": 54400,
+   "path": "/bin/sleep",
+   "argv": [
+    "sleep",
+    "20"
+   ],
+   "cwd": "/Users/me/proj",
+   "fd0": {
+    "chr": true,
+    "rdev": 50331650,
+    "path": "/dev/null"
+   },
+   "fd1": {
+    "chr": true,
+    "rdev": 268435463,
+    "path": "/dev/ttys007"
+   }
+  },
+  "devnull": {
+   "pid": 54403,
+   "ppid": 54400,
+   "pgid": 54400,
+   "tdev": 268435463,
+   "tpgid": 54400,
+   "start": "1791258006.045670",
+   "sid": 54400,
+   "path": "/bin/sleep",
+   "argv": [
+    "sleep",
+    "20"
+   ],
+   "cwd": "/Users/me/proj",
+   "fd0": {
+    "chr": true,
+    "rdev": 50331650,
+    "path": "/dev/null"
+   },
+   "fd1": {
+    "chr": true,
+    "rdev": 268435463,
+    "path": "/dev/ttys007"
+   }
+  },
+  "pipe": {
+   "pid": 54405,
+   "ppid": 54404,
+   "pgid": 54400,
+   "tdev": 268435463,
+   "tpgid": 54400,
+   "start": "1791258006.047452",
+   "sid": 54400,
+   "path": "/bin/sleep",
+   "argv": [
+    "sleep",
+    "20"
+   ],
+   "cwd": "/Users/me/proj",
+   "fd0": {
+    "chr": true,
+    "rdev": 50331650,
+    "path": "/dev/null"
+   },
+   "fd1": null
+  },
+  "none": {
+   "pid": 55172,
+   "ppid": 54391,
+   "pgid": 54391,
+   "tdev": 4294967295,
+   "tpgid": 0,
+   "start": "1791258007.206409",
+   "sid": 54391,
+   "path": "/bin/sleep",
+   "argv": [
+    "sleep",
+    "20"
+   ],
+   "cwd": "/Users/me/proj",
+   "fd0": {
+    "chr": true,
+    "rdev": 50331650,
+    "path": "/dev/null"
+   },
+   "fd1": {
+    "chr": true,
+    "rdev": 50331650,
+    "path": "/dev/null"
+   }
+  }
+ }
+}

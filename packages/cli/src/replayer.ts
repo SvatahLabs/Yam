@@ -187,6 +187,7 @@ export function runtimeReplayer(options: RuntimeReplayerOptions): Replayer {
             : ` with ${Object.keys(inputs).sort().join(", ")}`),
       );
 
+      const signal = context?.signal;
       const outcome = await runStory(prefix, inputs, {
         runId: `heal-${input.stepId}`,
         behavior: "test",
@@ -196,6 +197,8 @@ export function runtimeReplayer(options: RuntimeReplayerOptions): Replayer {
         resolve: options.resolve,
         stepTimeoutMs: options.stepTimeoutMs ?? 10_000,
         screenshots: "never",
+        // A stop is heard between the replay's steps (W2-05); the ones it skips leave the replay short of the failure.
+        ...(signal === undefined ? {} : { stopRequested: () => signal.aborted }),
       });
 
       // Anything short of every step passing means the page is not where the

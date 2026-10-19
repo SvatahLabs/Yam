@@ -23,7 +23,7 @@ import { STATUS, type StatusTone } from "@svatah/yam-ui-tokens";
 import { capabilitiesOf } from "./terminal.js";
 import { depthFor, inkColour, type ColourDepth } from "./theme.js";
 import type { Pane, UiState } from "./model.js";
-import { paneModel, type Line } from "./rows.js";
+import { cursorLine, paneModel, type Line } from "./rows.js";
 
 export { paneModel, GLYPH } from "./rows.js";
 export type { Cell, Line, PaneContent, PaneModel } from "./rows.js";
@@ -84,12 +84,13 @@ export function window(cursor: number, total: number, height: number): number {
 
 /** How many rows the focused pane has, so `j`/`k` can be clamped. */
 export function rowsIn(ui: UiState, pane: Pane): number {
-  return paneModel(ui.state)[pane].lines.length;
+  return paneModel(ui.state, undefined, ui.params)[pane].lines.length;
 }
 
 /** What `Enter` on the focused pane's current row re-loads with, if anything. */
 export function selectionAt(ui: UiState, pane: Pane): Line["select"] {
-  return paneModel(ui.state)[pane].lines[ui.cursor[pane]]?.select;
+  const lines = paneModel(ui.state, undefined, ui.params)[pane].lines;
+  return lines[cursorLine(lines, ui.cursor[pane])]?.select;
 }
 
 /** The rows the tree pane lists, kept for the tests that read them directly. */

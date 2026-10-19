@@ -44,8 +44,8 @@
  * approximately. That is said here, in `capabilities()` and in the support
  * matrix, rather than discovered.
  */
-import { readFileSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { accessSync, closeSync, constants as fsConstants, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import type {
   ActArgs,
   ActResult,
@@ -76,7 +76,7 @@ import {
   structuralHash,
 } from "@svatah/yam-surface";
 import { Screen } from "./screen.js";
-import { openPty, ptyReadiness, type Pty } from "./pty.js";
+import { openPty, ptyReadiness, ptyReadinessAsync, type Pty } from "./pty.js";
 
 const ADAPTER = "process";
 
@@ -178,6 +178,11 @@ export class ProcessSurface implements AgentSurface {
       observe: false,
       // A terminal is rows of text; it has no window of its own.
       windowChrome: false,
+      // Computer control is the display adapter's alone (computer-control design §10).
+      pointer: false,
+      keyboard: false,
+      clipboard: false,
+      hitTest: false,
       /*
        * `screenshot` is true and means what it can mean here: a terminal has no
        * pixels, so the artifact is the screen as text. Saying `false` would
@@ -206,7 +211,8 @@ export class ProcessSurface implements AgentSurface {
         { adapter: ADAPTER },
       );
     }
-    const readiness = ProcessSurface.readiness(this.options.allocator);
+    // Probed without holding the broker's event loop (CA-F07), and not probed again by `openPty`.
+    const readiness = await ptyReadinessAsync(this.options.allocator);
     if (!readiness.ready) throw new SessionError(readiness.reason!, { adapter: ADAPTER });
 
     const root = resolve(this.options.root ?? session.launch?.path ?? process.cwd());
@@ -216,23 +222,37 @@ export class ProcessSurface implements AgentSurface {
     ];
     const screen = new Screen({ columns, rows });
     const args = session.launch?.args ?? [];
+    const env: Record<string, string> = {
+      ...(session.launch?.inheritEnv === false
+        ? shellEnvironment()
+        : (Object.fromEntries(
+            Object.entries(process.env).filter(([, value]) => value !== undefined),
+          ) as Record<string, string>)),
+      ...(session.launch?.env ?? {}),
+      COLUMNS: String(columns),
+      LINES: String(rows),
+    };
+    /*
+     * The program, found before anything is started (EX-05; W2U-60).
+     *
+     * The allocator starts, and it is the allocator's own `spawn` (or
+     * `execvp`) that finds the program — inside the terminal. One that is not
+     * there was a terminal that opened, said `couldn't execute "…": no such
+     * file or directory` and ended with 0, and the session was listed ready.
+     * So it is looked for here as the allocator would look: a name on the PATH
+     * the program is given, a path from the folder it runs in.
+     */
+    const missing = programMissing(command, env["PATH"], root);
+    if (missing !== undefined) throw new SessionError(missing, { adapter: ADAPTER });
     const pty = openPty({
       command,
       args,
       cwd: root,
-      env: {
-        ...(session.launch?.inheritEnv === false
-          ? shellEnvironment()
-          : (Object.fromEntries(
-              Object.entries(process.env).filter(([, value]) => value !== undefined),
-            ) as Record<string, string>)),
-        ...(session.launch?.env ?? {}),
-        COLUMNS: String(columns),
-        LINES: String(rows),
-      },
+      env,
       columns,
       rows,
-      ...(this.options.allocator === undefined ? {} : { allocator: this.options.allocator }),
+      allocator: readiness.allocator!,
+      probed: true,
     });
     const started: Started = { pty, screen, command, args: [...args], root };
     pty.onData((chunk) => screen.write(chunk));
@@ -240,6 +260,12 @@ export class ProcessSurface implements AgentSurface {
       started.exit = status;
     });
     this.session = started;
+  }
+
+  /** The pty helper this session started; the program runs beneath it (CA-F03). */
+  launchedProcesses(): readonly number[] {
+    const pid = this.session?.pty.pid;
+    return pid === undefined ? [] : [pid];
   }
 
   async close(): Promise<void> {
@@ -332,7 +358,11 @@ export class ProcessSurface implements AgentSurface {
     return row;
   }
 
-  async act(action: SurfaceAction, ref?: Ref, args?: ActArgs, _ref2?: Ref): Promise<ActResult> {
+  async act(action: SurfaceAction, ref?: Ref, args?: ActArgs, _ref2?: Ref, options?: { signal?: AbortSignal }): Promise<ActResult> {
+    // A stop that arrived before this act reaches the terminal stops it here: nothing is typed (design §8).
+    if (options?.signal?.aborted === true) {
+      throw new SessionError("Agents were stopped, so nothing was typed.", { adapter: ADAPTER });
+    }
     const live = this.live();
     // Every reference is checked, whatever the action does with it.
     this.rowOf(ref, action);
@@ -727,6 +757,95 @@ export function createProcessSurface(config: Config): ProcessSurface {
  * can carry a model credential, a service token or a cloud key that a program
  * an agent launched could print to the screen the agent then reads.
  */
+/**
+ * Why a command names no program this computer can run, or nothing when it
+ * does (W2U-60). A name with a separator is a path, from `cwd`; any other
+ * name is looked for in each folder of `path`, an empty entry being `cwd` —
+ * as `execvp` looks, and `expect`'s `spawn`, which uses it. Without a PATH,
+ * the default `execvp` uses.
+ *
+ * A script is run with the program its first line names (`#!`), and when that
+ * one is not here the script cannot start either (W3A-75): it passed, being
+ * there and marked as a program, and the allocator's spawn failed inside the
+ * terminal — `couldn't execute "…": no such file or directory` — with the
+ * session listed ready. So the program a script names is looked for too: a
+ * path as it is written, and the name `/usr/bin/env` is given on the same PATH.
+ * Refused here, as a missing program is, rather than listed as a session that
+ * is not ready: nothing would ever run in it, and the person fixes it where
+ * they named the program.
+ */
+export function programMissing(command: string, path: string | undefined, cwd: string): string | undefined {
+  const runnable = (candidate: string): "yes" | "absent" | "folder" | "not-executable" => {
+    let stats;
+    try {
+      stats = statSync(candidate);
+    } catch {
+      return "absent";
+    }
+    if (stats.isDirectory()) return "folder";
+    try {
+      accessSync(candidate, fsConstants.X_OK);
+    } catch {
+      return "not-executable";
+    }
+    return stats.isFile() ? "yes" : "not-executable";
+  };
+  const folders = (path ?? "/usr/bin:/bin").split(":").map((one) => (one === "" ? cwd : one));
+  const onPath = (name: string): string | undefined => folders.map((folder) => resolve(cwd, folder, name)).find((candidate) => runnable(candidate) === "yes");
+  /* The program a script's first line names, when it is not here (W3A-75). */
+  const runsWith = (file: string): string | undefined => {
+    const line = firstLine(file);
+    if (line === undefined || !line.startsWith("#!")) return undefined;
+    const words = line.slice(2).trim().split(/[ \t]+/).filter((one) => one !== "");
+    const interpreter = words[0];
+    if (interpreter === undefined || !interpreter.startsWith("/")) return undefined;
+    const found = runnable(interpreter);
+    if (found !== "yes") return `it is run with "${interpreter}", which ${found === "absent" ? "is not there" : "this computer cannot run"}`;
+    if (basename(interpreter) !== "env") return undefined;
+    /*
+     * `env` runs the first word after its options and the variables it sets,
+     * found on the PATH the script is given. Only the options that take no
+     * argument are stepped over; after any other (`-u NAME`, `-P PATH`) the
+     * program is not looked for, rather than a word taken for it.
+     */
+    const rest = words.slice(1);
+    let at = 0;
+    while (at < rest.length && (["-S", "-i", "-", "--ignore-environment", "--split-string"].includes(rest[at]!) || /^[A-Za-z_]\w*=/.test(rest[at]!))) at += 1;
+    const named = rest[at];
+    if (named === undefined || named.startsWith("-") || named.includes("/") || onPath(named) !== undefined) return undefined;
+    return `it is run with "${named}", which no folder on PATH has`;
+  };
+  const scriptMissing = (file: string): string | undefined => {
+    const why = runsWith(file);
+    return why === undefined ? undefined : `"${command}" is not a program this computer can run: ${why}. Install it, or change the script's first line.`;
+  };
+  if (command.includes("/")) {
+    const file = resolve(cwd, command);
+    const found = runnable(file);
+    if (found === "yes") return scriptMissing(file);
+    const why = found === "absent" ? "it is not there" : found === "folder" ? "it is a folder" : "it is not marked as one (it has no execute permission)";
+    return `"${command}" is not a program this computer can run: ${why}. Give the path of a program, or its name on PATH.`;
+  }
+  const file = onPath(command);
+  if (file !== undefined) return scriptMissing(file);
+  return `No program called "${command}" is on this computer: no folder on PATH has one that can run. Check the name, or give the program's full path.`;
+}
+
+/** A file's first line, as far as its first 256 bytes go; nothing when it cannot be read, which the allocator then says itself. */
+function firstLine(file: string): string | undefined {
+  let descriptor: number | undefined;
+  try {
+    descriptor = openSync(file, "r");
+    const head = Buffer.alloc(256);
+    const read = readSync(descriptor, head, 0, head.length, 0);
+    return head.subarray(0, read).toString("utf8").split("\n")[0];
+  } catch {
+    return undefined;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
 export function shellEnvironment(from: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(from)) {

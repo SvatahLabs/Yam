@@ -21,3 +21,4 @@ export {
   DEFAULT_PORT,
   type SampleServer,
 } from "./server.js";
+export { ORACLE_HTML } from "./oracle.js";

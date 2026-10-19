@@ -37,6 +37,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { throwawayProfile } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -88,7 +89,12 @@ const environment = {
 };
 const open = ["-n", "-F"];
 for (const [name, value] of Object.entries(environment)) open.push("--env", `${name}=${value}`);
-open.push("-a", bundle, "--args", `--remote-debugging-port=${PORT}`);
+// A profile of its own with the developer setting on, never the person's (W1B-31).
+const profile = throwawayProfile({ prefix: "yam-agreement-profile-" });
+process.on("exit", () => profile.remove());
+// And a broker of its own: `open` passes no environment of ours (W2-10).
+open.push(...profile.openEnv);
+open.push("-a", bundle, "--args", ...profile.args, `--remote-debugging-port=${PORT}`);
 if (spawnSync("open", open, { encoding: "utf8" }).status !== 0) {
   unreachable(`\`open\` refused to launch ${bundle}.`);
 }

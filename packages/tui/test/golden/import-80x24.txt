@@ -1,5 +1,5 @@
- yam Im… Reads a Yam prototype's electron-db into the open project  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Import prototype database  yam-fixtures                        live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Import                     │┃ 2 Import prototype database                  ┃
 │ from          choose a fold… │┃ choose the prototype's electron-db directory ┃
@@ -16,9 +16,9 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 migration-review.md                                                        │
-│ nothing imported yet · run `yam import prototype <file>` to bring one in     │
+│ nothing imported yet · run yam import prototype <file> to bring one in       │
 │                                                                              │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
+ 3 Where it may write has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

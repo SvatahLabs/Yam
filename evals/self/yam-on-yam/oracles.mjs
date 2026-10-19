@@ -72,7 +72,7 @@ export function changedFiles(before, after) {
  * and not about the window.
  */
 export const WINDOW_ORACLE_CHECKS = [
-  "the connect field and the Connect surface button do not overlap",
+  "the address field and the Connect button do not overlap",
   "a screenshot of the application is taken, and is a real image",
   "the accessibility audit finds no violation on the application's own window",
   "axe-core confirms the in-house audit",
@@ -127,7 +127,7 @@ async function runWindowOracles({ cdpUrl, check, blocked, screenshotPath, root }
     ({ chromium } = await import("@playwright/test"));
   } catch (error) {
     check(
-      "the connect field and the Connect surface button do not overlap",
+      "the address field and the Connect button do not overlap",
       false,
       `@playwright/test did not load: ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -140,7 +140,7 @@ async function runWindowOracles({ cdpUrl, check, blocked, screenshotPath, root }
     const page = browser.contexts()[0]?.pages()[0];
     if (page === undefined) {
       check(
-        "the connect field and the Connect surface button do not overlap",
+        "the address field and the Connect button do not overlap",
         false,
         "no page on the endpoint",
       );
@@ -161,7 +161,7 @@ async function runWindowOracles({ cdpUrl, check, blocked, screenshotPath, root }
           connect.y < url.y + url.height
         : false;
     check(
-      "the connect field and the Connect surface button do not overlap",
+      "the address field and the Connect button do not overlap",
       url !== null && connect !== null && !overlap,
       url === null || connect === null
         ? "one of them is not on screen"
@@ -242,7 +242,7 @@ async function runWindowOracles({ cdpUrl, check, blocked, screenshotPath, root }
     }
   } catch (error) {
     check(
-      "the connect field and the Connect surface button do not overlap",
+      "the address field and the Connect button do not overlap",
       false,
       error instanceof Error ? error.message.slice(0, 200) : String(error),
     );

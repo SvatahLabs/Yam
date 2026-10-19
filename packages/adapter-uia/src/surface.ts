@@ -108,6 +108,11 @@ export const UIA_CAPABILITIES: Capabilities = {
    * conformance case accepts from this adapter (Draft 2.29).
    */
   windowChrome: true,
+  // Computer control is the display adapter's alone (computer-control design §10).
+  pointer: false,
+  keyboard: false,
+  clipboard: false,
+  hitTest: false,
   screenshot: true,
   restore: true,
 };
@@ -202,7 +207,7 @@ export class UiaSurface implements AgentSurface {
      */
     const launch = session.launch ?? this.options.launch;
     if (launch !== undefined && !(await this.hasWindow())) {
-      const started = launchApplication(launch);
+      const started = await launchApplication(launch);
       if (!started.ok) {
         throw new SessionError(
           `Could not launch the application: ${started.command}` +
@@ -260,6 +265,15 @@ export class UiaSurface implements AgentSurface {
       );
     }
     return `quit in ${outcome.ms} ms (${outcome.steps.map((one) => one.what).join(" → ")})`;
+  }
+
+  /**
+   * The processes this session drives (computer-control design §10.2): the
+   * broker checks them against Yam's own before an agent gets the session.
+   */
+  async targetProcesses(): Promise<readonly number[]> {
+    if (this.processName === undefined || this.bridge?.processes === undefined) return [];
+    return await this.bridge.processes(this.processName);
   }
 
   async close(): Promise<void> {

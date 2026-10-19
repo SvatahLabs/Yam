@@ -20,8 +20,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { CLI, MCP_SERVER, ROOT } from "./launch.mjs";
+import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { CLI, MCP_SERVER, ROOT, suiteBroker, yamEnvironment } from "./launch.mjs";
 
 /** The flag spelling a catalogue argument has on the command line. */
 const FLAG = {
@@ -80,7 +80,44 @@ const CLI_ARGS = {
  * catalogue's own CLI shape says to do with a value that would otherwise meet
  * the shell's quoting rules (SF-06).
  */
+/**
+ * Whether a person has named Yam for scripts, as the broker tells a script
+ * (W1B-17): a live grant of `app.drive` on Yam to `unattributed`. The suite's
+ * command-line pass is one, so without it the pass is blocked with what a
+ * person would run, rather than failed at its first step.
+ */
+export function namedForScripts() {
+  // Asked of the suite's broker, chosen here if the caller has not (W2U-40): never the person's.
+  suiteBroker();
+  const ran = spawnSync(process.execPath, [CLI, "access", "status", "--json"], { encoding: "utf8", cwd: ROOT });
+  let grants = [];
+  try {
+    grants = JSON.parse(ran.stdout).grants ?? [];
+  } catch {
+    // An answer that is not one is no grant.
+  }
+  const named = grants.some(
+    (one) =>
+      one.permission === "app.drive" &&
+      one.effect === "allow" &&
+      one.principal === "unattributed" &&
+      (one.scope ?? []).some((entry) => ["yam", "yam.app", "com.svatah.yam"].includes(String(entry).trim().toLowerCase())),
+  );
+  return named
+    ? { named: true }
+    : {
+        named: false,
+        reason:
+          "no person has named Yam for scripts, and the command-line pass is one; to run it, choose the " +
+          "suite's broker (`export YAM_BROKER_STATE_DIR=<a new directory>`), run " +
+          "`yam access grant app.drive Yam --agent unattributed --until 30m` in your own terminal with it, " +
+          "and run the suite with it",
+      };
+}
+
 export function cliDriver({ transcript, holder }) {
+  // The suite's broker, which `yam surface` inherits from this process (W2U-40): an entry that chose none ran it on the person's.
+  suiteBroker();
   return {
     kind: "cli",
     what: "yam surface",
@@ -153,6 +190,13 @@ export function cliDriver({ transcript, holder }) {
  * is the property the catalogue exists to have.
  */
 export async function mcpDriver({ transcript, name = "yam-on-yam" }) {
+  /*
+   * The suite's broker, chosen before the server starts (W2U-40).
+   * `yamEnvironment()` below hands the server what this process has, and
+   * `proto-walk.mjs` and `ux-review.mjs` start it without having chosen one:
+   * their server ran on the person's broker, as every server did before W2-18.
+   */
+  suiteBroker();
   const transport = new StdioClientTransport({
     command: process.execPath,
     /*
@@ -169,9 +213,20 @@ export async function mcpDriver({ transcript, name = "yam-on-yam" }) {
      * passes drive the running Yam — and an agent may start a program, or drive
      * an application, only when the server allows it (SF-15). This suite is the
      * person configuring its own server.
+     *
+     * Yam by name (computer-control design §10.2): no wildcard covers Yam, so
+     * `--allow-app '*'` no longer reaches it. Naming it is the person saying
+     * this suite may drive Yam.
      */
-    args: [MCP_SERVER, "--allow-program", "*", "--allow-app", "*"],
+    args: [MCP_SERVER, "--allow-program", "*", "--allow-app", "Yam"],
     cwd: ROOT,
+    /*
+     * The suite's broker (W2-18). The SDK starts the server with a short list
+     * of the caller's variables and none of Yam's, so without this the server
+     * ran on the person's own broker whatever the run was given — and on
+     * 2026-10-10 put 73 entries into their audit.
+     */
+    env: { ...getDefaultEnvironment(), ...yamEnvironment() },
     stderr: "ignore",
   });
   const client = new Client({ name, version: "0" });

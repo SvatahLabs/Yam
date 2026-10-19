@@ -96,7 +96,8 @@
                 "mobile",
                 "desktop",
                 "http",
-                "process"
+                "process",
+                "display"
               ],
               "type": "string"
             },

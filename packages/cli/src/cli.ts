@@ -379,6 +379,22 @@ export async function main(argv: readonly string[], io: CommandIo): Promise<Exit
     return await (await import("./commands/surface-grant.js")).surfaceGrantCommand(args, io);
   }
 
+  /*
+   * And `surface install-browser`: the Playwright command line beside the
+   * Playwright this build loaded, which only this module has (CA-X05).
+   */
+  if (command === "surface" && args.command[1] === "install-browser") {
+    return await (await import("./commands/surface-install-browser.js")).surfaceInstallBrowserCommand(args, io);
+  }
+
+  /*
+   * `yam access …` and `yam stop` (computer-control design §14.1): who may do
+   * what, asked of the broker, which decides who is asking.
+   */
+  if (command === "access" || command === "stop") {
+    return await (await import("./commands/access.js")).accessCommand(args, io);
+  }
+
   if (command === "surface") {
     const { surfaceControlCommand, SURFACE_CONTROL_SUBCOMMANDS } = await import("./commands/surface-control.js");
     if (args.command[1] !== undefined && SURFACE_CONTROL_SUBCOMMANDS.has(args.command[1])) {

@@ -15,6 +15,8 @@ export {
   type PlaywrightAdapterOptions,
 } from "./surface.js";
 
+export { installBrowser, INSTALLABLE_BROWSERS, type BrowserInstall, type InstallableBrowser, type InstallRunner } from "./install.js";
+
 export { registerPlaywrightAdapter, PLAYWRIGHT_ADAPTER_NAME } from "./register.js";
 
 export {
@@ -48,3 +50,5 @@ export {
 } from "./webmcp.js";
 export { PICKER_SCRIPT, PICKED_ATTRIBUTE } from "./picker.js";
 export { OBSERVER_SCRIPT, OBSERVED_ATTRIBUTE, OBSERVER_BINDING, type ScriptedAction } from "./observer.js";
+// Points inside a page (computer-control CC-12, CA-K09): the viewport's frames, and its key names.
+export { ViewportInput, PAGE_KEY_NAMES, PAGE_REFUSED_CHORDS, pageKeyOf, VIEWPORT_DISPLAY, VIEWPORT_FRAME_TTL_MS, WHEEL_STEP_CSS_PX } from "./viewport.js";

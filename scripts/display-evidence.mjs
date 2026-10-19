@@ -1,0 +1,104 @@
+#!/usr/bin/env node
+/**
+ * The support matrix's rows for the whole screen, derived from runs (CA-K08,
+ * CC-15, SF-21).
+ *
+ *   node scripts/display-evidence.mjs --summary <none.json> --summary <openbox.json>
+ *        [--scenarios <display-scenarios.tsv>] --where "<what ran it>"
+ *        [--out docs/spec/computer-control/evidence/display.json]
+ *
+ * Each `--summary` is what `scripts/display-conformance.mjs --summary` wrote
+ * for one run of the X11 suite; `--scenarios` is what
+ * `scripts/display-scenarios.mjs --report` wrote. `--where` says what ran
+ * them — a CI run, or an image on a machine — because a reader decides on a
+ * row by where its evidence came from.
+ *
+ * Linux X11 is *validated* only when every run's cases passed, under a window
+ * manager and without one, and nothing was skipped that the suite needs; it
+ * is otherwise *failed* or *not run*, with the counts. macOS and Windows are
+ * *not available*, with the adapter's own sentence for them. Nothing here is
+ * typed in: the counts are the runs', the sentence is the product's.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2);
+const all = (name) => argv.flatMap((one, at) => (one === name && argv[at + 1] !== undefined ? [argv[at + 1]] : []));
+const option = (name) => all(name)[0];
+
+const summaries = all("--summary").map((path) => ({ path, ...JSON.parse(readFileSync(path, "utf8")) }));
+const scenariosPath = option("--scenarios");
+const where = option("--where");
+const out = resolve(ROOT, option("--out") ?? join("docs", "spec", "computer-control", "evidence", "display.json"));
+if (summaries.length === 0 || where === undefined) {
+  process.stderr.write("Give at least one --summary and --where: the rows say what ran them.\n");
+  process.exit(2);
+}
+
+const dist = join(ROOT, "packages", "adapter-display", "dist", "index.js");
+if (!existsSync(dist)) {
+  process.stderr.write("Build the workspace first (pnpm -r build): the rows quote the adapter's own sentence.\n");
+  process.exit(2);
+}
+const { NOT_ON_THIS_COMPUTER } = await import(pathToFileURL(dist).href);
+
+const runs = summaries.map((one) => {
+  const passed = one.suites.reduce((sum, suite) => sum + suite.passed, 0);
+  const failed = one.suites.reduce((sum, suite) => sum + suite.failed, 0);
+  const skipped = one.suites.reduce((sum, suite) => sum + suite.skipped, 0);
+  return {
+    ranAt: one.ranAt,
+    arch: one.host.arch,
+    display: `${one.display.size ?? "?"} at ${String(one.display.depth ?? "?")} bits`,
+    windowManager: one.windowManager,
+    passed,
+    failed,
+    skipped,
+    exits: one.suites.map((suite) => suite.exit),
+  };
+});
+
+const scenarios = [];
+if (scenariosPath !== undefined) {
+  for (const line of readFileSync(scenariosPath, "utf8").split("\n")) {
+    const [scenario, verdict, what] = line.split("\t");
+    if (verdict === "pass" || verdict === "FAIL") scenarios.push({ scenario, passed: verdict === "pass", what });
+  }
+}
+const scenarioNames = [...new Set(scenarios.map((one) => one.scenario))];
+
+/** "1, 3 and 4". */
+const listed = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+
+const managers = new Set(runs.map((one) => one.windowManager));
+const clean = runs.every((one) => one.failed === 0 && one.exits.every((code) => code === 0) && one.passed > 0);
+const both = managers.has("none") && [...managers].some((one) => one !== "none" && one !== "unstated");
+const scenariosClean = scenarios.length > 0 && scenarios.every((one) => one.passed);
+
+const counts = runs
+  .map((one) => `${one.windowManager === "none" ? "no window manager" : one.windowManager}: ${String(one.passed)} passed, ${String(one.failed)} failed, ${String(one.skipped)} skipped (${one.display}, ${one.arch})`)
+  .join("; ");
+const linux = {
+  platform: "linux (X11)",
+  status: clean && both && scenariosClean ? "validated" : clean || runs.some((one) => one.passed > 0) ? "failed" : "not run",
+  evidence:
+    `${where} — the X11 suite and the seventeen over MCP, ${counts}` +
+    (scenarios.length === 0
+      ? "; requirements scenarios 3 and 13 not run"
+      : `; requirements scenarios ${listed(scenarioNames.map((one) => Number(one.split(" ")[0])).sort((a, b) => a - b).map(String))}: ${String(scenarios.filter((one) => one.passed).length)} of ${String(scenarios.length)} checks passed`) +
+    (both ? "" : "; not run both under a window manager and without one"),
+  ranAt: runs.map((one) => one.ranAt).sort().at(-1),
+};
+const blocked = (platform, more = "") => ({ platform, status: "not available", evidence: `${NOT_ON_THIS_COMPUTER}${more}` });
+
+const body = {
+  schemaVersion: "1.0.0",
+  derivedBy: "node scripts/display-evidence.mjs",
+  // Wayland is not X11: a session there has no X server for the driver (CC-20, a later wave).
+  rows: [linux, blocked("linux (Wayland)", " On Linux, the whole screen is X11's for now."), blocked("macOS"), blocked("Windows")],
+};
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, `${JSON.stringify(body, null, 2)}\n`);
+process.stdout.write(`${out}\n${body.rows.map((one) => `${one.platform}: ${one.status}`).join("\n")}\n`);

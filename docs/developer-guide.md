@@ -176,7 +176,10 @@ pnpm self
 ```
 
 It needs a packaged app and, on a Mac, the Accessibility permission. It clears
-the machine's broker on purpose, so do not run it beside `pnpm -r test`.
+the machine's broker on purpose, so do not run it beside `pnpm -r test`. It also
+puts the fixtures project first in your own Yam's Recent list
+(`scripts/seed-app-recents.mjs --my-profile`), because one side of it still opens
+the app on your own profile.
 
 ## Generated files
 

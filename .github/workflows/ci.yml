@@ -497,9 +497,11 @@ jobs:
       # `evals/self`'s flows open the fixtures project through the app's Recent
       # list, which is empty on a runner nobody has opened a project on. This is
       # the first half of `pnpm self`; the second half is below, without
-      # `--update`.
+      # `--update`. It writes the profile of whoever runs it, and says so with
+      # `--my-profile` (W2U-40): the accessibility side still starts the app on
+      # that profile (W2-06), and on a hosted runner the profile is nobody's.
       - name: Put the fixtures project in the app's Recent list
-        run: node scripts/seed-app-recents.mjs
+        run: node scripts/seed-app-recents.mjs --my-profile
 
       # Exit 1 is a disagreement: one oracle is wrong, and the report names both
       # pieces of evidence. Exit 0 with no check reached by both sides is not a
@@ -787,6 +789,144 @@ jobs:
             ~/.config/Yam/app-debug.log
             ${{ runner.temp }}/xvfb.log
             ${{ runner.temp }}/at-spi2-registryd.log
+          if-no-files-found: ignore
+
+  # CA-K08, CC-15: computer control on Linux X11, on X servers of the leg's
+  # own (Xvfb). `scripts/display-conformance.mjs` runs the X11 driver's suite —
+  # conformance, fault injection, the guard, masking, the stop chord — and the
+  # MCP end-to-end (an unmodified SDK client through `computer_*` alone), once
+  # under a window manager (openbox) and once with none; then requirements
+  # scenarios 3 (`unattended` grants for this display and an hour, made by the
+  # runner's setup, as design §5.3 has it) and 13 (a broker of an agent's own)
+  # through `scripts/display-scenarios.mjs`, with 1 (granted from the person's
+  # `yam access watch`, used, stopped by `^x`) and 4 (a terminal, denied for
+  # good), and 9 and 10, each on a broker of the run's own.
+  #
+  # Not yet required on pull requests, and not yet run on a real X11 desktop:
+  # the owner deferred both to wave 5 (2026-10-13). Its steps were run as
+  # written in the X11 image locally (progress/wave-3b.md).
+  display-conformance-x11:
+    name: display conformance (ubuntu, x11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # What the suite needs, as `display-conformance.mjs` checks for it: `xvfb`;
+      # `libxres1`, the X Resource client library that says which process owns
+      # a window; `openbox`, a reparenting window manager with EWMH; `xdotool`,
+      # a second client that moves and maps windows; `xinput`, what is down on
+      # every device; `x11-utils` for xdpyinfo, xprop and xwininfo; and
+      # `x11-xserver-utils` for xmodmap. Whether ubuntu-latest carries
+      # libxres1 already is not known here, so it is installed explicitly.
+      - name: The X server and its clients
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libxres1 openbox xdotool xinput x11-utils x11-xserver-utils
+
+      - name: Build the workspace
+        run: pnpm -r build
+
+      - name: Browsers
+        run: pnpm browsers
+
+      # Two servers of the leg's own: :99 at 1280×800 and :98 at 2560×1600 for
+      # the scaled cases, both on TCP so the suite has a client the server
+      # cannot attribute. Exported for every later step.
+      - name: Two X servers
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 -listen tcp -ac > "$RUNNER_TEMP/xvfb99.log" 2>&1 &
+          Xvfb :98 -screen 0 2560x1600x24 -listen tcp -ac > "$RUNNER_TEMP/xvfb98.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            DISPLAY=:99 xdpyinfo > /dev/null 2>&1 && DISPLAY=:98 xdpyinfo > /dev/null 2>&1 && break
+            sleep 1
+          done
+          DISPLAY=:99 xdpyinfo > /dev/null 2>&1 || { echo "::error::Xvfb did not start"; cat "$RUNNER_TEMP"/xvfb*.log; exit 1; }
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      # No window manager first, then openbox on both servers. Exit 2 (host not
+      # ready) and exit 1 (a case failed) both fail the leg; the first says which.
+      - name: The X11 suite, with no window manager
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set +e
+          node scripts/display-conformance.mjs --wm none --display :99 --large :98 --report reports/display-x11-none.tsv --summary reports/display-x11-none.json
+          code=$?
+          set -e
+          if [ "$code" = "2" ]; then
+            echo "::error::This runner could not host the X11 suite (exit 2); it did not run."
+          fi
+          exit "$code"
+
+      - name: The X11 suite, under openbox
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          DISPLAY=:99 openbox --sm-disable > "$RUNNER_TEMP/openbox99.log" 2>&1 &
+          DISPLAY=:98 openbox --sm-disable > "$RUNNER_TEMP/openbox98.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            DISPLAY=:99 xprop -root _NET_SUPPORTING_WM_CHECK | grep -q "window id" && break
+            sleep 1
+          done
+          set +e
+          node scripts/display-conformance.mjs --wm openbox --display :99 --large :98 --report reports/display-x11-openbox.tsv --summary reports/display-x11-openbox.json
+          code=$?
+          set -e
+          if [ "$code" = "2" ]; then
+            echo "::error::This runner could not host the X11 suite (exit 2); it did not run."
+          fi
+          exit "$code"
+
+      # On a broker and a stop registry of the run's own; the runner owner's
+      # setup makes scenario 3's unattended grants.
+      - name: Requirements scenarios 1, 3, 4, 9, 10 and 13
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set +e
+          node scripts/display-scenarios.mjs --display :99 --report reports/display-scenarios.tsv
+          code=$?
+          set -e
+          if [ "$code" = "2" ]; then
+            echo "::error::This runner could not host the display scenarios (exit 2); they did not run."
+          fi
+          exit "$code"
+
+      # The support matrix's display rows, derived from this run's summaries. An
+      # artifact here: the committed rows come from a run someone has looked at.
+      - name: The support matrix's display rows
+        if: always()
+        run: |
+          node scripts/display-evidence.mjs \
+            --summary reports/display-x11-none.json --summary reports/display-x11-openbox.json \
+            --scenarios reports/display-scenarios.tsv \
+            --where "CI run ${{ github.run_id }}, ubuntu-latest" \
+            --out reports/display.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: display-conformance-x11
+          path: |
+            reports/display-*.tsv
+            reports/display-*.json
+            reports/display.json
+            ${{ runner.temp }}/xvfb*.log
+            ${{ runner.temp }}/openbox*.log
           if-no-files-found: ignore
 
   # T4.2, REQ-ADP-5: the Appium adapter against a real Android emulator, with

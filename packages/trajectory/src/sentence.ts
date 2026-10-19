@@ -50,6 +50,18 @@ export interface DraftStep {
   readonly snapshotHash?: string;
   /** The `secret` input a withheld value became, which the story must declare. */
   readonly secretInput?: string;
+  /**
+   * A step of its own, never folded into the one before (CC-21). One `input`
+   * call is up to fifty events under one intent, or none: grouping them by
+   * intent would keep the last and drop a click on a button for the click
+   * on a canvas after it.
+   */
+  readonly alone?: boolean;
+  /**
+   * Where a binding for the element applies, when it is not a web page: a
+   * display session's application (CC-21). Absent: the URL's path, on the web.
+   */
+  readonly context?: { readonly platform: "desktop"; readonly pattern: string; readonly page: string };
 }
 
 /**
@@ -189,7 +201,8 @@ export function sentenceForAct(
     case "scrollToBottom":
       return "Scroll to the bottom of the page";
     case "press":
-      return `Press the ${quoted(args["key"])} key`;
+      // The grammar's pattern 11 (docs/flow-language.md): `Press "Enter"`, `Press "Tab" in the username field`.
+      return phrase === undefined ? `Press ${quoted(args["key"])}` : `Press ${quoted(args["key"])} in ${at}`;
     case "navigate":
       return args["url"] === undefined ? undefined : `Open ${quoted(args["url"])}`;
     case "back":
@@ -294,6 +307,8 @@ export function draftFor(line: TrajectoryLine): DraftStep | undefined {
       : { element: { phrase: phraseFor(line.describe), describe: line.describe } }),
   } as const;
 
+  if (line.call === "input") return draftForInput(line, base);
+
   /*
    * A call that threw is a step nobody should replay. It is kept as a comment
    * with the error, because a trajectory records what happened (LLD §13.4) and
@@ -350,4 +365,165 @@ export function draftFor(line: TrajectoryLine): DraftStep | undefined {
   return sentence === undefined
     ? { ...base, why: `no sentence pattern for check(${String(predicate["kind"] ?? "?")})` }
     : { ...base, sentence };
+}
+
+/** What a pixel action is called in the line a person writes in its place. */
+const INPUT_WORDS: Readonly<Record<string, string>> = {
+  click: "a click",
+  down: "a button pressed",
+  up: "a button released",
+  move: "a pointer move",
+  drag: "a drag",
+  scroll: "a scroll",
+  type: "typing",
+  key: "a key",
+  keyDown: "a key pressed",
+  keyUp: "a key released",
+  hold: "a key held",
+  wait: "a wait",
+};
+
+/** What a pixel action on an element is, as `act` would have done it. */
+function actionOfPointer(args: Record<string, unknown>): string | undefined {
+  const type = args["type"];
+  const button = args["button"] ?? "left";
+  const count = args["count"] ?? 1;
+  const modifiers = args["modifiers"];
+  // A click with keys held is a different gesture, and no sentence says it yet.
+  if (Array.isArray(modifiers) && modifiers.length > 0) return undefined;
+  if (type === "move") return "hover";
+  if (type !== "click") return undefined;
+  if (button === "right" && count === 1) return "rightClick";
+  if (button !== "left") return undefined;
+  return count === 1 ? "click" : count === 2 ? "doubleClick" : undefined;
+}
+
+/**
+ * The element hit-testing found, as a description a binding is made from
+ * (CC-21). From its role, name and description alone: no box — the broker
+ * kept no point, and an element's geometry would be a coordinate by another
+ * name (CC-13) — so the fingerprint's box is empty, and the binding is
+ * `verified: false` like every proposal's until a run confirms it.
+ */
+function describeHit(element: { role: string; name?: string; description?: string }): ElementDescription {
+  return {
+    ref: "hit-test",
+    role: element.role,
+    ...(element.name === undefined ? {} : { name: element.name }),
+    tag: element.role,
+    attrs: element.description === undefined || element.description === "" ? {} : { description: element.description },
+    text: element.name ?? "",
+    neighbours: { before: [], after: [] },
+    rolePath: [element.role],
+    box: [0, 0, 0, 0],
+    index: 0,
+    states: [],
+  };
+}
+
+function hitElementOf(value: unknown): { role: string; name?: string; description?: string } | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { role, name, description } = value as Record<string, unknown>;
+  if (typeof role !== "string" || role === "") return undefined;
+  return {
+    role,
+    ...(typeof name === "string" && name !== "" ? { name } : {}),
+    ...(typeof description === "string" ? { description } : {}),
+  };
+}
+
+/**
+ * An event on a display session, as a step (computer-control CC-13, CC-21,
+ * design §15).
+ *
+ * The broker records what the event was and never where it was: no point
+ * reaches a trajectory, and a flow never replays one. So a pointer event on
+ * an element hit-testing found is re-grounded the way `act` is — the sentence
+ * for that element's role and name ("Click the Save button") and a binding
+ * built from its description, unverified — and one on a region nothing
+ * labels is an unbound line, a `// review:` comment saying it was a pixel
+ * action on an unlabelled region, for a person to write by what it was for.
+ * A named key or a shortcut becomes the sentence `act`'s `press` makes;
+ * typed text and the keys that type characters, which the broker withholds,
+ * and everything else, a line to write.
+ */
+function draftForInput(
+  line: TrajectoryLine,
+  base: Omit<DraftStep, "sentence" | "why">,
+): DraftStep | undefined {
+  const args = (line.args ?? {}) as Record<string, unknown>;
+  const type = String(args["type"] ?? "");
+  const what = INPUT_WORDS[type] ?? "an input event";
+  const application = typeof args["application"] === "string" && args["application"] !== "" ? args["application"] : undefined;
+  const where = application === undefined ? "" : ` in ${application}`;
+  const element = hitElementOf(args["element"]);
+  const describe = element === undefined ? undefined : describeHit(element);
+  const phrase = describe === undefined ? undefined : phraseFor(describe);
+  // An event in a page has its URL and no application: its binding is the web's, by the URL's path, as `act`'s is.
+  const inPage = application === undefined && line.url !== undefined;
+  const step: Omit<DraftStep, "sentence" | "why"> = {
+    ...base,
+    alone: true,
+    ...(describe === undefined || phrase === undefined
+      ? {}
+      : {
+          element: { phrase, describe },
+          ...(inPage
+            ? {}
+            : {
+                context: {
+                  platform: "desktop",
+                  pattern: application ?? "*",
+                  page: application === undefined ? "screen" : application.replace(/[^A-Za-z0-9]+/g, " ").trim() || "screen",
+                },
+              }),
+        }),
+  };
+  if (line.error !== undefined) return { ...step, why: `${what}${where} that failed: ${line.error}` };
+
+  if (type === "wait") {
+    // A pause between events is pacing; a wait of a second or more is a step.
+    const ms = Number(args["durationMs"] ?? 0);
+    return ms < 1000 ? undefined : { ...step, sentence: sentenceForAct("sleep", { ms }, undefined)! };
+  }
+  if (type === "key") {
+    const keys = args["keys"];
+    /*
+     * A key that types a character is withheld as typed text is, declared
+     * secret or not (PA-13): nothing says what it went into, and a secret
+     * pressed key by key would be in the flow in order.
+     */
+    if (keys === REDACTED_VALUE || typeof keys !== "string") {
+      return { ...step, why: `a key that types a character${where} was withheld, as typed text is; write it with an input, a \`secret\` one for a password` };
+    }
+    /*
+     * One Press step says one key or shortcut. A run of them in one event —
+     * `ctrl+a Delete`, or a key repeated — would be one literal the replaying
+     * adapter cannot press, so it is a line to write, a step for each.
+     */
+    const repeat = Number(args["repeat"] ?? 1);
+    if (keys.trim().includes(" ") || repeat > 1) {
+      const said = repeat > 1 ? `${quoted(keys)} pressed ${String(repeat)} times` : `keys ${quoted(keys)}`;
+      return { ...step, why: `${said}${where}: one Press step says one key or shortcut; write a Press step for each` };
+    }
+    return { ...step, sentence: sentenceForAct("press", { key: keys.trim() }, undefined)! };
+  }
+  if (type === "type") {
+    return { ...step, why: `typing${where}: what was typed was withheld (SF-15) and nothing says what it went into; write it with an input` };
+  }
+  if (!["click", "move", "down", "up", "drag", "scroll"].includes(type)) {
+    return { ...step, why: `${what}${where}: no sentence says this by element; write this step by what it was for` };
+  }
+  if (phrase === undefined) {
+    return {
+      ...base,
+      alone: true,
+      why: `a pixel action on an unlabelled region${where} (${what}): nothing named what was there, so there is no binding; write this step by what it was for`,
+    };
+  }
+  const action = actionOfPointer(args);
+  const sentence = action === undefined ? undefined : sentenceForAct(action, {}, phrase);
+  return sentence === undefined
+    ? { ...step, why: `${what} on ${phrase}: no sentence says this gesture yet; write this step by what it was for` }
+    : { ...step, sentence };
 }

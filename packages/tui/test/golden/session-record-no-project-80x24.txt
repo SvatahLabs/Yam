@@ -1,0 +1,24 @@
+ yam Session     Nothing connected yet · recording needs a project  live  80×24
+ s Session  f (Flows)  b (Bindings)  a Agents and tools  p (API)  d (Data)  ›
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│ 1 Gateway                   │┃ 2 Record · needs a project                    ┃
+│ a gateway is chosen once a  │┃ Recording writes a flow into a project, and   ┃
+│ project is open             │┃ none is open. Quit, run yam init here to make ┃
+│                             │┃ one, then yam ui again; or run yam ui in a    ┃
+│                             │┃ project's folder.                             ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+│                             │┃                                               ┃
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4 Decisions                                                                  │
+│ no decision has been settled yet · press a to accept one, x to reject it     │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ 3 Decision has no room at this width · press 3 to open it below
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

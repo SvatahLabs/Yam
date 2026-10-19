@@ -38,6 +38,12 @@ export interface LoadedProject {
   readonly steps: StepRegistry;
   /** Everything reading the project said, including the step loader's. */
   readonly diagnostics: readonly Diagnostic[];
+  /**
+   * Whether a config file was found here (W2U-91). A folder with none still
+   * loads — named after itself, with the defaults — so `config.project` is no
+   * answer to "is this a project?", and the app's Record needs that answer.
+   */
+  readonly configured: boolean;
 }
 
 /**
@@ -119,9 +125,9 @@ export function untrustedRun(loaded: LoadedProject, host?: string): string | und
   );
 }
 
-export async function loadProject(root: string, options: { honourCi?: boolean } = {}): Promise<LoadedProject> {
+export async function loadProject(root: string, options: { honourEnvironment?: boolean } = {}): Promise<LoadedProject> {
   const absolute = resolve(root);
-  const { config } = readConfig(absolute);
+  const { config, file } = readConfig(absolute);
 
   const bindings = bindingsOf(absolute, config.bindings.dir);
 
@@ -146,7 +152,7 @@ export async function loadProject(root: string, options: { honourCi?: boolean } 
   const trust = projectTrust(absolute, {
     stepsDir: config.steps.dir,
     launches: launchesOf(config),
-    ...(options.honourCi === undefined ? {} : { honourCi: options.honourCi }),
+    ...(options.honourEnvironment === undefined ? {} : { honourEnvironment: options.honourEnvironment }),
   });
   const stepFiles = trust.code.filter((one) => one.startsWith(`${config.steps.dir}/`));
   /*
@@ -178,6 +184,7 @@ export async function loadProject(root: string, options: { honourCi?: boolean } 
   return {
     root: absolute,
     config,
+    configured: file !== undefined,
     trust,
     project: read.project,
     steps: steps.registry,

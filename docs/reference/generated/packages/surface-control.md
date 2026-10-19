@@ -12,6 +12,17 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The kinds of event the broker's stream carries (design §16.4). |
+| `ACCESS_OPERATIONS` | variable | `ACCESS_OPERATIONS: readonly AccessOperationDescriptor[]` |  |
+| `accessBroker` | function | `export async function accessBroker(` | Call one of the broker's access routes (design §14.1), as whoever |
+| `AccessCaller` | typealias | `type AccessCaller ` | Who may call an access operation (design §3.5, §14.1). |
+| `AccessEventKind` | typealias | `export type AccessEventKind = (typeof ACCESS_EVENT_KINDS)[number] \| "access.snapshot";` |  |
+| `accessOperationByName` | function | `declare function accessOperationByName(name: string): AccessOperationDescriptor \| undefined;` |  |
+| `AccessOperationDescriptor` | interface | `interface AccessOperationDescriptor` |  |
+| `AccessPointContext` | interface | `export interface AccessPointContext` |  |
+| `AccessRequest` | typealias | `type AccessRequest = z.infer<typeof accessRequestSchema>;` |  |
+| `AccessRequests` | class | `export class AccessRequests` |  |
+| `accessRequestSchema` | variable | `accessRequestSchema: z.ZodObject<` |  |
 | `acquireStartLock` | function | `export function acquireStartLock(stateDir?: string): StartLock \| undefined` | Take the exclusive right to start a broker, or answer that somebody else has |
 | `actInputSchema` | variable | `actInputSchema: z.ZodObject<` |  |
 | `ACTION_FORMS` | variable | `ACTION_FORMS: readonly ActionForm[]` | The forms, in the order an inspector offers them: the common ones first. |
@@ -25,42 +36,93 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AdapterReadiness` | interface | `export interface AdapterReadiness` |  |
 | `addSecretLiteral` | function | `export function addSecretLiteral(policy: RedactionPolicy, literal: string, session?: string): void` | A secret for every session, or — given `session` — for that session alone. |
 | `addSecretPattern` | function | `export function addSecretPattern(policy: RedactionPolicy, pattern: RegExp): void` |  |
+| `Admission` | typealias | `export type Admission ` |  |
+| `admit` | function | `export async function admit(` | Whether an operation may go ahead, and with what arguments (design §1, §4, §18). |
+| `AGENT_KEY_HEADER` | variable | `AGENT_KEY_HEADER = "x-yam-agent-key"` |  |
+| `AGENT_KEY_VARIABLE` | variable | `AGENT_KEY_VARIABLE = "YAM_AGENT_KEY"` | Where a paired agent's credential travels (PA-16, CA-U07): the environment |
+| `AGENT_SUFFIX` | variable | `AGENT_SUFFIX = " (MCP)"` | The suffix that marks an agent's holder, so no spelling passes for a person's client. |
 | `AgentClient` | interface | `export interface AgentClient` | One connected MCP client, as a person reads it. |
+| `ancestry` | function | `export async function ancestry(table: ProcessTable, pid: number, limit = 64): Promise<ProcessFacts[]>` | The chain from a process up to the first one the table cannot read, nearest first. |
+| `applicationCheck` | function | `export function applicationCheck(permission: Permission, app: JudgedApplication, display: string): Check` | One check about one application on a display (design §4). |
+| `ASK_WAIT_MS` | variable | `ASK_WAIT_MS = 25_000` | How long a call waits for a person while a view is live (design §7.3, the "ask wait" budget). |
+| `Asker` | interface | `export interface Asker` | Who is asking, as a request records it. |
+| `AskInput` | interface | `export interface AskInput` |  |
+| `AUDIT_MAX_BYTES` | variable | `AUDIT_MAX_BYTES = 100 * 1024 * 1024` |  |
+| `AUDIT_RETENTION_DAYS` | variable | `AUDIT_RETENTION_DAYS = 30` |  |
+| `auditArgs` | function | `export function auditArgs(operation: string, args: Record<string, unknown>, options: { typedText?: boolean } = {}): Record<string, unknown>` | What an operation's arguments may say in the audit (design §9): what was |
+| `AuditEntry` | interface | `export interface AuditEntry` |  |
+| `AuditInput` | typealias | `export type AuditInput = Omit<AuditEntry, "seq" \| "at" \| "prev" \| "hash">;` |  |
+| `AuditLog` | class | `export class AuditLog` |  |
+| `auditPrincipal` | function | `export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string }` | Who a connection is, as the audit records it (design §9). |
+| `batchAsks` | function | `export function batchAsks(waiting: readonly Check[]): Array<{ permission: Permission; scope: string[] }>` | The approval bundle a request for a batch asks for (design §4, D7): *Use |
+| `BatchAudit` | interface | `export interface BatchAudit` | What a batch's one entry in the audit holds of how it was decided (design |
+| `batchChecks` | function | `export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[]` | Every check a batch needs (design §4, §12.1): `input.pointer` on each |
+| `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
+| `batchPreview` | function | `export function batchPreview(plan: InputPlan, apps: readonly JudgedApplication[], secrets: readonly string[]): string[]` | What a request for a batch shows a person (design §7.1): every application |
+| `BrokerAddress` | interface | `export interface BrokerAddress` | A broker reached under a declared identity (design §3.2). |
 | `brokerAlive` | function | `export async function brokerAlive(descriptor: { url: string; token: string }): Promise<boolean>` | Whether a broker is answering at this descriptor *and* speaks this contract. |
 | `BrokerDescriptor` | interface | `export interface BrokerDescriptor` |  |
+| `brokerEnvironment` | function | `export function brokerEnvironment(` | The environment a broker starts with (design §6): the names it needs, by |
 | `brokerHealth` | function | `export async function brokerHealth(` | What a broker at this descriptor is: alive, and what contract it speaks. |
 | `BrokerOperation` | typealias | `export type BrokerOperation ` | One operation, by the name the catalogue gives it. |
 | `BrokerOptions` | interface | `export interface BrokerOptions` |  |
 | `brokerState` | function | `export async function brokerState(` |  |
 | `BrokerState` | typealias | `export type BrokerState = "serving" \| "busy" \| "mismatched" \| "gone";` | What the broker at a descriptor *is*, in the three answers that lead to three |
 | `brokerStateDir` | function | `export function brokerStateDir(): string` |  |
-| `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation. |
+| `callBroker` | function | `export async function callBroker(` | Ask a running broker to perform one operation, as whoever `address.hello` says. |
+| `canonicalStateDir` | function | `export function canonicalStateDir(platform: NodeJS.Platform = process.platform): string` | Where a broker keeps its state when nothing in the environment moves it (design §6). |
 | `CAPABILITIES` | variable | `CAPABILITIES: readonly CapabilityFlag[]` | Every capability flag, so a client can render a readiness list. |
 | `capabilitiesInputSchema` | variable | `capabilitiesInputSchema: z.ZodObject<` |  |
 | `capabilitiesOutputSchema` | variable | `capabilitiesOutputSchema: z.ZodObject<` |  |
+| `capPolicy` | function | `export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy` |  |
 | `catalogueFingerprint` | function | `declare function catalogueFingerprint(): string;` | A fingerprint of the contract this build serves (T18, SF-03). |
+| `Check` | interface | `export interface Check` | What one operation needs, against what. |
 | `checkAdapterReadiness` | function | `export function checkAdapterReadiness(` |  |
 | `checkInputSchema` | variable | `checkInputSchema: z.ZodObject<` |  |
+| `checkoutOf` | function | `export function checkoutOf(executable: string): string \| undefined` | Electron run from a checkout of this repository, as `pnpm --filter |
 | `checkOutputSchema` | variable | `checkOutputSchema: z.ZodObject<` |  |
+| `checksFor` | function | `export function checksFor(operation: BrokerOperation, args: Record<string, unknown>): Check[]` | What an operation needs, in the order the MCP server checked it (design §4). |
+| `cleanName` | function | `export function cleanName(name: string \| undefined, cap = 80): string` | Control and format characters out, whitespace collapsed, capped: a name a person reads. |
 | `CLI_EXIT_CODES` | variable | `CLI_EXIT_CODES:` |  |
 | `CLIENT_STALE_MS` | variable | `CLIENT_STALE_MS = 30_000` | How long a record may go unrefreshed before a reader stops believing it. |
 | `CliFlag` | interface | `interface CliFlag` |  |
 | `closeInputSchema` | variable | `closeInputSchema: z.ZodObject<` |  |
 | `closeOutputSchema` | variable | `closeOutputSchema: z.ZodObject<` |  |
+| `codeSigner` | variable | `codeSigner: SignerOf = async (path) =>` | An executable's code signature on macOS (D12): `team:<team>/<identifier>` |
+| `configurationOf` | function | `export function configurationOf(input:` | An agent's configuration (design §5.3): its server's flags — `--grant` |
 | `connectInputSchema` | variable | `connectInputSchema: z.ZodEffects<z.ZodObject<` | What `connect` may be pointed at (SF-04, T18). |
+| `Connection` | interface | `export interface Connection` | One connection, as the broker knows it. |
+| `CONNECTION_HEADER` | variable | `CONNECTION_HEADER = "x-yam-connection"` | The header every `/op` carries after `/hello` (design §3.2). |
 | `ConnectOptions` | interface | `export interface ConnectOptions` |  |
 | `connectOutputSchema` | variable | `connectOutputSchema: z.ZodObject<` |  |
 | `Control` | interface | `export interface Control` | Who holds a target, until they give it up (SF-13, T16). |
+| `Controls` | interface | `export interface Controls` | What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. |
+| `controlsFor` | function | `export async function controlsFor(ctx: AccessPointContext, connection: Connection): Promise<Controls>` | The switches, and the known program a connection is (D12; design §5.4), |
 | `CoordinationStore` | interface | `export interface CoordinationStore` |  |
 | `createAdapterFactory` | function | `export function createAdapterFactory(` |  |
-| `createCoordinationStore` | function | `export function createCoordinationStore(): CoordinationStore` |  |
+| `createCoordinationStore` | function | `export function createCoordinationStore(options: CoordinationOptions = {}): CoordinationStore` |  |
 | `createEventStore` | function | `export function createEventStore(): EventStore` |  |
 | `createPromotionStore` | function | `export function createPromotionStore(): PromotionStore` |  |
 | `createRedactionPolicy` | function | `export function createRedactionPolicy(): RedactionPolicy` |  |
 | `createReferenceStore` | function | `export function createReferenceStore(): ReferenceStore` |  |
-| `createSessionStore` | function | `export function createSessionStore(): SessionStore` |  |
+| `createScreenshotStore` | function | `export function createScreenshotStore(dir: string, options: ScreenshotStoreOptions = {}): ScreenshotStore` |  |
+| `createSessionStore` | function | `export function createSessionStore(limits: SessionLimits = {}): SessionStore` |  |
+| `DARWIN_FACTS_HELPER` | variable | `DARWIN_FACTS_HELPER = String.raw`` | What the macOS helper reads, per process, from the kernel rather than from |
+| `darwinFacts` | function | `export function darwinFacts(raw: DarwinRaw): ProcessFacts` | The helper's answer as facts. Pure, so it is tested over recorded answers. |
+| `darwinProcessTable` | variable | `darwinProcessTable: ProcessTable ` |  |
+| `DarwinRaw` | interface | `export interface DarwinRaw` | One process as the macOS helper reads it. |
+| `decide` | function | `export function decide(principal: Principal, check: Check, context: DecisionContext): Decision` | Whether `principal` may use `check.permission` on `check.target` (design §5.2). |
+| `decideAsking` | function | `export async function decideAsking(` | Decide one check, asking the person when the answer is theirs (PA-07, |
+| `decideBroker` | function | `export async function decideBroker(` | Ask the decision point about an operation that runs outside the broker — a |
+| `decideCheck` | function | `export async function decideCheck(ctx: AccessPointContext, connection: Connection, check: Check, quietly = false): Promise<Decision>` | One check, decided for this connection with everything that might apply; recorded unless `quietly`. |
+| `DECIDED_ELSEWHERE` | variable | `DECIDED_ELSEWHERE: readonly DecidedElsewhere[]` | Every service route and MCP tool that runs a project's code or changes it, |
+| `DecidedElsewhere` | interface | `interface DecidedElsewhere` |  |
+| `decideFor` | function | `export async function decideFor(` | One question to the decision point, as `POST /decide` asks it (design §4). |
+| `Decision` | typealias | `export type Decision ` |  |
+| `DecisionContext` | interface | `export interface DecisionContext` |  |
 | `DEFAULT_HOLDER` | variable | `DEFAULT_HOLDER = "this client"` | Who a caller is when it does not say (SF-13). |
 | `defaultActionForRole` | function | `declare function defaultActionForRole(role: string \| undefined): string;` | The action an inspector opens on for an element of this role. |
+| `defaultScreenshotStore` | function | `export function defaultScreenshotStore(): ScreenshotStore` | A store for a dispatch context built without one — a test, or an embedder |
 | `describeInputSchema` | variable | `describeInputSchema: z.ZodObject<` |  |
 | `describeOutputSchema` | variable | `describeOutputSchema: z.ZodObject<` |  |
 | `discoverAdapters` | function | `export function discoverAdapters(registeredAdapters: string[]): AdapterReadiness[]` |  |
@@ -76,33 +138,85 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `dispatchControl` | function | `export async function dispatchControl(` |  |
 | `dispatchDescribe` | function | `export async function dispatchDescribe(` |  |
 | `dispatchEvents` | function | `export async function dispatchEvents(` | What this session did, and what of it would compile (T17, SF-19). |
+| `dispatchInput` | function | `export async function dispatchInput(` | Input on a display session (computer-control design §12.1). The decision |
 | `dispatchRead` | function | `export async function dispatchRead(` |  |
 | `dispatchRequest` | function | `export async function dispatchRequest(` | Send an HTTP request on an HTTP surface (T15, SF-04). |
 | `dispatchScreenshot` | function | `export async function dispatchScreenshot(` |  |
 | `dispatchSessions` | function | `export async function dispatchSessions(` |  |
 | `dispatchSnapshot` | function | `export async function dispatchSnapshot(` |  |
 | `dispatchTargets` | function | `export async function dispatchTargets(` |  |
+| `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` | The display adapter's name (computer-control design §2). |
+| `displayIdOf` | function | `export function displayIdOf(id: string): string` | The display a call names, as the window system names it: `primary` is the broker's own. |
+| `displayTarget` | variable | `displayTarget = (id: string): string => (id === "primary" \|\| id === primaryDisplay() ? "display:primary" : `display:${id}`)` | A display's own target, for opening a session on it, for a screenshot of it |
 | `DRIVEN_RANGES` | variable | `DRIVEN_RANGES: Readonly<Record<string, string>> ` | The version ranges this repository has driven. |
 | `ERROR_CODES` | variable | `ERROR_CODES: readonly ["TARGET_AMBIGUOUS", "SESSION_CLOSED", "SESSION_NOT_FOUND", "PERMISSION_REQUIRED", "UNSUPPORTED_OPERATION", "STALE_REFERENCE", "INVALID_AR` |  |
 | `ErrorCode` | typealias | `type ErrorCode = (typeof ERROR_CODES)[number];` |  |
+| `ErrorNext` | typealias | `type ErrorNext = z.infer<typeof errorNextSchema>;` |  |
+| `errorNextSchema` | variable | `errorNextSchema: z.ZodObject<` |  |
 | `EventKind` | typealias | `export type EventKind ` |  |
 | `EventStore` | interface | `export interface EventStore` |  |
+| `EXCLUDED_WINDOW` | variable | `EXCLUDED_WINDOW = "That would reach a window no agent may use."` | What every refusal about a window no agent may use says: never which application it was (design §7.3). |
+| `excludedSession` | function | `export async function excludedSession(` | Whether the application an agent's new session drives is Yam, whatever name |
 | `failedEnvelope` | function | `export function failedEnvelope(` |  |
+| `forgetKnown` | function | `export function forgetKnown(stateDir: string, id: string): KnownProgram \| undefined` | Remove a known program (D12); whether there was one. |
+| `forgetPaired` | function | `export function forgetPaired(stateDir: string, id: string): boolean` | Forget a paired agent: its record, its credential and every grant naming it. Whether there was one. |
 | `forgetProbes` | function | `export function forgetProbes(): void` | For a test that wants a fresh answer. |
 | `forgetSecrets` | function | `export function forgetSecrets(policy: RedactionPolicy, session: string): void` | Forget what a session declared, when it closes. |
+| `gate` | function | `export function gate(connection: Connection, operation: BrokerOperation, args: Record<string, unknown>): GateResult` |  |
+| `GateResult` | typealias | `export type GateResult ` |  |
 | `generateJavaClient` | function | `export function generateJavaClient(): string` |  |
 | `generateOpenApiDocument` | function | `export function generateOpenApiDocument(version: string): Record<string, unknown>` |  |
 | `generateOpenApiPaths` | function | `export function generateOpenApiPaths(): Record<string, Record<string, unknown>>` |  |
 | `generatePythonClient` | function | `export function generatePythonClient(): string` |  |
 | `generateToken` | function | `export function generateToken(): string` |  |
 | `generateTypeScriptClient` | function | `export function generateTypeScriptClient(): string` |  |
+| `GENESIS` | variable | `GENESIS = `sha256:${"0".repeat(64)}`` | Where the chain starts: before the first entry there is nothing to hash. |
+| `goodbyeBroker` | function | `export async function goodbyeBroker(address: BrokerAddress): Promise<void>` | Tell a broker this identity is leaving (an MCP session closing). |
+| `Grant` | typealias | `type Grant = z.infer<typeof grantSchema>;` |  |
+| `grantSchema` | variable | `grantSchema: z.ZodObject<` |  |
+| `grantsFor` | function | `export function grantsFor(ctx: AccessPointContext, connection: Connection, controls?: Controls): { grants: Grant[]; policyProblem?: string }` | The grants that might apply to a connection: the person's policy, its |
+| `GuardContext` | interface | `export interface GuardContext` | Who the guard set is made for, and how the decision point names them. |
+| `guardFor` | function | `export function guardFor(ctx: GuardContext): DisplayGuardSet` | The guard set the driver checks every event and every screenshot against |
+| `HARD_EXCLUSIONS` | variable | `HARD_EXCLUSIONS: readonly [` | Never driven, whatever is granted (design §10.2). Matched by process identity. |
 | `hashInput` | function | `function hashInput(input: unknown): string` |  |
+| `hashOf` | function | `export function hashOf(prev: string, entry: Omit<AuditEntry, "hash">): string` |  |
 | `hasSecret` | function | `export function hasSecret(policy: RedactionPolicy, value: string, session?: string): boolean` |  |
+| `helloBroker` | function | `export async function helloBroker(address: BrokerAddress, signal?: AbortSignal): Promise<{ connection: string; principal: unknown; notAPerson?: string }>` | Introduce this process to a broker, or answer the introduction already made. |
+| `HelloDeclaration` | interface | `export interface HelloDeclaration` | What a client says about itself at `POST /hello`. A claim, checked. |
+| `HelperRecord` | interface | `export interface HelperRecord` | A live driver helper, as it registers itself (design §6, §8). |
+| `helpersDir` | function | `export function helpersDir(stateDir: string): string` | The helper registry (design §6): one file per live driver helper, so a stop can reach it without the broker. |
 | `IdempotencyRecord` | interface | `export interface IdempotencyRecord` |  |
+| `inertRefusal` | function | `export function inertRefusal(drivers: readonly string[]): Record<string, unknown>` | The app's raising call, refused while an agent may drive Yam (W2U-69). |
+| `isDisplaySession` | function | `export function isDisplaySession(entry: SessionEntry \| undefined): entry is SessionEntry` | Whether a session is on the whole screen (computer-control design §10.1). |
+| `isLoopback` | function | `export function isLoopback(host: string): boolean` | Whether `host` is this machine's loopback, parsed rather than prefix-matched. |
+| `isPrintableKey` | function | `export function isPrintableKey(key: unknown): key is string` | A key that types a character, as against a named key or a shortcut: one |
 | `isProcessAlive` | function | `export function isProcessAlive(pid: number): boolean` |  |
+| `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined, configuration?: string): boolean` | Whether a principal is stopped by this state: everyone, its connection, or |
+| `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
+| `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
+| `judgeApplications` | function | `export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[]` | How the decision point names and judges each application a batch would touch. |
+| `JudgedApplication` | interface | `export interface JudgedApplication` | An application a batch would touch, as the decision point names and judges it. |
+| `KNOWN_ALLOWED` | variable | `KNOWN_ALLOWED = "a known program set to Allow"` | Why a grant was made for a known program: what a refusal and the audit can tell it by. |
+| `KNOWN_DENIED` | variable | `KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done."` | What a known program set to *Deny* is told. |
+| `knownFor` | function | `export async function knownFor(known: readonly KnownProgram[], subject: KnownSubject, signerOf: SignerOf = codeSigner): Promise<KnownProgram \| undefined>` | The known program a connection is (D12): *Deny* if any entry it matches |
+| `knownGrants` | function | `export function knownGrants(principal: string, entry: { readonly id: string }, switches: Partial<Record<Capability, SwitchState>>, now: string): Grant[]` | The grants a known program set to *Allow* has (D12; design §5.4): for each |
+| `KnownSubject` | interface | `export interface KnownSubject` | Who a connection is, as a known program would name it. |
+| `launchGrants` | function | `export function launchGrants(principal: string, policy: LaunchPolicy, root: string \| undefined, now: string): Grant[]` | The grants a server's flags make for the agent it introduces. A server |
+| `LaunchPolicy` | interface | `export interface LaunchPolicy` | What a person lets an agent start and open (SF-15): the MCP server's flags, |
+| `launchRefusal` | function | `export function launchRefusal(` | Why an agent may not open this session, or `undefined` when it may. |
 | `Lease` | interface | `export interface Lease` |  |
+| `linuxProcessTable` | variable | `linuxProcessTable: ProcessTable ` |  |
+| `looksLikeYamApp` | function | `export function looksLikeYamApp(executable: string): boolean` | Whether a real executable path names Yam's app by its shape alone — the |
 | `makeRequestId` | function | `export function makeRequestId(): string` |  |
+| `NetstatRow` | interface | `export interface NetstatRow` | One row of `netstat -ano -p TCP`. |
+| `NEW_PER_CONFIGURATION_PER_MINUTE` | variable | `NEW_PER_CONFIGURATION_PER_MINUTE = 4` | Of those, how many one agent configuration may make (W2-16, the owner's |
+| `NEW_PER_MINUTE` | variable | `NEW_PER_MINUTE = 10` | New requests a minute, across every agent (§7.4). |
+| `NEXT_KINDS` | variable | `NEXT_KINDS: readonly ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"]` |  |
+| `NextKind` | typealias | `type NextKind = (typeof NEXT_KINDS)[number];` |  |
+| `normalizeScope` | function | `export function normalizeScope(permission: Permission, entry: string): string \| undefined` | A scope entry as it is granted and shown (W1B-19): trimmed, and a path or an |
+| `NOT_STOPPED` | variable | `NOT_STOPPED: StopState = { global: false, agents: [] }` |  |
 | `offeredActions` | function | `declare function offeredActions(kind: SurfaceKind, capabilities?: Partial<Record<CapabilityFlag, boolean>>): readonly ActionForm[];` | The actions this surface can actually perform, in offer order (SF-09). |
+| `openAccessEvents` | function | `export async function openAccessEvents(address: BrokerAddress, signal?: AbortSignal, view?: "cockpit" \| "watch"): Promise<Response>` | Open the broker's event stream (design §16.4), as a person view. Answers the |
 | `operationByCliSubcommand` | function | `declare function operationByCliSubcommand(sub: string): OperationDescriptor \| undefined;` |  |
 | `operationByMcpTool` | function | `declare function operationByMcpTool(toolName: string): OperationDescriptor \| undefined;` |  |
 | `operationByName` | function | `declare function operationByName(name: string): OperationDescriptor \| undefined;` |  |
@@ -111,27 +225,84 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `OperationOutcome` | typealias | `export type OperationOutcome = "succeeded" \| "failed" \| "refused" \| "cancelled" \| "unknown";` |  |
 | `OperationRecord` | interface | `export interface OperationRecord` |  |
 | `OPERATIONS` | variable | `OPERATIONS: readonly OperationDescriptor[]` |  |
+| `OS_RESERVED_CHORDS` | variable | `OS_RESERVED_CHORDS: readonly ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"]` | Chords the operating system or window manager consumes; they need `input.system`. |
+| `OsPermissionRow` | interface | `export interface OsPermissionRow` | One OS permission as the Access screen shows it (design §16.1's `os`; CA-U06). |
+| `ownerOf` | function | `export function ownerOf(connection: Connection): SessionOwner` | Who a connection opens a session as (PA-15). An agent's sessions are its |
+| `pairAgent` | function | `export function pairAgent(stateDir: string, input: { readonly name: string; readonly profile?: string; readonly by: string; readonly now?: number }): { readonly` | Pair an agent (PA-16): a record, and the credential its configuration will |
+| `PairedAgent` | typealias | `export type PairedAgent = z.infer<typeof pairedAgentSchema>;` |  |
+| `pairedAgentSchema` | variable | `pairedAgentSchema = z.object(` | A paired agent (PA-16, design §3.1, §6; CA-U07): a name the person gave it |
+| `pairedByCredential` | function | `export function pairedByCredential(stateDir: string, credential: string \| undefined): PairedAgent \| undefined` | The paired agent a credential names, compared in constant time; none for anything else. |
+| `pairedConfiguration` | function | `export function pairedConfiguration(credential: string, profile?: string, env: Readonly<Record<string, string \| undefined>> = process.env): Record<string, unkno` | The configuration a paired agent is given (PA-16, design §16.5): the server |
+| `parseNetstat` | function | `export function parseNetstat(text: string): NetstatRow[]` | `netstat -ano`'s TCP rows: `TCP  127.0.0.1:52345  127.0.0.1:8080  ESTABLISHED  1234`. |
+| `parseUntil` | function | `export function parseUntil(text: string \| undefined, now: number): Until \| { readonly invalid: string }` | Turn `--until` into a lifetime: `once`, `disconnect`, `always`, or a duration like `30m`, `2h`, `1d`. |
+| `parseWindowsProcesses` | function | `export function parseWindowsProcesses(text: string): WindowsRaw[]` | `ConvertTo-Json` writes one object without the array around it. |
+| `PENDING_PER_CONFIGURATION` | variable | `PENDING_PER_CONFIGURATION = 3` | Waiting at once, per agent configuration (§7.4), and per unpaired agent's server (W2U-07). |
+| `Permission` | typealias | `type Permission = (typeof PERMISSIONS)[number]["name"];` |  |
+| `PERMISSION_NAMES` | variable | `PERMISSION_NAMES: readonly Permission[]` |  |
+| `PERMISSION_REFUSAL_KINDS` | variable | `PERMISSION_REFUSAL_KINDS: readonly ["grant", "os", "excluded", "unattended", "off"]` | Why a `PERMISSION_REQUIRED` refusal happened, so a view offers the right fix. |
+| `permissionByName` | function | `declare function permissionByName(name: string): PermissionDescriptor \| undefined;` |  |
+| `PermissionDescriptor` | interface | `interface PermissionDescriptor` |  |
+| `PERMISSIONS` | variable | `PERMISSIONS: readonly [` |  |
+| `permissionSchema` | variable | `permissionSchema: z.ZodEnum<["web.open" \| "web.attach" \| "web.script" \| "program.start" \| "app.drive" \| "file.upload" \| "http.request" \| "session.observe" \| "pr` |  |
+| `PersonView` | interface | `export interface PersonView` |  |
+| `PersonViews` | class | `export class PersonViews` |  |
+| `POLICY_SCHEMA_VERSION` | variable | `POLICY_SCHEMA_VERSION = 1` |  |
+| `policyPath` | function | `export function policyPath(stateDir: string): string` |  |
+| `PolicyRead` | typealias | `export type PolicyRead ` |  |
+| `PolicySettings` | typealias | `export type PolicySettings = z.infer<typeof policySettingsSchema>;` |  |
+| `policySettingsSchema` | variable | `policySettingsSchema = z.object(` | The person's settings beside their grants. How long sessions and holds last |
+| `previewOf` | function | `export function previewOf(check: Check): string` | What a request says a call would do, in a person's words (design §7.1). |
+| `Principal` | typealias | `type Principal = z.infer<typeof principalSchema>;` |  |
+| `PRINCIPAL_VARIABLE` | variable | `PRINCIPAL_VARIABLE = "YAM_PRINCIPAL"` | The environment variable every program Yam starts for an agent carries. |
+| `Principals` | class | `export class Principals` |  |
+| `principalSchema` | variable | `principalSchema: z.ZodObject<` | Who is asking (design §3.1). `id` is per connection and unguessable. |
+| `PrincipalsOptions` | interface | `export interface PrincipalsOptions` |  |
 | `probeAdapter` | function | `export async function probeAdapter(adapter: string): Promise<AdapterProbe>` | Probe one adapter. Cached: `doctor` asks for all of them at once. |
 | `probeAdapters` | function | `export async function probeAdapters(registeredAdapters: string[]): Promise<AdapterReadiness[]>` | Readiness with the host actually asked (T23, SF-09, SF-23). |
+| `ProcessFacts` | interface | `export interface ProcessFacts` |  |
+| `processStart` | function | `export async function processStart(pid: number, table: ProcessTable = processTableFor()): Promise<string \| undefined>` | When a process started, as the process table reads it — what a helper's |
+| `ProcessTable` | interface | `export interface ProcessTable` |  |
+| `processTableFor` | function | `export function processTableFor(platform: NodeJS.Platform = process.platform): ProcessTable` |  |
+| `programAllowed` | function | `export function programAllowed(program: string, allowed: readonly string[], path: string = process.env["PATH"] ?? ""): boolean` | Whether a list a person wrote names this program (SF-15). |
+| `programsStarted` | function | `export function programsStarted(input: { adapter?: string; app?: string; launch?: { bundle?: string; path?: string } }): string[]` | Every program an adapter might start for this connect, not the one it reads first. |
 | `PromotionStep` | interface | `export interface PromotionStep` | One recorded step, shaped as `@svatah/yam-trajectory`'s `TrajectoryLine`. |
 | `PromotionStore` | interface | `export interface PromotionStore` |  |
+| `raisesAccess` | function | `export function raisesAccess(name: string, input: Readonly<Record<string, unknown>>): boolean` | Whether this access call raises what an agent may do (W2U-69). A switch |
+| `RAISING_ACCESS` | variable | `RAISING_ACCESS: ReadonlySet<string> = new Set(["approve", "grant", "share", "confirm", "resume", "pair", "rename-agent", "adopt-broker", "os-request", "switch",` | The access operations that raise what an agent may do (W2U-69). |
+| `reachesTheDisplay` | function | `export function reachesTheDisplay(ctx: Pick<AccessPointContext, "sessions">, operation: BrokerOperation, args: Record<string, unknown>): boolean` | Whether a call would reach the display (computer-control design §10–§12): |
 | `readBrokerDescriptor` | function | `export function readBrokerDescriptor(stateDir?: string): BrokerDescriptor \| undefined` |  |
 | `readClients` | function | `export function readClients(stateDir?: string, now: number = Date.now()): AgentClient[]` | Everyone connected, newest first, without the ones that have gone quiet. |
 | `readInputSchema` | variable | `readInputSchema: z.ZodObject<` |  |
 | `readOutputSchema` | variable | `readOutputSchema: z.ZodObject<` |  |
+| `readPolicy` | function | `export function readPolicy(stateDir: string): PolicyRead` | The person's grants, or the reason there are none: the file is refused, and the defaults apply. |
+| `readStop` | function | `export function readStop(stateDir: string): StopState` | The stop state as it is on disk. No file is not stopped; a file that cannot |
+| `realPathOf` | function | `export function realPathOf(path: string): string` | A path as the operating system opens it, or as given when it cannot be resolved. |
 | `RedactionPolicy` | interface | `export interface RedactionPolicy` |  |
 | `redactObject` | function | `export function redactObject(policy: RedactionPolicy, obj: unknown, session?: string): unknown` |  |
 | `redactString` | function | `export function redactString(policy: RedactionPolicy, value: string, session?: string): string` |  |
 | `ReferenceStore` | interface | `export interface ReferenceStore` |  |
 | `RefScope` | interface | `export interface RefScope` |  |
 | `refusedEnvelope` | function | `export function refusedEnvelope(` |  |
+| `refusedEnvironment` | function | `export function refusedEnvironment(env: Readonly<Record<string, unknown>> \| undefined): string[]` |  |
+| `registerBroker` | function | `export function registerBroker(entry: Omit<RegisteredBroker, "canonical">, dir: string = registryDir()): () => void` | Register a broker; answers how to remove the record. Owner-only, like the descriptor it repeats. |
+| `RegisteredBroker` | interface | `export interface RegisteredBroker` |  |
+| `registeredBrokers` | function | `export function registeredBrokers(dir: string = registryDir(), unreadable?: (record: string, reason: string) => void): RegisteredBroker[]` | Every registered broker that is still running; a record whose process is gone is removed. |
+| `registerHelper` | function | `export function registerHelper(stateDir: string, record: HelperRecord): () => void` | Register a helper so a stop reaches it without the broker; answers how to remove the record. |
+| `registryDir` | function | `export function registryDir(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string` | The registry: beside the canonical state, wherever any broker's state is — or a test's own (`testRegistryDir`). |
 | `removeBrokerDescriptor` | function | `export function removeBrokerDescriptor(stateDir?: string): void` |  |
 | `removeClient` | function | `export function removeClient(id: string, stateDir?: string): void` | Forget a client. Missing is not an error: a second disconnect is a disconnect. |
+| `renamePaired` | function | `export function renamePaired(stateDir: string, id: string, name: string): boolean` | Rename a paired agent; whether there was one. |
+| `REQUEST_LIFETIME_MS` | variable | `REQUEST_LIFETIME_MS = 10 * 60_000` | How long a request waits for an answer at all (design §7.1). |
 | `ResultEnvelope` | typealias | `type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;` |  |
 | `resultEnvelopeSchema` | variable | `resultEnvelopeSchema: z.ZodObject<` |  |
 | `RunningBroker` | interface | `export interface RunningBroker` |  |
+| `scopeCovers` | function | `export function scopeCovers(permission: Permission, entry: string, check: Check): boolean` | Whether one scope entry covers a check's target, by the permission's scope type. |
+| `SCREENSHOT_KEEP_MS` | variable | `SCREENSHOT_KEEP_MS = 10 * 60 * 1000` | How long an unconsumed screenshot is kept before the next one sweeps it. |
 | `screenshotInputSchema` | variable | `screenshotInputSchema: z.ZodObject<` |  |
 | `screenshotOutputSchema` | variable | `screenshotOutputSchema: z.ZodObject<` |  |
+| `ScreenshotStore` | interface | `export interface ScreenshotStore` |  |
+| `ScreenshotStoreOptions` | interface | `export interface ScreenshotStoreOptions` |  |
+| `SENSITIVE_APPLICATIONS` | variable | `SENSITIVE_APPLICATIONS: readonly [` | Covered only by a grant that names the application; no wildcard reaches them. |
 | `SessionEntry` | interface | `export interface SessionEntry` |  |
 | `SessionEvent` | interface | `export interface SessionEvent` |  |
 | `SessionMode` | typealias | `export type SessionMode = "launch" \| "attach";` |  |
@@ -139,19 +310,55 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `sessionsOutputSchema` | variable | `sessionsOutputSchema: z.ZodObject<` |  |
 | `SessionStatus` | typealias | `export type SessionStatus = "connecting" \| "ready" \| "busy" \| "disconnected" \| "closed";` |  |
 | `SessionStore` | interface | `export interface SessionStore` |  |
+| `sessionUse` | function | `export async function sessionUse(` | Whether an agent may use the session an operation names (PA-15, design |
+| `setKnown` | function | `export function setKnown(stateDir: string, entry: KnownProgram): KnownProgram` | Add or change one known program (D12), by its identity: one line per identity. |
+| `setSwitch` | function | `export function setSwitch(stateDir: string, capability: Capability, state: SwitchState): void` | Set one switch (D12): what the policy keeps, and nothing else changed. |
+| `Shares` | class | `export class Shares` | Sessions a person has shared with an agent (PA-15, `yam access share`). In |
+| `signalHelpers` | function | `export async function signalHelpers(stateDir: string, table: ProcessTable = processTableFor()): Promise<number[]>` | Signal every registered helper, directly (design §8): `SIGUSR2`, which a |
+| `SignerOf` | typealias | `export type SignerOf = (path: string) => Promise<string \| undefined>;` | How a code signature is read: the broker's own, or a test's. |
 | `snapshotInputSchema` | variable | `snapshotInputSchema: z.ZodObject<` |  |
 | `snapshotOutputSchema` | variable | `snapshotOutputSchema: z.ZodObject<` |  |
 | `SnapshotRecord` | interface | `export interface SnapshotRecord` |  |
 | `startBroker` | function | `export async function startBroker(options: BrokerOptions): Promise<RunningBroker>` | Start the broker on loopback, on a port the OS picks. |
 | `StartLock` | interface | `export interface StartLock` | One broker to a machine, enforced rather than hoped for (T00, SF-05, SF-13). |
 | `startLockHeld` | function | `export function startLockHeld(stateDir?: string): boolean` | Whether a broker start is in progress in some other process. |
+| `STOP_SCHEMA_VERSION` | variable | `STOP_SCHEMA_VERSION = 1` |  |
+| `stopPath` | function | `export function stopPath(stateDir: string): string` |  |
+| `STOPPED_MESSAGE` | variable | `STOPPED_MESSAGE = "Agents were stopped by a person. Nothing was done."` |  |
+| `stoppedRefusal` | function | `export function stoppedRefusal(session: string \| undefined): Record<string, unknown>` | `ACCESS_STOPPED`, and nothing to retry until a person resumes. |
+| `stopProcessHelpers` | function | `export function stopProcessHelpers(): void` | Stop the macOS helper, for a process that wants none left behind (tests). |
+| `StopState` | interface | `export interface StopState` |  |
 | `successEnvelope` | function | `export function successEnvelope(` |  |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS: string[]` |  |
-| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` |  |
-| `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
+| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `switchedOff` | function | `export function switchedOff(capability: Capability): string` | What a switch that is *Off* says: which one, and that no grant changes it. |
+| `Switches` | typealias | `export type Switches = Partial<Record<Capability, SwitchState>>;` |  |
+| `switchesSchema` | variable | `switchesSchema = z.record(capabilitySchema, switchStateSchema)` | What a person keeps ahead of time on Access (D12; design §5.4): a switch per |
+| `targetIdFor` | function | `export function targetIdFor(input: { adapter?: string; app?: string; attach?: string; display?: string }): string \| undefined` | What a session is attached to, when two sessions can be on the same thing |
 | `targetsInputSchema` | variable | `targetsInputSchema: z.ZodObject<` |  |
 | `targetsOutputSchema` | variable | `targetsOutputSchema: z.ZodObject<` |  |
+| `terminalInertRefusal` | function | `export function terminalInertRefusal(typists: readonly string[]): Record<string, unknown>` | A live terminal view's raising call, refused while an agent may type into a |
+| `terminalInertSentence` | function | `export function terminalInertSentence(typists: readonly string[]): string` | Why a terminal view's answers that allow are off, and where to answer (W3B-56): the views say it in these words too. |
+| `testRegistryDir` | function | `export function testRegistryDir(env: NodeJS.ProcessEnv = process.env): string \| undefined` | A test's own registry (W3A-05, the owner's answer of 2026-10-12, and of |
+| `Until` | typealias | `export type Until = "once" \| "disconnect" \| "always" \| { readonly until: string };` |  |
+| `unverifiedProcessTable` | variable | `unverifiedProcessTable: ProcessTable ` | Nothing can be verified: every connection is `verified: false`. |
+| `urlRefusal` | function | `export function urlRefusal(url: string, policy: LaunchPolicy): string \| undefined` | Why an agent may not open this page, or `undefined` when it may. |
+| `urlsIn` | function | `export function urlsIn(value: unknown): string[]` | Every spelling of a URL argument an adapter might open. |
+| `USE_APPLICATION` | variable | `USE_APPLICATION: readonly Permission[] = ["screen.view", "input.pointer", "input.keyboard"]` | The permissions that make *Use an application* (design §4, the approval bundle). |
+| `VerifyProblem` | interface | `export interface VerifyProblem` |  |
+| `VIEW_HEARTBEAT_MS` | variable | `VIEW_HEARTBEAT_MS = 10_000` | How often a person view's stream says it is still there (W3A-85). |
+| `visibleTo` | function | `export function visibleTo(ctx: AccessPointContext, connection: Connection, session: { sessionId: string; owner?: SessionOwner }): boolean` | What an agent may list: the sessions it opened and the ones shared with it. |
+| `WILDCARD_APPLICATION_SENTENCE` | variable | `WILDCARD_APPLICATION_SENTENCE: string` | What `*` means in an application scope, said in full wherever `*` is offered |
+| `windowsChain` | function | `export function windowsChain(processes: readonly WindowsRaw[], pid: number, limit = 64): ProcessFacts[]` | The chain from `pid` upward over one snapshot of the process table, nearest first. |
+| `windowsOwns` | function | `export function windowsOwns(rows: readonly NetstatRow[], pid: number, clientPort: number, serverPort: number): boolean \| undefined` | Whether `pid` owns the client end of `clientPort → serverPort`, over netstat's rows. |
+| `windowsProcessTable` | variable | `windowsProcessTable: ProcessTable ` | Windows (W1A-04, the owner's decision of 2026-10-05: build the verification |
+| `WindowsRaw` | interface | `export interface WindowsRaw` | One process from `Win32_Process`, as the CIM query below writes it. |
 | `withholdFieldValues` | function | `export function withholdFieldValues<T>(answer: T, describe: unknown): T` | What a call about a secret field may keep of the field's own value (SF-15). |
 | `withholdSecrets` | function | `export function withholdSecrets(` | An action's arguments as they may be kept: in a trajectory, in the promotion |
 | `writeBrokerDescriptor` | function | `export function writeBrokerDescriptor(` |  |
 | `writeClient` | function | `export function writeClient(client: AgentClient, stateDir?: string): string` | Record a client, or refresh one. Returns the path, for the caller to remove. |
+| `writePolicy` | function | `export function writePolicy(` | Replace the person's grants, keeping their settings, paired agents, |
+| `writeResume` | function | `export function writeResume(stateDir: string, input: { readonly agent?: string }): StopState` | Resume everyone, or one agent. A person's to do; the caller has checked. |
+| `writeStop` | function | `export function writeStop(` | Stop everyone, or one agent, on disk now. Widens what is there and never |
+| `YAM_BINARY` | variable | `YAM_BINARY = /^(yam\|yam[-_ ]test\|yam desktop)(\.exe)?$/i` | The packaged app's executable name, on each platform and in the test build ("Yam Test", `forge.config.ts`). |
+| `YamIdentity` | class | `export class YamIdentity` |  |

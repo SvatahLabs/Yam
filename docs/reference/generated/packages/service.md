@@ -12,9 +12,12 @@ Local HTTP and event-stream service (yam serve)
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `ACCESS_EVENT_KINDS` | variable | `ACCESS_EVENT_KINDS = [` | The access events (design §16.4): the broker's, rebroadcast to the person's subscribers only. |
+| `APP_SECRET_HEADER` | variable | `APP_SECRET_HEADER = "x-yam-app"` | The header the app's main process adds to its renderer's requests (design §3.3). |
 | `CompileOutcome` | interface | `export interface CompileOutcome` |  |
 | `createService` | function | `export async function createService(options: ServeOptions): Promise<RunningService>` |  |
 | `EventBus` | class | `export class EventBus` | Fan-out to whoever is listening. |
+| `isAccessEvent` | function | `export function isAccessEvent(event: { readonly kind: string }): boolean` |  |
 | `keepRedacted` | function | `export function keepRedacted(` | Merge an edited data tree over the file's own, keeping every secret as it was. |
 | `MCP_TEST_COMMAND` | variable | `MCP_TEST_COMMAND: readonly string[] = ["npx", "-y", "@svatah/yam-mcp"]` | What the agent panel tells people to run (`AGENT_SERVER` in `@svatah/yam-screens`). |
 | `MCP_TEST_PROTOCOL` | variable | `MCP_TEST_PROTOCOL = "2025-11-25"` | The protocol this client asks for; the server answers with the one it speaks. |

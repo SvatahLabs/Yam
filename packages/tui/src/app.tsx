@@ -15,7 +15,7 @@
  * It is live: `subscribe()` folds events through the model's own reducers, so a
  * run arriving here and the same run arriving in the app reach one state.
  */
-import { Box, Text, useApp, useInput, useStdout } from "ink";
+import { Box, Text, useApp, useInput, useStdout, type Key } from "ink";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,13 +23,22 @@ import { dirname, join } from "node:path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACTIONS,
-  SESSION_MODES,
+  SHOWN_SESSION_MODES,
   actionById,
+  chipOf,
+  everythingSentence,
+  failureLine,
+  folderOf,
+  isProject,
   modeFrom,
   screenById,
+  visibleScope,
+  type AccessRequestRow,
+  type AccessState,
   type ScreenId,
   type ScreenParams,
   type ScreenService,
+  type ScreenStateBase,
 } from "@svatah/yam-screens";
 import {
   colourOf,
@@ -42,18 +51,21 @@ import {
   focusPane,
   loadUi,
   moveCursor,
+  readInLine,
   nextPane,
   resize,
   type Pane,
   type UiState,
 } from "./model.js";
-import { INSPECTOR_MIN_COLUMNS, footerFor, sizeOf } from "./layout.js";
-import { Regions, viewFor } from "./views.js";
-import { RailStrip, StatusBar } from "./widgets.js";
+import { footerFor, sizeOf, unmarked, wrap, wrapArguments } from "./layout.js";
+import { Regions, leavesBelow, regionsShowContent, treeFor, viewFor } from "./views.js";
+import { RailStrip, StatusBar, type FrameDrawn } from "./widgets.js";
+import { useAccess } from "./access-state.js";
+import { chosenRequest, cursorLine, requestKey } from "./rows.js";
 import { CHROME, STATUS, ink } from "./theme.js";
 import type { StatusTone } from "@svatah/yam-screens";
 import { railRow, screenForJump, walk } from "./rail.js";
-import { COMMAND_KEYS, DEFAULT_SCREEN, actionForKey, keysFor } from "./keys.js";
+import { COMMAND_KEYS, DEFAULT_SCREEN, HELD_KEYS, REQUEST_WAITING, actionForKey, fitHeld, keysFor } from "./keys.js";
 import { moveSelection, rowsFor, type PaletteRow } from "./palette.js";
 import { decodeMouse, hitTest, isMouse } from "./mouse.js";
 import type { Box as RegionBox } from "./regions.js";
@@ -77,9 +89,111 @@ export interface AppProps {
   readonly onState?: (ui: UiState) => void;
 }
 
+/**
+ * Live when the stream says it opened, offline when it says it failed or
+ * ended (W2U-59) — not when `subscribe` returned, which it does whether or not
+ * anything is there: with its service stopped, the cockpit said "live".
+ */
+const STREAM_STATE = (set: (state: "live" | "offline") => void): { onOpen: () => void; onError: () => void } => ({
+  onOpen: () => set("live"),
+  onError: () => set("offline"),
+});
+
+/**
+ * The events that change more than they say, so Access is read again on them
+ * — the chip's, and the screen's when Access is showing (W3A-49) — as the
+ * app's window reads its own (`READ_AGAIN`, apps/desktop access-state.ts). An
+ * agent leaving ends what its connection was given, its configuration's too,
+ * and an approval makes a permission; neither is in the event. Access on
+ * screen folded the events alone and listed ended permissions, and not a new
+ * one, while the chip beside it read again. And access.revoked (found
+ * re-checking W3A-49 in wave 3b): a program taken off the known programs (D12)
+ * is said with it, which the model's fold does not read — it takes back
+ * grants — and the program stayed listed as it was set.
+ */
+const READ_AGAIN = new Set(["agent.connected", "agent.left", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed"]);
+
+/**
+ * A refused action as one line: the catalogue's sentence and the command that
+ * fixes it, told the code the refusal came with and the action that raised it,
+ * so it says what the failure is (W2U-58).
+ */
+const refusalLine = (outcome: { readonly message: string; readonly code?: string }, source: string): string =>
+  failureLine({ message: outcome.message, source, ...(outcome.code === undefined ? {} : { code: outcome.code }) });
+
 /** The palette's rows: the registry, scored and ordered for what was typed. */
 const paletteRows = (ui: UiState): PaletteRow[] =>
   rowsFor(ACTIONS, { query: ui.paletteQuery, state: ui.state, recents: ui.recents });
+
+/** One row of the request overlay, and which of the request's asks it draws part of. */
+interface OverlayRow {
+  readonly text: string;
+  readonly kind: "head" | "ask" | "said" | "warn";
+  readonly ask?: number;
+}
+
+/**
+ * A waiting request as the rows a person reads before answering it (design
+ * §7.1, §16.3; W2-14): who asks, every one of its asks — each whole, wrapped
+ * under the one before — the agent's own words under a label, what a shell
+ * would allow, and why this view cannot answer, when it cannot.
+ *
+ * The overlay drew `preview[0]` on one line cut at the edge, so a request that
+ * asked for three things showed the first, and not its end: an address a
+ * program would send to, Terminal, a folder of keys. `o` and `t` allowed all
+ * three. `yam access watch` and the app's panel showed every ask; this was the
+ * one view that did not.
+ */
+function requestRows(request: AccessRequestRow, width: number, why: string | undefined): OverlayRow[] {
+  const risk = request.risk === "high" ? "high risk" : request.risk === "medium" ? "some risk" : "low risk";
+  const who = request.folder === undefined ? request.name : `${request.name} in ${request.folder}`;
+  const rows: OverlayRow[] = wrap(`Request from ${who} · ${risk}`, width).map((text) => ({ text, kind: "head" }));
+  // Who asks, under its name (design §7.1; W2-13): an unpaired asker's name is only what it calls itself, and the mark says when it is a paired agent's (W2U-32).
+  if (request.unpaired !== undefined) rows.push(...wrap(request.unpaired, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  // Why this view cannot answer goes first, where it is read before anything is pressed.
+  if (why !== undefined) rows.push(...wrap(why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  /*
+   * Every ask in words, its scope exactly as asked (CA-X04, design §7.1) — and
+   * each character a person could not see drawn as its mark where it is
+   * (W2U-35): a terminal that reorders drew a direction override's command as
+   * another, and one that does not drew nothing where a zero-width space was.
+   */
+  const asks = request.said.length > 0 ? request.said.map((one) => (one.scope === "" ? one.verb : `${one.verb} ${visibleScope(one.scope)}`)) : request.asks.map(visibleScope);
+  const lead = "wants to ";
+  const mark = asks.length > 1 ? "· " : "";
+  asks.forEach((ask, at) => {
+    const first = `${at === 0 ? lead : " ".repeat(lead.length)}${mark}`;
+    const hang = " ".repeat(first.length);
+    // Broken only between its arguments; one wider than a row carries on behind ↪ (W2U-15).
+    wrapArguments(ask, width - first.length).forEach((text, line) => rows.push({ text: `${line === 0 ? first : hang}${text}`, kind: "ask", ask: at }));
+  });
+  /*
+   * A batch on the screen: what it would do, every line whole and read before
+   * Allow like an ask (CA-K05) — broken only between its words, and a word
+   * wider than a row carried on behind ↪, as an ask's argument is (W2U-15;
+   * found re-checking W3A-19 in wave 3b): wrapped as a sentence, a typed path
+   * went on at the next row's start, where a new word would, and "…/a Projects"
+   * read as "…/aProjects"; and a hidden character's mark could be cut in two.
+   */
+  const would = "it would ";
+  (request.would ?? []).forEach((line, at) => {
+    const first = `${at === 0 ? would : " ".repeat(would.length)}· `;
+    wrapArguments(visibleScope(line), width - first.length).forEach((text, row) => rows.push({ text: `${row === 0 ? first : " ".repeat(first.length)}${text}`, kind: "ask", ask: asks.length + at }));
+  });
+  // That it has them, in words, under the asks (W2U-35).
+  if (request.hidden !== undefined) rows.push(...wrap(request.hidden, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  rows.push(...wrap(request.why, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  if (request.reason !== undefined) rows.push(...wrap(`in its own words: "${request.reason}"`, width).map((text): OverlayRow => ({ text, kind: "said" })));
+  const everything = everythingSentence(request);
+  if (everything !== undefined) rows.push(...wrap(everything, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  // While its agent is stopped, what an answer does then: last, above the keys that answer (design §8; W2U-12).
+  if (request.stopped !== undefined) rows.push(...wrap(request.stopped, width).map((text): OverlayRow => ({ text, kind: "warn" })));
+  return rows;
+}
+
+/** Whether a request is the one an overlay, or a request waiting behind a line, names. */
+const isThe = (one: { readonly id: string; readonly broker?: string }, named: { readonly id: string; readonly broker?: string }): boolean =>
+  one.id === named.id && (one.broker ?? undefined) === (named.broker ?? undefined);
 
 export function App(props: AppProps): React.JSX.Element {
   const { exit } = useApp();
@@ -97,6 +211,110 @@ export function App(props: AppProps): React.JSX.Element {
    * model rather than the cockpit's connection.
    */
   const [stream, setStream] = useState<"live" | "reconnecting" | "offline">("offline");
+  /*
+   * Access, on every screen (PA-09, PA-10, design §16.3; CA-U05): the chip in
+   * the status line and the request overlay are drawn from this, loaded beside
+   * the screen and folded with the broker's events — which reach the cockpit
+   * because it opens the broker's stream as a person view itself. Kept newest:
+   * a load that set out before an event is not put back over it (W2U-48).
+   */
+  const loadAccessState = useCallback(async (): Promise<AccessState> => (await screenById("access").load(props.service, {})) as AccessState, [props.service]);
+  const { access, reload: loadAccess, apply: applyAccess } = useAccess(loadAccessState);
+  /* The chip says "controlling" for ten seconds after input (CA-K05): drawn again when that ends, with nothing else arriving. */
+  const [, redrawChip] = useState(0);
+  const chipUntil = chipOf(access).until;
+  useEffect(() => {
+    if (chipUntil === undefined) return undefined;
+    const timer = setTimeout(() => redrawChip((n) => n + 1), Math.max(0, chipUntil - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [chipUntil]);
+  /** Access events, counted as they arrive, so a load of the Access screen can tell one overtook it. */
+  const accessEvents = useRef(0);
+  /**
+   * A screen's state, loaded — and Access read again while an access event
+   * arrived during the read (W2U-49). The Access screen follows the broker's
+   * events, as the chip does, so a load that set out before one and answered
+   * after it would put back the screen from before it: a request off the
+   * list, or one answered back on it. The chip's own Access is kept newest
+   * the same way (W2U-48).
+   */
+  const loadScreen = useCallback(
+    async (screen: ScreenId, params: ScreenParams): Promise<ScreenStateBase> => {
+      for (;;) {
+        const seen = accessEvents.current;
+        const state = await screenById(screen).load(props.service, params);
+        if (screen !== "access" || accessEvents.current === seen) return state;
+      }
+    },
+    [props.service],
+  );
+  /** The cockpit as it was last drawn: whether Access is the screen showing, and with what. */
+  const showing = useRef<UiState | undefined>(undefined);
+  /**
+   * Access read again — the chip's, and the screen's when Access is showing —
+   * for what no event said (W3A-48): a request raised while the stream was
+   * not open. A screen read for another visit of Access, or another screen,
+   * is not put back over it.
+   */
+  const readAccessAgain = useCallback(async (): Promise<void> => {
+    void loadAccess();
+    const shown = showing.current;
+    if (shown?.screen !== "access") return;
+    const state = await loadScreen("access", shown.params).catch(() => undefined);
+    if (state === undefined) return;
+    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : { ...before, state }));
+  }, [loadAccess, loadScreen]);
+  /**
+   * The waiting request on show, when it appeared — a key inside the guard is
+   * no answer — and the first of its rows on screen, when it has more than fit.
+   */
+  const [overlay, setOverlay] = useState<{ id: string; broker?: string; shownAt: number; top: number } | undefined>(undefined);
+  /*
+   * A request that arrived while a line was being typed or the palette was
+   * open (W3A-18): its overlay took the keyboard from them while they stayed
+   * drawn, and a t typed on into a sentence allowed it. It waits here, said by
+   * the chip and the footer, and opens when they close.
+   */
+  const [waitingBehind, setWaitingBehind] = useState<{ id: string; broker?: string } | undefined>(undefined);
+  /**
+   * Whether a line being typed, the palette or `g` waiting for its letter
+   * holds the keyboard now, for the stream's callback, which outlives a
+   * render. `g` too (found re-checking W3A-18 in wave 3b): the strip prints
+   * the letters, so a person looks for one before pressing it, and a request
+   * that arrived in that pause took the letter — `g t`, Settings, allowed it.
+   */
+  const typingNow = useRef(false);
+  typingNow.current = ui !== undefined && (ui.paletteOpen || ui.typing !== undefined || jumping);
+  /*
+   * What the overlay last drew of a request, and the requests whose every row
+   * has been on screen (W2-14). An allow key answers only a request read to
+   * its end. Reported by the frame that drew them rather than recomputed, as
+   * the boxes are for the mouse: what counts is what was in front of a person.
+   */
+  const overlayDrawn = useRef<{ key: string; rows: number; shown: number; asksBelow: number } | undefined>(undefined);
+  const readToEnd = useRef(new Set<string>());
+  /*
+   * And what Access's inspector has drawn of each request's asks (W2U-47):
+   * every row of an ask it put on screen, at the width it laid them out at —
+   * an ask wraps onto other rows at another. A request whose every ask row has
+   * been there is read whole, as one the overlay showed to its end is. At 120
+   * columns the inspector draws twenty-four of a request's forty asks, and
+   * reading down it with `j` puts the rest on screen.
+   */
+  const inspected = useRef(new Set<string>());
+  /** What each region's frame last drew: where the cursor's line is, for `j` and `k` to read through it (found fixing W3A-88). */
+  const drawnIn = useRef(new Map<string, FrameDrawn>());
+  const noteDrawn = useCallback((region: string, drawn: FrameDrawn): void => {
+    drawnIn.current.set(region, drawn);
+    const asks = new Map<string, string[]>();
+    drawn.rows.forEach((row, at) => {
+      if (row.ask === undefined) return;
+      const seen = `${row.ask.request}\u0000${String(drawn.width)}\u0000${row.key}`;
+      if (at >= drawn.from && at < drawn.to) inspected.current.add(seen);
+      asks.set(row.ask.request, [...(asks.get(row.ask.request) ?? []), seen]);
+    });
+    for (const [request, rows] of asks) if (rows.every((one) => inspected.current.has(one))) readToEnd.current.add(request);
+  }, []);
   /*
    * Whether a project is configured here (`CX-03`).
    *
@@ -134,14 +352,18 @@ export function App(props: AppProps): React.JSX.Element {
   }, [stdout]);
 
   useEffect(() => {
+    const seen = accessEvents.current;
     void loadUi(
       props.service,
       props.screen ?? DEFAULT_SCREEN,
       props.params ?? {},
       props.connection,
       measure(),
-    ).then(setUi);
-  }, [props.service, props.screen, props.params, props.connection, measure]);
+    ).then(async (loaded) =>
+      // An access event that overtook the first load of Access is not lost with it (W2U-49).
+      setUi(loaded.screen === "access" && accessEvents.current !== seen ? { ...loaded, state: await loadScreen("access", loaded.params) } : loaded),
+    );
+  }, [props.service, props.screen, props.params, props.connection, measure, loadScreen]);
 
   /*
    * Whether this directory has a project in it (`CX-03`).
@@ -162,8 +384,12 @@ export function App(props: AppProps): React.JSX.Element {
     void props.service
       .getProject()
       .then((answer) => {
-        const project = answer as { config?: { project?: unknown } } | undefined;
-        if (alive) setConfigured(typeof project?.config?.project === "string");
+        /*
+         * The model's rule (W2U-91): a real service names every folder after
+         * itself, so a config with a name in it was no answer, and the strip
+         * never marked anything; `configured` is the service's word for it.
+         */
+        if (alive) setConfigured(isProject(answer));
       })
       .catch(() => {
         if (alive) setConfigured(undefined);
@@ -189,6 +415,22 @@ export function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (ui !== undefined) props.onState?.(ui);
   }, [ui, props]);
+  useEffect(() => {
+    showing.current = ui;
+  }, [ui]);
+
+  /*
+   * The request that waited behind a line being typed or the palette opens
+   * when they close (W3A-18), guarded from then: a key that closed them, or
+   * came just after, is no answer.
+   */
+  useEffect(() => {
+    if (waitingBehind === undefined || ui === undefined || ui.paletteOpen || ui.typing !== undefined || jumping) return;
+    const which = waitingBehind;
+    setWaitingBehind(undefined);
+    if (access?.requests.some((one) => isThe(one, which)) !== true) return;
+    setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
+  }, [waitingBehind, ui, access, jumping]);
 
   /*
    * The event stream (TV-09, TV-T14).
@@ -200,7 +442,9 @@ export function App(props: AppProps): React.JSX.Element {
    *
    * A stream that drops says so and offers the key that retries it. It does not
    * reload behind a person's back: a screen that reloaded itself while a cursor
-   * was on a row is a screen that moved the row.
+   * was on a row is a screen that moved the row. Access is the exception, read
+   * again when the stream opens (W3A-48): what was raised while it was not open
+   * no event will say.
    */
   useEffect(() => {
     let stopped = false;
@@ -209,9 +453,43 @@ export function App(props: AppProps): React.JSX.Element {
       unsubscribe = props.service.subscribe((event) => {
         if (stopped) return;
         setStream("live");
+        /*
+         * A stream's opening snapshot is one copy's waiting requests, and the
+         * model folds one by putting them in place of every copy's (W3A-48):
+         * a request waiting on another copy went out of sight, and `^o` said
+         * nothing waits. Taken as what it is — a stream opening — Access is
+         * read again instead.
+         */
+        if (event.kind === "access.snapshot") {
+          accessEvents.current += 1;
+          void readAccessAgain();
+          return;
+        }
         setUi((before) => (before === undefined ? before : applyToScreen(before, event)));
-      });
-      setStream("live");
+        // And an agent's input on the screen and what a helper may still hold (CA-K05): the chip and Access draw both.
+        if (event.kind.startsWith("access.") || event.kind.startsWith("agent.") || event.kind === "control.changed" || event.kind === "input.dispatched" || event.kind === "display.held") {
+          accessEvents.current += 1;
+          applyAccess(event);
+          /*
+           * A request raised elsewhere appears with no key pressed (PA-11):
+           * the overlay opens over whatever screen is showing. Nothing is
+           * answered until a key is, and not in the first moment.
+           */
+          const request = (event as { request?: { id?: unknown; status?: unknown; broker?: unknown } }).request;
+          if (event.kind === "access.requested" && typeof request?.id === "string" && (request.status === undefined || request.status === "pending")) {
+            // The request, by its copy of Yam and its id there (W2U-10; W3A-28).
+            const which = { id: request.id, ...(typeof request.broker === "string" && request.broker !== "" ? { broker: request.broker } : {}) };
+            // Not over a line being typed or the palette: their keys are theirs (W3A-18).
+            if (typingNow.current) setWaitingBehind((was) => was ?? which);
+            else setOverlay((open) => open ?? { ...which, shownAt: Date.now(), top: 0 });
+          }
+          if (READ_AGAIN.has(event.kind)) void readAccessAgain();
+        }
+      }, STREAM_STATE((state) => {
+        if (stopped) return;
+        setStream(state);
+        if (state === "live") void readAccessAgain();
+      }));
     } catch {
       setStream("offline");
     }
@@ -219,7 +497,7 @@ export function App(props: AppProps): React.JSX.Element {
       stopped = true;
       unsubscribe?.();
     };
-  }, [props.service, retries]);
+  }, [props.service, retries, loadAccess, applyAccess, readAccessAgain]);
 
   /*
    * The mouse (TV-10, TV-T15).
@@ -264,11 +542,21 @@ export function App(props: AppProps): React.JSX.Element {
   }, []);
 
   /** Re-load the current screen, keeping where the cursor is. */
+  /*
+   * A recording in Do outlives a trip to another screen (owner's UAT,
+   * 2026-10-18), as the app's Shell keeps it: a screen reached by its letter
+   * starts from no parameters, and a recording is two of them — the session
+   * and where its steps began — while its control is held. Set by the action
+   * that says so, merged into Session whenever it is shown without one.
+   */
+  const recording = useRef<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
   const reload = useCallback(
-    async (screen: ScreenId, params: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+      const held = recording.current;
+      const params = held !== undefined && screen === "session" && asked["recording"] === undefined ? { ...asked, selected: held.selected, recording: held.recording } : asked;
       setBusy(true);
       try {
-        const state = await screenById(screen).load(props.service, params);
+        const state = await loadScreen(screen, params);
         setUi((before) =>
           before === undefined
             ? before
@@ -278,7 +566,7 @@ export function App(props: AppProps): React.JSX.Element {
         setBusy(false);
       }
     },
-    [props.service],
+    [loadScreen],
   );
 
   /**
@@ -346,12 +634,98 @@ export function App(props: AppProps): React.JSX.Element {
     }
   }, [props.service, reload, ui]);
 
+  /**
+   * The request an allow would answer, when it has not been read whole
+   * (design §7.1; W2-14, W2-42, W2U-47): the one the action is given, read as
+   * the action reads it — `request`, then `selected` — or, on Access with none
+   * chosen, the one the screen shows as chosen, or the first that waits.
+   */
+  const unreadAllow = useCallback(
+    (actionId: string, args: Record<string, unknown>): { id: string; broker?: string } | undefined => {
+      if (actionId !== "access.approve") return undefined;
+      const named = [args["request"], args["selected"]].find((one): one is string => typeof one === "string" && one.trim() !== "")?.trim();
+      const id = named ?? (ui?.screen === "access" ? ((ui.state as AccessState).selected ?? access?.requests[0]?.id) : undefined);
+      if (id === undefined) return undefined;
+      // Which copy's request it is (W3A-28): the one an answer names, or the first listed with the id.
+      const broker = typeof args["broker"] === "string" && args["broker"] !== "" ? args["broker"] : undefined;
+      const request = access?.requests.find((one) => one.id === id && (broker === undefined || one.broker === broker));
+      const which = request === undefined ? { id, ...(broker === undefined ? {} : { broker }) } : { id: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) };
+      return readToEnd.current.has(requestKey(which)) ? undefined : which;
+    },
+    [access, ui],
+  );
+
   /** Run one action by id, then show the screen it points at. */
   const run = useCallback(
     async (actionId: string, answers: Record<string, string> = {}): Promise<void> => {
       if (ui === undefined) return;
       const action = actionById(actionId);
       if (action === undefined) return;
+      /*
+       * On Access, the request an answer names is the one chosen, by its id
+       * and its copy of Yam (W3A-84): by the id alone, of two copies giving
+       * one id the first listed was answered whichever was chosen — on the
+       * copy the chosen one does not wait on.
+       */
+      const chosen = ui.screen === "access" && (actionId === "access.approve" || actionId === "access.deny") && answers["request"] === undefined ? chosenRequest(ui.state as AccessState, ui.params) : undefined;
+      const { broker: _before, ...unchosen } = ui.params as Record<string, unknown>;
+      const base = chosen === undefined ? (ui.params as Record<string, unknown>) : { ...unchosen, selected: chosen.id, ...(chosen.broker === undefined ? {} : { broker: chosen.broker }) };
+      /*
+       * C confirms the configuration of the row the cursor marks (W3B-107):
+       * the row is drawn as chosen (▌) and says "C confirms it", and C asked
+       * "Which configuration ›" unless Enter had been pressed on it first.
+       */
+      const marked = ui.screen === "access" && actionId === "access.confirm" && answers["configuration"] === undefined ? selectionAt(ui, ui.focus)?.selected : undefined;
+      const given: Record<string, unknown> = { ...base, ...(typeof marked === "string" && marked !== "" ? { selected: marked } : {}), ...answers };
+      /*
+       * What a person allows is what they read (design §7.1; W2U-47), on every
+       * path that allows. W2-42 held the `a` key alone, and only under 120
+       * columns: the palette's *Allow the request*, and the line that asks for
+       * how long, reach this action here, and allowed twelve asks of which one
+       * was on screen; and at 120 columns `a` allowed forty asks of which the
+       * inspector had drawn twenty-four — the schema puts no bound on asks, so
+       * no width draws every request whole. So the gate is here, before
+       * anything is asked, and read whole is what the overlay and the inspector
+       * reported drawing: every ask on screen. A request not yet read opens in
+       * the overlay, which reads on with `j` and allows with o or t at its end.
+       */
+      const unread = unreadAllow(actionId, given);
+      if (unread !== undefined) {
+        const waiting = access?.requests.find((one) => isThe(one, unread));
+        if (waiting !== undefined) setOverlay({ ...unread, shownAt: Date.now(), top: 0 });
+        setUi({
+          ...ui,
+          paletteOpen: false,
+          paletteQuery: "",
+          typing: undefined,
+          // The keys the overlay offers it: o only for a request a waiting call made (W2U-11).
+          message:
+            waiting === undefined
+              ? "Choose a waiting request to allow first."
+              : `Read the whole request here first: ${waiting.allowOnce ? "o or t allows" : "t allows"} it once every ask has been on screen.`,
+          messageTone: "abort",
+        });
+        return;
+      }
+      /*
+       * Whether it can run here at all, before anything is asked for it
+       * (W3A-87): with nothing waiting, `a` asked how long to allow it, and
+       * only the answer was told nothing was waiting.
+       */
+      if (!action.availableWhen(ui.state)) {
+        setUi((before) =>
+          before === undefined
+            ? before
+            : {
+                ...before,
+                paletteOpen: false,
+                // Why, where the action says (W2U-74): `r` on what a configuration allows says where it is changed, as the app's row does.
+                message: action.unavailable?.(ui.state) ?? `${action.label} is not available here.`,
+                messageTone: "skip" as StatusTone,
+              },
+        );
+        return;
+      }
       /*
        * What the action said it needs, asked for before it is run (TV-06).
        *
@@ -360,7 +734,6 @@ export function App(props: AppProps): React.JSX.Element {
        * every time. The action declares the field; the cockpit opens a line for
        * it; neither invents the other's half.
        */
-      const given = { ...(ui.params as Record<string, unknown>), ...answers };
       const has = (name: string): boolean =>
         given[name] !== undefined && String(given[name]).trim() !== "";
       const missing = (action.needs ?? []).find(
@@ -370,21 +743,9 @@ export function App(props: AppProps): React.JSX.Element {
         setUi({
           ...ui,
           paletteOpen: false,
-          typing: { where: { action: actionId, field: missing.name }, label: missing.label, text: "" },
+          // The prompt as what is chosen makes it, where the action says (W3A-23).
+          typing: { where: { action: actionId, field: missing.name, answers }, label: missing.labelFor?.(ui.state, given) ?? missing.label, text: "" },
         });
-        return;
-      }
-      if (!action.availableWhen(ui.state)) {
-        setUi((before) =>
-          before === undefined
-            ? before
-            : {
-                ...before,
-                paletteOpen: false,
-                message: `${action.label} is not available here.`,
-                messageTone: "skip" as StatusTone,
-              },
-        );
         return;
       }
       setBusy(true);
@@ -395,11 +756,16 @@ export function App(props: AppProps): React.JSX.Element {
           : { ...before, recents: [actionId, ...before.recents.filter((one) => one !== actionId)].slice(0, 8) },
       );
       try {
-        const outcome = await action.run(props.service, { ...ui.params, ...answers });
+        const outcome = await action.run(props.service, given);
+        if (outcome.params !== undefined && "recording" in outcome.params) {
+          const next = { ...ui.params, ...outcome.params };
+          recording.current =
+            typeof next["recording"] === "number" && typeof next["selected"] === "string" ? { selected: next["selected"], recording: next["recording"] } : undefined;
+        }
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
-          outcome.message,
+          outcome.ok ? outcome.message : refusalLine(outcome, actionId),
           outcome.ok ? "pass" : "abort",
         );
       } catch (cause) {
@@ -409,7 +775,7 @@ export function App(props: AppProps): React.JSX.Element {
             : {
                 ...before,
                 paletteOpen: false,
-                message: cause instanceof Error ? cause.message : String(cause),
+                message: refusalLine({ message: cause instanceof Error ? cause.message : String(cause) }, actionId),
                 messageTone: "fail" as StatusTone,
               },
         );
@@ -417,11 +783,159 @@ export function App(props: AppProps): React.JSX.Element {
         setBusy(false);
       }
     },
-    [props.service, reload, ui],
+    [access, props.service, reload, ui, unreadAllow],
+  );
+
+  /** Run an access action from a global key, saying what it did. */
+  const accessKey = useCallback(
+    async (actionId: string, args: Record<string, unknown>): Promise<void> => {
+      const action = actionById(actionId);
+      if (action === undefined) return;
+      // The overlay says why an allow waits before it gets here; this is the gate every allow passes (W2U-47).
+      if (unreadAllow(actionId, args) !== undefined) {
+        setUi((before) => (before === undefined ? before : { ...before, message: "Read the whole request before allowing it.", messageTone: "skip" }));
+        return;
+      }
+      const outcome = await action.run(props.service, args).catch((cause: unknown) => ({ ok: false, message: cause instanceof Error ? cause.message : String(cause) }));
+      setUi((before) => (before === undefined ? before : { ...before, message: outcome.ok ? outcome.message : refusalLine(outcome, actionId), messageTone: outcome.ok ? "pass" : "abort" }));
+      await loadAccess();
+    },
+    [loadAccess, props.service, unreadAllow],
   );
 
   useInput((input, key) => {
     if (ui === undefined) return;
+    /*
+     * What the last key did is read until the next key (W3A-87). A message
+     * stayed until another replaced it: "Under 100 columns, pane 3 is drawn
+     * below the others." was still there after pane 1 was focused and walked,
+     * and an action's "Allowed" or a refusal for as long as nothing else was
+     * said. Each key is handled from the state with the message gone, so what
+     * it says — even the same words again — is the one on screen.
+     */
+    const read = ui.message === undefined ? ui : { ...ui, message: undefined, messageTone: undefined };
+    if (read !== ui) setUi(read);
+    onKey(read, input, key);
+  });
+
+  /** One key, handled from `ui` as the person last read it. */
+  function onKey(ui: UiState, input: string, key: Key): void {
+    /*
+     * `^x` stops every agent, from anywhere, before anything else can take the
+     * key (PA-08, design §16.3): the palette, a sentence, an overlay.
+     */
+    if (key.ctrl && input === "x") {
+      setOverlay(undefined);
+      void accessKey("access.stop", {});
+      return;
+    }
+
+    /* ── the request overlay (`^o`, design §16.3) ───────────────────────── */
+    if (key.ctrl && input === "o") {
+      /*
+       * An open request stays the one on screen (W2-40): `^o` re-aimed the
+       * overlay at the oldest waiting request, so a person half way through
+       * reading one was moved to another, and what `o` or `t` would answer
+       * changed under their eyes.
+       */
+      if (overlay !== undefined && access?.requests.some((one) => isThe(one, overlay)) === true) return;
+      const first = access?.requests[0];
+      // Access that did not load knows of nothing waiting, which is not nothing waiting (W2-26).
+      if (first === undefined && access?.error !== undefined) setUi({ ...ui, message: access.error, messageTone: "fail" });
+      // Nor does Access that has not loaded yet (W2-45).
+      else if (access === undefined) {
+        setUi({
+          ...ui,
+          message: "Yam has not heard who may use your computer yet, so it cannot say whether anything is waiting. Run yam access status in a terminal of your own to see.",
+          messageTone: "abort",
+        });
+      }
+      /*
+       * Off a person channel the broker shows a view only what is about itself
+       * (design §3.3), so an empty list here is not good news (W2-28): it said
+       * "Nothing is waiting for you." with four requests waiting. It says what
+       * this view cannot see, and where they can be seen and answered.
+       */
+      else if (first === undefined && access?.you.channel === "none") {
+        setUi({
+          ...ui,
+          message: "This view is not a person's, so it cannot see the requests waiting for you or answer them. Open Yam, or run yam ui in a terminal of your own.",
+          messageTone: "abort",
+        });
+      } else if (first === undefined && access?.unreached !== undefined) {
+        // Not "nothing is waiting" while a copy of Yam could not be read (W2U-09): a request may be waiting there.
+        setUi({ ...ui, message: access.unreached.sentence, messageTone: "abort" });
+      } else if (first === undefined) setUi({ ...ui, message: "Nothing is waiting for you.", messageTone: "pass" });
+      else setOverlay({ id: first.id, ...(first.broker === undefined ? {} : { broker: first.broker }), shownAt: Date.now(), top: 0 });
+      return;
+    }
+    if (overlay !== undefined) {
+      const request = access?.requests.find((one) => isThe(one, overlay));
+      if (key.escape || request === undefined) {
+        setOverlay(undefined);
+        return;
+      }
+      if (input === "v") {
+        setOverlay(undefined);
+        // Chosen by its copy and its id (W3A-84).
+        void reload("access", { selected: request.id, ...(request.broker === undefined ? {} : { broker: request.broker }) });
+        return;
+      }
+      /* A request with more rows than the overlay has: `j` and `k` read on and back (W2-14). */
+      if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
+        const drawn = overlayDrawn.current;
+        const last = drawn === undefined || drawn.key !== requestKey(request) ? 0 : Math.max(0, drawn.rows - drawn.shown);
+        const by = input === "j" || key.downArrow ? 1 : -1;
+        setOverlay((open) => (open === undefined ? open : { ...open, top: Math.max(0, Math.min(last, open.top + by)) }));
+        return;
+      }
+      if (input === "o" || input === "t" || input === "n" || input === "A") {
+        // Decision keys are a person's (design §3.3): off a person channel the overlay says why, and answers nothing.
+        if (access?.you.channel === "none") return;
+        /*
+         * *Always* is a paired agent's answer (D7, PA-16; W2-30), offered by
+         * the record the request was made by: an agent that only gives a
+         * paired agent's name is not offered it, and nothing is sent.
+         */
+        if (input === "A" && !request.paired) {
+          setUi({ ...ui, message: `Always is only for an agent you paired, and this one is not: ${request.allowOnce ? "o or t" : "t"} allows it for now.`, messageTone: "skip" });
+          return;
+        }
+        /*
+         * *Once* is a waiting call's answer (design §7.2; W2U-11), offered by
+         * the call's hash on the request: an agent asking ahead has no call
+         * waiting, the broker refuses once for it, and the request stayed.
+         */
+        if (input === "o" && !request.allowOnce) {
+          setUi({ ...ui, message: "Once is only for a request made by a call that is waiting, and this one was asked ahead: t allows it until it disconnects.", messageTone: "skip" });
+          return;
+        }
+        // A key that came with the request is no answer to it (design §16.2's guard, as `yam access watch` keeps it).
+        if (Date.now() - overlay.shownAt < 750) {
+          setUi({ ...ui, message: "That key came as the request arrived; press it again to answer.", messageTone: "skip" });
+          return;
+        }
+        if (input !== "n" && access?.you.decides === false) return;
+        /*
+         * What a person approves is what they read (design §7.1; W2-14): an
+         * allow key answers a request only once every row of it has been on
+         * screen. No is never held back.
+         */
+        if (input !== "n" && !readToEnd.current.has(requestKey(request))) {
+          const below = overlayDrawn.current?.key === requestKey(request) ? overlayDrawn.current.asksBelow : 0;
+          const more = below === 0 ? "there is more below" : below === 1 ? "1 more ask below" : `${String(below)} more asks below`;
+          setUi({ ...ui, message: `Read the whole request before allowing it: ${more}, j reads on.`, messageTone: "skip" });
+          return;
+        }
+        setOverlay(undefined);
+        // A request on another copy of Yam is answered there, by that copy and its id (W2U-10).
+        const where = request.broker === undefined ? {} : { broker: request.broker };
+        if (input === "n") void accessKey("access.deny", { request: request.id, ...where, for: "once" });
+        else void accessKey("access.approve", { request: request.id, ...where, until: input === "o" ? "once" : input === "A" ? "always" : "disconnect" });
+      }
+      // The overlay holds the keyboard while it is open; nothing behind it moves.
+      return;
+    }
 
     /* ── the palette (`^K`, LLD §13.7) ───────────────────────────────────── */
     if (ui.paletteOpen) {
@@ -490,7 +1004,8 @@ export function App(props: AppProps): React.JSX.Element {
         }
         /* An action asked for something and has been given it. */
         setUi({ ...ui, typing: undefined });
-        if (text.trim() !== "") void run(where.action, { [where.field]: text.trim() });
+        // Every answer so far, not only this one: an action that asks for four needs all four.
+        if (text.trim() !== "") void run(where.action, { ...(where.answers ?? {}), [where.field]: text.trim() });
         return;
       }
       if (input !== "" && !key.ctrl && !key.meta) {
@@ -534,9 +1049,10 @@ export function App(props: AppProps): React.JSX.Element {
      *
      * `^s` is a binding, not two characters: a screen writes the Data screen's
      * save as `^s` and Ink delivers it as `input === "s"` with `key.ctrl`.
-     * `Enter` is `\r` for the same reason.
+     * `Enter` is `Enter`, as the key map spells it and the footer prints it
+     * (W2U-34): it was `\r`, and the footer printed that byte.
      */
-    const pressed = key.return ? "\r" : key.ctrl ? `^${input}` : input;
+    const pressed = key.return ? "Enter" : key.ctrl ? `^${input}` : input;
     /* The mode is a screen parameter, so the key map is scoped by it (TV-15). */
     const bound = actionForKey(ui.screen, pressed, modeFrom(ui.params["mode"]));
     if (bound !== undefined) {
@@ -552,13 +1068,12 @@ export function App(props: AppProps): React.JSX.Element {
         void editOpenFlow();
         return;
       }
+      /*
+       * Allowing from Access is allowing what was read (design §7.1; W2-42):
+       * `run()` holds every allow, this key's included, until every ask of the
+       * request has been on screen (W2U-47).
+       */
       void run(bound);
-      return;
-    }
-
-    /* `i` opens the say line, on the screen that has one. */
-    if (input === "i" && ui.screen === "session" && modeFrom(ui.params["mode"]) === "say") {
-      setUi({ ...ui, typing: { where: "say", label: "Say what to do", text: "" } });
       return;
     }
 
@@ -595,14 +1110,16 @@ export function App(props: AppProps): React.JSX.Element {
       return;
     }
     /*
-     * The mode, on one key (TV-15). Only where there are modes: `m` on a screen
-     * without them would be a key that does nothing, which the footer would
-     * have to advertise anyway.
+     * The mode, on one key (TV-15), through the modes a strip offers — Do
+     * alone now, as in the app (owner's UAT, 2026-10-18) — so from the view
+     * Bind targets opens it is the app's Back to Do.
      */
-    if (input === "m" && SESSION_MODES.length > 0 && ui.screen === "session") {
+    if (input === "m" && ui.screen === "session") {
       const now = modeFrom(ui.params["mode"]);
-      const next = SESSION_MODES[(SESSION_MODES.indexOf(now) + 1) % SESSION_MODES.length]!;
-      void reload(ui.screen, { ...ui.params, mode: next });
+      const at = SHOWN_SESSION_MODES.indexOf(now);
+      const next = SHOWN_SESSION_MODES[(at + 1) % SHOWN_SESSION_MODES.length]!;
+      if (next === now) setUi({ ...ui, message: "Session has one mode, Do." });
+      else void reload(ui.screen, { ...ui.params, mode: next });
       return;
     }
     if (input === "q") {
@@ -619,16 +1136,18 @@ export function App(props: AppProps): React.JSX.Element {
        * out of the row of columns rather than clipped, and focusing it draws it
        * full width under the main pane — so nothing is unreachable at 100
        * columns, and nothing is half off the screen either.
+       *
+       * Said in a row, with the width the screen's own regions leave their
+       * row at (W3A-59): "The inspector is drawn below the main pane: this
+       * terminal is 60 columns and three panes need 120." took two rows under
+       * 100 columns, for as long as the pane was open, and those were rows
+       * the panes above it needed; it named a pane the frame calls "3 You",
+       * and said 120 on Session, which keeps pane 3 in the row from 110.
        */
+      const under = leavesBelow(treeFor(ui.screen), pane);
       setUi({
         ...focusPane(ui, pane),
-        ...(pane === "inspector" && ui.layout.inspectorCollapsed
-          ? {
-              message:
-                `The inspector is drawn below the main pane: this terminal is ` +
-                `${ui.layout.columns} columns and three panes need ${INSPECTOR_MIN_COLUMNS}.`,
-            }
-          : {}),
+        ...(under !== undefined && ui.layout.columns < under ? { message: `Under ${under} columns, pane ${number} is drawn below the others.` } : {}),
       });
       return;
     }
@@ -638,12 +1157,13 @@ export function App(props: AppProps): React.JSX.Element {
     }
 
     /* ── the cursor: `j`/`k` and the arrows ──────────────────────────────── */
-    if (input === "j" || key.downArrow) {
-      setUi(moveCursor(ui, 1, rowsIn(ui, ui.focus)));
-      return;
-    }
-    if (input === "k" || key.upArrow) {
-      setUi(moveCursor(ui, -1, rowsIn(ui, ui.focus)));
+    if (input === "j" || key.downArrow || input === "k" || key.upArrow) {
+      const by = input === "j" || key.downArrow ? 1 : -1;
+      // A line taller than its pane is read a row at a time before the cursor leaves it (found fixing W3A-88).
+      const lines = viewFor(ui.state, undefined, ui.params).panes[ui.focus]?.lines ?? [];
+      const line = lines[cursorLine(lines, ui.cursor[ui.focus])]?.key;
+      // Past a notice in the list, never onto it (W3B-106).
+      setUi(readInLine(ui, by, drawnIn.current.get(ui.focus), line) ?? moveCursor(ui, by, rowsIn(ui, ui.focus), (at) => lines[at]?.inert === true));
       return;
     }
 
@@ -657,7 +1177,11 @@ export function App(props: AppProps): React.JSX.Element {
      */
     if (key.return) {
       const select = selectionAt(ui, ui.focus);
-      if (select !== undefined) void reload(ui.screen, { ...ui.params, ...select });
+      if (select !== undefined) {
+        // A row chosen names its copy of Yam, or none (W3A-84): the copy of the row chosen before is not this one's.
+        const { broker: _before, ...rest } = ui.params;
+        void reload(ui.screen, { ...(select.selected === undefined ? ui.params : rest), ...select });
+      }
       return;
     }
 
@@ -671,8 +1195,7 @@ export function App(props: AppProps): React.JSX.Element {
       void reload(walk(ui.screen, input === "]" ? 1 : -1), {});
       return;
     }
-
-  });
+  }
 
   if (ui === undefined) {
     return (
@@ -683,27 +1206,61 @@ export function App(props: AppProps): React.JSX.Element {
   }
 
   const keys = keysFor(ui.screen, modeFrom(ui.params["mode"]));
-  const view = viewFor(ui.state);
+  const view = viewFor(ui.state, undefined, ui.params);
   /*
    * The holder is the session's, and the session is Session's half — so this
    * reads the model rather than deciding anything (TV-01).
    */
   const holder = ((ui.state as { surface?: { session?: { control?: string } } }).surface?.session ?? {})
     .control;
+  /*
+   * The chip, in the status line on every screen (PA-09, design §16.3), which
+   * also closes TV-13's gap: who holds a target showed only on Session. Access
+   * that could not be checked is said here with `^x stop`, as every state but
+   * the quiet one and a stop is (W2U-24): it was the quiet one, and showed
+   * nothing — a stop needs no answer from the broker, and `^x` makes one.
+   */
+  const chip = chipOf(access);
+  const chipText =
+    chip.kind === "none"
+      ? undefined
+      : chip.kind === "stopped"
+        ? `● ${chip.words} · R on Access resumes`
+        : chip.kind === "requests"
+          ? `● ${chip.words} · ^o`
+          : `● ${chip.words} · ^x stop`;
+  const request = overlay === undefined ? undefined : access?.requests.find((one) => isThe(one, overlay));
 
   /*
    * The frame is exactly the terminal (TV-04). One row for the status bar, one
    * for the footer, one for a message when there is one, and everything else is
    * the regions — which fill it, rather than being as tall as they happen to be.
+   *
+   * A message is a sentence, and its end is often where to go next (W2-28):
+   * one too long for the terminal wraps onto a second and a third row rather
+   * than being cut at the edge, and only past three is it cut.
    */
-  const messageRows = ui.message === undefined && !busy ? 0 : 1;
+  const messageTone: StatusTone = busy ? "info" : (ui.messageTone ?? "neutral");
+  const messageLines =
+    ui.message === undefined && !busy
+      ? []
+      : wrap(busy ? "working…" : unmarked(ui.message ?? ""), ui.layout.columns - 2).map((line, at) => `${at === 0 ? `${STATUS[messageTone].glyph} ` : "  "}${line}`);
+  const messageShown = messageLines.length <= 3 ? messageLines : [...messageLines.slice(0, 2), messageLines.slice(2).join(" ")];
+  const messageRows = messageShown.length;
   const typingRows = ui.typing === undefined ? 0 : 1;
   /*
    * The palette takes its rows from the body, not from beyond the bottom of the
    * terminal: a frame that is exactly the terminal has no "beyond" (TV-04).
    */
   const paletteRowCount = ui.paletteOpen ? Math.min(12, Math.max(6, Math.floor(ui.layout.rows / 3))) : 0;
-  const helpRowCount = helpOpen ? Math.min(ui.layout.rows - 6, COMMAND_KEYS.length + keysFor(ui.screen).length + 3) : 0;
+  /*
+   * The cockpit's keys the help lists (W3A-26): its Enter only where the screen
+   * does not bind Enter, which it reads first — as the footer draws one Enter
+   * (W2U-34). On API it said Enter "open what the cursor is on" and "Send the
+   * request".
+   */
+  const helpKeys = COMMAND_KEYS.filter((one) => one.key !== "Enter" || !keys.some((bound) => bound.key === "Enter"));
+  const helpRowCount = helpOpen ? Math.min(ui.layout.rows - 6, helpKeys.length + keysFor(ui.screen).length + 3) : 0;
   /*
    * Inline, the last row belongs to the newline every frame ends with; on the
    * alternate screen there is no newline to make room for. The *size* is the
@@ -712,7 +1269,101 @@ export function App(props: AppProps): React.JSX.Element {
   const drawnRows = ui.layout.rows - (props.inline === true ? 1 : 0);
   /* The rail costs one row, and says so here rather than in the layout maths. */
   const railRows = 1;
-  const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount);
+
+  /*
+   * The request overlay (design §16.3; W2-14): as tall as the request, up to
+   * three fifths of the terminal — the screen behind keeps three rows at the
+   * least — and always allowed the seven rows it had before, however short the
+   * terminal. Its rows are every ask, whole; a request with more than fit is
+   * read with `j` and `k`, and a row under the asks says how many are below.
+   */
+  const why =
+    access?.you.channel === "none" ? (access.you.reason ?? "Only a person answers.") : access?.you.decides === false ? access.you.reason : undefined;
+  const asked = request === undefined ? [] : requestRows(request, ui.layout.columns - 4, why);
+  const overlayRoom = drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - 3;
+  const overlayCap = Math.max(7, Math.min(overlayRoom, Math.floor(drawnRows * 0.6)));
+  /*
+   * The overlay's own keys, whole (W3A-58): on as many rows as they need, each
+   * key beside its word, broken only between keys, and the two that leave
+   * the request kept together. At 60 columns a paired agent's request with a
+   * waiting call cut them to "… n deny  v vie…".
+   */
+  const overlayWidth = ui.layout.columns - 4;
+  const keyGroups =
+    request === undefined
+      ? []
+      : access?.you.channel === "none"
+        ? ["v view  esc"]
+        : access?.you.decides === false
+          ? ["n deny", "v view  esc"]
+          : [...(request.allowOnce ? ["o once"] : []), "t until it disconnects", ...(request.paired ? ["A always"] : []), "n deny", "v view  esc"];
+  const keyRows: string[] = [];
+  for (const group of keyGroups) {
+    const last = keyRows.at(-1);
+    if (last !== undefined && last.length + 2 + group.length <= overlayWidth) keyRows[keyRows.length - 1] = `${last}  ${group}`;
+    else keyRows.push(group);
+  }
+  // Two borders and the keys' rows, and when the request is longer than that leaves, the rows that say so — whole, wrapped (W3A-58).
+  const fits = asked.length + 2 + Math.max(1, keyRows.length) <= overlayCap;
+  const hintRows = fits ? 0 : wrap(`↓ ${String(asked.length)} more asks · j reads on · allowing waits until you have read them`, overlayWidth).length;
+  const shownRows = fits ? asked.length : Math.max(1, overlayCap - 2 - Math.max(1, keyRows.length) - hintRows);
+  const top = fits || overlay === undefined ? 0 : Math.max(0, Math.min(overlay.top, asked.length - shownRows));
+  const overlayRows = request === undefined ? 0 : fits ? asked.length + 2 + Math.max(1, keyRows.length) : overlayCap;
+  const asksBelow = new Set(asked.slice(top + shownRows).flatMap((row) => (row.ask === undefined ? [] : [row.ask]))).size;
+  if (request !== undefined) {
+    overlayDrawn.current = { key: requestKey(request), rows: asked.length, shown: shownRows, asksBelow };
+    if (top + shownRows >= asked.length) readToEnd.current.add(requestKey(request));
+  }
+  const decides = access?.you.channel !== "none" && access?.you.decides !== false;
+  const readOn =
+    fits || request === undefined
+      ? undefined
+      : top + shownRows >= asked.length
+        ? "↑ k reads back · you have read it all"
+        : `↓ ${asksBelow === 0 ? "more" : asksBelow === 1 ? "1 more ask" : `${String(asksBelow)} more asks`} · j reads on${decides && !readToEnd.current.has(requestKey(request)) ? " · allowing waits until you have read them" : ""}`;
+
+  const bodyRows = Math.max(3, drawnRows - 2 - railRows - messageRows - typingRows - paletteRowCount - helpRowCount - overlayRows);
+  /*
+   * A screen that did not load has nothing to count (W2U-59): its subtitle was
+   * worked out from the empty fallbacks — "Nothing connected yet", "0 files ·
+   * 0 stories" — and the panes say what failed.
+   */
+  const subtitle = ui.state.error === undefined ? ui.state.subtitle : "did not load";
+
+  /*
+   * The footer prints the keys that work now (W2U-31): the screen's, or — while
+   * the request overlay, the palette, a line being typed or the help overlay
+   * holds the keyboard — that one's, in the order the input handler takes them.
+   * Under a request it printed "t take control", and t there allows the
+   * request until its agent disconnects.
+   */
+  /*
+   * And it fits the terminal with the stop key whole (W3A-18): at 60 columns
+   * the footer under a request was cut to "^x stop every a…". A request that
+   * waits behind a line being typed or the palette is said there too, with the
+   * key that opens it.
+   */
+  const behind = waitingBehind !== undefined && access?.requests.some((one) => isThe(one, waitingBehind)) === true ? [REQUEST_WAITING] : [];
+  const footer =
+    request !== undefined
+      ? fitHeld(HELD_KEYS.request.filter((one) => one.key !== "j k" || !fits), ui.layout.columns)
+      : ui.paletteOpen
+        ? fitHeld([...HELD_KEYS.palette, ...behind], ui.layout.columns)
+        : ui.typing !== undefined
+          ? fitHeld([...HELD_KEYS.typing, ...behind], ui.layout.columns)
+          : helpOpen
+            ? fitHeld(HELD_KEYS.help, ui.layout.columns)
+            : footerFor(
+                ui.layout.columns,
+                /*
+                 * The screen's keys whose action works in the state the screen
+                 * is in (W3A-87): Access offered "a allow the request  d deny the
+                 * request" with nothing waiting, and Session "t take control"
+                 * with nothing connected. Every key still works from the help
+                 * and the palette, and says why when it cannot.
+                 */
+                keys.filter((one) => actionById(one.action)?.availableWhen(ui.state) !== false),
+              );
 
   return (
     <Box flexDirection="column" width={ui.layout.columns} height={drawnRows}>
@@ -724,18 +1375,37 @@ export function App(props: AppProps): React.JSX.Element {
          * dropped "Agents and tools" for a temporary directory's name is a
          * capture of a screen nobody can identify.
          */
-        left={["yam", ui.state.title, ui.connection.project, ui.connection.url]}
+        /*
+         * The service's address is not a status (EX-04): the project is where
+         * you are — by its folder's name, as the app's top bar names it. `yam
+         * ui` hands over the directory it was given as an absolute path, and the
+         * status line drew "/Users/…/checkout" whole (W2U-62); the terminal has
+         * no hover to keep the rest of it in.
+         */
+        left={["yam", ui.state.title, folderOf(ui.connection.project)]}
+        /*
+         * What gives first when the line is too long for the terminal (W2-43):
+         * the subtitle, then who holds the target, then the stream's state —
+         * never the chip, never the size (T10.4).
+         */
+        drop={[subtitle, ...(holder === undefined ? [] : [holder]), stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r"]}
         right={[
           /*
            * Who holds the target, on every screen (TV-13). An agent taking a
            * session must be visible without changing screen: that is what makes
            * a handoff a handoff rather than a surprise.
            */
+          ...(chipText === undefined ? [] : [chipText]),
           ...(holder === undefined ? [] : [holder]),
-          ui.state.subtitle,
+          subtitle,
           stream === "live" ? "live" : stream === "reconnecting" ? "reconnecting…" : "offline · ^r",
           sizeOf(ui.layout),
         ]}
+        /*
+         * And when that is not enough, the agent's own name, then what it is
+         * using, shortened — never `^x stop` (W2U-52): an agent names itself.
+         */
+        shorten={chipText === undefined ? undefined : { item: chipText, parts: [chip.agent ?? "", chip.target ?? ""] }}
       />
 
       <RailStrip
@@ -743,17 +1413,90 @@ export function App(props: AppProps): React.JSX.Element {
         {...railRow(ui.screen, ui.layout.columns, configured !== false)}
       />
 
-      <Regions
-        view={view}
-        screen={ui.screen}
-        columns={ui.layout.columns}
-        rows={bodyRows}
-        focus={ui.focus}
-        cursor={ui.cursor}
-        onBoxes={(drawn) => {
-          boxes.current = drawn;
-        }}
-      />
+      {request !== undefined && !regionsShowContent(view, ui.layout.columns, bodyRows, ui.focus) ? (
+        /*
+         * Behind a request, the screen is drawn when each of its regions
+         * gets a row of what is in it, and is otherwise one line that says so
+         * (W2-41): its panes, given two or three rows, were drawn as their
+         * borders and nothing else. Asked of the layout itself, not of a
+         * number of rows (W2U-51): under 8 rows was the rule, and 8 to 12 at
+         * 80×26 or 100×30 drew the top panes as borders still.
+         */
+        <Box height={bodyRows} flexShrink={0}>
+          <Text {...ink(CHROME.dim)}>The screen is behind this request · esc goes back to it</Text>
+        </Box>
+      ) : (
+        <Regions
+          view={view}
+          screen={ui.screen}
+          columns={ui.layout.columns}
+          rows={bodyRows}
+          focus={ui.focus}
+          cursor={ui.cursor}
+          {...(ui.lineScroll === undefined ? {} : { lineScroll: ui.lineScroll })}
+          onBoxes={(drawn) => {
+            boxes.current = drawn;
+          }}
+          onDrawn={noteDrawn}
+        />
+      )}
+
+      {request === undefined ? null : (
+        /*
+         * Never shrunk to make room: a status line too long for the terminal
+         * took its row from here, and the row it took was who was asking.
+         */
+        <Box flexDirection="column" borderStyle="single" borderColor="yellow" paddingX={1} width={ui.layout.columns} height={overlayRows} flexShrink={0}>
+          {asked.slice(top, top + shownRows).map((row, at) => {
+            const index = top + at;
+            if (row.kind === "ask") {
+              // A hidden character's mark in the overlay's warning colour, so it reads as one (W2U-35).
+              return (
+                <Text key={index} wrap="truncate-end">
+                  {row.text.split(/(⟨U\+[0-9A-F]{4,6}⟩)/u).map((part, at) =>
+                    at % 2 === 1 ? (
+                      <Text key={at} color="yellow">
+                        {part}
+                      </Text>
+                    ) : (
+                      part
+                    ),
+                  )}
+                </Text>
+              );
+            }
+            if (row.kind !== "head") {
+              return (
+                <Text key={index} wrap="truncate-end" {...(row.kind === "said" ? ink(CHROME.dim) : row.kind === "warn" ? { color: "yellow" } : {})}>
+                  {row.text}
+                </Text>
+              );
+            }
+            // The title: "Request" in the overlay's colour, the risk dimmed, the agent as it is.
+            const lead = index === 0 && row.text.startsWith("Request") ? "Request" : "";
+            const tail = asked[index + 1]?.kind !== "head" && row.text.endsWith(` · ${request.risk}`) ? request.risk : "";
+            return (
+              <Text key={index} wrap="truncate-end">
+                <Text color="yellow">{lead}</Text>
+                {row.text.slice(lead.length, row.text.length - tail.length)}
+                <Text {...ink(CHROME.dim)}>{tail}</Text>
+              </Text>
+            );
+          })}
+          {readOn === undefined
+            ? null
+            : wrap(readOn, overlayWidth).map((line, at) => (
+                <Text key={`read-on-${String(at)}`} wrap="truncate-end" color="yellow">
+                  {line}
+                </Text>
+              ))}
+          {keyRows.map((line, at) => (
+            <Text key={`keys-${String(at)}`} wrap="truncate-end" {...ink(CHROME.dim)}>
+              {line}
+            </Text>
+          ))}
+        </Box>
+      )}
 
       {ui.typing === undefined ? null : (
         <Text>
@@ -765,16 +1508,15 @@ export function App(props: AppProps): React.JSX.Element {
         </Text>
       )}
 
-      {messageRows === 0 ? null : (
-        <Text color={colourOf(busy ? "info" : (ui.messageTone ?? "neutral"))} wrap="truncate-end">
-          {`${STATUS[busy ? "info" : (ui.messageTone ?? "neutral")].glyph} `}
-          {busy ? "working…" : ui.message}
+      {messageShown.map((line, at) => (
+        <Text key={`message-${String(at)}`} color={colourOf(messageTone)} wrap="truncate-end">
+          {line}
         </Text>
-      )}
+      ))}
 
       <Box width={ui.layout.columns}>
         <Text {...ink(CHROME.dim)} wrap="truncate-end">
-          {footerFor(ui.layout.columns, keys).map((one, at) => (
+          {footer.map((one, at) => (
             <Text key={one.key}>
               {at === 0 ? "" : "  "}
               <Text color="white">{one.key}</Text> {one.label}
@@ -794,7 +1536,7 @@ export function App(props: AppProps): React.JSX.Element {
           <Text {...ink(CHROME.accent)}>
             Keys · generated from the key map · yam ui --keys --json
           </Text>
-          {COMMAND_KEYS.map((one) => (
+          {helpKeys.map((one) => (
             <Text key={one.key} wrap="truncate-end">
               <Text {...ink(CHROME.accent)}>{one.key.padEnd(6)}</Text> {one.label}
             </Text>

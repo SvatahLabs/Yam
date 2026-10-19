@@ -27,10 +27,19 @@
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(ROOT, "packages", "cli", "dist", "bin.js");
 const keep = process.argv.includes("--keep");
+
+/*
+ * A broker of this run's own (W2U-40). The service reaches one on the first
+ * route that needs it, and with nothing named it was the person's: the flow's
+ * calls in their audit, the broker in their registry. The service and the run
+ * below inherit it.
+ */
+ownBroker();
 
 /** `yam serve listening url=http://127.0.0.1:1234 token=…`, off its stdout. */
 function startService() {

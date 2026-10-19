@@ -1,0 +1,40 @@
+ yam Access  yam-fixtures                                                  ● 2 agents connected · ^x stop  live  120×40
+‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
+┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
+│ 1 Agents · 2 connected      │┃ 2 What agents may do · 3                   ┃│ 3 You                                   │
+│ Claude Code    connected    │┃ ▌Claude Code    use the app TextEdit       ┃│ who answers   you, in Yam               │
+│ cursor         connected    │┃ ▌               until it disconnects       ┃│ also shows in Yam's window, a terminal  │
+│                             │┃ Claude Code    start git                   ┃│ THIS COMPUTER'S PERMISSIONS             │
+│                             │┃                its configuration           ┃│ Accessibility allowed                   │
+│                             │┃ cursor         open                        ┃│ The screen    allowed                   │
+│                             │┃                https://docs.example.com    ┃│ Mouse, keys   allowed                   │
+│                             │┃                until in 1 hour             ┃│ App windows   allowed                   │
+│                             │┃               not paired — this is the     ┃│ Screen helper allowed                   │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃ SESSIONS YOU SHARED                        ┃│                                         │
+│                             │┃ a session     shared with cursor           ┃│                                         │
+│                             │┃               not paired — this is the     ┃│                                         │
+│                             │┃               name it gives itself         ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+│                             │┃                                            ┃│                                         │
+└─────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└─────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ 4 Recent                                                                                                             │
+│ 10 hours ago    Yam            stopped keeping the record of 9 August 2026                   it was older than Yam…▓ │
+│ 29 minutes ago  You            shared a session with cursor                                                        ▓ │
+│                 cursor: not paired — this is the name it gives itself                                              ░ │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r take back the permission  q quit

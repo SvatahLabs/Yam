@@ -1,6 +1,7 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { APP_CSS, CANVAS_JS, PAGES, WEBMCP_JS, pageFor } from "./pages.js";
 import { applyVariant, VARIANTS } from "./variants.js";
+import { ORACLE_HTML } from "./oracle.js";
 
 /** The port LLD §16 and T0.5 fix for the sample application. */
 export const DEFAULT_PORT = 4173;
@@ -49,6 +50,8 @@ export function createSampleApp(): Server {
     // The WebMCP declaration (T6.3). A file rather than an inline script so a
     // page with a strict CSP could still serve it.
     if (path === "/webmcp.js") return send(res, 200, WEBMCP_JS, "text/javascript; charset=utf-8");
+    // The input oracle (computer-control CA-K03): a route of its own, not one of PAGES.
+    if (path === "/oracle") return send(res, 200, ORACLE_HTML, "text/html; charset=utf-8");
 
     if (path === "/api/active-count") {
       return send(

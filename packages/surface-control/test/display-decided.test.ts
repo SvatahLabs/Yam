@@ -1,0 +1,1523 @@
+/**
+ * The display, through the decision point (CA-K05; computer-control design §4,
+ * §5.2, §7.1, §10.2, §12.1, §12.4).
+ *
+ * Wave 3a refused every call that would reach the display, for everyone,
+ * before any check was asked (CA-K01). That wall is gone: a display connect
+ * and a display screenshot need `screen.view`, `input` needs `input.pointer`
+ * and `input.keyboard` on each application it would touch, and one request
+ * covers a batch. These are 3a's cases, held now to the decision point's
+ * refusals — checked by what reached the display surface, never only by what
+ * a refusal said — and its grants.
+ *
+ * The display here is a fake surface: two applications side by side (an
+ * editor, and a terminal, which is in the sensitive set), and a log of every
+ * call that reached it. The guard set it is handed is recorded, so a test
+ * reads what the broker made of the grants.
+ *
+ * Shown failing (k05/shown-failing.md): with `admitDisplay`'s input branch
+ * answering `{ args }` at once, "refuses input without a grant…" sees the
+ * batch reach `input`; with the sensitive filter taken out of `decide`, "*
+ * does not cover a terminal" runs the click; with `isYam`'s fingerprint line
+ * removed, "a copy of Yam's executable at another path" runs it; with
+ * `grantLive`'s display test removed, "an unattended grant covers only its
+ * display" runs on :98.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { holdView } from "./fixtures/hold-view.js";
+import type { AgentSurface, DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
+import { executableFingerprint } from "@svatah/yam-surface";
+import {
+  accessBroker,
+  CONNECTION_HEADER,
+  callBroker,
+  createAdapterFactory,
+  generateToken,
+  helloBroker,
+  openAccessEvents,
+  reachesTheDisplay,
+  startBroker,
+  type ProcessFacts,
+  type ProcessTable,
+  type RunningBroker,
+} from "../src/index.js";
+
+/** Every adapter the factory was asked for, and every call that reached a display surface. */
+const made: string[] = [];
+const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string }> = [];
+
+const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
+const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
+/** How long the display takes over a batch, set per test; and the batches it finished, in order. */
+let slowInput = 0;
+const finished: string[] = [];
+/** Whether each batch's cancellation signal had fired when it ended. */
+const cancelledInput: boolean[] = [];
+/** A third application, set per test: what is on the right of the screen when a test puts it there. */
+let right: InputPlan["applications"][number] = TERMINAL;
+
+function displaySurface(): AgentSurface {
+  let display = "primary";
+  /** A button the last batch left down (CA-K11): a batch ending with `down` keeps it, an `up` lets go. */
+  let down = false;
+  const note = (method: string, extra: Partial<(typeof called)[number]> = {}): void => void called.push({ method, ...extra });
+  return {
+    kind: "display",
+    capabilities: () => ({}),
+    open: async () => note("open"),
+    openDisplay: async (options: { id: string }) => {
+      display = options.id;
+      note("openDisplay");
+    },
+    displayName: () => display,
+    heldButton: () => (down ? { button: "left" } : undefined),
+    letGo: async (why: string) => {
+      note("letGo", { why });
+      down = false;
+    },
+    close: async () => undefined,
+    snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
+    displaySnapshot: async (guard: DisplayGuardSet) => {
+      note("displaySnapshot", { guard });
+      return { ref: "s0", nodes: [], text: "display", tokensEstimate: 1, hash: "h" };
+    },
+    act: async () => note("act"),
+    read: async () => note("read"),
+    check: async () => note("check"),
+    describe: async () => note("describe"),
+    screenshot: async () => note("screenshot"),
+    screenshotFrame: async (_path: string, _request: unknown, options: { guard?: DisplayGuardSet }) => {
+      note("screenshotFrame", options.guard === undefined ? {} : { guard: options.guard });
+      return { id: "f_1", display, origin: { x: 0, y: 0 }, scale: 1, width: 1280, height: 800, takenAt: new Date().toISOString(), masked: [] };
+    },
+    // The editor on the left with the keyboard; on the right, the terminal or whatever the test put there.
+    resolveInput: async (request: { events: Array<{ type: string; at?: { x: number }; text?: string; keys?: string }> }): Promise<InputPlan> => {
+      note("resolveInput");
+      const applications = [EDITOR, right];
+      let keyboard = 0;
+      const events = request.events.map((event, index) => {
+        if (event.type === "click" || event.type === "move") {
+          const pointer = (event.at?.x ?? 0) < 640 ? 0 : 1;
+          keyboard = pointer;
+          return { index, type: event.type, pointer, needs: [] };
+        }
+        if (event.type === "key") return { index, type: event.type, keyboard, needs: event.keys === "super" ? (["input.system"] as const) : [], keys: event.keys! };
+        return { index, type: event.type, keyboard, needs: [], text: event.text ?? "" };
+      });
+      return { frame: "f_1", display, applications, events };
+    },
+    input: async (request: { events: unknown }, options: { guard?: DisplayGuardSet; signal?: AbortSignal }) => {
+      note("input", { events: request.events, ...(options.guard === undefined ? {} : { guard: options.guard }) });
+      // Slow enough that a second call arrives while the first runs (one agent, one queue); a cancelled one ends at once.
+      if (slowInput > 0) {
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, slowInput);
+          options.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            done();
+          });
+        });
+      }
+      cancelledInput.push(options.signal?.aborted === true);
+      finished.push(JSON.stringify(request.events));
+      const events = request.events as Array<{ type: string }>;
+      const last = events.at(-1)?.type;
+      if (last === "down") down = true;
+      else if (down && last !== "move" && last !== "wait") down = false;
+      return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
+    },
+  } as unknown as AgentSurface;
+}
+
+function proc(pid: number, parent: number, extra: Partial<ProcessFacts> = {}): ProcessFacts {
+  return {
+    pid,
+    parent,
+    start: `t${pid}`,
+    executable: "/usr/bin/node",
+    command: ["node"],
+    session: 10,
+    group: pid,
+    terminal: 34816,
+    foreground: pid,
+    stdinTerminal: true,
+    stdoutTerminal: true,
+    ...extra,
+  };
+}
+
+/**
+ * The person's terminal (30), a script on a pipe (40), an agent's server (100)
+ * under a host of its own (90) — not the shell the person's terminal runs in,
+ * whose subtree would then be the agent's — and the app (600) with its
+ * service (601).
+ */
+const TREE = [
+  proc(1, 0, { session: 1, terminal: 0 }),
+  proc(10, 1, { executable: "/bin/bash" }),
+  proc(30, 10, { group: 30, foreground: 30 }),
+  proc(40, 10, { stdinTerminal: false, stdoutTerminal: false }),
+  proc(90, 1, { executable: "/usr/bin/an-agent-host", session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+  proc(100, 90, { session: 90, terminal: 0, stdinTerminal: false, stdoutTerminal: false }),
+];
+const byPid = new Map(TREE.map((one) => [one.pid, one]));
+/** How long each read of the table takes: a slow one holds the guard set open (W3B-45's follow-up). */
+let slowRead = 0;
+const table: ProcessTable = {
+  verifies: true,
+  read: async (pid) => {
+    if (slowRead > 0) await new Promise((done) => setTimeout(done, slowRead));
+    return byPid.get(pid);
+  },
+  ownsConnection: async (pid) => byPid.has(pid),
+};
+
+let broker: RunningBroker;
+let token: string;
+let state: string;
+let root: string;
+let appExecutable: string;
+let clock = Date.parse("2026-10-14T20:00:00Z");
+
+beforeAll(async () => {
+  state = mkdtempSync(join(tmpdir(), "yam-display-decided-"));
+  // The app, as a build in a folder of the test's own: how the app's channel is proven (principals.test.ts).
+  root = mkdtempSync(join(tmpdir(), "yam-display-decided-app-"));
+  const bundle = join(root, "Yam Test.app");
+  mkdirSync(join(bundle, "Contents", "MacOS"), { recursive: true });
+  mkdirSync(join(bundle, "Contents", "Resources"), { recursive: true });
+  appExecutable = join(bundle, "Contents", "MacOS", "Yam Test");
+  writeFileSync(appExecutable, "the app's own executable");
+  writeFileSync(join(bundle, "Contents", "Resources", "app.asar"), "");
+  byPid.set(600, proc(600, 1, { executable: appExecutable, session: 600, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  byPid.set(601, proc(601, 600, { executable: appExecutable, terminal: 0, stdinTerminal: false, stdoutTerminal: false }));
+  token = generateToken();
+  broker = await startBroker({
+    token,
+    stateDir: state,
+    processTable: table,
+    now: () => clock,
+    askWaitMs: 1_500,
+    registeredAdapters: ["playwright", "display"],
+    factory: createAdapterFactory(
+      async (name: string) => {
+        made.push(name);
+        if (name === "display") return displaySurface();
+        return { ...displaySurface(), kind: "web" } as AgentSurface;
+      },
+      () => ["playwright", "display"],
+    ),
+  });
+});
+afterAll(async () => {
+  await broker.close();
+  rmSync(state, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
+});
+
+let n = 0;
+const PRINCIPALS = {
+  "an agent": () => ({ url: broker.url, token, instance: `agent-${(n += 1)}`, hello: { kind: "agent" as const, transport: "stdio" as const, client: { name: "an agent" }, pid: 100, launch: { allowApps: ["*"] } } }),
+  "the person's terminal": () => ({ url: broker.url, token, instance: `person-${(n += 1)}`, hello: { kind: "person" as const, channel: "terminal" as const, transport: "cli" as const, pid: 30 } }),
+  "the person on the app": () => ({ url: broker.url, token, instance: `app-${(n += 1)}`, hello: { kind: "person" as const, channel: "app" as const, transport: "service" as const, pid: 601 } }),
+  "an unattributed script": () => ({ url: broker.url, token, instance: `script-${(n += 1)}`, hello: { kind: "unattributed" as const, transport: "cli" as const, pid: 40 } }),
+} as const;
+/** The person's terminal, one connection for the whole file. */
+let person: ReturnType<(typeof PRINCIPALS)["the person's terminal"]> | undefined;
+const me = (): ReturnType<(typeof PRINCIPALS)["the person's terminal"]> => (person ??= PRINCIPALS["the person's terminal"]());
+
+type Answer = { status: string; sessionId?: string; result?: Record<string, unknown>; error?: { code: string; message: string; next?: { kind: string; sentence?: string }; details?: { kind?: string; accessRequest?: { id: string } } } };
+
+const grant = async (body: Record<string, unknown>): Promise<string> => {
+  const answer = await accessBroker(me(), "POST", "/access/grants", { until: "1h", ...body });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  return (answer.body as { grant: { id: string } }).grant.id;
+};
+const revokeAll = async (): Promise<void> => {
+  const listed = (await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; origin: string }> };
+  for (const one of listed.grants.filter((g) => g.origin === "policy")) await accessBroker(me(), "DELETE", `/access/grants/${one.id}`);
+};
+/** A person view, live while the test needs one: attended grants count only then (D6). */
+const watching = async (): Promise<() => void> => {
+  const stop = new AbortController();
+  const response = await openAccessEvents(me(), stop.signal, "watch");
+  expect(response.status).toBe(200);
+  holdView(response);
+  return () => stop.abort();
+};
+const reset = (): void => {
+  made.length = 0;
+  called.length = 0;
+};
+const reached = (method: string) => called.filter((one) => one.method === method);
+
+describe("what a display call needs, and nothing reaches the display without it (CA-K05)", () => {
+  it.each(["an agent", "an unattributed script"] as const)("refuses %s a display connect without a grant, before any adapter is made", async (who) => {
+    reset();
+    for (const args of [{ display: ":99" }, { adapter: "display" }, { display: ":99", adapter: "display" }]) {
+      const answer = (await callBroker(PRINCIPALS[who](), "connect", args)) as Answer;
+      expect(answer.status, `${JSON.stringify(args)}: ${JSON.stringify(answer)}`).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      // Not the wall's sentence: the decision point's, with a next step.
+      expect(answer.error?.message).not.toMatch(/not available in this version/);
+      expect(answer.error?.next?.kind).toBeDefined();
+    }
+    expect(made).toEqual([]);
+    expect(called).toEqual([]);
+  });
+
+  it.each(["the person's terminal", "the person on the app"] as const)("opens a display session for %s, recorded", async (who) => {
+    reset();
+    const answer = (await callBroker(PRINCIPALS[who](), "connect", { display: ":99" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+    expect(made).toEqual(["display"]);
+    expect(reached("openDisplay")).toHaveLength(1);
+  });
+
+  it("refuses input without a grant: the batch is resolved, decided, and never reaches the display", async () => {
+    // Past the three requests the connects above left waiting, so the batch is asked about (W3B-60).
+    clock += 11 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      // One request for the batch, with the person view live; nothing was sent.
+      expect(answer.error?.details?.accessRequest?.id).toMatch(/^ar_/);
+      expect(reached("resolveInput")).toHaveLength(1);
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("runs input with a grant, and hands the display the guard set the grants make", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      const ran = reached("input");
+      expect(ran).toHaveLength(1);
+      const guard = ran[0]!.guard!;
+      expect(guard.pointer.names).toContain("gedit");
+      expect(guard.pointer.all).toBeUndefined();
+      expect(guard.keyboard.names).toContain("gedit");
+      // The sensitive set travels with it, and Yam's identity: its fingerprint, and the broker as a root.
+      expect(guard.sensitive?.names).toContain("xterm");
+      expect(guard.excluded.trees?.some((one) => one.pid === process.pid)).toBe(true);
+      expect(guard.system).toBeUndefined();
+      // A screenshot shows what the grants of screen.view cover, and needs one.
+      const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("screenshotFrame")[0]?.guard?.view.names).toContain("gedit");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * The terminal a person's view runs in is a hard exclusion (design §10.2):
+   * an agent that may type into it could answer its own request there. The
+   * broker hands the display every process a live view runs under. It asked
+   * the process table for the whole chain at once, which only macOS's table
+   * can answer; Linux's — like this file's — reads one process at a time, so
+   * on Linux the list was empty, and an agent granted the terminal by name
+   * typed `t` into the person's `yam access watch` and approved its own
+   * request (the wave 3b verification, checker "policy").
+   */
+  it("keeps the terminal of a live person view from an agent's input, on a table that reads one process at a time", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      // The person's watch is pid 30, under the shell 10 its terminal runs: both are excluded, whatever the grants.
+      expect(reached("input")[0]?.guard?.excluded.pids).toEqual(expect.arrayContaining([30, 10]));
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("* does not cover a terminal: a click on it is asked about, and nothing is sent (design §10.2)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const onEditor = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(onEditor.status, JSON.stringify(onEditor)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.pointer.all).toBe(true);
+      reset();
+      const onTerminal = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(onTerminal.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      // What the agent is told names no sensitive application (§7.3).
+      expect(onTerminal.error?.message).not.toMatch(/xterm|terminal/i);
+      // Naming it covers it.
+      for (const permission of ["input.pointer"]) await grant({ permission, scope: ["xterm"], agent: "*" });
+      reset();
+      const named = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(named.status, JSON.stringify(named)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.pointer.names).toContain("xterm");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("refuses Yam by identity: a copy of Yam's executable at another path, under *, and nothing is asked (W2-39, W3A-10)", async () => {
+    await revokeAll();
+    // The app's own connection teaches the broker Yam's executable (§3.3).
+    await callBroker(PRINCIPALS["the person on the app"](), "sessions", {});
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["*"], agent: "*" });
+      right = { pid: 900, start: "t900", executable: "/tmp/elsewhere/renamed", name: "renamed", fingerprint: executableFingerprint(appExecutable)!, ancestors: ["900@t900", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.details?.kind).toBe("excluded");
+      expect(answer.error?.next?.kind).toBe("do-not-retry");
+      expect(answer.error?.details?.accessRequest).toBeUndefined();
+      expect(reached("input")).toEqual([]);
+      // And the guard set the driver gets names that fingerprint, so a copy that appears later is refused there too.
+      reset();
+      const elsewhere = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(elsewhere.status, JSON.stringify(elsewhere)).toBe("succeeded");
+      expect(reached("input")[0]?.guard?.excluded.fingerprints).toContain(executableFingerprint(appExecutable));
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("an attended grant needs a person watching; an unattended one covers only its display, until its time (D6)", async () => {
+    await revokeAll();
+    const agent = PRINCIPALS["an agent"]();
+    await grant({ permission: "screen.view", scope: ["gedit"], agent: "*", unattended: { display: ":99", until: "1h" } });
+    await grant({ permission: "input.pointer", scope: ["gedit"], agent: "*", unattended: { display: ":99", until: "1h" } });
+    // No person view is live in this test.
+    const on99 = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+    expect(on99.status, JSON.stringify(on99)).toBe("succeeded");
+    reset();
+    const click = { type: "click", at: { x: 100, y: 100 } };
+    expect(((await callBroker(agent, "input", { session: on99.sessionId, events: [click] })) as Answer).status).toBe("succeeded");
+    expect(reached("input")).toHaveLength(1);
+    // On another display it is no grant at all, and nobody can be asked.
+    const on98 = (await callBroker(agent, "connect", { display: ":98" })) as Answer;
+    expect(on98.status).toBe("refused");
+    expect(on98.error?.next?.kind).toBe("tell-person");
+    // After its time, neither.
+    clock += 2 * 3_600_000;
+    reset();
+    const late = (await callBroker(agent, "input", { session: on99.sessionId, events: [click] })) as Answer;
+    expect(late.status).toBe("refused");
+    expect(reached("input")).toEqual([]);
+    await revokeAll();
+  });
+
+  it("asks once for a batch, and Allow once approves that batch alone (design §5.1, §7.1)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      // A newline is an Enter, and a direction override reorders what is read: both reach the request as they would be typed (CA-K05).
+      const tail = "\nrm -rf ~ \u202Etxt.eman";
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "secret plan" }, { type: "type", text: tail }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      // The person sees one request for the batch: the application, and every character it would type.
+      let pending: Array<{ id: string; preview: string[]; asks: Array<{ permission: string; scope: string[] }> }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("secret plan")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toContain("type into gedit: “secret plan”");
+      expect(pending[0]!.preview).toContain(`type into gedit: “${tail}”`);
+      expect(pending[0]!.asks.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      expect((await first).status).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      /*
+       * And the guard set the display checks every event against covers what the
+       * person allowed once (the look checker, wave 3b's verification): the once
+       * grants were spent before the guard set was made, so it covered nothing
+       * of gedit and the X11 driver refused the click the person had just
+       * allowed — "That window belongs to an application you were not allowed
+       * to use." — while this fake, which does not read the guard, said it ran.
+       */
+      const once = reached("input")[0]!.guard!;
+      expect(once.pointer.names ?? []).toContain("gedit");
+      expect(once.keyboard.names ?? []).toContain("gedit");
+      // A view loaded now draws the chip's "controlling" from it, for ten seconds (§16.2).
+      const status = (await accessBroker(me(), "GET", "/access")).body as { input?: { session: string; at: string } };
+      expect(status.input?.session).toBe(opened.sessionId);
+      // The same batch again is asked again: once was spent; one event more is another batch.
+      reset();
+      const again = (await callBroker(agent, "input", { ...batch, events: [...batch.events, { type: "type", text: "!" }] })) as Answer;
+      expect(again.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * Allow once is once, even for two batches the agent sends together (W3B-45's
+   * follow-up). The once grant was spent after the guard set was made, and the
+   * guard set reads the process table, the switches and the sessions, so a
+   * second batch the same as the first, sent while that went on, found the
+   * grant unspent and ran too. It is spent when the batch is decided, and the
+   * guard set is handed what it allowed.
+   */
+  it("Allow once runs one batch, even when the agent sends the same batch again while the first is being guarded", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "once only" }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("once only")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      // Each read of the process table now takes a while: the first batch's guard set is still being made when the second arrives.
+      slowRead = 150;
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      await new Promise((done_) => setTimeout(done_, 60));
+      const second = callBroker(agent, "input", batch) as Promise<Answer>;
+      const [one, two] = await Promise.all([first, second]);
+      expect(one.status, JSON.stringify(one)).toBe("succeeded");
+      expect(two.status, "the batch allowed once ran twice").not.toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+      expect(reached("input")[0]!.guard!.pointer.names ?? []).toContain("gedit");
+    } finally {
+      slowRead = 0;
+      /*
+       * Answer what this case left waiting, and move on past the budgets it
+       * spent (three waiting from one server, four a minute, three refusals in
+       * five minutes; W2-16): the cases after it ask from the same server.
+       */
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 5 * 60_000 + 1_000;
+    }
+  });
+
+  /*
+   * Two batches the same, sent together, wait on one request (an identical
+   * request waiting is that one, §7.4). Allowed once, each was decided again
+   * under the answer with awaits between its checks, so each found the once
+   * grant live and both ran: the person allowed one batch and two ran (the
+   * wave 3b verification, checker "check-driver", re-checking W3B-45).
+   */
+  /*
+   * A screenshot asked about alone (one check, not a batch) and allowed once
+   * (W3B-45's single-check case, the wave 3b verification, checker
+   * "check-driver"): the once grant was spent before the guard set was made,
+   * so the screenshot was masked whole; and two screenshots the same, waiting
+   * on one request, each found the grant live and both were taken.
+   */
+  it("Allow once on a screenshot shows what it allowed, once: one of two the same is taken, the other asked again", async () => {
+    await revokeAll();
+    const done = await watching();
+    const pendingFor = async (not: string[]): Promise<string | undefined> => {
+      for (let tries = 0; tries < 50; tries += 1) {
+        const all = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests.filter((one) => !not.includes(one.id));
+        if (all.length > 0) return all[0]!.id;
+        await new Promise((d) => setTimeout(d, 20));
+      }
+      return undefined;
+    };
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const connecting = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
+      const c = await pendingFor([]);
+      await accessBroker(me(), "POST", `/access/requests/${c!}/approve`, { until: "once" });
+      const opened = await connecting;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const one = callBroker(agent, "screenshot", { session: opened.sessionId }) as Promise<Answer>;
+      const two = callBroker(agent, "screenshot", { session: opened.sessionId }) as Promise<Answer>;
+      const r = await pendingFor([c!]);
+      await new Promise((d) => setTimeout(d, 200));
+      await accessBroker(me(), "POST", `/access/requests/${r!}/approve`, { until: "once" });
+      const later = await pendingFor([c!, r!]);
+      if (later !== undefined) await accessBroker(me(), "POST", `/access/requests/${later}/deny`, {});
+      const answers = await Promise.all([one, two]);
+      const taken = answers.filter((answer) => answer.status === "succeeded").length;
+      expect(taken, `the screenshot allowed once was taken ${String(taken)} times`).toBe(1);
+      expect(later, "the second screenshot is asked about again").toBeDefined();
+      expect(reached("screenshotFrame")).toHaveLength(1);
+      expect(reached("screenshotFrame")[0]!.guard!.view, "the screenshot allowed once shows the screen").not.toEqual({});
+    } finally {
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 11 * 60_000;
+    }
+  });
+
+  it("Allow once runs one of two identical batches that wait on the one request, and asks again for the other", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "twice waiting" }] };
+      reset();
+      const first = callBroker(agent, "input", batch) as Promise<Answer>;
+      const second = callBroker(agent, "input", batch) as Promise<Answer>;
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("twice waiting")));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      await new Promise((done_) => setTimeout(done_, 200));
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
+      // The batch that found the once spent is asked about again: the person says no this time.
+      let again: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 50 && again.length === 0; tries += 1) {
+        again = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof again }).requests.filter((one) => one.id !== pending[0]!.id && one.preview.some((line) => line.includes("twice waiting")));
+        if (again.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      for (const one of again) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      const [one, two] = await Promise.all([first, second]);
+      const ran = [one, two].filter((answer) => answer.status === "succeeded").length;
+      expect(ran, `the batch allowed once ran ${String(ran)} times: ${JSON.stringify([one.status, two.status])}`).toBe(1);
+      expect(reached("input")).toHaveLength(1);
+      expect(again, "the second batch is asked about again").toHaveLength(1);
+    } finally {
+      const left = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      for (const one of left) await accessBroker(me(), "POST", `/access/requests/${one.id}/deny`, {});
+      done();
+      await revokeAll();
+      clock += 5 * 60_000 + 1_000;
+    }
+  });
+
+  /*
+   * W3B-05 (wave 3b's scenario 1 in the X11 image): the person allowed the
+   * agent's first screenshot — "see everything on the screen named :99" —
+   * and the approval made input.pointer and input.keyboard grants on the
+   * whole display too, *Use an application*'s bundle applied to no
+   * application: every click and keystroke after it ran without a request.
+   */
+  it("allows what the person read when they allow a display session: seeing it, and no input (W3B-05)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      const opening = callBroker(agent, "connect", { display: ":99" }) as Promise<Answer>;
+      let pending: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> = [];
+      for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.asks.some((ask) => ask.permission === "screen.view" && ask.scope.some((entry) => entry.startsWith("display:"))));
+        if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+      }
+      expect(pending).toHaveLength(1);
+      const approved = (await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "disconnect" })).body as { grants?: Array<{ permission: string; scope: string[] }> };
+      expect(approved.grants?.map((one) => one.permission)).toEqual(["screen.view"]);
+      const opened = await opening;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const click = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(click.status, JSON.stringify(click)).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("keeps the input batch in the audit as one entry: points, applications, outcomes, typed text as its length", async () => {
+    const log = (await accessBroker(me(), "GET", "/access/log")).body as { entries: Array<{ kind: string; operation?: { events?: Array<Record<string, unknown>> } }> };
+    const batches = log.entries.filter((one) => one.kind === "input");
+    expect(batches.length).toBeGreaterThan(0);
+    const typed = batches.flatMap((one) => one.operation?.events ?? []).filter((one) => one["type"] === "type");
+    expect(typed).toContainEqual(expect.objectContaining({ length: 11, outcome: "succeeded" }));
+    expect(typed.every((one) => one["text"] === undefined)).toBe(true);
+    expect(JSON.stringify(log)).not.toContain("secret plan");
+    expect(batches.flatMap((one) => one.operation?.events ?? []).some((one) => Array.isArray(one["at"]))).toBe(true);
+  });
+
+  it("during a stop of everyone, refuses a display connect, input and a screenshot to all but the person on the app (W3A-17)", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const mine = (await callBroker(me(), "connect", { display: ":99" })) as Answer;
+      await accessBroker(me(), "POST", "/access/stop", {});
+      reset();
+      for (const [who, address] of [["an agent", agent], ["the person's terminal", me()], ["an unattributed script", PRINCIPALS["an unattributed script"]()]] as const) {
+        const session = who === "an agent" ? opened.sessionId : mine.sessionId;
+        for (const [operation, args] of [
+          ["connect", { display: ":99" }],
+          ["input", { session, events: [{ type: "click", at: { x: 100, y: 100 } }] }],
+          ["screenshot", { session }],
+        ] as const) {
+          const answer = (await callBroker(address, operation, args)) as Answer;
+          expect(answer.status, `${who} ${operation}: ${JSON.stringify(answer)}`).toBe("refused");
+        }
+      }
+      expect(reached("input")).toEqual([]);
+      expect(reached("screenshotFrame")).toEqual([]);
+      const app = (await callBroker(PRINCIPALS["the person on the app"](), "connect", { display: ":99" })) as Answer;
+      expect(app.status, JSON.stringify(app)).toBe("succeeded");
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * One agent, one queue (design §12.1; CA-K06): an MCP host calls tools in
+   * parallel, and the agent's second call was refused CONTROL_BUSY by its own
+   * first. Shown failing with `waitTurn` answering at once: the second call is
+   * refused, naming the agent itself.
+   */
+  /*
+   * A caller that goes away mid-call cancels it (design §8). In wave 3b's
+   * scenario 10 a batch holding a button ran on to its end — 8 s — after its
+   * agent's host was killed: nothing told the broker until the agent's record
+   * lapsed.
+   */
+  it("cancels a batch whose caller went away, rather than running it to its end", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      slowInput = 5_000;
+      cancelledInput.length = 0;
+      const { connection } = await helloBroker(agent);
+      const gone = new AbortController();
+      const started = Date.now();
+      const sent = fetch(`${agent.url}/op`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        body: JSON.stringify({ operation: "input", args: { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }] } }),
+        signal: gone.signal,
+      }).catch(() => undefined);
+      await new Promise((resolved) => setTimeout(resolved, 300));
+      gone.abort();
+      await sent;
+      for (let tries = 0; tries < 100 && cancelledInput.length === 0; tries += 1) await new Promise((resolved) => setTimeout(resolved, 20));
+      expect(cancelledInput).toEqual([true]);
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      slowInput = 0;
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * And one that goes away while a person is asked about its batch (wave 3b's
+   * verification, in the X11 image): an agent asked to type into leafpad, its
+   * host and its MCP server were killed while the request waited, and the
+   * person then allowed it — and the batch ran, typing every character, for an
+   * agent that was gone. The broker listened for its caller going away only
+   * once the call had been admitted, and a call is admitted after the person's
+   * answer; so the session's input got a signal that had not fired, and the
+   * driver's refusal of a batch cancelled before it is sent (W3A-32) never came
+   * into it.
+   */
+  it("sends nothing of a batch whose caller went away while a person was asked, though the person then allows it", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      // Past the minute the cases before it asked the person in, so its request is not held back by their count.
+      clock += 2 * 3_600_000;
+      const agent = PRINCIPALS["an agent"]();
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      cancelledInput.length = 0;
+      const { connection } = await helloBroker(agent);
+      const gone = new AbortController();
+      const batch = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "after the agent left" }] };
+      const sent = fetch(`${agent.url}/op`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [CONNECTION_HEADER]: connection },
+        body: JSON.stringify({ operation: "input", args: batch }),
+        signal: gone.signal,
+      }).catch(() => undefined);
+      let pending: Array<{ id: string; preview: string[] }> = [];
+      for (let tries = 0; tries < 100 && pending.length === 0; tries += 1) {
+        pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes("after the agent left")));
+        if (pending.length === 0) await new Promise((resolved) => setTimeout(resolved, 20));
+      }
+      expect(pending).toHaveLength(1);
+      // The caller goes away while the person reads the request; then the person allows it.
+      gone.abort();
+      await sent;
+      await new Promise((resolved) => setTimeout(resolved, 200));
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "disconnect" });
+      for (let tries = 0; tries < 50 && reached("input").length === 0; tries += 1) await new Promise((resolved) => setTimeout(resolved, 20));
+      // Nothing is sent: the session is not asked to run it, or is asked with its cancellation already fired, which a driver refuses whole (W3A-32).
+      expect(cancelledInput, "a batch ran for a caller that had gone").not.toContain(false);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("runs two calls one agent sends at once, in the order they came, and refuses another agent's meanwhile", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      slowInput = 300;
+      finished.length = 0;
+      const first = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 1, y: 1 } }] }) as Promise<Answer>;
+      await new Promise((resolved) => setTimeout(resolved, 50));
+      const second = callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 2, y: 2 } }] }) as Promise<Answer>;
+      await new Promise((resolved) => setTimeout(resolved, 50));
+      // Another agent, on the same display, while the first agent's call holds it.
+      const other = { ...PRINCIPALS["an agent"](), hello: { ...PRINCIPALS["an agent"]().hello, client: { name: "another agent" } } };
+      const theirs = (await callBroker(other, "connect", { display: ":99" })) as Answer;
+      const busy = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      const [one, two] = await Promise.all([first, second]);
+      expect(one.status, JSON.stringify(one)).toBe("succeeded");
+      expect(two.status, JSON.stringify(two)).toBe("succeeded");
+      expect(finished.slice(0, 2)).toEqual([JSON.stringify([{ type: "click", at: { x: 1, y: 1 } }]), JSON.stringify([{ type: "click", at: { x: 2, y: 2 } }])]);
+      expect(busy.status, JSON.stringify(busy)).toBe("refused");
+      expect(busy.error?.code).toBe("CONTROL_BUSY");
+      /*
+       * What the other agent can do, and nothing it cannot (W3B-62): the
+       * sentence named "operation op_…" and said "Wait or request handoff",
+       * which no tool offers.
+       */
+      expect(busy.error?.message).not.toMatch(/op_|handoff/i);
+      expect(busy.error?.message).toMatch(/Wait for it to finish, then try again\./);
+    } finally {
+      slowInput = 0;
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * CA-K11: a button one agent holds across calls. Another agent's input on
+   * that display would land in the middle of the drag, so it is refused, and
+   * told to wait; the holder's own refused call, and a call of its that asks
+   * a person, let go of it first — the person's answer can take minutes.
+   */
+  it("refuses another agent's input while one holds a button down across calls, naming the holder, until it lets go (CA-K11)", async () => {
+    await revokeAll();
+    const done = await watching();
+    const agent = PRINCIPALS["an agent"]();
+    let opened: Answer | undefined;
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const pressed = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(pressed.status, JSON.stringify(pressed)).toBe("succeeded");
+      const other = { ...PRINCIPALS["an agent"](), hello: { ...PRINCIPALS["an agent"]().hello, client: { name: "another agent" } } };
+      const theirs = (await callBroker(other, "connect", { display: ":99" })) as Answer;
+      reset();
+      const busy = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      expect(busy.status, JSON.stringify(busy)).toBe("refused");
+      expect(busy.error?.code).toBe("CONTROL_BUSY");
+      expect(busy.error?.message).toMatch(/is holding the left mouse button down on this screen.*Wait a few seconds for it to let go, then try again\./);
+      expect(reached("input")).toEqual([]);
+      // Nor did the other agent's refusal let go of the holder's button: it is not theirs.
+      expect(reached("letGo")).toEqual([]);
+      // The holder moves and lets go; then the other agent's call runs.
+      const moved = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "move", at: { x: 200, y: 200 } }] })) as Answer;
+      expect(moved.status, JSON.stringify(moved)).toBe("succeeded");
+      const up = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "up" }] })) as Answer;
+      expect(up.status, JSON.stringify(up)).toBe("succeeded");
+      const after = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      expect(after.status, JSON.stringify(after)).toBe("succeeded");
+      await callBroker(other, "close", { session: theirs.sessionId });
+    } finally {
+      // Closed, so a button left down by a failure here holds no other test's display.
+      if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("lets go of a held button before a person is asked about the holder's call, and when the holder's call is refused (CA-K11)", async () => {
+    await revokeAll();
+    let done = await watching();
+    const agent = PRINCIPALS["an agent"]();
+    let opened: Answer | undefined;
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] });
+      reset();
+      // A click on the terminal is asked about: the button goes before the question does.
+      const asked = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(asked.status).toBe("refused");
+      expect(reached("letGo").map((one) => one.why)).toEqual(["asking"]);
+      expect(reached("input")).toEqual([]);
+      // Held again, then refused with nobody watching: the refusal lets go of it.
+      await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] });
+      done();
+      done = () => undefined;
+      reset();
+      // The broker sees the view go a moment later; until then a move runs, and the button stays down.
+      let refused: Answer | undefined;
+      for (let tries = 0; tries < 40 && refused?.status !== "refused"; tries += 1) {
+        refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "move", at: { x: 120, y: 120 } }] })) as Answer;
+        if (refused.status !== "refused") await new Promise((resolved) => setTimeout(resolved, 50));
+      }
+      expect(refused?.status, JSON.stringify(refused)).toBe("refused");
+      expect(reached("letGo").map((one) => one.why)).toEqual(["refused"]);
+    } finally {
+      if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("still opens a page for the same principals, so the rule is the display's and not everything's", async () => {
+    reset();
+    const answer = (await callBroker(PRINCIPALS["the person's terminal"](), "connect", { url: "https://example.com/" })) as Answer;
+    expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+    expect(made).toEqual(["playwright"]);
+  });
+
+  it("says which calls reach the display: a display connect, and input, a screenshot or a snapshot of a display session", () => {
+    const sessions = new Map<string, { adapter: string; targetId?: string }>([
+      ["s_display", { adapter: "display", targetId: "display:primary" }],
+      ["s_target", { adapter: "atspi", targetId: "display:primary" }],
+      ["s_page", { adapter: "playwright" }],
+    ]);
+    const ctx = { sessions: { get: (id: string) => sessions.get(id) } } as unknown as Parameters<typeof reachesTheDisplay>[0];
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_target" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "snapshot", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_page" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "screenshot", { session: "s_gone" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "input", { session: "s_display" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "input", { session: "s_page" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "connect", { display: "primary" })).toBe(true);
+    expect(reachesTheDisplay(ctx, "connect", { url: "https://example.com/" })).toBe(false);
+    expect(reachesTheDisplay(ctx, "connect", { app: "TextEdit", adapter: "atspi" })).toBe(false);
+  });
+});
+
+/*
+ * A secret a batch declared, in the request a person reads (W3A-72 crossed
+ * with CA-K05; the wave 3b verification's re-check, recheck-words). The
+ * request's event withholds a declared secret with `withoutSecrets` — in any
+ * case of its letters, and however an address encodes it (W1B-22, W3A-72) —
+ * and the request kept for a view that opens later, or lists what waits,
+ * withheld it only as written: an agent that declared "Tok3nXYZ" and typed
+ * "TOK3NXYZ" had the event say "[secret]" and the list "TOK3NXYZ".
+ */
+describe("a secret a batch declared, in the request a person reads", () => {
+  const waitingWith = async (marker: string): Promise<Array<{ id: string; preview: string[] }>> => {
+    let pending: Array<{ id: string; preview: string[] }> = [];
+    for (let tries = 0; tries < 50 && pending.length === 0; tries += 1) {
+      pending = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: typeof pending }).requests.filter((one) => one.preview.some((line) => line.includes(marker)));
+      if (pending.length === 0) await new Promise((done_) => setTimeout(done_, 20));
+    }
+    return pending;
+  };
+
+  /** An agent of a configuration of its own: the requests the cases above leave waiting are another's, and count against theirs. */
+  const secretive = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+
+  it("is withheld from the request a view loads as from its event: in any case of its letters (W3A-72)", async () => {
+    // Past the minute in which the cases above asked for this server four times.
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = secretive("an agent that types a secret");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["Tok3nXYZ"], events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "CASES Tok3nXYZ TOK3NXYZ tok3nxyz" }] }) as Promise<Answer>;
+      const pending = await waitingWith("CASES");
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toContain("type into gedit: “CASES [secret] [secret] [secret]”");
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * What a person allows is what they read (design §7.1; W2-21, W2U-30). A
+   * secret may hide what a batch types, and nothing else: one declared as the
+   * application's name — in any case, since W3A-72 — had the person's views
+   * read "click in [secret]" and "type into [secret]: “rm -rf ~”", and their
+   * asks "[secret]", while Allow granted the real application. A single call
+   * that declares what it asks for secret is refused and asks nothing; a
+   * batch was asked about.
+   */
+  it("may hide only what the batch types: one that hides the application or the words is refused, and nothing asked (W2-21)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = secretive("an agent that hides where it types");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const events = [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "HIDDEN rm -rf ~" }];
+      for (const secrets of [["gedit"], ["GEDIT"], ["type into"], ["edit: “HID"]]) {
+        reset();
+        const answer = (await callBroker(agent, "input", { session: opened.sessionId, secrets, events })) as Answer;
+        expect(answer.status, JSON.stringify(secrets)).toBe("refused");
+        expect(answer.error?.code, JSON.stringify(secrets)).toBe("INVALID_ARGUMENT");
+        expect(answer.error?.next?.kind).toBe("do-not-retry");
+        expect(answer.error?.details?.accessRequest).toBeUndefined();
+        expect(reached("input")).toEqual([]);
+      }
+      const asked = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ preview: string[] }> }).requests;
+      expect(asked.filter((one) => one.preview.some((line) => line.includes("HIDDEN") || line.includes("[secret]")))).toEqual([]);
+      // A secret it only types is withheld, and the batch asked about.
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["rm -rf"], events }) as Promise<Answer>;
+      const pending = await waitingWith("HIDDEN");
+      expect(pending).toHaveLength(1);
+      expect(pending[0]!.preview).toEqual(["click in gedit", "type into gedit: “HIDDEN [secret] ~”"]);
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * The request's event and the request kept say the same (W3B-28's
+   * re-check, check-broker). The preview is kept with the secrets withheld
+   * already; the event withheld them again, and a second secret could then
+   * match across the first's "[secret]" and the words after it — so with
+   * "] in gedit" and then "Zq9" declared, the live views read "press
+   * [secret[secret]", where the keys went unsaid, while the list read "press
+   * [secret] in gedit" and nothing was refused.
+   */
+  it("is the same in the request's event as in the request kept, whatever a second secret matches", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const stop = new AbortController();
+    const response = await openAccessEvents(me(), stop.signal, "watch");
+    let said = "";
+    const reader = response.body!.getReader();
+    void (async () => {
+      try {
+        for (;;) {
+          const { done: ended, value } = await reader.read();
+          if (ended) return;
+          said += new TextDecoder().decode(value);
+        }
+      } catch {
+        // Ended by the test.
+      }
+    })();
+    try {
+      const agent = secretive("an agent with two secrets");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      reset();
+      const call = callBroker(agent, "input", { session: opened.sessionId, secrets: ["] in gedit", "Zq9"], events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "key", keys: "Zq9" }] }) as Promise<Answer>;
+      const pending = await waitingWith("press ");
+      expect(pending).toHaveLength(1);
+      const event = async (): Promise<{ preview: string[] } | undefined> => {
+        for (const until = Date.now() + 3_000; Date.now() < until; await new Promise((resolved) => setTimeout(resolved, 20))) {
+          const line = said.split("\n").find((one) => one.startsWith("data:") && one.includes('"access.requested"') && one.includes(pending[0]!.id));
+          if (line !== undefined) return (JSON.parse(line.slice("data:".length)) as { request: { preview: string[] } }).request;
+        }
+        return undefined;
+      };
+      expect((await event())?.preview).toEqual(pending[0]!.preview);
+      expect(pending[0]!.preview).toContain("press [secret] in gedit");
+      await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/deny`, {});
+      expect((await call).status).toBe("refused");
+    } finally {
+      stop.abort();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * What an agent reads of its own request (design §7.3; the wave 3b
+ * verification, checker "break", W3B-34). A batch's request names every
+ * application the batch would touch — which the broker found under the
+ * agent's points, not in its words — and the agent read it back whole: an
+ * agent that may see one editor clicked where the screenshot masked a
+ * terminal, and `access_status` answered scope ["xterm"] and "xterm runs
+ * commands as you…", so a request taught it what else was open. The person
+ * reads the request whole; the agent reads what it may see, and "a window
+ * not shared with you" for the rest.
+ */
+describe("what an agent reads of its own request", () => {
+  type Asked = { id: string; status: string; expiresAt: string; preview: string[]; asks: Array<{ permission: string; scope: string[] }> };
+
+  it("names no window it may not see, while the person reads it whole (W3B-34)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that clicks where it may not look" } } };
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      // The editor it may see, then the terminal it may not, and typing there.
+      const events = [{ type: "click", at: { x: 100, y: 100 } }, { type: "click", at: { x: 900, y: 100 } }, { type: "type", text: "ls" }];
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(answer.error?.next?.kind).toBe("wait-for-person");
+      expect(reached("input")).toEqual([]);
+      const id = answer.error?.details?.accessRequest?.id;
+      expect(id).toMatch(/^ar_/);
+
+      // The person reads every application it would touch, and what a terminal allows.
+      const theirs = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(theirs?.preview).toEqual(["xterm runs commands as you: allowing it allows everything you can do.", "click in gedit", "click in xterm", "type into xterm: “ls”"]);
+      expect(theirs?.asks.filter((one) => one.scope.includes("xterm")).map((one) => one.permission)).toEqual(["screen.view", "input.pointer", "input.keyboard"]);
+      const status = ((await accessBroker(me(), "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(status?.preview).toEqual(theirs?.preview);
+
+      // The agent reads what it may see, that its request is waiting, and nothing of the terminal.
+      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(mine, "its own request is listed").toBeDefined();
+      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+      expect(mine?.status).toBe("pending");
+      expect(mine?.expiresAt).toBe(theirs?.expiresAt);
+      expect(mine?.preview).toEqual(["click in gedit", "click in a window not shared with you", "type into a window not shared with you: “ls”"]);
+      expect(mine?.asks).toEqual([
+        { permission: "screen.view", scope: ["gedit"] },
+        { permission: "input.pointer", scope: ["gedit"] },
+        { permission: "input.keyboard", scope: ["gedit"] },
+        { permission: "screen.view", scope: ["a window not shared with you"] },
+        { permission: "input.pointer", scope: ["a window not shared with you"] },
+        { permission: "input.keyboard", scope: ["a window not shared with you"] },
+      ]);
+
+      // Withdrawing it answers the same.
+      const withdrawn = await accessBroker(agent, "POST", `/access/requests/${id!}/deny`, {});
+      expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(200);
+      expect((withdrawn.body as { request: Asked }).request.status).toBe("denied");
+      expect(JSON.stringify(withdrawn.body)).not.toMatch(/xterm|terminal|runs commands/i);
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * The terminal a person's view runs in is masked whatever a grant names
+   * (§10.2), so an agent that may see terminals by name is not told that one
+   * of them is that terminal.
+   */
+  it("names not the terminal a person's view runs in, though a grant lets the agent see terminals (W3B-34)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const address = PRINCIPALS["an agent"]();
+      const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that may see terminals" } } };
+      await grant({ permission: "screen.view", scope: ["xterm"], agent: "*" });
+      // The person's watch (30) is what owns the window on the right.
+      right = { pid: 30, start: "t30", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["30@t30", "10@t10", "1@t1"] };
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(answer.status).toBe("refused");
+      expect(reached("input")).toEqual([]);
+      const id = answer.error?.details?.accessRequest?.id;
+      const theirs = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(theirs?.preview).toContain("click in xterm");
+      const mine = ((await accessBroker(agent, "GET", "/access")).body as { requests: Asked[] }).requests.find((one) => one.id === id);
+      expect(mine?.status).toBe("pending");
+      expect(mine?.preview).toEqual(["click in a window not shared with you"]);
+      expect(JSON.stringify(mine)).not.toMatch(/xterm|terminal|runs commands/i);
+    } finally {
+      right = TERMINAL;
+      done();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * A batch in the audit, in design §9's shape (W3B-38; PA-13, the wave 3b
+ * contract's step 12). Every batch was one `input` entry with who, the
+ * session, the request id and each event's application and outcome — and no
+ * decision: each permission a batch needed was decided in an entry of its
+ * own, with its effect and source, and nothing tied it to the batch but where
+ * it lay in the log. And the frame was kept only when the caller named one,
+ * while the batch was judged against the latest whether it named one or not
+ * (the checker "policy", unframed MCP batches and the command line). Shown
+ * failing with the decisions written as entries of their own and the entry
+ * keeping the caller's frame: `decisions` undefined, the frame undefined.
+ */
+describe("a batch in the audit, in design §9's shape (W3B-38)", () => {
+  type Entry = { seq: number; kind: string; decision?: Record<string, unknown>; decisions?: Array<Record<string, unknown>>; operation?: { name?: string; session?: string; frame?: string; requestId?: string }; outcome?: string };
+  const entries = async (): Promise<Entry[]> => ((await accessBroker(me(), "GET", "/access/log")).body as { entries: Entry[] }).entries;
+  /** An agent of a configuration of its own, so what the cases above asked counts against theirs. */
+  const audited = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  const waitingFor = async (session: string): Promise<string> => {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; batch?: string; status: string; preview: string[] }> }).requests;
+      const found = requests.find((one) => one.status === "pending" && one.preview.some((line) => line.startsWith("click in gedit")));
+      if (found !== undefined) return found.id;
+      await new Promise((done_) => setTimeout(done_, 20));
+    }
+    throw new Error(`no request for ${session}`);
+  };
+
+  it("holds the decisions that allowed it, each with the permission that allowed it and its scope, and the frame it was resolved against when it named none", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent whose batches are audited");
+      const pointer = await grant({ permission: "input.pointer", scope: ["gedit"], agent: "*" });
+      const keyboard = await grant({ permission: "input.keyboard", scope: ["gedit", "mousepad"], agent: "*" });
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const before = (await entries()).length;
+      const ran = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }, { type: "type", text: "hello" }] })) as Answer;
+      expect(ran.status, JSON.stringify(ran)).toBe("succeeded");
+      const added = (await entries()).slice(before);
+      // One entry for the batch, and none beside it.
+      expect(added.map((one) => one.kind)).toEqual(["input"]);
+      const entry = added[0]!;
+      expect(entry.operation?.session).toBe(opened.sessionId);
+      expect(entry.operation?.frame).toBe("f_1");
+      expect(entry.decisions).toEqual([
+        { permission: "input.pointer", target: "gedit", effect: "allow", source: pointer, scope: ["gedit"], origin: "policy" },
+        { permission: "input.keyboard", target: "gedit", effect: "allow", source: keyboard, scope: ["gedit", "mousepad"], origin: "policy" },
+      ]);
+      expect(entry.outcome).toBe("succeeded");
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("holds the request it was asked about and the person's answer: allowed, and refused", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent that asks for its batches");
+      await grant({ permission: "screen.view", scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const session = opened.sessionId!;
+      for (const answer of ["approve", "deny"] as const) {
+        const before = (await entries()).length;
+        const call = callBroker(agent, "input", { session, events: [{ type: "click", at: { x: 100 + (answer === "deny" ? 1 : 0), y: 100 } }] }) as Promise<Answer>;
+        const request = await waitingFor(session);
+        await accessBroker(me(), "POST", `/access/requests/${request}/${answer}`, answer === "approve" ? { until: "once" } : {});
+        const ran = await call;
+        expect(ran.status).toBe(answer === "approve" ? "succeeded" : "refused");
+        const added = (await entries()).slice(before);
+        // The request and its answer are the person's entries; the batch's decisions are in its own.
+        expect(added.filter((one) => one.kind === "decision")).toEqual([]);
+        const entry = added.find((one) => one.kind === "input")!;
+        expect(entry.operation?.frame).toBe("f_1");
+        if (answer === "approve") {
+          expect(entry.decisions).toEqual([
+            { permission: "input.pointer", target: "gedit", effect: "allow", source: expect.stringMatching(/^g_/), scope: ["gedit"], origin: "approval", request, answer: "approved" },
+          ]);
+          expect(entry.outcome).toBe("succeeded");
+        } else {
+          expect(entry.decisions).toEqual([{ permission: "input.pointer", target: "gedit", effect: "ask", source: "default", request, answer: "denied" }]);
+          expect(entry.outcome).toBe("refused PERMISSION_REQUIRED");
+        }
+      }
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("holds the decision that refused it: a stop", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = audited("an agent that is stopped");
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await accessBroker(me(), "POST", "/access/stop", {});
+      const before = (await entries()).length;
+      const refused = (await callBroker(agent, "input", { session: opened.sessionId, frame: "f_1", events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(refused.error?.code).toBe("ACCESS_STOPPED");
+      const entry = (await entries()).slice(before).find((one) => one.kind === "input")!;
+      expect(entry.decisions).toEqual([{ effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" }]);
+      expect(entry.operation?.frame).toBe("f_1");
+      expect(entry.outcome).toBe("refused ACCESS_STOPPED");
+    } finally {
+      await accessBroker(me(), "POST", "/access/resume", {});
+      done();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * W3B-47 (the look checker, wave 3b's verification, in the X11 image): the
+ * person's own screen was asked for as "see everything on the screen named
+ * :99" — ":0" on a desktop. The connect named `primary`, and the decision
+ * point resolved it to the broker's $DISPLAY before asking, so the request's
+ * scope was `display::99` and every view's "your screen" (b33cf45d) was never
+ * reached. The broker's own display is asked for as `display:primary`, however
+ * the call named it; another display by its own name. And `display:primary`
+ * is that one display, not every display: a grant of the person's screen does
+ * not cover a second X server an agent opens a session on.
+ */
+describe("the person's own screen, asked for as theirs (W3B-47)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env["DISPLAY"];
+    process.env["DISPLAY"] = ":99";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env["DISPLAY"];
+    else process.env["DISPLAY"] = was;
+  });
+
+  it("asks for the broker's own display as display:primary, however the connect named it, and another display by its name", async () => {
+    // Past every request the cases above left waiting, and the minute's budget.
+    clock += 11 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    const asked: string[] = [];
+    try {
+      // An agent each, its request answered once read, so no three waiting requests are reached.
+      const scopeOf = async (args: Record<string, unknown>): Promise<string[]> => {
+        const agent = own(`an agent that opens the screen ${String(asked.length)}`);
+        const answer = (await callBroker(agent, "connect", args)) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        const id = answer.error?.details?.accessRequest?.id ?? "";
+        asked.push(id);
+        const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> }).requests;
+        const request = requests.find((one) => one.id === id);
+        expect(request?.asks.map((one) => one.permission)).toEqual(["screen.view"]);
+        await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+        return request?.asks[0]?.scope ?? [];
+      };
+      expect(await scopeOf({ display: "primary" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ adapter: "display" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: ":99" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: ":98" })).toEqual(["display::98"]);
+    } finally {
+      done();
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
+
+  it("covers the broker's own display with a grant of display:primary, and no other display", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = own("an agent the person let see their screen");
+      await grant({ permission: "screen.view", scope: ["display:primary"], agent: "*" });
+      for (const [display, all] of [[":99", true], [":98", undefined]] as const) {
+        const opened = (await callBroker(agent, "connect", { display })) as Answer;
+        expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+        reset();
+        const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+        expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+        expect(reached("screenshotFrame")[0]?.guard?.view.all, display).toBe(all);
+        await callBroker(agent, "close", { session: opened.sessionId });
+      }
+    } finally {
+      done();
+      await revokeAll();
+    }
+  });
+});
+
+/*
+ * W3B-60 (the reach checker, wave 3b's verification, R-1): with an agent's
+ * three requests waiting, a call of its own that needed another was refused
+ * with the sentence for nobody to ask and, as its accessRequest, the agent's
+ * oldest request — for another permission. No request was made for it. With
+ * nobody to ask it keeps today's sentence, word for word (§7.3; asking.test.ts
+ * in mcp); with someone watching, the quota's; either way it names no request
+ * as its own.
+ */
+describe("a call past an agent's three waiting requests (W3B-60)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+
+  it("names none of the three as its own, for a connect and for a batch, and with someone watching says that three are waiting", async () => {
+    // Past every request the cases above left waiting.
+    clock += 11 * 60_000;
+    await revokeAll();
+    const agent = own("an agent with three requests waiting");
+    const first = new Set<string>();
+    try {
+      // A session opened while the person watched; then nobody is watching.
+      const done = await watching();
+      await grant({ permission: "screen.view", scope: ["display::97"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":97" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      await revokeAll();
+      done();
+      // The broker hears the view close a moment later.
+      await new Promise((settled) => setTimeout(settled, 300));
+      for (const display of [":96", ":95", ":94"]) {
+        const answer = (await callBroker(agent, "connect", { display })) as Answer;
+        expect(answer.status, JSON.stringify(answer)).toBe("refused");
+        const id = answer.error?.details?.accessRequest?.id;
+        expect(id, JSON.stringify(answer)).toMatch(/^ar_/);
+        first.add(id!);
+      }
+      expect(first.size).toBe(3);
+      const past = [
+        (await callBroker(agent, "connect", { display: ":93" })) as Answer,
+        (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer,
+      ];
+      expect(past.map((answer) => [answer.status, answer.error?.next?.kind, answer.error?.details?.accessRequest?.id])).toEqual([
+        ["refused", "tell-person", undefined],
+        ["refused", "tell-person", undefined],
+      ]);
+      const quota = "This agent already has 3 requests waiting for the person; Yam asks no more until they are answered. Nothing was done.";
+      const view = await watching();
+      try {
+        const watched = [
+          (await callBroker(agent, "connect", { display: ":92" })) as Answer,
+          (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer,
+        ];
+        expect(watched.map((answer) => [answer.status, answer.error?.message, answer.error?.details?.accessRequest?.id])).toEqual([
+          ["refused", quota, undefined],
+          ["refused", quota, undefined],
+        ]);
+      } finally {
+        view();
+      }
+      const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string }> }).requests;
+      expect(requests.filter((one) => !first.has(one.id))).toEqual([]);
+    } finally {
+      for (const id of first) await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
+});
+
+/*
+ * W3B-55's L22 (the look checker, wave 3b's verification): one ask for the
+ * person's screen was said three ways — the request "see everything on the
+ * screen named :99", the refusal "see these windows on your screen", and the
+ * agent's wait sentence "see what is on your screen" (and that for any display,
+ * `:98` too). It is said as the request says it, everywhere.
+ */
+describe("the screen asked for, said one way (W3B-55, L22)", () => {
+  const own = (name: string) => {
+    const address = PRINCIPALS["an agent"]();
+    return { ...address, hello: { ...address.hello, client: { name } } };
+  };
+  let was: string | undefined;
+  beforeAll(() => {
+    was = process.env["DISPLAY"];
+    process.env["DISPLAY"] = ":99";
+  });
+  afterAll(() => {
+    if (was === undefined) delete process.env["DISPLAY"];
+    else process.env["DISPLAY"] = was;
+  });
+
+  it("says the person's screen and another display as the request does, refused with nobody to ask and asked with someone watching", async () => {
+    clock += 11 * 60_000;
+    await revokeAll();
+    const asked: string[] = [];
+    const messageOf = async (name: string, display: string): Promise<string> => {
+      const answer = (await callBroker(own(name), "connect", { display })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      const id = answer.error?.details?.accessRequest?.id;
+      if (id !== undefined) {
+        asked.push(id);
+        await accessBroker(me(), "POST", `/access/requests/${id}/deny`, {});
+      }
+      return (answer.error?.message ?? "").replace(/ \(request ar_[0-9a-f]+\)/, "");
+    };
+    try {
+      expect(await messageOf("an agent nobody can ask 1", ":99")).toBe("This needs a person's permission: see everything on your screen.");
+      expect(await messageOf("an agent nobody can ask 2", ":98")).toBe("This needs a person's permission: see everything on the screen named :98.");
+      const done = await watching();
+      try {
+        expect(await messageOf("an agent someone can ask 1", "primary")).toBe("Yam asked the person to let an agent someone can ask 1 see everything on your screen. Nothing was done.");
+        expect(await messageOf("an agent someone can ask 2", ":98")).toBe("Yam asked the person to let an agent someone can ask 2 see everything on the screen named :98. Nothing was done.");
+      } finally {
+        done();
+      }
+      expect(asked).toHaveLength(4);
+    } finally {
+      await revokeAll();
+      clock += 6 * 60_000;
+    }
+  }, 20_000);
+});

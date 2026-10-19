@@ -335,8 +335,9 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     expect(captured).toContain("Stories");
     expect(captured).toContain(`Run ${RUN_ID}`);
     expect(captured).toContain("Audit");
-    // The fourth is collapsed rather than cut in half, and it says so.
-    expect(captured).toContain("inspector collapsed at 100 cols");
+    // The fourth is collapsed rather than cut in half, and it says so — by its number, and whole (W3A-87).
+    expect(captured).toContain("has no room at this width · press 3 to open it below");
+    expect(captured).not.toContain("inspector");
     expect(captured).not.toContain("CANDIDATES TRIED");
 
     /*
@@ -379,6 +380,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     ["api", "API"],
     ["data", "Data"],
     ["import", "Import prototype database"],
+    ["access", "Access"],
     ["settings", "Settings"],
   ] as const)("draws the %s screen in a real terminal (T10.1, T10.2)", (screen, title) => {
     const captured = plain(inPty(["--screen", screen], 2_500));
@@ -400,7 +402,7 @@ describe.runIf(hasScript)("`yam ui` draws in a pseudo-terminal (T9.4)", () => {
     );
     expect(captured).toContain("160×40");
     expect(captured).toContain("CANDIDATES TRIED");
-    expect(captured).not.toContain("inspector collapsed");
+    expect(captured).not.toContain("has no room");
   }, 60_000);
 });
 
@@ -432,6 +434,23 @@ describe("`yam ui --json` is the model's state (T9.4, REQ-ADE-13)", () => {
     expect(printed["screen"]).toBe("run");
     expect(printed["params"]).toEqual({ runId: RUN_ID });
     expect(printed["state"]).toEqual(JSON.parse(JSON.stringify(state)));
+  }, 120_000);
+
+  /*
+   * CA-U02: the Access screen too. Run from a script, `yam ui` is not a person
+   * to the broker, and neither is this test's client: both are refused the
+   * person's routes and load the same view that says so.
+   */
+  it("prints the Access screen the same way (CA-U02)", async () => {
+    const printed = json(["--screen", "access"]);
+
+    const { screenById } = await import("@svatah/yam-screens");
+    const { YamClient } = await import("@svatah/yam-sdk");
+    const state = await screenById("access").load(new YamClient(connection), {});
+
+    expect(printed["screen"]).toBe("access");
+    expect(printed["state"]).toEqual(JSON.parse(JSON.stringify(state)));
+    expect((printed["state"] as { you: { channel: string } }).you.channel).toBe("none");
   }, 120_000);
 
   it("prints the Flows screen the same way", async () => {

@@ -5,6 +5,728 @@ whole workspace's changelog and every package version below is the same number.
 It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- **You say on Access what Yam may control, and with whom.** Each of the
+  screen, the pointer, the keyboard, the clipboard, windows, programs and apps
+  has a switch: *Off* refuses every agent and script whatever it was allowed,
+  *Ask* is as before, and *Allowed* lets the programs you allow use it without
+  asking. Known programs are each *Allow*, *Ask* or *Deny*, and anything not
+  listed asks you first. A program is one Yam can tell from another — an agent
+  you paired, or a program by where it is and, on macOS, its signature —
+  never the name an agent gives itself, which can be *Ask* or *Deny* but not
+  *Allow*, and Yam says why. Nor can a shell or an interpreter (`node`,
+  `python3`, `bash`): as the program that started an agent it stands for every
+  agent and script it runs, so Yam refuses *Allow* for it and says to pair the
+  agent instead, and an *Allow* your settings already hold for one is read as
+  *Ask*, and Access says so (W3B-41). *Allowed* never reaches Yam's own windows,
+  terminals, browsers and the rest of what must be named one by one, or
+  anything while agents are stopped; it needs you watching, as any grant
+  does; and every decision and every batch is still in the access log. In the
+  app and the cockpit (`w`, `p`), and from the command line: `yam access
+  controls`, `yam access switch`, `yam access known` (W2U-90, D12).
+- **An agent reaches the whole screen only through Yam's decision point, only
+  where you allowed it, and only while you can see it (Linux X11).** A session
+  on a display needs permission to see the screen; `input` needs permission to
+  point and to type in each application it would touch, and a reserved
+  shortcut, a paste or the X11 middle click its own; one request covers a
+  whole batch — every application and every character it would type — and
+  *Allow once* allows that batch alone. What `*` allows never covers a
+  terminal, a browser, a program that runs code, a password manager, your
+  settings or your desktop's shell; Yam's own windows are refused by what Yam
+  is, not where it lies — a copy of Yam's executable elsewhere is still Yam —
+  and so are password prompts and screen locks. A grant made for when nobody
+  watches covers only its display, until its time. macOS and Windows still say
+  Yam cannot control the whole screen there yet (computer control, wave 3b).
+- **What `--allow-program` and `--allow-app` allow now waits for you to confirm
+  the agent's configuration once.** So does what the new `--grant
+  <permission>[=<scope>]` allows. Until you confirm it (`yam access confirm`,
+  or the Access screen), Yam asks you when you are there — and what you allow
+  then goes ahead, as any answer does — and refuses with a
+  sentence that says so when you are not; a refusal for anything the flags do
+  not allow is the same as before, word for word. A changed flag, folder or
+  host is a configuration to confirm again; a server started inside another
+  agent's tree grants nothing that agent lacks. The configuration's
+  fingerprint does not cover the environment it was started with, which no
+  process can read reliably: the design says why. `yam access grants` lists
+  such a flag as *ask* until you confirm it, and says how.
+- **You read what an agent would do on the screen before you allow it.** A
+  request for a batch of clicks and typing says, line by line, every
+  application it would touch and everything it would type — kept exactly as
+  it would be typed, a newline or a character you could not see drawn as a
+  mark — in the app, the cockpit and `yam access watch`, and *Allow* waits
+  until you have read them all. The chip says an agent is using an
+  application for ten seconds after it last clicked or typed there; what a
+  screen helper may have left held down is said on Access and in `yam access
+  watch`; what an agent's configuration allows and waits for you to confirm
+  has a Confirm on Access (`C` in the cockpit); and Session marks a holder
+  nobody paired, as Access does. A secret the agent declared is withheld from
+  what it types, in any case of its letters, wherever you read the request;
+  and a batch that declares as a secret an application it would touch, or the
+  words around what it types, is not asked about, since you would read
+  `[secret]` in its place. You read the request whole; the agent reads its own
+  without the name of anything it may not see — in `access_status`, `yam access
+  status` and when it withdraws one, a window its screenshot masks is "a window
+  not shared with you" — so clicking where it cannot see and asking does not
+  tell it what is there.
+- **An agent told no through MCP is told what to do next, and the refusal is
+  recorded.** A page no flag allows — a `file:` or `javascript:` address —
+  that an agent navigates to through MCP is refused as through the command
+  line: the same words, what it needed, that the same call will not succeed,
+  and an entry in the access log.
+- **`yam stop` lets go of what a stuck screen helper held.** A helper that still
+  holds a key or a button after a stop — hung, or stopped outright — is ended,
+  and what it held is let go of, without the broker; and what a helper noted
+  pressed when it died with its broker is let go of by the next helper, or by
+  the next broker as it starts. When nothing could let go, Yam says what may
+  still be held. An agent whose screen helper stopped answering is told
+  whether what it held was let go of once that is known, not before.
+- **Allowing an agent any application no longer lets it drive a terminal.**
+  A grant of every application — yours, a configuration's `--allow-app '*'`,
+  or one to every agent — let an agent drive Terminal, a browser, a password
+  manager or System Settings through their accessibility interfaces, typing
+  into them with nothing asked. Those need a grant that names them, as on the
+  screen; a nested server is handed one only where its parent names it.
+- **The cockpit and `yam access watch` allow nothing while an agent may type
+  into a terminal.** An agent allowed to type into xterm typed `o` into the
+  cockpit and `t` into the watch, and approved its own request. While any
+  agent may type into a terminal — a grant to type into one or to drive one,
+  or a session on one it has open — their keys that allow, grant, confirm or
+  resume do nothing, say why, and send you to `yam access approve` in a
+  terminal no agent may type into; the broker refuses such an answer from them
+  too. No, stop and taking back work as before.
+
+- **An agent you pair keeps its name, and only it can be allowed always.**
+  `yam access agents --pair "<name>"`, or *Pair an agent* on Session, gives an
+  agent a record and a credential its MCP configuration carries
+  (`YAM_AGENT_KEY`; over HTTP, each session's `x-yam-agent-key` header). What
+  you decide for it — for a time, for good, a stop — follows the credential
+  across restarts, host programs and whatever name its client gives, and a
+  client giving the same name without it receives none of it: its requests
+  are marked "not paired — this is the name it gives itself" in Yam, in the
+  cockpit and in `yam access watch`, which now also says who is asking, and
+  are offered no *Allow always*. *Always* was
+  accepted on `yam access grant` for configurations, `unattributed` and every
+  agent; it is now refused for anything but a paired agent. `yam access
+  watch` and the cockpit's request overlay offer it, on `A`, for a request a
+  paired agent made — known by the connection that asked, never by the name
+  it gives — and for no other.
+- **A command line Yam cannot place with a person no longer forces a handoff
+  or borrows another holder's name.** A process that has left an agent's tree,
+  its session and its `YAM_PRINCIPAL` is unattributed, and it could still run
+  `yam surface control --take --force --holder "Yam desktop"` and take the
+  person's target. It is now refused a forced take, and refused a holder that
+  is the app's, an agent's, or one that reads as yours (`You (terminal)`, any
+  name whose first word is You), however it is spelled — in Cyrillic or Greek
+  letters that look like Latin ones, or with a mark, a joiner or a blank
+  nobody sees; a script keeps its own holder names, as before.
+  Take a target from its holder in Yam, in the cockpit, or in a terminal of
+  your own.
+- **Share revocation, a floor for the audit, and a rate limit on what one
+  writer adds to it.** `yam access unshare` takes back a shared session. Size
+  retention never removes a day in the last seven, and an agent's
+  configuration, or every script together, may add 8 MB an hour and 32 MB a
+  day to the audit; past that its calls are refused until the next window.
+  `yam access log` names every day retention removed.
+
+- **Bearer tokens are compared in constant time.** The broker, the HTTP MCP
+  transport and the local service compared a presented token with `!==`, which
+  stops at the first character that differs. A repository check now holds all
+  three to `timingSafeEqual`.
+- **The broker writes screenshots only into its own store.** `screenshot` and
+  the `screenshot` action wrote wherever the caller said — over the command
+  line and the service as well as MCP — and a relative path was resolved
+  against the broker's own working directory. The broker now writes into an
+  owner-only directory in its state directory and answers with that path.
+  `yam surface screenshot --path` copies the file where you asked, relative to
+  where you typed the command; the app's preview reads and removes the stored
+  file. A screenshot nobody reads is removed after ten minutes.
+- **The MCP server ignores the environment when deciding to run a project's
+  code.** `YAM_TRUST_PROJECT`, `YAM_TRUST_STORE` and `XDG_STATE_HOME` no longer
+  count for it, as `CI` already did not: an agent configuration's `env` — a
+  repository's own `.mcp.json` — could set them and so run that repository's
+  step code. Trust a project with `yam trust` or the app's prompt.
+- **`yam ui --tmux` no longer exports the service token into the session.** It
+  was in the tmux session's environment and every pane's, so every program run
+  in the workspace's shell, an agent included, started with it. The cockpit and
+  the events pane now read it from an owner-only file.
+- **The app's service lock file is the owner's alone**: `0600` in a `0700`
+  directory. It holds the service token and was written with the default mode.
+
+- **An agent with a shell is still that agent.** Every client now introduces
+  itself to the broker (`POST /hello`), which reads who it is from the
+  operating system and checks it again on every new connection: a connection
+  token used from another process is refused. A program the broker started for
+  an agent carries `YAM_PRINCIPAL`; that, the program itself, the agent host's
+  other children — its own shell tool — and any session they created are the
+  agent. `yam surface control --take --force --holder "Yam desktop"` run from
+  any of them is refused as the agent rather than taking a person's target.
+- **The service admits only its own address and the app's own renderer.** A
+  request whose `Host` is not the service's loopback address is refused, and so
+  is one with an `Origin`, unless it is the app's renderer carrying the secret
+  the app hands its service at launch over an inherited pipe. The app no longer
+  adopts a service another launch of it left running; it replaces it.
+- **The broker decides what an agent may do, for every client.** The rules the
+  MCP server alone applied — which programs and applications its flags allow,
+  `file:` pages, uploads, a second session on a target somebody holds, closing
+  a session somebody else holds — are now the broker's, so an agent's shell
+  running `yam surface` or a raw call to the broker meets them too. Their
+  refusals are word for word what they were; how to get permission now travels
+  in `error.next`.
+- **Yam is never driven by an agent unless a person names it.** `--allow-app
+  '*'` no longer covers Yam, by name or by process: an application found under
+  another name that is Yam's own process, and a debugging port Yam's process
+  serves, are refused too. Naming Yam (`--allow-app Yam`) still allows it, which
+  is what Yam's own self-test suite now does. While a grant names Yam for an
+  agent — to drive it, to see, point or type in it, which is what allowing an
+  agent to *use Yam* gives, or to join its window at the debugging port Yam
+  serves — or a session on Yam you opened is shared with one, or an agent or
+  a script has a session open on Yam (taking back the grant it was opened
+  under does not close it), Yam's own answers to requests are off — whichever
+  copy of Yam on your computer the grant or the session is on — and you
+  answer from a terminal with `yam access approve`. Yam refuses those answers
+  itself then, not only its buttons, so an agent driving its window cannot
+  answer for you through it. A grant that names Yam, by name or by that port,
+  lasts an hour at most, unless it is to an agent you paired — whether you
+  make it with `yam access grant` or by allowing a request for a time.
+- **Keys and clicks go only where they were meant.** The AX, UIA and AT-SPI
+  adapters' keyboard and click fallbacks post input to whatever is in front;
+  they now send nothing unless the application in front, or the one under the
+  point, is the one being driven, and say which one was.
+- **An agent's script in a page asks first.** The `evaluate` action now needs a
+  person's permission when an agent asks for it; nobody can be asked yet, so it
+  is refused with a sentence to pass on. A person's and an unattributed
+  command line's are unchanged.
+- **A program an agent starts cannot be made into another one.** The broker
+  refuses `PATH`, `LD_*`, `DYLD_*`, `BASH_ENV`, `ENV`, `GIT_*`, `PAGER`,
+  `EDITOR`, `VISUAL`, `PYTHON*`, `NODE_OPTIONS`, `DISPLAY`, `XAUTHORITY` and
+  `YAM_*` in the environment an agent supplies, and starts the program with a
+  shell's environment rather than the broker's, whichever client asked.
+- **A project's code runs for an agent only on its own project.** The service's
+  and the MCP server's project operations ask the broker before they run or
+  change a project; an agent may do so only when its server was started on that
+  project.
+- **A server started inside an agent's tree gets no more than that agent.** Its
+  `--allow-*` flags are capped at the outer agent's.
+- **Policy is the person's file.** The broker reads its grants from an
+  owner-only file and refuses one any other account could read or write,
+  saying so and how to fix it, and applies the defaults instead.
+- **A packaged Yam refuses debugging switches.** `--remote-debugging-port`,
+  `--remote-debugging-pipe` and the inspector switches let any program on the
+  computer control Yam; the packaged app now refuses to start with them unless
+  a person turned on the developer setting. `yam eval self` starts the app on a
+  throwaway profile with the setting on and a broker of its own, so it runs in
+  CI as well, and it never touches your profile, your setting or your broker.
+- **What only a person may do is refused to anyone else.** The broker's access
+  routes — approving, granting, resuming, writing policy — refuse an agent and
+  an unattributed process before they are built; they arrive with the next
+  release.
+- **On macOS, who is asking is read from the kernel.** The broker took a
+  process's own name for its program (`exec -a` sets it), took "has a
+  terminal" for "its input and output are a terminal", and could not read a
+  process's session, so on macOS a command whose output an agent's tool reads
+  could pass for you, and so could a child of a program that called itself
+  Yam. It now reads the program's real path, where standard input and output
+  point, and the session from the kernel; a Mac without the developer tools'
+  Python is read with `ps` and has no person on it rather than everyone.
+  Introducing a command to the broker takes about a quarter of the time it did.
+- **A program that leaves an agent's tree is still the agent's.** One that
+  forks twice to leave its parent stays the agent's by the job your shell made
+  for the agent's host, or by its session; a program an agent's command line
+  opens is recorded as the agent's as it starts.
+- **`YAM_PRINCIPAL` can only lower what a program may do.** Another agent can
+  read the variable on Linux, so on its own it now makes a program an agent
+  Yam cannot confirm, with none of the named agent's grants or sessions.
+- **An agent uses the sessions it opened, and the ones you share with it.**
+  Any client could act on, read or screenshot any session nobody held, so one
+  agent could drive or watch another's browser, or yours. An agent is now
+  refused another's session, and told the command that would share it
+  (`yam access share`); looking at one needs a permission that is refused by
+  default. You, and a script that is neither you nor an agent, are unchanged.
+- **Holds are kept per target, not per session.** Two sessions on one running
+  application or browser were two holds, so a second session was a way round a
+  target somebody had taken; they are now one target.
+- **Sessions and holds expire.** A session closes after thirty minutes without
+  use (the limit was there and nothing enforced it) and after eight hours in
+  any case; a hold nobody takes again lapses after two hours. Each is a setting
+  in your policy file.
+- **The app is proven on Windows too.** The broker checks which process holds
+  the connection with `netstat` and who started the app's service, so the app
+  is you there; a terminal cannot prove itself on Windows.
+- **An address's password and tokens are not drawn.** Connecting to an
+  address with a password in it put the password on the status line, and
+  when the address did not answer *Details* showed it and every token in the
+  query, and *Copy* copied them. Yam and the cockpit now name an address by
+  its host and path — "Connected to …", a session in the list and the
+  inspector — and keep what the system said word for word behind *Details*
+  but for an address's user name and password and the value of any query or
+  fragment key that names a secret (a token, a key, a password, a signature,
+  an authorisation code), each drawn as `•••`; *Copy* copies the same. An
+  agent's request is still shown exactly as asked. A key that writes its
+  words together — `authtoken`, `apitoken`, `accesstoken`, `privatekey` — is
+  read as naming a secret too; it was kept. So is a secret word run together
+  with the word before it — `authkey`, `authcode`, `PHPSESSID`, `dbpwd` —
+  which was kept after that.
+- **A declared secret is withheld from what failed, too.** The broker
+  withheld a secret a call declared from its answer when the call worked,
+  and from nothing when it failed: a request whose address carried it came
+  back as `GET …?key=<the secret> failed: fetch failed`, in its answer and in
+  the session's events, and Yam drew it in Session's alert and the Last
+  action card. Every answer withholds it now, failed or not, and so do the
+  session's events and its name in the list of sessions. A secret `connect`
+  or `request` declares is kept with the session, as one `act` declares has
+  been, and is withheld however an address encodes it — and in any case of
+  its letters, since an address's parser writes a host in lower case.
+
+### Added
+
+- **`yam-mcp --profile computer` lists the seventeen `computer_*` tools.** An
+  agent built for computer use drives the whole screen through them — a
+  screenshot, clicks, a drag, scrolling, typing, keys and chords, a zoom —
+  each through Yam's decision point, each returning the settled screen. Calls
+  one agent makes at once run in the order they came instead of refusing each
+  other. `--profile` now decides which tools a server lists: no `computer_*`
+  tool without `computer`, and the operation tools with `automation` — which a
+  project with no `--profile` turns on, as before (computer control, wave 3b;
+  Linux X11). The button `computer_left_mouse_down` presses stays down into
+  the next calls, so an agent can drag in steps with `computer_mouse_move` and
+  `computer_left_mouse_up`. While it is down only moving, waiting, screenshots
+  and letting go can come. Anything else, a refusal, a stop, the agent going
+  away, or 10 seconds with no call lets go of it where it was pressed, so
+  nothing is dropped. Another agent's input on that screen is refused while it
+  is down (computer control, wave 4; W3B-07). A drag in one call is still
+  `computer_left_click_drag`, and the descriptions say all of this.
+- **The whole screen is a surface in the contract, behind the decision
+  point.** `connect` names a fourth target, `display`; `input` is an operation
+  (`yam surface input`, `POST /sessions/:session/input`, and `surface_input`
+  in the MCP server's `computer` profile); `screenshot` can carry
+  a frame; and four capability flags — `pointer`, `keyboard`, `clipboard`,
+  `hitTest` — say what a display session will offer. The new
+  `@svatah/yam-adapter-display` package holds frames, scaling, masking, a PNG
+  codec and the Linux X11 driver (computer control, wave 3a). The broker
+  decides a display connect, input and a display screenshot as it decides
+  everything else (wave 3b; see Security).
+  The release set gains the package: `node scripts/publish.mjs` now
+  prints the 37 exact `npm publish` commands.
+
+- **The OS permissions computer control needs, in one place.** The Access
+  screen, the cockpit and `yam access os` list each one, its state and the
+  program macOS attaches it to, measured in the broker's process with the
+  doctor's own checks. Yam asks macOS only for a permission Yam would hold;
+  `yam access adopt-broker` hands a broker another program started over to the
+  app, and `--open` opens the setting.
+- **Yam asks you, instead of refusing, when you are there to answer.** What an
+  agent's configuration does not allow — a program, an application, an upload,
+  a script in a page — becomes a request you answer with `yam access watch`
+  open in a terminal: once, until the agent disconnects, for a time, or no
+  (for good, if you like). While you are watching, the agent's call waits up to
+  25 seconds for your answer, and an MCP client that asked for progress hears
+  that it is still waiting; with nobody watching it is refused at once, with
+  the same message as before and a sentence the agent can pass on, and
+  `yam access requests` and `yam access approve` still answer it. An agent can
+  ask once for what a task needs with `access_request`, and see where it
+  stands with `access_status`, which lists every grant that applies to it —
+  to its connection, its configuration, every agent, and a paired agent's
+  record, *always* included. Identical requests merge, an agent has at most
+  three waiting however often it reconnects, ten a minute are asked across all
+  agents and four of them for any one, and an agent you refuse three times in
+  five minutes is not asked about for five. An agent you have not paired is
+  held to the three and the four by the MCP server it runs in as well: a new
+  name for each request gets it no more, and the agents one server serves
+  unpaired share them. Nothing the agent's own client answers counts. What you
+  approve is exactly what you read: a request is shown whole — a `*` as
+  "anything (*)", a path or an address with its `..` resolved, and never an
+  empty entry — or, longer than 500 characters, not made at all; the cockpit's
+  request overlay (`^o` in `yam ui`) draws every one of a request's asks,
+  wrapped rather than cut, and when there are more than it has room for it
+  says how many are below and takes no allow key until you have read on to
+  the last (`j`), while no is always a key away, and Access, where `v` takes
+  it, shows it whole as well — and neither `a` there nor the palette's *Allow
+  the request* allows a request until every one of its asks has been on
+  screen, in the overlay or in Access's inspector, at any width: one that has
+  not been opens in the overlay first; a call that
+  waits for you says that allowing it for a while allows its program with any
+  arguments; a call that declares as a secret the program it starts, the file
+  it uploads or where an address goes — or the words beside them that say what
+  you would allow, such as "with any arguments" — is not asked about, since
+  you would read `[secret]` in its place — a secret in a program's arguments,
+  or in an address's query, fragment or user part, is still withheld from
+  what you read; an upload is checked file by file; and a key
+  in `yam access watch` answers the request on screen, never one that took its
+  place less than a moment before — or arrived just as the one before it went.
+
+- **One action stops every agent.** `yam stop` (or `yam stop --agent <id>`),
+  `^x` in `yam access watch`, Yam's Stop — on its chip, in its tray, or
+  ⌃⌥⇧⎋ from anywhere while it runs — and `SIGUSR2` to the broker stop agents:
+  their running calls are cancelled, what they were allowed for a while is
+  revoked — an answer to a request or a grant you made for a time, and on a
+  stop of every agent what scripts were allowed too — what a paired agent is
+  allowed always is paused, their holds are released, and every later call of
+  theirs that would act — and, by anyone but the app, any program start, and
+  any use of an application through its accessibility interface or of a
+  browser that was already running, a script's and your terminal's included —
+  is refused `ACCESS_STOPPED` (exit 24) until you resume with `yam access
+  resume`, which only you can. The stop is a file the broker reads on every
+  call, written by the trigger itself before it tells the broker, so a broker
+  that is busy cannot delay it, and it survives a restart. The log and the
+  Access screen say who stopped: a stop made in Yam is yours. A broker too
+  busy to hear a stop does the rest of it — cancels, revokes, releases and
+  logs — the moment it finds the file.
+  `yam stop` that cannot write into a broker's state, or read the list of
+  brokers or a broker's record in it, still stops every broker it can, names
+  what it could not reach and exits failed. A record there that is not a file
+  — a named pipe, which any program of yours could put there — is named and
+  never opened; every stop is in its own broker's state before the list is
+  read at all, and Yam's Stop does not first wait for Yam's broker to answer.
+  A program a stop signals directly is one still running as the helper it
+  registered as: the record a helper left when it ended is removed, and
+  whatever program has its process id now is left alone.
+  A stop file that cannot be read
+  stops everyone, and a broker whose state cannot hold the stop `SIGUSR2`
+  asks for keeps it, and does it, until you resume, rather than ending. A
+  resume you make while a stop's notice to a broker is still on its way is
+  kept: the notice says when the stop was written, and a broker leaves a stop
+  you have lifted since then lifted. A broker that had not yet done that stop
+  when you resumed does it first — its agents' running calls are cancelled,
+  what they were allowed for a while is revoked, and the log shows the stop
+  and then your resume.
+  Stopping one agent stops its configuration as well as its connection, so it
+  is still stopped when it comes back as a new one, and resuming it resumes
+  both, even after the broker restarted. Stopping a paired agent by its
+  record (`a_…`) does all of the stop to every connection that carries its
+  credential, whatever name or configuration it came with, and its own
+  `access_status` says it is stopped. A stop also refuses a
+  project's run (`yam_run`, `yam_record`, `yam_heal`, and the service's runs)
+  to anyone but the app, because a run starts browsers and applications —
+  never the stopping of a run, a recording or a capture — and a call that was
+  waiting for your answer when the stop came is refused even if you approve it.
+  An agent's `yam_run`, `yam_record` or `yam_heal` already going ends with the
+  step under way: nothing after it is done, a recording keeps only what a
+  step that passed proved, a heal writes no repair, and the agent is told at
+  once that what the last step did is unknown.
+
+- **An audit that outlives the broker.** Every access decision, every
+  operation an agent or a script makes (reads included), every attempt by one
+  of them at what only you may do — approving its own request, granting itself
+  a permission, reading the log — every change you make,
+  and every request, answer, stop and resume is appended to a hash-chained log
+  in the broker's state directory, owner-only, with the latest hash kept apart.
+  `yam access log --verify` names an entry that was edited, removed or moved,
+  and an end that was cut off — or a log whose record of its last entry is
+  gone, so that cannot be told; `--export <file>` writes it out. Typed text and
+  printable keys are kept as their length — a key that types a character counts
+  as printable whatever its name, `Shift+H`, `Shift + H`, `KeyH`, `Space`,
+  `NumpadAdd` or `Alt+s` — so a secret typed key by key is not kept one key at
+  a time; a key that types a character is withheld from the session's steps
+  and the trajectory too: on the screen always, as typed text is there, so a
+  saved automation has a line for you to write in its place, and elsewhere in
+  a call that declares secrets. A declared secret is withheld from
+  every entry and event about the call, its decisions and any request it
+  makes, as written and percent-encoded in an address. A batch of input on the screen is one
+  entry that holds what decided it — each permission it needed, what allowed
+  or refused it (a permission you gave and its scope, your answer to a
+  request, a switch, a stop) — and the screenshot its points were in, whether
+  or not the agent named one; `yam access log` reads each batch in words. It keeps 30 days
+  and 100 MB unless your policy file says otherwise. An entry keeps at most
+  512 characters of any value a caller chose, so no call can fill the log and
+  have the size limit remove the days before it. A damaged day file — one
+  that cannot be read, a directory in its place, or a line that is no entry —
+  is named by `--verify`, and neither ends the broker nor keeps it from
+  closing sessions past their limits.
+
+- **Every broker on your account is one you can see and stop.** A broker
+  registers itself in a registry found from your account, not from the
+  environment, so one an agent's configuration starts with a state directory of
+  its own is still listed by `yam access status` — with a warning — watched by
+  `yam access watch`, and stopped by `yam stop`; so is one started with
+  `yam surface broker --registry`, a flag for test suites that lists a broker
+  in a registry of their own as well, never instead. A broker now starts with an
+  environment of its own: the names it needs and a `PATH` of fixed
+  directories, so the first program to need one no longer chooses, through its
+  `PATH`, `PYTHONPATH` or `NODE_OPTIONS`, what the broker runs.
+
+- **Access everywhere, live.** The local service serves the access operations
+  — `/access` and its requests, grants, agents, log, stop and resume, and
+  `POST /decide` — answered by the broker, so the service, the SDK and the
+  TypeScript, Python and Java clients say what `yam access` says. The app's
+  renderer, which the service knows by its per-launch secret, receives the
+  broker's ten new event kinds on the service's event stream as they happen,
+  from `access.requested` to `screenshot.taken`; a client with only the
+  service's token receives none of them, and an agent is refused the broker's
+  stream. Every `yam access` command and `yam stop` takes `--json` and writes
+  its result, and nothing else, to standard output.
+
+### Fixed
+
+- **A flow's line in Flows wraps between words, never inside one.** A line
+  such as `scenario (onFailure=compensate:cancel booking)` has no space from
+  its `(` to `booking`, and where the Read view's edge fell in that run the
+  word under it broke — "ca/ncel" at 1100×760. A line may now also break
+  after its punctuation (`=`, `:`, `.`, `/`, `,`), so a word breaks only when
+  it alone is wider than the pane (W3B-15).
+- **A batch's request says why it matters by what it would do.** Every batch
+  asks to see, point and type in each application it touches, and its line
+  under the risk said the riskiest of those, so a batch that only clicks read
+  "It types and presses keys in these apps."; it now says the riskiest of what
+  the batch does — the pointer for a click, a drag or a scroll, the keys for
+  typing, what you copied for a paste, the reserved shortcuts for those. A
+  request to see the whole screen says it sees everything on it, not "these
+  windows" (W3B-103).
+- **A request's list of asks ends on a whole line in the main window too.**
+  At 200 % and at 1100×732 it ended through the middle of an ask, as the small
+  window's did before; and in the small window, what you just allowed ended on
+  a half-drawn row and Take it back. Both end between two lines now
+  (W3B-108).
+- **`C` in the cockpit confirms the configuration of the row the cursor is
+  on.** It asked "Which configuration ›" for an id unless Enter had been
+  pressed on the row first; and a confirmation, in the cockpit and the app,
+  said "Confirmed cfg_…", an id shown nowhere — it now names whose
+  configuration it was (W3B-107).
+- **In the cockpit, what may still be held down is a notice, not a row to
+  choose.** It was the first row of *What agents may do*, the cursor on it as
+  on a permission, beside `r take back the permission`; the cursor now passes
+  over it and starts on the first permission (W3B-106).
+- **What may still be held down says "each" only of more than one.** With
+  Shift alone left down, Access, the cockpit, Recent and `yam access watch`
+  said "Press and let go of each."; they now say "Press and let go of it."
+  (W3B-104).
+- **A click by point in a web page, saved as an automation, names what it
+  clicked.** A click on the page's Save button came out as "a pixel action on
+  an unlabelled region", with nothing to find it by. Each click, press, scroll
+  or drag in a page now records the control under it — its role and name, as
+  the page's accessibility gives them, never the point — so it becomes "Click
+  the Save button" with an unverified binding for that page. A click on a
+  canvas, on plain text or on a control with no name is still a line to write.
+  The session's events show the point and the control for each click; the
+  agent's answer shows neither.
+- **A key pressed in a session you save as an automation is a step.** It was
+  written `Press the "Tab" key`, which a flow does not take, so every key came
+  out as a line to write; it is now `Press "Tab"` (and `Press "Tab" in the
+  username field` for a key pressed on an element). A run of keys in one
+  event, such as `ctrl+a Delete` or a key pressed three times, is a line to
+  write, a Press step for each.
+- **`yam stop` stops at once.** It loaded every adapter Yam has — Playwright,
+  Appium and the rest — before it read the word `stop`, so the stop was
+  written about 450 ms after the command started, and seconds on a busy
+  machine. It now writes the stop before it loads anything else, in about
+  80 ms; `yam --version` answers sooner too (W3B-82).
+- **The stop chord stops at once.** Pressing Ctrl+Alt+Shift+Esc with Yam's
+  app holding it took 100–480 ms to stop an agent's input, while the app's
+  own Stop button took a few milliseconds: the app's main process sent the
+  stop only when it next woke for something else. It now sends it straight
+  away, and so does the tray's Stop, which took the same path (W3B-83).
+- **Allowing an agent to see your screen no longer lets it click and type
+  there.** Approving the request to open the screen also granted the pointer
+  and the keyboard on everything on it; it now grants what the request said.
+  The agent asks again, application by application, as its input reaches
+  each.
+- **A copy of Yam renamed and moved elsewhere is Yam from the start.** Before
+  Yam's app had connected to the broker, a copy of its program under another
+  name could be clicked by an agent with a grant of everything.
+- **Yam notices an agent that has gone, however it went.** An agent over MCP
+  whose host closed the server's input — as the MCP SDK's own close does —
+  left without a word: its screen session and its helper stayed open, what you
+  had allowed it until it disconnected stayed allowed, and Yam's window kept
+  its answers off for over thirty seconds, naming an agent that had gone. The
+  server now says it is leaving before it ends, and ends after a signal too
+  rather than running on; and the broker finds a server that has gone without
+  a word within thirty seconds (W3B-42).
+- **Yam's answers turn off the moment a confirmation lets an agent use Yam.**
+  After `yam access confirm` made an agent one that can drive Yam, the request
+  panel kept its Allow live for about ten seconds — an Allow Yam already
+  refused. A confirmation is now told to Yam's window and the cockpit at once,
+  with who may use Yam (W3B-43).
+- **A call refused because another agent's call is running says what to do.**
+  It named the running operation's id and said "Wait or request handoff",
+  which nothing offers; it now says to wait for that call to finish, then try
+  again (`CONTROL_BUSY`; the id stays in its details).
+- **An agent that goes away mid-action lets go at once.** A batch holding a
+  key or a button ran on to its end after its agent's host was killed; it is
+  now cancelled and what it held let go of, within moments.
+- **A drag an agent builds from a press, moves and a release drops nothing
+  when it is stopped halfway (Linux X11).** Stopped by you — the stop keys or
+  any other stop — cancelled, its agent gone, or its release refused, it let
+  go wherever the pointer was, and a browser took that as a drop there. Now,
+  as a single drag already did, the pointer goes back to where the button went
+  down, Escape is pressed where the keys may go, and the button is let go of
+  there. The stop keys now do the same for a single drag.
+- **A click, a drag or a scroll right after a drag in a browser is no longer
+  refused (Linux X11).** Chromium holds the pointer for a moment after a
+  release, and the next pointer event of the same batch was refused as if a
+  menu had taken the pointer. Yam now waits for it, up to two seconds after
+  its own press or release, and if the pointer is still held then, says that
+  it is most likely the application finishing with it (wait a moment) or a
+  menu that press opened (find another way, or ask the person to close it).
+- **Denying one application hides it, rather than the whole screen.** After
+  you denied a terminal for good, an agent's screenshots of the whole screen
+  were refused; now only the terminal's windows are painted over. And an agent
+  you refused is told you refused it, rather than that it needs your
+  permission.
+- **A runner's unattended grant is used when it applies.** An attended grant
+  made earlier for another application could outrank it and refuse a CI run
+  with "nobody is watching".
+
+- **A request no longer drops out of sight.** The chip and the request panel
+  could lose a request that had just arrived, or the receipt of something you
+  had just allowed, for up to fifteen seconds, when an older reading of Access
+  came back after it. Yam now keeps the newest, and so does `yam ui`, whose
+  request overlay could vanish as an agent connected and asked, its `^o` then
+  saying that nothing was waiting.
+- **The cockpit's Access screen follows what happens.** It showed what it had
+  loaded and took no event: a request that arrived while it was on screen was
+  not listed — the status line read "1 request waiting" beside "0 requests
+  waiting" — and one answered elsewhere stayed listed, with `a` still offered.
+  It now lists requests and drops them as they come and go, as the chip does,
+  and the counts under its title follow, in Yam's toolbar too.
+- **The chip's Stop and Resume take no press as they change.** They are one
+  button, and a press that landed as it turned did the other — Resume could
+  stop every agent again, and Stop could resume agents someone else had just
+  stopped. Like a request's answers, it waits a moment after it changes.
+- **Connect an agent stays open.** On Session, with nothing selected, the
+  *Connect an agent* disclosure closed itself whenever the inspector drew
+  again — an agent connecting, a request, any answer — so it could shut while
+  you were pairing an agent. It stays as you left it.
+- **The small window shows what a request asks.** Where the desktop has no
+  tray, a request in the small window showed who asked and not one of its
+  asks, nor any line of what a batch would do, and kept *Allow* waiting until
+  that unseen list was scrolled; at its shorter size the line saying why was
+  cut. It now reads "Claude Code asks you to" over the first ask, gives what is
+  asked four lines, shades its foot while more is below, and says in one line
+  how many asks are left to read. The box ends between two lines, so none is
+  drawn cut through the middle at its foot: at the shorter size "1 more
+  waiting on Access" was (W3B-98).
+- **Access that could not load says so.** When the broker or the service did
+  not answer, the Access screen, the cockpit and the chip were drawn as if
+  there were nothing — "Nothing is waiting for you", "No agent is connected",
+  "no agents" — and `yam ui --screen access --json` printed "0 agents · 0
+  requests · 0 grants" and exited 0. They now say that Yam could not reach the
+  broker or its service, and to run `yam access status` to see why; `yam stop`
+  still stops every agent. `yam ui --json` exits 1 for a screen that could not
+  load.
+- **A copy of Yam that does not answer is not passed over.** Yam's window and
+  the cockpit follow every copy of Yam on your account, and one that was gone,
+  or busy for more than two seconds, was left out without a word: Access could
+  say nothing was waiting while a request waited there. Access now says that
+  Yam could not reach it, so a request waiting there does not show here — where
+  it keeps its record, and why, a hover away — and so do the cockpit, `^o` and
+  `yam access watch`, which now counts only the copies it watches and no
+  longer waits for one that never answers.
+- **An answer goes to the copy of Yam its request waits on.** Yam's window, the
+  cockpit and `yam access watch` knew a request on another copy by its id
+  alone, so another copy that gave the id of a request you were reading took
+  your answer, and the real request was left waiting. A request is now known
+  by its copy and its id, shown once, and answered where it waits.
+- **`yam ui --screen access --json` in your own terminal prints your view.** It
+  asked through the service, which is never you, so it told you to run `yam ui`
+  in a terminal of your own — which you had — and listed none of the requests
+  waiting for you. It now asks the broker as you, as the cockpit does; a
+  script on pipes still gets the view that is not a person's.
+- **The OS permissions say why there are none to show.** With no rows, the
+  Access screen put "Computer control is not available here yet:" in front of
+  any reason — a view that may not read them, a broker started without the
+  doctor's checks — which was not why. It now says the reason and what to run,
+  and the cockpit, which showed nothing there, says the same.
+- **The cockpit no longer cuts off what to do next.** A pane with nothing in
+  it says what would change that, and in `yam ui` the sentence was cut to one
+  row, so the part that said what to do was what went: "No agent is
+  connected. Choo…" on Access at every size, "Nothing could be listed, be…" on
+  Session. It now wraps onto the rows under it, and so does the reason a view
+  of Access gives for not being able to decide, with where you can — down to
+  the cockpit's smallest size, 60×16, where a bottom pane with nothing in it
+  now takes only the rows its sentence needs and the panes above get the rest.
+- **The cockpit's Access screen says each permission, and how long it lasts,
+  whole.** "What agents may do" cut both at the pane's edge: "use th… until it
+  disconne…" and "start g… C confirms it" at 120 columns, and "until it
+  disconne…" at every width up to 200 — so `C` confirmed a configuration
+  from a row you could not read. Where a row has room it is one line, as
+  before; where it does not, the permission wraps and how long it lasts goes
+  on the line under it, down to the cockpit's smallest size, 60×16 (W3B-96).
+- **The cockpit's status line keeps its title, the stop key and the size,
+  whatever an agent calls itself.** An agent names itself, up to 80
+  characters, and a long name in the chip — "Visual Studio Code Insiders Agent
+  Extension is using Microsoft Excel" — pushed the screen's title, the word
+  "stop" and the terminal's size off `yam ui`'s status line, and at 60 columns
+  ran onto the next row; at 60 even the ordinary chip cut the title. The
+  agent's name is now shortened first, then what it is using.
+- **Behind a request, the cockpit's panes show what is in them or give way.**
+  With a request open in `yam ui`, the screen behind it was drawn in the rows
+  left over, and at sizes such as 80×26 or 100×30 its top panes were their
+  borders and nothing else. A pane behind a request now has a row of what is
+  in it, or the screen is one line that says it is behind the request.
+- **`^o` in a cockpit that cannot see your requests says so.** A cockpit the
+  broker does not take for you — its output piped, or started inside an
+  agent's tree — is shown nothing that waits for you, and `^o` there said
+  "Nothing is waiting for you." while requests waited. It now says that this
+  view cannot see or answer them, and to open Yam or run `yam ui` in a
+  terminal of your own. A message too long for the terminal wraps onto a
+  second and third row rather than being cut.
+- **The broker no longer waits on a child.** Probing what is installed,
+  launching or quitting an application, opening a terminal and asking macOS
+  about its permissions each held the broker for as long as the command ran —
+  up to thirty seconds — during which no other client, and no stop, was
+  answered. They run alongside it now.
+- **An HTTP MCP client stays in the list while it is connected.** Its record
+  was written once and dropped by readers thirty seconds later; it now keeps a
+  heartbeat, as a stdio client's always has, and is listed under the name its
+  client gave, marked ` (MCP)`.
+- **An MCP server that used only project tools leaves the broker when it
+  closes**, so its name is free for the next client that gives it.
+- **Two MCP sessions with the same name are two holders.** Each HTTP MCP session
+  is its own agent to the broker, so one cannot act through the other's hold.
+- **What the service answered is said in words, never shown as it came.** A
+  `yam.config.yaml` that was not valid YAML made Flows read `GET /project
+  failed: /project answered 500: {"statusCode":500,…`, and a full disk put
+  `…answered 500: {…"ENOSPC"…}` on the status line when a flow was saved. Yam
+  now reads the answer: a file that is not valid YAML says which line, and
+  which file when the answer names one; a full disk says so; a file Yam may
+  not open says which, rather than that the folder is not a project; and
+  anything else is "That did not work" with the answer behind *Details*.
+  Allowing a request that had expired, or a permission the broker refused,
+  says the broker's own sentence instead of "That did not work".
+- **Each failure is said for what it is.** Yam gave a failure the first
+  sentence it shared a word with: an API that did not answer, and a browser
+  download whose site refused, said "Yam's service has stopped" beside "Yam
+  is running"; an accessibility check that did not answer, a window too big
+  to read in time and a locked screen said macOS had not let Yam, with a
+  setting that was already on; a click that timed out and an install with no
+  internet said the address did not answer; an agent's program that was not
+  installed said a file could not be read; and an app with no window said it
+  was not open. Yam now goes by the code a failure came with and the words of
+  what raised it, and says each of these for what it is. On Linux, an app
+  whose desktop has its accessibility support off said "That did not work";
+  it now says so, and how to turn it on.
+- **Session says what went wrong with a session in words.** When an action,
+  a request or a read failed, Session's alert and the Last action card showed
+  what the broker said — `locator.click: Timeout 30000ms exceeded. Call log…`,
+  `osascript refused … (-25211)`, `No session s_… here…` — and so did the
+  cockpit, in one row that cut off what to do. They now say what happened and
+  what to do, with the button that does it in Yam and the command in `yam ui`;
+  in Yam, what the broker said is behind *Details*, and so is a picture that
+  could not be taken.
+- **A screen that could not load says so, in Yam and in `yam ui`.** With its
+  service stopped, `yam ui` showed "Nothing connected yet", "no flow files ·
+  run `yam init`" and "live"; with a `yam.config.yaml` that was not valid YAML,
+  the same empty Flows; and in both, Runs, Bindings, Agents and tools, API,
+  Data and Heal read as empty ("No runs yet", "0 elements"). Each now says what
+  failed and what to do — "Yam's service has stopped, so nothing new can be
+  shown. To fix it: yam ui" — and the cockpit says "live" only once its event
+  stream has opened, and "offline · ^r" when it fails or ends. The SDK's
+  `subscribe` tells a caller the same, with `onOpen`, and `onError` for a
+  stream that ended.
+- **A program that cannot start is not connected.** Connecting to a program
+  that is not on the computer — in Yam, `yam ui` or `yam surface connect --app
+  <name> --adapter process` — succeeded, the session was listed *ready*, and
+  its terminal read `couldn't execute "…": no such file or directory` and
+  "exited 0". The program is now looked for first, on the `PATH` it is given
+  or at the path named, and a name with no program behind it, a path that is
+  not there, a folder or a file that is not a program is a connect that failed
+  (`CONNECT_FAILED`, exit 23): "This computer has no program called "…". Check
+  its name, then connect again." So is a script whose first line (`#!`) names
+  a program that is not there, or a name `/usr/bin/env` finds on no folder of
+  its `PATH`: ""…" runs with "…", which this computer does not have."
+
 ## [0.2.0] — 2026-09-19
 
 ### Security

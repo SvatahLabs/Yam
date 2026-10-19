@@ -3,7 +3,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,7 +69,36 @@ describe("yam ui --tmux (REQ-TUI-2)", () => {
 
     const env = spawnSync("tmux", ["show-environment", "-t", `=${session}`], { encoding: "utf8" }).stdout;
     expect(env).toMatch(/^YAM_SERVICE_URL=http:\/\/127\.0\.0\.1:\d+$/m);
-    expect(env).toMatch(/^YAM_SERVICE_TOKEN=\S+$/m);
+    /*
+     * The token is not exported into the session (PA-20, CA-F10): the shell
+     * pane, where a person runs anything — an agent included — never has it,
+     * and no pane's command line carries it. The cockpit reads it from an
+     * owner-only file.
+     */
+    expect(env).not.toMatch(/^YAM_SERVICE_TOKEN=/m);
+    const file = /cat \\?'([^'\\]+)\\?'/.exec(panes.find((one) => one.includes(" ui ")) ?? "")?.[1];
+    expect(file).toBeDefined();
+    const token = readFileSync(file!, "utf8");
+    expect(token.length).toBeGreaterThan(0);
+    expect(panes.some((one) => one.includes(token))).toBe(false);
+    if (process.platform !== "win32") {
+      expect(statSync(file!).mode & 0o777).toBe(0o600);
+      expect(statSync(dirname(file!)).mode & 0o777).toBe(0o700);
+    }
+    if (process.platform === "linux") {
+      const pids = spawnSync("tmux", ["list-panes", "-t", `=${session}:yam`, "-F", "#{pane_pid} #{pane_start_command}"], { encoding: "utf8" })
+        .stdout.trim().split("\n").map((line) => /^(\d+)\s?(.*)$/.exec(line) ?? []);
+      const shellPid = pids.find((match) => (match[2] ?? "").trim() === "")?.[1];
+      expect(shellPid).toBeDefined();
+      const environ = readFileSync(`/proc/${shellPid}/environ`, "utf8").split("\0");
+      expect(environ.some((one) => one.startsWith("YAM_SERVICE_URL="))).toBe(true);
+      expect(environ.some((one) => one.startsWith("YAM_SERVICE_TOKEN="))).toBe(false);
+      // And the cockpit, which needs it, has it: `exec` makes the pane's own
+      // process the cockpit.
+      const cockpitPid = pids.find((match) => (match[2] ?? "").includes(" ui "))?.[1];
+      const cockpitEnviron = readFileSync(`/proc/${cockpitPid}/environ`, "utf8").split("\0");
+      expect(cockpitEnviron).toContain(`YAM_SERVICE_TOKEN=${token}`);
+    }
 
     /*
      * `pgrep` itself, not through `sh -c`. The shell's own command line holds

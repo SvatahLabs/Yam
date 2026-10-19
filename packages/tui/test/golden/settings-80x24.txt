@@ -1,24 +1,24 @@
- yam Settings  yam-fixtures  htt… yam-fixtures · test · playwright  live  80×24
-‹p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Settings  yam-fixtures          yam-fixtures · test · Browser  live  80×24
+‹p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 │ 1 Settings                   │┃ 2 Settings                                   ┃
-│ Project                      │┃ ▌PROJECT▓                                    ┃
+│ Project                      │┃ ▌PROJECT                                   ▓ ┃
 │ Run                          │┃ name          yam-fixtures                 ▓ ┃
-│ Service                      │┃ directory     <repo>/evals/fixtures        ▓ ┃
+│ Service                      │┃ folder        fixtures                     ▓ ┃
 │                              │┃ environment   test                         ▓ ┃
 │                              │┃ flows         flows                        ▓ ┃
 │                              │┃ bindings      bindings                     ▓ ┃
-│                              │┃ RUN▓                                         ┃
-│                              │┃ adapter       playwright                   ▓ ┃
-│                              │┃ base url      http://127.0.0.1:PORT        ▓ ┃
-│                              │┃ workers       1                            ▓ ┃
+│                              │┃ RUN                                        ▓ ┃
+│                              │┃ connect using Browser                      ▓ ┃
+│                              │┃ base url      http://127.0.0.1:4173        ░ ┃
+│                              │┃ workers       1                            ░ ┃
 │                              │┃ headless      true                         ░ ┃
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 4 Diagnostics · 3                                                            │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · user.password reads ${… │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · card.number reads ${YA… │
-│ warning  W_SECRET_UNSET         data.yaml · line 0 · card.cvv reads ${YAM_S… │
+│ warning  W_SECRET_UNSET         data.yaml · user.password reads ${YAM_SAMPL… │
+│ warning  W_SECRET_UNSET         data.yaml · card.number reads ${YAM_SAMPLE_… │
+│ warning  W_SECRET_UNSET         data.yaml · card.cvv reads ${YAM_SAMPLE_CAR… │
 └──────────────────────────────────────────────────────────────────────────────┘
- inspector collapsed at 80 cols · press its number to open it below
+ 3 Where this comes from has no room at this width · press 3 to open it below
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  q quit

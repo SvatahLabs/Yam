@@ -24,11 +24,26 @@ import {
   InspectorSection,
   KeyValues,
   Pill,
+  Switch,
   Table,
+  DetailsButton,
+  FailureNotice,
+  FieldRow,
+  Shortened,
+  withCommands,
 } from "@svatah/yam-ui";
 import {
+  CONNECT_KINDS,
+  actionById,
   actionCommands,
+  adapterWords,
   agentTestView,
+  connectArgs,
+  failureWords,
+  NEEDS_PROJECT,
+  notReadyWords,
+  plural,
+  type ConnectKind,
   refAt,
   surfaceOutcomeView,
   type ScreenStateBase,
@@ -37,7 +52,7 @@ import {
   type SurfaceActionOffer,
   type SurfaceTreeLine,
 } from "@svatah/yam-screens";
-import { Toolbar, EmptyInspector, actionId } from "./parts.js";
+import { Breakable, Toolbar, EmptyInspector, actionId } from "./parts.js";
 import type { ScreenProps } from "./Secondary.js";
 import { acceleratorFor } from "./keys.js";
 
@@ -89,15 +104,17 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * raced selection.
    */
   const [url, setUrl] = useState("");
+  const [kind, setKind] = useState<ConnectKind>("page");
   const [adapter, setAdapter] = useState(AUTOMATIC);
   /*
-   * Visible by default (TV-A09).
-   *
-   * The runtime has taken `headed` all along and nothing offered it, so
-   * connecting from this screen drove a browser nobody could see — on the one
-   * screen whose subject is watching what happens.
+   * Without a window (owner's UAT, 2026-10-18). TV-A09 opened a browser a
+   * person could see, and what they did in it was recorded nowhere: Yam acts
+   * through the session, and only what it does is a step. So Do works from its
+   * preview, where pointing selects and the inspector acts, and a recording is
+   * everything done here. The cockpit still connects with a window, having no
+   * picture to show.
    */
-  const [headed, setHeaded] = useState(true);
+  const headed = false;
 
   /*
    * `"auto"`, not `""` (`AX-01`, and a defect found by driving the window).
@@ -112,15 +129,25 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * `AUTOMATIC` is mapped back to "say nothing" on the way to the action, which
    * is what the runtime reads as "choose for me".
    */
+  /*
+   * What can be connected to, in words, and the adapter chosen for the person
+   * (CA-X03). "Connect using" offers only the ways that suit the kind chosen,
+   * named in words, behind Advanced; Automatic picks the first that is ready.
+   */
+  const allAdapters = state.groups.flatMap((group) => group.adapters);
+  const ready = allAdapters.filter((one) => one.available).map((one) => one.adapter);
+  const kindWords = CONNECT_KINDS.find((one) => one.id === kind) ?? CONNECT_KINDS[0]!;
+  /* Unknown is not "not ready": with no answer from the broker every kind stays offered, and connecting says what happens. */
+  const kindReady = (one: (typeof CONNECT_KINDS)[number]): boolean => state.discovery !== "ready" || one.adapters.some((name) => ready.includes(name));
   const adapterOptions = [
-    { value: AUTOMATIC, label: "Automatic" },
-    ...state.groups.flatMap((group) =>
-      group.adapters.map((one) => ({
+    { value: AUTOMATIC, label: "Chosen for you" },
+    ...allAdapters
+      .filter((one) => kindWords.adapters.includes(one.adapter))
+      .map((one) => ({
         value: one.adapter,
-        label: one.available ? one.adapter : `${one.adapter} (unavailable)`,
+        label: one.available ? adapterWords(one.adapter) : `${adapterWords(one.adapter)} — not ready here`,
         disabled: !one.available,
       })),
-    ),
   ];
 
   const connect = props.actions.find((one) => one.id === "surface.connect");
@@ -162,11 +189,13 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
     // Beside the tree it is a picture of (T15).
     "surface.preview",
   ]);
-  const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id));
+  // Record and Stop recording are one control that changes: the one that cannot be pressed now is not drawn.
+  const recording = (state as { recording?: number }).recording !== undefined;
+  const notNow = recording ? "surface.record-start" : "surface.record-stop";
+  const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow);
   const doConnect = (): void =>
     props.onAction("surface.connect", {
-      url,
-      adapter: adapter === AUTOMATIC ? "" : adapter,
+      ...connectArgs(kind, url, ready, adapter === AUTOMATIC ? undefined : adapter),
       headed,
     });
 
@@ -179,51 +208,112 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
    * way out — the dead end SF-17 exists to forbid. One alert, one id.
    */
   const problem = state.problem ?? surfaceOutcomeView(props.lastOutcome?.value)?.problem;
+  const connectFailure =
+    props.lastOutcome?.id === "surface.connect" && !props.lastOutcome.ok && props.lastOutcome.message !== undefined
+      ? failureWords({ message: props.lastOutcome.message, source: "surface.connect", ...(props.lastOutcome.code === undefined ? {} : { code: props.lastOutcome.code }) })
+      : undefined;
 
   return (
     <>
-      <Toolbar state={state} actions={toolbarActions} onAction={props.onAction} />
+      <Toolbar
+        state={state}
+        actions={toolbarActions}
+        onAction={props.onAction}
+        /*
+          Record, or Stop recording while it runs, is the one button never shed
+          (owner's UAT, 2026-10-18): as the last of five secondaries, Record was
+          the first into ⌘K, and with a page open it was never on the screen.
+          An API session's primary is Send the request, drawn in its form.
+        */
+        {...(state.httpSurface ? {} : { primary: recording ? "surface.record-stop" : "surface.record-start" })}
+      />
 
       {connected ? null : (
-        <div className="sv-surfaces-connect" role="group" aria-label="Connect a surface">
-          <Field
-            id="surfaces-url"
-            label="URL"
-            value={url}
-            placeholder="http://127.0.0.1:4173"
-            monospace
-            onChange={setUrl}
-            onSubmit={doConnect}
-          />
-          <Chooser
-            id="surfaces-adapter"
-            label="Adapter"
-            value={adapter}
-            options={adapterOptions}
-            onChange={setAdapter}
-          />
-          <Checkbox
-            id="surfaces-headed"
-            label="Show the browser"
-            hint="Off runs it hidden, as a scheduled run does."
-            checked={headed}
-            onChange={setHeaded}
-          />
-          <Button
-            id="action-surface-connect"
-            label="Connect surface"
-            variant="primary"
-            {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
-            disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
-            onPress={doConnect}
-          />
+        <div className="sv-surfaces-connect" role="group" aria-label="Connect">
+          {/*
+            What to connect to, chosen in words (CA-X03): a page, an app on this
+            computer, an API, a program. The form had "URL" and "Adapter", and
+            the URL field ran under the Adapter menu (W2-33).
+          */}
+          <div className="sv-kinds" role="radiogroup" aria-label="What do you want to connect to?" id="connect-kinds">
+            <span className="sv-kinds-label" aria-hidden="true">
+              What do you want to connect to?
+            </span>
+            {CONNECT_KINDS.map((one) => (
+              <button
+                key={one.id}
+                type="button"
+                role="radio"
+                id={`connect-kind-${one.id}`}
+                aria-checked={kind === one.id}
+                className={kind === one.id ? "sv-kind active" : "sv-kind"}
+                disabled={!kindReady(one)}
+                title={kindReady(one) ? one.explain : "Not ready on this computer"}
+                onClick={() => {
+                  setKind(one.id);
+                  setAdapter(AUTOMATIC);
+                }}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+          <p className="sv-hint" id="connect-kind-explain">
+            {kindWords.explain}
+          </p>
+          <FieldRow id="connect-row" label="Connect" actionsEnd>
+            <Field
+              id="surfaces-url"
+              label={kindWords.field}
+              value={url}
+              placeholder={kindWords.placeholder}
+              monospace={kind !== "app"}
+              onChange={setUrl}
+              onSubmit={doConnect}
+            />
+            {/* After a connect that failed with a fix, the fix is the one thing to press, not Connect again (W3A-89). */}
+            <Button
+              id="action-surface-connect"
+              label="Connect"
+              variant={connectFailure?.action !== undefined && props.onFix !== undefined ? "default" : "primary"}
+              {...(connect === undefined || acceleratorFor(connect.id) === undefined ? {} : { accelerator: acceleratorFor(connect.id)! })}
+              disabled={connect === undefined ? false : !connect.availableWhen(state as never)}
+              onPress={doConnect}
+            />
+          </FieldRow>
+          {/*
+            A connect that did not work, said where the person pressed Connect
+            (CA-X07's look at the sheet): it was only on the status line, at the
+            bottom of the window. The same sentence, fix and Details (CA-X05).
+          */}
+          {connectFailure === undefined ? null : (
+            <FailureNotice
+              id="connect-failure"
+              sentence={connectFailure.sentence}
+              {...(connectFailure.action === undefined || props.onFix === undefined
+                ? {}
+                : { action: { id: "connect-failure-fix", label: connectFailure.action.label, onPress: () => props.onFix!(connectFailure.action!) } })}
+              {...(connectFailure.details === connectFailure.sentence ? {} : { details: connectFailure.details })}
+            />
+          )}
+          <details className="sv-disclosure sv-advanced" id="surfaces-advanced">
+            <summary id="surfaces-advanced-summary">Advanced</summary>
+            <div className="sv-advanced-body">
+              <Chooser
+                id="surfaces-adapter"
+                label="Connect using"
+                value={adapter}
+                options={adapterOptions}
+                onChange={setAdapter}
+              />
+            </div>
+          </details>
         </div>
       )}
 
       {state.discoveryMessage === undefined ? null : (
         <Alert id="surfaces-discovery-error" tone="abort">
-          {state.discoveryMessage} Press <b>Recheck targets</b> to try again — the connect form still
-          works and starts the broker when you use it.
+          {state.discoveryMessage}
         </Alert>
       )}
 
@@ -231,19 +321,30 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
         The SF-17 state the surface is in, and the way out of it. Never a bare
         colour and never a dead end: every one names its next action, and an
         unknown outcome offers inspection rather than a Retry.
+
+        Said as the failure catalogue says it (EX-05; W2U-56): the sentence
+        and its fix, and the broker's own words behind Details. This drew the
+        broker's message itself — "locator.click: Timeout 30000ms exceeded.
+        Call log: …", "osascript refused … (-25211)", "No session s_… here".
       */}
       {problem === undefined ? null : (
         <Alert id={`surfaces-problem-${problem.kind}`} tone="abort">
-          <b>{problem.message}</b> {problem.nextAction}.
-          {problem.nextActionId === undefined ? null : (
+          <span id="surfaces-problem-sentence">{problem.sentence}</span>
+          {problem.fix === undefined ? null : (
             <>
               {" "}
               <Button
                 id={`surfaces-problem-action`}
-                label={problem.nextAction}
+                label={problem.fix.label}
                 variant="ghost"
-                onPress={() => props.onAction(problem.nextActionId!)}
+                onPress={() => (props.onFix === undefined ? props.onAction(problem.fix!.id, problem.fix!.args ?? {}) : props.onFix(problem.fix!))}
               />
+            </>
+          )}
+          {problem.details === problem.sentence ? null : (
+            <>
+              {" "}
+              <DetailsButton id="surfaces-problem-details" details={problem.details} />
             </>
           )}
         </Alert>
@@ -254,6 +355,12 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
           <Table<SurfaceLoad["sessions"][number]>
             id="surfaces-sessions"
             label="Open sessions"
+            /*
+             * Each session a block, its state under its name (W3A-68): the
+             * pane is 220 to 340 px, and at 1100×760 a "What" of 140 px left
+             * the state's pill 2 px past the list's edge.
+             */
+            stack
             rows={[...state.sessions]}
             rowKey={(row) => row.sessionId}
             selected={state.selected ?? ""}
@@ -269,40 +376,51 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
              * have not moved. A zero state's job is to say what is missing from
              * the thing it is inside, and which action changes that.
              */
-            empty="No session is open. One appears here the moment you connect, and stays until you disconnect."
+            empty="No session is open yet. One appears here when you connect, and stays until you disconnect."
             columns={[
               {
                 key: "session",
-                header: "session",
+                header: "What",
+                floor: 140,
+                /*
+                 * Named by what it is (CA-X03): "Page · shop.example.com/pay",
+                 * not its id and adapter — and who has it, under the name, so
+                 * the list is two columns that fit its pane.
+                 */
                 cell: (row) => (
                   <span className="sv-flow-row">
-                    <span className="sv-flow-name sv-mono">{row.sessionId}</span>
-                    <span className="sv-flow-meta">
-                      {row.adapter}
-                      {row.kind === "" ? "" : ` · ${row.kind}`}
+                    <span className="sv-flow-name">
+                      <Breakable text={row.name} />
                     </span>
+                    {row.controller === undefined ? null : (
+                      <span className="sv-flow-meta">in use by {row.heldByYou ? "you" : (row.controllerSaid ?? row.controller)}</span>
+                    )}
                   </span>
                 ),
               },
               {
                 key: "status",
-                header: "status",
+                header: "State",
                 cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} />,
-              },
-              {
-                // Who is driving (SF-13, T16). A shared target is only safe to
-                // look at when a person can see who has it.
-                key: "control",
-                header: "control",
-                cell: (row) =>
-                  row.controller === undefined ? (
-                    <span className="sv-muted">{row.control}</span>
-                  ) : (
-                    <Pill tone={row.heldByYou ? "pass" : "info"} label={row.control} />
-                  ),
               },
             ]}
           />
+          {/*
+            The way to a second connection (W2U-89). Connecting selects the new
+            session, the form is drawn only while none is selected, and Connect
+            is the form's: with a page open, nothing here led to an API beside
+            it but Disconnect. This puts the form back and keeps every session.
+          */}
+          {connected ? (
+            <div className="sv-section-pad">
+              <Button
+                id="surfaces-connect-another"
+                label="Connect something else"
+                variant="ghost"
+                onPress={() => props.onParams({ ...props.params, selected: undefined, ref: undefined, snapshot: undefined })}
+              />
+            </div>
+          ) : null}
         </aside>
 
         {connected ? (
@@ -334,13 +452,13 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   const { state } = props;
   const discover = props.actions.find((one) => one.id === "surface.discover");
   const all = state.groups.flatMap((group) => group.adapters);
-  const ready = all.filter((one) => one.available);
+  const ready = new Set(all.filter((one) => one.available).map((one) => one.adapter));
   const rest = all.filter((one) => !one.available);
 
   return (
-    <div className="sv-editor" id="surfaces-discovery" aria-label="What you can connect to">
+    <div className="sv-editor sv-scroll" id="surfaces-discovery" aria-label="What you can connect to">
       <div className="sv-panel-head">
-        <h2 id="surfaces-discovery-heading">Ready here</h2>
+        <h2 id="surfaces-discovery-heading">What you can connect to here</h2>
         <span className="sv-spacer" />
         {discover === undefined ? null : (
           <Button
@@ -357,45 +475,62 @@ function Discovery(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
         <p className="sv-empty" id="surfaces-discovery-empty">
           {state.discoveryEmpty}
         </p>
-      ) : ready.length === 0 ? (
-        <p className="sv-empty" id="surfaces-ready-none">
-          Nothing on this machine is ready to drive yet. Open <b>Other ways to connect</b> below —
-          each one names the command that installs it.
-        </p>
       ) : (
-        <p id="surfaces-ready">
-          {ready.map((one) => one.adapter).join(", ")} — enter a target above and press{" "}
-          <b>Connect surface</b>. Connecting opens it and brings you back here.
-        </p>
+        /*
+         * The four kinds, each ready or not, in words (CA-X03, AX-06): what a
+         * person can connect to, not which adapters exist. "playwright, http,
+         * ax, appium, process — enter a target above" was the old sentence.
+         */
+        <ul className="sv-kind-list" id="surfaces-ready">
+          {CONNECT_KINDS.map((one) => {
+            const can = one.adapters.some((name) => ready.has(name));
+            return (
+              <li key={one.id} id={`surfaces-ready-${one.id}`}>
+                <span className="sv-kind-name">{one.label}</span>
+                <Pill tone={can ? "pass" : "neutral"} label={can ? "ready" : "not here"} />
+                <span className="sv-muted">{one.explain}</span>
+              </li>
+            );
+          })}
+          {/*
+            The whole screen, where Yam can control it (CA-K05): for agents, which
+            reach it through the decision point; Session does not connect you to
+            the screen you are already using, so it says who it is for and how.
+          */}
+          {ready.has("display") ? (
+            <li key="display" id="surfaces-ready-display">
+              <span className="sv-kind-name">The whole screen</span>
+              <Pill tone="pass" label="for agents" />
+              <span className="sv-muted">
+                An agent you connect with the computer profile can see and use it, application by application, as you allow it on Access.
+              </span>
+            </li>
+          ) : null}
+        </ul>
       )}
 
       {rest.length === 0 ? null : (
         <details className="sv-disclosure" id="surfaces-other-ways">
           {/* The summary is the control a person presses, so it is what carries an id (REQ-SURF-3). */}
-          <summary id="surfaces-other-ways-summary">Other ways to connect ({rest.length})</summary>
+          <summary id="surfaces-other-ways-summary">Not ready on this computer ({rest.length})</summary>
           <Table<SurfaceAdapterRow>
             id="surfaces-adapters-other"
-            label="Adapters that need something first"
+            label="Ways to connect that need something first"
             rows={[...rest]}
             rowKey={(row) => row.adapter}
-            empty="Nothing else to offer: every adapter this build has is ready. Enter a target above and press Connect surface."
+            empty="Every way to connect is ready here."
             columns={[
-              { key: "adapter", header: "adapter", monospace: true, cell: (row) => row.adapter },
-              {
-                key: "status",
-                header: "status",
-                cell: (row) => <Pill tone={row.pill.tone} label={row.pill.label} />,
-              },
+              { key: "adapter", header: "Way to connect", floor: 140, cell: (row) => adapterWords(row.adapter) },
               {
                 key: "needs",
-                header: "to use it",
+                header: "What it needs",
                 cell: (row) =>
                   row.install === undefined ? (
-                    <span className="sv-muted">
-                      {row.reason ?? row.prerequisites.join(", ") ?? "not available here"}
-                    </span>
+                    <span className="sv-muted">{notReadyWords(row)}</span>
                   ) : (
-                    <code className="sv-mono">{row.install}</code>
+                    <span>
+                      {notReadyWords(row)} <code className="sv-mono" data-command="true">{row.install}</code>
+                    </span>
                   ),
               },
             ]}
@@ -419,9 +554,9 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
   if (state.httpSurface) return <HttpForm {...props} />;
 
   return (
-    <div className="sv-editor" id="surfaces-tree-pane" aria-label="Current surface">
+    <div className="sv-editor" id="surfaces-tree-pane" aria-label="What you connected to">
       <div className="sv-panel-head">
-        <span>Current surface</span>
+        <span>What you connected to</span>
         <span className="sv-spacer" />
         {preview === undefined ? null : (
           /*
@@ -438,13 +573,14 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
           />
         )}
         {state.truncated ? <Pill tone="abort" label="truncated" /> : null}
-        <span className="sv-chip">{state.tree.length} controls</span>
+        {/* "1 control", not "1 controls" (W2U-86's kind). */}
+        <span className="sv-chip">{plural(state.tree.length, "control")}</span>
       </div>
       <Preview {...props} />
       {state.tree.length === 0 ? (
         <p className="sv-empty">
           Nothing to act on here yet. Press <b>Refresh and select again</b> to take a fresh
-          snapshot of what is on the surface now.
+          snapshot of what is on the page or in the app now.
         </p>
       ) : (
         <div className="sv-code" id="surfaces-tree" aria-label="Semantic tree">
@@ -453,7 +589,7 @@ function SurfaceBody(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
               key={line.ref}
               id={`surfaces-node-${slug(line.ref)}`}
               type="button"
-              className={line.selected ? "sv-code-line sv-code-current" : "sv-code-line"}
+              className={line.selected ? "sv-code-line sv-tree-line sv-code-current" : "sv-code-line sv-tree-line"}
               aria-pressed={line.selected}
               onClick={() =>
                 // The control, and the snapshot it was chosen from (SF-10).
@@ -494,11 +630,16 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
   const preview = state.preview;
   if (preview === undefined) return null;
   if (!preview.shown) {
+    // In words, with what the adapter said behind Details (W2U-56).
     return (
       <p className="sv-empty" id="surfaces-preview-unavailable">
-        No picture: {preview.message}
-        {preview.problem === undefined ? "" : ` ${preview.problem.nextAction}.`} The tree below is the
-        whole surface either way.
+        No picture: {withCommands(preview.message)} The tree below is the whole page or app either way.
+        {preview.details === undefined ? null : (
+          <>
+            {" "}
+            <DetailsButton id="surfaces-preview-details" details={preview.details} />
+          </>
+        )}
       </p>
     );
   }
@@ -536,7 +677,7 @@ function Preview(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element | null
           src={preview.src}
           width={preview.width}
           height={preview.height}
-          alt="A picture of the surface. Choose a control from the tree below to select it without a pointer."
+          alt="A picture of what you connected to. Choose a control from the tree below to select it without a pointer."
           draggable={false}
         />
         {selected?.box === undefined ? null : (
@@ -599,10 +740,11 @@ function HttpForm(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.Element {
           onPress={send}
         />
       </div>
+      {/* What you connect to and how, in the glossary's words (W2U-62): an API, not an HTTP target; not an adapter. */}
       <p className="sv-card">
-        An HTTP target has no controls to click: its tree is empty and an action on an element is
-        refused. This sends the request through the same adapter an <span className="sv-mono">api</span>{" "}
-        step uses, so what is sent here is what a run would send.
+        An API has no controls to click, so there is nothing here to choose and an action on a
+        control is refused. This sends the request the way an <span className="sv-mono">api</span> step
+        in a flow sends it, so what is sent here is what a run would send.
       </p>
       <LastResult {...props} />
     </div>
@@ -713,8 +855,8 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
           rather than repeating what it is inside.
         */}
         <EmptyInspector id="inspector-empty" title="Nothing selected">
-          Choose an open session to inspect it, or connect a new surface. Nothing here needs a
-          project.
+          Choose an open session to see it here, or connect to a page, an app, an API or a program.
+          Nothing here needs a project.
         </EmptyInspector>
         <AgentPanel {...props} collapsed />
       </>
@@ -753,12 +895,16 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
       <InspectorSection id="inspector-session" title="Session">
         <KeyValues
           rows={[
-            { key: "Session", value: <span className="sv-mono">{session.sessionId}</span> },
-            { key: "Adapter", value: <span className="sv-mono">{session.adapter}</span> },
-            { key: "Kind", value: session.kind === "" ? "—" : session.kind },
-            { key: "Status", value: <Pill tone={session.pill.tone} label={session.pill.label} /> },
+            { key: "What", value: <Breakable text={session.name} /> },
+            { key: "Connected using", value: adapterWords(session.adapter) },
+            { key: "State", value: <Pill tone={session.pill.tone} label={session.pill.label} /> },
             {
-              key: "Control",
+              key: "For a script",
+              // The id, for a script or a report, a hover away and behind Copy (EX-04).
+              value: <Shortened id="inspector-session-copy-id" label="Copy id" value={session.sessionId} shown="this session's id" />,
+            },
+            {
+              key: "In use by",
               value: (
                 <Pill tone={session.heldByYou ? "pass" : session.controller === undefined ? "neutral" : "info"}
                   label={session.control} />
@@ -789,7 +935,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
 
       {state.httpSurface ? null : state.element === undefined ? (
         <EmptyInspector id="inspector-select" title="Selected">
-          Click a control in the tree to act on it. The tree is the surface as the adapter sees it,
+          Click a control in the tree to act on it. The tree is the page or app as Yam reads it,
           so what is listed is what can be addressed.
         </EmptyInspector>
       ) : (
@@ -919,7 +1065,7 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
                 </pre>
                 <ul className="sv-notes" id="surfaces-copy-notes">
                   {commands.notes.map((note) => (
-                    <li key={note}>{note}</li>
+                    <li key={note}>{withCommands(note)}</li>
                   ))}
                 </ul>
               </details>
@@ -941,13 +1087,27 @@ export function SurfacesInspector(props: ScreenProps<DrawnSurfaceLoad>): React.J
           <span className="sv-mono">proposals/</span> for review. No flow is written and nothing is
           run. Every binding it proposes is <b>unverified</b> until you verify it.
         </p>
-        <div className="sv-inspector-actions">
-          <Button
-            id="action-surface-save-automation"
-            label="Save as automation"
-            onPress={() => props.onAction("surface.save-automation")}
-          />
-        </div>
+        {/*
+          With no project open, the sentence and the way to open one, not a
+          button that refuses once pressed (W2U-91): it was offered, and said
+          "none is open" only after a person had done what it was to save.
+        */}
+        {props.projectOpen === false ? (
+          <p className="sv-card" id="inspector-promote-needs-project">
+            {NEEDS_PROJECT.save}{" "}
+            {props.onOpenProject === undefined ? null : (
+              <Button id="inspector-promote-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
+            )}
+          </p>
+        ) : (
+          <div className="sv-inspector-actions">
+            <Button
+              id="action-surface-save-automation"
+              label="Save as automation"
+              onPress={() => props.onAction("surface.save-automation")}
+            />
+          </div>
+        )}
       </InspectorSection>
 
       <AgentPanel {...props} />
@@ -968,6 +1128,26 @@ function AgentPanel(
 ): React.JSX.Element {
   const { agent } = props.state;
   const [copied, setCopied] = useState(false);
+  // Whether the agent may ask to use this computer (design §16.5 step 1): which configuration is copied.
+  const [computer, setComputer] = useState(false);
+  /*
+   * Paired (PA-16, design §16.5): the configuration the broker answered, bound
+   * to an agent record with its own credential. Until the person pairs one,
+   * the bare configuration, which connects an unpaired agent.
+   */
+  const pairing =
+    props.lastOutcome?.id === "access.pair" && props.lastOutcome.ok
+      ? (props.lastOutcome.value as { agent?: { id?: string; name?: string }; configuration?: unknown } | undefined)
+      : undefined;
+  const config =
+    pairing?.configuration !== undefined ? JSON.stringify(pairing.configuration, null, 2) : computer ? agent.computerConfig : agent.config;
+  /*
+   * Pairing raises access (design §10.2; W2U-44): with an agent able to see or
+   * drive Yam, it could pair itself here and ask as that paired agent — no
+   * "not paired" mark, and Allow always offered. So the button is inert then,
+   * says why, and points to where a person pairs one: a terminal.
+   */
+  const unpairable = props.unavailable?.("access.pair");
   /*
    * What the last test verified, when there has been one; until then, what
    * loading checked and what it did not (T16). The words are the model's.
@@ -984,33 +1164,53 @@ function AgentPanel(
    * and it opens itself once a session exists — which is the moment the
    * configuration describes something real.
    */
-  const Section = ({ children }: { children: React.ReactNode }): React.JSX.Element =>
-    props.collapsed === true ? (
-      <details className="sv-disclosure" id="inspector-agent">
-        <summary id="inspector-agent-summary">Connect an agent</summary>
-        {children}
-      </details>
-    ) : (
-      <InspectorSection id="inspector-agent" title="Connect an agent">
-        {children}
-      </InspectorSection>
-    );
-  return (
-    <Section>
+  /*
+   * The wrapper is chosen here, not by a component made in this render
+   * (W2-49): one made here is a new component each render, so React replaced
+   * the disclosure whenever the inspector drew again — an agent connecting, a
+   * request, any answer — and it closed under a person who had opened it.
+   */
+  const body = (
+    <>
       <p className="sv-card">
         Any compatible MCP client reaches these same sessions with this configuration. An agent and
-        a person share one broker, so a session either opens is one both can see.
+        you share one copy of Yam, so a session either of you opens is one both can see.
+      </p>
+      <Switch
+        id="agent-computer-profile"
+        label="It may ask to use this computer"
+        checked={computer}
+        hint="Screen, pointer and keys, one application at a time, each asked of you first."
+        onChange={(on) => {
+          setComputer(on);
+          setCopied(false);
+        }}
+      />
+      <p className="sv-card" id="agent-pairing">
+        {pairing?.agent?.name !== undefined
+          ? `Paired as ${pairing.agent.name}. This configuration carries its credential: keep it in that agent's own settings. What it is allowed follows it across restarts, and only a paired agent can be allowed always.`
+          : "Unpaired, an agent is known by the name its client gives, which any client can give. Pair it to give it a name of its own and permissions that last."}
       </p>
       <pre className="sv-block" id="agent-mcp-config" aria-label="MCP configuration">
-        {agent.config}
+        {config}
       </pre>
       <div className="sv-inspector-actions">
         <Button
           id="agent-copy-config"
           label={copied ? "Copied" : "Copy configuration"}
           onPress={() => {
-            void navigator.clipboard?.writeText(agent.config).catch(() => undefined);
+            void navigator.clipboard?.writeText(config).catch(() => undefined);
             setCopied(true);
+          }}
+        />
+        <Button
+          id="action-access-pair"
+          label="Pair an agent"
+          disabled={unpairable !== undefined}
+          {...(unpairable === undefined ? {} : { title: unpairable })}
+          onPress={() => {
+            setCopied(false);
+            props.onAction("access.pair", computer ? { profile: "computer" } : {});
           }}
         />
         <Button
@@ -1019,10 +1219,15 @@ function AgentPanel(
           onPress={() => props.onAction("surface.test-agent")}
         />
       </div>
+      {unpairable === undefined ? null : (
+        <p className="sv-card" id="agent-pair-inert">
+          {unpairable} To pair one, run <code className="sv-mono">{actionById("access.pair")?.cli}</code> in a terminal of your own.
+        </p>
+      )}
       <KeyValues
         rows={[
           {
-            key: "Broker",
+            key: "Yam, for agents",
             value: (
               <Pill
                 tone={agent.brokerReady ? "pass" : "abort"}
@@ -1034,9 +1239,19 @@ function AgentPanel(
             key: "MCP server",
             value: <Pill tone={handshake.tone} label={handshake.label} />,
           },
-          ...checks.map((one, at) => ({ key: at === 0 ? "Checked" : " ", value: one })),
+          ...checks.map((one, at) => ({ key: at === 0 ? "Checked" : " ", value: withCommands(one) })),
         ]}
       />
-    </Section>
+    </>
+  );
+  return props.collapsed === true ? (
+    <details className="sv-disclosure" id="inspector-agent">
+      <summary id="inspector-agent-summary">Connect an agent</summary>
+      {body}
+    </details>
+  ) : (
+    <InspectorSection id="inspector-agent" title="Connect an agent">
+      {body}
+    </InspectorSection>
   );
 }

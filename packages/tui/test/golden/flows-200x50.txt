@@ -1,9 +1,9 @@
- yam Flows  yam-fixtures  http://127.0.0.1:55702                                                                                         7 files · 22 stories · 30 bindings, 1 unverified  live  200×50
- s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  t Settings
+ yam Flows  yam-fixtures                                                                                                                 7 files · 22 stories · 30 bindings, 1 unverified  live  200×50
+ s Session  f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌──────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌────────────────────────────────────────┐
 │ 1 Flows                      │┃ 2 flows/guards-and-compensation.flow                                                                                       ┃│ 3 Inspect                              │
-│ booking-compensa… not run    │┃ ▌  1   // Guards and compensation, end to end (T5.4, REQ-LANG-14, REQ-AUTO-1, 4).                                        ▓ ┃│ no step selected · press ↑↓ to choose… │
-│ booking-workflow… not run    │┃   2   //                                                                                                                 ▓ ┃│                                        │
+│ booking-compensa… not run    │┃ ▌  1   // Guards and compensation, end to end (T5.4, REQ-LANG-14, REQ-AUTO-1, 4).                                        ▓ ┃│ no step selected · press ↑↓ to choose  │
+│ booking-workflow… not run    │┃   2   //                                                                                                                 ▓ ┃│ one                                    │
 │ execution.flow    not run    │┃   3   // `booking-compensation.flow` beside this one is the *policy* showcase and is a                                   ▓ ┃│                                        │
 │ gua… aborted    run 12 h ago │┃   4   // faithful sibling of `execution.flow`. This file is the one that demonstrates                                    ▓ ┃│                                        │
 │ natural_language… not run    │┃   5   // the two guarantees T5.4 is about, on the smallest thing that can show them:                                     ▓ ┃│                                        │
@@ -29,7 +29,7 @@
 │                              │┃  25     // False the other way round: `Unless` runs the step when the predicate fails.                                   ▓ ┃│                                        │
 │                              │┃  26     Unless {status} is "Confirmed", Click the cancel booking button                                  tier 1 · bound  ▓ ┃│                                        │
 │                              │┃  27     // True: the element the step acts on is there.                                                                  ▓ ┃│                                        │
-│                              │┃  28     Only if the Book now button is visible, Click the Book now button                                tier 1 · bound  ▓ ┃│                                        │
+│                              │┃  28     Only if the Book now button is visible, Click the Book now button                                tier 1 · bound  ░ ┃│                                        │
 │                              │┃  29     The booking result should say "Slot booked."                                                     tier 1 · bound  ░ ┃│                                        │
 │                              │┃  30                                                                                                                      ░ ┃│                                        │
 │                              │┃  31   // ── compensation ──────────────────────────────────────────────────────────────                                  ░ ┃│                                        │
@@ -44,7 +44,7 @@
 └──────────────────────────────┘┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛└────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Lint                                                                                                                                                                                               │
-│ 0     W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                          │
-│ 0     W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                         │
+│       W_SECRET_UNSET         user.password reads ${YAM_SAMPLE_PASSWORD}, which is not set. Compiling does not need the value; running will.                                                        ▓ │
+│       W_SECRET_UNSET         card.number reads ${YAM_SAMPLE_CARD_NUMBER}, which is not set. Compiling does not need the value; running will.                                                       ░ │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ^K commands  1-4 pane  Tab next  j k move  Enter open  [ ] screen  r run the selected flow  R record a flow from what you do  b bind the selected flow's targets  h heal the last run  q quit

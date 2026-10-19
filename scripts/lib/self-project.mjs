@@ -51,3 +51,34 @@ export function copyProjectParts(from, to, names) {
   }
   return skipped;
 }
+
+/**
+ * The self project's configuration for a copy whose app runs on a profile and a
+ * broker of its own (W2U-40).
+ *
+ * `app.launch` is how `yam record`, `yam run` and `yam eval self` start the
+ * packaged app for the self flows, through LaunchServices — which hands the app
+ * none of the caller's environment. A copy that left `app.launch` as it was ran
+ * the app on the person's own profile, broker state and stop registry, whatever
+ * the script around it had been given; and the flows open "the first recent
+ * project", which on the person's profile is whatever they opened last. This
+ * writes the bundle as an absolute path, since the copy's root is somewhere
+ * else, and gives the launch the profile's `--user-data-dir` and its broker's
+ * variables. A configuration without the keys to put them in is refused rather
+ * than copied without them.
+ */
+export function launchedOn(config, { bundle, args, env }) {
+  const bundleLine = /^( *)bundle: ".*"$/m;
+  const envLine = /^( *)env:$/m;
+  if (!bundleLine.test(config) || !envLine.test(config) || /^ *args:/m.test(config)) {
+    throw new Error(
+      "The self project's configuration has no `app.launch.bundle` and `app.launch.env` (and no `args`) " +
+        "to give a profile and a broker of its own, so its copy was not written without them.",
+    );
+  }
+  return config
+    .replace(bundleLine, (_, indent) => `${indent}bundle: ${JSON.stringify(bundle)}\n${indent}args: ${JSON.stringify(args)}`)
+    .replace(envLine, (line, indent) =>
+      [line, ...Object.entries(env).map(([name, value]) => `${indent}  ${name}: ${JSON.stringify(value)}`)].join("\n"),
+    );
+}

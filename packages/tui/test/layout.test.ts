@@ -23,10 +23,15 @@ import { describe, expect, it } from "vitest";
 import {
   INSPECTOR_MIN_COLUMNS,
   budget,
+  columnsOf,
   drawnWidth,
   footerFor,
   layoutFor,
   sizeOf,
+  sliceColumns,
+  unmarked,
+  wrap,
+  wrapArguments,
   type Sized,
 } from "../src/layout.js";
 
@@ -172,19 +177,38 @@ describe("the footer fits the terminal (P10-F9)", () => {
     { key: "⇧R", label: "resume from the failing step" },
   ];
 
-  it("never asks for more than the terminal has, at any width", () => {
-    for (let columns = 40; columns <= 400; columns += 1) {
+  /*
+   * W3A-87: the six keys and `q` are 73 columns, and the footer kept them
+   * "however narrow the terminal is" — so from 60 to 72 columns, sizes the
+   * cockpit is drawn at, the terminal cut it, and what went was `[ ] screen`
+   * and `q quit`. This allowed 73 at any width.
+   */
+  it("never asks for more than the terminal has, down to the cockpit's least width", () => {
+    for (let columns = 60; columns <= 400; columns += 1) {
       const keys = footerFor(columns, actions);
       const drawn = keys.reduce((sum, one) => sum + one.key.length + 1 + one.label.length + 2, -2);
-      expect(drawn, `the footer drew ${drawn} on ${columns}`).toBeLessThanOrEqual(
-        Math.max(columns, 73),
-      );
+      expect(drawn, `the footer drew ${drawn} on ${columns}`).toBeLessThanOrEqual(columns);
     }
   });
 
-  it("keeps the six keys and `q` however narrow the terminal is", () => {
-    const keys = footerFor(40, actions).map((one) => one.key);
-    expect(keys).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "q"]);
+  it("keeps the six keys and `q` where they fit", () => {
+    expect(footerFor(73, actions).map((one) => one.key)).toEqual(["^K", "1-4", "Tab", "j k", "Enter", "[ ]", "q"]);
+  });
+
+  it("narrower, leaves out the keys that repeat another way, says where every key is, and keeps `q` (W3A-87)", () => {
+    for (const columns of [60, 72]) {
+      const keys = footerFor(columns, []);
+      expect(keys.map((one) => one.key), `${columns} columns`).toEqual(["^K", "1-4", "j k", "Enter", "?", "q"]);
+      expect(keys.find((one) => one.key === "?")?.label).toBe("keys");
+    }
+    // A screen's own Enter is a longer word: Runs' "open run" at 60 columns, and then the arrows do what j k does.
+    expect(footerFor(60, [{ key: "Enter", label: "Open the selected run", footer: "open run" }]).map((one) => `${one.key} ${one.label}`)).toEqual([
+      "^K commands",
+      "1-4 pane",
+      "Enter open run",
+      "? keys",
+      "q quit",
+    ]);
   });
 
   it("prints a key as it is bound, so `r` and `R` are two keys", () => {
@@ -215,9 +239,82 @@ describe("the footer fits the terminal (P10-F9)", () => {
     expect(keys.at(-1)).toBe("q");
   });
 
+  it("draws one Enter, saying what Enter does on this screen, and never the byte (W2U-34)", () => {
+    /*
+     * API binds Enter to send the request. The footer said "Enter open", then
+     * printed API's binding beside it with its key as a bare carriage return.
+     */
+    for (const columns of [80, 120, 200]) {
+      const keys = footerFor(columns, [{ key: "Enter", label: "Send the request", footer: "send" }]);
+      expect(keys.filter((one) => one.key === "Enter"), `${columns} columns`).toEqual([{ key: "Enter", label: "send" }]);
+      // eslint-disable-next-line no-control-regex -- a key printed as a control character is what this finds
+      expect(keys.some((one) => /[\u0000-\u001F]/.test(one.key)), `${columns} columns`).toBe(false);
+    }
+  });
+
   it("takes some but not all of them on a hundred columns", () => {
     const keys = footerFor(100, actions);
     expect(keys.length).toBeGreaterThan(7);
     expect(keys.length).toBeLessThan(7 + actions.length);
+  });
+});
+
+describe("a command the model marks is drawn as its words (W2U-17)", () => {
+  it("drops the marks a document would have read, and keeps every word", () => {
+    expect(unmarked("Run `yam bindings prune` from a terminal; the service has no route for it.")).toBe(
+      "Run yam bindings prune from a terminal; the service has no route for it.",
+    );
+    expect(unmarked("Nothing is waiting for you.")).toBe("Nothing is waiting for you.");
+  });
+});
+
+describe("text that does not fit is wrapped, never cut (W2-14)", () => {
+  it("never draws a line wider than it was given, and keeps every character but the spaces it broke at", () => {
+    const next = random(14);
+    const words = ["start", "/opt/homebrew/Cellar/node/22.0/bin/node", "--target", "https://good.example@evil.example/collect", "a", "", "use", "Terminal"];
+    for (let run = 0; run < 2_000; run += 1) {
+      const text = Array.from({ length: 1 + Math.floor(next() * 12) }, () => words[Math.floor(next() * words.length)]!).join(" ");
+      const width = 1 + Math.floor(next() * 60);
+      const lines = wrap(text, width);
+      for (const line of lines) expect(line.length, `${width}: "${line}"`).toBeLessThanOrEqual(width);
+      expect(lines.join("").replace(/ /g, ""), `${width}: "${text}"`).toBe(text.replace(/ /g, ""));
+    }
+  });
+
+  it("breaks at a space where there is one, and inside a word only when the word is wider than the line", () => {
+    expect(wrap("use Terminal and Safari", 12)).toEqual(["use Terminal", "and Safari"]);
+    expect(wrap("open https://good.example@evil.example/collect", 20)).toEqual(["open", "https://good.example", "@evil.example/collec", "t"]);
+    expect(wrap("", 10)).toEqual([""]);
+  });
+});
+
+/*
+ * W3A-50: a terminal gives a wide character two columns, and every width here
+ * counted UTF-16 units. "通义灵码" is four units and eight columns.
+ */
+describe("a wide character takes two columns (W3A-50)", () => {
+  it("wraps by the columns a terminal gives, a whole character at a time", () => {
+    const lines = wrap("通义灵码 is using Microsoft Excel", 10);
+    for (const line of lines) expect(columnsOf(line), line).toBeLessThanOrEqual(10);
+    expect(lines.join("").replace(/ /g, "")).toBe("通义灵码isusingMicrosoftExcel");
+    expect(wrap("通义灵码", 5)).toEqual(["通义", "灵码"]);
+    // One character a row, even where a row is narrower than the character.
+    expect(wrap("通义", 1)).toEqual(["通", "义"]);
+  });
+
+  it("wraps an ask by the columns a terminal gives, and never splits an argument that fits", () => {
+    const rows = wrapArguments("use the app 微信 and 通义灵码", 12);
+    for (const row of rows) expect(columnsOf(row), row).toBeLessThanOrEqual(12);
+    expect(rows).toEqual(["use the app", "微信 and", "通义灵码"]);
+  });
+
+  it("gives a cell with no width the columns its text takes", () => {
+    expect(budget([{ text: "通义灵码" }, { text: "x", grow: true }], 20)).toEqual([8, 11]);
+  });
+
+  it("cuts in whole characters", () => {
+    expect(sliceColumns("通义灵码", 5)).toBe("通义");
+    expect(sliceColumns("🤖🤖 Robot", 3)).toBe("🤖");
+    expect(columnsOf("通义灵码 (MCP)")).toBe(14);
   });
 });

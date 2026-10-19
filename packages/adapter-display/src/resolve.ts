@@ -1,0 +1,459 @@
+/**
+ * Resolved first, then run (computer-control design §12.1).
+ *
+ * Before any event is injected the whole batch is resolved: every point
+ * mapped from its frame to the display and checked to be on it, the
+ * application the frame recorded at each point kept beside it for the
+ * staleness check at injection (§11.3), every key name parsed, and what each
+ * event needs beyond pointing and typing — `input.system` for a reserved
+ * chord, `clipboard.read` for a paste chord and the X11 middle click,
+ * `clipboard.write` for copy and cut — checked against the guard set. If
+ * anything is wrong, nothing is sent: the first event that is wrong is
+ * refused and every other is `not-run`.
+ */
+import type { DisplayPoint as WirePoint, InputEvent, InputModifier, InputOutcome } from "@svatah/yam-schema";
+import { inFrame, onMonitor, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
+import { MODIFIER_KEYSYMS, UnknownKey, chordNeeds, keysymOf, modifierOf, parseChord, parseKeys } from "./keys.js";
+import type { GuardSet } from "./scope.js";
+import type { InputHit, InputPlan, InputRun, PlannedApplication } from "@svatah/yam-surface";
+import type { DisplayDriver, DriverBatch, DriverEvent, Expectation, HitTest } from "./driver.js";
+import type { DisplayPoint, Monitor, WindowInfo } from "./types.js";
+
+export interface ResolveContext {
+  readonly monitors: readonly Monitor[];
+  /** The frame the batch's points are in: the one it names, or the latest. */
+  readonly frame?: FrameRecord;
+  readonly guard: GuardSet;
+  /** Compare the window under a point, not only its application (design §11.3). */
+  readonly strict?: boolean;
+}
+
+export interface Refusal {
+  readonly index: number;
+  readonly code: "INVALID_ARGUMENT" | "PERMISSION_REQUIRED" | "STALE_REFERENCE" | "RATE_LIMITED";
+  readonly message: string;
+  readonly next?: { readonly kind: "screenshot" };
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
+export type Resolved = { readonly batch: DriverBatch } | { readonly refused: Refusal };
+
+class Refused extends Error {
+  constructor(readonly refusal: Omit<Refusal, "index">) {
+    super(refusal.message);
+  }
+}
+
+const modifiers = (names: readonly InputModifier[] | undefined): string[] => (names ?? []).map((one) => MODIFIER_KEYSYMS[one]);
+
+function needs(guard: GuardSet, permissions: ReadonlyArray<"input.system" | "clipboard.read" | "clipboard.write">, what: string): void {
+  const missing = permissions.filter((one) => (one === "input.system" ? guard.system !== true : one === "clipboard.read" ? guard.clipboardRead !== true : guard.clipboardWrite !== true));
+  if (missing.length === 0) return;
+  const words: Record<string, string> = {
+    "input.system": "press keys the system or the window manager uses for itself",
+    "clipboard.read": "read the clipboard",
+    "clipboard.write": "change the clipboard",
+  };
+  throw new Refused({
+    code: "PERMISSION_REQUIRED",
+    message: `${what} needs permission to ${missing.map((one) => words[one]).join(" and ")}. Nothing was sent.`,
+    details: { kind: "grant", permissions: missing },
+  });
+}
+
+function keysOf(text: string): string[][] {
+  try {
+    return parseKeys(text).map((chord) => [...chord]);
+  } catch (error) {
+    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: error.message, details: { key: error.key, suggestions: error.suggestions } });
+    throw error;
+  }
+}
+
+function oneKey(text: string): string {
+  try {
+    const chord = parseChord(text);
+    if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `"${text}" is a chord; press and release one key at a time. Nothing was sent.` });
+    return chord[0]!;
+  } catch (error) {
+    if (error instanceof UnknownKey) throw new Refused({ code: "INVALID_ARGUMENT", message: error.message, details: { key: error.key, suggestions: error.suggestions } });
+    throw error;
+  }
+}
+
+/**
+ * The modifiers a batch holds down with `keyDown`, in the order pressed, joined to a chord: a chord's
+ * other keys can come from an earlier event. `ctrl+alt+t` is the same chord whether one `key` event
+ * presses it or `keyDown ctrl`, `keyDown alt` and `key t` do, and it needs the same permission.
+ */
+function withHeld(held: readonly string[], chord: readonly string[]): string[] {
+  return [...held.filter((one) => !chord.includes(one)), ...chord];
+}
+const heldWords = (held: readonly string[]): string => held.map((one) => modifierOf(one) ?? one).join("+");
+const asked = (text: string, held: readonly string[]): string => (held.length === 0 ? `"${text}"` : `"${text}" with ${heldWords(held)} held down`);
+
+/** The display point a wire point means, and what the frame recorded there. */
+function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expect?: Expectation } {
+  if ("space" in point) {
+    const monitor = point.display === "primary" ? ctx.monitors[0] : ctx.monitors.find((one) => one.id === point.display);
+    if (monitor === undefined) throw new Refused({ code: "INVALID_ARGUMENT", message: `There is no display called ${point.display} here. Nothing was sent.` });
+    if (!onMonitor(monitor, point)) throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display. Nothing was sent.` });
+    return { at: { x: point.x, y: point.y } };
+  }
+  const record = ctx.frame;
+  if (record === undefined) {
+    throw new Refused({ code: "STALE_REFERENCE", message: "There is no screenshot to point into yet. Take a screenshot, then point into it. Nothing was sent.", next: { kind: "screenshot" }, details: { kind: "frame" } });
+  }
+  if (!inFrame(record.frame, point)) {
+    throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not inside the ${String(record.frame.width)}×${String(record.frame.height)} screenshot. Nothing was sent.` });
+  }
+  const at = toDisplay(record.frame, point);
+  const monitor = ctx.monitors.find((one) => one.id === record.frame.display) ?? ctx.monitors[0];
+  if (monitor === undefined || !onMonitor(monitor, at)) {
+    throw new Refused({ code: "INVALID_ARGUMENT", message: `(${String(point.x)}, ${String(point.y)}) is not on the display any more. Take a new screenshot. Nothing was sent.`, next: { kind: "screenshot" } });
+  }
+  const there = windowAt(record.windows, at);
+  const owner = there?.owner;
+  const expect: Expectation = {
+    ...(owner === undefined ? {} : { owner: { pid: owner.pid, ...(owner.start === undefined ? {} : { start: owner.start }) } }),
+    ...(ctx.strict === true ? { window: there?.id ?? "root" } : {}),
+  };
+  return { at, expect };
+}
+
+function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): DriverEvent {
+  switch (event.type) {
+    case "move": {
+      const { at, expect } = place(event.at, ctx);
+      return { type: "move", at, ...(expect === undefined ? {} : { expect }) };
+    }
+    case "click": {
+      const button = event.button ?? "left";
+      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes on Linux,");
+      const placed = event.at === undefined ? undefined : place(event.at, ctx);
+      return { type: "click", button, count: event.count ?? 1, modifiers: modifiers(event.modifiers), ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
+    }
+    case "down":
+    case "up": {
+      const button = event.button ?? "left";
+      if (button === "middle") needs(ctx.guard, ["clipboard.read"], "A middle click, which pastes on Linux,");
+      const placed = event.at === undefined ? undefined : place(event.at, ctx);
+      return { type: event.type, button, ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
+    }
+    case "drag": {
+      const from = place(event.from, ctx);
+      const to = place(event.to, ctx);
+      return { type: "drag", button: "left", from: from.at, to: to.at, modifiers: modifiers(event.modifiers), ...(from.expect === undefined ? {} : { expect: from.expect }), ...(to.expect === undefined ? {} : { expectEnd: to.expect }) };
+    }
+    case "scroll": {
+      const placed = event.at === undefined ? undefined : place(event.at, ctx);
+      return { type: "scroll", direction: event.direction, amount: event.amount, modifiers: modifiers(event.modifiers), ...(placed === undefined ? {} : { at: placed.at, ...(placed.expect === undefined ? {} : { expect: placed.expect }) }) };
+    }
+    case "type":
+      // Typed with modifiers held down, each character is a chord: ctrl held and "v" typed is a paste.
+      if (held.length > 0) for (const ch of new Set(event.text)) needs(ctx.guard, chordNeeds(withHeld(held, [ch === " " ? "space" : ch])), asked(event.text, held));
+      return { type: "type", text: event.text };
+    case "key": {
+      const chords = keysOf(event.keys);
+      for (const chord of chords) needs(ctx.guard, chordNeeds(withHeld(held, chord)), asked(event.keys, held));
+      return { type: "key", chords, repeat: event.repeat ?? 1 };
+    }
+    case "keyDown": {
+      const keysym = oneKey(event.key);
+      needs(ctx.guard, chordNeeds(withHeld(held, [keysym])), asked(event.key, held));
+      if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
+      return { type: "keyDown", keysym };
+    }
+    case "keyUp": {
+      const keysym = oneKey(event.key);
+      const at = held.indexOf(keysym);
+      if (at !== -1) held.splice(at, 1);
+      return { type: "keyUp", keysym };
+    }
+    case "hold": {
+      const chord = keysOf(event.keys);
+      if (chord.length !== 1) throw new Refused({ code: "INVALID_ARGUMENT", message: `Hold one chord at a time; "${event.keys}" is a sequence. Nothing was sent.` });
+      needs(ctx.guard, chordNeeds(withHeld(held, chord[0]!)), asked(event.keys, held));
+      return { type: "hold", keysyms: chord[0]!, durationMs: event.durationMs };
+    }
+    case "wait":
+      return { type: "wait", durationMs: event.durationMs };
+  }
+}
+
+/** Resolve a batch, or refuse it before anything is sent. */
+export function resolveBatch(events: readonly InputEvent[], ctx: ResolveContext): Resolved {
+  const resolved: DriverEvent[] = [];
+  // What keyDown holds through the batch, so a chord spelt across events is judged as the chord it is.
+  const held: string[] = [];
+  for (const [index, event] of events.entries()) {
+    try {
+      resolved.push(resolveOne(event, ctx, held));
+    } catch (error) {
+      if (error instanceof Refused) return { refused: { index, ...error.refusal } };
+      throw error;
+    }
+  }
+  return { batch: { events: resolved, guard: ctx.guard, typingDelayMs: TYPING_DELAY_MS } };
+}
+
+/** Every permission a batch could need beyond pointing and typing, all given: for planning, which asks rather than refuses. */
+const EVERYTHING: GuardSet = { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {}, system: true, clipboardRead: true, clipboardWrite: true };
+
+/** What one event needs beyond pointing and typing, as `resolveOne` would refuse it without. */
+function needsOf(event: InputEvent, held: string[]): Array<"input.system" | "clipboard.read" | "clipboard.write"> {
+  const out = new Set<"input.system" | "clipboard.read" | "clipboard.write">();
+  const add = (chord: readonly string[]): void => {
+    for (const one of chordNeeds(withHeld(held, chord))) out.add(one);
+  };
+  switch (event.type) {
+    case "click":
+    case "down":
+    case "up":
+      if ((event.button ?? "left") === "middle") out.add("clipboard.read");
+      break;
+    case "type":
+      if (held.length > 0) for (const ch of new Set(event.text)) add([ch === " " ? "space" : ch]);
+      break;
+    case "key":
+      for (const chord of parseKeys(event.keys)) add(chord);
+      break;
+    case "keyDown": {
+      const keysym = parseChord(event.key)[0]!;
+      add([keysym]);
+      if (modifierOf(keysym) !== undefined && !held.includes(keysym)) held.push(keysym);
+      break;
+    }
+    case "keyUp": {
+      const keysym = parseChord(event.key)[0]!;
+      const at = held.indexOf(keysym);
+      if (at !== -1) held.splice(at, 1);
+      break;
+    }
+    case "hold":
+      add(parseKeys(event.keys)[0] ?? []);
+      break;
+    default:
+      break;
+  }
+  return [...out];
+}
+
+/** Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. */
+export interface PlanContext extends Omit<ResolveContext, "guard"> {
+  /** The window with the keyboard now: where key events before any pointer event go. */
+  readonly focused?: WindowInfo;
+  /** What is under a display point now: for a pointer event that names no point, where the pointer is. */
+  readonly under?: (point: DisplayPoint) => Promise<WindowInfo | undefined>;
+  /** Where the pointer is now, in display units. */
+  readonly pointer?: () => Promise<DisplayPoint>;
+}
+
+/**
+ * What a batch would do, resolved before anything is sent (design §12.1), for
+ * the decision point: the application under every point — from the frame the
+ * batch points into, as the driver will check it — the application with the
+ * keyboard for each key event (the focused one before any pointer event; the
+ * one a pointer event lands on after it), what each event needs beyond
+ * pointing and typing, and the text it types. A batch that would be refused
+ * before anything is sent — no screenshot to point into, a point off the
+ * frame, an unknown key — is answered refused here too, before anything is
+ * asked.
+ */
+export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">> {
+  const resolved = resolveBatch(events, { ...ctx, guard: EVERYTHING });
+  if ("refused" in resolved) {
+    const { index, code, message, next, details } = resolved.refused;
+    return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications: [], events: [], refused: { index, code, message, ...(next === undefined ? {} : { next }), ...(details === undefined ? {} : { details }) } };
+  }
+  const applications: PlannedApplication[] = [];
+  const indexOf = (window: WindowInfo | undefined): number | null => {
+    const owner = window?.owner;
+    if (owner === undefined) return null;
+    const known = applications.findIndex((one) => one.pid === owner.pid && one.start === owner.start);
+    if (known !== -1) return known;
+    applications.push({
+      pid: owner.pid,
+      ...(owner.start === undefined ? {} : { start: owner.start }),
+      ...(owner.executable === undefined ? {} : { executable: owner.executable }),
+      ...(owner.name === undefined ? {} : { name: owner.name }),
+      ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
+      ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
+    });
+    return applications.length - 1;
+  };
+  const at = async (point: DisplayPoint | undefined): Promise<number | null> => {
+    if (point !== undefined) return indexOf(ctx.frame === undefined ? await ctx.under?.(point) : windowAt(ctx.frame.windows, point));
+    const now = await ctx.pointer?.();
+    return now === undefined ? null : indexOf(await ctx.under?.(now));
+  };
+  let keyboard: number | null = indexOf(ctx.focused);
+  const held: string[] = [];
+  const planned: Array<InputPlan["events"][number]> = [];
+  for (const [index, event] of events.entries()) {
+    const driven = resolved.batch.events[index]!;
+    const needs = needsOf(event, held);
+    const base = { index, type: event.type, needs };
+    switch (driven.type) {
+      case "move":
+      case "click":
+      case "down":
+      case "up":
+      case "scroll": {
+        const pointer = await at(driven.at);
+        const modifiers = "modifiers" in driven && driven.modifiers.length > 0;
+        planned.push({ ...base, pointer, ...(modifiers ? { keyboard } : {}) });
+        // A click gives the window it lands on the keyboard, with a window manager; without one the keyboard follows the pointer.
+        if (driven.type !== "move" && driven.type !== "scroll") keyboard = pointer;
+        break;
+      }
+      case "drag": {
+        const from = await at(driven.from);
+        const to = await at(driven.to);
+        planned.push({ ...base, pointer: from, ...(driven.modifiers.length > 0 ? { keyboard } : {}) });
+        // Both ends are checked (§12.1): the end as an event of its own, so the request names what it drops onto.
+        planned.push({ ...base, pointer: to });
+        keyboard = to;
+        break;
+      }
+      case "type":
+        planned.push({ ...base, keyboard, text: driven.text });
+        break;
+      case "key":
+        planned.push({ ...base, keyboard, keys: (event as Extract<InputEvent, { type: "key" }>).keys });
+        break;
+      case "keyDown":
+      case "keyUp":
+      case "hold":
+        planned.push({ ...base, keyboard, keys: "key" in event ? event.key : (event as Extract<InputEvent, { type: "hold" }>).keys });
+        break;
+      case "wait":
+        planned.push(base);
+        break;
+    }
+  }
+  return { ...(ctx.frame === undefined ? {} : { frame: ctx.frame.frame.id }), applications, events: planned };
+}
+
+/** Typing is paced (design §12.1). */
+export const TYPING_DELAY_MS = 8;
+/** Events a second, across calls (design §12.1). */
+export const EVENTS_PER_SECOND = 50;
+
+/** At most fifty events in any second (design §12.1). */
+export class EventRate {
+  private readonly sent: number[] = [];
+  constructor(private readonly now: () => number = Date.now, private readonly limit = EVENTS_PER_SECOND) {}
+
+  /** Whether `count` more events may go now; counts them when they may. */
+  take(count: number): boolean {
+    const now = this.now();
+    while (this.sent.length > 0 && now - this.sent[0]! >= 1000) this.sent.shift();
+    if (this.sent.length + count > this.limit) return false;
+    for (let i = 0; i < count; i += 1) this.sent.push(now);
+    return true;
+  }
+}
+
+/** The outcomes of a batch refused before anything was sent. */
+export function refusedOutcomes(events: readonly InputEvent[], refusal: Refusal): InputOutcome[] {
+  return events.map((event, index) =>
+    index === refusal.index
+      ? { index, type: event.type, status: "refused", code: refusal.code, reason: refusal.message, ...(refusal.next === undefined ? {} : { next: refusal.next }), ...(refusal.details === undefined ? {} : { details: refusal.details }) }
+      : { index, type: event.type, status: "not-run" },
+  );
+}
+
+/**
+ * Resolve and run one batch on a driver (design §12.1): what a display
+ * session's `input` will do in wave 3b, behind the decision point. Answers
+ * one outcome per event and where the pointer is after it, in the frame.
+ */
+export async function runInput(
+  driver: DisplayDriver,
+  events: readonly InputEvent[],
+  ctx: ResolveContext & { readonly rate?: EventRate; readonly holdMs?: number },
+  signal?: AbortSignal,
+): Promise<InputRun> {
+  if (ctx.rate !== undefined && !ctx.rate.take(events.length)) {
+    const refusal: Refusal = { index: 0, code: "RATE_LIMITED", message: `More than ${String(EVENTS_PER_SECOND)} events in a second. Wait a moment and send the rest. Nothing was sent.` };
+    return { outcomes: refusedOutcomes(events, refusal), verified: false };
+  }
+  const resolved = resolveBatch(events, ctx);
+  if ("refused" in resolved) return { outcomes: refusedOutcomes(events, resolved.refused), verified: false };
+  const looked = await lookUnder(driver, resolved.batch.events);
+  // A button the batch's `down` leaves down stays down for the next call, bounded (CA-K11; design §12.1).
+  const outcomes = await driver.run(ctx.holdMs === undefined ? resolved.batch : { ...resolved.batch, hold: { idleMs: ctx.holdMs } }, signal);
+  const pointer = await driver.pointer().catch(() => undefined);
+  const cursor = pointer === undefined ? undefined : ctx.frame === undefined ? pointer : toFrame(ctx.frame.frame, pointer);
+  return { outcomes, verified: false, ...(cursor === undefined ? {} : { cursor }), hits: hitsOf(outcomes, looked, ctx.frame?.frame.id) };
+}
+
+/** What was under one event before the batch ran: its point and the hit-test there, or the window with the keyboard. */
+interface Looked {
+  readonly point?: DisplayPoint;
+  readonly hit?: HitTest;
+  readonly keyboard?: WindowInfo;
+}
+
+const POINTER_EVENTS = new Set(["move", "click", "down", "up", "drag", "scroll"]);
+
+/**
+ * Hit-test every pointer event's point before the batch runs (design §15;
+ * CC-13, CC-21), as the batch was resolved: a point an event names, or, for
+ * one that names none, where the pointer will be after the events before it.
+ * Before and not after: an event may change what is under the next one — a
+ * click opens a menu — and the evidence is of what the agent pointed at. A
+ * key event's is the window with the keyboard, before any click moves it.
+ */
+async function lookUnder(driver: DisplayDriver, events: readonly DriverEvent[]): Promise<Looked[]> {
+  let pointer = await driver.pointer().catch(() => undefined);
+  let keyboard = await driver.focused().catch(() => undefined);
+  const out: Looked[] = [];
+  for (const event of events) {
+    if (!POINTER_EVENTS.has(event.type)) {
+      out.push(keyboard === undefined ? {} : { keyboard });
+      continue;
+    }
+    const point = event.type === "drag" ? event.from : "at" in event && event.at !== undefined ? event.at : pointer;
+    if (event.type === "drag") pointer = event.to;
+    else if (point !== undefined) pointer = point;
+    if (point === undefined) {
+      out.push({});
+      continue;
+    }
+    const hit = await driver.hitTest(point).catch(() => undefined);
+    // A click gives its window the keyboard, as the batch's plan assumes (`planBatch`).
+    if ((event.type === "click" || event.type === "down" || event.type === "up") && hit?.window !== undefined) keyboard = hit.window;
+    out.push({ point, ...(hit === undefined ? {} : { hit }) });
+  }
+  return out;
+}
+
+/**
+ * The evidence beside each outcome (design §15). An event that reached an
+ * application has its application, its window and the element there; one
+ * that was refused or never ran keeps only the frame and the point the agent
+ * sent — the window under it may be one the agent may not see, and nothing of
+ * it is kept (§10.1, §11.4).
+ */
+function hitsOf(outcomes: readonly InputOutcome[], looked: readonly Looked[], frame: string | undefined): InputHit[] {
+  return outcomes.map((outcome) => {
+    const one = looked[outcome.index] ?? {};
+    const base = { index: outcome.index, ...(frame === undefined ? {} : { frame }), ...(one.point === undefined ? {} : { point: { x: one.point.x, y: one.point.y } }) };
+    if (outcome.status !== "succeeded") return base;
+    const window = one.hit?.window ?? one.keyboard;
+    const application = outcome.application !== undefined && outcome.application !== "" ? outcome.application : window?.owner?.name;
+    return {
+      ...base,
+      ...(application === undefined ? {} : { application }),
+      ...(window === undefined ? {} : { window: window.id }),
+      ...(one.hit?.element === undefined ? {} : { element: one.hit.element }),
+    };
+  });
+}
+
+/** A key name a person typed, as the table reads it; for a test of the aliases. */
+export function keyNamed(name: string): string {
+  return keysymOf(name);
+}

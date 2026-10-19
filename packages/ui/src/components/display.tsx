@@ -17,6 +17,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { STATUS, type StatusTone } from "@svatah/yam-ui-tokens";
 import type { ReactNode } from "react";
+import { withCommands } from "./inline.js";
 import { requireNamed, type Named } from "../named.js";
 
 export interface PillProps {
@@ -97,6 +98,13 @@ export interface Column<Row> {
   readonly header: string;
   readonly align?: "left" | "right";
   readonly monospace?: boolean;
+  /**
+   * The narrowest the column may be, in CSS pixels (CA-X02). A cell wraps
+   * inside it rather than hiding what does not fit; when the floors add up to
+   * more than the room, the table scrolls sideways inside its own box instead
+   * of cutting a column a person needs.
+   */
+  readonly floor?: number;
   readonly cell: (row: Row) => ReactNode;
 }
 
@@ -106,8 +114,24 @@ export interface TableProps<Row> extends Named {
   readonly rowKey: (row: Row) => string;
   readonly selected?: string;
   readonly onSelect?: (key: string) => void;
-  /** What the table says when it has no rows, and what writes one. */
+  /** What the table says when it has no rows, and what writes one; a command in it is marked `like this`. */
   readonly empty?: ReactNode;
+  /**
+   * Below 720 px of its box, each row is drawn as a block: its first cell,
+   * then each other cell under its column's name, then the cells whose column
+   * has none — the row's own actions — under what it says (W3A-64). A table
+   * that scrolls sideways hides what is past its box's edge, and a Mac draws no
+   * scroll bar to say there is more: Access's tables drew each agent's Stop
+   * 132 px past theirs at 900×680. For a table whose rows end in something to
+   * press.
+   */
+  readonly stack?: boolean;
+  /**
+   * The screen's title names this table (W3A-89): its caption stays its
+   * accessible name and is not drawn, as inside a titled section. Runs and
+   * Bindings drew "Runs" and "Bindings" over their tables, under that title.
+   */
+  readonly titled?: boolean;
 }
 
 /**
@@ -117,6 +141,9 @@ export interface TableProps<Row> extends Named {
  * the one place a table can carry both. The mockups hide it visually on screens
  * whose heading already says what the table is, which is a stylesheet's job.
  */
+/** A heading in sentence case: its first letter a capital, the rest as written (wave 2U's refresh). */
+const sentence = (text: string): string => (text === "" ? text : text.charAt(0).toUpperCase() + text.slice(1));
+
 export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
   const label = requireNamed("Table", props);
 
@@ -151,14 +178,15 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
      */
     return (
       <div id={props.id} role="group" className="sv-table-empty" aria-label={label}>
-        <p className="sv-empty">{props.empty ?? "Nothing here yet."}</p>
+        <p className="sv-empty">{typeof props.empty === "string" ? withCommands(props.empty) : (props.empty ?? "Nothing here yet.")}</p>
       </div>
     );
   }
 
   return (
+    <div className={["sv-table-wrap", ...(props.stack === true ? ["sv-table-stack"] : []), ...(props.titled === true ? ["sv-table-titled"] : [])].join(" ")}>
     <table id={props.id} className="sv-table">
-      <caption className="sv-table-caption">{label}</caption>
+      <caption className="sv-table-caption">{sentence(label)}</caption>
       <thead>
         <tr>
           {props.columns.map((column) => (
@@ -166,8 +194,9 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
               key={column.key}
               scope="col"
               className={column.align === "right" ? "sv-num" : undefined}
+              {...(column.floor === undefined ? {} : { style: { minWidth: `${String(column.floor)}px` } })}
             >
-              {column.header}
+              {sentence(column.header)}
             </th>
           ))}
         </tr>
@@ -222,8 +251,10 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
                     ]
                       .filter((one) => one !== "")
                       .join(" ")}
+                    {...(props.stack === true ? { "data-label": sentence(column.header) } : {})}
                   >
-                    {column.cell(row)}
+                    {/* Stacked, a cell is its column's name beside one box of what it holds (W3A-64). */}
+                    {props.stack === true ? <div className="sv-cell">{column.cell(row)}</div> : column.cell(row)}
                   </td>
                 ))}
               </tr>
@@ -231,6 +262,7 @@ export function Table<Row>(props: TableProps<Row>): React.JSX.Element {
         })}
       </tbody>
     </table>
+    </div>
   );
 }
 

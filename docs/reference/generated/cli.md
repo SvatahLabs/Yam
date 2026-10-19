@@ -166,23 +166,23 @@ Exit codes: 0 ok · 7 some unrepaired · 64 usage
 ### `yam ui`
 
 ```text
-yam ui [dir] [--screen flows|run] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
+yam ui [dir] [--screen <screen>] [--flow <file>] [--run <id>] [--story <name>] [--url <url> --token <t>] [--tmux] [--json] [--capture <ms>]
 
-The terminal cockpit: four panes, the same screens and actions as Yam.app. --tmux opens the workspace: the cockpit, a shell, the audit tail and your editor in one tmux session.
+The terminal cockpit: four panes, the same screens and actions as Yam.app. --tmux opens the workspace: the cockpit, a shell, the audit tail and your editor in one tmux session. --json prints the screen's state instead, and exits 1 when the screen could not load.
 
 Appearance follows the terminal: YAM_THEME=light|dark states it outright, and COLORFGBG is read when it does not — so the cockpit and Yam.app are on the same theme as the machine. YAM_COLOR=24bit|256|none says how much colour to send, and NO_COLOR is honoured.
 
-  --screen flows|run  open on a screen
-  --flow <file>       open on a flow
-  --run <id>          open on a run
-  --story <name>      open on a story
-  --url <url>         attach to a service that is already running
-  --token <t>         that service's bearer token
-  --tmux              the workspace, in a tmux session named for the project
-  --capture <ms>      draw for that long, then quit; for scripts
-  --json              one JSON document on stdout, nothing else
+  --screen <screen>  open on a screen: session, flows, run, access, settings…
+  --flow <file>      open on a flow
+  --run <id>         open on a run
+  --story <name>     open on a story
+  --url <url>        attach to a service that is already running
+  --token <t>        that service's bearer token
+  --tmux             the workspace, in a tmux session named for the project
+  --capture <ms>     draw for that long, then quit; for scripts
+  --json             one JSON document on stdout, nothing else
 
-Exit codes: 0 ok · 64 usage
+Exit codes: 0 ok · 1 failed · 64 usage
 ```
 
 ### `yam runs tail`
@@ -196,6 +196,283 @@ The current run's events as they happen, one line each, from a running service. 
   --token <t>  its bearer token
 
 Exit codes: 0 ok · 64 usage
+```
+
+### `yam stop`
+
+```text
+yam stop [--agent <id>] [--json]
+
+Stop every agent now, on every broker on this account, or one agent with --agent. It is written to disk before any broker is asked, so a busy broker cannot delay it, and it lasts until you run yam access resume.
+
+  --agent <id>  stop only this agent
+  --json        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok
+```
+
+### `yam access status`
+
+```text
+yam access status [--json]
+
+Who you are to the broker, whether agents are stopped, whether anyone is watching, and — to a person — every grant, request and broker on this account.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam access watch`
+
+```text
+yam access watch [--json]
+
+The smallest person view: requests as they arrive, answered with a key — o once (only for a request a waiting call made), t until it disconnects, A always (only for an agent you paired), n deny, N deny for good — and ^x to stop every agent.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access requests`
+
+```text
+yam access requests [--json]
+
+Requests waiting for a person.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access approve`
+
+```text
+yam access approve <request> [--until once|disconnect|2h] [--json]
+
+Allow a request: once (only a request a waiting call made), until the agent disconnects, or for a time. Always is for paired agents only.
+
+  --until <once|disconnect|2h>  how long (default: until it disconnects)
+  --json                        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access deny`
+
+```text
+yam access deny <request> [--always] [--json]
+
+Deny a request; --always denies it for good.
+
+  --always  deny it for good
+  --json    one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access grants`
+
+```text
+yam access grants [--json]
+
+Every grant, by agent and permission.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access grant`
+
+```text
+yam access grant <permission> <scope> --agent <id|unattributed> [--until <2h|disconnect|always>] [--unattended --display <id>] [--json]
+
+Grant a permission. A grant of a shell, a terminal or an interpreter is a grant of everything you can do.
+
+  --agent <id>                 an agent, unattributed for every script, or *
+  --until <when>               how long
+  --unattended --display <id>  usable with nobody watching, on that display only
+  --json                       one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access revoke`
+
+```text
+yam access revoke <grant> [--json]
+
+Revoke a grant; an agent may give up its own.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access share`
+
+```text
+yam access share --session <id> --agent <id> [--json]
+
+Let an agent use a session someone else opened.
+
+  --session <id>  the session
+  --agent <id>    the agent
+  --json          one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access shares`
+
+```text
+yam access shares [--json]
+
+The sessions shared with agents, and since when.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access unshare`
+
+```text
+yam access unshare --session <id> --agent <id> [--json]
+
+Take back a shared session; what the agent held there is released.
+
+  --session <id>  the session
+  --agent <id>    the agent
+  --json          one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access confirm`
+
+```text
+yam access confirm <configuration> [--json]
+
+Confirm an agent configuration's launch grants, once.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access resume`
+
+```text
+yam access resume [--agent <id>] [--json]
+
+Let agents act again after a stop, everywhere on this account.
+
+  --agent <id>  only this agent
+  --json        one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access log`
+
+```text
+yam access log [--verify] [--export <file>] [--json]
+
+The access log: what was asked, decided and done, and the days retention removed. --verify walks the chain and says where it breaks.
+
+  --verify         check the chain
+  --export <file>  write it to a file, readable only by you
+  --json           one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access os`
+
+```text
+yam access os [--request <permission>] [--open <permission>] [--json]
+
+The operating system's permissions, measured where the broker runs, and which program holds each. --request asks for one (macOS asks only once per program); --open opens its setting.
+
+  --request <permission>  ask the operating system for it
+  --open <permission>     open its system setting
+  --json                  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access agents`
+
+```text
+yam access agents [--pair <name> [--profile computer]] [--rename <id> --name <name>] [--forget <id>] [--json]
+
+Agents that have connected, paired or not; pair one, rename one, or forget one and its grants. --pair prints the configuration that carries the paired agent's credential; its grants then follow it, and only a paired agent can be allowed always.
+
+  --pair <name>        pair an agent by the name you give it
+  --profile <profile>  with --pair: the tool profile its configuration starts (computer for computer control)
+  --rename <id>        give an agent a name you will recognise
+  --name <name>        the name, with --rename
+  --forget <id>        forget an agent and its grants, or end a pairing
+  --json               one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access controls`
+
+```text
+yam access controls [--json]
+
+What Yam may control and with whom: each switch — the screen, the pointer, the keyboard, the clipboard, windows, programs, apps — Off, Ask or Allowed, and each known program, Allow, Ask or Deny. Anything not listed is Ask.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
+```
+
+### `yam access switch`
+
+```text
+yam access switch <screen|pointer|keyboard|clipboard|windows|programs|apps> <off|ask|allowed> [--json]
+
+Turn one capability Off (no agent may, whatever it was allowed), to Ask (agents ask you first), or Allowed (programs you set to Allow may, without asking). Allowed never covers Yam, terminals, browsers and the rest of the sensitive set, or anything while agents are stopped; and an agent may use it only while Yam or yam access watch is open.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused · 64 usage
+```
+
+### `yam access known`
+
+```text
+yam access known <allow|ask|deny> (--agent <id> | --program <path> | --name <name>) [--json]
+       yam access known --forget <id> [--json]
+
+Allow, ask about or deny a known program. --agent names a paired agent, or a connected one; --program a program by its path, which Yam checks (on macOS by its signature too). A name is only what an agent calls itself, so --name, or an agent that is not paired, can be ask or deny but never allow. --forget takes one off the list, so it is asked about again.
+
+  --agent <id>      an agent: paired, or connected
+  --program <path>  a program by its path
+  --name <name>     a name an agent gives itself: ask or deny only
+  --forget <id>     take a known program off the list
+  --json            one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused · 64 usage
+```
+
+### `yam access adopt-broker`
+
+```text
+yam access adopt-broker [--json]
+
+Move the broker under Yam, so Yam holds the operating system's permissions rather than the terminal that started it.
+
+  --json  one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 10 refused
 ```
 
 ### `yam workspace`
@@ -429,9 +706,9 @@ Exit codes: 0 ok
 ### `yam surface connect`
 
 ```text
-yam surface connect [--url <url> | --app <name> | --attach <endpoint>] [--adapter <name>] [--headed] [--json]
+yam surface connect [--url <url> | --app <name> | --attach <endpoint> | --display <id>] [--adapter <name>] [--headed] [--json]
 
-Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running.
+Connect to a target and open a surface session. Prints the session ID on stdout. Name one target: a URL launches a browser, --attach joins one that is already running, --app drives an application that is already running. --display is the whole screen, on Linux: opened only where a person allowed an agent to see it.
 
   --url <url>          the URL to connect to; launches a browser
   --app <name>         an application that is already running, by process name
@@ -526,6 +803,20 @@ A picture of the target, when the adapter can take one.
   --session <id>     the session
   --path <file.png>  where to write it
   --json             one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 1 failed
+```
+
+### `yam surface input`
+
+```text
+yam surface input --session <id> --input <events.json> [--json]
+
+Point, click, scroll, press keys and type on the whole screen, or inside a web page: one batch of events, which runs only where the person has allowed it.
+
+  --session <id>         the session
+  --input <events.json>  the events, as a JSON file or - for stdin
+  --json                 one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 1 failed
 ```
@@ -643,7 +934,7 @@ yam surface doctor [--adapter <name>] [--json]
 
 Whether this host can reach each adapter: the browser, the pty, the server, the permission, the session, screen recording.
 
-  --adapter <name>  one of playwright, bidi, ax, uia, atspi, process, http, appium
+  --adapter <name>  one of playwright, bidi, ax, uia, atspi, process, http, appium, display
   --json            one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 1 failed
@@ -660,6 +951,19 @@ Ask macOS for Accessibility and Screen Recording, naming the program they attach
   --json     one JSON document on stdout, nothing else
 
 Exit codes: 0 ok · 1 failed
+```
+
+### `yam surface install-browser`
+
+```text
+yam surface install-browser [--browser chromium] [--json]
+
+Install the browser this copy of Yam drives, when a page will not open because it is missing.
+
+  --browser <name>  chromium (the default), firefox or webkit
+  --json            one JSON document on stdout, nothing else
+
+Exit codes: 0 ok · 64 usage · 1 failed
 ```
 
 ### `yam eval healing`

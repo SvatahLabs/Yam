@@ -12,7 +12,8 @@
  * Without tmux, the cockpit opens alone and one line says so.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { boolOption, EXIT, stringOption, type CommandIo, type ExitCode, type ParsedArgs } from "@svatah/yam-bindings-cli";
 import { parseHandshake, yamBin } from "./ui.js";
@@ -122,12 +123,20 @@ export async function workspaceCommand(args: ParsedArgs, io: CommandIo, options:
   }
 
   /*
-   * The address into the session's environment, so every pane created from
-   * here shares the one service instead of starting its own.
+   * The address into the session's environment; the token only into the two
+   * panes that use it (PA-20, CA-F10).
+   *
+   * Both used to go into the session's environment and every pane's, the
+   * shell's included — so every program a person ran in that shell, an agent
+   * among them, started with a credential that drives the project's runs. It
+   * also travelled as a `-e` argument, which a process listing shows. Now the
+   * token is in an owner-only file, and the cockpit and the events pane read
+   * it as they start; the shell and the editor never see it.
    */
   tmux("set-environment", "-t", `=${session}`, "YAM_SERVICE_URL", connection.url);
-  tmux("set-environment", "-t", `=${session}`, "YAM_SERVICE_TOKEN", connection.token);
-  const env = ["-e", `YAM_SERVICE_URL=${connection.url}`, "-e", `YAM_SERVICE_TOKEN=${connection.token}`];
+  const tokenFile = writeTokenFile(connection.token);
+  const withToken = (command: string): string => `YAM_SERVICE_TOKEN="$(cat ${q(tokenFile)})" exec ${command}`;
+  const env = ["-e", `YAM_SERVICE_URL=${connection.url}`];
 
   /*
    * The workspace window. The cockpit ends the session when it quits: that is
@@ -143,7 +152,7 @@ export async function workspaceCommand(args: ParsedArgs, io: CommandIo, options:
    * the way they close every other tmux session they have.
    */
   const cockpit = `${yam} ui ${q(project)}`;
-  tmux("new-window", "-t", `=${session}`, "-c", project, "-n", "yam", ...env, "sh", "-c", cockpit);
+  tmux("new-window", "-t", `=${session}`, "-c", project, "-n", "yam", ...env, "sh", "-c", withToken(cockpit));
   /* The mouse, in the session rather than in a person's own configuration. */
   tmux("set-option", "-t", `=${session}`, "mouse", "on");
   /*
@@ -160,7 +169,7 @@ export async function workspaceCommand(args: ParsedArgs, io: CommandIo, options:
   tmux("select-pane", "-t", `=${session}:yam.0`, "-T", "cockpit");
   tmux("select-pane", "-t", `=${session}:yam.1`, "-T", "shell");
   tmux("set-option", "-t", `=${session}:yam`, "pane-border-status", "top");
-  tmux("split-window", "-t", `=${session}:yam.1`, "-v", "-c", project, ...env, "sh", "-c", `${yam} runs tail ${q(project)}`);
+  tmux("split-window", "-t", `=${session}:yam.1`, "-v", "-c", project, ...env, "sh", "-c", withToken(`${yam} runs tail ${q(project)}`));
   tmux("select-pane", "-t", `=${session}:yam.2`, "-T", "events");
   const editor = process.env["EDITOR"];
   if (editor !== undefined && editor !== "") {
@@ -173,6 +182,18 @@ export async function workspaceCommand(args: ParsedArgs, io: CommandIo, options:
 
   io.err(`workspace ${session}: the cockpit, a shell, the run's events${editor ? ", the editor" : ""}; service at ${connection.url}`);
   return attach(session, detach, io);
+}
+
+/**
+ * The service token, in a file only this user can read, in a directory only
+ * this user can list — `mkdtemp` creates it `0700`. Not the project's `.yam/`,
+ * which a repository may share.
+ */
+function writeTokenFile(token: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "yam-workspace-"));
+  const path = join(dir, "token");
+  writeFileSync(path, token, { encoding: "utf8", mode: 0o600 });
+  return path;
 }
 
 function attach(session: string, detach: boolean, io: CommandIo): ExitCode {

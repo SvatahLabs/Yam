@@ -10,7 +10,7 @@
  */
 import { InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
 import type { Action, BindingsState, ScreenParams } from "@svatah/yam-screens";
-import { EmptyInspector, Toolbar } from "./parts.js";
+import { Breakable, EmptyInspector, Toolbar } from "./parts.js";
 
 export interface BindingsProps {
   readonly state: BindingsState;
@@ -40,18 +40,24 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
         <Table<BindingsState["rows"][number]>
           id="bindings-table"
           label="Bindings"
+          titled
+          // Each binding a block below 720 px: at 900×680 its State and Provenance were past the table's box (W3A-68).
+          stack
           rows={[...state.rows]}
           rowKey={(row) => row.elementId}
           selected={state.bindingId ?? ""}
           onSelect={(bindingId) => props.onParams({ ...props.params, bindingId })}
           empty="No bindings yet. `yam record` writes them."
           columns={[
-            { key: "element", header: "element", monospace: true, cell: (row) => row.elementId },
-            { key: "phrase", header: "phrase", cell: (row) => row.phrase ?? "—" },
-            { key: "page", header: "page", monospace: true, cell: (row) => row.page ?? "—" },
+            { key: "element", header: "element", monospace: true, cell: (row) => <Breakable text={row.elementId} /> },
+            // Room for a phrase to wrap two words to a line, not one (W2U-19).
+            { key: "phrase", header: "phrase", floor: 120, cell: (row) => row.phrase ?? "—" },
+            { key: "page", header: "page", monospace: true, cell: (row) => (row.page === undefined ? "—" : <Breakable text={row.page} />) },
             {
               key: "matched",
               header: "matched by",
+              // Room for its name on one line: "Matched / by" at 1280 (W3A-89).
+              floor: 96,
               monospace: true,
               cell: (row) => row.topCandidate ?? "—",
             },
@@ -64,7 +70,7 @@ export function BindingsScreen(props: BindingsProps): React.JSX.Element {
               key: "provenance",
               header: "provenance",
               monospace: true,
-              cell: (row) => row.provenance ?? "—",
+              cell: (row) => (row.provenance === undefined ? "—" : <Breakable text={row.provenance} />),
             },
           ]}
         />
@@ -90,13 +96,13 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={[
             { key: "Phrases", value: inspector.phrases.join(" · ") || "—" },
-            { key: "Context", value: <span className="sv-mono">{inspector.context ?? "—"}</span> },
+            { key: "Context", value: <span className="sv-mono">{inspector.context === undefined ? "—" : <Breakable text={inspector.context} />}</span> },
             { key: "Platform", value: inspector.platform ?? "—" },
             {
               key: "State",
               value: <Pill tone={inspector.verified.tone} label={inspector.verified.label} />,
             },
-            { key: "File", value: <span className="sv-mono">{inspector.file ?? "—"}</span> },
+            { key: "File", value: <span className="sv-mono">{inspector.file === undefined ? "—" : <Breakable text={inspector.file} />}</span> },
           ]}
         />
       </InspectorSection>
@@ -111,10 +117,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
           label="Resolver order"
           rows={[...inspector.candidates]}
           rowKey={(row) => `${row.by}-${row.value}`}
-          empty="This entry has no candidate. Press Verify to bind it again, or record the flow that uses it."
+          // Verify all bindings resolves without binding anything; a binding session binds it again (W3A-78).
+          empty="This entry has no candidate. Press Bind targets on Flows to bind it again from the flow that uses it."
           columns={[
             { key: "by", header: "by", monospace: true, cell: (row) => row.by },
-            { key: "value", header: "value", monospace: true, cell: (row) => row.value },
+            { key: "value", header: "value", monospace: true, cell: (row) => <Breakable text={row.value} /> },
             {
               key: "score",
               header: "score",
@@ -129,7 +136,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={inspector.fingerprint.map((one) => ({
             key: one.key,
-            value: <span className="sv-mono">{one.value}</span>,
+            value: (
+              <span className="sv-mono">
+                <Breakable text={one.value} />
+              </span>
+            ),
           }))}
         />
       </InspectorSection>
@@ -138,7 +149,11 @@ export function BindingsInspector(props: BindingsProps): React.JSX.Element {
         <KeyValues
           rows={inspector.provenance.map((one) => ({
             key: one.key,
-            value: <span className="sv-mono">{one.value}</span>,
+            value: (
+              <span className="sv-mono">
+                <Breakable text={one.value} />
+              </span>
+            ),
           }))}
         />
       </InspectorSection>

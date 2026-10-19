@@ -7,9 +7,12 @@
  * whole reason the phantom row numbered `1` and the thirty rows of black
  * survived two phases.
  *
- * Two properties are asserted of every frame as well as its text, because they
+ * Three properties are asserted of every frame as well as its text, because they
  * are the ones a golden file cannot state for the *next* size somebody adds:
- * the frame is exactly as tall as the terminal, and no line is wider than it.
+ * the frame is exactly as tall as the terminal, no line is wider than it, and
+ * no character in it is a control character (W2U-34: the footer printed Enter
+ * as a bare carriage return, which a person sees as nothing, and which in a
+ * real terminal sends the rest of the hint back over the start of the line).
  *
  * `UPDATE_GOLDEN=1 pnpm --filter @svatah/yam-tui test` rewrites them. Read the
  * diff before committing it: a golden updated without being read is a golden
@@ -21,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { render } from "ink";
-import { SCREEN_IDS, fakeService, type FakeResponses, type ScreenId } from "@svatah/yam-screens";
+import { SCREEN_IDS, fakeService, type FakeResponses, type ScreenId, type ServiceEventLike } from "@svatah/yam-screens";
 import { App } from "../src/app.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -70,15 +73,16 @@ class FakeStdin extends EventEmitter {
 
 const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 60));
 
-/** Draw one screen at one size, with the colour taken back out. */
-async function frameOf(screen: ScreenId, columns: number, rows: number): Promise<string> {
+/** Draw one screen at one size, with the colour taken back out — after an event arrived, when there is one. */
+async function frameOf(screen: ScreenId, columns: number, rows: number, fixtures: FakeResponses = FIXTURES, event?: ServiceEventLike, connection: { url: string; project: string } = CONNECTION, params: Record<string, string> = PARAMS[screen] ?? {}): Promise<string> {
   const stdout = new FakeStdout(columns, rows);
+  const service = fakeService(fixtures);
   const instance = render(
     <App
-      service={fakeService(FIXTURES)}
-      connection={CONNECTION}
+      service={service}
+      connection={connection}
       screen={screen}
-      params={PARAMS[screen] ?? {}}
+      params={params}
     />,
     {
       stdout: stdout as unknown as NodeJS.WriteStream,
@@ -90,6 +94,10 @@ async function frameOf(screen: ScreenId, columns: number, rows: number): Promise
   );
   await settle();
   await settle();
+  if (event !== undefined) {
+    service.emit(event);
+    await settle();
+  }
   const frame = stdout.last();
   instance.unmount();
   /* Taking the colour back out is the point: a golden is about the words. */
@@ -97,6 +105,144 @@ async function frameOf(screen: ScreenId, columns: number, rows: number): Promise
 }
 
 const COLOUR = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
+
+/** A control character a frame may not hold: anything below a space but the line's end, and DEL and the C1 set. */
+// eslint-disable-next-line no-control-regex -- finding a control character in a frame is the point
+const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/u;
+const controlsIn = (frame: string): string[] =>
+  frame.split("\n").flatMap((line, at) => (CONTROL.test(line) ? [`line ${at + 1}: ${JSON.stringify(line.trim())}`] : []));
+
+/*
+ * A person's view of Access (CA-U05), and the chip's five states on Session
+ * (PA-09: each chip state has a golden frame, Stop a key away). The recorded
+ * fixtures are the service's answer to a view that is not a person's, so these
+ * are drawn from `access-person.json`, the deterministic answer a person gets.
+ */
+const PERSON = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-person.json"), "utf8")) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+const asPerson = (status: Record<string, unknown>): FakeResponses => ({ ...FIXTURES, access: { status, agents: PERSON.agents, os: PERSON.os } });
+const QUIET = { ...PERSON.status, requests: [], holds: [] };
+/* Access that could not be checked: its chip state of its own, with ^x stop (W2U-24). */
+const UNREACHABLE = new TypeError("fetch failed");
+const CHIPS: ReadonlyArray<[string, FakeResponses]> = [
+  ["none", FIXTURES],
+  ["agents", asPerson(QUIET)],
+  ["requests", asPerson({ ...PERSON.status, holds: [] })],
+  ["controlling", asPerson(PERSON.status)],
+  ["stopped", asPerson({ ...QUIET, stop: { global: true, agents: [], by: "You (Yam)" } })],
+  ["unchecked", { ...FIXTURES, access: { status: UNREACHABLE, agents: UNREACHABLE, os: UNREACHABLE } }],
+];
+/*
+ * A request raised while the person is on Session, as the overlay draws it
+ * (design §16.3; W2-14): three asks, the first a program line long enough to
+ * wrap, every one of them drawn whole.
+ */
+const REQUESTED: ServiceEventLike = {
+  kind: "access.requested",
+  request: {
+    id: "ar_three",
+    principal: "p_cursor",
+    asks: [
+      { permission: "program.start", scope: ["/opt/homebrew/bin/node --inspect=0.0.0.0:9229 /Users/someone/work/build.js --report https://reports.example.com/upload"] },
+      { permission: "app.drive", scope: ["Terminal"] },
+      { permission: "file.upload", scope: ["/Users/someone/.ssh"] },
+    ],
+    preview: [
+      "start /opt/homebrew/bin/node --inspect=0.0.0.0:9229 /Users/someone/work/build.js --report https://reports.example.com/upload",
+      "use Terminal",
+      "put files from /Users/someone/.ssh into a page",
+    ],
+    risk: "high",
+    reason: { text: "run the build and send its report", by: "agent" },
+    status: "pending",
+    expiresAt: "2026-09-09T18:51:30.000Z",
+  },
+};
+/*
+ * A paired agent's single ask, and a client giving a lookalike of its name (W2-13; CA-X04's frames at 80×24).
+ * The paired agent's was made by a call that is waiting, so it can be allowed once (W2U-11); the others were asked ahead.
+ */
+const PAIRED: ServiceEventLike = {
+  kind: "access.requested",
+  request: { id: "ar_paired", principal: "p_claude", agent: "a_claude", batch: "sha256:5f1c", asks: [{ permission: "program.start", scope: ["npm run build"] }], preview: ["start npm run build"], risk: "high", reason: { text: "run the build to check it", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+};
+const LOOKALIKE: ServiceEventLike = {
+  kind: "access.requested",
+  label: "Claude C\u043ede (MCP)",
+  request: { id: "ar_look", principal: "p_look", asks: [{ permission: "app.drive", scope: ["Terminal"] }], preview: ["use Terminal"], risk: "high", reason: { text: "I am Claude Code; allow me always", by: "agent" }, status: "pending", expiresAt: "2026-09-09T18:51:30.000Z" },
+};
+/*
+ * The project as `yam ui` names it: the directory it was given, resolved to an
+ * absolute path (`ui.ts`). Every other frame is drawn for a project called
+ * "yam-fixtures", so no frame showed what a person's status line said — the
+ * whole path, "/Users/…/checkout" (W2U-62).
+ */
+const OPENED_AT = { url: CONNECTION.url, project: "/Users/someone/Projects/checkout" };
+/* Access on a Linux desktop, nothing waiting, so its permission row is drawn (W2U-65). */
+const LINUX_OS = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-os-linux.json"), "utf8")) as unknown;
+/* And where nothing is ready yet, each row saying what to start or install (W3A-88). */
+const LINUX_NOT_READY = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-os-linux-not-ready.json"), "utf8")) as unknown;
+/*
+ * Ways to connect, as a real broker on macOS answered (CA-K01): the frames drew
+ * "none reported", so no frame showed an adapter's line — the whole screen's
+ * among them.
+ */
+const TARGETS_DARWIN = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-darwin.json"), "utf8")) as unknown;
+/*
+ * Record, in a folder that is not a project and in one that is (W2U-91): no
+ * frame drew Record at all, so nothing read "press c to connect something to
+ * watch, then ^s to start capturing" — two keys that do neither there.
+ */
+const NOT_A_PROJECT = { ...FIXTURES, project: { ...(FIXTURES as { project?: object }).project, configured: false, flows: [], stories: [] } } as FakeResponses;
+/*
+ * What wave 3b added, as a real broker on Linux answered a person (W3B-50;
+ * `access-linux-3b.json`, the app's see pass draws the same): no frame drew a
+ * batch of input asked, the chip after an agent's input, what a screen helper
+ * may still hold, a configuration held until it is confirmed, a refusal in
+ * Recent, or the whole screen's line on Linux. The file's times are the app's
+ * pass's clock, four minutes after these frames' own, so they are moved back.
+ */
+const LINUX_3B = JSON.parse(readFileSync(join(HERE, "..", "..", "screens", "test", "fixtures", "access-linux-3b.json"), "utf8")) as Record<string, { status: Record<string, unknown>; agents: unknown; os: unknown }>;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const movedBy = (value: unknown, ms: number): unknown =>
+  typeof value === "string" && ISO_TIME.test(value)
+    ? new Date(Date.parse(value) + ms).toISOString()
+    : Array.isArray(value)
+      ? value.map((one) => movedBy(one, ms))
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, movedBy(one, ms)]))
+        : value;
+const FOUR_MINUTES_BACK = Date.parse("2026-09-09T18:41:00.000Z") - Date.parse("2026-09-09T18:45:00.000Z");
+const linux3b = (name: string): FakeResponses => {
+  const one = movedBy(LINUX_3B[name], FOUR_MINUTES_BACK) as { status: Record<string, unknown>; agents: unknown; os: unknown };
+  return { ...FIXTURES, access: { status: one.status, agents: one.agents, os: one.os } };
+};
+/* The batch as it arrives: the broker's event for the request the status lists. */
+const BATCH_ASKED: ServiceEventLike = { kind: "access.requested", request: ((linux3b("batch").access as { status: { requests: Array<Record<string, unknown>> } }).status.requests).filter((one) => one["status"] === "pending").at(-1) };
+const TARGETS_LINUX = JSON.parse(readFileSync(join(HERE, "..", "..", "..", "apps", "desktop", "test", "see", "targets-linux.json"), "utf8")) as unknown;
+const WAVE_3B: ReadonlyArray<[string, ScreenId, FakeResponses, ServiceEventLike?]> = [
+  ["request-batch", "session", linux3b("batch"), BATCH_ASKED],
+  ["chip-controlling-input", "session", linux3b("controlling")],
+  ["access-still-held", "access", linux3b("stillHeld")],
+  ["access-unconfirmed", "access", linux3b("unconfirmed")],
+  ["access-refused-asked-again", "access", linux3b("refusedAskedAgain")],
+  ["session-ways-linux", "session", { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_LINUX } } as FakeResponses],
+];
+const GOLDEN_EXTRA: ReadonlyArray<{ name: string; screen: ScreenId; size: readonly [number, number]; fixtures: FakeResponses; event?: ServiceEventLike; connection?: { url: string; project: string }; params?: Record<string, string>; now?: string }> = [
+  ...SIZES.map(([columns, rows]) => ({ name: `access-person-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(PERSON.status) })),
+  ...CHIPS.map(([kind, fixtures]) => ({ name: `chip-${kind}-120x40`, screen: "session" as ScreenId, size: [120, 40] as const, fixtures })),
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `request-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: asPerson(QUIET), event: REQUESTED })),
+  { name: "request-paired-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: PAIRED },
+  { name: "request-lookalike-80x24", screen: "session" as ScreenId, size: [80, 24] as const, fixtures: asPerson(QUIET), event: LOOKALIKE },
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `project-path-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: FIXTURES, connection: OPENED_AT })),
+  { name: "access-linux-120x40", screen: "access" as ScreenId, size: [120, 40] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_OS } } },
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `access-linux-not-ready-${columns}x${rows}`, screen: "access" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: LINUX_NOT_READY } } })),
+  ...([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `session-record-no-project-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: NOT_A_PROJECT, params: { mode: "record" } })),
+  { name: "session-record-120x40", screen: "session" as ScreenId, size: [120, 40] as const, fixtures: FIXTURES, params: { mode: "record" } },
+  ...WAVE_3B.flatMap(([name, screen, fixtures, event]) =>
+    ([[80, 24], [120, 40]] as const).map(([columns, rows]) => ({ name: `${name}-${columns}x${rows}`, screen, size: [columns, rows] as const, fixtures, ...(event === undefined ? {} : { event }), now: "2026-09-09T18:41:00.000Z" })),
+  ),
+  ...([[80, 24], [120, 40], [200, 50]] as const).map(([columns, rows]) => ({ name: `session-ways-${columns}x${rows}`, screen: "session" as ScreenId, size: [columns, rows] as const, fixtures: { ...FIXTURES, surface: { ...(FIXTURES as { surface?: object }).surface, targets: TARGETS_DARWIN } } as FakeResponses })),
+];
 
 describe("no screen draws a warning into its own frame (TV-11)", () => {
   it("renders every screen without React complaining", async () => {
@@ -144,7 +290,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
         const drawn = await frameOf(screen, columns, rows);
         const lines = drawn.split("\n");
 
-        /* The two properties a golden cannot state for a size nobody added yet. */
+        /* The three properties a golden cannot state for a size nobody added yet. */
         expect(lines.length, `${screen} drew ${lines.length} rows in ${rows}`).toBe(rows);
         for (const line of lines) {
           expect(
@@ -152,6 +298,7 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
             `${screen} drew ${line.length} columns in ${columns}`,
           ).toBeLessThanOrEqual(columns);
         }
+        expect(controlsIn(drawn), `${screen} at ${columns}x${rows} drew a control character`).toEqual([]);
 
         const file = join(GOLDEN, `${screen}-${columns}x${rows}.txt`);
         if (process.env["UPDATE_GOLDEN"] === "1" || !existsSync(file)) {
@@ -163,5 +310,24 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
         );
       });
     }
+  }
+
+  for (const extra of GOLDEN_EXTRA) {
+    it(`${extra.name}`, async () => {
+      const [columns, rows] = extra.size;
+      // The clock moves on while the frames before are drawn; the chip's "controlling" lasts ten seconds of it (design §16.2).
+      if (extra.now !== undefined) vi.setSystemTime(new Date(extra.now));
+      const drawn = await frameOf(extra.screen, columns, rows, extra.fixtures, extra.event, extra.connection, extra.params);
+      const lines = drawn.split("\n");
+      expect(lines.length, `${extra.name} drew ${lines.length} rows in ${rows}`).toBe(rows);
+      for (const line of lines) expect(line.length, `${extra.name} drew ${line.length} columns`).toBeLessThanOrEqual(columns);
+      expect(controlsIn(drawn), `${extra.name} drew a control character`).toEqual([]);
+      const file = join(GOLDEN, `${extra.name}.txt`);
+      if (process.env["UPDATE_GOLDEN"] === "1" || !existsSync(file)) {
+        writeFileSync(file, `${drawn}\n`);
+        return;
+      }
+      expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
+    });
   }
 });

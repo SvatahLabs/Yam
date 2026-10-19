@@ -6,6 +6,9 @@
     "surface.capabilities-flags": {
       "additionalProperties": false,
       "properties": {
+        "clipboard": {
+          "type": "boolean"
+        },
         "dialogs": {
           "type": "boolean"
         },
@@ -15,10 +18,19 @@
         "frames": {
           "type": "boolean"
         },
+        "hitTest": {
+          "type": "boolean"
+        },
+        "keyboard": {
+          "type": "boolean"
+        },
         "observe": {
           "type": "boolean"
         },
         "pick": {
+          "type": "boolean"
+        },
+        "pointer": {
           "type": "boolean"
         },
         "restore": {
@@ -55,7 +67,11 @@
         "restore",
         "pick",
         "observe",
-        "windowChrome"
+        "windowChrome",
+        "pointer",
+        "keyboard",
+        "clipboard",
+        "hitTest"
       ],
       "type": "object"
     }

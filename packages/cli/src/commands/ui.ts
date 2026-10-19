@@ -164,6 +164,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
   };
 
   let started: ChildProcess | undefined;
+  let closePerson: () => void = () => undefined;
   let connection: { url: string; token: string };
   try {
     if (given.url !== undefined && given.token !== undefined) {
@@ -183,7 +184,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
      * Imported lazily, like every other command: `yam run` should not pay
      * for loading Ink and React, and `yam --help` should load nothing.
      */
-    const { runUi, screenFrom } = await import("@svatah/yam-tui");
+    const { printJson, runUi, screenFrom } = await import("@svatah/yam-tui");
     const { YamClient } = await import("@svatah/yam-sdk");
 
     const screen = screenFrom(stringOption(args, "screen"));
@@ -196,12 +197,36 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
         : { selected: stringOption(args, "select")! }),
     };
 
+    /*
+     * The cockpit reaches the broker as the person at this terminal, when the
+     * broker agrees (CA-U05): its access answers and the broker's access
+     * events. `--json` does too for the Access screen, the one screen that
+     * reads access (W2-29): run by a person in a terminal of their own it is
+     * their view, with what waits for them, not a script's. Anywhere else —
+     * standard input or output not a terminal, which the broker would refuse
+     * as a person anyway — it asks the service, and starts no broker to be told.
+     */
+    const asPerson = !asJson || (screen === "access" && process.stdin.isTTY === true && process.stdout.isTTY === true);
+    const reached = asPerson
+      ? await (await import("../cockpit-access.js")).withPersonAccess(new YamClient(connection), io)
+      : { service: new YamClient(connection), close: () => undefined };
+    closePerson = reached.close;
+    if (asJson) {
+      const printed = await printJson({
+        service: reached.service,
+        connection: { url: connection.url, project },
+        ...(screen === undefined ? {} : { screen }),
+        params,
+        out: (text) => io.out(text),
+      });
+      // A screen that did not load says why in what was printed, and that it did not in the exit code (W2-26).
+      return printed.state.error === undefined ? EXIT.ok : EXIT.failed;
+    }
     await runUi({
-      service: new YamClient(connection),
+      service: reached.service,
       connection: { url: connection.url, project },
       ...(screen === undefined ? {} : { screen }),
       params,
-      json: asJson,
       out: (text) => io.out(text),
       ...(numberOption(args, "capture") === undefined
         ? {}
@@ -212,6 +237,7 @@ export async function uiCommand(args: ParsedArgs, io: CommandIo): Promise<ExitCo
     io.err(error instanceof Error ? error.message : String(error));
     return EXIT.failed;
   } finally {
+    closePerson();
     // A service this command started is a service this command stops (§13.6).
     started?.kill("SIGTERM");
   }

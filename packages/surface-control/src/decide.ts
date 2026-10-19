@@ -1,0 +1,805 @@
+/**
+ * The decision point (PA-01, PA-04, computer-control design §5.2, CA-F04).
+ *
+ * One pure function decides whether a principal may use a permission on a
+ * target, from the grants that apply, the catalogue's defaults, the hard
+ * exclusions and whether a person can be asked. The broker calls it before
+ * every surface operation reaches the dispatcher; the MCP server calls the same
+ * rules earlier for a faster answer; the service and MCP's project tools ask
+ * it through `POST /decide`. Nothing else decides.
+ *
+ * Ordering is by specificity, not by effect: a broad `ask` from a
+ * configuration must not override a person's narrower `allow`, or every call
+ * re-asks and teaches the person to click *Allow* without reading. `deny`
+ * still wins outright.
+ *
+ * With no person view live — all of wave 1a — `ask` is `deny`, and every
+ * existing permission refuses with today's message, byte for byte (design §4):
+ * the launch-refusal fixture holds that.
+ */
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, normalize, sep } from "node:path";
+import type { Capability, ErrorNext, Grant, KnownEffect, Permission, Principal, SwitchState } from "@svatah/yam-contract";
+import { CAPABILITY_PERMISSIONS, CAPABILITY_WORDS, LINUX_APPLICATIONS, PERMISSION_NAMES, SENSITIVE_APPLICATIONS, capabilityOf, permissionByName, runsAnyCode } from "@svatah/yam-contract";
+import {
+  APP_REFUSAL,
+  ATTACH_REFUSAL,
+  PROGRAM_REFUSAL,
+  UPLOAD_REFUSAL,
+  isLoopback,
+  programAllowed,
+  urlRefusal,
+  type LaunchPolicy,
+} from "./launch-rules.js";
+
+/** What one operation needs, against what. */
+export interface Check {
+  readonly permission: Permission;
+  /** A URL, an endpoint, a program, an application, a path, a host, a project. */
+  readonly target: string;
+  /** For `program.start`: the arguments it would be started with. */
+  readonly args?: readonly string[];
+  /** Set by the caller when the target is a hard exclusion, saying what it is. */
+  readonly excluded?: string;
+  /** The hash of the call this check is part of: what an *allow once* is bound to (design §5.1). */
+  readonly batch?: string;
+  /** What the call declared secret: kept out of every record of this check (W1B-22). */
+  readonly secrets?: readonly string[];
+  /**
+   * For a check about an application on a display (computer-control design
+   * §4, §10.2; CA-K05): the names a scope may name it by — its executable's
+   * file name, the system's name for its process, a person's name for it —
+   * its executable's real path for `exe:` scopes, and its sensitive category
+   * when it has one, which no wildcard covers.
+   */
+  readonly application?: { readonly names: readonly string[]; readonly executable?: string; readonly sensitive?: string };
+  /** A hard exclusion no grant lifts, not even one that names it (Linux's authentication prompts and screen locks). */
+  readonly hard?: true;
+  /** The display a computer-control check is on, as the window system names it (`:99`): an unattended grant covers only its own (§5.2). */
+  readonly display?: string;
+}
+
+export interface DecisionContext {
+  /** Every live grant that might apply: policy, launch, approvals. */
+  readonly grants: readonly Grant[];
+  /** Whether any person view is live; with none, `ask` is `deny` (§7). */
+  readonly personViewLive: boolean;
+  /** The stop state (§8). Wave 1b writes it; wave 1a reads nothing stopped. */
+  readonly stopped?: { readonly global: boolean; readonly agents: readonly string[] };
+  /** For an attributed connection: the agent connection whose grants it acts under. */
+  readonly actingFor?: string;
+  /** The agent's configuration (design §5.3): what a timed approval names, so it outlives a reconnect. */
+  readonly configuration?: string;
+  /** Now, for grants that end at a time. */
+  readonly now?: number;
+  /**
+   * The person's switches (D12; design §5.4): a capability *Off* is refused to
+   * every agent and script, whatever a grant says. One not given is *Ask*.
+   */
+  readonly switches?: Partial<Record<Capability, SwitchState>>;
+  /**
+   * The known program this principal is, when the person listed it (D12): its
+   * *Deny* refuses every capability; its *Allow* is the grants `knownGrants`
+   * makes for the capabilities that are *Allowed*, which `grants` carries.
+   */
+  readonly known?: { readonly id: string; readonly effect: KnownEffect; readonly label: string };
+}
+
+export type Decision =
+  | { readonly effect: "allow"; readonly because: string; readonly grant?: Grant }
+  /*
+   * A person view is live and this is the person's to answer (design §7):
+   * the caller makes a request and waits. `message` is what the refusal says
+   * if nobody answers — today's, for a permission that existed.
+   */
+  | { readonly effect: "ask"; readonly message: string; readonly grant?: Grant }
+  | {
+      readonly effect: "deny";
+      readonly code: "PERMISSION_REQUIRED" | "ACCESS_STOPPED";
+      readonly kind: "grant" | "excluded" | "unattended" | "stopped" | "off";
+      readonly message: string;
+      readonly next: ErrorNext;
+      readonly grant?: Grant;
+      /** The answer was `ask` and nobody could be asked: a request is still worth making, for a person to answer later. */
+      readonly asked?: true;
+    };
+
+const COMPUTER_CONTROL = new Set<Permission>([
+  "screen.view",
+  "input.pointer",
+  "input.keyboard",
+  "input.system",
+  "clipboard.read",
+  "clipboard.write",
+  "window.manage",
+]);
+
+/*
+ * What touches the person's display besides computer control (PA-08,
+ * W2U-68): an application, driven through its accessibility interface, and a
+ * browser that was already running — the person's own, with its signed-in
+ * sessions, or an application's renderer, Yam's among them; design §10.2
+ * names these two as the ways onto Yam's own window. Neither is computer
+ * control by the catalogue's flag, so a stop let anyone but an agent drive
+ * them. A page opened or scripted in a browser Yam starts for the session is
+ * not here: it is headless unless asked for, driven through the browser's own
+ * protocol rather than the person's pointer and keyboard, and reaches nothing
+ * else on the display, so a script keeps it through a stop (D4, W1B-06).
+ */
+const TOUCHES_THE_DISPLAY = new Set<Permission>(["app.drive", "web.attach"]);
+
+/** What is scoped to an application, which the sensitive set is a list of (design §10.2). */
+const APPLICATION_SCOPED = new Set<Permission>(["app.drive", "screen.view", "input.pointer", "input.keyboard", "window.manage"]);
+
+/** What an agent can be told to pass on when nobody can be asked (§7.3). */
+const NOBODY_TO_ASK: ErrorNext = {
+  kind: "tell-person",
+  sentence:
+    "Nobody is at Yam to approve this. Open Yam, or run yam access watch in a terminal, then I can ask again.",
+};
+
+/**
+ * Whether a grant names this principal: itself, the agent it acts for, its
+ * configuration, its paired agent, or a class. What `access_status` shows an
+ * agent as its own grants, too (W2-31).
+ */
+export function namesPrincipal(grant: Grant, principal: Principal, actingFor: string | undefined, configuration?: string): boolean {
+  if (grant.principal === principal.id) return true;
+  if (actingFor !== undefined && grant.principal === actingFor) return true;
+  if (configuration !== undefined && grant.principal === configuration) return true;
+  if (principal.agent !== undefined && grant.principal === principal.agent) return true;
+  if (principal.kind === "unattributed" && grant.principal === "unattributed") return true;
+  if (principal.kind === "agent" && grant.principal === "agent:*") return true;
+  return false;
+}
+
+const isWildcard = (entry: string): boolean => entry.includes("*");
+
+/** An address as it is, with its dot segments resolved; what is not one, as it was given. */
+const addressOf = (target: string): string => {
+  try {
+    return new URL(target).href;
+  } catch {
+    return target;
+  }
+};
+
+/**
+ * A scope entry as it is granted and shown (W1B-19): trimmed, and a path or an
+ * address with its dot segments resolved, so what a person reads is what it
+ * covers. `/usr/bin/git/../../../bin/sh` is `/bin/sh`, and `" *"` is `*`. An
+ * entry that reads as nothing is no entry: `undefined`, which covers nothing.
+ */
+export function normalizeScope(permission: Permission, entry: string): string | undefined {
+  const trimmed = entry.trim();
+  if (trimmed === "") return undefined;
+  if (trimmed === "*") return "*";
+  switch (permission) {
+    case "web.open":
+      return /^[a-z][a-z0-9+.-]*:$/i.test(trimmed) ? trimmed.toLowerCase() : addressOf(trimmed);
+    case "program.start": {
+      const [program, ...args] = trimmed.split(/\s+/);
+      return [/[\\/]/.test(program!) ? normalize(program!) : program!, ...args].join(" ");
+    }
+    case "file.upload":
+    case "project.run":
+    case "project.edit":
+      return normalize(trimmed);
+    default:
+      return trimmed;
+  }
+}
+
+/**
+ * A path as the operating system will open it (W1B-33): through every link,
+ * as far as it exists, and the rest as written. An upload named a link inside
+ * a granted folder and was judged there, while the adapter read the file it
+ * pointed at outside it. A path that is not absolute is left alone — `*`, the
+ * upload that names no file, is one.
+ */
+function realPath(path: string): string {
+  if (!isAbsolute(path)) return path;
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : `${realPath(parent).replace(/[\\/]$/, "")}${sep}${basename(path)}`;
+  }
+}
+
+/** Whether one scope entry covers a check's target, by the permission's scope type. */
+export function scopeCovers(permission: Permission, entry: string, check: Check): boolean {
+  const scope = normalizeScope(permission, entry);
+  if (scope === undefined) return false;
+  if (scope === "*") return true;
+  switch (permission) {
+    case "web.open": {
+      // `file:` names a scheme; anything else is a prefix of the address, both with their dot segments resolved.
+      if (/^[a-z][a-z0-9+.-]*:$/.test(scope)) {
+        try {
+          return new URL(check.target).protocol === scope;
+        } catch {
+          return false;
+        }
+      }
+      return addressOf(check.target).startsWith(scope);
+    }
+    case "program.start": {
+      // `git` covers git with any arguments; `git status` covers `git status …` only.
+      const [program, ...required] = scope.split(/\s+/).filter((one) => one !== "");
+      if (program === undefined || !programAllowed(check.target, [program])) return false;
+      return required.every((arg, at) => check.args?.[at] === arg);
+    }
+    case "app.drive":
+      return scope.toLowerCase() === check.target.trim().toLowerCase();
+    case "screen.view":
+    case "input.pointer":
+    case "input.keyboard":
+    case "window.manage":
+      return applicationCovered(scope, check);
+    case "file.upload": {
+      // Both by their real paths: the file the adapter will read, and the folder as it is (on macOS `/tmp` is `/private/tmp`).
+      const target = realPath(normalize(check.target));
+      const root = realPath(scope.length > 1 ? scope.replace(/[\\/]+$/, "") : scope);
+      return target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+    }
+    case "project.run":
+    case "project.edit": {
+      const target = normalize(check.target);
+      return target === scope || target.startsWith(scope.endsWith(sep) ? scope : `${scope}${sep}`);
+    }
+    default:
+      return scope === check.target;
+  }
+}
+
+/**
+ * Whether an application scope entry covers a check on the display (design §4,
+ * §10.1; CA-K05). An entry names an application as a person sees it, or by
+ * platform identity (`exe:<real path>`); `display:<id>` is the whole of one
+ * display — everything on it a wildcard covers. A check whose target is a
+ * display itself (`display:<id>`: opening a session on it, a screenshot of it)
+ * is covered by any entry: an agent that may see one application on a
+ * display may open a session on that display, and its screenshot shows that
+ * application alone.
+ */
+function applicationCovered(scope: string, check: Check): boolean {
+  const target = check.target.trim();
+  if (target.startsWith("display:")) return true;
+  if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
+  if (scope.startsWith("exe:")) return check.application?.executable !== undefined && scope.slice(4) === check.application.executable;
+  const wanted = scope.toLowerCase();
+  return wanted === target.toLowerCase() || (check.application?.names.includes(wanted) ?? false);
+}
+
+/** The display a broker calls `primary`: its own, the person's screen, as the window system names it (§10.1). */
+export const primaryDisplay = (): string => process.env["DISPLAY"] || "primary";
+
+/**
+ * Whether a scope entry `display:<id>` names this display (§4; W3B-47):
+ * `display:primary` is the broker's own display — the person's screen — and
+ * no other, however a session named it; `display::99` is the display `:99`.
+ * `display:primary` covered every display, so the person's screen allowed
+ * became a second X server an agent opened a session on as well.
+ */
+export function namesDisplay(entry: string, display: string): boolean {
+  if (entry === `display:${display}`) return true;
+  return entry === "display:primary" && (display === "primary" || display === primaryDisplay());
+}
+
+/**
+ * A display itself, asked for, as every view says it (W3B-55, L22): the
+ * request said "see everything on your screen", the refusal "see these
+ * windows on your screen", and the agent's wait sentence "see what is on your
+ * screen" — for any display.
+ */
+export function displayWords(target: string): string {
+  const id = target.trim().slice("display:".length);
+  return id === "primary" || id === "" ? "see everything on your screen" : `see everything on the screen named ${id}`;
+}
+
+/** Whether an entry covers a check only as a wildcard does: `*`, a pattern, or a whole display. */
+export const wildcardEntry = (entry: string): boolean => isWildcard(entry) || entry.trim().startsWith("display:");
+
+/** How narrow a grant is: a named target beats a pattern, a pattern beats `*`. */
+function specificity(grant: Grant): number {
+  if (grant.scope.length === 0) return 0;
+  if (grant.scope.every((one) => one === "*" || one.trim().startsWith("display:"))) return 1;
+  if (grant.scope.some(wildcardEntry)) return 2;
+  return 3;
+}
+
+const ORIGIN_RANK: Record<Grant["origin"], number> = { approval: 3, policy: 3, launch: 2, default: 1 };
+
+/** Today's refusal for an existing permission's default, byte for byte (design §4, §18). */
+function todaysRefusal(check: Check): string {
+  switch (check.permission) {
+    case "web.open":
+      return urlRefusal(check.target, {}) ?? `An agent may not open "${check.target}".`;
+    case "web.attach":
+      return ATTACH_REFUSAL(check.target);
+    case "program.start":
+      return PROGRAM_REFUSAL(check.target);
+    case "app.drive":
+      return APP_REFUSAL(check.target);
+    case "file.upload":
+      return UPLOAD_REFUSAL;
+    case "web.script":
+      return "An agent may not run its own script in a page through this server; a person can allow it for a site.";
+    case "project.run":
+      return "An agent may not run this project's flows, which runs its code, unless its server was started on the project.";
+    case "project.edit":
+      return "An agent may not change this project's flows unless its server was started on the project.";
+    default: {
+      if (check.permission === "screen.view" && check.target.trim().startsWith("display:")) return `This needs a person's permission: ${displayWords(check.target)}.`;
+      const sentence = permissionByName(check.permission)?.sentence ?? check.permission;
+      return `This needs a person's permission: ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+    }
+  }
+}
+
+/**
+ * What an agent is told when a person refused it (W3B-06). A permission with a
+ * sentence of its own keeps it, byte for byte (§18). The others' sentence was
+ * the one for nobody having decided — "This needs a person's permission" —
+ * which, after a person denied a terminal for good, invited the agent to ask
+ * again.
+ */
+function refusedByAPerson(check: Check): string {
+  const sentence = todaysRefusal(check);
+  if (!sentence.startsWith("This needs a person's permission: ")) return sentence;
+  const what = sentence.slice("This needs a person's permission: ".length).replace(/\.$/, "");
+  return `A person refused this: ${what}. Nothing was done, and asking again will not change it.`;
+}
+
+/** The catalogue's default for an agent, made concrete for this target (design §4). */
+function agentDefault(check: Check): "allow" | "ask" | "deny" {
+  switch (check.permission) {
+    case "web.open":
+      return urlRefusal(check.target, {}) === undefined ? "allow" : "deny";
+    case "web.attach": {
+      try {
+        return isLoopback(new URL(check.target).hostname) ? "allow" : "deny";
+      } catch {
+        return "deny";
+      }
+    }
+    case "http.request":
+      return "allow";
+    case "session.observe":
+      return "deny";
+    default:
+      return permissionByName(check.permission)?.defaultForAgents ?? "deny";
+  }
+}
+
+function denied(
+  check: Check,
+  kind: "grant" | "excluded" | "unattended" | "stopped" | "off",
+  message: string,
+  next: ErrorNext,
+  grant?: Grant,
+): Decision {
+  return {
+    effect: "deny",
+    code: kind === "stopped" ? "ACCESS_STOPPED" : "PERMISSION_REQUIRED",
+    kind,
+    message,
+    next,
+    ...(grant === undefined ? {} : { grant }),
+  };
+}
+
+/**
+ * Whether a grant is in force for a call now (design §5.1, §5.2): *once*
+ * approves exactly the batch it was asked for; a grant for a time ends on
+ * time (PA-17); and an unattended grant covers only its display, until its
+ * time (§5.3; D6) — on another display, or after it, it is no grant at all,
+ * and the call is decided as if it had never been made.
+ */
+export function grantLive(grant: Grant, at: { readonly batch?: string; readonly display?: string; readonly now?: number }): boolean {
+  if (grant.lifetime.kind === "once" && (at.batch === undefined || grant.lifetime.batch !== at.batch)) return false;
+  if (grant.lifetime.kind === "until" && at.now !== undefined && !(Date.parse(grant.lifetime.until) > at.now)) return false;
+  if (grant.attendance === "attended") return true;
+  const { display, until } = grant.attendance.unattended;
+  return at.display !== undefined && at.display === display && (at.now === undefined || Date.parse(until) > at.now);
+}
+
+/** Whether `principal` may use `check.permission` on `check.target` (design §5.2). */
+export function decide(principal: Principal, check: Check, context: DecisionContext): Decision {
+  const control = COMPUTER_CONTROL.has(check.permission);
+  /*
+   * One agent's stop names its connection and its configuration (W1B-05): a
+   * connection id is new at every introduction, so an agent that came back
+   * as a new connection was no longer stopped.
+   */
+  const stopped =
+    context.stopped !== undefined &&
+    (context.stopped.global ||
+      context.stopped.agents.includes(context.actingFor ?? principal.id) ||
+      (context.configuration !== undefined && context.stopped.agents.includes(context.configuration)) ||
+      // A paired agent stopped by its record (PA-16): every connection it makes, under any name.
+      (principal.agent !== undefined && context.stopped.agents.includes(principal.agent)));
+  /*
+   * What a stop refuses (PA-08, design §8; W1B-06): anything that touches the
+   * display — computer control, an application, a browser already running
+   * (W2U-68) — or starts a program — and a project's run starts browsers and
+   * applications — for anyone but the app; and a stopped agent, everything it
+   * would do, as the broker already refuses its operations that act. Reading
+   * another principal's session only looks. Before, an agent's `yam_run` and
+   * `yam_record` went on through a stop, and a call that had waited for the
+   * person went on once they approved it, whatever had been stopped meanwhile.
+   */
+  const actsAnywhere =
+    control || TOUCHES_THE_DISPLAY.has(check.permission) || check.permission === "program.start" || check.permission === "project.run";
+  const agentActs = principal.kind === "agent" && check.permission !== "session.observe";
+  if (stopped && (actsAnywhere || agentActs) && !(principal.kind === "person" && principal.channel === "app")) {
+    return denied(check, "stopped", "Agents were stopped by a person. Nothing was done.", { kind: "do-not-retry" });
+  }
+  if (principal.kind === "person") return { effect: "allow", because: "a person" };
+
+  /*
+   * What the person keeps ahead of time on Access (D12; design §5.4). A
+   * switch *Off* is a deny no grant overrides — not a grant naming the
+   * application, not an *always*, not an unattended one — for an agent and a
+   * script alike. A known program set to *Deny* is refused every capability a
+   * switch covers. Both only lower access, so they are read before anything
+   * that could raise it; a person is never held to them.
+   */
+  const capability = capabilityOf(check.permission);
+  if (capability !== undefined && context.switches?.[capability] === "off") {
+    return denied(check, "off", switchedOff(capability), { kind: "do-not-retry" });
+  }
+  if (capability !== undefined && principal.kind === "agent" && context.known?.effect === "deny") {
+    return denied(check, "grant", KNOWN_DENIED, { kind: "do-not-retry" });
+  }
+
+  /*
+   * What no grant covers (§10.2), unless a person named it — and a wildcard is
+   * never naming it.
+   */
+  /*
+   * The sensitive set (design §4, §10.2), by the application's category on
+   * the display, and otherwise by the name it is asked by: through its
+   * accessibility interface (`app.drive`), and on the display where a check
+   * carries no category. `app.drive *` covered Terminal (W3B-95).
+   */
+  const sensitive =
+    check.application?.sensitive !== undefined || (APPLICATION_SCOPED.has(check.permission) && !check.target.trim().startsWith("display:") && sensitiveName(check.target));
+  const live = (grant: Grant): boolean => grantLive(grant, { ...(check.batch === undefined ? {} : { batch: check.batch }), ...(check.display === undefined ? {} : { display: check.display }), ...(context.now === undefined ? {} : { now: context.now }) });
+  const candidates = context.grants.filter(
+    (grant) =>
+      grant.permission === check.permission &&
+      live(grant) &&
+      namesPrincipal(grant, principal, context.actingFor, context.configuration ?? principal.configuration) &&
+      grant.scope.some((entry) => scopeCovers(check.permission, entry, check)) &&
+      /*
+       * The sensitive set (design §10.2): a terminal, a browser, a program
+       * that runs code — covered only by a grant that names it. `*` and a whole
+       * display never do; a deny still does, since refusing is never wider
+       * than the person meant.
+       */
+      (!sensitive || grant.effect === "deny" || grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check))) &&
+      /*
+       * And what a known program's *Allow* makes (D12) never covers an
+       * application of the sensitive set driven through its accessibility
+       * interface, which `app.drive` names by the name it was asked for.
+       */
+      !(grant.reason === KNOWN_ALLOWED && check.permission === "app.drive" && sensitiveName(check.target)),
+  );
+  if (check.excluded !== undefined) {
+    const named = check.hard === true
+      ? undefined
+      : candidates.find((grant) => grant.effect === "allow" && grant.scope.some((entry) => !wildcardEntry(entry) && scopeCovers(check.permission, entry, check)));
+    if (named === undefined) {
+      return denied(check, "excluded", `${check.excluded} Nothing was done.`, { kind: "do-not-retry" });
+    }
+  }
+
+  /*
+   * A denial that names one application refuses that application, not the
+   * whole display: a check on the display (`display:<id>` — opening a session
+   * on it, a screenshot of it) is refused only by a denial of everything on
+   * it, and the guard set masks the application a person denied (W3B-09:
+   * after a terminal was denied for good, every screenshot was refused).
+   */
+  const wholeDisplay = check.target.trim().startsWith("display:");
+  const deciding = wholeDisplay ? candidates.filter((grant) => grant.effect !== "deny" || grant.scope.some(wildcardEntry)) : candidates;
+  const deny = deciding.find((grant) => grant.effect === "deny");
+  if (deny !== undefined) return denied(check, "grant", refusedByAPerson(check), { kind: "do-not-retry" }, deny);
+
+  /*
+   * Of grants as narrow and as permissive as each other, one that holds now —
+   * unattended, or attended while a person watches — before one that does not
+   * (W3B-10: for a check on the whole display every grant covers, and an
+   * attended grant on another application outranked the runner's unattended
+   * one, refusing a CI run "nobody is watching").
+   */
+  const holdsNow = (grant: Grant): number => (grant.attendance !== "attended" || context.personViewLive ? 1 : 0);
+  /*
+   * A person's own *ask* comes before an *allow* as narrow. A flag held until
+   * its configuration is confirmed (D10) is not one: it is an *allow* waiting
+   * for a person, and once the person answers its request their approval
+   * decides, by its origin. Ranked first, it outranked that approval, and the
+   * call the person had just allowed was refused (the wave 3b verification).
+   */
+  const asksFirst = (grant: Grant): number => (grant.effect === "ask" && grant.reason !== UNCONFIRMED ? 0 : 1);
+  /*
+   * And so it never leaves an agent with less than it would have without it:
+   * where a person allowed this — by their policy or an answer — a held flag
+   * has no say, however narrow. It named bash, the person's grant said `*`
+   * for every agent, and the agent with the flag was asked where one without
+   * it went ahead (W3B-30's re-check).
+   */
+  const personAllows = deciding.some((grant) => grant.effect === "allow" && (grant.origin === "policy" || grant.origin === "approval"));
+  const weighed = personAllows ? deciding.filter((grant) => !(grant.effect === "ask" && grant.reason === UNCONFIRMED)) : deciding;
+  const ranked = [...weighed].sort(
+    (a, b) =>
+      specificity(b) - specificity(a) ||
+      asksFirst(a) - asksFirst(b) ||
+      holdsNow(b) - holdsNow(a) ||
+      ORIGIN_RANK[b.origin] - ORIGIN_RANK[a.origin],
+  );
+  const grant = ranked[0];
+
+  // Unattributed keeps today's behaviour for every permission that existed (D4).
+  const effect =
+    grant?.effect ?? (principal.kind === "unattributed" ? (control ? "deny" : "allow") : agentDefault(check));
+
+  if (effect === "allow") {
+    // An unattended grant that is live here covers its display without a person watching (§5.2); every other needs one.
+    if (control && grant !== undefined && grant.attendance === "attended" && !context.personViewLive) {
+      return denied(check, "unattended", "This needs a person watching, and nobody is. Nothing was done.", NOBODY_TO_ASK, grant);
+    }
+    return { effect: "allow", because: grant === undefined ? "the catalogue's default" : `grant ${grant.id}`, ...(grant === undefined ? {} : { grant }) };
+  }
+  /*
+   * `ask` with a person view live is the person's to answer (§7). With nobody
+   * to ask it is `deny`, with today's message and a sentence to pass on (§4,
+   * §7.3) — and marked, so the caller still makes the request a person can
+   * answer later.
+   */
+  if (effect === "ask" && context.personViewLive) {
+    return { effect: "ask", message: todaysRefusal(check), ...(grant === undefined ? {} : { grant }) };
+  }
+  /*
+   * What its configuration allows and nobody has confirmed (D10): said so,
+   * and what would change it — a person confirming the configuration — rather
+   * than the flag the configuration already has.
+   */
+  if (effect === "ask" && grant?.reason === UNCONFIRMED) {
+    const configuration = context.configuration ?? principal.configuration;
+    return {
+      ...denied(check, "grant", "This agent's configuration allows this, and a person has not confirmed that configuration yet. Nothing was done.", {
+        kind: "tell-person",
+        sentence:
+          configuration === undefined
+            ? "My configuration allows this, and it is waiting for you to confirm it in Yam's Access screen."
+            : `My configuration allows this, and it is waiting for you to confirm it: run yam access confirm ${configuration} in a terminal of your own, or confirm it in Yam's Access screen.`,
+      }, grant),
+      asked: true,
+    } as Decision;
+  }
+  if (effect === "ask") return { ...denied(check, "grant", todaysRefusal(check), NOBODY_TO_ASK, grant), asked: true } as Decision;
+  return denied(check, "grant", todaysRefusal(check), { kind: "do-not-retry" }, grant);
+}
+
+/* ── the switches and the known programs (D12; design §5.4) ───────────────── */
+
+/** How long a Linux process's name is at most (`TASK_COMM_LEN` less its terminator): what /proc/<pid>/comm gives. */
+const COMM_LENGTH = 15;
+
+/** The sensitive category an application is in, by the name it is asked for (design §10.2), or nothing. */
+function sensitiveCategoryOf(target: string): (typeof SENSITIVE_APPLICATIONS)[number]["category"] | undefined {
+  const raw = target.trim().toLowerCase();
+  const wanted = raw.replace(/^exe:/, "");
+  const file = (wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, "");
+  // A bundle identifier's last part: com.apple.Terminal is Terminal.
+  const last = wanted.startsWith("bundle:") || /^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(wanted) ? (wanted.split(".").pop() ?? wanted) : file;
+  const names = new Set([wanted, file, last]);
+  const listed = SENSITIVE_APPLICATIONS.find((row) => row.examples.some((one) => names.has(one.toLowerCase())));
+  if (listed !== undefined) return listed.category;
+  /*
+   * And by the name its process gives on Linux (/proc/<pid>/comm): the
+   * executable's file name cut to 15 characters, which an application is
+   * covered by too (`linuxApplication`'s names). `gnome-terminal-` is GNOME
+   * Terminal, and a parent's `*` handed it on to a nested server (the wave 3b
+   * verification's re-check of W3B-35).
+   */
+  const cut = (executable: string): string => executable.slice(0, COMM_LENGTH);
+  return LINUX_APPLICATIONS.find((row) => row.category !== undefined && (names.has(row.name.toLowerCase()) || row.executables.some((one) => names.has(one) || names.has(cut(one)))))?.category;
+}
+
+/** Whether an application, by the name it is asked for, is in the sensitive set (design §10.2). */
+export function sensitiveName(target: string): boolean {
+  if (sensitiveCategoryOf(target) !== undefined) return true;
+  /*
+   * An interpreter or a shell runs code, and is the executable of what it runs:
+   * Terminator is `python3.12` running a script, and is covered by that name
+   * and by `exe:/usr/bin/python3.12` (the same re-check).
+   */
+  const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
+  return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
+}
+
+/**
+ * Whether an application, by the name it is asked for, is a terminal (design
+ * §10.2's first sensitive category): what a grant must name for an agent to
+ * type into one, since `*` never covers it (§4) — and while one may, the
+ * cockpit's and the watch's answers that raise access are off (W3B-56).
+ */
+export function terminalName(target: string): boolean {
+  /*
+   * Or may host one: a program that runs code — an editor's integrated
+   * terminal is the editor's window — and an interpreter or a shell, which a
+   * terminal written as a script runs as (Terminator is `python3.12`, and a
+   * grant naming it, or `exe:/usr/bin/python3.12`, covers its windows). Each
+   * counted only as a terminal let an agent type `t` into a watch in tmux
+   * there (the wave 3b verification's second re-check of W3B-56).
+   */
+  const category = sensitiveCategoryOf(target);
+  if (category === "terminals" || category === "runs code") return true;
+  const wanted = target.trim().toLowerCase().replace(/^exe:/, "");
+  return runsAnyCode((wanted.split(/[\\/]/).pop() ?? wanted).replace(/\.app$/, ""));
+}
+
+/** What a switch that is *Off* says: which one, and that no grant changes it. */
+export function switchedOff(capability: Capability): string {
+  return `${CAPABILITY_WORDS[capability].name} is turned off on Access, so no agent may use it, whatever it was allowed. Nothing was done.`;
+}
+
+/** What a known program set to *Deny* is told. */
+export const KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done.";
+
+/** Why a grant was made for a known program: what a refusal and the audit can tell it by. */
+export const KNOWN_ALLOWED = "a known program set to Allow";
+
+/**
+ * The grants a known program set to *Allow* has (D12; design §5.4): for each
+ * capability the person set to *Allowed*, every permission of it, `*`, for
+ * this connection, attended. They are grants like any other, so everything
+ * that holds a grant back holds these: a stop refuses first; Yam and the hard
+ * exclusions need a grant that names them, and `*` never does; the sensitive
+ * set needs a grant naming the application, and `*` is not one; a deny, and a
+ * narrower *ask* a person made, win; with nobody watching, an attended grant
+ * allows nothing (D6). They are made at each decision from the policy and
+ * kept nowhere, so the person's change is the next call's answer, and the
+ * audit records each decision with this grant as its source.
+ */
+export function knownGrants(principal: string, entry: { readonly id: string }, switches: Partial<Record<Capability, SwitchState>>, now: string): Grant[] {
+  return (Object.keys(CAPABILITY_PERMISSIONS) as Capability[])
+    .filter((capability) => switches[capability] === "allowed")
+    .flatMap((capability) =>
+      /*
+       * Not `web.attach`: joining a browser on this computer is allowed by
+       * default and refused elsewhere, so *Allow* has no ask to lift there —
+       * and a grant of `*` would lift the refusal, and a browser is in the
+       * sensitive set.
+       */
+      CAPABILITY_PERMISSIONS[capability].filter((one) => one !== "web.attach").map((permission): Grant => ({
+        id: `g_known_${entry.id}_${permission.replace(/\W/g, "_")}`,
+        principal,
+        permission,
+        scope: ["*"],
+        effect: "allow",
+        lifetime: { kind: "disconnect" },
+        attendance: "attended",
+        origin: "policy",
+        createdBy: "Access",
+        createdAt: now,
+        reason: KNOWN_ALLOWED,
+      })),
+    );
+}
+
+/* ── the launch grants an MCP server's flags make (design §5.3) ────────────── */
+
+let counter = 0;
+const grantId = (): string => `g_launch_${(counter += 1).toString(36)}`;
+
+/**
+ * The grants a server's flags make for the agent it introduces. A server
+ * started inside another agent's tree is capped at what that agent holds
+ * (§3.5, nested servers).
+ */
+export function launchGrants(principal: string, policy: LaunchPolicy, root: string | undefined, now: string): Grant[] {
+  const grant = (permission: Permission, scope: string[]): Grant => ({
+    id: grantId(),
+    principal,
+    permission,
+    scope,
+    effect: "allow",
+    lifetime: { kind: "disconnect" },
+    attendance: "attended",
+    origin: "launch",
+    createdBy: "configuration",
+    createdAt: now,
+  });
+  const out: Grant[] = [];
+  for (const one of parseGrantFlags(policy.grants ?? [])) out.push(grant(one.permission, one.scope));
+  if ((policy.allowPrograms ?? []).length > 0) out.push(grant("program.start", [...policy.allowPrograms!]));
+  if ((policy.allowApps ?? []).length > 0) out.push(grant("app.drive", [...policy.allowApps!]));
+  if (policy.allowFileUrls === true) out.push(grant("web.open", ["file:"]));
+  if (policy.allowUpload === true) out.push(grant("file.upload", ["*"]));
+  if (root !== undefined) {
+    out.push(grant("project.run", [root]));
+    out.push(grant("project.edit", [root]));
+  }
+  return out;
+}
+
+/**
+ * `--grant <permission>[=<scope>[,<scope>…]]`, as the grants it makes (design
+ * §5.3): a permission the catalogue names, and its scope, `*` when none is
+ * given. A flag that names no permission grants nothing.
+ */
+export function parseGrantFlags(flags: readonly string[]): Array<{ permission: Permission; scope: string[] }> {
+  const out: Array<{ permission: Permission; scope: string[] }> = [];
+  for (const flag of flags) {
+    const at = flag.indexOf("=");
+    const permission = (at === -1 ? flag : flag.slice(0, at)).trim();
+    if (!(PERMISSION_NAMES as readonly string[]).includes(permission)) continue;
+    const scope = at === -1 ? ["*"] : flag.slice(at + 1).split(",").map((one) => one.trim()).filter((one) => one !== "");
+    if (scope.length > 0) out.push({ permission: permission as Permission, scope });
+  }
+  return out;
+}
+
+/**
+ * What a configuration's launch grants are held to until a person confirms it
+ * (design §5.3, PA-06; D10, the owner's answer of 2026-10-12): computer
+ * control, a program started, an application driven. Each such grant is
+ * *ask* until then — asked of a person with a view live, refused with
+ * nobody to ask — so an allowed program reaches the screen only with the
+ * person's confirmation. The rest — `file:` pages, uploads, the project the
+ * server was started on — are as they were.
+ */
+export const CONFIRMED_ONLY = new Set<Permission>([...COMPUTER_CONTROL, "program.start", "app.drive"]);
+
+/** The reason an unconfirmed launch grant carries, so a refusal can say what would change it. */
+export const UNCONFIRMED = "its configuration is not confirmed";
+
+/** A configuration's launch grants as they stand: held as *ask* until confirmed (D10). */
+export function heldUntilConfirmed(grants: readonly Grant[], confirmed: boolean): Grant[] {
+  if (confirmed) return [...grants];
+  return grants.map((one) => (one.origin === "launch" && one.effect === "allow" && CONFIRMED_ONLY.has(one.permission) ? { ...one, effect: "ask" as const, reason: UNCONFIRMED } : one));
+}
+
+/** A nested server's flags, capped at its parent's: it cannot hand out more than it was given. */
+/** The packaged app's bundle identifier (`forge.config.ts`). */
+const YAM_BUNDLE_ID = "com.svatah.yam";
+
+/** Names Yam goes by, as an application (design §10.2): what no wildcard covers. */
+export const YAM_NAMES = new RegExp(`^(yam|yam desktop|yam\\.app|yam\\.exe|${YAM_BUNDLE_ID.replace(/\./g, "\\.")})$`, "i");
+
+export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy {
+  const cap = (mine: readonly string[] | undefined, theirs: readonly string[] | undefined, allowed: (one: string) => boolean): string[] => {
+    const wanted = mine ?? [];
+    if (wanted.includes("*")) return [...(theirs ?? [])];
+    return wanted.filter(allowed);
+  };
+  const parentPrograms = parent.allowPrograms ?? [];
+  const parentApps = (parent.allowApps ?? []).map((one) => one.toLowerCase());
+  return {
+    allowPrograms: cap(child.allowPrograms, parent.allowPrograms, (one) => programAllowed(one, parentPrograms)),
+    // A parent's '*' does not cover Yam, so it cannot hand Yam on either (design §10.2).
+    // Nor the sensitive set (design §4; W3B-95): a terminal is handed on only where the parent names it.
+    allowApps: cap(child.allowApps, parent.allowApps, (one) => (parentApps.includes("*") && !YAM_NAMES.test(one.trim()) && !sensitiveName(one)) || parentApps.includes(one.toLowerCase())),
+    allowFileUrls: child.allowFileUrls === true && parent.allowFileUrls === true,
+    allowUpload: child.allowUpload === true && parent.allowUpload === true,
+    /*
+     * A nested server's `--grant`s: only what its parent's grant too — the same
+     * entry, or one its parent's `*` covers. A `*` never covers Yam or the
+     * sensitive set (design §4, §10.2), so a name in either is handed on only
+     * where the parent names it too: under a parent's `*`, a nested hello
+     * naming a terminal held what its parent lacked, and a confirmed `*` was a
+     * way into every terminal (the wave 3b verification).
+     */
+    grants: parseGrantFlags(child.grants ?? []).flatMap((mine) => {
+      const theirs = parseGrantFlags(parent.grants ?? []).filter((one) => one.permission === mine.permission);
+      const starCovers = (entry: string): boolean => !YAM_NAMES.test(entry.trim()) && !sensitiveName(entry);
+      const scope = mine.scope.filter((entry) => theirs.some((one) => one.scope.includes(entry) || (one.scope.includes("*") && starCovers(entry))));
+      return scope.length === 0 ? [] : [`${mine.permission}=${scope.join(",")}`];
+    }),
+  };
+}

@@ -1,0 +1,360 @@
+{
+  "$id": "https://yam.svatah.com/schema/1.0.0/surface.display-input.schema.json",
+  "$ref": "#/definitions/surface.display-input",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "surface.display-input": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "items": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "display": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "space": {
+                            "const": "display",
+                            "type": "string"
+                          },
+                          "x": {
+                            "maximum": 1000000,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "y": {
+                            "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at/anyOf/0/properties/x"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "space",
+                          "display"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "x": {
+                            "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at/anyOf/0/properties/x"
+                          },
+                          "y": {
+                            "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at/anyOf/0/properties/x"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "const": "move",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "at"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "button": {
+                    "enum": [
+                      "left",
+                      "right",
+                      "middle"
+                    ],
+                    "type": "string"
+                  },
+                  "count": {
+                    "enum": [
+                      1,
+                      2,
+                      3
+                    ],
+                    "type": "number"
+                  },
+                  "modifiers": {
+                    "items": {
+                      "enum": [
+                        "shift",
+                        "ctrl",
+                        "alt",
+                        "super"
+                      ],
+                      "type": "string"
+                    },
+                    "maxItems": 4,
+                    "type": "array"
+                  },
+                  "type": {
+                    "const": "click",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "button": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/1/properties/button"
+                  },
+                  "type": {
+                    "const": "down",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "button": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/1/properties/button"
+                  },
+                  "type": {
+                    "const": "up",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "button": {
+                    "const": "left",
+                    "type": "string"
+                  },
+                  "from": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "modifiers": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/1/properties/modifiers"
+                  },
+                  "to": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "type": {
+                    "const": "drag",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "from",
+                  "to"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "amount": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 100,
+                    "type": "integer"
+                  },
+                  "at": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/0/properties/at"
+                  },
+                  "direction": {
+                    "enum": [
+                      "up",
+                      "down",
+                      "left",
+                      "right"
+                    ],
+                    "type": "string"
+                  },
+                  "modifiers": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/1/properties/modifiers"
+                  },
+                  "type": {
+                    "const": "scroll",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "direction",
+                  "amount"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "maxLength": 10000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "type",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "text"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "keys": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "repeat": {
+                    "exclusiveMinimum": 0,
+                    "maximum": 100,
+                    "type": "integer"
+                  },
+                  "type": {
+                    "const": "key",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "keys"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/7/properties/keys"
+                  },
+                  "type": {
+                    "const": "keyDown",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "key"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/7/properties/keys"
+                  },
+                  "type": {
+                    "const": "keyUp",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "key"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "durationMs": {
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "keys": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/7/properties/keys"
+                  },
+                  "type": {
+                    "const": "hold",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "keys",
+                  "durationMs"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "durationMs": {
+                    "$ref": "#/definitions/surface.display-input/properties/events/items/anyOf/10/properties/durationMs"
+                  },
+                  "type": {
+                    "const": "wait",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "durationMs"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "frame": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "screenshot": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Display surface: an input batch (computer-control design §12.1). Yam schemaVersion 1.0.0.",
+  "title": "surface.display-input",
+  "x-yam-schema-version": "1.0.0"
+}

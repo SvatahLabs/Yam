@@ -6,9 +6,10 @@
  * than aspirational: no rule here selects on a theme, and
  * `packages/ui/test/theme.test.ts` fails if one starts to.
  *
- * The measurements are the `Tokens` artboard's: 13 px text, 28 px controls,
- * 4 px radii, 7 px row padding. Density is the default; the inspector is the
- * only place that breathes.
+ * The measurements are the refreshed density (computer-control wave 2U, the
+ * owner's visual refresh, 2026-10-11): 14 px text, 32 px controls, 6 px radii,
+ * 9 px row padding, and headings in sentence case. It was the `Tokens`
+ * artboard's 13, 28, 4 and 7, which left a 24 px target nothing around it.
  */
 
 .sv-root,
@@ -16,14 +17,14 @@
   color: var(--fg);
   background: var(--bg0);
   font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 .sv-mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /*
@@ -73,13 +74,13 @@
   align-items: center;
   gap: 6px;
   height: var(--control-h);
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: var(--r);
   border: 1px solid var(--line2);
   background: var(--bg2);
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: default;
   /*
@@ -94,10 +95,16 @@
   white-space: nowrap;
 }
 
+/*
+ * The primary action is the brand (`EX-01`, the tokens' own note): `--yam`
+ * marks the product's mark, its current place and its primary action; the
+ * accent is focus. It was the accent, so the one button a screen most wants
+ * pressed looked like a focus ring.
+ */
 .sv-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--yam);
+  border-color: var(--yam);
+  color: var(--yam-ink);
 }
 
 .sv-btn-danger {
@@ -113,6 +120,27 @@
 
 .sv-btn:disabled {
   opacity: 0.5;
+}
+
+/*
+ * A primary that cannot be used looks as any control that cannot be used
+ * does (W2U-25). Half the opacity of the brand's fill washed it out on the
+ * light theme, and on the dark one left a solid mint button standing out from
+ * the page at 3.2:1 — more than the enabled button beside it, outlined in
+ * grey — so the action that could not be taken read as the one to take. Its
+ * fill and its key are the plain button's now, faded the same way, in both
+ * themes.
+ */
+.sv-btn-primary:disabled {
+  background: var(--bg2);
+  border-color: var(--line2);
+  color: var(--fg);
+}
+
+.sv-btn-primary:disabled .sv-kbd {
+  background: var(--bg3);
+  border-color: var(--line2);
+  color: var(--fg2);
 }
 
 .sv-btn-icon {
@@ -134,9 +162,9 @@
 }
 
 .sv-btn-primary .sv-kbd {
-  background: var(--accent-soft);
-  border-color: var(--accent-ink);
-  color: var(--accent-ink);
+  background: var(--yam-soft);
+  border-color: var(--yam-ink);
+  color: var(--yam-ink);
 }
 
 /*
@@ -158,37 +186,35 @@
 .sv-field {
   display: inline-flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  /* A field is as wide as its row gives it, and never wider (CA-X02). */
+  width: 16rem;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sv-field-label {
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
   /*
-   * Small caps, not `text-transform` (`EX-03`, `B12`).
-   *
-   * The rule already said "capitals are styling" and the styling was already
-   * CSS — and Chromium puts `text-transform` into the **accessible name**. It
-   * computes the name from rendered text, so `INSPECTOR`, `CONNECT AN AGENT`,
-   * `BROWSER`, `API`, `NATIVE APP` and `DEVICE` are what a screen reader was
-   * handed, and some of them spell capitals out letter by letter.
-   *
-   * `font-variant-caps` is a font feature. It changes which glyphs are drawn
-   * and nothing about the text, so the name stays the sentence that was
-   * written. Chromium synthesises small caps where the face has no `smcp`
-   * table, which IBM Plex Sans does not, so this renders everywhere the old
-   * rule did.
+   * A label in sentence case, at reading size (wave 2U's refresh). It was
+   * 10.5 px small capitals — `font-variant-caps`, which kept the accessible
+   * name a sentence (`EX-03`, `B12`) but drew a label most people squinted at.
    */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
-  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--fg2);
+  font-weight: 500;
 }
 
 .sv-input,
 .sv-select {
   height: var(--control-h);
-  min-width: 200px;
+  /*
+   * As wide as its field, and no wider (CA-X02, W2-33). This was a 200 px
+   * minimum: inside a field the row had let shrink, the input kept its 200 px
+   * and ran under the Adapter menu beside it, in every screenshot from
+   * September to October.
+   */
+  width: 100%;
+  min-width: 0;
   /*
    * A control, not a paragraph (P10-F3, T11.1).
    *
@@ -200,14 +226,15 @@
    * the five similarity measures, and a control that changed width as well as
    * place was measuring the stylesheet rather than the variant.
    */
-  max-width: 260px;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--line2);
   border-radius: var(--r);
   background: var(--bg1);
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
-  padding: 0 8px;
+  font-size: 13.5px;
+  padding: 0 10px;
 }
 
 .sv-select {
@@ -249,12 +276,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 18px;
-  padding: 0 7px;
+  height: 22px;
+  padding: 0 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  font-family: var(--mono);
+  white-space: nowrap;
 }
 
 .sv-tone-pass {
@@ -290,67 +317,94 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 20px;
-  padding: 0 8px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line2);
   color: var(--fg2);
-  font-size: 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 
 /* ── table ────────────────────────────────────────────────────────────────── */
 
 /*
- * A table fits its column, and a long cell truncates (P10-F4).
+ * A table fits its box, and a long cell wraps (P10-F4, CA-X02).
  *
- * `width: 100%` on a table whose content is wider is a request, not a
- * constraint: the browser grows the table anyway, and inside a fixed-width
- * inspector that means rows running past the edge. Measured on the artboards at
- * 12, 26 and 50 pixels, always the same candidate table with a CSS selector or
- * an XPath in one cell. `table-layout: fixed` makes the width the constraint it
- * looks like, and the cells say what does not fit with an ellipsis instead of
- * pushing the panel open.
+ * It truncated: `table-layout: fixed` with every cell hiding what did not fit
+ * behind an ellipsis, so a long agent name, a selector or a grant's scope was
+ * cut where a person needed to read it, and nothing said where the rest was.
+ * Now a cell wraps, each column may have a floor (`Column.floor`), and when
+ * the floors do not fit the table scrolls sideways inside `.sv-table-wrap`
+ * rather than pushing the panel open. The one allowed short value is
+ * `Shortened`, whose whole is a hover away with *Copy*.
+ *
+ * A cell wraps between its words, and breaks a word only when the word alone
+ * is wider than its column (W2U-14). It could break anywhere, and a cell that
+ * can break anywhere is one a table may squeeze until it must: the Runs table
+ * drew the run "comp" as "com/p" and its header "Behavi/or", and the scores
+ * "0.9/8" and "0.7/5" read as two numbers each. `break-word` breaks the same
+ * words when it has to, and does not count those breaks when the table works
+ * out how narrow a column may be, so a column is never narrower than its
+ * longest word. An address, a path or a selector breaks at its punctuation
+ * (`Breakable`, in the app), so its longest word is all it needs.
  */
+.sv-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .sv-table {
   width: 100%;
-  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .sv-table td,
 .sv-table th {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 
 .sv-table-caption {
   text-align: left;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
-  padding: 0 12px 6px;
+  font-size: 13px;
+  color: var(--fg);
+  padding: 0 14px 8px;
   font-weight: 600;
 }
 
+/*
+ * A table the screen's title names (W3A-89): Runs and Bindings drew their
+ * captions, "Runs" and "Bindings", under that title. The caption stays the
+ * table's accessible name and is not drawn twice, as inside a titled
+ * section; the table's box holds it, so it is placed there and not at the
+ * page's foot (the wave 3a verification of W2U-13).
+ */
+.sv-table-titled {
+  position: relative;
+}
+.sv-table-titled .sv-table > .sv-table-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
 .sv-table th {
+  /* Sentence case at reading size (wave 2U's refresh); it was 10.5 px small capitals. */
   text-align: left;
   font-weight: 500;
-  color: var(--dim);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
 
 .sv-table td {
-  padding: var(--row-pad) 12px;
+  padding: var(--row-pad) 14px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -364,26 +418,136 @@
   background: var(--bg2);
 }
 
+/*
+ * A table whose rows stack when its box is narrow (`Table`'s `stack`, W3A-64).
+ *
+ * A table wider than its box scrolls sideways inside it (CA-X02), and what is
+ * past the box's edge is hidden: a Mac draws no scroll bar until a person is
+ * already scrolling, so nothing says there is more. At 900×680 Access's
+ * Agents table drew each agent's Stop 132 px past its box, "Take back" 208 px
+ * past, and its requests' Risk cut; at 1100×760 "Take back" was still 70 px
+ * past. Padding gives back a few pixels, not 146. So below 720 px of its box
+ * — the width at which Access's widest table, with every agent's name, still
+ * fits — each row is a block: its first cell, what the row is; then each
+ * other cell under its column's name; then the cells whose column has no
+ * name, the row's own actions, under what it says, where the box always has
+ * room for them. The column names stay a screen reader's, in the header row it
+ * reads, and are drawn beside each cell as nothing a screen reader reads twice.
+ */
+.sv-table-stack {
+  container: sv-table / inline-size;
+}
+
+@container sv-table (width < 720px) {
+  .sv-table-stack .sv-table,
+  .sv-table-stack .sv-table > tbody,
+  .sv-table-stack .sv-table > tbody > tr {
+    display: block;
+  }
+  .sv-table-stack .sv-table > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .sv-table-stack .sv-table > tbody > tr {
+    padding: 10px 14px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sv-table-stack .sv-table > tbody > tr > td {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    padding: 3px 0;
+    border-bottom: none;
+    background: none;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td::before {
+    content: attr(data-label) / "";
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 12.5px;
+  }
+  /* A number reads from the left under its name, as every other value does. */
+  .sv-table-stack .sv-table > tbody > tr > td.sv-num {
+    text-align: left;
+  }
+  /* A table's caption, where it is drawn, keeps its line: it was laid out as narrow as its longest word. */
+  .sv-table-stack .sv-table > caption {
+    display: block;
+  }
+  /* What the row is, and what to do with it: no column name beside either. */
+  .sv-table-stack .sv-table > tbody > tr > td:first-child,
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""] {
+    display: block;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:first-child::before,
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:first-child {
+    padding-bottom: 4px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td[data-label=""]:not(:first-child) {
+    padding-top: 8px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td:has(> .sv-cell:empty) {
+    display: none;
+  }
+  .sv-table-stack .sv-row-selected {
+    background: var(--bg2);
+  }
+}
+
+/*
+ * And in a box too narrow for a column of names beside the values — a list
+ * in a side pane is 220 px — each name is said before its value, on its line
+ * when both fit and above it when not (W3A-68): beside a 7.5rem column, the
+ * open sessions' "disconnected" ran past the pane's edge.
+ */
+@container sv-table (width < 380px) {
+  .sv-table-stack .sv-table > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .sv-table-stack .sv-table > tbody > tr > td > .sv-cell {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .sv-empty {
   color: var(--muted);
-  padding: 24px 16px;
-  font-size: 12.5px;
+  padding: 24px 20px;
+  font-size: 13.5px;
 }
 
 /* ── rail ─────────────────────────────────────────────────────────────────── */
 
+/*
+ * What a shut destination needs goes under its name when the two do not fit
+ * side by side (W2U-19): beside it, on the first run, it squeezed "Import
+ * prototype database" to a word a line.
+ */
 .sv-rail-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   width: 100%;
-  padding: 6px 8px;
+  min-height: 32px;
+  padding: 6px 10px;
   border: none;
   border-radius: var(--r);
   background: transparent;
   color: var(--fg2);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: default;
 }
@@ -454,8 +618,25 @@
   margin-bottom: -1px;
 }
 
+/*
+ * A tab strip is a column whose open panel takes the room that is left and
+ * scrolls inside it (CA-X02). Its panel grew with its content instead, so a
+ * long flow in the editor pushed the Lint panel under it out of the window.
+ */
+.sv-tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .sv-tab-panel {
   padding: 10px 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── inspector ────────────────────────────────────────────────────────────── */
@@ -466,22 +647,19 @@
 
 .sv-inspector-heading {
   margin: 0;
-  padding: 14px 16px 6px;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
+  padding: 16px 18px 8px;
+  /* Sentence case at reading size (wave 2U's refresh), as every heading now is. */
+  font-size: 13px;
+  color: var(--fg);
   font-weight: 600;
 }
 
 .sv-kv {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 4px 10px;
-  padding: 0 16px;
-  font-size: 12px;
+  grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+  gap: 6px 12px;
+  padding: 0 18px;
+  font-size: 13px;
   margin: 0;
 }
 
@@ -496,19 +674,19 @@
 .sv-kv-value {
   color: var(--fg);
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* A word broken only when it alone is wider than the column (W2U-14). */
+  overflow-wrap: break-word;
 }
 
 /* ── alert ────────────────────────────────────────────────────────────────── */
 
 .sv-alert {
-  margin: 12px 16px 0;
-  padding: 10px 12px;
+  margin: 12px 20px 0;
+  padding: 12px 14px;
   border: 1px solid var(--line2);
   border-radius: var(--r2);
   color: var(--fg);
-  font-size: 12px;
+  font-size: 13px;
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -581,14 +759,11 @@
 }
 
 .sv-palette-group {
-  padding: 8px 14px 2px;
+  padding: 10px 14px 4px;
   margin: 0;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  /* Small caps, not `text-transform` — see the note above (`EX-03`). */
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.06em;
-  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .sv-palette-row {
@@ -808,8 +983,7 @@
   display: flex;
   gap: 8px;
   align-items: baseline;
-  padding: 2px 8px;
-  white-space: nowrap;
+  padding: 3px 8px;
   cursor: default;
 }
 
@@ -820,7 +994,7 @@
 
 .sv-tree-ref { color: var(--dim); min-width: 4ch; }
 .sv-tree-kind { color: var(--muted); }
-.sv-tree-label { color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+.sv-tree-label { color: var(--fg); overflow-wrap: break-word; min-width: 0; }
 .sv-tree-state { color: var(--dim); font-size: 11px; }
 
 .sv-log {
@@ -843,19 +1017,30 @@
 .sv-log-empty { color: var(--muted); margin: 0; }
 .sv-log-follow { align-self: flex-start; margin: 4px 8px; }
 
+/*
+ * A question the app asks: a modal, centred, over a scrim (CA-X02). It was
+ * absolute in the window's bottom-right corner, over whatever the workspace
+ * had there, and left the rest of the window live beside it.
+ */
 .sv-picker {
-  position: absolute;
-  inset: auto 16px 16px auto;
-  width: 380px;
-  padding: 14px 16px;
-  border: 1px solid var(--accent);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(440px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 18px 20px;
+  border: 1px solid var(--line2);
   border-radius: var(--r2);
   background: var(--bg1);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 100vmax var(--scrim), 0 18px 50px rgba(0, 0, 0, 0.45);
+  z-index: 30;
 }
 
-.sv-picker h2 { font-size: 13px; margin: 0 0 6px; }
-.sv-picker-hint { color: var(--muted); font-size: 11.5px; margin: 0 0 10px; }
+.sv-picker h2 { font-size: 15px; margin: 0 0 8px; }
+.sv-picker-hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 
 .sv-toast {
   display: inline-flex;
@@ -895,25 +1080,27 @@
 .sv-check {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  /* Its label is part of its target, and the two are at least 24 px high (WCAG 2.5.8). */
+  min-height: 28px;
 }
 
 .sv-check-box {
-  accent-color: var(--accent);
-  width: 14px;
-  height: 14px;
+  accent-color: var(--yam);
+  width: 16px;
+  height: 16px;
   margin: 0;
 }
 
 .sv-check-label {
-  color: var(--fg2);
-  font-size: 12px;
+  color: var(--fg);
+  font-size: 13.5px;
   cursor: pointer;
 }
 
 .sv-check-hint {
-  color: var(--dim);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 /*
@@ -923,4 +1110,388 @@
  */
 .sv-table-empty {
   padding: 10px 12px;
+}
+
+/* ── Access (computer-control CA-U03, the `Access*` artboards) ───────────── */
+
+.sv-confirm { border-color: var(--abort); }
+.sv-confirm-body { color: var(--fg2); font-size: 13.5px; margin: 0 0 14px; }
+.sv-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.sv-switch-row { display: flex; align-items: center; gap: 10px; }
+.sv-switch { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: var(--fg); font: inherit; padding: 2px 0; cursor: default; }
+.sv-switch-knob { width: 28px; height: 16px; border-radius: 999px; background: var(--bg3); border: 1px solid var(--line2); position: relative; }
+.sv-switch-knob::after { content: ""; position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--fg2); transition: left var(--motion-settle) var(--motion-ease); }
+.sv-switch-on .sv-switch-knob { background: var(--yam); border-color: var(--yam); }
+.sv-switch-on .sv-switch-knob::after { left: 13px; background: var(--yam-ink); }
+.sv-switch-hint { color: var(--muted); font-size: 12.5px; }
+
+/*
+ * The chip: its states, on every screen (PA-09, design §16.2). No wider than
+ * the bar or the window it is in, and Stop whole at its end (W3A-47): what
+ * an agent is using was drawn whole, and a long page address pushed Stop out
+ * of the small window. The words give way instead, shortened to the room by
+ * the chip itself, so nothing here is cut.
+ */
+.sv-access-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); font-size: 13px; white-space: nowrap; flex: none; box-sizing: border-box; max-width: 100%; min-width: 0; }
+.sv-access-chip-open { background: none; border: none; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 6px; padding: 0; min-height: 28px; cursor: default; min-width: 0; }
+.sv-access-chip-open > .sv-dot { flex: none; }
+.sv-access-chip-words { min-width: 0; overflow: hidden; }
+.sv-access-chip .sv-btn { height: 26px; padding: 0 10px; font-size: 12.5px; flex: none; }
+.sv-access-chip-quiet { color: var(--fg2); padding: 0 10px; }
+.sv-access-chip-ask { border-color: color-mix(in srgb, var(--abort) 45%, transparent); background: var(--abort-soft); }
+.sv-access-chip-live { border-color: color-mix(in srgb, var(--info) 45%, transparent); background: var(--info-soft); }
+.sv-access-chip-stopped { border-color: color-mix(in srgb, var(--fail) 45%, transparent); background: var(--fail-soft); }
+.sv-rail-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--abort); display: inline-block; margin-left: 6px; }
+
+/* The request panel: on whatever screen is open, never taking focus (design §16.2). */
+/*
+ * A waiting request, docked above the work (CA-X02, design §7.1). It floated —
+ * `position: fixed`, 420 px, over whatever the workspace had at the bottom
+ * right — so its buttons sat on Session's adapter list, and a click aimed at
+ * one could land on the other. Docked, it takes its own room: the work moves
+ * down while it waits and comes back when it is answered. It never takes focus.
+ */
+/*
+ * The answers are always in sight (W2U-13). The panel was one box capped at
+ * 45 % of the window that scrolled as a whole, so in a short window the ask
+ * filled it and Allow and Deny were under its fold: reachable, and not seen.
+ * Now it is a column whose body — what is asked, why it matters, the agent's
+ * words — gives up height first and scrolls, and whose answers keep theirs.
+ * Only if the answers alone do not fit does the panel itself scroll.
+ */
+.sv-request-panel { display: flex; flex-direction: column; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--abort) 55%, transparent); border-radius: var(--r2); padding: 14px 18px 16px; margin: 12px 16px; font-size: 14px; max-height: 45vh; overflow: auto; animation: sv-arrive var(--motion-settle) var(--motion-ease); }
+.sv-request-panel > * { flex: none; }
+.sv-request-panel > .sv-request-body { flex: 0 1 auto; min-height: 4.5em; overflow-y: auto; }
+.sv-request-top { display: flex; align-items: center; gap: 8px; }
+.sv-request-who { font-weight: 600; }
+/* An asker that is not a paired agent: its name is only what it calls itself (design §7.1; W2-13). */
+.sv-request-unpaired { color: var(--abort); font-size: 13px; }
+.sv-request-panel > .sv-request-unpaired { margin-top: 2px; }
+.sv-request-src { display: block; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.sv-request-said { border-left: 2px solid var(--line2); padding: 2px 8px; color: var(--fg2); }
+.sv-request-risk { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--abort-soft); }
+.sv-request-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.sv-request-guard { margin-top: 10px; color: var(--muted); font-size: 12.5px; }
+.sv-request-inert { margin-top: 10px; color: var(--fg2); font-size: 13px; }
+/* While its agent is stopped, what an answer does then (W2U-12): on the panel's first row, and above the inspector's answers. */
+.sv-request-stopped { padding: 3px 8px; border-radius: 6px; background: var(--fail-soft); color: var(--fg); font-size: 13px; }
+.sv-access-stopped-note { margin: 10px 16px 0; }
+
+.sv-access-sections { flex: 1; min-height: 0; overflow: auto; padding-bottom: 12px; }
+.sv-access-section { margin: 10px 16px 0; border: 1px solid var(--line); border-radius: var(--r2); background: var(--bg1); }
+.sv-access-section > h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--fg); font-weight: 600; }
+.sv-access-section .sv-empty { padding: 10px 12px; }
+/* A line a section says beside its table (D12): set in from the section's edge, as its rows are. */
+.sv-access-note { margin: 0; padding: 10px 14px; color: var(--fg2); font-size: 12px; }
+.sv-access-quote { margin: 4px 16px 0; padding: 6px 10px; border-left: 2px solid var(--line2); color: var(--fg2); font-size: 12px; }
+.sv-access-warn { margin: 8px 16px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); font-size: 12px; }
+.sv-access-decide { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
+.sv-access-recent { list-style: none; margin: 0; padding: 0 16px; font-size: 12px; color: var(--fg2); display: flex; flex-direction: column; gap: 4px; }
+/*
+ * The small window, where the desktop has no tray (design §8): the chip, a
+ * waiting request and a line of status, in a 380×300 window — less its title
+ * bar. The request was as tall as it is long, a page that scrolled, so its
+ * answers were below the window's fold (W2U-73). Now the window is a column
+ * exactly the window's height; the request takes what the chip and the status
+ * leave it, and what is asked scrolls inside it while the answers keep their
+ * room, as in the docked panel (W2U-13). The spacing is the tighter one a
+ * window this size has room for.
+ */
+.sv-small { display: flex; flex-direction: column; gap: 8px; padding: 8px; height: 100vh; box-sizing: border-box; background: var(--bg1); }
+.sv-small > * { flex: none; }
+.sv-small .sv-request-panel { margin: 0; max-height: none; flex: 0 1 auto; min-height: 0; padding: 8px 12px 10px; font-size: 13px; }
+/*
+ * What is asked keeps four lines at the least (W3B-49): it had three ems,
+ * which who asks filled, and at 380×300 and 380×254 not one ask was in sight
+ * while Allow waited for them to be read. Why Allow waits is one line here,
+ * and the window's own line gives way while a request waits, so this fits.
+ */
+.sv-small .sv-request-panel > .sv-request-body { min-height: 5.5em; }
+/*
+ * While more of what is asked is below, a shade along the box's foot says so:
+ * the window draws no scroll bar until it is scrolled, and a line half under
+ * the edge read as cut. The shade scrolls away with the end of what is asked.
+ */
+.sv-small .sv-request-panel > .sv-request-body {
+  background:
+    linear-gradient(transparent, var(--bg2) 60%) center bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, color-mix(in srgb, var(--fg) 9%, transparent)) center bottom / 100% 10px no-repeat scroll;
+}
+/* What is said of a request besides what it asks, under its asks in the small window (W3B-49). */
+.sv-small .sv-request-after { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.sv-small .sv-request-after > .sv-request-stopped { margin: 0 0 2px; }
+.sv-small .sv-request-inert { margin: 6px 0 0; font-size: 12px; }
+.sv-small .sv-request-acts .sv-btn { min-height: 28px; }
+/*
+ * In the small window who asks scrolls with what is asked (W3A-46), a block
+ * rather than a row: beside a long mark the row squeezed "1 more waiting on
+ * Access" to a word a line, and took the answers' room.
+ */
+.sv-small .sv-request-body > .sv-request-top { display: block; margin-bottom: 6px; }
+.sv-small .sv-request-body > .sv-request-top > .sv-spacer { display: none; }
+.sv-small .sv-request-body > .sv-request-top > .sv-muted { display: block; }
+.sv-small .sv-request-acts { margin-top: 0; padding: 8px 0 0; }
+.sv-small-note { color: var(--muted); font-size: 12px; margin: 0; }
+/* A copy of Yam the small window could not read (W3A-52): said as Access says it, a warning. */
+.sv-small-warn { color: var(--fg); padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--abort) 40%, transparent); background: var(--abort-soft); border-radius: var(--r2); }
+.sv-small-warn-line { color: var(--fg); }
+
+/* ── shapes that cannot overlap (CA-X02) ──────────────────────────────────── */
+
+/* Fields side by side; the next one wraps onto the next line when they do not fit. */
+.sv-field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+}
+.sv-field-row > .sv-field {
+  width: auto;
+  flex: 1 1 14rem;
+}
+.sv-field-row > .sv-field:first-child {
+  flex-grow: 2;
+}
+.sv-field-row > .sv-btn,
+.sv-field-row > .sv-check {
+  flex: none;
+}
+.sv-field-row-end > :last-child {
+  margin-left: auto;
+}
+
+/*
+ * A value drawn short, its whole a hover or a focus away, with Copy beside it.
+ * Copy goes under it before the value is cut (W2U-13): in the inspector at
+ * 1100×760, "this request's id" — words, not the value — was cut to
+ * "this request'…" to leave Copy its room beside it.
+ */
+.sv-shortened {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.sv-shortened-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-shortened .sv-btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+/* A row of actions that sheds what does not fit into the palette. */
+.sv-shed-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px;
+}
+
+/* One sentence that wraps, its fix, and Details. */
+.sv-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.sv-status-message {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.sv-status-fail .sv-status-message { color: var(--fail); }
+.sv-status-abort .sv-status-message { color: var(--abort); }
+.sv-status-pass .sv-status-message { color: var(--fg); }
+.sv-status-line .sv-btn {
+  height: 26px;
+  font-size: 12.5px;
+}
+.sv-details-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-height: 40vh;
+  margin: 0;
+}
+
+/* Something that went wrong where a screen would be: the sentence, its fix, Details. */
+.sv-failure {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sv-failure-sentence {
+  flex: 1 1 20em;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.sv-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A zero state that ends in its action. */
+.sv-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px 20px;
+  max-width: 62ch;
+}
+.sv-empty-state-text {
+  margin: 0;
+  color: var(--fg2);
+  font-size: 14px;
+}
+
+/* A titled card. */
+/*
+ * A section holds what it places (the wave 3a verification of W2U-13): the
+ * caption below, drawn nowhere, is placed absolutely, and with no positioned
+ * box around it its place was the page's — outside the app's own box, which
+ * cuts only what it holds. On Access, where every table has one, the page was
+ * up to 1,300 px taller than the window, and End or a scroll past the end
+ * moved the whole app up, the chip's Stop out of sight.
+ */
+.sv-section {
+  position: relative;
+  margin: 16px 20px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--bg1);
+}
+.sv-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sv-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  flex: 1 1 auto;
+}
+.sv-section-note {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sv-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sv-section-body > .sv-empty,
+.sv-section-body > .sv-empty-state {
+  padding: 14px 16px;
+}
+
+/* ── Access in a person's words (CA-X04) ──────────────────────────────────── */
+
+/* Asks, one to a line, each with its scope exactly as asked. */
+.sv-asks {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/*
+ * The scope, as its arguments (W2U-15). It was one run of text that could
+ * break anywhere (`overflow-wrap: anywhere`), so a table shrank its column
+ * until it broke inside a flag: "--dry-↵run=false". Now the scope is a box,
+ * and each argument a box in it that a line breaks around and never through:
+ * a box is moved to the next line whole, and broken only when it is wider
+ * than the line on its own — at its punctuation, where the app offers a
+ * break (`Breakable`), and inside a word only when the word alone is wider
+ * than the line (`break-word`, as a table's cells since W2U-14, so a column
+ * is never squeezed narrower than an argument's longest word). Then the
+ * lines it carries on onto are indented under its first, beside a rule, so
+ * they read as the same argument; a new argument always starts at the
+ * line's edge.
+ */
+.sv-ask-scope {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  vertical-align: top;
+  /* Nothing in it reorders what is around it, nor the other way (W2U-35). */
+  unicode-bidi: isolate;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--bg3);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.sv-ask-arg {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  background: linear-gradient(var(--line2), var(--line2)) no-repeat 0.7ch 1.5em / 1px calc(100% - 1.5em);
+}
+/*
+ * A character a person could not see, drawn as its mark where it is (W2U-35):
+ * smaller, boxed and in the warning colour, so it reads as "a hidden character
+ * here" and not as part of a name. Inline, not a box of its own: a box offers
+ * a break on each side of it, and one between an argument's first letter and
+ * its mark made the argument's box wider than the argument (W2U-15's indent).
+ */
+.sv-ask-hidden {
+  padding: 0 2px;
+  border: 1px dashed var(--abort);
+  border-radius: 3px;
+  color: var(--abort);
+  font-size: 11px;
+}
+.sv-request-title {
+  font-size: 15px;
+}
+.sv-who-name {
+  font-weight: 600;
+}
+.sv-request-why {
+  margin: 10px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--fg2);
+}
+.sv-request-wants .sv-request-src {
+  margin-top: 6px;
+}
+
+/*
+ * Inside a titled section the section's heading says what the table is: the
+ * table's caption stays its accessible name and is not drawn twice (CA-X04).
+ */
+.sv-section .sv-table-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }

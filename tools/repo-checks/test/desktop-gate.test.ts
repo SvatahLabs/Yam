@@ -110,11 +110,13 @@ describe("the desktop gate's wait for the app window (P6-F6, LLD §15)", () => {
 describe("the desktop gate waits for the previous launch to go (P8-F1, LLD §7.5)", () => {
   const source = readFileSync(SCRIPT, "utf8");
 
-  it("can list the processes of this checkout's build", () => {
+  it("can list the processes of the app this run launched, and of no other (W2U-40)", () => {
     expect(source).toContain("function processIds()");
-    // By the executable path, so another Yam on the machine is neither
-    // counted nor killed.
-    expect(source).toContain('spawnSync("pgrep", ["-f", app]');
+    // By this run's profile, so neither the person's own Yam nor another copy
+    // of this build is counted or killed. It was the executable path, which
+    // kept a Yam installed elsewhere out but not a person's copy of this build.
+    expect(source).toContain('if (process.platform !== "win32") return profile.processes();');
+    expect(source).not.toContain('spawnSync("pgrep", ["-f", app]');
   });
 
   it("polls until none remains rather than returning when the signal was sent", () => {
@@ -136,12 +138,18 @@ describe("the desktop gate waits for the previous launch to go (P8-F1, LLD §7.5
     // The graceful route on each platform: an Apple-event quit, a
     // `CloseMainWindow`. Both reach the app's `before-quit`, which stops the
     // `yam serve` it spawned; a bare signal used to leave one behind.
-    expect(source).toContain("to quit");
+    //
+    // The Apple event goes to the app this run launched, by its process id
+    // (W2U-40): `tell application id …` went to whichever Yam answered for the
+    // bundle identifier, the person's own included.
+    expect(source).toContain("profile.askToQuit()");
+    expect(source).not.toContain("tell application id");
+    expect(readFileSync(fromRoot("scripts/lib/app-profile.mjs"), "utf8")).toMatch(/runningApplicationWithProcessIdentifier[^\n]*\n?[^\n]*a\.terminate/);
     expect(source).toContain("CloseMainWindow");
     expect(source).toContain("GRACEFUL_QUIT_MS");
     // And the graceful phase comes first, with its own clock.
     const graceful = source.indexOf("if (processIds().length > 0) requestQuit();");
-    const signal = source.indexOf('spawnSync("pkill", ["-f", app]');
+    const signal = source.indexOf('profile.signal("SIGTERM")');
     expect(graceful).toBeGreaterThan(0);
     expect(signal).toBeGreaterThan(graceful);
   });
@@ -166,26 +174,35 @@ describe("the desktop gate waits for the previous launch to go (P8-F1, LLD §7.5
   });
 
   it("escalates to SIGKILL halfway through, and says so when one survives", () => {
-    expect(source).toContain('spawnSync("pkill", ["-9", "-f", app]');
+    // To this run's processes only (W2U-40), where it was `pkill -9 -f` the build's executable.
+    expect(source).toContain('profile.signal("SIGKILL")');
     expect(source).toContain("were still running after");
   });
 
-  it("clears leftovers before the first variant too", () => {
+  it("starts the first variant on a clean slate too, by refusing a Yam it did not start (W2U-40)", () => {
     /*
-     * The intent, not the adjacency: `stop()` runs before the variant loop and
+     * The first launch needs the clean slate the other two get (P8-F1). It used
+     * to make one by calling `stop()` before the loop, which quit whatever was
+     * there — the person's own Yam as readily as a leftover, since the two
+     * share the name and the bundle identifier. Now the gate looks for a Yam it
+     * did not start and refuses to begin beside one: exit 2, the host is not
+     * ready.
+     *
+     * The intent, not the adjacency: the look comes before the variant loop and
      * nothing launches an app between the two. Asserted as a *window* of source
      * rather than as two lines touching, because T12.3 put the sample
      * application's start-up in that window — it is not an app and it is not a
-     * leftover, and a check that read the two lines as one string would have
-     * failed for a reason it is not about.
+     * leftover.
      */
-    const from = source.lastIndexOf("\nstop();\n");
+    const from = source.indexOf("yamsRunning(PROCESS_NAME)");
     const to = source.indexOf("for (const variant of [0, 1, 2])");
-    expect(from, "the gate does not call stop() before the loop").toBeGreaterThan(0);
+    expect(from, "the gate does not look for another Yam before the loop").toBeGreaterThan(0);
     expect(to, "the gate has no variant loop").toBeGreaterThan(from);
     const between = source.slice(from, to);
+    expect(between, "the gate does not refuse to start beside another Yam").toMatch(/die\(\s*2,/);
     expect(between, "something launches an app between the clean slate and the first variant")
       .not.toMatch(/\blaunch\(|\brunSuite\(/);
+    expect(source.slice(0, to), "the gate still clears the field by quitting whatever is there").not.toMatch(/\nstop\(\);\n/);
   });
 });
 

@@ -20,7 +20,19 @@ export interface ServiceEndpoint {
 }
 
 export const ENDPOINTS: readonly ServiceEndpoint[] = [
+  { id: "deleteAccessAgentsById", verb: "delete", path: "/access/agents/{id}", summary: "Forget an agent and its grants (person)" },
+  { id: "deleteAccessControlsKnownById", verb: "delete", path: "/access/controls/known/{id}", summary: "Take a program off the known programs (person)" },
+  { id: "deleteAccessGrantsById", verb: "delete", path: "/access/grants/{id}", summary: "Revoke a grant (person; an agent its own)" },
+  { id: "deleteAccessSharesBySessionByAgent", verb: "delete", path: "/access/shares/{session}/{agent}", summary: "Take back a session shared with an agent (person)" },
   { id: "deleteSessionsBySession", verb: "delete", path: "/sessions/{session}", summary: "Close a surface session (SF-05)" },
+  { id: "getAccess", verb: "get", path: "/access", summary: "What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person)" },
+  { id: "getAccessAgents", verb: "get", path: "/access/agents", summary: "Every agent, connected or gone (person)" },
+  { id: "getAccessControls", verb: "get", path: "/access/controls", summary: "What Yam may control and which programs it knows: each switch, and each known program (person)" },
+  { id: "getAccessGrants", verb: "get", path: "/access/grants", summary: "Every grant, by agent and permission (person)" },
+  { id: "getAccessLog", verb: "get", path: "/access/log", summary: "The audit, verified with ?verify=true (person)" },
+  { id: "getAccessOs", verb: "get", path: "/access/os", summary: "The operating system's permissions (person)" },
+  { id: "getAccessRequests", verb: "get", path: "/access/requests", summary: "Requests waiting for a person (person)" },
+  { id: "getAccessShares", verb: "get", path: "/access/shares", summary: "The sessions a person has shared, and with which agent (person)" },
   { id: "getAgentsClients", verb: "get", path: "/agents/clients", summary: "Who is connected over MCP right now" },
   { id: "getApi", verb: "get", path: "/api", summary: "Named API requests" },
   { id: "getBindings", verb: "get", path: "/bindings", summary: "The bindings store" },
@@ -44,12 +56,29 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "getSessionsBySessionScreenshotpng", verb: "get", path: "/sessions/{session}/screenshot.png", summary: "A picture of the surface, as PNG bytes, for the desktop's preview" },
   { id: "getTargets", verb: "get", path: "/targets", summary: "Discover available targets and adapter readiness (SF-04)" },
   { id: "getTools", verb: "get", path: "/tools", summary: "The tools this project exposes, and every invocation served" },
+  { id: "patchAccessAgentsById", verb: "patch", path: "/access/agents/{id}", summary: "Rename an agent (person)" },
+  { id: "postAccessAgents", verb: "post", path: "/access/agents", summary: "Pair an agent: a record with its own credential, and the configuration that carries it (person)" },
+  { id: "postAccessBrokerAdopt", verb: "post", path: "/access/broker/adopt", summary: "Move the broker under the app (person)" },
+  { id: "postAccessChord", verb: "post", path: "/access/chord", summary: "Say whether the app's global stop chord is registered (person, the app)" },
+  { id: "postAccessConfirmations", verb: "post", path: "/access/confirmations", summary: "Confirm an agent configuration's launch grants, once (person)" },
+  { id: "postAccessControlsKnown", verb: "post", path: "/access/controls/known", summary: "Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person)" },
+  { id: "postAccessControlsSwitches", verb: "post", path: "/access/controls/switches", summary: "Turn one capability Off, to Ask, or Allowed (person)" },
+  { id: "postAccessGrants", verb: "post", path: "/access/grants", summary: "Grant a permission to an agent (person)" },
+  { id: "postAccessOsByPermission", verb: "post", path: "/access/os/{permission}", summary: "Ask the operating system for a permission (person)" },
+  { id: "postAccessRequests", verb: "post", path: "/access/requests", summary: "Ask the person, once, for what a task needs, with a reason (an agent, about itself)" },
+  { id: "postAccessRequestsByIdApprove", verb: "post", path: "/access/requests/{id}/approve", summary: "Approve a request: once, until the agent disconnects, or for a time (person)" },
+  { id: "postAccessRequestsByIdDeny", verb: "post", path: "/access/requests/{id}/deny", summary: "Deny a request, or for good; an agent may withdraw its own" },
+  { id: "postAccessResume", verb: "post", path: "/access/resume", summary: "Let agents act again after a stop (person)" },
+  { id: "postAccessShares", verb: "post", path: "/access/shares", summary: "Share a session with an agent (person)" },
+  { id: "postAccessStop", verb: "post", path: "/access/stop", summary: "Stop every agent, or one, now (anyone: a stop only lowers access)" },
   { id: "postAgentsTest", verb: "post", path: "/agents/test", summary: "Start the MCP server an agent is told to use, and complete a handshake with it" },
   { id: "postApiRequest", verb: "post", path: "/api/request", summary: "Execute one API request ad hoc" },
   { id: "postBindingsVerify", verb: "post", path: "/bindings/verify", summary: "Dry-resolve the store, or one binding" },
+  { id: "postBrowserInstall", verb: "post", path: "/browser/install", summary: "Install the browser this build drives (CA-X05)" },
   { id: "postCapture", verb: "post", path: "/capture", summary: "Record a flow from what a person does; sentences arrive on the stream" },
   { id: "postCaptureByIdStop", verb: "post", path: "/capture/{id}/stop", summary: "End a capture, writing the flow and its bindings" },
   { id: "postCompile", verb: "post", path: "/compile", summary: "Compile and lint" },
+  { id: "postDecide", verb: "post", path: "/decide", summary: "Ask the decision point about an operation that runs outside the broker" },
   { id: "postHeal", verb: "post", path: "/heal", summary: "Heal a run; proposals arrive on the stream" },
   { id: "postMigrate", verb: "post", path: "/migrate", summary: "Import a Yam prototype's electron-db directory into this project" },
   { id: "postRecord", verb: "post", path: "/record", summary: "Start a recording session; decisions arrive on the stream" },
@@ -62,19 +91,20 @@ export const ENDPOINTS: readonly ServiceEndpoint[] = [
   { id: "postSessionsBySessionCheck", verb: "post", path: "/sessions/{session}/check", summary: "Check a predicate against the surface (SF-11)" },
   { id: "postSessionsBySessionControl", verb: "post", path: "/sessions/{session}/control", summary: "Take, release or report who holds a target (T16, SF-13)" },
   { id: "postSessionsBySessionDescribe", verb: "post", path: "/sessions/{session}/describe", summary: "Describe a specific element on the surface (SF-10)" },
+  { id: "postSessionsBySessionInput", verb: "post", path: "/sessions/{session}/input", summary: "Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard)" },
   { id: "postSessionsBySessionRead", verb: "post", path: "/sessions/{session}/read", summary: "Read a value from the surface (SF-11)" },
   { id: "postSessionsBySessionRequest", verb: "post", path: "/sessions/{session}/request", summary: "Send an HTTP request on an HTTP surface (T15, SF-04)" },
   { id: "postSessionsBySessionScreenshot", verb: "post", path: "/sessions/{session}/screenshot", summary: "Take a screenshot of the current surface (SF-11)" },
   { id: "postSessionsBySessionSnapshot", verb: "post", path: "/sessions/{session}/snapshot", summary: "A semantic snapshot of the surface (SF-10)" },
   { id: "postSurfaceBySessionSnapshot", verb: "post", path: "/surface/{session}/snapshot", summary: "The driven session's snapshot, for the picker and the explorer" },
   { id: "postTrajectoryCompile", verb: "post", path: "/trajectory/compile", summary: "Compile a captured trajectory into proposals/<date>/" },
-  { id: "putApiByName", verb: "put", path: "/api/{name}", summary: "Save a named request under api/<name>.yaml" },
+  { id: "putApiByName", verb: "put", path: "/api/{name}", summary: "Save a named request into the file that declares its name" },
   { id: "putData", verb: "put", path: "/data", summary: "Write data.yaml" },
   { id: "putFlowsByFile", verb: "put", path: "/flows/{file}", summary: "Write a flow file" },
 ];
 
 /** Every event kind the stream carries (LLD §13.5). */
-export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log"] as const;
+export const EVENT_KINDS = ["step.result", "run.summary", "run.started", "run.failed", "record.started", "record.step", "record.decision", "record.candidates", "record.decision.expired", "record.finished", "record.failed", "capture.started", "capture.step", "capture.finished", "capture.failed", "heal.proposal", "heal.finished", "heal.failed", "tool.invocation", "log", "access.requested", "access.decided", "access.revoked", "access.stopped", "access.resumed", "access.confirmed", "agent.connected", "agent.left", "control.changed", "input.dispatched", "screenshot.taken", "display.held"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export interface ServiceConnection {
@@ -125,9 +155,69 @@ export class GeneratedClient {
     return raw === "" ? undefined : (JSON.parse(raw) as unknown);
   }
 
+  /** `DELETE /access/agents/{id}` — Forget an agent and its grants (person) */
+  async deleteAccessAgentsById(id: string): Promise<unknown> {
+    return await this.call("delete", `/access/agents/${encodeURIComponent(id)}`, { });
+  }
+
+  /** `DELETE /access/controls/known/{id}` — Take a program off the known programs (person) */
+  async deleteAccessControlsKnownById(id: string): Promise<unknown> {
+    return await this.call("delete", `/access/controls/known/${encodeURIComponent(id)}`, { });
+  }
+
+  /** `DELETE /access/grants/{id}` — Revoke a grant (person; an agent its own) */
+  async deleteAccessGrantsById(id: string): Promise<unknown> {
+    return await this.call("delete", `/access/grants/${encodeURIComponent(id)}`, { });
+  }
+
+  /** `DELETE /access/shares/{session}/{agent}` — Take back a session shared with an agent (person) */
+  async deleteAccessSharesBySessionByAgent(session: string, agent: string): Promise<unknown> {
+    return await this.call("delete", `/access/shares/${encodeURIComponent(session)}/${encodeURIComponent(agent)}`, { });
+  }
+
   /** `DELETE /sessions/{session}` — Close a surface session (SF-05) */
   async deleteSessionsBySession(session: string): Promise<unknown> {
     return await this.call("delete", `/sessions/${encodeURIComponent(session)}`, { });
+  }
+
+  /** `GET /access` — What the caller may do, what is waiting, whether agents are stopped, and every broker (to a person) */
+  async getAccess(): Promise<unknown> {
+    return await this.call("get", `/access`, { });
+  }
+
+  /** `GET /access/agents` — Every agent, connected or gone (person) */
+  async getAccessAgents(): Promise<unknown> {
+    return await this.call("get", `/access/agents`, { });
+  }
+
+  /** `GET /access/controls` — What Yam may control and which programs it knows: each switch, and each known program (person) */
+  async getAccessControls(): Promise<unknown> {
+    return await this.call("get", `/access/controls`, { });
+  }
+
+  /** `GET /access/grants` — Every grant, by agent and permission (person) */
+  async getAccessGrants(): Promise<unknown> {
+    return await this.call("get", `/access/grants`, { });
+  }
+
+  /** `GET /access/log` — The audit, verified with ?verify=true (person) */
+  async getAccessLog(): Promise<unknown> {
+    return await this.call("get", `/access/log`, { });
+  }
+
+  /** `GET /access/os` — The operating system's permissions (person) */
+  async getAccessOs(): Promise<unknown> {
+    return await this.call("get", `/access/os`, { });
+  }
+
+  /** `GET /access/requests` — Requests waiting for a person (person) */
+  async getAccessRequests(): Promise<unknown> {
+    return await this.call("get", `/access/requests`, { });
+  }
+
+  /** `GET /access/shares` — The sessions a person has shared, and with which agent (person) */
+  async getAccessShares(): Promise<unknown> {
+    return await this.call("get", `/access/shares`, { });
   }
 
   /** `GET /agents/clients` — Who is connected over MCP right now */
@@ -245,6 +335,81 @@ export class GeneratedClient {
     return await this.call("get", `/tools`, { });
   }
 
+  /** `PATCH /access/agents/{id}` — Rename an agent (person) */
+  async patchAccessAgentsById(id: string, body?: unknown): Promise<unknown> {
+    return await this.call("patch", `/access/agents/${encodeURIComponent(id)}`, { body, });
+  }
+
+  /** `POST /access/agents` — Pair an agent: a record with its own credential, and the configuration that carries it (person) */
+  async postAccessAgents(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/agents`, { body, });
+  }
+
+  /** `POST /access/broker/adopt` — Move the broker under the app (person) */
+  async postAccessBrokerAdopt(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/broker/adopt`, { body, });
+  }
+
+  /** `POST /access/chord` — Say whether the app's global stop chord is registered (person, the app) */
+  async postAccessChord(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/chord`, { body, });
+  }
+
+  /** `POST /access/confirmations` — Confirm an agent configuration's launch grants, once (person) */
+  async postAccessConfirmations(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/confirmations`, { body, });
+  }
+
+  /** `POST /access/controls/known` — Allow, ask about or deny a known program; a name an agent gives itself is never Allow (person) */
+  async postAccessControlsKnown(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/controls/known`, { body, });
+  }
+
+  /** `POST /access/controls/switches` — Turn one capability Off, to Ask, or Allowed (person) */
+  async postAccessControlsSwitches(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/controls/switches`, { body, });
+  }
+
+  /** `POST /access/grants` — Grant a permission to an agent (person) */
+  async postAccessGrants(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/grants`, { body, });
+  }
+
+  /** `POST /access/os/{permission}` — Ask the operating system for a permission (person) */
+  async postAccessOsByPermission(permission: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/os/${encodeURIComponent(permission)}`, { body, });
+  }
+
+  /** `POST /access/requests` — Ask the person, once, for what a task needs, with a reason (an agent, about itself) */
+  async postAccessRequests(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/requests`, { body, });
+  }
+
+  /** `POST /access/requests/{id}/approve` — Approve a request: once, until the agent disconnects, or for a time (person) */
+  async postAccessRequestsByIdApprove(id: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/requests/${encodeURIComponent(id)}/approve`, { body, });
+  }
+
+  /** `POST /access/requests/{id}/deny` — Deny a request, or for good; an agent may withdraw its own */
+  async postAccessRequestsByIdDeny(id: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/requests/${encodeURIComponent(id)}/deny`, { body, });
+  }
+
+  /** `POST /access/resume` — Let agents act again after a stop (person) */
+  async postAccessResume(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/resume`, { body, });
+  }
+
+  /** `POST /access/shares` — Share a session with an agent (person) */
+  async postAccessShares(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/shares`, { body, });
+  }
+
+  /** `POST /access/stop` — Stop every agent, or one, now (anyone: a stop only lowers access) */
+  async postAccessStop(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/access/stop`, { body, });
+  }
+
   /** `POST /agents/test` — Start the MCP server an agent is told to use, and complete a handshake with it */
   async postAgentsTest(): Promise<unknown> {
     return await this.call("post", `/agents/test`, { });
@@ -260,6 +425,11 @@ export class GeneratedClient {
     return await this.call("post", `/bindings/verify`, { body, });
   }
 
+  /** `POST /browser/install` — Install the browser this build drives (CA-X05) */
+  async postBrowserInstall(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/browser/install`, { body, });
+  }
+
   /** `POST /capture` — Record a flow from what a person does; sentences arrive on the stream */
   async postCapture(body?: unknown): Promise<unknown> {
     return await this.call("post", `/capture`, { body, });
@@ -273,6 +443,11 @@ export class GeneratedClient {
   /** `POST /compile` — Compile and lint */
   async postCompile(): Promise<unknown> {
     return await this.call("post", `/compile`, { });
+  }
+
+  /** `POST /decide` — Ask the decision point about an operation that runs outside the broker */
+  async postDecide(body?: unknown): Promise<unknown> {
+    return await this.call("post", `/decide`, { body, });
   }
 
   /** `POST /heal` — Heal a run; proposals arrive on the stream */
@@ -335,6 +510,11 @@ export class GeneratedClient {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/describe`, { body, });
   }
 
+  /** `POST /sessions/{session}/input` — Point, click, scroll, press keys and type on a display session (computer control: decided as a batch, by the applications it would touch), or inside a web page (through the page's own mouse and keyboard) */
+  async postSessionsBySessionInput(session: string, body?: unknown): Promise<unknown> {
+    return await this.call("post", `/sessions/${encodeURIComponent(session)}/input`, { body, });
+  }
+
   /** `POST /sessions/{session}/read` — Read a value from the surface (SF-11) */
   async postSessionsBySessionRead(session: string, body?: unknown): Promise<unknown> {
     return await this.call("post", `/sessions/${encodeURIComponent(session)}/read`, { body, });
@@ -365,7 +545,7 @@ export class GeneratedClient {
     return await this.call("post", `/trajectory/compile`, { body, });
   }
 
-  /** `PUT /api/{name}` — Save a named request under api/<name>.yaml */
+  /** `PUT /api/{name}` — Save a named request into the file that declares its name */
   async putApiByName(name: string, body?: unknown): Promise<unknown> {
     return await this.call("put", `/api/${encodeURIComponent(name)}`, { body, });
   }

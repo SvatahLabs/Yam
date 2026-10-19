@@ -1,0 +1,253 @@
+{
+  "$comment": "GET /targets as a real broker answered it on Linux (Xvfb on :99, wave 3b at 94b2ea69; the look check's live/run2/out/targets-linux.json): the whole screen ready, the accessibility bus off. The request id normalised.",
+  "schemaVersion": "1.0",
+  "requestId": "req_targets",
+  "status": "succeeded",
+  "result": {
+    "targets": [
+      {
+        "id": "appium",
+        "name": "appium adapter",
+        "kind": "native",
+        "adapter": "appium",
+        "ready": false,
+        "reason": "no Appium server answered at http://127.0.0.1:4723. Start one (`appium`) and attach a device or emulator; set YAM_APPIUM_URL for a server elsewhere."
+      },
+      {
+        "id": "atspi",
+        "name": "atspi adapter",
+        "kind": "native",
+        "adapter": "atspi",
+        "ready": false,
+        "reason": "`org.a11y.Bus` did not answer on the session bus. The accessibility bus is off, or there is no session bus here. Turn accessibility on (GNOME: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`) and make sure `at-spi2-registryd` is running."
+      },
+      {
+        "id": "ax",
+        "name": "ax adapter",
+        "kind": "native",
+        "adapter": "ax",
+        "ready": false,
+        "reason": "the accessibility API is macOS's; this host is linux."
+      },
+      {
+        "id": "bidi",
+        "name": "bidi adapter",
+        "kind": "browser",
+        "adapter": "bidi",
+        "ready": false,
+        "reason": "no BiDi endpoint is named. Start Chrome or Firefox with a WebDriver BiDi endpoint and set YAM_BIDI_URL to it."
+      },
+      {
+        "id": "display",
+        "name": "display adapter",
+        "kind": "display",
+        "adapter": "display",
+        "ready": true
+      },
+      {
+        "id": "http",
+        "name": "http adapter",
+        "kind": "http",
+        "adapter": "http",
+        "ready": true
+      },
+      {
+        "id": "playwright",
+        "name": "playwright adapter",
+        "kind": "browser",
+        "adapter": "playwright",
+        "ready": true
+      },
+      {
+        "id": "process",
+        "name": "process adapter",
+        "kind": "process",
+        "adapter": "process",
+        "ready": true
+      },
+      {
+        "id": "uia",
+        "name": "uia adapter",
+        "kind": "native",
+        "adapter": "uia",
+        "ready": false,
+        "reason": "UI Automation is Windows'; this host is linux."
+      }
+    ],
+    "adapters": [
+      {
+        "adapter": "appium",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "darwin",
+          "linux",
+          "win32"
+        ],
+        "reason": "no Appium server answered at http://127.0.0.1:4723. Start one (`appium`) and attach a device or emulator; set YAM_APPIUM_URL for a server elsewhere.",
+        "prerequisites": [
+          "Appium server",
+          "target device/emulator"
+        ],
+        "probe": {
+          "present": false,
+          "reason": "no Appium server answered at http://127.0.0.1:4723. Start one (`appium`) and attach a device or emulator; set YAM_APPIUM_URL for a server elsewhere.",
+          "range": "Appium 2.x, over the W3C WebDriver protocol"
+        },
+        "range": "Appium 2.x, over the W3C WebDriver protocol"
+      },
+      {
+        "adapter": "atspi",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "linux"
+        ],
+        "reason": "`org.a11y.Bus` did not answer on the session bus. The accessibility bus is off, or there is no session bus here. Turn accessibility on (GNOME: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`) and make sure `at-spi2-registryd` is running.",
+        "prerequisites": [
+          "a Linux session bus",
+          "at-spi2-registryd running with toolkit accessibility on",
+          "gdbus (GLib)"
+        ],
+        "probe": {
+          "present": false,
+          "version": "gdbus (GLib)",
+          "reason": "`org.a11y.Bus` did not answer on the session bus. The accessibility bus is off, or there is no session bus here. Turn accessibility on (GNOME: `gsettings set org.gnome.desktop.interface toolkit-accessibility true`) and make sure `at-spi2-registryd` is running.",
+          "range": "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it"
+        },
+        "range": "AT-SPI2 over D-Bus, as GNOME 40+ and GTK 3.24+ publish it"
+      },
+      {
+        "adapter": "ax",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "darwin"
+        ],
+        "reason": "the accessibility API is macOS's; this host is linux.",
+        "prerequisites": [
+          "Accessibility permission (macOS System Settings > Privacy & Security > Accessibility)"
+        ],
+        "probe": {
+          "present": false,
+          "reason": "the accessibility API is macOS's; this host is linux.",
+          "range": "macOS 13+ (the AXUIElement API and System Events)"
+        },
+        "range": "macOS 13+ (the AXUIElement API and System Events)"
+      },
+      {
+        "adapter": "bidi",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "darwin",
+          "linux",
+          "win32"
+        ],
+        "reason": "no BiDi endpoint is named. Start Chrome or Firefox with a WebDriver BiDi endpoint and set YAM_BIDI_URL to it.",
+        "prerequisites": [
+          "Chrome or Firefox with BiDi support"
+        ],
+        "probe": {
+          "present": false,
+          "reason": "no BiDi endpoint is named. Start Chrome or Firefox with a WebDriver BiDi endpoint and set YAM_BIDI_URL to it.",
+          "range": "WebDriver BiDi as Chrome 130+ and Firefox 130+ speak it"
+        },
+        "range": "WebDriver BiDi as Chrome 130+ and Firefox 130+ speak it"
+      },
+      {
+        "adapter": "display",
+        "registered": true,
+        "available": true,
+        "platform": [
+          "linux"
+        ],
+        "prerequisites": [
+          "an X11 display",
+          "the X server's XTEST and X Resource extensions, and libXRes",
+          "python3 with ctypes in a system location"
+        ],
+        "probe": {
+          "present": true,
+          "range": "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"
+        },
+        "range": "an X11 server with the XTEST and X Resource extensions, as Xvfb 21 serves them"
+      },
+      {
+        "adapter": "http",
+        "registered": true,
+        "available": true,
+        "platform": [
+          "darwin",
+          "linux",
+          "win32"
+        ],
+        "prerequisites": [],
+        "probe": {
+          "present": true,
+          "version": "v22.23.3",
+          "range": "any HTTP/1.1 or HTTP/2 endpoint"
+        },
+        "range": "any HTTP/1.1 or HTTP/2 endpoint"
+      },
+      {
+        "adapter": "playwright",
+        "registered": true,
+        "available": true,
+        "platform": [
+          "darwin",
+          "linux",
+          "win32"
+        ],
+        "prerequisites": [
+          "Chromium browser (bundled)"
+        ],
+        "probe": {
+          "present": true,
+          "version": "1.62.1",
+          "range": "Playwright 1.62, Chromium and Firefox as it bundles them"
+        },
+        "range": "Playwright 1.62, Chromium and Firefox as it bundles them"
+      },
+      {
+        "adapter": "process",
+        "registered": true,
+        "available": true,
+        "platform": [
+          "darwin",
+          "linux"
+        ],
+        "prerequisites": [
+          "expect(1), or a python3 with its pty module"
+        ],
+        "probe": {
+          "present": true,
+          "version": "expect version 5.45.4",
+          "range": "a pseudo-terminal from expect(1) or python3's pty module"
+        },
+        "range": "a pseudo-terminal from expect(1) or python3's pty module"
+      },
+      {
+        "adapter": "uia",
+        "registered": true,
+        "available": false,
+        "platform": [
+          "win32"
+        ],
+        "reason": "UI Automation is Windows'; this host is linux.",
+        "prerequisites": [
+          "Windows UI Automation runtime"
+        ],
+        "probe": {
+          "present": false,
+          "reason": "UI Automation is Windows'; this host is linux.",
+          "range": "Windows 10 1809+ (UI Automation)"
+        },
+        "range": "Windows 10 1809+ (UI Automation)"
+      }
+    ]
+  },
+  "timing": {
+    "totalMs": 0
+  }
+}

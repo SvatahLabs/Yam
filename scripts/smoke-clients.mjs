@@ -29,9 +29,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startSampleApp } from "sample-web";
+import { ownBroker } from "./lib/app-profile.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
+
+/*
+ * A broker of this run's own (W2U-40). The service reaches one on the first
+ * route that needs it, and with nothing named it was the person's: the clients'
+ * calls in their audit, the broker in their registry. The service inherits it.
+ */
+ownBroker();
+
 const FIXTURES = join(ROOT, "evals", "fixtures");
 const TOKEN = "clients-smoke";
 /** One story that passes on its own, so the smoke is about the client. */

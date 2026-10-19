@@ -219,6 +219,9 @@ importers:
       '@svatah/yam-service':
         specifier: workspace:*
         version: link:../../packages/service
+      '@svatah/yam-surface-control':
+        specifier: workspace:*
+        version: link:../../packages/surface-control
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
@@ -416,6 +419,34 @@ importers:
         specifier: 'catalog:'
         version: 2.1.9(@types/node@26.4.1)(jsdom@30.0.1)(terser@5.51.2)
 
+  packages/adapter-display:
+    dependencies:
+      '@svatah/yam-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@svatah/yam-schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@svatah/yam-surface':
+        specifier: workspace:*
+        version: link:../surface
+    devDependencies:
+      playwright:
+        specifier: 'catalog:'
+        version: 1.62.1
+      sample-web:
+        specifier: workspace:*
+        version: link:../../apps/sample-web
+      tsup:
+        specifier: 'catalog:'
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.26)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 2.1.9(@types/node@26.4.1)(jsdom@30.0.1)(terser@5.51.2)
+
   packages/adapter-http:
     dependencies:
       '@svatah/yam-schema':
@@ -586,6 +617,9 @@ importers:
       '@svatah/yam-adapter-bidi':
         specifier: workspace:*
         version: link:../adapter-bidi
+      '@svatah/yam-adapter-display':
+        specifier: workspace:*
+        version: link:../adapter-display
       '@svatah/yam-adapter-http':
         specifier: workspace:*
         version: link:../adapter-http
@@ -637,6 +671,9 @@ importers:
       '@svatah/yam-schema':
         specifier: workspace:*
         version: link:../schema
+      '@svatah/yam-screens':
+        specifier: workspace:*
+        version: link:../screens
       '@svatah/yam-sdk':
         specifier: workspace:*
         version: link:../sdk
@@ -1108,9 +1145,6 @@ importers:
       '@svatah/yam-schema':
         specifier: workspace:*
         version: link:../schema
-      '@svatah/yam-surface-control':
-        specifier: workspace:*
-        version: link:../surface-control
       fastify:
         specifier: 'catalog:'
         version: 5.12.1
@@ -1274,6 +1308,9 @@ importers:
       react:
         specifier: ^19.2.8
         version: 19.2.8
+      string-width:
+        specifier: ^8.2.2
+        version: 8.2.2
     devDependencies:
       '@types/react':
         specifier: ^19.2.0
@@ -1410,6 +1447,9 @@ importers:
       '@svatah/yam-surface-control':
         specifier: workspace:*
         version: link:../../packages/surface-control
+      '@svatah/yam-trajectory':
+        specifier: workspace:*
+        version: link:../../packages/trajectory
       '@svatah/yam-tui':
         specifier: workspace:*
         version: link:../../packages/tui

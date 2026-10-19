@@ -180,6 +180,8 @@ export interface UiaBridge {
   window(request: { process: string; maxNodes: number }): Promise<UiaWindow>;
   perform(command: UiaCommand): Promise<void>;
   screenshot(path: string, box?: readonly [number, number, number, number]): Promise<void>;
+  /** The pids of the processes with that name that own a window (computer-control design §10.2). */
+  processes?(process: string): Promise<readonly number[]>;
 }
 
 export class UiaBridgeError extends Error {
@@ -595,6 +597,10 @@ if ($cmd.kind -eq "keys") {
   $focus = @{}
   try { $focus = Get-Said ([System.Windows.Automation.AutomationElement]::FocusedElement) } catch { }
   $focus.inTarget = ($focus.processId -eq @($procs)[0].Id)
+  # And so nothing is typed unless the focus is this process's (computer-control
+  # design 10.2): keys meant for this window, sent while another one - Yam's
+  # own among them - had the keyboard, went there.
+  if (-not $focus.inTarget) { ConvertTo-Json -Compress @{ ok = $false; error = "not-in-front"; focus = $focus }; exit 0 }
   [System.Windows.Forms.SendKeys]::SendWait($cmd.text)
   ConvertTo-Json -Compress @{ ok = $true; focus = $focus }
   exit 0
@@ -612,6 +618,8 @@ if ($cmd.kind -eq "click") {
     $point = New-Object System.Windows.Point($cmd.at[0], $cmd.at[1])
     $under = Get-Said ([System.Windows.Automation.AutomationElement]::FromPoint($point))
   } catch { }
+  # Nor clicked unless what is under the point is this process's (design 10.2).
+  if ($under.processId -ne @($procs)[0].Id) { ConvertTo-Json -Compress @{ ok = $false; error = "not-under"; under = $under }; exit 0 }
   [void][Yam.Mouse]::SetCursorPos($cmd.at[0], $cmd.at[1])
   [Yam.Mouse]::mouse_event(0x0002, 0, 0, 0, 0)
   [Yam.Mouse]::mouse_event(0x0004, 0, 0, 0, 0)
@@ -662,6 +670,14 @@ try {
   exit 0
 }
 ConvertTo-Json -Compress @{ ok = $true; target = $target }
+`;
+
+/** Which processes answer to a name and own a window: who a session drives (design §10.2). */
+const PROCESSES_SCRIPT = `
+$req = $Request | ConvertFrom-Json
+$ids = @(Get-Process -Name $req.process -ErrorAction SilentlyContinue |
+  Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id })
+ConvertTo-Json -Compress @{ ok = $true; pids = $ids }
 `;
 
 const SCREENSHOT_SCRIPT = `
@@ -921,7 +937,12 @@ export function powershellBridge(options: PowershellBridgeOptions): UiaBridge {
 
     async perform(command): Promise<void> {
       const startedAt = Date.now();
-      let answer: { ok: boolean; error?: string };
+      let answer: {
+        ok: boolean;
+        error?: string;
+        focus?: { name?: string; processId?: number };
+        under?: { name?: string; processId?: number };
+      };
       try {
         answer = (await call(
           PERFORM_SCRIPT,
@@ -934,8 +955,32 @@ export function powershellBridge(options: PowershellBridgeOptions): UiaBridge {
       }
       trace({ kind: "perform", command: untyped(command), ms: Date.now() - startedAt, ...answer });
       if (!answer.ok) {
+        const other = (said: { name?: string; processId?: number } | undefined): string =>
+          said?.processId === undefined ? "another window" : `a window of process ${String(said.processId)}`;
+        /*
+         * Keys and clicks go to whatever has the keyboard or is drawn at the
+         * point, not to this process (design §10.2, CA-F04); the script sent
+         * nothing, and the sentence says so.
+         */
+        if (answer.error === "not-in-front") {
+          throw new UiaBridgeError(
+            `Nothing was typed: ${other(answer.focus)} has the keyboard, not "${options.process}". ` +
+              `Bring "${options.process}" forward and try again.`,
+          );
+        }
+        if (answer.error === "not-under") {
+          throw new UiaBridgeError(
+            `Nothing was clicked: ${other(answer.under)} is drawn at that point, not "${options.process}". ` +
+              `Bring "${options.process}" forward and try again.`,
+          );
+        }
         throw new UiaBridgeError(`The UI Automation action failed: ${answer.error ?? "unknown"}.`);
       }
+    },
+
+    async processes(process): Promise<readonly number[]> {
+      const answer = (await call(PROCESSES_SCRIPT, { process }, timeoutMs)) as { pids?: unknown };
+      return Array.isArray(answer.pids) ? answer.pids.filter((one): one is number => typeof one === "number") : [];
     },
 
     async screenshot(path, box): Promise<void> {

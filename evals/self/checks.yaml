@@ -432,12 +432,12 @@ checks:
       source: "app-playwright"
       name: "the Heal review offers the runs worth healing"
   - id: "app.the-record-review-chooses-its-gateway-and-says-what-a-fake-s"
-    says: "the Record review chooses its gateway and says what a fake session is"
+    says: "the Record review offers no gateway chooser once its session runs"
     yam:
-      unreachable: "choosing this gateway means opening a `Chooser` and taking one of its options, and the AX adapter's `selectOption` cannot: it presses the control and then looks for a **menu item** the press opened, which is what a native macOS pop-up button produces. This one is Radix's select, whose options are a DOM listbox rendered into a portal — present in the accessibility tree, and not a menu. The step exists (pattern 15) and the adapter needs a second strategy: after pressing, look for an element with `role=\"option\"` and the wanted name anywhere in the window, not only among the menu items of the control that was pressed."
+      unreachable: "the review is reached only by Bind targets on Flows, which starts a session with the gateway the service picks, so there is no chooser left to take an option from (owner's UAT, 2026-10-18). No Yam flow has been written for it yet: it needs a step that presses Bind targets on Flows, waits for the session, and checks that the review draws no gateway chooser."
     external:
       source: "app-playwright"
-      name: "the Record review chooses its gateway and says what a fake session is"
+      name: "the Record review offers no gateway chooser once its session runs"
   - id: "app.the-api-screen-shows-a-saved-request-and-its-headers"
     says: "the API screen shows a saved request and its headers"
     yam:
@@ -487,13 +487,13 @@ checks:
       source: "app-playwright"
       name: "the legacy screens are gone (T10.3)"
   - id: "app.the-record-screen-s-toolbar-keeps-its-title-its-select-and-a"
-    says: "the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)"
+    says: "the Record screen's toolbar keeps its title and availableWhen (P10-F3)"
     yam:
       source: "yam"
       name: "the Record toolbar keeps its title and its select at two widths"
     external:
       source: "app-playwright"
-      name: "the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)"
+      name: "the Record screen's toolbar keeps its title and availableWhen (P10-F3)"
   - id: "app.a-toolbar-that-runs-out-of-room-sheds-into-the-palette-and-s"
     says: "a toolbar that runs out of room sheds into the palette, and says so (P10-F3)"
     yam:
@@ -551,3 +551,108 @@ checks:
     external:
       source: "cli-vitest"
       name: "yam explore (REQ-AGT-5) > an exploration over the MCP surface becomes a proposal the front door names"
+  - id: "app.a-request-on-session-takes-no-focus"
+    says: "A request raised on Session takes no focus, ignores a click in its first 750 ms, and is allowed there without navigating."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a request on Session takes no focus, ignores a click in its first 750 ms, and is allowed there (CA-U03)"
+  - id: "app.a-person-revokes-what-they-just-allowed"
+    says: "What a person just allowed on Session is revoked on Session."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a person revokes what they just allowed, on Session (CA-U03)"
+  - id: "app.a-request-on-session-is-denied-there"
+    says: "A request raised on Session is denied there."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "a request on Session is denied there (CA-U03)"
+  - id: "app.the-chip-stops-and-resumes"
+    says: "The chip stops every agent and resumes them, from Session."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "the chip stops every agent and resumes them, on Session (CA-U03)"
+  - id: "app.one-key-stops-every-agent"
+    says: "One key stops every agent from any screen."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "one key stops every agent from any screen (CA-U03)"
+  - id: "app.every-control-on-a-request-is-named"
+    says: "Every control on a request is named and id'd, and a key reaches it."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "every control on a request is named and id'd, and a key reaches it (CA-U03)"
+  - id: "app.answers-are-inert-while-an-agent-may-drive-yam"
+    says: "While an agent may drive Yam, a request's answers are inert and point to a terminal."
+    yam:
+      unreachable: "An agent raises the request: the case introduces one to the suite's broker and asks as it, then reads what reached the broker and its audit. The self flows drive the app as a person and have no sentence for being an agent of the broker's, which is what the case is about; driving Yam's own window as an agent is what Yam refuses unless a person names it."
+    external:
+      source: "app-playwright"
+      name: "while an agent may drive Yam, a request's answers are inert and point to a terminal (CA-U03)"
+  - id: "app.the-stop-chord-is-reported"
+    says: "The Access screen says whether the global stop chord is registered, and why not."
+    yam:
+      unreachable: "Whether the operating system gave the app its global shortcut is a fact of the main process, read here from the screen it reports to; the self flows can read the sentence but cannot make the registration fail, which is the half that matters."
+    external:
+      source: "app-playwright"
+      name: "the Access screen says whether the stop chord is registered (CA-U04)"
+  - id: "app.os-permissions-are-the-brokers"
+    says: "The Access screen's OS permissions name the program macOS holds responsible for the broker, measured where the broker runs."
+    yam:
+      unreachable: "The answer is macOS's, about the broker's process: the case asks macOS for the broker's responsible program and checks the screen says the same. A self flow reads the screen but cannot ask macOS who holds another process, which is the half that matters."
+    external:
+      source: "app-playwright"
+      name: "the OS permissions are measured where the app's broker runs (CA-U06)"
+  - id: "app.pairs-an-agent"
+    says: "A person pairs an agent from Session, and the configuration it copies carries that agent's credential."
+    yam:
+      unreachable: "What the configuration is worth is the broker's answer to an MCP server presenting it, which the case reads by introducing one to the suite's broker with the copied credential. A self flow can press Pair and read the text, but has no sentence for being an MCP server of the broker's."
+    external:
+      source: "app-playwright"
+      name: "a person pairs an agent from Session, and its configuration carries the agent's credential (CA-U07)"
+  - id: "app.an-unpaired-asker-is-marked"
+    says: "A client that gives a paired agent's name without its credential is marked not paired on the request, and is offered no Allow always; the paired agent is offered it."
+    yam:
+      unreachable: "What tells the two apart is the broker's record of which connection presented the paired agent's credential, which the case makes by introducing both to the suite's broker and asking as each. A self flow can read the panel but has no sentence for being an MCP session of the broker's, with a credential or without."
+    external:
+      source: "app-playwright"
+      name: "a client that gives a paired agent's name is marked not paired, and is offered no Allow always (W2-13)"
+  - id: "app.what-a-person-sees"
+    says: "On the packaged app's screens, at 1280×800, 1440×900 and 1100×760 — and Session, Record, a request waiting and Access at 900×680 and at 200 % zoom — light and dark, no control overlaps another or text that is not its own, no text is cut by its box, nothing a person needs is out of reach, a request's answers and the chip's Stop are in sight, every target is at least 24×24 or has room around it, and no rendered string carries internal vocabulary — held to a ledger that only shrinks."
+    yam:
+      unreachable: "The pass reads the boxes the renderer laid out and every string it drew, and compares them pairwise. A self flow reads a tree of named controls, not their geometry; it has no sentence for 'no two of these boxes cross' or 'this text is wider than its box'."
+    external:
+      source: "app-playwright"
+      name: "what a person sees on the packaged app, at every size and in both themes (EX-03, EX-04, CA-X01)"
+  - id: "app.connect-by-kind"
+    says: "A page connected from Session's form, chosen in words and without opening Advanced, is listed by what it is (Page · its address), and the inspector names how it was reached in words, never the adapter's name."
+    yam:
+      unreachable: "The case connects the packaged app's own Session to the suite's sample page and reads the list and the inspector; a self flow drives the app's tree but has no sentence for starting an inner browser session through the app it is driving and waiting for its name to appear."
+    external:
+      source: "app-playwright"
+      name: "a page connected from the form is named by what it is, and Advanced was never needed (CA-X03)"
+  - id: "app.request-from-another-broker"
+    says: "A request an agent raises on another copy of Yam on this computer appears in the app's request panel, marked as from another copy of Yam, and the person's answer is recorded by the broker that asked."
+    yam:
+      unreachable: "The case starts a second broker of its own and introduces an agent to it; a self flow drives the app's window and has no sentence for starting a broker and being an MCP session of it."
+    external:
+      source: "app-playwright"
+      name: "a request raised on another copy of Yam on this computer is shown, and answered there (W2-15)"
+  - id: "app.broker-stops"
+    says: "When the part of Yam that keeps the sessions stops under the window, the person sees Access again or a sentence with Start it again — never a connection error, an address or a path — and a new one answers afterwards."
+    yam:
+      unreachable: "The case stops the suite's own broker by its descriptor's process id; a self flow drives the app's window and has no sentence for signalling a process."
+    external:
+      source: "app-playwright"
+      name: "a broker that stops is said in words, and Yam starts it again (CA-X05)"

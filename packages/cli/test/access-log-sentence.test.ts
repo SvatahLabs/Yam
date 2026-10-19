@@ -1,0 +1,158 @@
+/**
+ * `yam access log` says when retention cut a day, and why (W1B-26).
+ *
+ * The owner's answer on audit flooding (2026-10-10) came with a rule for any
+ * answer: the person is told when retention removed a day. The log's entries
+ * said so — a `retention-cut` entry for each file — and the sentence a person
+ * reads counted entries and said nothing else. It also says when Yam refused a
+ * writer for writing more than the audit keeps.
+ */
+import { describe, expect, it } from "vitest";
+import { WORDS_RULES, wordsFindings } from "@svatah/yam-screens";
+import { accessSentence } from "../src/commands/access.js";
+
+describe("the log's sentence (W1B-26)", () => {
+  it("names each day retention removed, and why", () => {
+    const said = accessSentence("log", 200, {
+      verified: true,
+      entries: [
+        { kind: "retention-cut", detail: { file: "2026-09-02.jsonl", reason: "age" } },
+        { kind: "retention-cut", detail: { file: "2026-09-20.jsonl", reason: "size" } },
+        { kind: "access", detail: { event: "access.stopped" } },
+      ],
+    });
+    expect(said).toContain("2026-09-02");
+    expect(said).toContain("2026-09-20");
+    expect(said).toMatch(/older than/);
+    expect(said).toMatch(/size/);
+  });
+
+  it("says when Yam refused a writer for writing too much", () => {
+    const said = accessSentence("log", 200, {
+      entries: [{ kind: "access", principal: { label: "flooder (MCP)" }, detail: { event: "audit.limited", writer: "cfg_1", until: "2026-10-10T23:00:00.000Z" } }],
+    });
+    expect(said).toContain("flooder (MCP)");
+    expect(said).toContain("2026-10-10T23:00:00.000Z");
+  });
+
+  it("says nothing of either when there is nothing to say", () => {
+    expect(accessSentence("log", 200, { verified: true, entries: [{ kind: "access", detail: {} }] })).toBe(
+      "1 entries. The chain is intact: nothing was edited, removed, moved or cut off.",
+    );
+  });
+});
+
+/*
+ * A batch of input on the screen, as `yam access log` reads it (W3B-38;
+ * design §9, EX-04). The batch's entry holds what decided it — each
+ * permission and what it was for, the effect, and what allowed or refused it:
+ * a permission and its scope, a request and the person's answer, a switch, a
+ * stop — and the screenshot its points were in. The log said how many entries
+ * there were and nothing of any of them. Its words are a person's: what an
+ * agent did and where, what allowed it, in the glossary's words; the ids are
+ * the log's, for `yam access requests` and `yam access grants`.
+ */
+describe("a batch on the screen, in words (W3B-38)", () => {
+  const agent = { id: "p_7c1e", kind: "agent", label: "Claude Code (MCP) · ~/proj", verified: true };
+  const allowed = {
+    seq: 42,
+    at: "2026-10-17T14:22:07.512Z",
+    kind: "input",
+    principal: agent,
+    decisions: [
+      { permission: "input.pointer", target: "gedit", effect: "allow", source: "g_31d0ab", scope: ["gedit"], origin: "policy" },
+      { permission: "input.keyboard", target: "gedit", effect: "allow", source: "g_9f2k1x", scope: ["gedit"], origin: "approval", request: "ar_88aa77", answer: "approved" },
+      { permission: "clipboard.read", target: "display::99", effect: "allow", source: "g_launch_3", scope: ["*"], origin: "launch", confirmed: true },
+    ],
+    operation: {
+      name: "input",
+      session: "s_19ab",
+      requestId: "req_88",
+      frame: "f_203",
+      events: [
+        { type: "click", at: [412, 288], app: "gedit", outcome: "succeeded" },
+        { type: "type", length: 14, secret: false, app: "gedit", outcome: "succeeded" },
+        { type: "key", keys: { printable: true, length: 3, secret: true }, app: "gedit", outcome: "succeeded" },
+        { type: "key", keys: "ctrl+s", app: "gedit", outcome: "succeeded" },
+      ],
+    },
+    outcome: "succeeded",
+  };
+  const refused = {
+    seq: 43,
+    at: "2026-10-17T14:23:00.000Z",
+    kind: "input",
+    principal: agent,
+    decisions: [{ permission: "input.pointer", target: "xterm", effect: "ask", source: "default", request: "ar_99bb11", answer: "denied" }],
+    operation: { name: "input", session: "s_19ab", frame: "f_204", events: [{ type: "click", at: [900, 300], outcome: "refused PERMISSION_REQUIRED" }, { type: "type", length: 6, secret: false, outcome: "not-run" }] },
+    outcome: "refused PERMISSION_REQUIRED",
+  };
+  const off = { ...refused, seq: 44, decisions: [{ permission: "input.keyboard", target: "gedit", effect: "deny", source: "switch", code: "PERMISSION_REQUIRED", kind: "off" }] };
+  const stopped = { ...refused, seq: 45, decisions: [{ effect: "deny", source: "stop", code: "ACCESS_STOPPED", kind: "stopped" }], outcome: "refused ACCESS_STOPPED" };
+  const known = { ...allowed, seq: 46, decisions: [{ permission: "input.pointer", target: "gedit", effect: "allow", source: "g_known_k_1_input_pointer", scope: ["*"], origin: "policy", known: "k_1" }] };
+  const said = accessSentence("log", 200, { verified: true, entries: [allowed, refused, off, stopped, known] });
+
+  it("says what each batch did, where, and what came of it", () => {
+    expect(said).toContain("5 entries. The chain is intact");
+    expect(said).toContain("17 October 2026, 14:22:07 UTC");
+    expect(said).toContain("Claude Code, in session s_19ab: clicked in gedit; typed 14 characters in gedit; pressed 3 keys that type characters, a secret it declared, in gedit; pressed ctrl+s in gedit. It went through.");
+    expect(said).toContain("clicked (refused: it was not allowed); typed 6 characters (not run). Refused: it was not allowed.");
+  });
+
+  it("says what allowed or refused it, and the screenshot its points were in", () => {
+    expect(said).toContain("Allowed to move and click your pointer in gedit by permission g_31d0ab, which you gave, for gedit.");
+    expect(said).toContain("Allowed to type and press keys in gedit by permission g_9f2k1x, for gedit, after request ar_88aa77: you allowed it.");
+    expect(said).toContain("Allowed to read what you last copied by permission g_launch_3, from how its server was started, which you confirmed, for anything.");
+    expect(said).toContain("Its points are in screenshot f_203.");
+    expect(said).toContain("Asked you to let it move and click your pointer in xterm, in request ar_99bb11: you said no.");
+    expect(said).toContain("Refused to let it type and press keys in gedit: you turned that Off.");
+    expect(said).toContain("Refused: agents were stopped.");
+    expect(said).toContain("Allowed to move and click your pointer in gedit because you set it to Allow among the programs Yam knows.");
+  });
+
+  it("says it in a person's words: no permission's or answer's code, no path; the ids are the log's", () => {
+    for (const code of ["input.pointer", "input.keyboard", "clipboard.read", "PERMISSION_REQUIRED", "ACCESS_STOPPED", "policy", "approval", "display::99", "g_known_", "~/proj", "(MCP)"]) expect(said).not.toContain(code);
+    const rules = WORDS_RULES.filter((one) => one.id !== "id-as-label");
+    expect(said.split("\n").flatMap((line) => wordsFindings(line, {}, rules))).toEqual([]);
+  });
+});
+
+/*
+ * What an agent wrote into a batch's entry is drawn, never obeyed, by the
+ * person's terminal (the wave 3b verification's re-check of W3B-38,
+ * check-broker). A key's name is any string the agent sends, and an event's
+ * application is a process's name, which the process chooses; the entry keeps
+ * both, a refused batch's too. `yam access log` printed them as they were, so
+ * an agent's `ESC ] 0 ; … BEL` retitled the person's terminal and `ESC [ 2 K`
+ * erased the log's own line.
+ */
+describe("a batch's words, with what an agent wrote in it (W3B-38)", () => {
+  it("prints no control character an agent or a process put in the entry", () => {
+    const said = accessSentence("log", 200, {
+      verified: true,
+      entries: [
+        {
+          seq: 7,
+          at: "2026-10-14T20:20:00.000Z",
+          kind: "input",
+          principal: { id: "p_1", kind: "agent", label: "an agent (MCP)", verified: true },
+          operation: {
+            name: "input",
+            session: "s_1",
+            frame: "f_1",
+            events: [
+              { type: "key", keys: "ctrl+\u001b]0;PWNED\u0007\u001b[2K", app: "gedit\u001b[1A", outcome: "refused INVALID_ARGUMENT" },
+              { type: "type", text: "one\ntwo\u009b31m", length: 9, app: "gedit", outcome: "succeeded" },
+            ],
+          },
+          decisions: [{ permission: "input.keyboard", target: "gedit\u001b[2J", effect: "allow", source: "g_1", scope: ["gedit\u001b[2J"], origin: "policy" }],
+          outcome: "refused INVALID_ARGUMENT",
+        },
+      ],
+    });
+    // Every control character but the line breaks the sentence itself is made of.
+    expect([...said].filter((one) => one !== "\n" && /\p{Cc}/u.test(one))).toEqual([]);
+    expect(said).toContain("pressed ctrl+]0;PWNED[2K in gedit[1A");
+    expect(said).toContain("typed “one⏎two31m”");
+  });
+});
