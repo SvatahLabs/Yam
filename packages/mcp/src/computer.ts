@@ -196,7 +196,8 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const result = deps.text(envelope);
     const image = imageOf(path);
     const words = maskedWords(frame);
-    const down = heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held);
+    // Only a call that succeeded leaves a button down: any refusal let go of it first (W4-02).
+    const down = envelope["status"] === "succeeded" ? heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held) : undefined;
     return {
       ...result,
       content: [

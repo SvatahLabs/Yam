@@ -26,6 +26,9 @@ import { X11Driver } from "../src/drivers/x11.js";
  *   answered;
  * - `answer`: a batch is answered at once, every event done.
  *
+ * In `beat` and `answer`, a batch with `hold` that leaves a `down` without its
+ * `up` answers that button as held, as the helper does (CA-K11).
+ *
  * Started with `releaseOnly`, as a replacement is, it notes what it was given
  * and ends — in `silent-unreleased`, failing, as a replacement that could not
  * let go does.
@@ -42,7 +45,15 @@ if (config.releaseOnly) {
 }
 log({ started: process.pid, display: config.display ?? null });
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\n");
-const done = (request) => say({ id: request.id, ok: true, outcomes: request.events.map((event, index) => ({ index, type: event.type, status: "succeeded" })), released: { keys: [], buttons: [] } });
+let carried;
+const done = (request) => {
+  for (const event of request.events) {
+    if (event.type === "down") carried = { button: event.button, origin: event.at ?? { x: 0, y: 0 } };
+    if (event.type === "up") carried = undefined;
+  }
+  if (request.hold === undefined) carried = undefined;
+  say({ id: request.id, ok: true, outcomes: request.events.map((event, index) => ({ index, type: event.type, status: "succeeded" })), released: { keys: [], buttons: [] }, held: carried === undefined ? [] : [carried] });
+};
 say({ hello: true, ok: true, pid: process.pid });
 let buffer = "";
 process.stdin.on("data", (chunk) => {
@@ -62,7 +73,7 @@ function handle(request) {
   say({ e: 0 });
   if (mode === "silent" || mode === "silent-unreleased") return say({ p: "k50" });
   if (mode === "beat") {
-    const until = Date.now() + request.events[0].durationMs;
+    const until = Date.now() + (request.events[0].durationMs ?? 0);
     const timer = setInterval(() => {
       say({ beat: Date.now() / 1000 });
       if (Date.now() >= until) {
@@ -265,6 +276,33 @@ describe.skipIf(process.platform === "win32")("the X11 driver's owner, against a
    * callback of the loop's check phase, so that the next turn starts with
    * the watchdog's tick and a fresh clock.
    */
+  /*
+   * W4-01. A batch that ran cleared what was held as it began, and set it
+   * again only from the answer: while the holder's next call ran — a move and
+   * a wait, mid-drag — `held()` said nothing was down, and another
+   * principal's click got past CONTROL_BUSY into the drag. What is held now
+   * stays until the helper's answer, or an event of its own, says otherwise.
+   */
+  it("still says a button is held while the holder's next batch runs, and not once it answers without one (W4-01)", async () => {
+    const helper = fake();
+    const driver = new X11Driver({ display: ":99", python: [helper.python], script: "beat", stateDir: helper.state });
+    try {
+      await driver.start();
+      const hold = { idleMs: 10_000 };
+      await driver.run({ events: [{ type: "down", at: { x: 10, y: 20 }, button: "left" }], guard: GUARD, hold });
+      expect(driver.held()).toEqual({ button: "left", origin: { x: 10, y: 20 } });
+      const running = driver.run({ events: [{ type: "wait", durationMs: 1_000 }], guard: GUARD, hold });
+      await realSleep(300);
+      expect(driver.held(), "while the holder's next batch runs").toEqual({ button: "left", origin: { x: 10, y: 20 } });
+      await running;
+      expect(driver.held()).toEqual({ button: "left", origin: { x: 10, y: 20 } });
+      await driver.run({ events: [{ type: "up", button: "left" }], guard: GUARD, hold });
+      expect(driver.held()).toBeUndefined();
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+
   it("does not end a beating helper whose owner was blocked for three seconds", async () => {
     const helper = fake();
     const driver = new X11Driver({ display: ":99", python: [helper.python], script: "beat", stateDir: helper.state });

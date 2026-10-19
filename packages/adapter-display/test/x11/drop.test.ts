@@ -525,6 +525,68 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       await judged("held then hung", { escape: false });
     }, 60_000);
+
+    /*
+     * W4-03. The helper went back to the origin only when its own moves had
+     * left it: a button pressed and then moved by someone else — the person's
+     * mouse, another client — was let go wherever the pointer had got to, a
+     * drop. Whether the pointer left is now the server's word. Here the down
+     * is the helper's and the moves are xdotool's, a client of no part of Yam's.
+     */
+    it("moved by another client while held, then its idle time: back to the origin, Escape, then the release there (W4-03)", async () => {
+      const driver = await fresh();
+      try {
+        const pressed = await driver.run({ events: [{ type: "down", button: "left", at: src }], guard: GUARD, hold: { idleMs: 1_500 } });
+        expect(pressed.map((one) => one.status), JSON.stringify(pressed)).toEqual(["succeeded"]);
+        for (const [x, y] of [[src.x + 20, src.y], [src.x + 60, src.y], [dst.x - 30, dst.y], [dst.x, dst.y]] as const) {
+          spawnSync("xdotool", ["mousemove", String(x), String(y)], { env: xEnv(display) });
+          await sleep(100);
+        }
+        await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+        await waitFor("the idle let-go", () => serverPressed(display).buttons.length === 0, 8_000);
+      } finally {
+        await driver.close();
+      }
+      await judged("held, moved by another client, then idle", { escape: true });
+    }, 60_000);
+
+    /*
+     * W4-04. A batch that did not ask to hold ended with release_all alone:
+     * the button carried into it was let go where the pointer was — over the
+     * drop zone, a drop — not at its origin, as the driver's contract and the
+     * fake have it ("absent: everything is let go as the batch ends").
+     */
+    it("a batch that does not ask to hold, while one is held: back to the origin, Escape, then the release there (W4-04)", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        const waited = await driver.run({ events: [{ type: "wait", durationMs: 100 }], guard: GUARD });
+        expect(waited.map((one) => one.status), JSON.stringify(waited)).toEqual(["succeeded"]);
+        expect(driver.held()).toBeUndefined();
+      } finally {
+        await driver.close();
+      }
+      await judged("held then a batch without hold", { escape: true });
+    }, 60_000);
+
+    /*
+     * W4-05. With two buttons down at the end of a batch that asked to hold,
+     * the helper kept both while its driver named one. Only one is held across
+     * calls: with more, none is, each let go of at its origin.
+     */
+    it("a batch that leaves two buttons down keeps neither, and lets go of each at its origin (W4-05)", async () => {
+      const driver = await fresh();
+      try {
+        const two = await driver.run({ events: [{ type: "down", button: "left", at: src }, { type: "down", button: "middle", at: { x: src.x + 40, y: src.y + 20 } }], guard: GUARD, hold: { idleMs: 10_000 } });
+        expect(two.map((one) => one.status), JSON.stringify(two)).toEqual(["succeeded", "succeeded"]);
+        expect(driver.held()).toBeUndefined();
+        expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+        expect(pointerNow(), "the middle button was let go at its own origin, the last").toEqual({ x: src.x + 40, y: src.y + 20 });
+      } finally {
+        await driver.close();
+      }
+      expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {

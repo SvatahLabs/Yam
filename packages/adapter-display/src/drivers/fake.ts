@@ -656,10 +656,15 @@ export class FakeDriver implements DisplayDriver {
     throw new Stop(refused(index, event.type, OUTCOME_CODES.buttonHeld, `The ${BUTTON_NAMES[carried] ?? "left"} mouse button is held down from your last call, so only moving the pointer, waiting or letting go of the button can come next. Yam let go of it where it was pressed, so nothing was dropped.`));
   }
 
-  /** The button a successful batch keeps down for the next call, when it asks to (CA-K11): one its `down` pressed. */
+  /**
+   * The button a successful batch keeps down for the next call, when it asks
+   * to (CA-K11): the one its `down` pressed. With more than one down, none is
+   * kept, and each is let go of at its origin (W4-05).
+   */
   protected keptAtEnd(batch: DriverBatch): number | undefined {
     if (batch.hold === undefined) return undefined;
-    return [...this.downs.keys()].find((button) => this.buttons.includes(button));
+    const down = [...this.downs.keys()].filter((button) => this.buttons.includes(button));
+    return down.length === 1 ? down[0] : undefined;
   }
 
   private async runHolding(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {

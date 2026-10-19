@@ -1673,18 +1673,27 @@ def let_go_of_drag(escape=True):
     """A drag stopped or refused after its button went down drops nothing (design §12.1, CC-05): back to where the button
     went down, then Escape — only where the keys would reach an application in scope; with the keyboard following the
     pointer it would go to the window the drag was refused for (W3A-36) — and the release there. A press that never
-    moved is no drag: it is let go of where it is, with everything else. With more than one button down, each is let go
+    moved is no drag: it is let go of where it is, in its turn. With more than one button down, each is let go
     of at its own origin in the order it went down, Escape before the first release: the last pressed first let a middle
     button pressed on the drop zone go there while the left's drag was under way, and Chromium dropped (found by the
-    third round of wave 3b's re-checks)."""
-    drags = [one for one in DRAGS if one["button"] in PRESSED_BUTTONS and one["moved"]]
+    third round of wave 3b's re-checks). Whether the pointer left the origin is the server's word as well as the
+    helper's own moves: held across calls, the person's mouse or another client may have moved it, and the release
+    went where they left it, a drop (CA-K11; W4-03)."""
+    drags = [one for one in DRAGS if one["button"] in PRESSED_BUTTONS]
     del DRAGS[:]
-    for at, held in enumerate(drags):
+    escaped = False
+    for held in drags:
         fx, fy = held["origin"]
+        if not held["moved"] and tuple(pointer_now()[:2]) == (fx, fy):
+            # Never left its origin: let go of here and now, before another's way back moves the pointer (W4-05).
+            fake_button(held["button"], False)
+            LET_GO.append(held["button"])
+            continue
         move_to(fx, fy)
         x11.XSync(dpy, 0)
         with Grabbed():
-            if escape and at == 0:
+            if escape and not escaped:
+                escaped = True
                 try:
                     check_keys(held["guard"])
                     fake_key(ESCAPE_KC, True)
@@ -1986,6 +1995,10 @@ def run_batch(request):
     # A button its down pressed and nothing let go of stays down for the next call, when the batch asks (CA-K11).
     hold = request.get("hold") if isinstance(request.get("hold"), dict) else None
     keep = [one["button"] for one in DRAGS if one["button"] in PRESSED_BUTTONS] if failed is None and hold is not None else []
+    if len(keep) > 1:
+        keep = []  # one button is held across calls; with more down, none is, each let go of at its origin (W4-05)
+    if not keep:
+        let_go_of_drag()  # not kept, a button still down goes back to its origin first, carried in or its own (W4-04)
     released = release_all(keep)
     if keep:
         HOLD["idle"] = max(0.05, float(hold.get("idleMs") or 10000) / 1000.0)
