@@ -26,7 +26,8 @@
  *   `down` pressed, and its own `up` did not let go of, down for the next
  *   call; `held()` says which, and where it went down. The driver keeps the
  *   bounds itself, so they hold while its owner's loop is blocked: it lets go
- *   after `hold.idleMs` with no request, on a stop, when its owner goes away,
+ *   after `hold.idleMs` with no batch run (a read is no call; W4-06), on a
+ *   stop, when its owner goes away,
  *   on `release()`, and on any event of a later batch that is refused or that
  *   is not a move, a wait or the `up`. Each lets go as a refused drag does
  *   (design §12.1): back where the button went down, Escape where the keys
@@ -103,7 +104,8 @@ export interface DriverBatch {
   /**
    * Keep a mouse button this batch pressed with `down`, and did not let go
    * of, down when the batch succeeds (CA-K11), until `idleMs` pass with no
-   * request reaching the driver, or another bound lets go first. Only one:
+   * batch run by the driver (reads do not count; W4-06), or another bound
+   * lets go first. Only one:
    * with more than one button down at its end, none is kept, and each is let
    * go of at its origin (W4-05). Absent: everything is let go as the batch
    * ends (CC-05).

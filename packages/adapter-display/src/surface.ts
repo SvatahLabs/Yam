@@ -126,8 +126,7 @@ export class DisplaySurface implements AgentSurface {
 
   private ready(): DisplayDriver {
     if (this.driver === undefined) throw new SessionError("This screen session is not open.");
-    // A call on the session: a held button's idle time starts again (CA-K11).
-    if (this.heldClock !== undefined) this.armHeld();
+    // Only input starts a held button's idle time again, not a read: a person's view taking screenshots kept it down (W4-06).
     return this.driver;
   }
 

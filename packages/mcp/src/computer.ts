@@ -65,7 +65,7 @@ function heldWords(held: { button?: string; letGoAfterMs?: number } | undefined)
   const seconds = Math.round((held.letGoAfterMs ?? HELD_IDLE_SECONDS * 1000) / 1000);
   return (
     `The ${held.button ?? "left"} mouse button is still down. Move with computer_mouse_move and let go with computer_left_mouse_up. ` +
-    `With no call for ${String(seconds)} seconds, or any other action, Yam lets go of it where it was pressed.`
+    `With no move, wait or let-go for ${String(seconds)} seconds (a screenshot does not count), or any other action, Yam lets go of it where it was pressed.`
   );
 }
 
@@ -85,7 +85,7 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_mouse_move: "Move the pointer to a coordinate in the last screenshot. With the left mouse button held down, this drags.",
   computer_left_mouse_down:
     "Press the left mouse button where the pointer is and keep it down into your next calls, to drag in steps: computer_mouse_move, then computer_left_mouse_up where it should drop. " +
-    `While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or ${String(HELD_IDLE_SECONDS)} seconds with no call lets go of it where it was pressed, so nothing is dropped. ` +
+    `While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or ${String(HELD_IDLE_SECONDS)} seconds with no move, wait or let-go (a screenshot does not count) lets go of it where it was pressed, so nothing is dropped. ` +
     `For a drag in one call, use computer_left_click_drag. ${PASSED_ON("press")}`,
   computer_left_mouse_up: "Let go of the left mouse button where the pointer is, after computer_left_mouse_down. If the button is not down, nothing is sent.",
   computer_cursor_position: "Where the pointer is, in the last full screenshot's pixels.",

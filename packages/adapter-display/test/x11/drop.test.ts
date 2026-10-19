@@ -587,6 +587,29 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
     }, 60_000);
+
+    /*
+     * W4-06. The helper's idle bound counted every request: a person's view
+     * or another principal reading the holder's session less than the idle
+     * time apart kept the button down for good. Only a batch counts now.
+     */
+    it("read again and again while held, with no batch: its idle time still lets go, back at the origin (W4-06)", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 1_500);
+        const quiet = Date.now();
+        while (serverPressed(display).buttons.length > 0 && Date.now() - quiet < 8_000) {
+          await driver.pointer();
+          await driver.windows();
+          await sleep(300);
+        }
+        note(`drop held and read\tlet go ${String(Date.now() - quiet)} ms after the last batch, read every 300 ms; load ${load()}`);
+        expect(serverPressed(display).buttons, "let go though read every 300 ms").toEqual([]);
+      } finally {
+        await driver.close();
+      }
+      await judged("held, read, idle", { escape: true });
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {
