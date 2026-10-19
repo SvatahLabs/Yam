@@ -465,7 +465,7 @@ function runs(state: RunsState, now: number): PaneModel {
                     heading("failing step"),
                     { key: "failing", cells: [text(inspector.failure.text, { grow: true })] },
                     kv("class", inspector.failure.failureClass.label, "fail"),
-                    { key: "why", cells: [dim(inspector.failure.message, { grow: true })] },
+                    { key: "why", cells: [dim(inspector.failure.sentence, { grow: true })] },
                     ...(inspector.failure.screenshot === undefined
                       ? []
                       : [kv("screenshot", inspector.failure.screenshot)]),

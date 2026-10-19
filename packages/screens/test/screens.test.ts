@@ -408,6 +408,20 @@ describe("the other ten screens against the fixtures project", () => {
     expect(rows.find((one) => one.runId === "comp")!.status.label).toBe("aborted");
   });
 
+  it("Runs says a failing step's error in words, and keeps the runner's text for Details (EX-04)", async () => {
+    const raw = "elementHandle.click: Timeout 10000ms exceeded.";
+    const comp = FIXTURES.runById!["comp"]!;
+    const results = (comp.results as Array<{ status?: string; failure?: { message?: string } }>).map((one) =>
+      one.status === "failed" ? { ...one, failure: { ...one.failure, message: raw } } : one,
+    );
+    const state = (await screenById("runs").load(fakeService({ ...FIXTURES, runById: { comp: { ...comp, results } } }), {})) as unknown as {
+      inspector: { failure: { sentence: string; details: string } };
+    };
+    expect(state.inspector.failure.sentence).not.toContain("elementHandle");
+    expect(state.inspector.failure.sentence).toMatch(/^Yam waited 10 seconds/);
+    expect(state.inspector.failure.details).toBe(raw);
+  });
+
   it("Bindings lists the store and counts what is unverified", async () => {
     const state = (await screenById("bindings").load(service(), {})) as unknown as {
       rows: Array<{ elementId: string; verified: { label: string } }>;

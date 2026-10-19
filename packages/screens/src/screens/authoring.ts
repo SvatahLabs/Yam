@@ -21,6 +21,7 @@
  * event stream, through `applyRecordEvent` and `applyHealEvent` below. The
  * renderers subscribe; neither of them decides what an event means.
  */
+import { failureWords } from "../failures.js";
 import { Sources, dotted, plural } from "../load.js";
 import type { ScreenService } from "../service.js";
 import { actionsForScreen } from "../registry.js";
@@ -108,6 +109,9 @@ export interface RunsInspector {
     readonly text: string;
     readonly failureClass: Pill;
     readonly message: string;
+    /** What went wrong in a person's words where the failure catalogue knows it (EX-04, W2U-57); the message word for word is `details`. */
+    readonly sentence: string;
+    readonly details: string;
     readonly screenshot?: string;
   };
   /** `results.jsonl`, `audit.jsonl`, and how many screenshots the run wrote. */
@@ -211,6 +215,7 @@ const runsScreen: Screen<RunsState> = {
     }));
 
     const failing = results.find((one) => one.status === "failed");
+    const words = failing?.failure?.message === undefined ? undefined : failureWords(failing.failure.message);
     const inspector: RunsInspector | undefined =
       chosen === undefined
         ? undefined
@@ -240,6 +245,9 @@ const runsScreen: Screen<RunsState> = {
                       label: failing.failure?.class ?? "unknown",
                     },
                     message: failing.failure?.message?.split("\n")[0] ?? "",
+                    // The catalogue's sentence for a failure it knows (a runner's timeout); the message as it is otherwise.
+                    sentence: words === undefined || words.kind === "unknown" ? (failing.failure?.message?.split("\n")[0] ?? "") : words.sentence,
+                    details: words?.details ?? "",
                     ...(failing.failure?.screenshot === undefined
                       ? {}
                       : { screenshot: failing.failure.screenshot.split("/").pop()! }),
