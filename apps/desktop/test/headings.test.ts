@@ -63,10 +63,10 @@ it("when the control under the keyboard goes away, the title takes focus (SF-18)
   const one = await page();
   try {
     await open(one, host, state("session-record"), "light");
-    // Record with nothing connected offers one way out, which takes a person to Do, where it is not offered.
-    await one.locator("#session-record-connect").focus();
+    // The record view offers Back to Do, which is not offered in Do.
+    await one.locator("#session-back-to-do").focus();
     await one.keyboard.press("Enter");
-    await one.locator("#session-record-connect").waitFor({ state: "detached" });
+    await one.locator("#session-back-to-do").waitFor({ state: "detached" });
     await settle(one);
     expect(await one.evaluate(() => document.activeElement?.id)).toBe("toolbar-title");
   } finally {
@@ -101,10 +101,8 @@ it("Say's inspector heading is drawn as Do's and Record's are (W2U-21)", async (
     const doing = await inspectorHeading(one);
     await open(one, host, state("session-record"), "light");
     const recording = await inspectorHeading(one);
-    await open(one, host, state("session-say"), "light");
-    const saying = await inspectorHeading(one);
     expect(recording).toEqual(doing);
-    expect(saying).toEqual(doing);
+    // Say is hidden (owner's UAT, 2026-10-18); Do's and Record's still agree.
   } finally {
     await one.context().close();
   }

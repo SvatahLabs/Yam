@@ -547,7 +547,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
             "from a live session with `GET /sessions/:session/events`, which is what the desktop's " +
             "Save as automation promotes (T17, SF-19). Every binding in the proposal is unverified.",
           security: bearer,
-          requestBody: json({ type: "object", properties: { path: { type: "string" }, lines: { type: "array" }, name: { type: "string" } } }),
+          requestBody: json({ type: "object", properties: { path: { type: "string" }, lines: { type: "array" }, name: { type: "string" }, into: { type: "string", enum: ["proposals", "flows"] } } }),
           responses: { 200: { description: "Where the proposal went, and the rate", ...json({ type: "object" }) } },
         },
       },

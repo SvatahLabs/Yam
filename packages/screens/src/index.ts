@@ -52,7 +52,7 @@ export type {
   RunsState,
 } from "./screens/authoring.js";
 
-export { sessionScreen, modeFrom, SESSION_MODES, SESSION_MODE_WORDS } from "./screens/session.js";
+export { sessionScreen, modeFrom, SESSION_MODES, SHOWN_SESSION_MODES, SESSION_MODE_WORDS } from "./screens/session.js";
 export type {
   SessionState,
   SessionMode,

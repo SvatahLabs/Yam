@@ -312,7 +312,7 @@ describe("an address's password and tokens are never drawn (W2U-54)", () => {
       }),
     );
     await connectTo(page, TYPED);
-    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Connected to 127.0.0.1:59999/callback, in a window you can see.");
+    await poll(async () => await page.locator("#status-context").innerText({ timeout: 1_000 }).catch(() => "")).toBe("Connected to 127.0.0.1:59999/callback, without a window."); // Do connects for the preview (owner's UAT, 2026-10-18).
     await poll(async () => await page.locator("#surfaces-sessions").innerText({ timeout: 1_000 }).catch(() => "")).toContain("Page · 127.0.0.1:59999/callback");
     expect(await shown(page)).not.toMatch(SECRET);
     await page.context().close();

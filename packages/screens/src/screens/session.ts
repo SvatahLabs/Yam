@@ -38,8 +38,8 @@ import { actionsForScreen } from "../registry.js";
 
 /** The three ways of driving one session (REQ-ADE-14). */
 /* The modes moved to `types.ts`, where `Action` can declare which it belongs to. */
-import { NEEDS_PROJECT, SESSION_MODES, type SessionMode } from "../types.js";
-export { SESSION_MODES };
+import { NEEDS_PROJECT, SESSION_MODES, SHOWN_SESSION_MODES, type SessionMode } from "../types.js";
+export { SESSION_MODES, SHOWN_SESSION_MODES };
 export type { SessionMode };
 
 /**
@@ -102,6 +102,8 @@ export interface SessionState extends ScreenStateBase {
    * load the project — Do's Save as automation writes into one too.
    */
   readonly project: boolean;
+  /** Do is recording: the session's step count when Record was pressed (`params.recording`). */
+  readonly recording?: number;
 }
 
 /** `--mode`, validated against the model's own list; `do` when unsaid. */
@@ -166,7 +168,7 @@ function sayFrom(record: RecordView): SayView {
 export const SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> = {
   record: { label: "Record", explain: "Yam writes down what you do, as steps you can run again." },
   say: { label: "Say", explain: "Tell Yam a step in words, and it finds what you mean." },
-  do: { label: "Do", explain: "Connect, look and act, without writing anything down." },
+  do: { label: "Do", explain: "Connect, look and act; what you do while recording becomes a flow." },
 };
 
 /** What the status bar says: what is connected, and what the mode is doing with it (CA-X03). */
@@ -242,6 +244,7 @@ export const sessionScreen: Screen<SessionState> = {
       record: recordView,
       say: sayFrom(recordView),
       project: recordView.projectOpen,
+      ...(typeof params.recording === "number" ? { recording: params.recording } : {}),
     };
   },
 };

@@ -134,7 +134,14 @@ export function Toolbar(props: ToolbarProps): React.JSX.Element {
    * two a person came to this screen to press. `ShedBar` (`@svatah/yam-ui`)
    * does the measuring; this says the order.
    */
-  const kept = (one: Action): boolean => one.id === props.primary || one.id === props.danger;
+  /*
+   * Kept while it can be pressed. The Bind-targets view declares Accept and
+   * Reject, and while its session runs both are disabled: kept regardless, they
+   * held their places and Stop the session, the one thing to press, was shed
+   * (owner's UAT, 2026-10-18).
+   */
+  const kept = (one: Action): boolean =>
+    (one.id === props.primary || one.id === props.danger) && one.availableWhen(props.state);
   const rank = (one: Action): number => (one.availableWhen(props.state) ? 2 : 0) + (kept(one) ? 1 : 0);
   const order = new Map(
     drawn

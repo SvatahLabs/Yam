@@ -167,10 +167,11 @@ const track = <T extends { unmount: () => void }>(one: T): T => {
   return one;
 };
 
-describe("typing a sentence is a mode (TV-15, TV-07)", () => {
+describe("typing a line is a mode (TV-15, TV-07)", () => {
   it("takes letters as letters once the line is open", async () => {
     /*
-     * A cockpit whose keys are single letters cannot also accept a sentence
+     * Connect's line, which asks what to connect to (Say's, until Say was
+     * hidden). A cockpit whose keys are single letters cannot also accept a sentence
      * without saying which it is doing: `r` would run the flow halfway through
      * the word "receipt".
      */
@@ -180,12 +181,11 @@ describe("typing a sentence is a mode (TV-15, TV-07)", () => {
           service={fakeService(FIXTURES)}
           connection={CONNECTION}
           screen="session"
-          params={{ mode: "say" }}
         />,
       ),
     );
     await settle();
-    instance.stdin.write("i");
+    instance.stdin.write("c");
     await settle();
     for (const letter of "run") {
       instance.stdin.write(letter);
@@ -201,12 +201,11 @@ describe("typing a sentence is a mode (TV-15, TV-07)", () => {
           service={fakeService(FIXTURES)}
           connection={CONNECTION}
           screen="session"
-          params={{ mode: "say" }}
         />,
       ),
     );
     await settle();
-    instance.stdin.write("i");
+    instance.stdin.write("c");
     await settle();
     instance.stdin.write("x");
     await settle();

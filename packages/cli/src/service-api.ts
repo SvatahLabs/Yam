@@ -16,7 +16,7 @@
  * and shapes the answer. Nothing here decides anything a command line cannot.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { BindingsStore, resolve as resolveBinding } from "@svatah/yam-bindings";
 import {
   clearRegrounder,
@@ -39,6 +39,7 @@ import { compileProject } from "./project.js";
 import type { loadProject } from "./project.js";
 import { gatewayForRecording } from "./gateway-for.js";
 import { loadBindings, projectRunners } from "./commands/run.js";
+import { flowFileFor } from "./commands/capture.js";
 import { registerRuntimeReplayer } from "./replayer.js";
 
 type Loaded = Awaited<ReturnType<typeof loadProject>>;
@@ -378,7 +379,7 @@ export async function serviceHeal(
 /** Compile a captured trajectory into `proposals/<date>/` (T5.5). */
 export async function serviceCompileTrajectory(
   loaded: Loaded,
-  options: { path?: string; lines?: readonly unknown[]; name?: string },
+  options: { path?: string; lines?: readonly unknown[]; name?: string; into?: "proposals" | "flows" },
 ): Promise<unknown> {
   /*
    * A trajectory on disk, or a sequence read from a live session (T17, SF-19).
@@ -396,11 +397,46 @@ export async function serviceCompileTrajectory(
   const compiled = compileTrajectory(lines, {
     ...(options.path === undefined ? {} : { sourceTrajectory: options.path }),
     ...(options.name === undefined ? {} : { storyName: options.name }),
+    ...(options.into === "flows" ? { recorded: true } : {}),
   });
+  if (options.into === "flows") return recordingIntoProject(loaded, compiled);
   const { dir, files } = writeProposal(join(loaded.root, "proposals"), compiled);
   return {
     dir,
     files,
+    steps: compiled.steps,
+    review: compiled.review,
+    flow: compiled.proposal.flow,
+  };
+}
+
+/**
+ * A person's recording in Do, into the project as a capture is (owner's UAT,
+ * 2026-10-18).
+ *
+ * A trajectory goes to `proposals/` because an agent made it and nobody has
+ * looked at it (T5.5). Do's Record is the person's own: the app holds the
+ * target for the whole recording, so every step in it is one they took, and
+ * `yam record` writes what a person did straight into `flows/` and the store.
+ * This does the same: the flow under a name no other flow has, and each
+ * binding merged into the store by `put`, which replaces an entry recorded in
+ * the same place rather than overwriting the element's file.
+ */
+function recordingIntoProject(loaded: Loaded, compiled: ReturnType<typeof compileTrajectory>): unknown {
+  const flowsDir = resolve(loaded.root, loaded.config.flows.dir);
+  mkdirSync(flowsDir, { recursive: true });
+  const file = flowFileFor(flowsDir, compiled.proposal.name);
+  writeFileSync(join(flowsDir, file), compiled.proposal.flow, "utf8");
+  const store = loadBindings(loaded);
+  for (const binding of compiled.proposal.bindings) {
+    for (const entry of binding.entries) store.put(binding.id, entry);
+    for (const phrase of binding.phrases) store.addPhrase(binding.id, phrase);
+  }
+  const saved = store.save();
+  const portable = (one: string): string => one.split(sep).join("/");
+  return {
+    file: portable(join(loaded.config.flows.dir, file)),
+    written: saved.written.map((one) => portable(relative(loaded.root, one))),
     steps: compiled.steps,
     review: compiled.review,
     flow: compiled.proposal.flow,

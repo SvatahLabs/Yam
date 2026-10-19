@@ -208,6 +208,33 @@ describe("grouping and the proposal (LLD §13.4)", () => {
     expect(JSON.stringify(a.proposal)).toBe(JSON.stringify(b.proposal));
   });
 
+  it("names a recording with no intent after its first sentence, not the placeholder (owner's UAT)", () => {
+    // A person's steps in Do carry no intent; the story was "(no intent recorded)".
+    const recorded = [
+      { ...line({ seq: 1, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name: "Dashboard" }) }), intent: undefined },
+    ] as unknown as TrajectoryLine[];
+    const compiled = compileTrajectory(recorded, { now: "2026-09-04T00:00:00.000Z" });
+    expect(compiled.proposal.name).toBe("click-the-dashboard-link");
+    expect(compiled.proposal.flow).not.toContain("no intent recorded");
+  });
+
+  it("keeps each call with no intent as a step of its own (owner's UAT)", () => {
+    // Four clicks in Do were one step: "no intent" was read as one shared intent.
+    const click = (seq: number, name: string): TrajectoryLine =>
+      ({ ...line({ seq, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name }) }), intent: undefined }) as unknown as TrajectoryLine;
+    const compiled = compileTrajectory([click(1, "Dashboard"), click(2, "Docs"), click(3, "Widgets")], { now: "2026-09-04T00:00:00.000Z" });
+    expect(compiled.steps.total).toBe(3);
+    for (const name of ["Dashboard", "Docs", "Widgets"]) expect(compiled.proposal.flow).toContain(`Click the ${name} link`);
+  });
+
+  it("says a recording was recorded, not what an agent said (owner's UAT)", () => {
+    const click = { ...line({ seq: 1, call: "act", url: "http://app.test/", args: { action: "click" }, describe: describeOf({ role: "link", name: "Docs" }) }), intent: undefined } as unknown as TrajectoryLine;
+    const recorded = compileTrajectory([click], { now: "2026-09-04T00:00:00.000Z", recorded: true }).proposal.flow;
+    expect(recorded).toMatch(/^\/\/ Recorded in Do\./);
+    expect(recorded).not.toContain("agent");
+    expect(compileTrajectory([click], { now: "2026-09-04T00:00:00.000Z" }).proposal.flow).toMatch(/^\/\/ Proposed from a trajectory/);
+  });
+
   it("compiles nothing from an empty trajectory, and says so rather than throwing", () => {
     const compiled = compileTrajectory([], { now: "2026-09-04T00:00:00.000Z" });
     expect(compiled.steps).toEqual({ total: 0, compiled: 0, rate: 0 });

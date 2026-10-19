@@ -91,7 +91,6 @@ describe("the first task is first (AX-01)", () => {
       "connect-kind-program",
       "surfaces-url",
       "action-surface-connect",
-      "surfaces-headed",
       "surfaces-adapter",
     ];
     const at = order.indexOf(task[0]!);

@@ -180,7 +180,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `ServiceConnectionInfo` | interface | `export interface ServiceConnectionInfo` | Where the connection is, for the renderers' chrome and for `--json`. |
 | `ServiceEventLike` | interface | `export interface ServiceEventLike` | One line of the event stream, as far as a screen cares. |
 | `SESSION_MODE_WORDS` | variable | `SESSION_MODE_WORDS: Readonly<Record<SessionMode, { readonly label: string; readonly explain: string }>> ` | The three ways of working, each with the line that says what it does |
-| `SESSION_MODES` | variable | `SESSION_MODES = ["record", "say", "do"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
+| `SESSION_MODES` | variable | `SESSION_MODES = ["do", "record", "say"] as const` | Session's three modes (REQ-ADE-14, Draft 2.27). |
 | `sessionKindWord` | function | `export function sessionKindWord(kind: string, adapter: string): string` | What a session is, by its surface's kind and adapter: "Page", "App", "API", "Program", "Phone". |
 | `SessionMode` | typealias | `export type SessionMode = (typeof SESSION_MODES)[number];` |  |
 | `sessionName` | function | `export function sessionName(row: { readonly kind: string; readonly adapter: string; readonly label?: string }, at: number): string` | A session named by what it is: "Page · shop.example.com/pay". The label is |
@@ -188,6 +188,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `SessionState` | interface | `export interface SessionState extends ScreenStateBase` |  |
 | `SettingsState` | interface | `export interface SettingsState extends ScreenStateBase` |  |
 | `shellWord` | function | `export function shellWord(value: string): string` | One shell word, single-quoted when it needs to be. |
+| `SHOWN_SESSION_MODES` | variable | `SHOWN_SESSION_MODES: readonly SessionMode[] = ["do"]` |  |
 | `Sources` | class | `export class Sources` | Collects the endpoints a load touched and the first thing that went wrong. |
 | `stamp` | function | `export function stamp(at: string \| undefined, startedAt: string \| undefined): string` | `2026-09-05T09:13:42.896Z` and the run's start → `08.451`, the mockup's stamp. |
 | `StatusTone` | typealias | `export type StatusTone = "pass" \| "fail" \| "skip" \| "healed" \| "abort" \| "info" \| "neutral";` | A status word with the colour token beside it (LLD §13.7: never colour alone). |

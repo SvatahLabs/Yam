@@ -432,12 +432,12 @@ checks:
       source: "app-playwright"
       name: "the Heal review offers the runs worth healing"
   - id: "app.the-record-review-chooses-its-gateway-and-says-what-a-fake-s"
-    says: "the Record review chooses its gateway and says what a fake session is"
+    says: "the Record review offers no gateway chooser once its session runs"
     yam:
-      unreachable: "choosing this gateway means opening a `Chooser` and taking one of its options, and the AX adapter's `selectOption` cannot: it presses the control and then looks for a **menu item** the press opened, which is what a native macOS pop-up button produces. This one is Radix's select, whose options are a DOM listbox rendered into a portal — present in the accessibility tree, and not a menu. The step exists (pattern 15) and the adapter needs a second strategy: after pressing, look for an element with `role=\"option\"` and the wanted name anywhere in the window, not only among the menu items of the control that was pressed."
+      unreachable: "the review is reached only by Bind targets on Flows, which starts a session with the gateway the service picks, so there is no chooser left to take an option from (owner's UAT, 2026-10-18). No Yam flow has been written for it yet: it needs a step that presses Bind targets on Flows, waits for the session, and checks that the review draws no gateway chooser."
     external:
       source: "app-playwright"
-      name: "the Record review chooses its gateway and says what a fake session is"
+      name: "the Record review offers no gateway chooser once its session runs"
   - id: "app.the-api-screen-shows-a-saved-request-and-its-headers"
     says: "the API screen shows a saved request and its headers"
     yam:
@@ -487,13 +487,13 @@ checks:
       source: "app-playwright"
       name: "the legacy screens are gone (T10.3)"
   - id: "app.the-record-screen-s-toolbar-keeps-its-title-its-select-and-a"
-    says: "the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)"
+    says: "the Record screen's toolbar keeps its title and availableWhen (P10-F3)"
     yam:
       source: "yam"
       name: "the Record toolbar keeps its title and its select at two widths"
     external:
       source: "app-playwright"
-      name: "the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)"
+      name: "the Record screen's toolbar keeps its title and availableWhen (P10-F3)"
   - id: "app.a-toolbar-that-runs-out-of-room-sheds-into-the-palette-and-s"
     says: "a toolbar that runs out of room sheds into the palette, and says so (P10-F3)"
     yam:

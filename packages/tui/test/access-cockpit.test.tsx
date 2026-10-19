@@ -1791,19 +1791,18 @@ describe("a request does not take the keys of a line being typed (W3A-18)", () =
     for (const letter of text) await one.press(letter);
   };
 
-  it("waits while the say line is open, and opens guarded when the line closes", async () => {
+  it("waits while a line is being typed, and opens guarded when the line closes", async () => {
     const one = await cockpit("session", QUIET);
-    await one.press("m");
-    await one.press("m");
-    await one.press("i");
+    // Connect's line, which asks what to connect to: Say's was this line until Say was hidden (owner's UAT, 2026-10-18).
+    await one.press("c");
     await type(one, "open the");
-    expect(plain(one.frame())).toContain("Say what to do");
+    expect(plain(one.frame())).toContain("What to connect to");
     one.service.emit({ kind: "access.requested", request: REQUEST });
     await settle(100);
     await type(one, " settings pa");
     await settle(800);
     await type(one, "ge then");
-    expect(decisions(one.service), "a letter typed into the say line answered the request").toEqual([]);
+    expect(decisions(one.service), "a letter typed into the line answered the request").toEqual([]);
     expect(overlayOf(one.frame()), "the overlay took the keys of the line being typed").toEqual([]);
     expect(plain(one.frame())).toContain("open the settings page then");
     expect(plain(one.frame()).split("\n")[0]).toContain("1 request waiting · ^o");

@@ -46,9 +46,15 @@ describe("an action's modes are the model's, and the key table matches", () => {
 
   /*
    * The number that broke it. Seventeen on one bar is what the merge produced;
-   * a mode that drifts back towards it is the defect coming back.
+   * a mode that drifts back towards it is the defect coming back. A pair whose
+   * `availableWhen` never lets both show (Take control or Give up control,
+   * Record or Stop recording) holds one place on the bar, so it counts once.
    */
   it("keeps each mode under what a toolbar can hold", () => {
+    const EITHER: ReadonlyArray<readonly [string, string]> = [
+      ["surface.take-control", "surface.release-control"],
+      ["surface.record-start", "surface.record-stop"],
+    ];
     for (const mode of SESSION_MODES) {
       const on = ACTIONS.filter(
         (one) =>
@@ -56,7 +62,9 @@ describe("an action's modes are the model's, and the key table matches", () => {
           one.group === "Actions" &&
           (one.modes === undefined || one.modes.includes(mode as SessionMode)),
       );
-      expect(on.length, `${mode}: ${on.map((x) => x.id).join(", ")}`).toBeLessThanOrEqual(12);
+      const ids = new Set(on.map((one) => one.id));
+      const places = on.length - EITHER.filter(([a, b]) => ids.has(a) && ids.has(b)).length;
+      expect(places, `${mode}: ${on.map((x) => x.id).join(", ")}`).toBeLessThanOrEqual(12);
     }
   });
 });

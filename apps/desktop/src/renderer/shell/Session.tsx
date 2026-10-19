@@ -19,7 +19,7 @@
  */
 import { useState } from "react";
 import { Alert, Button, Field, InspectorSection, KeyValues, Pill, Table } from "@svatah/yam-ui";
-import { NEEDS_PROJECT, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
+import { NEEDS_PROJECT, SHOWN_SESSION_MODES, SESSION_MODE_WORDS, type SessionMode, type SessionState } from "@svatah/yam-screens";
 import { RecordInspector, RecordScreen, type DrawnRecordLoad } from "./Record.js";
 import { SurfacesInspector, SurfacesScreen, type DrawnSurfaceLoad } from "./Surfaces.js";
 import type { ScreenProps } from "./Secondary.js";
@@ -36,8 +36,14 @@ const envelope = <T,>(state: SessionState, half: T, screen: string): T =>
     ...(state.error === undefined ? {} : { error: state.error }),
   }) as T;
 
+/* With Do's recording on it, which its toolbar's Record and Stop recording read. */
 const surfaceOf = (state: SessionState): DrawnSurfaceLoad =>
-  envelope(state, state.surface, "session") as DrawnSurfaceLoad;
+  ({
+    ...envelope(state, state.surface, "session"),
+    ...(state.recording === undefined ? {} : { recording: state.recording }),
+    // Record's `availableWhen` reads it; the toolbar is handed this half only.
+    projectOpen: state.project,
+  }) as unknown as DrawnSurfaceLoad;
 const recordOf = (state: SessionState): DrawnRecordLoad =>
   envelope(state, state.record, "session") as DrawnRecordLoad;
 
@@ -64,11 +70,21 @@ export function ModeStrip(props: {
    * through it; so the tab says so, before it is chosen.
    */
   readonly project?: boolean;
+  /** Do is recording (owner's UAT, 2026-10-18): said beside the screen's name, as a capture is. */
+  readonly recording?: boolean;
 }): React.JSX.Element {
+  /*
+   * Tabs only where there is a choice (owner's UAT, 2026-10-18). Do is the one
+   * mode a strip offers now, and a strip of one tab is a label pretending to be
+   * a control. Bind targets still opens the record view, so from there the
+   * way back is a button.
+   */
+  const tabs = SHOWN_SESSION_MODES.length > 1 ? SHOWN_SESSION_MODES : [];
   return (
     <div className="sv-modes-row">
+    {tabs.length === 0 ? null : (
     <div className="sv-modes" role="tablist" aria-label="Session mode">
-      {(["record", "say", "do"] as const).map((one) => (
+      {tabs.map((one) => (
         <button
           key={one}
           /*
@@ -86,12 +102,6 @@ export function ModeStrip(props: {
           onClick={() => props.onMode(one)}
         >
           {SESSION_MODE_WORDS[one].label}
-          {one === "record" && props.capturing === true ? (
-            <span className="sv-mode-live" id="session-recording">
-              <span className="sv-mode-dot" aria-hidden="true" />
-              {`recording · ${props.sentences ?? 0}`}
-            </span>
-          ) : null}
           {one !== "do" && props.project === false && !(one === "record" && props.capturing === true) ? (
             <span className="sv-mode-needs" id={`session-${one}-needs`}>
               needs a project
@@ -106,6 +116,22 @@ export function ModeStrip(props: {
         </button>
       ))}
     </div>
+    )}
+      {SHOWN_SESSION_MODES.includes(props.mode) ? null : (
+        <Button id="session-back-to-do" label="Back to Do" variant="ghost" onPress={() => props.onMode("do")} />
+      )}
+      {props.capturing === true ? (
+        <span className="sv-mode-live" id="session-recording">
+          <span className="sv-mode-dot" aria-hidden="true" />
+          {`recording · ${props.sentences ?? 0}`}
+        </span>
+      ) : null}
+      {props.mode === "do" && props.recording === true ? (
+        <span className="sv-mode-live sv-recording" id="session-do-recording" role="status">
+          <span className="sv-mode-dot" aria-hidden="true" />
+          Recording
+        </span>
+      ) : null}
       {/* What the chosen mode does, said where it is chosen (CA-X03; the glossary keeps the names). */}
       <p className="sv-modes-explain" id="session-mode-explain">
         {SESSION_MODE_WORDS[props.mode].explain}
@@ -136,6 +162,7 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
       // A session open anywhere, chosen or not (W2U-89): the form for another one leaves it open.
       connected={surface.session !== undefined || surface.sessions.length > 0}
       project={state.project}
+      recording={state.recording !== undefined}
     />
   );
   /*
@@ -171,6 +198,19 @@ export function SessionScreen(props: ScreenProps<SessionState>): React.JSX.Eleme
     return (
       <>
         {strip}
+        {/*
+          Record writes into a project (owner's UAT, 2026-10-18). A disabled
+          button says nothing about why, so with a page open and no project,
+          the sentence and the way to open one are beside it.
+        */}
+        {state.project === false && surface.session !== undefined ? (
+          <p className="sv-hint" id="session-do-record-needs-project">
+            {NEEDS_PROJECT.record}{" "}
+            {props.onOpenProject === undefined ? null : (
+              <Button id="session-do-open-project" label="Open a project" variant="ghost" onPress={props.onOpenProject} />
+            )}
+          </p>
+        ) : null}
         <SurfacesScreen {...forMode} state={surface} />
       </>
     );
@@ -240,8 +280,8 @@ function NeedsProject(
   if (!needsProject(props.state)) return null;
   return (
     <Alert tone="abort" id={`session-${props.mode}-needs-project`}>
-      {NEEDS_PROJECT[props.mode]} To make one, run <code>yam init</code> in a folder, then open
-      it.{" "}
+      {NEEDS_PROJECT[props.mode]} Open a folder that has one, or choose or make any other
+      folder and Yam starts a project in it.{" "}
       {props.onOpenProject === undefined ? null : (
         <Button
           id={`session-${props.mode}-open-project`}

@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACTIONS,
-  SESSION_MODES,
+  SHOWN_SESSION_MODES,
   actionById,
   chipOf,
   everythingSentence,
@@ -542,8 +542,18 @@ export function App(props: AppProps): React.JSX.Element {
   }, []);
 
   /** Re-load the current screen, keeping where the cursor is. */
+  /*
+   * A recording in Do outlives a trip to another screen (owner's UAT,
+   * 2026-10-18), as the app's Shell keeps it: a screen reached by its letter
+   * starts from no parameters, and a recording is two of them — the session
+   * and where its steps began — while its control is held. Set by the action
+   * that says so, merged into Session whenever it is shown without one.
+   */
+  const recording = useRef<{ readonly selected: string; readonly recording: number } | undefined>(undefined);
   const reload = useCallback(
-    async (screen: ScreenId, params: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+    async (screen: ScreenId, asked: ScreenParams, message?: string, messageTone?: StatusTone): Promise<void> => {
+      const held = recording.current;
+      const params = held !== undefined && screen === "session" && asked["recording"] === undefined ? { ...asked, selected: held.selected, recording: held.recording } : asked;
       setBusy(true);
       try {
         const state = await loadScreen(screen, params);
@@ -747,6 +757,11 @@ export function App(props: AppProps): React.JSX.Element {
       );
       try {
         const outcome = await action.run(props.service, given);
+        if (outcome.params !== undefined && "recording" in outcome.params) {
+          const next = { ...ui.params, ...outcome.params };
+          recording.current =
+            typeof next["recording"] === "number" && typeof next["selected"] === "string" ? { selected: next["selected"], recording: next["recording"] } : undefined;
+        }
         await reload(
           outcome.goTo ?? ui.screen,
           { ...ui.params, ...outcome.params },
@@ -1062,12 +1077,6 @@ export function App(props: AppProps): React.JSX.Element {
       return;
     }
 
-    /* `i` opens the say line, on the screen that has one. */
-    if (input === "i" && ui.screen === "session" && modeFrom(ui.params["mode"]) === "say") {
-      setUi({ ...ui, typing: { where: "say", label: "Say what to do", text: "" } });
-      return;
-    }
-
     /*
      * `g` then a letter, and the letter is printed on the strip (TV-14).
      *
@@ -1101,14 +1110,16 @@ export function App(props: AppProps): React.JSX.Element {
       return;
     }
     /*
-     * The mode, on one key (TV-15). Only where there are modes: `m` on a screen
-     * without them would be a key that does nothing, which the footer would
-     * have to advertise anyway.
+     * The mode, on one key (TV-15), through the modes a strip offers — Do
+     * alone now, as in the app (owner's UAT, 2026-10-18) — so from the view
+     * Bind targets opens it is the app's Back to Do.
      */
-    if (input === "m" && SESSION_MODES.length > 0 && ui.screen === "session") {
+    if (input === "m" && ui.screen === "session") {
       const now = modeFrom(ui.params["mode"]);
-      const next = SESSION_MODES[(SESSION_MODES.indexOf(now) + 1) % SESSION_MODES.length]!;
-      void reload(ui.screen, { ...ui.params, mode: next });
+      const at = SHOWN_SESSION_MODES.indexOf(now);
+      const next = SHOWN_SESSION_MODES[(at + 1) % SHOWN_SESSION_MODES.length]!;
+      if (next === now) setUi({ ...ui, message: "Session has one mode, Do." });
+      else void reload(ui.screen, { ...ui.params, mode: next });
       return;
     }
     if (input === "q") {

@@ -267,10 +267,13 @@ export interface ServiceApi {
   }>;
 
 
-  /** Compile a captured trajectory into `proposals/<date>/` (T5.5). */
+  /**
+   * Compile a captured trajectory into `proposals/<date>/` (T5.5), or, with
+   * `into: "flows"`, a person's recording in Do into `flows/` and the store.
+   */
   compileTrajectory?(
     loaded: ProjectHandle,
-    options: { path?: string; lines?: readonly unknown[]; name?: string },
+    options: { path?: string; lines?: readonly unknown[]; name?: string; into?: "proposals" | "flows" },
   ): Promise<unknown>;
 
   /** The tools a project would expose, and the invocations one has served. */

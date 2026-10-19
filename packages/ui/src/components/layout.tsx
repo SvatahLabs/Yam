@@ -135,6 +135,15 @@ export function ShedBar(props: ShedBarProps): React.JSX.Element {
     const element = bar.current;
     if (element === null || typeof ResizeObserver === "undefined") return undefined;
     const recompute = (): void => {
+      /*
+       * Everything this hid comes back first, not only what is still a
+       * candidate: a disabled primary shed at one render and pressable at the
+       * next stops being a candidate, and stayed hidden (owner's UAT, 2026-10-18).
+       */
+      for (const one of element.querySelectorAll<HTMLElement>("[data-shed-hidden]")) {
+        one.hidden = false;
+        delete one.dataset["shedHidden"];
+      }
       const candidates = [...element.querySelectorAll<HTMLElement>("[data-shed-order]")];
       for (const one of candidates) one.hidden = false;
       const order = candidates.sort((a, b) => Number(a.dataset["shedOrder"]) - Number(b.dataset["shedOrder"]));
@@ -142,6 +151,7 @@ export function ShedBar(props: ShedBarProps): React.JSX.Element {
       for (const one of order) {
         if (element.scrollWidth <= element.clientWidth + 1) break;
         one.hidden = true;
+        one.dataset["shedHidden"] = "true";
         dropped += 1;
       }
       onShed?.(dropped);

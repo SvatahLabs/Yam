@@ -724,9 +724,9 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
 
   it("names the control a sentence means, where it is (W2U-18)", async () => {
     const action = (id: string) => ACTIONS.find((one) => one.id === id)!;
-    // A capture is stopped with Stop recording, the button Record mode then shows.
+    // Record on Flows sends a person to Do, and names the button there that records.
     const started = await action("capture.start").run(fakeService(FIXTURES), {});
-    expect(started.message).toContain(`press ${action("capture.stop").label}.`);
+    expect(started.message).toContain(`press ${action("surface.record-start").label}`);
     // A binding session that failed is started again with Bind targets, on Flows, where it was started.
     const failed = applyRecordEvent(await capture(), { kind: "record.failed", sessionId: "cap-1", message: "The page did not load." });
     expect(action("record.start").screen).toBe("flows");
@@ -748,16 +748,53 @@ describe("a capture happening (REQ-REC-13, Draft 2.23)", () => {
     expect(ACTIONS.find((one) => one.id === "capture.stop")!.screen).toBe("session");
   });
 
-  it("starts a capture through the service and lands on Session, in record mode", async () => {
-    const fake = service();
-    const outcome = await ACTIONS.find((one) => one.id === "capture.start")!.run(fake, { name: "Sign in" });
-    expect(outcome.ok).toBe(true);
-    expect(outcome.goTo).toBe("session");
-    expect(outcome.params?.mode, "a capture lands in the mode that shows it").toBe("record");
-    expect(outcome.params).toEqual({ mode: "record", sessionId: "cap-1", capturing: true });
+  describe("Record on Flows records in Do, and opens no browser of its own (owner's UAT, 2026-10-18)", () => {
+    const record = ACTIONS.find((one) => one.id === "capture.start")!;
+    const ok = (result: unknown): unknown => ({ schemaVersion: "1.0", requestId: "req_test", status: "succeeded", result });
+    const open = (...ids: string[]): ReturnType<typeof fakeService> =>
+      fakeService({
+        ...FIXTURES,
+        surface: { sessions: ok({ sessions: ids.map((sessionId) => ({ sessionId, adapter: "playwright", kind: "web", status: "ready" })) }), events: ok({ events: [], steps: [{}, {}] }) },
+      });
 
-    const stop = await ACTIONS.find((one) => one.id === "capture.stop")!.run(fake, { sessionId: "cap-1" });
-    expect(stop.ok).toBe(true);
+    it("with nothing connected, goes to Do to connect a page", async () => {
+      const fake = open();
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.message).toMatch(/Connect a page, then press Record/);
+      expect(fake.calls.map((one) => one.method)).not.toContain("postCapture");
+    });
+
+    it("with one page open, records that page from the step it is at", async () => {
+      const fake = open("s_1");
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { selected: "s_1", mode: "do", recording: 2 } });
+      const takes = fake.calls.filter((one) => one.method === "postSessionsBySessionControl");
+      expect(takes.map((one) => one.args[1])).toEqual([{ action: "take", holder: "Yam desktop" }]);
+      expect(fake.calls.map((one) => one.method)).not.toContain("postCapture");
+    });
+
+    it("takes no page from whoever controls it: Do's Record is that handoff", async () => {
+      const fake = fakeService({
+        ...FIXTURES,
+        surface: {
+          sessions: ok({ sessions: [{ sessionId: "s_1", adapter: "playwright", kind: "web", status: "ready" }] }),
+          control: { schemaVersion: "1.0", requestId: "req_test", status: "refused", error: { code: "CONTROL_BUSY", message: "Claude Code (MCP) controls this page." } },
+        },
+      });
+      const outcome = await record.run(fake, {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.params?.["recording"]).toBeUndefined();
+      expect(outcome.message).toMatch(/controls this page\. Press Record to take it/);
+      const takes = fake.calls.filter((one) => one.method === "postSessionsBySessionControl");
+      expect(takes.map((one) => (one.args[1] as { force?: boolean }).force)).toEqual([undefined]);
+    });
+
+    it("with several pages open, asks which in Do", async () => {
+      const outcome = await record.run(open("s_1", "s_2"), {});
+      expect(outcome).toMatchObject({ ok: true, goTo: "session", params: { mode: "do" } });
+      expect(outcome.message).toMatch(/2 pages are open/);
+    });
   });
 });
 

@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RAIL, wordsFindings } from "@svatah/yam-screens";
-import { SMALL_WINDOW_TITLE, listedCode, trustQuestion } from "../src/main/words.js";
+import { SMALL_WINDOW_TITLE, initFailure, listedCode, trustQuestion } from "../src/main/words.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const findings = (...said: string[]): string[] => said.flatMap((one) => wordsFindings(one).map((found) => `${found.rule} "${found.match}" in "${one}"`));
@@ -40,9 +40,20 @@ describe("the words the main process draws (W2U-62)", () => {
     }
   });
 
+  it("says a folder could not be made a project by its name, and what the command line said", () => {
+    for (const root of ["/Users/person/Projects/checkout", "C:\\Users\\person\\checkout"]) {
+      const failed = initFailure(root, "");
+      expect(findings(failed.message, failed.detail), root).toEqual([]);
+      expect(failed.detail, root).toContain("“checkout”");
+      expect(failed.detail, root).not.toContain("person");
+    }
+    expect(initFailure("/a/checkout", "No space left on device.").detail).toMatch(/could not\. No space left on device\.$/);
+  });
+
   it("is what index.ts draws, not a copy of it", () => {
     expect(main).toContain("title: SMALL_WINDOW_TITLE");
     expect(main).toContain("trustQuestion(");
+    expect(main).toContain("initFailure(");
     expect(main).not.toMatch(/detail:\s*\n?\s*`\$\{root\}/);
   });
 });

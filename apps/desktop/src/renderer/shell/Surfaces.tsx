@@ -107,13 +107,14 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
   const [kind, setKind] = useState<ConnectKind>("page");
   const [adapter, setAdapter] = useState(AUTOMATIC);
   /*
-   * Visible by default (TV-A09).
-   *
-   * The runtime has taken `headed` all along and nothing offered it, so
-   * connecting from this screen drove a browser nobody could see — on the one
-   * screen whose subject is watching what happens.
+   * Without a window (owner's UAT, 2026-10-18). TV-A09 opened a browser a
+   * person could see, and what they did in it was recorded nowhere: Yam acts
+   * through the session, and only what it does is a step. So Do works from its
+   * preview, where pointing selects and the inspector acts, and a recording is
+   * everything done here. The cockpit still connects with a window, having no
+   * picture to show.
    */
-  const [headed, setHeaded] = useState(true);
+  const headed = false;
 
   /*
    * `"auto"`, not `""` (`AX-01`, and a defect found by driving the window).
@@ -188,7 +189,10 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
     // Beside the tree it is a picture of (T15).
     "surface.preview",
   ]);
-  const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id));
+  // Record and Stop recording are one control that changes: the one that cannot be pressed now is not drawn.
+  const recording = (state as { recording?: number }).recording !== undefined;
+  const notNow = recording ? "surface.record-start" : "surface.record-stop";
+  const toolbarActions = props.actions.filter((one) => !PLACED_BY_THE_SCREEN.has(one.id) && one.id !== notNow);
   const doConnect = (): void =>
     props.onAction("surface.connect", {
       ...connectArgs(kind, url, ready, adapter === AUTOMATIC ? undefined : adapter),
@@ -211,7 +215,18 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
 
   return (
     <>
-      <Toolbar state={state} actions={toolbarActions} onAction={props.onAction} />
+      <Toolbar
+        state={state}
+        actions={toolbarActions}
+        onAction={props.onAction}
+        /*
+          Record, or Stop recording while it runs, is the one button never shed
+          (owner's UAT, 2026-10-18): as the last of five secondaries, Record was
+          the first into ⌘K, and with a page open it was never on the screen.
+          An API session's primary is Send the request, drawn in its form.
+        */
+        {...(state.httpSurface ? {} : { primary: recording ? "surface.record-stop" : "surface.record-start" })}
+      />
 
       {connected ? null : (
         <div className="sv-surfaces-connect" role="group" aria-label="Connect">
@@ -281,15 +296,6 @@ export function SurfacesScreen(props: ScreenProps<DrawnSurfaceLoad>): React.JSX.
               {...(connectFailure.details === connectFailure.sentence ? {} : { details: connectFailure.details })}
             />
           )}
-          {kind === "page" ? (
-            <Checkbox
-              id="surfaces-headed"
-              label="Show the browser while Yam works"
-              hint="Off works without a window, as a scheduled run does."
-              checked={headed}
-              onChange={setHeaded}
-            />
-          ) : null}
           <details className="sv-disclosure sv-advanced" id="surfaces-advanced">
             <summary id="surfaces-advanced-summary">Advanced</summary>
             <div className="sv-advanced-body">

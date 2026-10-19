@@ -98,6 +98,18 @@
       "cli": "yam surface control --session <id> --release"
     },
     {
+      "id": "surface.record-start",
+      "label": "Record",
+      "group": "Actions",
+      "screen": "session"
+    },
+    {
+      "id": "surface.record-stop",
+      "label": "Stop recording",
+      "group": "Actions",
+      "screen": "session"
+    },
+    {
       "id": "surface.test-agent",
       "label": "Test the connection",
       "group": "Actions",

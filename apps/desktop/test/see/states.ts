@@ -458,7 +458,11 @@ export const SEE_STATES: readonly SeeState[] = [
       ],
     },
   },
-  { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-record") },
+  { name: "session-record", kind: "mode", screen: "session", responses: project(), reach: async (page) => {
+      // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
+      await goTo(page, "flows");
+      await clickIf(page, "#action-record-start");
+    } },
   /*
    * Record as most people first meet it (W2U-82): Yam's service on their own
    * computer, which can open a browser for them, and no model credential — so
@@ -471,32 +475,24 @@ export const SEE_STATES: readonly SeeState[] = [
     kind: "mode",
     screen: "session",
     responses: project({ project: { ...(PROJECT.project as Raw), gateway: { credential: false, display: true } } }),
-    reach: async (page) => clickIf(page, "#session-mode-record"),
+    reach: async (page) => {
+      // The record view is Bind targets' now: Flows' Record records in Do (owner's UAT, 2026-10-18).
+      await goTo(page, "flows");
+      await clickIf(page, "#action-record-start");
+    },
   },
-  { name: "session-say", kind: "mode", screen: "session", responses: project(), reach: async (page) => clickIf(page, "#session-mode-say") },
   /*
-   * Record and Do as the owner met them (W2U-91): the app as it opens, on a
-   * folder that is not a project, which the service says. Record said "With a
-   * project open, press Record on Flows" and offered nothing that opened one;
-   * Do offered Save as automation, which refused once pressed.
+   * Do as the owner met it (W2U-91): the app as it opens, on a folder that is
+   * not a project. Save as automation refused once pressed; Record, Do's own
+   * now (owner's UAT, 2026-10-18), says beside it that it needs a project.
    */
-  {
-    name: "session-record-no-project",
-    kind: "mode",
-    screen: "session",
-    responses: project({ project: NOT_A_PROJECT, plan: NO_PLAN, flows: {} }),
-    firstRun: { recents: [] },
-    shows: ["#session-record-needs-project", "#session-record-open-project"],
-    hides: ["#session-record-needs-surface", "#record-gateway", "#record-fake-gateway", "#record-human-gateway"],
-    reach: async (page) => clickIf(page, "#session-mode-record"),
-  },
   {
     name: "session-do-no-project",
     kind: "one",
     screen: "session",
     responses: project({ project: NOT_A_PROJECT, plan: NO_PLAN, flows: {}, surface: SURFACE_ONE }),
     firstRun: { recents: [] },
-    shows: ["#inspector-promote-open-project"],
+    shows: ["#inspector-promote-open-project", "#session-do-record-needs-project", "#session-do-open-project"],
     hides: ["#action-surface-save-automation"],
     reach: connect,
   },
@@ -512,36 +508,6 @@ export const SEE_STATES: readonly SeeState[] = [
       await connect(page);
       await page.locator("#surfaces-connect-another").click();
       await settle(page);
-    },
-  },
-  /*
-   * Record and Say with a page open and none chosen (W3A-51): after Connect
-   * something else, and after going to Flows and back, which clears the
-   * choice. Each said "Nothing is connected" beside "1 session open".
-   */
-  {
-    name: "session-another-record",
-    kind: "mode",
-    screen: "session",
-    responses: project({ surface: SURFACE_ONE }),
-    hides: ["#session-record-needs-surface"],
-    reach: async (page) => {
-      await connect(page);
-      await clickIf(page, "#surfaces-connect-another");
-      await clickIf(page, "#session-mode-record");
-    },
-  },
-  {
-    name: "session-back-say",
-    kind: "mode",
-    screen: "session",
-    responses: project({ surface: SURFACE_ONE }),
-    hides: ["#session-say-needs-surface"],
-    reach: async (page) => {
-      await connect(page);
-      await goTo(page, "flows");
-      await clickIf(page, "#rail-session");
-      await clickIf(page, "#session-mode-say");
     },
   },
   /*

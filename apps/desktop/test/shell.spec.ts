@@ -503,7 +503,9 @@ test("opens into Session by default, with the four-section rail (T14, SF-02, SF-
    * Surfaces drew. The connect bar is on the screen with no project (SF-02).
    */
   await expect(page.locator("#toolbar-title")).toHaveText("Session");
-  await expect(page.locator("#session-mode-do")).toHaveAttribute("aria-selected", "true");
+  // Do is the one mode, so no strip of one tab (owner's UAT, 2026-10-18); what it does is said.
+  await expect(page.locator(".sv-modes")).toHaveCount(0);
+  await expect(page.locator("#session-mode-explain")).toBeVisible();
   await expect(page.locator("#surfaces-url")).toBeVisible();
   await expect(page.locator("#action-surface-connect")).toBeVisible();
   await expect(page.locator("#surfaces-discovery")).toBeVisible();
@@ -566,6 +568,7 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * decision and finishes on its own. That is the shape a person sees when they
    * press Record on a flow they have recorded before.
    */
+  await goTo("flows", "Flows");
   await page.locator("#flows-list").getByText("simple.flow", { exact: true }).click();
 
   const record = page.locator("#action-record-start");
@@ -594,7 +597,7 @@ test("Record on the Flows screen starts a session with the fake gateway", async 
    * with the merge. Back to Flows for the run.
    */
   page = await livePage();
-  await expect(page.locator("#session-mode-record")).toHaveAttribute("aria-selected", "true", {
+  await expect(page.locator("#record-session")).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByRole("heading", { name: "Session" })).toBeVisible({
@@ -611,6 +614,7 @@ test("Run on the Flows screen starts a run and opens the Run screen", async () =
    * says so here rather than making every other test pay for it.
    */
   test.setTimeout(240_000);
+  await goTo("flows", "Flows");
   await page.locator("#flows-list").getByText("guards-and-compensation.flow").click();
 
   const run = page.locator("#action-run-flow");
@@ -975,10 +979,38 @@ async function unnamedControls(): Promise<string[]> {
  * packaged build and nobody had packaged one — a case that cannot run is a case
  * that cannot fail.
  */
-async function goToMode(mode: "record" | "say" | "do"): Promise<void> {
-  await goTo("session", "Session");
-  await page.locator(`#session-mode-${mode}`).click();
-  await expect(page.locator(`#session-mode-${mode}`)).toHaveAttribute("aria-selected", "true");
+async function goToMode(mode: "record" | "do"): Promise<void> {
+  if (mode === "do") {
+    await goTo("session", "Session");
+    // From the view Bind targets opens, the way back is a button (owner's UAT, 2026-10-18).
+    const back = page.locator("#session-back-to-do");
+    // A running session redraws the screen on each event, so the press is repeated until Do shows.
+    await expect(async () => {
+      if ((await back.count()) > 0) await back.click({ timeout: 2_000 });
+      await expect(back).toHaveCount(0, { timeout: 2_000 });
+    }, "Back to Do did not go back to Do").toPass({ timeout: 30_000 });
+    return;
+  }
+  /*
+   * The owner's UAT (2026-10-18) took the mode strip away: Session is Do, and
+   * Record is a button of Do's. The record view is what Bind targets on Flows
+   * opens, so that is the way here, and the view is reused when it is showing.
+   */
+  page = await livePage();
+  if ((await page.locator("#record-session").count()) > 0) return;
+  await goTo("flows", "Flows");
+  await page.locator("#flows-list").getByText("simple.flow", { exact: true }).click();
+  // Below about 1280 wide the Flows bar puts Bind targets in ⌘K, which is where a person finds it then.
+  const bind = page.locator("#action-record-start");
+  if (await bind.isVisible()) {
+    await bind.click();
+  } else {
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette).toBeVisible();
+    await palette.locator("#palette-record-start").click();
+  }
+  await expect(page.locator("#record-session")).toBeVisible({ timeout: 120_000 });
 }
 
 /** Reach a screen the way a person does: the rail, or the palette's Go-to row. */
@@ -1152,74 +1184,17 @@ test("the Heal review offers the runs worth healing", async () => {
   }
 });
 
-test("the Record review chooses its gateway and says what a fake session is", async () => {
+test("the Record review offers no gateway chooser once its session runs", async () => {
+  /*
+   * This chose the fake gateway from the review's toolbar. The review is now
+   * reached only by Bind targets, which starts its session with the gateway
+   * the service picks (credential, then display, then the fake one), so a
+   * chooser there changed nothing — and its long name pushed the bar's ⌘K
+   * count off the end at 1280 wide (owner's UAT, 2026-10-18).
+   */
+  test.setTimeout(240_000);
   await goToMode("record");
-  const gateway = page.locator("#record-gateway");
-  await expect(gateway).toBeVisible();
-
-  /*
-   * The gateway is *chosen*, and the note belongs to the choice (T18).
-   *
-   * This case used to assert `#record-fake-gateway` unconditionally, on the
-   * reasoning that a service with no model credential falls back to the fake
-   * gateway. It does not: the order is credential → `anthropic`, else a display
-   * → `human`, else `fake`, and a machine with a display lands on `human`. So
-   * the note was absent and the case failed — and had failed silently since,
-   * because the packaged build this suite needs could not be produced (T18's
-   * first defect) and every case here skipped.
-   *
-   * What is asserted now is the rule rather than one machine's default: every
-   * gateway says whether it is available and why, and *choosing* the fake one
-   * makes the screen say what a fake session is.
-   */
-  await expect(gateway).toContainText(/human|anthropic|fake/);
-
-  /*
-   * Chosen by keyboard, which is how `Chooser` is chosen from.
-   *
-   * It is Radix's select: the options live in a portal above the screen, so a
-   * click on one is intercepted by whatever the trigger happens to be under.
-   * Focus the trigger, open it, walk to the option by its words, take it — the
-   * same gesture `surfaces-dogfood.mjs` uses, and the same one SF-18 requires
-   * to work.
-   */
-  await gateway.focus();
-  await page.keyboard.press("Enter");
-  const listbox = page.locator('[role="listbox"]');
-  await listbox.waitFor({ timeout: 10_000 });
-  /*
-   * The listbox existing is not the listbox listening (wave 5).
-   *
-   * This walked straight from `waitFor` into `ArrowDown`, and the keys pressed
-   * while Radix was still mounting the portal went nowhere: the highlight never
-   * moved, `Enter` took whatever was under it — `human`, the current value —
-   * and the case then failed on the *note*, three lines later, saying only that
-   * `#record-fake-gateway` was not found. It passed run on its own and failed
-   * run after another, which is the shape of every flake worth removing.
-   *
-   * It had never been seen because this whole suite skips without a packaged
-   * build (T18's first defect), and a tree with no packaged build is what
-   * `pnpm -r test` runs in. Wave 5 packages the application for the Yam-on-Yam
-   * suite, so these thirty-eight cases run — and this one failed on master too,
-   * once packaged.
-   *
-   * So: wait for something to be highlighted, which is Radix saying the listbox
-   * is ready; walk by re-reading the highlight after each press; and assert
-   * what was *chosen* before asserting what the choice makes the screen say.
-   */
-  const highlighted = page.locator('[role="option"][data-highlighted]').first();
-  await highlighted.waitFor({ timeout: 10_000 });
-  for (let step = 0; step < 12; step += 1) {
-    const said = ((await highlighted.textContent().catch(() => "")) ?? "").trim();
-    if (said.startsWith("fake")) break;
-    await page.keyboard.press("ArrowDown");
-    await expect(highlighted).not.toHaveText(said, { timeout: 5_000 });
-  }
-  await expect(highlighted, "the walk never reached the fake gateway").toContainText("fake");
-  await page.keyboard.press("Enter");
-
-  await expect(gateway, "the gateway that was chosen").toContainText("fake");
-  await expect(page.locator("#record-fake-gateway")).toContainText("committed with Yam");
+  await expect(page.locator("#record-gateway")).toHaveCount(0);
   await expect(page.locator("#record-flows")).toBeVisible();
 });
 
@@ -1491,9 +1466,9 @@ test("the work grows with the window and nothing is lost when it shrinks (AX-17)
   }
 });
 
-test("the Record screen's toolbar keeps its title, its select and availableWhen (P10-F3)", async () => {
+test("the Record screen's toolbar keeps its title and availableWhen (P10-F3)", async () => {
+  test.setTimeout(240_000);
   await goToMode("record");
-  await expect(page.locator("#record-gateway")).toBeVisible({ timeout: 60_000 });
 
   for (const width of [1440, 1100]) {
     const measured = await atWidth(width, async () =>
@@ -1561,11 +1536,8 @@ test("the Record screen's toolbar keeps its title, its select and availableWhen 
       `${width}px: the title "${measured.titleText}" has room for ${measured.titleFits} characters`,
     ).toBeGreaterThanOrEqual(Math.min(12, measured.titleText.length));
 
-    // 3. The gateway select is one line, inside the bar.
-    expect(measured.select, `${width}px: the Record toolbar has no gateway select`).not.toBeNull();
-    expect(measured.select!.lines, `${width}px: the select is ${measured.select!.height}px tall`)
-      .toBe(1);
-    expect(measured.select!.inside, `${width}px: the select runs past the toolbar`).toBe(true);
+    // 3. A running session has its gateway: no select in the bar (owner's UAT, 2026-10-18).
+    expect(measured.select, `${width}px: the Record toolbar draws a gateway select`).toBeNull();
 
     /*
      * 4. `availableWhen`, rendered. No session is open on this screen, so the
@@ -1925,8 +1897,8 @@ test("the bar keeps what you can do and sheds what you cannot (P-W2-F6)", async 
    * the one enabled control on it and the only way to close the browser. The
    * person could not stop, and killed the browser.
    */
+  test.setTimeout(240_000);
   await goToMode("record");
-  await expect(page.locator("#record-gateway")).toBeVisible({ timeout: 60_000 });
 
   for (const width of [1900, 1500, 1100]) {
     const measured = await atWidth(width, async () =>
@@ -1956,6 +1928,8 @@ test("the bar keeps what you can do and sheds what you cannot (P-W2-F6)", async 
 });
 
 test("Session offers only the mode's own actions (REQ-ADE-14)", async () => {
+  // Bind targets starts a session to reach the record view.
+  test.setTimeout(240_000);
   /*
    * Seventeen actions on one bar is what the merge produced, and there is no
    * window width at which seventeen fit. Which mode an action belongs to is the
@@ -2021,8 +1995,8 @@ test("a live session says so where every mode can see it (P-W2-F7)", async () =>
    * whether to go and look.
    */
   await goToMode("do");
-  const strip = page.locator(".sv-modes");
-  await expect(strip).toBeVisible();
+  // The badges sit in the row under the title, which every view of Session draws.
+  await expect(page.locator(".sv-modes-row")).toBeVisible();
   /* Nothing is connected in this fixture, so neither badge is on. */
   await expect(page.locator("#session-recording")).toHaveCount(0);
   await expect(page.locator("#session-connected")).toHaveCount(0);
