@@ -1676,8 +1676,11 @@ def let_go_of_drag(escape=True):
     moved is no drag: it is let go of where it is, with everything else. With more than one button down, each is let go
     of at its own origin in the order it went down, Escape before the first release: the last pressed first let a middle
     button pressed on the drop zone go there while the left's drag was under way, and Chromium dropped (found by the
-    third round of wave 3b's re-checks)."""
-    drags = [one for one in DRAGS if one["button"] in PRESSED_BUTTONS and one["moved"]]
+    third round of wave 3b's re-checks). Whether the pointer left the origin is the server's word as well as the
+    helper's own moves: held across calls, the person's mouse or another client may have moved it, and the release
+    went where they left it, a drop (CA-K11; W4-03)."""
+    here = pointer_now()[:2] if DRAGS else None
+    drags = [one for one in DRAGS if one["button"] in PRESSED_BUTTONS and (one["moved"] or tuple(here) != tuple(one["origin"]))]
     del DRAGS[:]
     for at, held in enumerate(drags):
         fx, fy = held["origin"]

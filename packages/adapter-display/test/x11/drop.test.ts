@@ -525,6 +525,30 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       await judged("held then hung", { escape: false });
     }, 60_000);
+
+    /*
+     * W4-03. The helper went back to the origin only when its own moves had
+     * left it: a button pressed and then moved by someone else — the person's
+     * mouse, another client — was let go wherever the pointer had got to, a
+     * drop. Whether the pointer left is now the server's word. Here the down
+     * is the helper's and the moves are xdotool's, a client of no part of Yam's.
+     */
+    it("moved by another client while held, then its idle time: back to the origin, Escape, then the release there (W4-03)", async () => {
+      const driver = await fresh();
+      try {
+        const pressed = await driver.run({ events: [{ type: "down", button: "left", at: src }], guard: GUARD, hold: { idleMs: 1_500 } });
+        expect(pressed.map((one) => one.status), JSON.stringify(pressed)).toEqual(["succeeded"]);
+        for (const [x, y] of [[src.x + 20, src.y], [src.x + 60, src.y], [dst.x - 30, dst.y], [dst.x, dst.y]] as const) {
+          spawnSync("xdotool", ["mousemove", String(x), String(y)], { env: xEnv(display) });
+          await sleep(100);
+        }
+        await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+        await waitFor("the idle let-go", () => serverPressed(display).buttons.length === 0, 8_000);
+      } finally {
+        await driver.close();
+      }
+      await judged("held, moved by another client, then idle", { escape: true });
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {
