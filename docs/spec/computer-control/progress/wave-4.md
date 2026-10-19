@@ -70,7 +70,7 @@ Recorded before this session and not asked again: macOS first and Windows later,
 
 **Deviations and known gaps.**
 
-- **Input Monitoring.** Terminal reports Input Monitoring in every run (`CGPreflightListenEventAccess` true, `IOHIDCheckAccess` 0), though the plan was that it would not hold it. So whether the stop chord can be registered without Input Monitoring is answered from the TCC log (the active tap checks `PostEvent`), not measured. It is CC-16's, P1; CA-D04 (a person's hand wins) measures it, with Terminal's Input Monitoring taken away in the base if the owner agrees.
+- **Input Monitoring.** Terminal reports Input Monitoring in every run (`CGPreflightListenEventAccess` true, `IOHIDCheckAccess` 0) though it is not in the guest's Input Monitoring list: TCC answers it `authValue=2, authReason=4`, granted by the system (the owner checked the list on 2026-10-19: only SpikeOracle and Yam Test). So whether the stop chord can be registered without Input Monitoring is answered from the TCC log (the active tap checks `PostEvent`), not measured. It is CC-16's, P1; CA-D04 (a person's hand wins) measures it with Yam Test, the responsible process that matters, its Input Monitoring switched off and on.
 - **TextEdit.** `CGEventPostToPid` to TextEdit is not shown either way (the AX readback threw, and its autosaved file did not show the background text in time).
 - **The capture prompt.** Answered once and seen gone for one run; how often macOS 26 asks again is wave 5's.
 - **The owner's folder.** Not touched: nothing here started a broker or an app on this Mac.

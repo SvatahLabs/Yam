@@ -6,7 +6,7 @@ Status: **thrown away, as spikes are.** Run 2026-10-18 in a macOS virtual machin
 
 A Lume 0.6.1 virtual machine (Apple's Virtualization framework) on an Apple M3 Ultra running macOS 26.6.2: guest macOS **26.6.2 (25G83)** from `UniversalMac_26.6.2_25G83_Restore.ipsw`, 8 virtual CPUs, 16 GiB, one virtual display of 2560×1600 pixels at **scale 2.0** (1280×800 points), user `lume` logged in at the console. Node 22.23.2, Chrome for Testing (build 1248), Electron 44.1.1, Safari, TextEdit and Terminal as shipped. Nothing of Yam's ran on the owner's Mac's own session; nothing was injected there.
 
-The owner granted, in the guest's window: **Terminal** Accessibility and Screen Recording; **SpikeOracle** Input Monitoring; **Yam Test** Accessibility and Screen Recording. Terminal was meant not to hold Input Monitoring; it reports that it does (`CGPreflightListenEventAccess` true, `IOHIDCheckAccess` 0 in every run), so the stop-chord question below is answered from the TCC log, not measured. The owner also answered, once, macOS 26's capture prompt for Terminal (below). The granted machine was kept as a base, and every run started from a fresh copy of it.
+The owner granted, in the guest's window: **Terminal** Accessibility and Screen Recording; **SpikeOracle** Input Monitoring; **Yam Test** Accessibility and Screen Recording. Terminal was meant not to hold Input Monitoring, and it is not in that list; yet it reports it (`CGPreflightListenEventAccess` true, `IOHIDCheckAccess` 0 in every run), because TCC answers Terminal's `kTCCServiceListenEvent` with `authValue=2, authReason=4` — set by the system, not by a person (a person's switch is reason 2). So the stop-chord question below is answered from the TCC log, not measured: it needs a responsible process macOS does not pre-grant, which Yam is. The owner also answered, once, macOS 26's capture prompt for Terminal (below). The granted machine was kept as a base, and every run started from a fresh copy of it.
 
 Three things about the tool, none about macOS, cost runs and are recorded for whoever repeats this:
 
@@ -40,7 +40,7 @@ Run 11 (`spike-run11`), JXA at guest load 12.50 3.62 1.35, Swift at 6.71 3.48 1.
 | Capture of a 600×400-point region | `screencapture -x -R` into an owner-only file: 132.6/137.4/137.4 | `SCScreenshotManager` into memory: 40.4/86.0/86.0 |
 | What capture triggers | macOS 26's *"Terminal" is requesting to bypass the system private window picker and directly access your screen and audio* — although Terminal held Screen Recording; once answered, not again (run 11: no prompt window before or after 30 capture checks) | **the same prompt**: it is the responsible process's, not the API's |
 | TCC services checked | posting: `kTCCServicePostEvent`; AX: `kTCCServiceAccessibility`; capture and window titles: `kTCCServiceScreenCapture`; creating the taps: `kTCCServiceListenEvent` (listen-only) and `kTCCServicePostEvent` (active) | the same |
-| A tap for the stop chord without Input Monitoring | not measured (Terminal reports Input Monitoring); the log shows the active tap checks `PostEvent`, the listen-only tap `ListenEvent` | the same |
+| A tap for the stop chord without Input Monitoring | not measured (macOS grants Terminal Input Monitoring itself, `authReason=4`); the log shows the active tap checks `PostEvent`, the listen-only tap `ListenEvent` | the same |
 | A grant across a rebuild (ad hoc) | the rebuilt oracle: `CGPreflightListenEventAccess` **false**, where the first build's was true — and `CGEventTapCreate` still returned a tap | — |
 
 ## What it found that the design and the driver have to absorb
@@ -71,7 +71,7 @@ Run 11 (`spike-run11`), JXA at guest load 12.50 3.62 1.35, Swift at 6.71 3.48 1.
 
 ## What it does not show
 
-NOT RUN — wave 5, on a real Mac: a physical keyboard and pointer (the guest's are virtual devices; a person's events and Yam's were told apart here only by the stamp); more than one display, or a display at 1.0 (the guest has one at 2.0); Secure Event Input (no password field was focused); the capture prompt's recurrence over time (answered once, then observed for one run); a signed Developer ID helper's grant across an update (argued from Apple's designated-requirement rule, not measured); Input Monitoring absent from the responsible process (not clean here); an Apple Account signed in, MDM, or a managed TCC profile; and load on a machine doing other work. Keyboard layouts other than US were not tried.
+NOT RUN — wave 5, on a real Mac: a physical keyboard and pointer (the guest's are virtual devices; a person's events and Yam's were told apart here only by the stamp); more than one display, or a display at 1.0 (the guest has one at 2.0); Secure Event Input (no password field was focused); the capture prompt's recurrence over time (answered once, then observed for one run); a signed Developer ID helper's grant across an update (argued from Apple's designated-requirement rule, not measured); Input Monitoring absent from the responsible process (Terminal's is granted by the system; CA-D04 measures it with Yam Test's switched off); an Apple Account signed in, MDM, or a managed TCC profile; and load on a machine doing other work. Keyboard layouts other than US were not tried.
 
 ## The JXA helper
 
