@@ -254,6 +254,26 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
     expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[100, 100]]);
   });
 
+  /*
+   * W4-05. With two buttons down at the end of a batch that asked to hold, the
+   * X11 helper kept both, its driver and the broker named one, and this fake
+   * kept the first and let the other go where the pointer was. One rule for
+   * all: only a single button is held across calls; with more than one down,
+   * none is kept, and each is let go of at its own origin.
+   */
+  it("keeps no button when a batch leaves two down, and lets go of each at its origin (W4-05)", async () => {
+    const { screen, surface, frame } = await holding();
+    const two = await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }, { type: "down", at: { x: 200, y: 200 }, button: "right" }] }, { guard: onlyEditor });
+    expect(two.outcomes.map((one) => one.status)).toEqual(["succeeded", "succeeded"]);
+    expect(two.held).toBeUndefined();
+    expect(surface.heldButton()).toBeUndefined();
+    expect(screen.pressed().buttons).toEqual([]);
+    expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([
+      [100, 100],
+      [200, 200],
+    ]);
+  });
+
   it("refuses a lone up with nothing down, and sends nothing", async () => {
     const { screen, surface, frame } = await holding();
     const before = screen.log.length;

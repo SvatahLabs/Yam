@@ -568,6 +568,25 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       await judged("held then a batch without hold", { escape: true });
     }, 60_000);
+
+    /*
+     * W4-05. With two buttons down at the end of a batch that asked to hold,
+     * the helper kept both while its driver named one. Only one is held across
+     * calls: with more, none is, each let go of at its origin.
+     */
+    it("a batch that leaves two buttons down keeps neither, and lets go of each at its origin (W4-05)", async () => {
+      const driver = await fresh();
+      try {
+        const two = await driver.run({ events: [{ type: "down", button: "left", at: src }, { type: "down", button: "middle", at: { x: src.x + 40, y: src.y + 20 } }], guard: GUARD, hold: { idleMs: 10_000 } });
+        expect(two.map((one) => one.status), JSON.stringify(two)).toEqual(["succeeded", "succeeded"]);
+        expect(driver.held()).toBeUndefined();
+        expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
+        expect(pointerNow(), "the middle button was let go at its own origin, the last").toEqual({ x: src.x + 40, y: src.y + 20 });
+      } finally {
+        await driver.close();
+      }
+      expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {

@@ -103,8 +103,10 @@ export interface DriverBatch {
   /**
    * Keep a mouse button this batch pressed with `down`, and did not let go
    * of, down when the batch succeeds (CA-K11), until `idleMs` pass with no
-   * request reaching the driver, or another bound lets go first. Absent:
-   * everything is let go as the batch ends (CC-05).
+   * request reaching the driver, or another bound lets go first. Only one:
+   * with more than one button down at its end, none is kept, and each is let
+   * go of at its origin (W4-05). Absent: everything is let go as the batch
+   * ends (CC-05).
    */
   readonly hold?: { readonly idleMs: number };
 }
