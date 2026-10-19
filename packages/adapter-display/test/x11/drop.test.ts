@@ -549,6 +549,25 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       await judged("held, moved by another client, then idle", { escape: true });
     }, 60_000);
+
+    /*
+     * W4-04. A batch that did not ask to hold ended with release_all alone:
+     * the button carried into it was let go where the pointer was — over the
+     * drop zone, a drop — not at its origin, as the driver's contract and the
+     * fake have it ("absent: everything is let go as the batch ends").
+     */
+    it("a batch that does not ask to hold, while one is held: back to the origin, Escape, then the release there (W4-04)", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        const waited = await driver.run({ events: [{ type: "wait", durationMs: 100 }], guard: GUARD });
+        expect(waited.map((one) => one.status), JSON.stringify(waited)).toEqual(["succeeded"]);
+        expect(driver.held()).toBeUndefined();
+      } finally {
+        await driver.close();
+      }
+      await judged("held then a batch without hold", { escape: true });
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {

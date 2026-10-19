@@ -1989,6 +1989,8 @@ def run_batch(request):
     # A button its down pressed and nothing let go of stays down for the next call, when the batch asks (CA-K11).
     hold = request.get("hold") if isinstance(request.get("hold"), dict) else None
     keep = [one["button"] for one in DRAGS if one["button"] in PRESSED_BUTTONS] if failed is None and hold is not None else []
+    if not keep:
+        let_go_of_drag()  # not kept, a button still down goes back to its origin first, carried in or its own (W4-04)
     released = release_all(keep)
     if keep:
         HOLD["idle"] = max(0.05, float(hold.get("idleMs") or 10000) / 1000.0)
