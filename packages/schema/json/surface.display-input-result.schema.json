@@ -122,6 +122,28 @@
           ],
           "type": "object"
         },
+        "held": {
+          "additionalProperties": false,
+          "properties": {
+            "button": {
+              "enum": [
+                "left",
+                "right",
+                "middle"
+              ],
+              "type": "string"
+            },
+            "letGoAfterMs": {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "button",
+            "letGoAfterMs"
+          ],
+          "type": "object"
+        },
         "outcomes": {
           "items": {
             "additionalProperties": false,

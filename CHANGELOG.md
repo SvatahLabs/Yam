@@ -290,9 +290,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   other. `--profile` now decides which tools a server lists: no `computer_*`
   tool without `computer`, and the operation tools with `automation` — which a
   project with no `--profile` turns on, as before (computer control, wave 3b;
-  Linux X11). A call lets go of what it pressed as it ends, so
-  `computer_left_mouse_down` is a click where the pointer is, and a drag is one
-  call, `computer_left_click_drag`; the descriptions say so.
+  Linux X11). The button `computer_left_mouse_down` presses stays down into
+  the next calls, so an agent can drag in steps with `computer_mouse_move` and
+  `computer_left_mouse_up`. While it is down only moving, waiting, screenshots
+  and letting go can come. Anything else, a refusal, a stop, the agent going
+  away, or 10 seconds with no call lets go of it where it was pressed, so
+  nothing is dropped. Another agent's input on that screen is refused while it
+  is down (computer control, wave 4; W3B-07). A drag in one call is still
+  `computer_left_click_drag`, and the descriptions say all of this.
 - **The whole screen is a surface in the contract, behind the decision
   point.** `connect` names a fourth target, `display`; `input` is an operation
   (`yam surface input`, `POST /sessions/:session/input`, and `surface_input`

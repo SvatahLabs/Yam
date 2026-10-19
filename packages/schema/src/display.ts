@@ -165,6 +165,12 @@ export const inputResultSchema = z
     /** Dispatch is not proof of an outcome (SF-11). */
     verified: z.literal(false),
     frame: frameSchema.optional(),
+    /**
+     * A mouse button the batch's `down` left down for the next call (CA-K11;
+     * design §12.1). It is let go where it went down after `letGoAfterMs` with
+     * no call, and at once on a stop, a refusal or a disconnect.
+     */
+    held: z.object({ button: pointerButtonSchema, letGoAfterMs: z.number().int().positive() }).strict().optional(),
   })
   .strict();
 export type InputResult = z.infer<typeof inputResultSchema>;

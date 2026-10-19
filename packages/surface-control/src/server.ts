@@ -376,7 +376,23 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * changes, not their reads (design §9). What was done and to what, never
    * what was typed.
    */
+  /*
+   * A call of the session's owner that did not succeed lets go of a button its
+   * session holds across calls (CA-K11; design §12.1): whatever was refused, a
+   * drag the agent is in the middle of should not go on behind the refusal.
+   * Refusals inside a batch the driver lets go of itself; this is the rest —
+   * the decision point, the gate, a stale frame. Only the owner's: another
+   * caller's refusal on someone else's session says nothing about its drag.
+   */
+  const letGoOnRefusal = (connection: Connection, args: Record<string, unknown>, answer: unknown): void => {
+    const status = (answer as { status?: string } | undefined)?.status;
+    if (status === "succeeded" || typeof args["session"] !== "string") return;
+    const entry = sessions.get(args["session"]);
+    if (entry?.surface.heldButton?.() === undefined || entry.owner?.id !== ownerOf(connection).id) return;
+    void entry.surface.letGo?.("refused");
+  };
   const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown, decided?: BatchAudit): void => {
+    letGoOnRefusal(connection, args, answer);
     const mutation = OPERATIONS.find((one) => one.name === operation)?.mutation ?? true;
     if (connection.principal.kind === "person" && !mutation) return;
     const envelope = (answer ?? {}) as { status?: string; requestId?: string; error?: { code?: string }; result?: { outcomes?: unknown } };

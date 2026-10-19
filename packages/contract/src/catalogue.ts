@@ -534,6 +534,8 @@ const inputOutputSchema = resultEnvelopeSchema.extend({
     cursor: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
     verified: z.literal(false),
     frame: frameSchema.optional(),
+    /** A mouse button left down for the next call, let go after `letGoAfterMs` with no call (CA-K11). */
+    held: z.object({ button: z.enum(["left", "right", "middle"]), letGoAfterMs: z.number().int().positive() }).optional(),
   }),
 });
 

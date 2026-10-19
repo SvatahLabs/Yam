@@ -561,6 +561,54 @@ class MovesBeforeChecking extends FakeDriver {
   }
 }
 
+/* A button held across calls (CA-K11), one rule each. */
+/** Asked to keep the button down past the call, lets go at the end as any batch does. */
+class KeepsNothing extends FakeDriver {
+  override readonly name = "keeps no button past the call";
+  protected override keptAtEnd(_batch: DriverBatch): number | undefined {
+    return undefined;
+  }
+}
+/** Keeps the held button down however long no call comes. */
+class HoldsForever extends FakeDriver {
+  override readonly name = "holds a button forever";
+  protected override armIdle(_ms: number): void {}
+}
+/** Runs whatever comes with a button held: a click, a key, typing. */
+class AnythingWhileHeld extends FakeDriver {
+  override readonly name = "runs anything with a button held";
+  protected override heldRule(_index: number, _event: DriverEvent, _carried: number | undefined): void {}
+}
+/** A stop between calls marks the driver stopped and leaves the held button down. */
+class KeepsHeldOnStop extends FakeDriver {
+  override readonly name = "keeps a held button on a stop";
+  override stop(): void {
+    this.screen.stopped = true;
+    this.onStop?.();
+  }
+}
+/** Its owner going away between calls leaves the held button down. */
+class KeepsHeldOnDisconnect extends FakeDriver {
+  override readonly name = "keeps a held button when its owner goes";
+  override async disconnect(): Promise<void> {
+    if (this.holding === undefined) return await super.disconnect();
+    this.closed = true;
+  }
+}
+/** Lets go of a button nobody pressed. */
+class UpAnywhere extends FakeDriver {
+  override readonly name = "lets go of a button that is not down";
+  protected override checkHeld(_index: number, _button: number): void {}
+}
+/** Lets go of a held button where the pointer is, not where it went down: a drop (design §12.1). */
+class DropsWhereItIs extends FakeDriver {
+  override readonly name = "lets go of a held button where it is";
+  protected override async letGoHeld(): Promise<void> {
+    for (const button of [...this.downs.keys()]) this.up(button);
+    this.holding = undefined;
+  }
+}
+
 /** Broken drivers no one case is made for, as their rule is many cases': each must fail at least one. */
 export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   PointerScopeIgnored,
@@ -577,6 +625,7 @@ export const CAUGHT: ReadonlyArray<new (screen: FakeScreen) => FakeDriver> = [
   NamedKeysIgnoreNameExclusions,
   NamedKeysIgnoreFingerprintExclusions,
   NamedKeysIgnoreTreeExclusions,
+  DropsWhereItIs,
 ];
 
 /** The broken fake for each case: the case must fail against it. */
@@ -628,4 +677,10 @@ export const BROKEN: Readonly<Record<string, new (screen: FakeScreen) => FakeDri
   "release-on-stop": KeepsOnStop,
   "release-on-disconnect": KeepsOnDisconnect,
   hold: ShortHold,
+  "hold-across-calls": KeepsNothing,
+  "hold-idle": HoldsForever,
+  "hold-refusal": AnythingWhileHeld,
+  "hold-stop": KeepsHeldOnStop,
+  "hold-disconnect": KeepsHeldOnDisconnect,
+  "hold-not-held": UpAnywhere,
 };

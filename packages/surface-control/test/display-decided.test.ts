@@ -47,7 +47,7 @@ import {
 
 /** Every adapter the factory was asked for, and every call that reached a display surface. */
 const made: string[] = [];
-const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown }> = [];
+const called: Array<{ method: string; guard?: DisplayGuardSet; events?: unknown; why?: string }> = [];
 
 const EDITOR = { pid: 200, start: "t200", executable: "/usr/bin/gedit", name: "gedit", ancestors: ["200@t200", "1@t1"] };
 const TERMINAL = { pid: 300, start: "t300", executable: "/usr/bin/xterm", name: "xterm", ancestors: ["300@t300", "1@t1"] };
@@ -61,6 +61,8 @@ let right: InputPlan["applications"][number] = TERMINAL;
 
 function displaySurface(): AgentSurface {
   let display = "primary";
+  /** A button the last batch left down (CA-K11): a batch ending with `down` keeps it, an `up` lets go. */
+  let down = false;
   const note = (method: string, extra: Partial<(typeof called)[number]> = {}): void => void called.push({ method, ...extra });
   return {
     kind: "display",
@@ -71,6 +73,11 @@ function displaySurface(): AgentSurface {
       note("openDisplay");
     },
     displayName: () => display,
+    heldButton: () => (down ? { button: "left" } : undefined),
+    letGo: async (why: string) => {
+      note("letGo", { why });
+      down = false;
+    },
     close: async () => undefined,
     snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
     displaySnapshot: async (guard: DisplayGuardSet) => {
@@ -117,6 +124,9 @@ function displaySurface(): AgentSurface {
       cancelledInput.push(options.signal?.aborted === true);
       finished.push(JSON.stringify(request.events));
       const events = request.events as Array<{ type: string }>;
+      const last = events.at(-1)?.type;
+      if (last === "down") down = true;
+      else if (down && last !== "move" && last !== "wait") down = false;
       return { outcomes: events.map((one, index) => ({ index, type: one.type, status: "succeeded" as const, application: "gedit" })), verified: false as const };
     },
   } as unknown as AgentSurface;
@@ -828,6 +838,83 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(busy.error?.message).toMatch(/Wait for it to finish, then try again\./);
     } finally {
       slowInput = 0;
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * CA-K11: a button one agent holds across calls. Another agent's input on
+   * that display would land in the middle of the drag, so it is refused, and
+   * told to wait; the holder's own refused call, and a call of its that asks
+   * a person, let go of it first — the person's answer can take minutes.
+   */
+  it("refuses another agent's input while one holds a button down across calls, naming the holder, until it lets go (CA-K11)", async () => {
+    await revokeAll();
+    const done = await watching();
+    const agent = PRINCIPALS["an agent"]();
+    let opened: Answer | undefined;
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      const pressed = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(pressed.status, JSON.stringify(pressed)).toBe("succeeded");
+      const other = { ...PRINCIPALS["an agent"](), hello: { ...PRINCIPALS["an agent"]().hello, client: { name: "another agent" } } };
+      const theirs = (await callBroker(other, "connect", { display: ":99" })) as Answer;
+      reset();
+      const busy = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      expect(busy.status, JSON.stringify(busy)).toBe("refused");
+      expect(busy.error?.code).toBe("CONTROL_BUSY");
+      expect(busy.error?.message).toMatch(/is holding the left mouse button down on this screen.*Wait a few seconds for it to let go, then try again\./);
+      expect(reached("input")).toEqual([]);
+      // Nor did the other agent's refusal let go of the holder's button: it is not theirs.
+      expect(reached("letGo")).toEqual([]);
+      // The holder moves and lets go; then the other agent's call runs.
+      const moved = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "move", at: { x: 200, y: 200 } }] })) as Answer;
+      expect(moved.status, JSON.stringify(moved)).toBe("succeeded");
+      const up = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "up" }] })) as Answer;
+      expect(up.status, JSON.stringify(up)).toBe("succeeded");
+      const after = (await callBroker(other, "input", { session: theirs.sessionId, events: [{ type: "click", at: { x: 3, y: 3 } }] })) as Answer;
+      expect(after.status, JSON.stringify(after)).toBe("succeeded");
+      await callBroker(other, "close", { session: theirs.sessionId });
+    } finally {
+      // Closed, so a button left down by a failure here holds no other test's display.
+      if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
+      done();
+      await revokeAll();
+    }
+  });
+
+  it("lets go of a held button before a person is asked about the holder's call, and when the holder's call is refused (CA-K11)", async () => {
+    await revokeAll();
+    let done = await watching();
+    const agent = PRINCIPALS["an agent"]();
+    let opened: Answer | undefined;
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] });
+      reset();
+      // A click on the terminal is asked about: the button goes before the question does.
+      const asked = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 900, y: 100 } }] })) as Answer;
+      expect(asked.status).toBe("refused");
+      expect(reached("letGo").map((one) => one.why)).toEqual(["asking"]);
+      expect(reached("input")).toEqual([]);
+      // Held again, then refused with nobody watching: the refusal lets go of it.
+      await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] });
+      done();
+      done = () => undefined;
+      reset();
+      // The broker sees the view go a moment later; until then a move runs, and the button stays down.
+      let refused: Answer | undefined;
+      for (let tries = 0; tries < 40 && refused?.status !== "refused"; tries += 1) {
+        refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "move", at: { x: 120, y: 120 } }] })) as Answer;
+        if (refused.status !== "refused") await new Promise((resolved) => setTimeout(resolved, 50));
+      }
+      expect(refused?.status, JSON.stringify(refused)).toBe("refused");
+      expect(reached("letGo").map((one) => one.why)).toEqual(["refused"]);
+    } finally {
+      if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
       done();
       await revokeAll();
     }

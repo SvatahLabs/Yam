@@ -604,8 +604,8 @@ describe.skipIf(!here.ready)(`fault injection on the real helper${here.ready ? "
 
   /* Each release path taken out of the helper in turn: its case fails (a mismatch, not a crash). */
   const paths: Array<[string, string, string]> = [
-    ["release-at-end", `    released = release_all()\n    return {"ok": True, "outcomes": outcomes, "released": released}`, `    released = {"keys": [], "buttons": []}\n    return {"ok": True, "outcomes": outcomes, "released": released}`],
-    ["release-on-refusal", `    released = release_all()\n    return {"ok": True, "outcomes": outcomes, "released": released}`, `    released = release_all() if failed is None else {"keys": [], "buttons": []}\n    return {"ok": True, "outcomes": outcomes, "released": released}`],
+    ["release-at-end", `    released = release_all(keep)\n`, `    released = {"keys": [], "buttons": []}\n`],
+    ["release-on-refusal", `    released = release_all(keep)\n`, `    released = release_all(keep) if failed is None else {"keys": [], "buttons": []}\n`],
     ["release-explicit", `say({"id": request.get("id"), "ok": True, "released": release_all()})`, `say({"id": request.get("id"), "ok": True, "released": {"keys": [], "buttons": []}})`],
     ["release-on-stop", `    if STOP["why"] is not None or stopped_by_file():`, `    if False:`],
   ];

@@ -11,6 +11,7 @@
 |---|---|---|
 | `cursor` | object |  |
 | `frame` | object |  |
+| `held` | object |  |
 | `outcomes` | array of object | yes |
 | `verified` | boolean | yes |
 

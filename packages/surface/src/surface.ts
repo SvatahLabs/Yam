@@ -155,6 +155,17 @@ export interface AgentSurface {
    * written.
    */
   screenshotFrame?(path: string, request: FrameRequest, options?: { signal?: AbortSignal; guard?: DisplayGuardSet }): Promise<Frame>;
+  /**
+   * Optional: the mouse button a display session's last batch left down for
+   * the next call (CA-K11; design §12.1), if one still is.
+   */
+  heldButton?(): { readonly button: "left" | "middle" | "right" } | undefined;
+  /**
+   * Optional: let go of a button held across calls, where it went down, as a
+   * refused drag lets go (design §12.1): before a person is asked, after a
+   * refusal, for another principal (CA-K11). Nothing held: nothing is sent.
+   */
+  letGo?(why: string): Promise<void>;
   /** Optional: where the pointer is, in display units (`computer_cursor_position`). */
   cursor?(): Promise<{ readonly x: number; readonly y: number } | undefined>;
   /** Optional: the display a display session drives, as the window system names it (X11: `:99`), for attendance (§5.2). */

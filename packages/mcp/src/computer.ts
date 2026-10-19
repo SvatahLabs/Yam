@@ -56,6 +56,19 @@ export interface ComputerDeps {
 const PASSED_ON = (what: "click" | "press"): string =>
   `Where the desktop brings a window forward on a ${what}, it may pass the ${what} on a moment later, to whatever window is under the point then; look at the screenshot this returns before your next click.`;
 
+/** How long a button held across calls waits for the next call (CA-K11; the broker's `HELD_IDLE_MS`). */
+const HELD_IDLE_SECONDS = 10;
+
+/** What an answer says of a button the call left down (CA-K11): what may come next, and when it is let go. */
+function heldWords(held: { button?: string; letGoAfterMs?: number } | undefined): string | undefined {
+  if (held === undefined) return undefined;
+  const seconds = Math.round((held.letGoAfterMs ?? HELD_IDLE_SECONDS * 1000) / 1000);
+  return (
+    `The ${held.button ?? "left"} mouse button is still down. Move with computer_mouse_move and let go with computer_left_mouse_up. ` +
+    `With no call for ${String(seconds)} seconds, or any other action, Yam lets go of it where it was pressed.`
+  );
+}
+
 /** What each tool tells an agent: what it does, and what the screen may do meanwhile (W3A-04; W3B-59). */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_screenshot:
@@ -69,13 +82,12 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   computer_double_click: `Double-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
   computer_triple_click: `Triple-click at a coordinate in the last screenshot, or where the pointer is. ${PASSED_ON("click")}`,
   computer_left_click_drag: `Press at start_coordinate, move to coordinate and let go there. A drag refused part-way is cancelled where it began, and drops nothing. ${PASSED_ON("press")}`,
-  computer_mouse_move: "Move the pointer to a coordinate in the last screenshot.",
+  computer_mouse_move: "Move the pointer to a coordinate in the last screenshot. With the left mouse button held down, this drags.",
   computer_left_mouse_down:
-    "Press the left mouse button where the pointer is. It is let go as this call ends, so this is a click there: the button is not held into your next call. " +
-    `To drag, use computer_left_click_drag. ${PASSED_ON("click")}`,
-  computer_left_mouse_up:
-    "Let go of the left mouse button where the pointer is. No call leaves the button down (computer_left_mouse_down clicks), so this has nothing to let go of. " +
-    "To drag, use computer_left_click_drag.",
+    "Press the left mouse button where the pointer is and keep it down into your next calls, to drag in steps: computer_mouse_move, then computer_left_mouse_up where it should drop. " +
+    `While it is down only moving, waiting, screenshots and letting go can come; anything else, a refusal, a stop, or ${String(HELD_IDLE_SECONDS)} seconds with no call lets go of it where it was pressed, so nothing is dropped. ` +
+    `For a drag in one call, use computer_left_click_drag. ${PASSED_ON("press")}`,
+  computer_left_mouse_up: "Let go of the left mouse button where the pointer is, after computer_left_mouse_down. If the button is not down, nothing is sent.",
   computer_cursor_position: "Where the pointer is, in the last full screenshot's pixels.",
   computer_scroll: "Scroll at a coordinate, or where the pointer is: scroll_direction up, down, left or right, scroll_amount notches.",
   computer_type:
@@ -184,9 +196,15 @@ export function registerComputerTools(server: McpServer, deps: ComputerDeps): vo
     const result = deps.text(envelope);
     const image = imageOf(path);
     const words = maskedWords(frame);
+    const down = heldWords((envelope["result"] as { held?: { button?: string; letGoAfterMs?: number } } | undefined)?.held);
     return {
       ...result,
-      content: [...result.content, ...(words === undefined ? [] : [{ type: "text" as const, text: words }]), ...(image === undefined ? [] : [image])],
+      content: [
+        ...result.content,
+        ...(down === undefined ? [] : [{ type: "text" as const, text: down }]),
+        ...(words === undefined ? [] : [{ type: "text" as const, text: words }]),
+        ...(image === undefined ? [] : [image]),
+      ],
     };
   };
 

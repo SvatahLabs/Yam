@@ -9,10 +9,10 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { offeredActions } from "@svatah/yam-schema";
 import { adapterProbe, hasAdapter, unregisterAdapter, SessionError, UnsupportedError, type DisplayGuardSet } from "@svatah/yam-surface";
-import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter } from "../src/index.js";
+import { DISPLAY_ADAPTER, DISPLAY_CAPABILITIES, HELD_IDLE_MS, NOT_ON_THIS_COMPUTER, createDisplaySurface, decodePng, displayReadiness, registerDisplayAdapter } from "../src/index.js";
 import { FakeDriver, FakeScreen } from "../src/drivers/fake.js";
 
 const EDITOR = { pid: 10, start: "t10", executable: "/usr/bin/gedit", name: "gedit" };
@@ -166,6 +166,82 @@ describe("a batch run under the broker's guard set (design §12.4)", () => {
  * call the driver's `run` directly: the middle click and the paste reach the
  * window.
  */
+/*
+ * CA-K11: a button a batch's `down` pressed stays down into the next calls,
+ * bounded. The result and the surface say it is down; the broker keeps a clock
+ * of its own a second behind the driver's, so a driver that stopped keeping
+ * its bound is let go of too.
+ */
+describe("a button held across calls (CA-K11; design §12.1)", () => {
+  /** A driver that never lets go by its own clock: what is left is the broker's. */
+  class NoClock extends FakeDriver {
+    protected override armIdle(_ms: number): void {}
+  }
+  async function holding(make: (screen: FakeScreen) => FakeDriver = (screen) => new FakeDriver(screen)) {
+    const screen = new FakeScreen();
+    screen.focus = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 640, height: 800 }, colour: [10, 200, 10], title: "Notes — gedit" });
+    const driver = make(screen);
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => driver });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    const frame = await surface.screenshotFrame(join(state, "one.png"), {}, { guard: onlyEditor });
+    return { screen, surface, frame };
+  }
+
+  it("says the button is down and for how long with no call, keeps it through a move, and lets go where the up says", async () => {
+    const { screen, surface, frame } = await holding();
+    const down = await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+    expect(down.held).toEqual({ button: "left", letGoAfterMs: HELD_IDLE_MS });
+    expect(surface.heldButton()).toEqual({ button: "left" });
+    expect(screen.pressed().buttons).toEqual([1]);
+    const moved = await surface.input({ frame: frame.id, events: [{ type: "move", at: { x: 300, y: 300 } }] }, { guard: onlyEditor });
+    expect(moved.held?.button).toBe("left");
+    const up = await surface.input({ frame: frame.id, events: [{ type: "up", at: { x: 400, y: 320 } }] }, { guard: onlyEditor });
+    expect(up.outcomes[0]?.status).toBe("succeeded");
+    expect(up.held).toBeUndefined();
+    expect(surface.heldButton()).toBeUndefined();
+    expect(screen.pressed().buttons).toEqual([]);
+    expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[400, 320]]);
+  });
+
+  it("lets go where it went down when the broker says to: Escape first, then the release at the origin", async () => {
+    const { screen, surface, frame } = await holding();
+    await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+    await surface.input({ frame: frame.id, events: [{ type: "move", at: { x: 300, y: 300 } }] }, { guard: onlyEditor });
+    await surface.letGo("refused");
+    expect(surface.heldButton()).toBeUndefined();
+    expect(screen.pressed()).toEqual({ keys: [], buttons: [] });
+    expect(screen.log.some((one) => one.kind === "key-press" && one.keysym === "Escape")).toBe(true);
+    expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[100, 100]]);
+  });
+
+  it("is let go by the broker's own clock when the driver keeps none, and a call on the session starts it again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { screen, surface, frame } = await holding((one) => new NoClock(one));
+      await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+      await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
+      await surface.cursor();
+      await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
+      expect(screen.pressed().buttons).toEqual([1]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(screen.pressed().buttons).toEqual([]);
+      expect(surface.heldButton()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a lone up with nothing down, and sends nothing", async () => {
+    const { screen, surface, frame } = await holding();
+    const before = screen.log.length;
+    const up = await surface.input({ frame: frame.id, events: [{ type: "up" }] }, { guard: onlyEditor });
+    expect(up.outcomes[0]).toMatchObject({ status: "refused", code: "NOT_HELD" });
+    expect(screen.log.slice(before).filter((one) => one.kind !== "motion")).toEqual([]);
+  });
+});
+
 describe("the only way to the driver is through the resolver (W3A-43)", () => {
   it("refuses a middle click and a paste chord without clipboard.read, and a reserved chord without input.system, before anything is sent", async () => {
     const { surface, screen, state } = await session();

@@ -201,7 +201,7 @@ call is refused with a sentence that says so.
 | `computer_left_click`, `computer_right_click`, `computer_middle_click`, `computer_double_click`, `computer_triple_click` | A click at a coordinate, or where the pointer is; `text` holds keys to keep down |
 | `computer_left_click_drag` | Press at `start_coordinate`, let go at `coordinate`; refused part-way, it is cancelled where it began and drops nothing |
 | `computer_mouse_move` | The pointer to a coordinate |
-| `computer_left_mouse_down`, `computer_left_mouse_up` | The left button where the pointer is. A call lets go of what it pressed as it ends, so a press is a click there and nothing is held into the next call; a drag is one call, `computer_left_click_drag` |
+| `computer_left_mouse_down`, `computer_left_mouse_up` | The left button where the pointer is. The button pressed stays down into the next calls, so a down, moves and an up are a drag in steps; while it is down only moving, waiting, screenshots and letting go can come. Anything else, a refusal, a stop, the agent going away, or 10 seconds with no call lets go of it where it was pressed, so nothing is dropped. Another agent's input on that screen is refused (`CONTROL_BUSY`) while it is down. A drag in one call is `computer_left_click_drag` |
 | `computer_scroll` | `scroll_direction` and `scroll_amount` notches, at a coordinate or where the pointer is |
 | `computer_type`, `computer_key`, `computer_hold_key` | Text as typed; a key or a chord (`ctrl+s`, `Return`) `repeat` times; a key held for a time |
 | `computer_wait` | Nothing, for a time |

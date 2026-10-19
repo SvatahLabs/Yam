@@ -69,6 +69,8 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FrameSource` | interface | `export interface FrameSource` | What a driver gives the pipeline: its monitors, its window table, and a capture under its grab. |
 | `FrameStore` | class | `export class FrameStore` | The frames a display session has handed out (design §11.1): kept ten |
 | `GuardSet` | typealias | `export type GuardSet = DisplayGuardSet;` | What the driver checks every event against (design §12.4), sent with each batch. |
+| `Held` | interface | `export interface Held` | A mouse button a batch left down for the next call (CA-K11). |
+| `HELD_IDLE_MS` | variable | `HELD_IDLE_MS = 10_000` | A button held across calls is let go after this long with no call (CA-K11; the owner, 2026-10-17). |
 | `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
 | `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
@@ -120,7 +122,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
 | `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to |
 | `SETTLE_GAP_MS` | variable | `SETTLE_GAP_MS = 100` |  |
-| `SETTLE_MAX_MS` | variable | `SETTLE_MAX_MS = 1_000` | How long a screen may take to settle after a batch (design §12.5), and how far apart its two looks are. |
+| `SETTLE_MAX_MS` | variable | `SETTLE_MAX_MS = 1_000` |  |
 | `Stale` | interface | `export interface Stale` | Why a point is not good in its frame any more (design §11.3). |
 | `staleness` | function | `export function staleness(` | Whether a frame point may be used now (design §11.3): the same display |
 | `STOP_CHORD_KEY` | variable | `STOP_CHORD_KEY = normal(STOP_CHORD)` | The stop chord: pressing it stops every agent, the one pressing it included. |

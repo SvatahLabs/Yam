@@ -67,6 +67,11 @@ export interface DisplaySurfaceOptions {
 }
 
 /** How long a screen may take to settle after a batch (design §12.5), and how far apart its two looks are. */
+/** A button held across calls is let go after this long with no call (CA-K11; the owner, 2026-10-17). */
+export const HELD_IDLE_MS = 10_000;
+/** The broker's own clock for it runs this much later than the helper's, which is the one that normally lets go. */
+const HELD_BROKER_MARGIN_MS = 1_000;
+
 export const SETTLE_MAX_MS = 1_000;
 export const SETTLE_GAP_MS = 100;
 
@@ -86,6 +91,8 @@ export class DisplaySurface implements AgentSurface {
   private display: string | undefined;
   private readonly frames = new FrameStore();
   private readonly rate = new EventRate();
+  /** The broker's bound on a held button, kept as well as the helper's so a helper that stopped answering is let go too (CA-K11). */
+  private heldClock: NodeJS.Timeout | undefined;
 
   constructor(private readonly options: DisplaySurfaceOptions = {}) {}
 
@@ -119,7 +126,28 @@ export class DisplaySurface implements AgentSurface {
 
   private ready(): DisplayDriver {
     if (this.driver === undefined) throw new SessionError("This screen session is not open.");
+    // A call on the session: a held button's idle time starts again (CA-K11).
+    if (this.heldClock !== undefined) this.armHeld();
     return this.driver;
+  }
+
+  heldButton(): { readonly button: "left" | "middle" | "right" } | undefined {
+    const held = this.driver?.held();
+    return held === undefined ? undefined : { button: held.button };
+  }
+
+  async letGo(_why: string): Promise<void> {
+    clearTimeout(this.heldClock);
+    this.heldClock = undefined;
+    const driver = this.driver;
+    // The driver lets go where the button went down, Escape first where keys reach the application (design §12.1).
+    if (driver?.held() !== undefined) await driver.release().catch(() => undefined);
+  }
+
+  private armHeld(): void {
+    clearTimeout(this.heldClock);
+    this.heldClock = setTimeout(() => void this.letGo("idle"), HELD_IDLE_MS + HELD_BROKER_MARGIN_MS);
+    this.heldClock.unref?.();
   }
 
   displayName(): string | undefined {
@@ -129,6 +157,7 @@ export class DisplaySurface implements AgentSurface {
   async close(): Promise<void> {
     const driver = this.driver;
     this.driver = undefined;
+    clearTimeout(this.heldClock);
     // Its helper's standard input closes: it lets go of everything it holds, and ends (§8).
     await driver?.close();
   }
@@ -235,7 +264,12 @@ export class DisplaySurface implements AgentSurface {
         verified: false,
       };
     }
-    const result = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate }, options.signal);
+    const ran = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS }, options.signal);
+    const held = driver.held();
+    clearTimeout(this.heldClock);
+    this.heldClock = undefined;
+    if (held !== undefined) this.armHeld();
+    const result: InputRun = held === undefined ? ran : { ...ran, held: { button: held.button, letGoAfterMs: HELD_IDLE_MS } };
     if (request.screenshot !== true || options.screenshotPath === undefined) return result;
     await this.settle(driver);
     const taken = await this.frame(options.screenshotPath, { maxLongEdge: DEFAULT_MAX_LONG_EDGE, maxPixels: DEFAULT_MAX_PIXELS }, guard);

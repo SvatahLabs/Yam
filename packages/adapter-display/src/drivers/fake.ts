@@ -26,7 +26,7 @@ import { applicationOf, windowAt } from "../frames.js";
 import { modifierOf } from "../keys.js";
 import { covers, type GuardSet, type Refusal } from "../scope.js";
 import type { Box, DisplayPoint, EmbeddedWindow, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
-import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
+import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
 
 export interface FakeWindowSpec {
   readonly owner?: ProcessIdentity;
@@ -81,6 +81,7 @@ export interface OracleEvent {
 
 const BUTTONS: Readonly<Record<PointerButtonName, number>> = { left: 1, middle: 2, right: 3 };
 const SCROLL: Readonly<Record<"up" | "down" | "left" | "right", number>> = { up: 4, down: 5, left: 6, right: 7 };
+const BUTTON_NAMES: Readonly<Record<number, PointerButtonName>> = { 1: "left", 2: "middle", 3: "right" };
 
 /** A keysym's character, as a client would read it: a printable name, or the character itself. */
 const NAMED: Readonly<Record<string, string>> = { space: " ", Return: "\n", Tab: "\t", minus: "-", equal: "=", comma: ",", period: ".", slash: "/" };
@@ -452,6 +453,12 @@ export class FakeDriver implements DisplayDriver {
   protected buttons: number[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   closed = false;
+  /** Where each button a `down` pressed went down, and the keys' scope for its Escape (design §12.1; CA-K11). */
+  protected downs = new Map<number, { readonly origin: DisplayPoint; readonly guard: GuardSet }>();
+  /** The button a batch left down for the next call, and its idle bound (CA-K11). */
+  protected holding: { readonly button: number; readonly idleMs: number } | undefined;
+  private idle: NodeJS.Timeout | undefined;
+  private running = false;
 
   constructor(
     readonly screen: FakeScreen,
@@ -463,14 +470,17 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async monitors(): Promise<Monitor[]> {
+    this.touch();
     return [this.screen.monitor];
   }
 
   async windows(): Promise<WindowInfo[]> {
+    this.touch();
     return this.rows();
   }
 
   async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    this.touch();
     return { image: this.screen.draw(), windows: this.rows() };
   }
 
@@ -499,6 +509,7 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async pointer(): Promise<DisplayPoint> {
+    this.touch();
     return this.screen.pointer;
   }
 
@@ -530,14 +541,60 @@ export class FakeDriver implements DisplayDriver {
 
   protected onStop: (() => void) | undefined;
 
-  /** What a stop does to this driver (design §8): abandon, release, and stop. */
+  /** What a stop does to this driver (design §8): abandon, release, and stop; between batches, let go of a held button (CA-K11). */
   stop(): void {
     this.screen.stopped = true;
     this.onStop?.();
+    if (!this.running && this.holding !== undefined) void this.letGoHeld();
+  }
+
+  held(): Held | undefined {
+    const holding = this.holding;
+    const down = holding === undefined ? undefined : this.downs.get(holding.button);
+    return holding === undefined || down === undefined || !this.buttons.includes(holding.button) ? undefined : { button: BUTTON_NAMES[holding.button] ?? "left", origin: down.origin };
+  }
+
+  /** A call reached the driver: the held button's idle bound starts again (CA-K11). */
+  protected touch(): void {
+    if (this.holding !== undefined && !this.running) this.armIdle(this.holding.idleMs);
+  }
+
+  /** Let go of the held button once `ms` pass with no call (CA-K11). One method, so a broken fake can drop the bound. */
+  protected armIdle(ms: number): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => void this.letGoHeld(), ms);
+    this.idle.unref?.();
+  }
+
+  /**
+   * Let go of the buttons a `down` pressed as a refused drag lets go (design
+   * §12.1): back where each went down, Escape first where the keys would reach
+   * an application in scope, and the release there (CA-K11).
+   */
+  protected async letGoHeld(): Promise<void> {
+    clearTimeout(this.idle);
+    const pressed = [...this.downs.entries()].filter(([button]) => this.buttons.includes(button));
+    this.downs.clear();
+    this.holding = undefined;
+    for (const [at, [button, down]] of pressed.entries()) {
+      const moved = this.screen.pointer.x !== down.origin.x || this.screen.pointer.y !== down.origin.y;
+      if (moved) this.screen.movePointer(down.origin);
+      if (moved && at === 0) {
+        try {
+          this.checkKeys(0, "up", down.guard);
+          this.press("Escape");
+          this.unpress("Escape");
+        } catch (error) {
+          if (!(error instanceof Stop)) throw error; // the keyboard out of scope: only the release at the origin
+        }
+      }
+      this.up(button);
+    }
   }
 
   /** The owner went away: the helper's standard input closed. */
   async disconnect(): Promise<void> {
+    if (this.holding !== undefined) await this.letGoHeld();
     await this.releaseOnDisconnect();
     this.closed = true;
   }
@@ -548,6 +605,7 @@ export class FakeDriver implements DisplayDriver {
 
   async release(): Promise<Released> {
     const released: Released = { keys: [...this.keys], buttons: this.buttons.map((one) => String(one)) };
+    await this.letGoHeld();
     for (const button of [...this.buttons].reverse()) this.screen.button(button, false, this.who);
     for (const keysym of [...this.keys].reverse()) this.screen.key(keysym, false, this.who);
     this.keys = [];
@@ -584,6 +642,29 @@ export class FakeDriver implements DisplayDriver {
   }
 
   protected async runNow(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    this.running = true;
+    try {
+      return await this.runHolding(batch, signal);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /** While a button is held across calls, only a move, a wait or its release may come (CA-K11). */
+  protected heldRule(index: number, event: DriverEvent, carried: number | undefined): void {
+    if (carried === undefined || !this.buttons.includes(carried) || event.type === "move" || event.type === "up" || event.type === "wait") return;
+    throw new Stop(refused(index, event.type, OUTCOME_CODES.buttonHeld, `The ${BUTTON_NAMES[carried] ?? "left"} mouse button is held down from your last call, so only moving the pointer, waiting or letting go of the button can come next. Yam let go of it where it was pressed, so nothing was dropped.`));
+  }
+
+  /** The button a successful batch keeps down for the next call, when it asks to (CA-K11): one its `down` pressed. */
+  protected keptAtEnd(batch: DriverBatch): number | undefined {
+    if (batch.hold === undefined) return undefined;
+    return [...this.downs.keys()].find((button) => this.buttons.includes(button));
+  }
+
+  private async runHolding(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    clearTimeout(this.idle);
+    const carried = this.holding?.button;
     const outcomes: DriverOutcome[] = [];
     let stopped: DriverOutcome | undefined;
     for (const [index, event] of batch.events.entries()) {
@@ -595,6 +676,7 @@ export class FakeDriver implements DisplayDriver {
         if (this.closed) throw new Stop({ index, type: event.type, status: "failed", code: OUTCOME_CODES.failed, reason: "The driver has ended." });
         if (this.screen.stopped) throw new Stop(refused(index, event.type, OUTCOME_CODES.stopped, "Agents were stopped by a person. Nothing more was sent."));
         if (signal?.aborted === true) throw new Stop({ index, type: event.type, status: "failed", code: OUTCOME_CODES.cancelled, reason: "Cancelled. Nothing more was sent." });
+        this.heldRule(index, event, carried);
         outcomes.push(await this.runEvent(index, event, batch, signal));
       } catch (error) {
         if (!(error instanceof Stop)) throw error;
@@ -605,10 +687,28 @@ export class FakeDriver implements DisplayDriver {
         else if (error.outcome.code === OUTCOME_CODES.stopped) await this.releaseOnStop();
         else if (this.closed) await this.releaseOnDisconnect();
         else await this.releaseOnRefusal();
+        // The button held from the last call goes too, on its own path: whatever else a stop let go of (CA-K11).
+        if (carried !== undefined) await this.letGoHeld();
       }
     }
-    if (stopped === undefined) await this.releaseAtEnd();
+    const keep = stopped === undefined ? this.keptAtEnd(batch) : undefined;
+    if (keep !== undefined && batch.hold !== undefined) {
+      // Everything else goes; the held button stays, with its idle bound (CA-K11).
+      for (const button of this.buttons.filter((one) => one !== keep).reverse()) this.up(button);
+      for (const keysym of [...this.keys].reverse()) this.unpress(keysym);
+      for (const button of [...this.downs.keys()]) if (button !== keep) this.downs.delete(button);
+      this.holding = { button: keep, idleMs: batch.hold.idleMs };
+      this.armIdle(batch.hold.idleMs);
+    } else if (stopped === undefined) {
+      await this.releaseAtEnd();
+    }
     return outcomes;
+  }
+
+  /** An `up` with its button not down has nothing to let go of (CA-K11): a release nobody pressed could be a person's. */
+  protected checkHeld(index: number, button: number): void {
+    if (this.buttons.includes(button)) return;
+    throw new Stop(refused(index, "up", OUTCOME_CODES.notHeld, `The ${BUTTON_NAMES[button] ?? "left"} mouse button is not down, so there was nothing to let go of. Nothing was sent.`));
   }
 
   /** A batch stops at an event refused or failed: nothing after it runs (design §12.1). */
@@ -717,6 +817,7 @@ export class FakeDriver implements DisplayDriver {
   protected up(button: number): void {
     this.screen.button(button, false, this.who);
     this.buttons = this.buttons.filter((one) => one !== button);
+    this.downs.delete(button);
   }
 
   protected async clickOnce(button: number, count: number): Promise<void> {
@@ -788,9 +889,11 @@ export class FakeDriver implements DisplayDriver {
       }
       case "down":
         await this.pointTo(index, event.type, event.at, guard, event.expect);
+        this.downs.set(BUTTONS[event.button], { origin: { ...this.screen.pointer }, guard });
         this.down(BUTTONS[event.button]);
         return ok();
       case "up":
+        this.checkHeld(index, BUTTONS[event.button]);
         if (event.at !== undefined) await this.pointTo(index, event.type, event.at, guard, event.expect);
         this.up(BUTTONS[event.button]);
         return ok();

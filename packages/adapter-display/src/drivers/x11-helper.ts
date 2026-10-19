@@ -230,7 +230,9 @@ def release_noted():
             continue
         if left.get("display") != display_name:
             continue
+        origins = dict((str(one.get("button")), one.get("origin")) for one in (left.get("drags") or []) if isinstance(one, dict))
         for b in reversed(left.get("buttons") or []):
+            back_to(origins.get(str(b)))
             xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
         for kc in reversed(left.get("keys") or []):
             xtst.XTestFakeKeyEvent(dpy, int(kc), 0, 0)
@@ -245,11 +247,23 @@ def release_noted():
 if xtst is not None:
     proto(xtst.XTestFakeButtonEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
     proto(xtst.XTestFakeKeyEvent, c_int, c_void_p, c_uint, c_int, c_ulong)
+    proto(xtst.XTestFakeMotionEvent, c_int, c_void_p, c_int, c_int, c_int, c_ulong)
+
+def back_to(origin):
+    """Where a button that was dragged went down, before it is let go of there by whoever lets go for a helper that is
+    gone: let go where the pointer had got to, a hung helper's drag dropped onto the window under it (W3B-68's
+    residual; CA-K11, whose held button waits between calls with the pointer anywhere)."""
+    if not (isinstance(origin, (list, tuple)) and len(origin) == 2 and all(isinstance(v, int) for v in origin)):
+        return
+    xtst.XTestFakeMotionEvent(dpy, -1, origin[0], origin[1], 0)
+    x11.XSync(dpy, 0)
 
 if CONFIG.get("releaseOnly") is not None and xtst is not None:
     # A replacement, started only to let go of what a hung or dead helper held (design §8).
     held = CONFIG["releaseOnly"]
+    origins = held.get("origins") or {}
     for b in reversed(held.get("buttons") or []):
+        back_to(origins.get(str(b)))
         xtst.XTestFakeButtonEvent(dpy, int(b), 0, 0)
     for kc in reversed(held.get("keys") or []):
         xtst.XTestFakeKeyEvent(dpy, int(kc), 0, 0)
@@ -1194,6 +1208,11 @@ PRESSED_BUTTONS = []   # button numbers
 # pointer is (design §12.1; W3B-68). Each button its own: with one drag kept, a left drag begun with the middle already
 # down on the drop zone went back to the middle's origin and was let go there, a drop (found re-checking W3B-68).
 DRAGS = []
+# A button a batch left down for the next call (CA-K11; W3B-07): how long it may wait with no request before it is let
+# go of, at its origin; None while nothing is held across calls. The clock is the helper's own as well as the broker's,
+# so it holds with the broker's loop blocked (W3A-31 taught that for the watchdog).
+HOLD = {"idle": None}
+LAST_REQUEST = [time.time()]
 LET_GO = []  # buttons a stopped drag let go of at its origin, reported with the next release_all
 REMAPPED = {}          # keycode -> original keysyms row
 
@@ -1232,7 +1251,9 @@ def note_pressed():
         os.makedirs(os.path.dirname(note), mode=0o700, exist_ok=True)
         keys, buttons = sorted(set(PRESSED_KEYS)), sorted(set(PRESSED_BUTTONS))
         body = {"pid": os.getpid(), "start": MY_START, "display": display_name, "keys": keys, "buttons": buttons,
-                "names": [key_name(kc) for kc in keys] + ["button %d" % b for b in buttons]}
+                "names": [key_name(kc) for kc in keys] + ["button %d" % b for b in buttons],
+                # Where each button went down, so whoever lets go for this helper does it there (W3B-68's residual).
+                "drags": [{"button": one["button"], "origin": list(one["origin"])} for one in DRAGS if one["button"] in buttons]}
         temporary = note + ".tmp"
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
@@ -1271,9 +1292,11 @@ def fake_button(button, down):
             say({"r": "b%d" % button})
         note_pressed()
 
-def release_all():
+def release_all(keep=()):
+    """Let go of everything pressed, but the buttons in keep: a held button a batch leaves down for the next call
+    (CA-K11), which stays in the pressed set, the note and the owner's mirror."""
     keys = list(PRESSED_KEYS)
-    buttons = list(PRESSED_BUTTONS)
+    buttons = [b for b in PRESSED_BUTTONS if b not in keep]
     let_go = [b for b in LET_GO if b not in buttons]
     del LET_GO[:]
     for b in reversed(buttons):
@@ -1281,12 +1304,19 @@ def release_all():
     for kc in reversed(keys):
         xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
     del PRESSED_KEYS[:]
-    del PRESSED_BUTTONS[:]
-    del DRAGS[:]
+    PRESSED_BUTTONS[:] = [b for b in PRESSED_BUTTONS if b in keep]
+    DRAGS[:] = [one for one in DRAGS if one["button"] in keep]
+    if not PRESSED_BUTTONS:
+        HOLD["idle"] = None
     x11.XSync(dpy, 0)
     note_pressed()
-    if keys or buttons:
+    if (keys or buttons) and not keep:
         say({"r": "*"})
+    elif keys or buttons:
+        for kc in set(keys):
+            say({"r": "k%d" % kc})
+        for b in set(buttons):
+            say({"r": "b%d" % b})
     restore_keymap()
     return {"keys": [str(k) for k in keys], "buttons": [str(b) for b in let_go + buttons]}
 
@@ -1546,6 +1576,7 @@ def pump(timeout=0.0):
                 if not isinstance(request, dict):
                     say({"ok": False, "error": "not-a-request", "message": "A request is a JSON object."})
                     continue
+                LAST_REQUEST[0] = time.time()  # a call: what the held button's idle bound counts (CA-K11)
                 if request.get("op") == "cancel":
                     if isinstance(request.get("run"), int):
                         CANCELLED.add(request["run"])
@@ -1553,6 +1584,7 @@ def pump(timeout=0.0):
                         CONTROL["cancel"] = True  # names no run: the one running now
                     say({"id": request.get("id"), "ok": True})
                 elif request.get("op") == "release":
+                    let_go_of_drag()  # a held button after a move goes back first, and lets go there (design §12.1)
                     say({"id": request.get("id"), "ok": True, "released": release_all()})
                 else:
                     QUEUE.append(request)
@@ -1596,6 +1628,7 @@ def pause(ms):
 # ── running a batch ────────────────────────────────────────────────────────
 
 BUTTONS = {"left": 1, "middle": 2, "right": 3}
+NAMES = {1: "left", 2: "middle", 3: "right"}
 SCROLL = {"up": 4, "down": 5, "left": 6, "right": 7}
 
 class Grabbed:
@@ -1630,8 +1663,11 @@ def move_to(x, y):
     xtst.XTestFakeMotionEvent(dpy, -1, x, y, 0)
 
 def drag_began(button, x, y, guard, moved=False):
+    """Noted before the button goes down: where it did is where every bound lets go of it (design §12.1), in the
+    owner's mirror and on disk too, for a replacement or the next helper to let go there (W3B-68's residual)."""
     if not any(one["button"] == button for one in DRAGS):
         DRAGS.append({"button": button, "origin": (x, y), "moved": moved, "guard": guard})
+        say({"d": "b%d" % button, "o": [x, y]})
 
 def let_go_of_drag(escape=True):
     """A drag stopped or refused after its button went down drops nothing (design §12.1, CC-05): back to where the button
@@ -1764,8 +1800,8 @@ def drag(event, guard):
                 fake_key(kc, True)
     with Grabbed():
         check_pointer(fx, fy, guard, None)
+        drag_began(1, fx, fy, guard, moved=True)  # a drag event is a drag from its press
         fake_button(1, True)
-    drag_began(1, fx, fy, guard, moved=True)  # a drag event is a drag from its press
     steps = 8
     try:
         for step in range(1, steps + 1):
@@ -1793,6 +1829,9 @@ def run_event(index, event, guard, delay_ms):
             check_pointer(x, y, guard, event.get("expect"))
             move_to(x, y)
         return ok
+    if kind == "up" and BUTTONS.get(event.get("button")) not in PRESSED_BUTTONS:
+        # Nothing to let go of: a release of a button nobody pressed here could be a person's, or a drop (CA-K11).
+        raise Refused("NOT_HELD", "The %s mouse button is not down, so there was nothing to let go of. Nothing was sent." % plain(event.get("button")))
     if kind in ("click", "down", "up", "scroll"):
         x, y, moved = point_or_current(event.get("at"))
         mods = press_named(event.get("modifiers") or [], guard) if event.get("modifiers") else []
@@ -1821,8 +1860,8 @@ def run_event(index, event, guard, delay_ms):
         elif kind == "down":
             with Grabbed():
                 check_pointer(x, y, guard, None)
+                drag_began(BUTTONS[event["button"]], x, y, guard)
                 fake_button(BUTTONS[event["button"]], True)
-            drag_began(BUTTONS[event["button"]], x, y, guard)
         elif kind == "up":
             with Grabbed():
                 check_pointer(x, y, guard, None)
@@ -1912,6 +1951,8 @@ def run_batch(request):
         STOP["why"] = None  # a signal stops the batch it lands in; the file says whether agents are still stopped
     outcomes = []
     failed = None
+    # What an earlier call left down (CA-K11): while it is, only a move, a wait or its release may come.
+    carried = [one["button"] for one in DRAGS if one["button"] in PRESSED_BUTTONS] if HOLD["idle"] is not None else []
     for index, event in enumerate(events):
         kind = event.get("type") if isinstance(event, dict) else None
         if failed is not None:
@@ -1922,6 +1963,9 @@ def run_batch(request):
             checkpoint()
             if not have_xtest:
                 raise Refused("DRIVER_FAILED", "This X server has no XTEST extension, so Yam cannot point or type here. Nothing was sent.")
+            still = [b for b in carried if b in PRESSED_BUTTONS]
+            if still and kind not in ("move", "up", "wait"):
+                raise Refused("BUTTON_HELD", "The %s mouse button is held down from your last call, so only moving the pointer, waiting or letting go of the button can come next. Yam let go of it where it was pressed, so nothing was dropped." % NAMES[still[0]])
             outcomes.append(run_event(index, event, guard, delay))
         except Refused as refusal:
             failed = dict({"index": index, "type": kind, "status": "refused", "code": refusal.code, "reason": refusal.reason}, **refusal.extra)
@@ -1939,8 +1983,15 @@ def run_batch(request):
     RUNNING[0] = None
     if failed is not None:
         let_go_of_drag()  # a batch's own drag, abandoned or refused with its button down, drops nothing (W3B-68)
-    released = release_all()
-    return {"ok": True, "outcomes": outcomes, "released": released}
+    # A button its down pressed and nothing let go of stays down for the next call, when the batch asks (CA-K11).
+    hold = request.get("hold") if isinstance(request.get("hold"), dict) else None
+    keep = [one["button"] for one in DRAGS if one["button"] in PRESSED_BUTTONS] if failed is None and hold is not None else []
+    released = release_all(keep)
+    if keep:
+        HOLD["idle"] = max(0.05, float(hold.get("idleMs") or 10000) / 1000.0)
+    LAST_REQUEST[0] = time.time()  # the idle bound runs from the end of the call
+    held = [{"button": NAMES[one["button"]], "origin": {"x": one["origin"][0], "y": one["origin"][1]}} for one in DRAGS if one["button"] in keep]
+    return {"ok": True, "outcomes": outcomes, "released": released, "held": held}
 
 def capture(request):
     w, h = screen_size()
@@ -2005,6 +2056,7 @@ LEFT_BEHIND = restore_left_behind()
 PRESSED_LEFT = release_noted() if have_xtest else []
 
 def finish(code=0):
+    let_go_of_drag()  # a button held across calls after a move: let go of at its origin, not dropped (CA-K11)
     release_all()
     if LINGER > 0:
         say({"event": "released-on-close", "at": time.time()})
@@ -2063,11 +2115,25 @@ say(hello())
 while True:
     pump(0.25 if not QUEUE else 0)
     if STOP["why"] == "signal":
-        # Idle: nothing should be down, and whatever is goes now (design §8).
+        # Idle: only a button held across calls should be down (CA-K11), and whatever is goes now (design §8).
+        let_go_of_drag()
         say({"event": "stopped", "by": "signal", "released": release_all(), "at": time.time()})
         STOP["why"] = None
     elif STOP["why"] == "chord":
         STOP["why"] = None
+    if HOLD["idle"] is not None and not QUEUE:
+        # The held button's bounds that are the helper's to keep (CA-K11): no call for the idle time, and a stop written
+        # to the file — each kept here as well as by the broker, so they hold with the broker's loop blocked.
+        why = None
+        if not PRESSED_BUTTONS:
+            HOLD["idle"] = None
+        elif time.time() - LAST_REQUEST[0] >= HOLD["idle"]:
+            why = "idle"
+        elif stopped_by_file():
+            why = "stop"
+        if why is not None:
+            let_go_of_drag()
+            say({"event": "let-go", "why": why, "released": release_all(), "at": time.time()})
     if QUEUE:
         answer(QUEUE.pop(0))
         continue

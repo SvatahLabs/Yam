@@ -284,6 +284,28 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       await judged("refused release", { escape: true });
     }, 60_000);
 
+    /*
+     * W3B-68's residual, closed in CA-K11: the helper hung mid-drag (SIGSTOP,
+     * its X connection open). The watchdog ends it, and its release-only
+     * replacement let go where the pointer was, over the drop zone: a drop. The
+     * mirror now has where each button went down, and the replacement goes
+     * back there first. No Escape: the replacement presses nothing.
+     */
+    it("its helper hung (SIGSTOP): ended by the watchdog, and the replacement lets go at the origin, not on the drop zone", async () => {
+      let hung: number | undefined;
+      const outcomes = await abandoned("helper hung", (driver) => {
+        hung = driver.pid!;
+        process.kill(hung, "SIGSTOP");
+      });
+      try {
+        if (hung !== undefined) process.kill(hung, "SIGCONT");
+      } catch {
+        // Ended by the watchdog, as it should be.
+      }
+      expect(outcomes.some((one) => one.status === "failed"), JSON.stringify(outcomes)).toBe(true);
+      await judged("helper hung", { escape: false });
+    }, 60_000);
+
     it("its owner killed (the broker gone): the helper goes back, presses Escape and lets go at the origin itself", async () => {
       await sleep(500);
       await clearSeen();
@@ -382,6 +404,127 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
         expect(serverPressed(display), "nothing is left down").toEqual({ keys: [], buttons: [] });
       }, 60_000);
     }
+  });
+
+  /*
+   * CA-K11: the button a batch's `down` pressed stays down into the next
+   * calls, so a drag built in calls of its own — the down, then moves, then
+   * the up — drops where it was let go; and every bound lets go of it at its
+   * origin, Escape first, so none of them is a drop: the idle time, a refused
+   * call, a stop between calls, its owner going away, and a helper that hung
+   * between calls (its release-only replacement goes back to the origin the
+   * mirror recorded; W3B-68's last part).
+   */
+  describe("a drag held across calls (CA-K11)", () => {
+    /** The down on the draggable element in a call of its own, then the moves onto the drop zone in another, each kept. */
+    async function heldAcross(driver: X11Driver, idleMs: number): Promise<void> {
+      const moves = heldDrag(0).slice(1, -2);
+      const pressed = await driver.run({ events: [{ type: "down", button: "left", at: src }], guard: GUARD, hold: { idleMs } });
+      expect(pressed.map((one) => one.status), JSON.stringify(pressed)).toEqual(["succeeded"]);
+      expect(driver.held()).toMatchObject({ button: "left", origin: src });
+      const moved = await driver.run({ events: moves, guard: GUARD, hold: { idleMs } });
+      expect(moved.every((one) => one.status === "succeeded"), JSON.stringify(moved)).toBe(true);
+      await waitFor("the drag over the drop zone", async () => (await seen()).some((one) => one.type === "dragenter"));
+      expect(serverPressed(display).buttons).toEqual([1]);
+    }
+    async function fresh(): Promise<X11Driver> {
+      await sleep(500);
+      await clearSeen();
+      raw.clear();
+      const driver = new X11Driver({ display, stateDir: newState() });
+      await driver.start();
+      return driver;
+    }
+
+    it("drops where the up in a call of its own lets go", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        const up = await driver.run({ events: [{ type: "wait", durationMs: 100 }, { type: "up", button: "left", at: dst }], guard: GUARD });
+        expect(up.map((one) => one.status), JSON.stringify(up)).toEqual(["succeeded", "succeeded"]);
+      } finally {
+        await driver.close();
+      }
+      await sleep(300);
+      const got = await seen();
+      note(`drop held across calls\tpage ${JSON.stringify(got)}; load ${load()}`);
+      const drop = got.find((one) => one.type === "drop");
+      expect(drop !== undefined && drop.trusted && Math.abs(drop.x - dst.x) <= 2 && Math.abs(drop.y - dst.y) <= 2, `a trusted drop at ${JSON.stringify(dst)}, not ${JSON.stringify(drop)}`).toBe(true);
+      expect(serverPressed(display)).toEqual({ keys: [], buttons: [] });
+    }, 60_000);
+
+    it("its idle time with no call: back to the origin, Escape, then the release there", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 1_500);
+        const quiet = Date.now();
+        await waitFor("the idle let-go", () => serverPressed(display).buttons.length === 0, 8_000);
+        note(`drop held idle\tlet go ${String(Date.now() - quiet)} ms after the last call returned; load ${load()}`);
+        expect(Date.now() - quiet).toBeGreaterThanOrEqual(1_000);
+        // The helper's "let-go" line follows the release it sent: the server can show nothing down a moment before it is read.
+        await waitFor("the driver told of the let-go", () => driver.held() === undefined, 1_000);
+      } finally {
+        await driver.close();
+      }
+      await judged("held idle", { escape: true });
+    }, 60_000);
+
+    it("a call that is neither a move, a wait nor the up: refused, and back to the origin, Escape, then the release there", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        const click = await driver.run({ events: [{ type: "click", at: after, button: "left", count: 1, modifiers: [] }], guard: GUARD });
+        expect(click[0]).toMatchObject({ status: "refused", code: "BUTTON_HELD" });
+      } finally {
+        await driver.close();
+      }
+      await judged("held then refused", { escape: true });
+      expect((await seen()).some((one) => one.type === "click"), "the click ran").toBe(false);
+    }, 60_000);
+
+    it("a stop between calls, as every trigger signals a helper (SIGUSR2): back to the origin, Escape, then the release there", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        process.kill(driver.pid!, "SIGUSR2");
+        await waitFor("the stop's let-go", () => serverPressed(display).buttons.length === 0, 3_000);
+      } finally {
+        await driver.close();
+      }
+      await judged("held then stopped", { escape: true });
+    }, 60_000);
+
+    it("its owner going away between calls (standard input closed): back to the origin, Escape, then the release there", async () => {
+      const driver = await fresh();
+      await heldAcross(driver, 10_000);
+      await driver.close();
+      await judged("held then closed", { escape: true });
+    }, 60_000);
+
+    it("a helper that hung between calls (SIGSTOP): ended at the next call, and its replacement lets go at the origin", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 10_000);
+        const pid = driver.pid!;
+        process.kill(pid, "SIGSTOP");
+        // The broker's next word to it — here, its own bound's release() — finds it hung; the watchdog ends it, and the
+        // release is answered with that (the surface's letGo takes it as let go: the replacement is what lets go).
+        const said = await driver.release().then(
+          () => "released",
+          (error: unknown) => (error instanceof Error ? error.name : String(error)),
+        );
+        expect(["released", "HelperGone"]).toContain(said);
+        await waitFor("the replacement's let-go", () => serverPressed(display).buttons.length === 0, 6_000);
+        try {
+          process.kill(pid, "SIGCONT");
+        } catch {
+          // Gone, as it should be.
+        }
+      } finally {
+        await driver.close();
+      }
+      await judged("held then hung", { escape: false });
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {

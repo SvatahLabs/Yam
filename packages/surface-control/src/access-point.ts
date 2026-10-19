@@ -187,6 +187,17 @@ export class Shares {
 }
 
 /**
+ * A button the session holds across calls is let go before a person is asked
+ * (CA-K11; design §12.1): the answer can take minutes, and the bound is ten
+ * seconds; a drag held through the question is one the person cannot see
+ * the end of.
+ */
+async function letGoBeforeAsking(ctx: AccessPointContext, session: string | undefined): Promise<void> {
+  const surface = session === undefined ? undefined : ctx.sessions.get(session)?.surface;
+  if (surface?.heldButton?.() !== undefined) await surface.letGo?.("asking");
+}
+
+/**
  * Who a connection opens a session as (PA-15). An agent's sessions are its
  * agent's — the one an attributed shell acts for — so its command line reaches
  * what its MCP server opened, and nothing else does.
@@ -899,6 +910,7 @@ export async function decideAsking(
    */
   const hidden = hiddenPart(preview, scope, check.secrets ?? []);
   if (hidden !== undefined) return { refused: hiddenRefusal(session, check.permission, hidden) };
+  await letGoBeforeAsking(ctx, session);
   const made = ctx.requests.ask(
     {
       agent: agent.id,
@@ -1141,6 +1153,7 @@ async function decideBatch(
   const waitingAt = (at: number): boolean => decisions[at]!.effect !== "allow";
   const waiting = checks.filter((_, at) => waitingAt(at));
   const seen = await forAsker?.(waiting);
+  await letGoBeforeAsking(ctx, batchArgs.session);
   const made = ctx.requests.ask(
     {
       agent: agent.id,

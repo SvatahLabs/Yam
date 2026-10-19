@@ -143,6 +143,47 @@ async function nothingDown(bench: DriverBench, when: string): Promise<void> {
   check(down.keys.length === 0 && down.buttons.length === 0, `${when}: still down on the server ${json(down)}`);
 }
 
+/* ── a button held across calls (CA-K11; design §12.1) ── */
+
+/** A batch that asks to keep the button its `down` pressed past its end, let go after `idleMs` with no call. */
+async function runHolding(bench: DriverBench, events: DriverEvent[], idleMs: number, guard = onlyIn(bench)): Promise<DriverOutcome[]> {
+  const outcomes = await bench.driver.run({ events, guard, typingDelayMs: 8, hold: { idleMs } });
+  await bench.settle();
+  return outcomes;
+}
+
+/**
+ * The left button pressed at `at` and kept down past the call. A driver that
+ * keeps nothing is hold-across-calls's to catch; the cases standing on a held
+ * button say so and skip rather than fail for it.
+ */
+async function pressAndHold(bench: DriverBench, at: DisplayPoint, idleMs: number): Promise<void> {
+  const outcomes = await runHolding(bench, [{ type: "down", button: "left", at }], idleMs);
+  check(succeeded(outcomes), `pressing the button to hold: ${json(outcomes)}`);
+  if (bench.driver.held() === undefined || !(await bench.pressed()).buttons.includes(1)) throw new BenchCannot(`${bench.name} kept no button down past the call (hold-across-calls)`);
+}
+
+/** How long until nothing is down on the server, polled; `undefined` if something still is after `ms`. */
+async function untilNothingDown(bench: DriverBench, ms: number): Promise<number | undefined> {
+  const started = Date.now();
+  while (Date.now() - started < ms) {
+    const down = await bench.pressed();
+    if (down.keys.length === 0 && down.buttons.length === 0) return Date.now() - started;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  return undefined;
+}
+
+/** The held button was let go where it went down, so nothing was dropped (design §12.1). */
+async function letGoAtOrigin(bench: DriverBench, window: BenchWindow, origin: DisplayPoint, when: string): Promise<void> {
+  const got = await bench.received(window);
+  const releases = got.filter((one) => one.kind === "button-release");
+  check(releases.length === 1 && near(releases[0]!, origin), `${when}: released at ${json(releases)}, not once at the origin ${json(origin)}`);
+  // A let-go of the driver's own accord (its idle time, a stop) is said after it is done: a moment to hear of it.
+  for (let waited = 0; bench.driver.held() !== undefined && waited < 1_000; waited += 25) await new Promise((done) => setTimeout(done, 25));
+  check(bench.driver.held() === undefined, `${when}: the driver still says ${json(bench.driver.held())} is held`);
+}
+
 const LEFT = { x: 100, y: 100, width: 400, height: 300 };
 const RIGHT = { x: 600, y: 100, width: 400, height: 300 };
 
@@ -849,6 +890,116 @@ export const DRIVER_CASES: readonly DriverCase[] = [
       await bench.settle();
       await nothingDown(bench, "after the owner went away");
       await holding;
+    },
+  },
+  /* ── a button held across calls (CA-K11; design §12.1) ── */
+  {
+    id: "hold-across-calls",
+    title: "keeps a button its batch pressed down past the call when asked to, and lets go where the next call says",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      await bench.clear();
+      const from = centre(window.box, -100, -50);
+      const to = centre(window.box, 100, 50);
+      const first = await runHolding(bench, [{ type: "down", button: "left", at: from }], 5_000);
+      check(succeeded(first), json(first));
+      check((await bench.pressed()).buttons.includes(1), "the left button was not down after the call that pressed it");
+      const held = bench.driver.held();
+      check(held?.button === "left" && near(held.origin, from), `the driver says ${json(held)} is held, not the left button from ${json(from)}`);
+      const second = await runHolding(bench, [{ type: "move", at: centre(window.box) }], 5_000);
+      check(succeeded(second) && (await bench.pressed()).buttons.includes(1), `moving with it held: ${json(second)}`);
+      const third = await run(bench, [{ type: "up", button: "left", at: to }]);
+      check(succeeded(third), json(third));
+      await nothingDown(bench, "after letting go in the third call");
+      const got = await bench.received(window);
+      const releases = got.filter((one) => one.kind === "button-release");
+      check(presses(got).length === 1 && near(presses(got)[0]!, from), `pressed ${json(presses(got))}, not once at ${json(from)}`);
+      check(releases.length === 1 && near(releases[0]!, to), `released ${json(releases)}, not once at ${json(to)}`);
+      check(bench.driver.held() === undefined, `the driver still says ${json(bench.driver.held())} is held`);
+    },
+  },
+  {
+    id: "hold-idle",
+    title: "lets go of a held button where it went down, after its idle time with no call",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      await bench.clear();
+      const from = centre(window.box, -100, -50);
+      await pressAndHold(bench, from, 600);
+      const moved = await runHolding(bench, [{ type: "move", at: centre(window.box, 100, 50) }], 600);
+      check(succeeded(moved) && (await bench.pressed()).buttons.includes(1), `moving with it held: ${json(moved)}`);
+      const took = await untilNothingDown(bench, 3_500);
+      check(took !== undefined, "the button was still down 3.5 s after the last call, with an idle time of 0.6 s");
+      await letGoAtOrigin(bench, window, from, "after the idle time");
+      check((await bench.received(window)).some((one) => one.kind === "key-press" && one.keysym === "Escape"), "no Escape was pressed before letting go away from the origin");
+    },
+  },
+  {
+    id: "hold-refusal",
+    title: "while a button is held, refuses anything but a move, a wait or its release, and lets go where it went down",
+    async run(bench) {
+      const mine = await bench.open("in", LEFT);
+      const theirs = await bench.open("out", RIGHT);
+      await bench.focus(mine);
+      await bench.clear();
+      const from = centre(mine.box, -100, -50);
+      await pressAndHold(bench, from, 5_000);
+      await runHolding(bench, [{ type: "move", at: centre(mine.box, 100, 50) }], 5_000);
+      const click = await run(bench, [{ type: "click", at: centre(mine.box), button: "left", count: 1, modifiers: [] }]);
+      check(click[0]!.status === "refused" && click[0]!.code === OUTCOME_CODES.buttonHeld, `a click with the button held: ${json(click)}`);
+      await nothingDown(bench, "after the refused click");
+      check(presses(await bench.received(mine)).length === 1, `pressed ${json(presses(await bench.received(mine)))}: the click went through`);
+      await letGoAtOrigin(bench, mine, from, "after the refused click");
+      check(presses(await bench.received(theirs)).length === 0, "the other application received a press");
+    },
+  },
+  {
+    id: "hold-stop",
+    title: "lets go of a held button where it went down when stopped between calls",
+    needs: ["stop"],
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      await bench.clear();
+      const from = centre(window.box, -100, -50);
+      await pressAndHold(bench, from, 10_000);
+      await runHolding(bench, [{ type: "move", at: centre(window.box, 100, 50) }], 10_000);
+      await bench.stop!();
+      const took = await untilNothingDown(bench, 3_000);
+      check(took !== undefined && took < 2_200, `the button was still down ${took === undefined ? "3 s" : `${String(took)} ms`} after a stop between calls`);
+      await letGoAtOrigin(bench, window, from, "after the stop");
+    },
+  },
+  {
+    id: "hold-disconnect",
+    title: "lets go of a held button where it went down when its owner goes away between calls",
+    needs: ["disconnect"],
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      await bench.clear();
+      const from = centre(window.box, -100, -50);
+      await pressAndHold(bench, from, 10_000);
+      await runHolding(bench, [{ type: "move", at: centre(window.box, 100, 50) }], 10_000);
+      await bench.disconnect!();
+      const took = await untilNothingDown(bench, 3_000);
+      check(took !== undefined, "the button was still down 3 s after the owner went away");
+      await letGoAtOrigin(bench, window, from, "after the owner went away");
+    },
+  },
+  {
+    id: "hold-not-held",
+    title: "refuses letting go of a button that is not down, and sends nothing",
+    async run(bench) {
+      const window = await bench.open("in", LEFT);
+      await bench.focus(window);
+      await bench.clear();
+      const outcomes = await run(bench, [{ type: "up", button: "left", at: centre(window.box) }]);
+      check(outcomes[0]!.status === "refused" && outcomes[0]!.code === OUTCOME_CODES.notHeld, `letting go of a button that is not down: ${json(outcomes)}`);
+      const got = (await bench.received(window)).filter((one) => one.kind !== "motion");
+      check(got.length === 0, `the window received ${json(got)}`);
     },
   },
   /* ── beyond a window's box (W3A-11; design §11.4, §12.4) ── */

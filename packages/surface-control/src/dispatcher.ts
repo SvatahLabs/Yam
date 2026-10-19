@@ -243,6 +243,8 @@ function heldByAnother(
   requestId: string,
   operationName: string,
 ): Record<string, unknown> | undefined {
+  const pressing = buttonHeldByAnother(ctx, session, requestId, operationName);
+  if (pressing !== undefined) return pressing;
   const held = ctx.coordination?.getControl(ctx.sessions.targetKeyOf(session));
   const me = holder ?? DEFAULT_HOLDER;
   if (held === undefined || held.holder === me) return undefined;
@@ -259,6 +261,31 @@ function heldByAnother(
     `"${held.holder}" holds this target. Take control to act on it.`,
     { holder: held.holder, since: new Date(held.since).toISOString() },
   );
+}
+
+/**
+ * Refuse a mutation on a screen where another session holds a mouse button
+ * down across calls (CA-K11): a click or a key now would land in the middle of
+ * its drag. The hold is short — let go after ten seconds with no call — so the
+ * caller is told to wait, and who holds it.
+ */
+function buttonHeldByAnother(ctx: DispatchContext, session: string, requestId: string, operationName: string): Record<string, unknown> | undefined {
+  const targetKey = ctx.sessions.targetKeyOf(session);
+  for (const other of ctx.sessions.list()) {
+    if (other.sessionId === session || ctx.sessions.targetKeyOf(other.sessionId) !== targetKey) continue;
+    const pressed = ctx.sessions.get(other.sessionId)?.surface.heldButton?.();
+    if (pressed === undefined) continue;
+    const holder = other.owner?.label ?? "another session";
+    ctx.events?.emit({ sessionId: session, kind: "lease.refused", operationName, data: { holder, held: pressed.button } });
+    return refusedEnvelope(
+      requestId,
+      session,
+      "CONTROL_BUSY",
+      `"${holder}" is holding the ${pressed.button} mouse button down on this screen, in the middle of a drag. Wait a few seconds for it to let go, then try again.`,
+      { holder, held: pressed.button },
+    );
+  }
+  return undefined;
 }
 
 export async function dispatchTargets(

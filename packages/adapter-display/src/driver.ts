@@ -21,6 +21,17 @@
  * - `close()`: a driver owns a helper process, and its owner ends it.
  * - `clipboard` and `watchPhysical` are left out: they are P1 (CA-D04,
  *   CA-D06), and nothing in this wave would call them.
+ * - A button held across calls (CA-K11; W3B-07, the owner's answer of
+ *   2026-10-17): a batch that asks to (`hold`) leaves a mouse button its
+ *   `down` pressed, and its own `up` did not let go of, down for the next
+ *   call; `held()` says which, and where it went down. The driver keeps the
+ *   bounds itself, so they hold while its owner's loop is blocked: it lets go
+ *   after `hold.idleMs` with no request, on a stop, when its owner goes away,
+ *   on `release()`, and on any event of a later batch that is refused or that
+ *   is not a move, a wait or the `up`. Each lets go as a refused drag does
+ *   (design §12.1): back where the button went down, Escape where the keys
+ *   would reach an application in scope, and the release there, so no bound
+ *   becomes a drop.
  *
  * A batch reaches a driver resolved: every point in display units and on the
  * display, every key a keysym, every chord checked against `input.system`
@@ -89,6 +100,20 @@ export interface DriverBatch {
   readonly guard: GuardSet;
   /** Milliseconds between typed characters (design §12.1: 8). */
   readonly typingDelayMs?: number;
+  /**
+   * Keep a mouse button this batch pressed with `down`, and did not let go
+   * of, down when the batch succeeds (CA-K11), until `idleMs` pass with no
+   * request reaching the driver, or another bound lets go first. Absent:
+   * everything is let go as the batch ends (CC-05).
+   */
+  readonly hold?: { readonly idleMs: number };
+}
+
+/** A mouse button a batch left down for the next call (CA-K11). */
+export interface Held {
+  readonly button: PointerButtonName;
+  /** Where it went down: where every bound lets go of it. */
+  readonly origin: DisplayPoint;
 }
 
 /** What each event came to: the schema's outcome. */
@@ -134,6 +159,10 @@ export const OUTCOME_CODES = {
   noKey: "CANNOT_TYPE",
   modifierHeld: "KEY_HELD",
   stopped: "ACCESS_STOPPED",
+  /** A button is held across calls, and this event is not a move, a wait or its release (CA-K11). */
+  buttonHeld: "BUTTON_HELD",
+  /** An `up` with that button not down: nothing to let go of (CA-K11). */
+  notHeld: "NOT_HELD",
   cancelled: "CANCELLED",
   offDisplay: "OFF_DISPLAY",
   failed: "DRIVER_FAILED",
@@ -145,11 +174,15 @@ export interface DisplayDriver extends FrameSource {
   /**
    * Run a batch: in order, each event checked against the guard where it is
    * injected, stopping at the first failure or refusal; every key and button
-   * pressed is released before it answers (CC-05). Two calls on one driver
-   * run one after the other, never interleaved.
+   * pressed is released before it answers (CC-05), except, with `hold`, a
+   * button its `down` pressed and that is still down when it succeeds
+   * (CA-K11). Two calls on one driver run one after the other, never
+   * interleaved.
    */
   run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]>;
-  /** Release everything in the pressed set. */
+  /** What the last batch left down for the next call, while it still is (CA-K11). */
+  held(): Held | undefined;
+  /** Release everything in the pressed set; a held button after a move, at its origin (design §12.1). */
   release(): Promise<Released>;
   focused(): Promise<WindowInfo | undefined>;
   hitTest(point: DisplayPoint): Promise<HitTest>;

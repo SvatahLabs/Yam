@@ -30,7 +30,7 @@ import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
-import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type HitTest, type Released, type StopChord } from "../driver.js";
+import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
 import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
 import { X11_HELPER } from "./x11-helper.js";
 
@@ -118,6 +118,8 @@ class Helper {
   readonly mirror = new Set<string>();
   /** What each of those is called, as the helper named it: "Shift_L", "button 1". */
   readonly names = new Map<string, string>();
+  /** Where each button in the mirror went down, "b1" → [x, y]: where whoever lets go for it does (W3B-68's residual). */
+  readonly origins = new Map<string, readonly [number, number]>();
   /** The event of the running batch the helper last said it started. */
   current = 0;
   /** Once it is gone holding something: whether the replacement let go of it (design §8), when that is known. */
@@ -199,13 +201,20 @@ class Helper {
       if (typeof message["n"] === "string") this.names.set(message["p"], message["n"]);
       return;
     }
+    if (typeof message["d"] === "string" && Array.isArray(message["o"])) {
+      const [x, y] = message["o"] as number[];
+      if (typeof x === "number" && typeof y === "number") this.origins.set(message["d"], [x, y]);
+      return;
+    }
     if (typeof message["r"] === "string") {
       if (message["r"] === "*") {
         this.mirror.clear();
         this.names.clear();
+        this.origins.clear();
       } else {
         this.mirror.delete(message["r"]);
         this.names.delete(message["r"]);
+        this.origins.delete(message["r"]);
       }
       return;
     }
@@ -276,6 +285,8 @@ export class X11Driver implements DisplayDriver {
   private lettingGo: Promise<unknown> | undefined;
   /** What each replacement let go of, for a test to read. */
   readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
+  /** What the last batch left down for the next call, as the helper said (CA-K11). */
+  private holding: Held | undefined;
 
   constructor(private readonly options: X11DriverOptions = {}) {}
 
@@ -291,7 +302,12 @@ export class X11Driver implements DisplayDriver {
     const named = (prefix: string): string[] => [...mirror].filter((one) => one.startsWith(prefix)).map((one) => gone.names.get(one) ?? one);
     // The dead helper's own note of the same presses (W3A-30), which the replacement removes once it has let go.
     const note = this.options.stateDir === undefined || gone.pid === undefined ? undefined : join(this.options.stateDir, "x11-pressed", `${String(gone.pid)}.json`);
-    const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons }, ...(note === undefined ? {} : { note }) };
+    // A dragged button goes back to where it went down first, so letting go is no drop (W3B-68's residual; CA-K11).
+    const origins = Object.fromEntries(buttons.flatMap((button) => {
+      const at = gone.origins.get(`b${String(button)}`);
+      return at === undefined ? [] : [[String(button), [at[0], at[1]]]];
+    }));
+    const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons, origins }, ...(note === undefined ? {} : { note }) };
     return new Promise<boolean>((done) => {
       const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
       let killed = false;
@@ -381,11 +397,14 @@ export class X11Driver implements DisplayDriver {
       });
       const helper = new Helper(child, this.options.watchdogMs ?? WATCHDOG_MS, (gone) => {
         if (this.helper === gone) this.helper = undefined;
+        this.holding = undefined;
         // A helper that hung or died holding something: a replacement lets go of it (design §8; W3A-01).
         if (gone.mirror.size > 0) this.lettingGo = gone.letGo = this.releaseFor(python, gone);
       });
       helper.onEvent = (event) => {
         if (event["event"] === "stop-chord") this.stopListener?.();
+        // Whatever the helper let go of of its own accord — a bound, a stop — nothing is held any more (CA-K11).
+        if (event["event"] === "stop-chord" || event["event"] === "stopped" || event["event"] === "let-go") this.holding = undefined;
       };
       const hello = (await helper.waitHello()) as unknown as X11Hello;
       if (hello.ok !== true) {
@@ -495,12 +514,16 @@ export class X11Driver implements DisplayDriver {
      * which then ran whole (W3A-86).
      */
     const run = helper.reserve();
+    // A batch that runs settles what is held: the helper says, as it answers, what it left down (CA-K11).
+    this.holding = undefined;
     const cancel = (): void => void helper.send({ op: "cancel", run }).catch(() => undefined);
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
-      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8 }, run);
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }) }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
+      const held = Array.isArray(answer["held"]) ? (answer["held"] as Array<{ button: PointerButtonName; origin: { x: number; y: number } }>)[0] : undefined;
+      if (held !== undefined && !helper.exited) this.holding = { button: held.button, origin: { x: held.origin.x, y: held.origin.y } };
       return answer["outcomes"] as DriverOutcome[];
     } catch (error) {
       reached = helper.current;
@@ -514,7 +537,12 @@ export class X11Driver implements DisplayDriver {
     }
   }
 
+  held(): Held | undefined {
+    return this.helper === undefined || this.helper.exited ? undefined : this.holding;
+  }
+
   async release(): Promise<Released> {
+    this.holding = undefined;
     if (this.helper === undefined || this.helper.exited) return { keys: [], buttons: [] };
     const answer = await this.helper.control("release");
     return (answer["released"] as Released | undefined) ?? { keys: [], buttons: [] };

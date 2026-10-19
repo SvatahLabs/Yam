@@ -20,15 +20,15 @@
  * whole server.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readlinkSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { writePolicy, type Grant } from "@svatah/yam-surface-control";
+import { signalHelpers, writePolicy, writeResume, writeStop, type Grant } from "@svatah/yam-surface-control";
 import { startHttpMcp } from "../src/http.js";
-import { OracleClient, serverPressed, x11Here, type OracleEvent } from "./fixtures/x11-oracle.js";
+import { DND_CLIENT, OracleClient, serverPressed, x11Here, type OracleEvent } from "./fixtures/x11-oracle.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const here = x11Here();
@@ -248,5 +248,153 @@ describe.skipIf(!here.ready)(`the seventeen on an X server (CA-K06)${here.ready 
     await new Promise((done) => setTimeout(done, 6500));
     const typed = (await logged()).filter((one) => one.kind === "key-press" && one.char !== undefined).map((one) => one.char).join("");
     expect(typed).toBe("");
+  }, 120_000);
+});
+
+/*
+ * CA-K11 (W3B-07, the owner's answer of 2026-10-17): the button
+ * computer_left_mouse_down presses stays down into the next calls, so a drag
+ * an agent builds from computer_left_mouse_down, computer_mouse_move and
+ * computer_left_mouse_up drops where it was let go — judged by dnd-client.py,
+ * a toolkit's drag of the suite's own, by where its drop went. And each bound
+ * lets go of it where it was pressed: nothing dropped, and nothing down by
+ * `xinput query-state`.
+ */
+describe.skipIf(!here.ready)(`a drag across calls, on an X server (CA-K11)${here.ready ? "" : ` — skipped: ${here.why ?? ""}`}`, () => {
+  let source: OracleClient;
+  let target: OracleClient;
+  let from: { x: number; y: number };
+  let to: { x: number; y: number };
+  const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+  const load = (): string => {
+    try {
+      return readFileSync("/proc/loadavg", "utf8").split(" ").slice(0, 3).join(" ");
+    } catch {
+      return "?";
+    }
+  };
+
+  beforeAll(async () => {
+    if (!here.ready) return;
+    [source, target] = await Promise.all([OracleClient.start(here.display!, DND_CLIENT), OracleClient.start(here.display!, DND_CLIENT)]);
+    const opened = async (client: OracleClient, box: number[], role: string): Promise<{ x: number; y: number }> => {
+      const one = await client.ask<{ id: string }>({ op: "open", box, role });
+      await sleep(300);
+      const where = await client.ask<{ x: number; y: number }>({ op: "where", id: one.id });
+      return { x: where.x + Math.floor(box[2]! / 2), y: where.y + Math.floor(box[3]! / 2) };
+    };
+    from = await opened(source, [560, 80, 300, 200], "source");
+    to = await opened(target, [560, 420, 300, 200], "target");
+  }, 60_000);
+
+  afterAll(async () => {
+    await source?.end();
+    await target?.end();
+  });
+
+  const drops = async (): Promise<unknown[]> => {
+    await sleep(200);
+    return (await target.ask<{ events: Array<{ kind: string }> }>({ op: "log" })).events.filter((one) => one.kind === "drop");
+  };
+  const clear = async (): Promise<void> => {
+    for (const one of [source, target]) await one.ask({ op: "clear" });
+  };
+  /** The button down on the source and the pointer over the target, through computer_* alone; answers the client and how to point. */
+  async function heldOverTarget(client?: Client): Promise<{ client: Client; point: (p: { x: number; y: number }) => [number, number] }> {
+    const agent = client ?? (await stdioClient());
+    const shot = envelopeOf(await use(agent, "computer_screenshot"));
+    expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+    const frame = shot.result!.frame!;
+    const point = (p: { x: number; y: number }): [number, number] => [Math.round((p.x - frame.origin.x) / frame.scale), Math.round((p.y - frame.origin.y) / frame.scale)];
+    await clear();
+    await use(agent, "computer_mouse_move", { coordinate: point(from), screenshot: false });
+    const down = await use(agent, "computer_left_mouse_down", { screenshot: false });
+    expect(envelopeOf(down).status, JSON.stringify(envelopeOf(down))).toBe("succeeded");
+    // The answer says the button is down, what may come, and when it is let go.
+    expect(down.content.some((one) => one.type === "text" && /The left mouse button is still down\..*10 seconds/.test(one.text ?? "")), JSON.stringify(down.content)).toBe(true);
+    expect(serverPressed(here.display!).buttons).toEqual([1]);
+    // A step within the source first (the gap between the two windows is the root, where no move may go), then the target.
+    const half = await use(agent, "computer_mouse_move", { coordinate: point({ x: from.x + 60, y: from.y + 50 }), screenshot: false });
+    expect(envelopeOf(half).status, JSON.stringify(envelopeOf(half))).toBe("succeeded");
+    expect(serverPressed(here.display!).buttons).toEqual([1]);
+    const over = await use(agent, "computer_mouse_move", { coordinate: point(to), screenshot: false });
+    expect(envelopeOf(over).status, JSON.stringify(envelopeOf(over))).toBe("succeeded");
+    expect(serverPressed(here.display!).buttons).toEqual([1]);
+    return { client: agent, point };
+  }
+  /** Nothing down by the server's word within `ms`; answers how long it took. */
+  async function letGoWithin(ms: number): Promise<number> {
+    const started = Date.now();
+    while (Date.now() - started < ms) {
+      const now = serverPressed(here.display!);
+      if (now.keys.length === 0 && now.buttons.length === 0) return Date.now() - started;
+      await sleep(50);
+    }
+    throw new Error(`still down ${String(ms)} ms on: ${JSON.stringify(serverPressed(here.display!))}`);
+  }
+
+  it("drops where computer_left_mouse_up lets go, after moves in calls of their own", async () => {
+    const { client } = await heldOverTarget();
+    const up = await use(client, "computer_left_mouse_up", { screenshot: false });
+    expect(envelopeOf(up).status, JSON.stringify(envelopeOf(up))).toBe("succeeded");
+    expect(await drops()).toHaveLength(1);
+    expect(serverPressed(here.display!)).toEqual({ keys: [], buttons: [] });
+    // And a lone up, with nothing down, is refused and sends nothing.
+    const again = envelopeOf(await use(client, "computer_left_mouse_up", { screenshot: false }));
+    expect(again.status).toBe("refused");
+    expect(JSON.stringify(again)).toContain("NOT_HELD");
+  }, 120_000);
+
+  it("lets go where it was pressed after 10 s with no call, and nothing drops", async () => {
+    await heldOverTarget();
+    const quiet = Date.now();
+    const took = await letGoWithin(14_000);
+    process.stderr.write(`[CA-K11] idle let go ${String(took)} ms after the last check, ${String(Date.now() - quiet)} ms in all (load ${load()})\n`);
+    expect(Date.now() - quiet).toBeGreaterThanOrEqual(8_500);
+    expect(await drops()).toEqual([]);
+  }, 120_000);
+
+  it("lets go where it was pressed when anything but a move, a wait or the up comes, and refuses it", async () => {
+    const { client } = await heldOverTarget();
+    const typed = envelopeOf(await use(client, "computer_type", { text: "x", screenshot: false }));
+    expect(typed.status).toBe("refused");
+    expect(JSON.stringify(typed)).toContain("BUTTON_HELD");
+    await letGoWithin(2_000);
+    expect(await drops()).toEqual([]);
+  }, 120_000);
+
+  it("refuses another agent's click while the button is down, naming the holder", async () => {
+    const { client, point } = await heldOverTarget();
+    const other = await stdioClient();
+    await use(other, "computer_screenshot");
+    const busy = envelopeOf(await use(other, "computer_left_click", { coordinate: point(to), screenshot: false }));
+    expect(busy.status).toBe("refused");
+    expect(busy.error?.code).toBe("CONTROL_BUSY");
+    expect(serverPressed(here.display!).buttons).toEqual([1]);
+    await use(client, "computer_left_mouse_up", { screenshot: false });
+    expect(await drops()).toHaveLength(1);
+  }, 120_000);
+
+  it("lets go where it was pressed when the agent goes away, and nothing drops", async () => {
+    const { client } = await heldOverTarget();
+    await client.close();
+    const took = await letGoWithin(5_000);
+    process.stderr.write(`[CA-K11] disconnect let go in ${String(took)} ms (load ${load()})\n`);
+    expect(await drops()).toEqual([]);
+  }, 120_000);
+
+  // Last: a stop of everyone takes back the person's grants for a while (design §8 step 4; W2U-06), so nothing after it here would be allowed.
+  it("lets go where it was pressed on a stop between calls, as yam stop sends one, and nothing drops", async () => {
+    const state = String(process.env["YAM_BROKER_STATE_DIR"]);
+    await heldOverTarget();
+    try {
+      writeStop(state, { by: "the CA-K11 suite" });
+      await signalHelpers(state);
+      const took = await letGoWithin(2_500);
+      process.stderr.write(`[CA-K11] stop let go in ${String(took)} ms (load ${load()})\n`);
+      expect(await drops()).toEqual([]);
+    } finally {
+      writeResume(state, {});
+    }
   }, 120_000);
 });

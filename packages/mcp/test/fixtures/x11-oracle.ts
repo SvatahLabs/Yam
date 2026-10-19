@@ -13,6 +13,8 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ORACLE_CLIENT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "adapter-display", "test", "x11", "oracle-client.py");
+/** The suite's drag and drop client (W3A-33): a source that drags as a toolkit does, and targets that log each drop. */
+export const DND_CLIENT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "adapter-display", "test", "x11", "dnd-client.py");
 const PYTHON = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"].find((one) => existsSync(one));
 
 /** Whether this run is the X11 suite's, on a server of its own, and if not, why. */
@@ -43,9 +45,10 @@ export class OracleClient {
     child.stderr.on("data", (chunk) => process.stderr.write(`[oracle ${String(child.pid)}] ${String(chunk)}`));
   }
 
-  static async start(display: string): Promise<OracleClient> {
+  /** The oracle client, or another of the suite's clients that speaks the same lines (`DND_CLIENT`). */
+  static async start(display: string, script = ORACLE_CLIENT): Promise<OracleClient> {
     const env = { DISPLAY: display, PATH: "/usr/bin:/bin", ...(process.env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: process.env["XAUTHORITY"] }) };
-    const client = new OracleClient(spawn(PYTHON ?? "python3", ["-I", ORACLE_CLIENT], { env, stdio: ["pipe", "pipe", "pipe"] }));
+    const client = new OracleClient(spawn(PYTHON ?? "python3", ["-I", script], { env, stdio: ["pipe", "pipe", "pipe"] }));
     const ready = JSON.parse(await client.next()) as { ready: boolean; pid: number; error?: string };
     if (!ready.ready) throw new Error(`the oracle client could not reach ${display}: ${ready.error ?? ""}`);
     client.pid = ready.pid;
