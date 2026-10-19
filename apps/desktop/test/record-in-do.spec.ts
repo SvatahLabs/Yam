@@ -24,6 +24,8 @@ const ROOT = join(APP_DIR, "..", "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "bin.js");
 const PROFILE_DIR = join(tmpdir(), `yam-profile-record-${String(process.pid)}`);
 const BROKER_STATE_DIR = join(tmpdir(), `yam-broker-record-${String(process.pid)}`);
+// The probe's projects are trusted here, never in the person's own store (it had written 20 temp paths there).
+const TRUST_STORE = join(BROKER_STATE_DIR, "trusted-projects.json");
 const DEBUG_PORT = 9417;
 const PROBE_DIR = process.env["PROBE_DIR"] ?? mkdtempSync(join(tmpdir(), "yam-probe-record-app-"));
 
@@ -152,7 +154,7 @@ test.beforeAll(async () => {
   sample = await startSampleWeb();
   project = mkdtempSync(join(tmpdir(), "yam-record-app-"));
   // As the app makes a project of a chosen folder (`initArguments`).
-  const init = spawnSync(process.execPath, [CLI, "init", project, "--yes"], { encoding: "utf8", env: { ...process.env, YAM_BROKER_STATE_DIR: BROKER_STATE_DIR } });
+  const init = spawnSync(process.execPath, [CLI, "init", project, "--yes"], { encoding: "utf8", env: { ...process.env, YAM_BROKER_STATE_DIR: BROKER_STATE_DIR, YAM_TRUST_STORE: TRUST_STORE } });
   note(`init: ${String(init.status)} ${init.stderr.slice(-200).replace(/\s+/g, " ")}`);
 
   rmSync(PROFILE_DIR, { recursive: true, force: true });
@@ -167,6 +169,7 @@ test.beforeAll(async () => {
       ...process.env,
       YAM_APP_PROJECT: project,
       YAM_BROKER_STATE_DIR: BROKER_STATE_DIR,
+      YAM_TRUST_STORE: TRUST_STORE,
       YAM_STOP_REGISTRY: join(BROKER_STATE_DIR, "registry"),
       YAM_TEST_REGISTRY: join(BROKER_STATE_DIR, "registry"),
       YAM_CLI: CLI,
