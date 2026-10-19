@@ -257,6 +257,8 @@ export class DisplaySurface implements AgentSurface {
     const frame = this.frameFor(request.frame, monitors);
     if ("stale" in frame) {
       const { code, message, next, details } = frame.stale;
+      // Any refusal lets go of a held button, at its origin, before it is answered (CA-K11; W4-02).
+      await this.letGo("refused");
       return {
         outcomes: request.events.map((event, index) =>
           index === 0 ? { index, type: event.type, status: "refused" as const, code, reason: message, next, details } : { index, type: event.type, status: "not-run" as const },
@@ -265,6 +267,13 @@ export class DisplaySurface implements AgentSurface {
       };
     }
     const ran = await runInput(driver, request.events, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }), guard, rate: this.rate, holdMs: HELD_IDLE_MS }, options.signal);
+    /*
+     * A refusal or a failure lets go of a held button at its origin before
+     * the surface answers, the driver's own or one it never saw — the rate,
+     * a point off the display (CA-K11; W4-02) — and the answer then says
+     * nothing is held.
+     */
+    if (ran.outcomes.some((one) => one.status === "refused" || one.status === "failed")) await this.letGo("refused");
     const held = driver.held();
     clearTimeout(this.heldClock);
     this.heldClock = undefined;

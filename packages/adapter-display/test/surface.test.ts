@@ -233,6 +233,27 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
     }
   });
 
+  /*
+   * W4-02. A refusal before the driver ran — a stale frame, the rate, a point
+   * off the display — left the button down in the driver, started the idle
+   * clock again, and the refused result still said `held`, so the agent was
+   * told the button was still down. Any refusal lets go, at the origin, before
+   * the surface answers, and a refused result says nothing is held.
+   */
+  it.each([
+    ["a point off the display", (frame: string) => ({ frame, events: [{ type: "move" as const, at: { x: 99_999, y: 99_999 } }] })],
+    ["a frame no longer known", (_frame: string) => ({ frame: "f-gone", events: [{ type: "move" as const, at: { x: 300, y: 300 } }] })],
+  ])("lets go at the origin on a refusal the driver never saw (%s), and the refusal does not say it is held (W4-02)", async (_name, make) => {
+    const { screen, surface, frame } = await holding();
+    await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+    const refused = await surface.input(make(frame.id), { guard: onlyEditor });
+    expect(refused.outcomes[0]?.status).toBe("refused");
+    expect(refused.held).toBeUndefined();
+    expect(surface.heldButton()).toBeUndefined();
+    expect(screen.pressed().buttons).toEqual([]);
+    expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[100, 100]]);
+  });
+
   it("refuses a lone up with nothing down, and sends nothing", async () => {
     const { screen, surface, frame } = await holding();
     const before = screen.log.length;
