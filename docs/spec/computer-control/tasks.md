@@ -89,14 +89,19 @@ Requirements in scope: CC-05–CC-09, CC-13, CC-14, CC-21, PA-06 (confirmations)
 
 ## Wave 4 — macOS, Windows, and a person's hand
 
-- [ ] **CA-D01 · P0 · Spike — The macOS helper.** Requirement: CC-15. Answer design §13.3's questions with measurements; record the decision and its evidence under `spikes/`. **Done:** the owner has decided D9 on evidence. Depends: CA-K03.
-- [ ] **CA-D02 · P0 · Driver — macOS.** Requirements: CC-03, CC-04, CC-06, CC-09, CC-15, CC-17. The chosen helper; keys posted to the granted process; focus from the system-wide accessibility element; TCC rows and the responsible process; computer control refused unless the holder is Yam; `adopt-broker`; Secure Event Input refusal; masking from the window server's list. **Done:** the conformance suite passes on a provisioned macOS runner at 2.0 scale; scenario 8 passes. Depends: CA-D01, CA-U06.
-- [ ] **CA-D03 · P1 · Driver — Windows.** Requirements: CC-03, CC-04, CC-06, CC-15, CC-17, PA-02. The PowerShell helper; per-monitor DPI awareness; integrity refusals; the post-injection re-check; process verification for the handshake, which makes a proven terminal possible on Windows. **Done:** conformance on a Windows runner at 1.5 scale; an elevated window is refused with that reason; PA-02's cases pass on Windows. Depends: CA-K03.
+Requirements in scope *(draft, for the owner to correct)*: CC-03, CC-04, CC-05 (a button held across calls), CC-06, CC-09, CC-10, CC-11, CC-12, CC-14, CC-15 (macOS), CC-16, CC-17 (macOS at 2.0), CC-18, PA-02 (macOS), PA-12, PA-18, PA-19. Decisions: D9 (the owner, 2026-10-18: JXA now, a signed Swift helper later). **macOS first; Windows later** (the owner, 2026-10-17): every check that injects on macOS runs in a macOS virtual machine on this Mac, restored from a snapshot before each run; CA-D03 and the Windows halves of CA-D04 to CA-D06 wait for a Windows machine or CI.
+
+- [ ] **CA-K11 · P0 · Core — A button held across calls, bounded.** Requirements: CC-05, CC-14. W3B-07 (the owner, 2026-10-17): `computer_left_mouse_down` says it keeps the button down, and today every batch lets go before it answers. A drag an agent builds from `computer_left_mouse_down`, `computer_mouse_move` and `computer_left_mouse_up` holds the button across calls; it is let go after 10 s with no call, on disconnect, on a stop and on any refusal, kept by the broker and by the helper so it holds while the broker's loop is blocked, and recorded in the pressed note so the watchdog, the release-only replacement and a broker that starts again let go of it. Another principal's call on that display is refused `CONTROL_BUSY` while it is down. Design §12.1 and §14.3, the tool descriptions, `DisplayDriver`'s contract and CC-05 amended in the same commit. **Done:** on Xvfb, with a window manager and without, through MCP: a drag across calls drops where it was released (dnd-client.py, the oracle page); each bound lets go with nothing left down by `xinput query-state` and nothing dropped; a `DRIVER_CASES` case for the hold and its bounds, with its broken fake. It is a K task because it is the core's — the broker, MCP's tools, §12 and the contract every platform inherits — built and proved on X11 first. Depends: CA-K05, CA-K06.
+- [ ] **CA-D01 · P0 · Spike — The macOS helper.** Requirement: CC-15. Answer design §13.3's questions with measurements; record the decision and its evidence under `spikes/`. **Done:** the owner has decided D9 on evidence *(answered 2026-10-18 before the spike: JXA now, Swift later; the spike measures §13.3's questions in the virtual machine and the owner is asked again only if JXA cannot do one)*. Depends: CA-K03.
+- [ ] **CA-D02 · P0 · Driver — macOS.** Requirements: CC-03, CC-04, CC-06, CC-09, CC-15, CC-17. The chosen helper; keys posted to the granted process; focus from the system-wide accessibility element; TCC rows and the responsible process; computer control refused unless the holder is Yam; `adopt-broker`; Secure Event Input refusal; masking from the window server's list. **Done:** the conformance suite passes on a provisioned macOS runner at 2.0 scale *(in wave 4, a macOS virtual machine on this Mac at 2.0; a real Mac's hardware is wave 5's)*; scenario 8 passes. Depends: CA-D01, CA-U06, CA-K11.
+- [ ] **CA-D03 · P1 · Driver — Windows.** Requirements: CC-03, CC-04, CC-06, CC-15, CC-17, PA-02. The PowerShell helper; per-monitor DPI awareness; integrity refusals; the post-injection re-check; process verification for the handshake, which makes a proven terminal possible on Windows. **Done:** conformance on a Windows runner at 1.5 scale; an elevated window is refused with that reason; PA-02's cases pass on Windows. Depends: CA-K03. *Waits for a Windows machine or CI (the owner, 2026-10-17): NOT RUN in wave 4, and not ticked.*
 - [ ] **CA-D04 · P1 · Presence — A person's hand wins.** Requirement: CC-16. Physical-input detection per platform, pause, release of agent-held modifiers, `CONTROL_BUSY` naming the person, and "not detectable here" where it is not. **Done:** CC-16's acceptance on each platform that claims it. Depends: CA-K04, CA-D02.
 - [ ] **CA-D05 · P1 · App — The overlay.** Requirement: PA-19. Skipped by window id in hit-testing and masking; content protection on macOS and Windows; hidden during screenshots on a composited X11 desktop; reported unavailable on an X server without a compositor. **Done:** PA-19's acceptance on macOS and on a composited Linux desktop; Xvfb reports it unavailable. Depends: CA-U04, CA-D02.
 - [ ] **CA-D06 · P1 · Operations — Clipboard, windows, points.** Requirements: CC-10, CC-11, CC-12. **Done:** each acceptance on Linux and macOS, Windows when CA-D03 lands. Depends: CA-K05.
 - [ ] **CA-D07 · P1 · Displays — More than one.** Requirement: CC-18. **Done:** CC-18's acceptance on a virtual two-monitor X server and a real one where provisioned. Depends: CA-K04.
 - [ ] **CA-D08 · P1 · MCP — Consent the protocol can carry.** Requirement: PA-18. **Done:** PA-18's acceptance. Depends: CA-F06.
+
+**Wave 4 gate** *(draft, for the owner to correct)*: on macOS, in a virtual machine at 2.0, an agent controls the computer through MCP only while Yam holds the OS permission, only where granted and only while watched, is refused everywhere else in a person's words, can be stopped within budget with nothing left pressed, and gives way to a person's hand; on Linux X11 a button held across calls is let go within its bounds — all shown by oracles Yam does not write. Windows is not claimed.
 
 ## Wave 5 — Prove it, then say so
 
@@ -112,11 +117,11 @@ Requirements in scope: CC-05–CC-09, CC-13, CC-14, CC-21, PA-06 (confirmations)
 |---|---|
 | CC-01, CC-02 | CA-K01, CA-K02, CA-K05, CA-F10 (screenshot store) |
 | CC-03, CC-04 | CA-K03, CA-K04, CA-D02, CA-D03 |
-| CC-05 | CA-K01, CA-K03, CA-K04, CA-K05 |
+| CC-05 | CA-K01, CA-K03, CA-K04, CA-K05, CA-K11 |
 | CC-06, CC-07, CC-08, CC-09 | CA-F04 (exclusions in every adapter), CA-K02, CA-K04, CA-K05, CA-D02 |
 | CC-10, CC-11, CC-12 | CA-K09, CA-D06 |
 | CC-13 | CA-K07 |
-| CC-14 | CA-K01, CA-K06, CA-V02, CA-V03 |
+| CC-14 | CA-K01, CA-K06, CA-K11, CA-V02, CA-V03 |
 | CC-15 | CA-U06, CA-K04, CA-K08, CA-D01–CA-D03 |
 | CC-16 | CA-D04 |
 | CC-17, CC-18 | CA-K02, CA-D02, CA-D03, CA-D07 |
