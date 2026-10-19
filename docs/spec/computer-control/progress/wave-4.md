@@ -50,3 +50,27 @@ Recorded before this session and not asked again: macOS first and Windows later,
 - The fault suite's two mutations of the release at a batch's end looked for the line the hold changed.
 
 **Deviations and known gaps.** arm64 only, as above. The broker's clock is 11 s, a second behind the helper's, so the helper's is the one seen on X11; a macOS or Windows helper must keep its own (CA-D02's contract). The owner's folder (`owner-yam-folder-k11-after-units.txt`) had changed since wave 3b's verification by the owner's own use of the packaged app (its broker since 16:34, its audit entries by "You (Yam)"), not by this session's tests, which each use a state directory of their own; that listing is wave 4's baseline.
+
+**The gate at `51c49614`** (`gate-51c49614/`, `gate.sh` as wave 3b's verification ran it): every step exited 0 — install 4 s, browsers 1 s, build 22 s, typecheck 15 s, test 536 s (apps/desktop 440 passed and 1 skipped; tools/repo-checks 1401 passed), lint 8 s, docs 2 s, licenses 1 s, clients 0 s, status clean; load 3.16 2.72 4.54 at the start, 3.98 6.07 5.68 after the tests.
+
+### CA-D01 — the macOS helper spike
+
+**Status.** Done — the commit "CA-D01: the macOS helper spike, measured in a macOS 26 guest" on `computer-control-wave-4`. The record is [spikes/macos-helper.md](../spikes/macos-helper.md); D9 is written into design §19 (*JXA now, a signed Swift helper later*, the owner, 2026-10-18), and §13.3 names what the driver absorbs.
+
+**Where.** A Lume 0.6.1 guest on this Mac: macOS 26.6.2 (25G83), 8 virtual CPUs, 16 GiB, one display 2560×1600 at scale 2.0, NAT. The owner granted Terminal (Accessibility, Screen Recording), SpikeOracle (Input Monitoring) and Yam Test (Accessibility, Screen Recording) in the guest's window, and later answered macOS 26's capture prompt for Terminal there. That machine is the base `yam-w4-granted`; every run started from a fresh copy (`guest/restore.sh`, which keeps the base's machine identifier). Nothing was injected on this Mac, and no part of the owner's home or of a checkout was shared into the guest.
+
+**Done items.**
+
+- Every §13.3 question has a measured answer for both candidates, in the spike's table: Unicode posting (JXA only through a rebinding), `CGEventPostToPid` to Safari, Chromium, Electron and Terminal, the cost of one event (post 0.40 ms JXA / 0.02 ms Swift; arrival 15.8 / 44.4 ms median), the TCC service per call, what capture triggers (the *private window picker* prompt, for both), AX hit-testing (0.40 / 0.18 ms median), and the stamp kept to the window and the session tap (100/100 each). Run 11 (`guest/out/run11/`), at guest load 12.50 3.62 1.35 (JXA) and 6.71 3.48 1.44 (Swift).
+- How a grant survives a rebuild: measured for an ad hoc rebuild (lost: `CGPreflightListenEventAccess` false for the rebuilt oracle, true for the first build), and the responsible process shown to carry the grant for both helpers; a Developer ID update argued from the designated requirement, not measured.
+- What shipping a signed binary costs, and the npm-only install: in the spike, against docs/project/signing.md.
+- What could differ on a real Mac: the spike's *What it does not show* — NOT RUN, wave 5.
+
+**Found by the runs that measured nothing** (runs 1–10, `guest/out/run2`…`run9`, `run10` Swift alone): the JXA bridge's silent failures (the Unicode setter, missing preflight bindings, `usleep`, `NSUInteger` as a string — the helper spun at end of input, stale `NSWorkspace`); System Settings and then Setup Assistant in front of the oracle; Lume's stale `LastSeenBuddyBuildVersion` and `lume clone`'s new machine identifier, each reopening Setup Assistant; the capture prompt eating the frontmost keys; text split inside a surrogate pair. Each is in the spike's *What it found*, with what CA-D02 does about it.
+
+**Deviations and known gaps.**
+
+- **Input Monitoring.** Terminal reports Input Monitoring in every run (`CGPreflightListenEventAccess` true, `IOHIDCheckAccess` 0), though the plan was that it would not hold it. So whether the stop chord can be registered without Input Monitoring is answered from the TCC log (the active tap checks `PostEvent`), not measured. It is CC-16's, P1; CA-D04 (a person's hand wins) measures it, with Terminal's Input Monitoring taken away in the base if the owner agrees.
+- **TextEdit.** `CGEventPostToPid` to TextEdit is not shown either way (the AX readback threw, and its autosaved file did not show the background text in time).
+- **The capture prompt.** Answered once and seen gone for one run; how often macOS 26 asks again is wave 5's.
+- **The owner's folder.** Not touched: nothing here started a broker or an app on this Mac.
