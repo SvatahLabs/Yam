@@ -514,16 +514,20 @@ export class X11Driver implements DisplayDriver {
      * which then ran whole (W3A-86).
      */
     const run = helper.reserve();
-    // A batch that runs settles what is held: the helper says, as it answers, what it left down (CA-K11).
-    this.holding = undefined;
     const cancel = (): void => void helper.send({ op: "cancel", run }).catch(() => undefined);
     signal?.addEventListener("abort", cancel, { once: true });
     helper.current = 0;
     try {
       const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }) }, run);
       if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The display helper refused the batch."));
+      /*
+       * A batch that runs settles what is held: the helper says, as it
+       * answers, what it left down (CA-K11). Until then what was held stays
+       * held, so a button carried into this batch still keeps others out
+       * while it runs (W4-01); the helper's own events clear it sooner.
+       */
       const held = Array.isArray(answer["held"]) ? (answer["held"] as Array<{ button: PointerButtonName; origin: { x: number; y: number } }>)[0] : undefined;
-      if (held !== undefined && !helper.exited) this.holding = { button: held.button, origin: { x: held.origin.x, y: held.origin.y } };
+      this.holding = held === undefined || helper.exited ? undefined : { button: held.button, origin: { x: held.origin.x, y: held.origin.y } };
       return answer["outcomes"] as DriverOutcome[];
     } catch (error) {
       reached = helper.current;
