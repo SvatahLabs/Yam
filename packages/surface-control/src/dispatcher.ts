@@ -266,7 +266,7 @@ function heldByAnother(
 /**
  * Refuse a mutation on a screen where another session holds a mouse button
  * down across calls (CA-K11): a click or a key now would land in the middle of
- * its drag. The hold is short — let go after ten seconds with no input — so the
+ * its drag. The hold is short — let go after ten seconds with no call — so the
  * caller is told to wait, and who holds it.
  */
 function buttonHeldByAnother(ctx: DispatchContext, session: string, requestId: string, operationName: string): Record<string, unknown> | undefined {

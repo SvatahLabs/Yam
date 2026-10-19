@@ -216,13 +216,13 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
     expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[100, 100]]);
   });
 
-  it("is let go by the broker's own clock when the driver keeps none, and an input on the session starts it again", async () => {
+  it("is let go by the broker's own clock when the driver keeps none, and a call on the session starts it again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const { screen, surface, frame } = await holding((one) => new NoClock(one));
       await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
       await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
-      await surface.input({ frame: frame.id, events: [{ type: "move", at: { x: 120, y: 120 } }] }, { guard: onlyEditor });
+      await surface.cursor();
       await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
       expect(screen.pressed().buttons).toEqual([1]);
       await vi.advanceTimersByTimeAsync(3_000);
@@ -272,35 +272,6 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
       [100, 100],
       [200, 200],
     ]);
-  });
-
-  /*
-   * W4-06. Every call on the session started the held button's idle time
-   * again — the surface's clock on any method, the driver's on any read — so
-   * a person's view or another principal taking screenshots of the holder's
-   * session less than ten seconds apart kept the button down while its agent
-   * was idle. Only input starts it again; reads do not.
-   */
-  it.each([
-    ["the driver's own clock", (screen: FakeScreen) => new FakeDriver(screen)],
-    ["the broker's clock, the driver keeping none", (screen: FakeScreen) => new NoClock(screen)],
-  ])("is let go by %s though the session is read meanwhile (W4-06)", async (_name, make) => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { screen, surface, frame } = await holding(make);
-      const state = mkdtempSync(join(tmpdir(), "yam-display-"));
-      dirs.push(state);
-      await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
-      for (let read = 0; read < 4; read += 1) {
-        await vi.advanceTimersByTimeAsync(3_000);
-        await surface.cursor();
-        await surface.screenshotFrame(join(state, `read-${String(read)}.png`), {}, { guard: onlyEditor });
-      }
-      expect(screen.pressed().buttons).toEqual([]);
-      expect(surface.heldButton()).toBeUndefined();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("refuses a lone up with nothing down, and sends nothing", async () => {

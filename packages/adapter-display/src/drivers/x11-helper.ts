@@ -1208,7 +1208,7 @@ PRESSED_BUTTONS = []   # button numbers
 # pointer is (design §12.1; W3B-68). Each button its own: with one drag kept, a left drag begun with the middle already
 # down on the drop zone went back to the middle's origin and was let go there, a drop (found re-checking W3B-68).
 DRAGS = []
-# A button a batch left down for the next call (CA-K11; W3B-07): how long it may wait with no batch before it is let
+# A button a batch left down for the next call (CA-K11; W3B-07): how long it may wait with no request before it is let
 # go of, at its origin; None while nothing is held across calls. The clock is the helper's own as well as the broker's,
 # so it holds with the broker's loop blocked (W3A-31 taught that for the watchdog).
 HOLD = {"idle": None}
@@ -1576,6 +1576,7 @@ def pump(timeout=0.0):
                 if not isinstance(request, dict):
                     say({"ok": False, "error": "not-a-request", "message": "A request is a JSON object."})
                     continue
+                LAST_REQUEST[0] = time.time()  # a call: what the held button's idle bound counts (CA-K11)
                 if request.get("op") == "cancel":
                     if isinstance(request.get("run"), int):
                         CANCELLED.add(request["run"])
@@ -2001,7 +2002,7 @@ def run_batch(request):
     released = release_all(keep)
     if keep:
         HOLD["idle"] = max(0.05, float(hold.get("idleMs") or 10000) / 1000.0)
-    LAST_REQUEST[0] = time.time()  # the idle bound runs from the end of a batch; a read is no call (W4-06)
+    LAST_REQUEST[0] = time.time()  # the idle bound runs from the end of the call
     held = [{"button": NAMES[one["button"]], "origin": {"x": one["origin"][0], "y": one["origin"][1]}} for one in DRAGS if one["button"] in keep]
     return {"ok": True, "outcomes": outcomes, "released": released, "held": held}
 

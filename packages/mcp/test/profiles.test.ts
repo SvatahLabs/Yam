@@ -131,7 +131,7 @@ describe("tools by profile (design §14.2; CA-K06)", () => {
       const tools = (await client.listTools()).tools;
       const said = (name: string): string => tools.find((one) => one.name === name)?.description ?? "";
       expect(said("computer_left_mouse_down")).toMatch(/keep it down into your next calls/);
-      expect(said("computer_left_mouse_down")).toMatch(/10 seconds with no move, wait or let-go \(a screenshot does not count\)/);
+      expect(said("computer_left_mouse_down")).toMatch(/10 seconds with no call/);
       expect(said("computer_left_mouse_down")).toMatch(/where it was pressed, so nothing is dropped/);
       expect(said("computer_left_mouse_down")).toMatch(/computer_left_mouse_up/);
       expect(said("computer_left_mouse_down")).not.toMatch(/is a click there/);
