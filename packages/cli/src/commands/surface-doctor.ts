@@ -234,6 +234,19 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
     enables: ["screenshots of other applications"],
     settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
   },
+  /*
+   * Scripting System Events, which the accessibility adapter acts through:
+   * macOS asks for it the first time a program does it, apart from
+   * Accessibility. It was the doctor's Accessibility row, so a computer with
+   * Accessibility granted and Automation refused said one thing in the doctor
+   * and another on the Access screen (W2-01, W3B-01): it is a row of its own,
+   * and only the doctor asks it — the Access screen never scripts anything.
+   */
+  "ax/automation": {
+    permission: "Automation",
+    enables: ["pressing controls through System Events"],
+    settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+  },
   "uia/ui-automation": { permission: "UI Automation", enables: ["reading and pressing controls in other applications"] },
   /*
    * What a person turns on in their desktop's settings — GNOME's and KDE's call
@@ -257,6 +270,19 @@ const PERMISSION_ROWS: Readonly<Record<string, { permission: string; enables: st
   "display/xtest": { permission: "Mouse, keys", enables: ["moving the pointer and typing on this display"] },
   "display/x-resource": { permission: "App windows", enables: ["telling which app owns a window"] },
   "display/python": { permission: "Screen helper", enables: ["running the small program that points, types and takes screenshots"] },
+  /*
+   * The whole screen on macOS (design §13.6, CA-D02). Accessibility and Screen
+   * Recording are the rows above, one check each (W2-01): the screen helper
+   * runs under the same responsible process, so macOS answers it the same.
+   * What only the screen adds is here.
+   */
+  "display/holder": { permission: "Held by Yam", enables: ["computer control: macOS's permissions belong to Yam, not a terminal"] },
+  "display/input-monitoring": {
+    permission: "Input Monitoring",
+    enables: ["telling your hand from an agent's, so touching the keyboard pauses it"],
+    settings: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+  },
+  "display/secure-input": { permission: "Secure typing", enables: ["typing, while no password field holds the keyboard"] },
 };
 
 /** Whether the check `key` is among `checks` and failed. */
@@ -312,7 +338,10 @@ export function accessOsRows(checks: readonly SurfaceCheck[]): AccessOsRow[] {
     if (shape === undefined || check.skipped === true) continue;
     const state: AccessOsRow["state"] =
       check.ok
-        ? "granted"
+        ? // An optional permission that is off is ready and still not granted (macOS's Input Monitoring).
+          check.state === "off"
+          ? "denied"
+          : "granted"
         : check.state === "prompt-pending"
           ? "prompt-pending"
           : check.state === "unsupported"
@@ -416,6 +445,8 @@ async function axChecks(): Promise<SurfaceCheck[]> {
   const permission = await bridge.permission();
   // Who the permission is attached to, as macOS says: the same for every row here (CA-U06).
   const holder = await holderHere();
+  // Accessibility is the quiet check's, read the same here and on the Access screen (W2-01, W3B-01).
+  const [accessibility, screenRecording] = await quietAxChecks();
   /*
    * The login session (Draft 2.12 §7.5, P9-F7).
    *
@@ -433,13 +464,14 @@ async function axChecks(): Promise<SurfaceCheck[]> {
    */
   const session = await bridge.session();
   return [
+    accessibility!,
     {
       adapter: "ax",
-      name: "accessibility",
+      name: "automation",
       ok: permission.state === "granted",
       state: permission.state,
       holder,
-      detail: permission.state + (permission.detail === undefined ? "" : ` — ${permission.detail}`),
+      detail: `System Events: ${permission.state}${permission.detail === undefined ? "" : ` — ${permission.detail}`}`,
       fix: permission.advice,
     },
     {
@@ -451,7 +483,7 @@ async function axChecks(): Promise<SurfaceCheck[]> {
       detail: session.detail,
       fix: session.advice,
     },
-    { ...(await screenRecordingCheck()), holder },
+    screenRecording!,
   ];
 }
 
@@ -498,7 +530,9 @@ async function screenRecordingCheck(): Promise<SurfaceCheck> {
 async function displayChecks(): Promise<SurfaceCheck[]> {
   const { displayReadiness } = await import("@svatah/yam-adapter-display");
   const answer = await displayReadiness();
-  return (answer.checks ?? []).map((check) => ({
+  // On macOS, Accessibility and Screen Recording are the accessibility adapter's rows, said once (W2-01).
+  const said = process.platform === "darwin" ? new Set(["accessibility", "screen-recording"]) : new Set<string>();
+  return (answer.checks ?? []).filter((check) => !said.has(check.name)).map((check) => ({
     adapter: "display",
     name: check.name,
     ok: check.ok,

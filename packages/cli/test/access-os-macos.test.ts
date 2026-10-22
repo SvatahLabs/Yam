@@ -1,0 +1,75 @@
+/**
+ * The whole screen's rows on macOS (computer-control design §13.6; CA-D02),
+ * as the doctor and Access read them: one check each (W2-01, W3B-01).
+ *
+ * The doctor's Accessibility row scripted System Events, which is Automation,
+ * a permission of its own, while Access read `AXIsProcessTrusted`: with
+ * Accessibility granted and Automation refused one said granted and the other
+ * did not. Accessibility is now one check, and Automation its own row. The
+ * screen helper's rows come from `macReadiness` itself, against a fake
+ * `osascript` that says hello as the helper does, so no check here asks this
+ * Mac anything.
+ */
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { macReadiness } from "@svatah/yam-adapter-display";
+import { accessOsRows, type SurfaceCheck } from "../src/commands/surface-doctor.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** An `osascript` that answers as the helper would with this hello, then waits for its standard input to close. */
+function helperSaying(hello: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), "yam-os-macos-"));
+  dirs.push(dir);
+  const path = join(dir, "osascript");
+  writeFileSync(path, `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ hello: true, ok: true, pid: 1, ...hello }))} + "\\n");\nprocess.stdin.resume();\nprocess.stdin.on("end", () => process.exit(0));\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+const YAM = { pid: 10, executable: "/Applications/Yam.app/Contents/MacOS/Yam", name: "Yam" };
+const ax = (name: string, ok: boolean, detail: string): SurfaceCheck => ({ adapter: "ax", name, ok, detail, holder: { program: "Yam", isYam: true } });
+
+async function rows(hello: Record<string, unknown>, more: SurfaceCheck[] = []): Promise<Record<string, string>> {
+  const answer = await macReadiness({ osascript: helperSaying(hello) });
+  // As the doctor reads them on macOS: Accessibility and Screen Recording are the accessibility adapter's rows.
+  const display = (answer.checks ?? []).filter((one) => one.name !== "accessibility" && one.name !== "screen-recording").map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck);
+  return Object.fromEntries(accessOsRows([...more, ...display]).map((row) => [row.permission, row.state]));
+}
+
+describe("macOS's rows, one check each (W2-01, W3B-01)", () => {
+  it("says Accessibility granted and Automation refused as two rows, not one disagreeing with the other", async () => {
+    const answer = await rows({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: false, responsible: YAM }, [
+      ax("accessibility", true, "granted"),
+      ax("automation", false, "System Events: denied"),
+      ax("screen-recording", true, "granted"),
+    ]);
+    expect(answer).toMatchObject({ Accessibility: "granted", Automation: "denied", "Screen Recording": "granted" });
+  });
+
+  it("names whether Yam holds the permissions, and Input Monitoring off as not granted", async () => {
+    expect(await rows({ accessibility: true, screenRecording: true, inputMonitoring: false, secureInput: false, responsible: YAM })).toEqual({
+      "Held by Yam": "granted",
+      "Input Monitoring": "denied",
+      "Secure typing": "granted",
+    });
+  });
+
+  it("does not call a terminal holding them, or a password field holding the keyboard, a refusal", async () => {
+    const terminal = { pid: 11, executable: "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: "Terminal" };
+    const answer = await rows({ accessibility: true, screenRecording: true, inputMonitoring: true, secureInput: true, responsible: terminal });
+    expect(answer).toEqual({ "Held by Yam": "unknown", "Input Monitoring": "granted", "Secure typing": "unknown" });
+  });
+
+  it("lists no row twice: the helper's Accessibility and Screen Recording are not rows of their own", async () => {
+    const answer = await macReadiness({ osascript: helperSaying({ accessibility: true, screenRecording: true, responsible: YAM }) });
+    const all = accessOsRows((answer.checks ?? []).map((one) => ({ ...one, adapter: "display" }) as SurfaceCheck));
+    expect(all.map((row) => row.check)).not.toContain("display/accessibility");
+    expect(all.map((row) => row.check)).not.toContain("display/screen-recording");
+  });
+});
