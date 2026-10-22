@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { wordsFindings } from "@svatah/yam-screens";
-import { overlayAgent, overlayHow, overlayPage, overlayWords } from "../src/main/overlay.js";
+import { compositorRuns, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords, type CompositorAsk } from "../src/main/overlay.js";
 
 const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.ts"), "utf8");
 const findings = (said: string): string[] => wordsFindings(said).map((found) => `${found.rule} "${found.match}"`);
@@ -32,6 +32,40 @@ describe("the mark on the screen (CA-D05)", () => {
     const linux = overlayHow("linux");
     expect(linux.shown).toBe(false);
     expect(linux.shown ? [] : findings(linux.why)).toEqual([]);
+  });
+
+  it("is shown on X11 only where a compositor runs, which hides it for each screenshot", () => {
+    expect(overlayHow("linux", true)).toEqual({ shown: true });
+    expect(overlayHow("linux", false)).toEqual(overlayHow("linux"));
+    expect(overlayHow("freebsd", true).shown).toBe(false);
+  });
+
+  it("asks the X display whether a compositor runs, and takes anything but a plain yes as no", async () => {
+    const asked: Array<{ python: string; program: string; env: NodeJS.ProcessEnv }> = [];
+    const answering =
+      (said: string | Error): CompositorAsk =>
+      async (python, program, env) => {
+        asked.push({ python, program, env });
+        if (said instanceof Error) throw said;
+        return said;
+      };
+    const python = process.execPath; // a file that exists, standing in for python3
+    const env = { DISPLAY: ":99", XAUTHORITY: "/tmp/auth", ANTHROPIC_API_KEY: "secret" };
+    expect(await compositorRuns(env, answering("1\n"), ["/nowhere/python3", python])).toBe(true);
+    expect(asked[0]!.python).toBe(python);
+    expect(asked[0]!.program).toContain("_NET_WM_CM_S%d");
+    expect(asked[0]!.env).toEqual({ DISPLAY: ":99", XAUTHORITY: "/tmp/auth", PATH: "/usr/bin:/bin" });
+    expect(await compositorRuns(env, answering("0\n"), [python])).toBe(false);
+    expect(await compositorRuns(env, answering(new Error("timed out")), [python])).toBe(false);
+    expect(await compositorRuns({}, answering("1"), [python])).toBe(false);
+    expect(await compositorRuns(env, answering("1"), ["/nowhere/python3"])).toBe(false);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("carries the title the X11 helper looks for, in the window and in its page", () => {
+    expect(main).toContain("title: OVERLAY_TITLE");
+    expect(main).toContain('overlay.on("page-title-updated", (event) => event.preventDefault())');
+    expect(overlayPage(overlayWords("Claude"))).toContain(`<title>${OVERLAY_TITLE}</title>`);
   });
 
   it("is a page with no script, whose words cannot become markup", () => {

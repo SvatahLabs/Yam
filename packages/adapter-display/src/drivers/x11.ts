@@ -340,6 +340,17 @@ export class X11Driver implements DisplayDriver {
     return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "Yam cannot tell a person's hand from its own input here." };
   }
 
+  /**
+   * Whether Yam's mark on the screen can be kept out of a screenshot here
+   * (PA-19, design §16.2; CA-D05): only where a compositor runs, which hides
+   * it for the length of each capture. Without one, why not, in words.
+   */
+  async markHow(): Promise<{ readonly shown: true } | { readonly shown: false; readonly why: string }> {
+    const answer = await this.ask({ op: "markHow" });
+    if (answer["shown"] === true) return { shown: true };
+    return { shown: false, why: typeof answer["why"] === "string" ? answer["why"] : "Yam cannot keep a mark on this screen out of an agent's screenshots, so it shows none." };
+  }
+
   /** Tests only, with `testPhysical`: one physical event of a kind, as the helper's injection-free stand-in acts on it (CA-D04). */
   async physicalForTest(kind: PhysicalInput["kind"]): Promise<void> {
     await this.ask({ op: "physicalForTest", kind });

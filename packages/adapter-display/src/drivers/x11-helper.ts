@@ -877,7 +877,7 @@ def table_one_by_one(with_titles=False):
         row = row_of(top, attrs, wm, owners, with_titles)
         if row is not None:
             rows.append(row)
-    return rows
+    return leave_out_marks(rows)
 
 class Asked:
     """What a table asks of the server, asked beforehand in batches (W3A-90): the walk and row_of read it from here, and
@@ -988,7 +988,7 @@ def table(with_titles=False, one_by_one=False):
         row = row_of(top, attrs, wm, owners, with_titles, asked, (client, foreign), cattrs)
         if row is not None:
             rows.append(row)
-    return rows
+    return leave_out_marks(rows)
 
 def under(x, y):
     """The windows a pointer event at (x, y) reaches, the root's child first and the one it is delivered to last, as the
@@ -2860,6 +2860,155 @@ def run_batch(request):
     held = [{"button": NAMES[one["button"]], "origin": {"x": one["origin"][0], "y": one["origin"][1]}} for one in DRAGS if one["button"] in keep]
     return {"ok": True, "outcomes": outcomes, "released": released, "held": held}
 
+# ── Yam's mark (PA-19; CA-D05) ─────────────────────────────────────────────
+# While an agent drives the screen, the Yam app puts a click-through window over the display naming the agent and the stop
+# chord (design §16.2). An X server keeps no window out of a capture, so where a compositor runs (an owner of the
+# _NET_WM_CM_S<screen> selection) the mark is left out of the window table, so masking and hit-testing never take it for
+# a window, and hidden for the length of each capture. Without a compositor the app shows none, and a window that looks
+# like one is listed, and masked, as any other.
+#
+# A mark is a window whose owner, as the X server knows it (never _NET_WM_PID, which a client writes itself), runs an
+# executable named as the Yam app is (Yam, Yam Test), that is titled as the app titles it, and that takes no input: an
+# empty input shape, or Electron's one pixel. The title is the app's word for it and is not trusted alone. Another
+# program that passes all three is hidden from the capture with it, which shows the agent less, never more.
+#
+# Hidden by _NET_WM_WINDOW_OPACITY 0 on its top-level, which only the compositor reads: unmapping would tell the app and
+# the window manager, which may restack it or move the keyboard, and would change the table between its two reads. Put
+# back by deleting the property, as Yam never sets it otherwise: two helpers capturing at once cannot then restore each
+# other's zero. Shown hidden by the pixels: the root's rows along the mark's top no longer match the mark's own opaque
+# pixels, within MARK_WAIT_S, and again in the frame taken under the grab. Otherwise the frame is refused, not masked:
+# the mark covers the display, and a frame masked there is black.
+MARK_TITLE = "Yam mark"
+MARK_EXECUTABLE = re.compile(r"(?i)^yam(?:[-_ ]test)?$")
+MARK_WAIT_S = 0.2
+MARK_ROWS = 4
+proto(x11.XDefaultScreen, c_int, c_void_p)
+A_COMPOSITOR = atom("_NET_WM_CM_S%d" % x11.XDefaultScreen(dpy))
+MARKS = []  # the marks the last table left out, as rows
+NO_COMPOSITOR = ("This X server has no compositing manager, so Yam cannot keep a mark on the screen out of an agent's "
+                 "screenshots, and shows none while an agent works; Access and the tray say who is using the screen.")
+MARK_SHOWN = "Yam's mark on the screen could not be hidden from this screenshot in time, so it took none. Try again."
+
+def compositing():
+    return bool(x11.XGetSelectionOwner(dpy, A_COMPOSITOR))
+
+def mark_owner(owner):
+    executable = (owner or {}).get("executable")
+    return isinstance(executable, str) and MARK_EXECUTABLE.match(os.path.basename(executable)) is not None
+
+def takes_no_input(window):
+    """Its input shape is empty, or one pixel, as Electron leaves a window that ignores the mouse. False when it cannot be read."""
+    if not have_shape:
+        return False
+    count, ordering = c_int(), c_int()
+    ERRORS.clear()
+    rects = xext.XShapeGetRectangles(dpy, window, 2, byref(count), byref(ordering))  # ShapeInput
+    try:
+        if ERRORS:
+            return False
+        return sum(rects[i].width * rects[i].height for i in range(count.value)) <= 1
+    finally:
+        if rects:
+            x11.XFree(rects)
+
+def is_mark(row):
+    if not row.get("visible") or not mark_owner(row.get("owner")):
+        return False
+    window = int(row["id"], 16)
+    return title(window) == MARK_TITLE and takes_no_input(window)
+
+def leave_out_marks(rows):
+    """The table without Yam's marks, where a compositor runs; MARKS says which were left out."""
+    del MARKS[:]
+    if not rows or not compositing():
+        return rows
+    kept = []
+    for row in rows:
+        (MARKS if is_mark(row) else kept).append(row)
+    return kept
+
+def mark_top(row):
+    return int(row.get("frameId") or row["id"], 16)
+
+def set_hidden(marks, hidden):
+    for row in marks:
+        ERRORS.clear()
+        if hidden:
+            zero = c_ulong(0)
+            x11.XChangeProperty(dpy, mark_top(row), A_OPACITY, 6, 32, 0, byref(zero), 1)  # CARDINAL, PropModeReplace
+        else:
+            x11.XDeleteProperty(dpy, mark_top(row), A_OPACITY)
+    x11.XSync(dpy, 0)
+
+def strip(window, x, y, w, h):
+    """Rows of a window's pixels, 32 bits each: (bytes, byte order, depth), or None."""
+    image = x11.XGetImage(dpy, window, x, y, w, h, 0xFFFFFFFF, 2)
+    if not image:
+        return None
+    try:
+        im = image.contents
+        if im.bits_per_pixel != 32:
+            return None
+        packed = b"".join(ctypes.string_at(im.data + r * im.bytes_per_line, w * 4) for r in range(h))
+        return packed, im.byte_order, im.depth
+    finally:
+        x11.XFree(ctypes.c_void_p(im.data))
+        x11.XFree(image)
+
+def still_showing(own, seen, byte_order, alpha):
+    """Whether the screen's pixels still show the mark: more than a quarter of its own opaque pixels (all of them without
+    an alpha channel) are there as they are in it. None when it has no opaque pixel there to tell by."""
+    colour = slice(0, 3) if byte_order == 0 else slice(1, 4)
+    at = 3 if byte_order == 0 else 0
+    opaque = shown = 0
+    for i in range(0, min(len(own), len(seen)) - 3, 4):
+        if alpha and own[i + at] != 0xFF:
+            continue
+        opaque += 1
+        if own[i:i + 4][colour] == seen[i:i + 4][colour]:
+            shown += 1
+    return None if opaque == 0 else shown * 4 > opaque
+
+def mark_samples(marks):
+    """For each mark, where to look and what it looks like there: its top rows on the screen, and its own pixels there."""
+    sw, sh = screen_size()
+    samples = []
+    for row in marks:
+        window = int(row["id"], 16)
+        attrs = attributes(window)
+        if attrs is None:
+            return None
+        ax, ay = absolute(window)
+        x0, x1, y0 = max(0, ax), min(sw, ax + attrs.width), max(0, ay)
+        rows = min(MARK_ROWS, sh - y0, ay + attrs.height - y0)
+        if x1 <= x0 or rows <= 0:
+            continue
+        own = strip(window, x0 - ax, y0 - ay, x1 - x0, rows)
+        if own is None:
+            return None
+        samples.append(((x0, y0, x1 - x0, rows), own))
+    return samples
+
+def marks_hidden(samples):
+    for (x, y, w, h), (own, order, depth) in samples:
+        seen = strip(root, x, y, w, h)
+        if seen is None or seen[1] != order or still_showing(own, seen[0], order, depth == 32) is not False:
+            return False
+    return True
+
+def wait_hidden(samples):
+    deadline = time.time() + MARK_WAIT_S
+    while True:
+        if marks_hidden(samples):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.01)
+
+def mark_how():
+    return {"ok": True, "shown": True} if compositing() else {"ok": True, "shown": False, "why": NO_COMPOSITOR}
+# ── end of Yam's mark
+
 def capture(request):
     # One monitor's rectangle, its top-left at the monitor's origin (CA-D07); the whole screen where it names none.
     wanted = request.get("monitor")
@@ -2872,12 +3021,36 @@ def capture(request):
     else:
         b = monitor["bounds"]
         sx, sy, w, h = b["x"], b["y"], b["width"], b["height"]
+    # Yam's marks, where a compositor runs, hidden for the length of the capture and put back on every path (CA-D05).
+    marks = []
+    if compositing():
+        table()  # which marks there are: it leaves them out, and names them in MARKS
+        marks = MARKS[:]
+    samples = mark_samples(marks) if marks else []
+    if samples is None:
+        return {"ok": False, "error": "mark", "message": MARK_SHOWN}
+    if marks:
+        set_hidden(marks, True)
+    try:
+        return grab_frame(sx, sy, w, h, marks, samples)
+    finally:
+        if marks:
+            set_hidden(marks, False)
+
+def grab_frame(sx, sy, w, h, marks, samples):
+    if marks and not wait_hidden(samples):
+        return {"ok": False, "error": "mark", "message": MARK_SHOWN}
     with Grabbed():
         rows = table()
         image = x11.XGetImage(dpy, root, sx, sy, w, h, 0xFFFFFFFF, 2)
+        # Checked again in what the frame is taken from: the compositor cannot draw while the server is held.
+        hidden = [row["id"] for row in marks]
+        clean = all(row["id"] in hidden for row in MARKS) and (not marks or marks_hidden(samples))
     if not image:
         return {"ok": False, "error": "capture", "message": "The X server did not give an image of the screen."}
     try:
+        if not clean:
+            return {"ok": False, "error": "mark", "message": MARK_SHOWN}
         im = image.contents
         rgb = (im.red_mask, im.green_mask, im.blue_mask)
         if im.bits_per_pixel != 32 or im.depth not in (24, 32) or rgb != (0xFF0000, 0xFF00, 0xFF):
@@ -2959,6 +3132,8 @@ def answer(request):
             result = {"ok": True, "monitors": monitors_now()}
         elif op == "capture":
             result = capture(request)
+        elif op == "markHow":
+            result = mark_how()
         elif op == "pointer":
             x, y, mask = pointer_now()
             result = {"ok": True, "x": x, "y": y, "mask": mask}

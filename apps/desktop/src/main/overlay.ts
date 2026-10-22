@@ -5,13 +5,18 @@
  * While an agent sends input to the screen, a click-through window over the
  * display names the agent and the stop chord. It is never in the agent's
  * screenshots: macOS and Windows keep a window out of capture when it asks
- * (`setContentProtection`); an X11 desktop cannot, and the window would be in
- * every frame the agent takes, over the application it reads. There Yam shows
- * no mark and says so, in Access, rather than one the agent sees.
+ * (`setContentProtection`); an X server cannot, and the window would be in
+ * every frame the agent takes, over the application it reads. Where a
+ * compositor runs, the display helper hides it for the length of each
+ * screenshot (packages/adapter-display, x11-helper.ts, "Yam's mark"), by its
+ * title, its owner and its empty input shape; without one Yam shows no mark
+ * and says so, in Access, rather than one the agent sees.
  *
  * `index.ts` draws the window; what is here is when, with what words, and
  * where it is possible.
  */
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { STOP_CHORD_SHOWN } from "./residency.js";
 
 /** How long the mark stays after the last batch of input: as long as the chip says "controlling" (design §16.2). */
@@ -19,13 +24,58 @@ export const OVERLAY_SHOWN_MS = 10_000;
 
 export type OverlayHow = { readonly shown: true } | { readonly shown: false; readonly why: string };
 
-/** Whether this desktop can show the mark and keep it out of screenshots. */
-export function overlayHow(platform: NodeJS.Platform): OverlayHow {
+/**
+ * The mark's title, which the X11 helper looks for beside its owner and its
+ * input shape, never alone (CA-D05). The page has it too, so loading it does
+ * not change it.
+ */
+export const OVERLAY_TITLE = "Yam mark";
+
+/** Whether this desktop can show the mark and keep it out of screenshots: on X11, only where a compositor runs. */
+export function overlayHow(platform: NodeJS.Platform, compositing = false): OverlayHow {
   if (platform === "darwin" || platform === "win32") return { shown: true };
+  if (platform === "linux" && compositing) return { shown: true };
   return {
     shown: false,
     why: "On this desktop Yam cannot keep a mark on the screen out of an agent's screenshots, so it shows none while an agent works; Access and the tray say who is using the screen.",
   };
+}
+
+/*
+ * Whether a compositor runs on the X display: an owner of the
+ * `_NET_WM_CM_S<screen>` selection (EWMH). Electron does not say, so the
+ * system's python3 asks libX11, as the display helper does, without a native
+ * module; no python3, no display or no answer within a second is no.
+ */
+const COMPOSITOR_PROBE = [
+  "import ctypes, sys",
+  "x = ctypes.CDLL('libX11.so.6')",
+  "x.XOpenDisplay.restype = ctypes.c_void_p",
+  "x.XDefaultScreen.argtypes = [ctypes.c_void_p]",
+  "x.XInternAtom.restype, x.XInternAtom.argtypes = ctypes.c_ulong, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]",
+  "x.XGetSelectionOwner.restype, x.XGetSelectionOwner.argtypes = ctypes.c_ulong, [ctypes.c_void_p, ctypes.c_ulong]",
+  "d = x.XOpenDisplay(None)",
+  "if not d: sys.exit(2)",
+  "print(1 if x.XGetSelectionOwner(d, x.XInternAtom(d, b'_NET_WM_CM_S%d' % x.XDefaultScreen(d), 0)) else 0)",
+].join("\n");
+
+export type CompositorAsk = (python: string, program: string, env: NodeJS.ProcessEnv) => Promise<string>;
+
+const askPython: CompositorAsk = (python, program, env) =>
+  new Promise((done, failed) => {
+    execFile(python, ["-I", "-c", program], { env, timeout: 1000 }, (error, stdout) => (error === null ? done(stdout) : failed(error)));
+  });
+
+/** Whether a compositor runs on this X display; false when it cannot be told. */
+export async function compositorRuns(env: NodeJS.ProcessEnv = process.env, ask: CompositorAsk = askPython, pythons: readonly string[] = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"]): Promise<boolean> {
+  const python = pythons.find((one) => existsSync(one));
+  if (python === undefined || env["DISPLAY"] === undefined || env["DISPLAY"] === "") return false;
+  const reach = { DISPLAY: env["DISPLAY"], PATH: "/usr/bin:/bin", ...(env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: env["XAUTHORITY"] }) };
+  try {
+    return (await ask(python, COMPOSITOR_PROBE, reach)).trim() === "1";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -53,6 +103,7 @@ const escape = (text: string): string => text.replace(/[&<>"']/g, (one) => `&#${
 export function overlayPage(words: string): string {
   return [
     "<!doctype html><html><head><meta charset=\"utf-8\">",
+    `<title>${OVERLAY_TITLE}</title>`,
     "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
     "<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:600 14px system-ui,sans-serif}",
     "body{box-sizing:border-box;border:4px solid #d9480f}",

@@ -37,7 +37,7 @@ import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection }
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
 import { linkInArguments, requestOfLink } from "./links.js";
-import { OVERLAY_SHOWN_MS, overlayAgent, overlayHow, overlayPage, overlayWords } from "./overlay.js";
+import { compositorRuns, OVERLAY_SHOWN_MS, OVERLAY_TITLE, overlayAgent, overlayHow, overlayPage, overlayWords } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -374,18 +374,27 @@ function openSmallWindow(): void {
  * primary display, never focused, never clicked, kept out of capture, and
  * gone ten seconds after the last batch. Shown inactive, so the window the
  * agent is typing into keeps the keyboard. Where it cannot be kept out of
- * the agent's screenshots, none is shown (`overlayHow`).
+ * the agent's screenshots, none is shown (`overlayHow`). On X11 that is
+ * where no compositor runs, asked each time the mark would appear; the
+ * display helper knows it by its title, its owner and that it takes no input.
  */
 let overlay: BrowserWindow | undefined;
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 let overlaySays: string | undefined;
 function markScreen(agent: string): void {
-  if (!overlayHow(process.platform).shown) return;
+  const up = overlay !== undefined && !overlay.isDestroyed() && overlay.isVisible();
+  const compositing = process.platform === "linux" && !up ? compositorRuns() : Promise.resolve(true);
+  void compositing.then((runs) => {
+    if (overlayHow(process.platform, runs).shown) drawMark(agent);
+  });
+}
+function drawMark(agent: string): void {
   const words = overlayWords(agent);
   if (overlay === undefined || overlay.isDestroyed()) {
     const { bounds } = screen.getPrimaryDisplay();
     overlay = new BrowserWindow({
       ...bounds,
+      title: OVERLAY_TITLE,
       transparent: true,
       frame: false,
       focusable: false,
@@ -398,6 +407,7 @@ function markScreen(agent: string): void {
     });
     overlay.setContentProtection(true);
     overlay.setIgnoreMouseEvents(true);
+    overlay.on("page-title-updated", (event) => event.preventDefault());
     overlay.setAlwaysOnTop(true, "screen-saver");
     overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     overlay.on("closed", () => {

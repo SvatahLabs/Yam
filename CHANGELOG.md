@@ -293,6 +293,12 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **On Linux, Yam marks the screen while an agent drives it, where a
+  compositor runs.** The mark names the agent and the stop chord, as on macOS,
+  and is hidden for the length of each of the agent's screenshots, so it is in
+  none; a screenshot it cannot be hidden from in time is refused. On an X
+  server without a compositor Yam still shows none and says why (computer
+  control, wave 4; CA-D05).
 - **`yam-mcp --profile computer` lists the seventeen `computer_*` tools.** An
   agent built for computer use drives the whole screen through them — a
   screenshot, clicks, a drag, scrolling, typing, keys and chords, a zoom —
