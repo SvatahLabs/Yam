@@ -19,7 +19,7 @@
  * that has stopped checking anything.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
@@ -330,4 +330,20 @@ describe("every screen, at every size, is the frame that was reviewed (TV-11)", 
       expect(drawn, `${extra.name} is not the frame that was reviewed`).toBe(readFileSync(file, "utf8").replace(/\n$/, ""));
     });
   }
+
+  /*
+   * W3B-113: see.test.ts holds wave 3b's frames to what they say by reading
+   * their files, and a file outlives the case that drew it — taking a state out
+   * of WAVE_3B left its golden on disk, still saying its thing, and nothing
+   * failed. So every golden here is one this file still draws (the colour
+   * frame is golden-colour.test.tsx's).
+   */
+  it("keeps no golden a case here no longer draws", () => {
+    const drawnHere = new Set([
+      ...SCREEN_IDS.flatMap((screen) => SIZES.map(([columns, rows]) => `${screen}-${columns}x${rows}.txt`)),
+      ...GOLDEN_EXTRA.map((extra) => `${extra.name}.txt`),
+      "chrome-truecolor.txt",
+    ]);
+    expect(readdirSync(GOLDEN).filter((file) => !drawnHere.has(file)), "goldens no case draws any more").toEqual([]);
+  });
 });
