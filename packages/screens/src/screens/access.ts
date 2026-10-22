@@ -254,9 +254,10 @@ export interface AccessState extends ScreenStateBase {
   /**
    * What an agent's screen helper may have left down because nothing could let
    * go of it (design §8; CA-K05), in words with what to do: said on Access
-   * until the session ends.
+   * until the session ends, and on the chip (W3B-105), which names what is
+   * down from `keys` and `buttons`.
    */
-  readonly stillHeld?: ReadonlyArray<{ readonly session: string; readonly words: string; readonly at: string }>;
+  readonly stillHeld?: ReadonlyArray<{ readonly session: string; readonly words: string; readonly at: string; readonly keys?: readonly string[]; readonly buttons?: readonly string[] }>;
   /**
    * The other copies of Yam on this computer that this view follows and could
    * not read (W2U-09): what that means for what waits, in a sentence, and
@@ -1199,8 +1200,23 @@ function inputOf(raw: unknown): AccessState["input"] {
 }
 
 /** What may still be down for a session, in words with what to do (design §8). */
-function stillHeldRow(one: Raw): { session: string; words: string; at: string } {
-  return { session: text(one["session"]), words: stillHeldSentence(strings(one["keys"]), strings(one["buttons"])), at: text(one["at"]) };
+function stillHeldRow(one: Raw): { session: string; words: string; at: string; keys: string[]; buttons: string[] } {
+  const keys = strings(one["keys"]);
+  const buttons = strings(one["buttons"]);
+  return { session: text(one["session"]), words: stillHeldSentence(keys, buttons), at: text(one["at"]), keys, buttons };
+}
+
+/**
+ * What may still be down, on the chip (W3B-105; the owner, 2026-10-18): what,
+ * and the way to let go, for every session at once. Access says the rest.
+ */
+function stillHeldChip(state: AccessState): string | undefined {
+  const rows = state.stillHeld ?? [];
+  const keys = rows.flatMap((one) => one.keys ?? []);
+  const buttons = rows.flatMap((one) => one.buttons ?? []);
+  if (keys.length === 0 && buttons.length === 0) return undefined;
+  const held = heldWords(keys, buttons);
+  return `${held.charAt(0).toUpperCase()}${held.slice(1)} may be held down: ${letGoWords(keys, buttons)}`;
 }
 
 /** The counts under the screen's title: who is connected, what waits, what is given, and a stop — and no agents when nobody could list them (W3A-56). */
@@ -1442,13 +1458,13 @@ function foldAccessEvent(state: AccessState, event: ServiceEventLike): AccessSta
 
 /**
  * The chip's states (PA-09, design §16.2), the same in the app's top bar and
- * the cockpit's status line: the five the design names, and Access that could
- * not be checked (W2U-24).
+ * the cockpit's status line: the five the design names, Access that could
+ * not be checked (W2U-24), and what an agent's helper may still hold (W3B-105).
  */
 /** How long the chip says "controlling" after a batch of input (design §16.2). */
 export const INPUT_SHOWN_MS = 10_000;
 
-export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked";
+export type ChipKind = "none" | "agents" | "requests" | "controlling" | "stopped" | "unchecked" | "held";
 
 /**
  * Which state the chip is in. "Controlling" is an agent holding a target: the
@@ -1480,7 +1496,14 @@ export function chipOf(
 ): { kind: ChipKind; words: string; count: number; agent?: string; target?: string; until?: number } {
   if (state === undefined) return { kind: "unchecked", words: "Checking access…", count: 0 };
   const connected = state.agents.filter((one) => one.connected);
-  if (state.stop.global) return { kind: "stopped", words: "Agents stopped", count: connected.length };
+  /*
+   * A key or a button an agent's helper could not let go of (W3B-105) is the
+   * person's to let go, and the chip is where they look: said over everything
+   * but a stop, and beside a stop, which keeps Resume.
+   */
+  const stillDown = stillHeldChip(state);
+  if (state.stop.global) return { kind: "stopped", words: stillDown === undefined ? "Agents stopped" : `Agents stopped · ${stillDown}`, count: connected.length };
+  if (stillDown !== undefined) return { kind: "held", words: stillDown, count: connected.length };
   /*
    * Input sent to the screen in the last ten seconds (design §16.2; CA-K05):
    * a display session holds nothing, so an agent clicking and typing on the

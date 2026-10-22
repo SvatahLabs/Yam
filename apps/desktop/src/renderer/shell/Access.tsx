@@ -699,8 +699,10 @@ const CHIP_CLASS: Record<ChipKind, string> = {
   stopped: "sv-access-chip sv-access-chip-stopped",
   // Not checked is not quiet: it is drawn as a warning, with Stop (W2U-24).
   unchecked: "sv-access-chip sv-access-chip-ask",
+  // A key an agent's helper could not let go of is the person's to let go (W3B-105): a warning, with Stop.
+  held: "sv-access-chip sv-access-chip-ask",
 };
-const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort" };
+const DOT: Record<ChipKind, string> = { none: "neutral", agents: "pass", requests: "abort", controlling: "info", stopped: "fail", unchecked: "abort", held: "abort" };
 
 /**
  * `text` cut to the longest that `fits`, "…" last — at a word's end when one

@@ -1,4 +1,4 @@
- yam Access   ● 1 agent connected · ^x stop  1 agent connected · 0 requests waiting · 4 permissions given  live  120×40
+ yam Access  yam-fixtures                      ● Shift may be held down: press and let go of it · ^x stop  live  120×40
 ‹f Flows  b Bindings  a Agents and tools  p API  d Data  i Import prototype database  r Runs  c Access  t Settings
 ┌─────────────────────────────┐┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓┌─────────────────────────────────────────┐
 │ 1 Agents · 1 connected      │┃ 2 What agents may do · 4                   ┃│ 3 You                                   │

@@ -1224,8 +1224,10 @@ describe("another copy's stop and resume (W3A-57)", () => {
     const there = applyAccessEvent(applyAccessEvent(quiet, { ...input, elsewhere: true, broker: OTHER, agent: "a_there" }), { ...held, elsewhere: true, broker: OTHER });
     expect(chipOf(there), "another copy's input turned this copy's chip").toEqual(chipOf(quiet));
     expect(there.stillHeld, "another copy's helper's keys were said as this copy's").toBeUndefined();
+    expect(chipOf(applyAccessEvent(quiet, input))).toMatchObject({ kind: "controlling", words: "Claude Code is using gedit" });
     const here = applyAccessEvent(applyAccessEvent(quiet, input), held);
-    expect(chipOf(here)).toMatchObject({ kind: "controlling", words: "Claude Code is using gedit" });
+    // What may still be down is said over the input (W3B-105).
+    expect(chipOf(here)).toMatchObject({ kind: "held", words: "A key may be held down: press and let go of it" });
     expect(here.stillHeld?.map((one) => one.session)).toEqual(["s_display"]);
   });
 });
@@ -1613,5 +1615,39 @@ describe("what may still be held says each only of more than one (W3B-104)", () 
   });
   it("the same key named twice is one: it", () => {
     expect(stillHeldSentence(["Shift_L", "Shift_R"], [])).toMatch(/Press and let go of it\.$/);
+  });
+});
+
+/*
+ * W3B-105: keys an agent's screen helper may have left down were said only on
+ * Access; the chip — on every screen, the small window's too — said
+ * "1 agent connected" while Shift may have been down. The owner (2026-10-18):
+ * the chip says keys are held, with the way to let go; Access keeps the detail.
+ */
+describe("the chip says what may still be held, and how to let go (W3B-105)", () => {
+  const AT = "2026-09-09T18:44:56.000Z";
+  const held = (extra: Record<string, unknown> = {}): Promise<AccessState> =>
+    load({ status: { ...FIXTURE.status, requests: [], holds: [], stillHeld: [{ session: "s_1", keys: ["Shift_L"], buttons: [], at: AT }], ...extra }, agents: FIXTURE.agents, os: FIXTURE.os });
+
+  it("says it in place of who is connected, and keeps Stop", async () => {
+    const chip = chipOf(await held());
+    expect(chip, "the chip said nothing of a key still down").toMatchObject({ kind: "held", words: "Shift may be held down: press and let go of it" });
+    expect(wordsFindings(chip.words), chip.words).toEqual([]);
+  });
+
+  it("says it over an agent's input and a waiting request, and beside a stop", async () => {
+    const state = applyAccessEvent(await held({ requests: FIXTURE.status["requests"] }), { kind: "input.dispatched", session: "s_1", by: "cursor (MCP)", applications: ["gedit"], at: new Date().toISOString() });
+    expect(chipOf(state).kind).toBe("held");
+    const stopped = chipOf(await held({ stop: { global: true, agents: [] } }));
+    expect(stopped).toMatchObject({ kind: "stopped", words: "Agents stopped · Shift may be held down: press and let go of it" });
+  });
+
+  it("follows the stream, and names each thing down across sessions once", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, requests: [], holds: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    expect(chipOf(quiet).kind).not.toBe("held");
+    const one = applyAccessEvent(quiet, { kind: "display.held", session: "s_1", keys: ["Shift_L"], buttons: [], at: AT });
+    const two = applyAccessEvent(one, { kind: "display.held", session: "s_2", keys: ["Shift_R"], buttons: ["1"], at: AT });
+    expect(chipOf(one).words).toBe("Shift may be held down: press and let go of it");
+    expect(chipOf(two).words).toBe("Shift and the left mouse button may be held down: press and let go of each");
   });
 });

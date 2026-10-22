@@ -423,6 +423,25 @@ describe("an agent's input on the screen, as it happens (CA-K05)", () => {
 });
 
 /*
+ * W3B-105: what an agent's helper could not let go of was said only on Access;
+ * the chip in both windows said "1 agent connected" while Shift may have been
+ * down. The owner (2026-10-18): the chip says it, with the way to let go.
+ */
+describe("what may still be held, on the chip (W3B-105)", () => {
+  const held = { kind: "display.held", session: "s_display", keys: ["Shift_L"], buttons: [], at: new Date().toISOString() };
+  for (const [where, mount] of [["the small window", () => mountSmall(access())], ["the main window", () => mountShell(access())]] as const) {
+    it(`${where}: the chip says what may be down and how to let go, with Stop`, async () => {
+      const one = await mount();
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label")).toBe("Access: 1 agent connected"));
+      one.fire(held);
+      await waitFor(() => expect(one.container.querySelector("#access-chip")?.getAttribute("aria-label"), "the chip said nothing of a key still down").toBe("Access: Shift may be held down: press and let go of it"));
+      expect(one.container.querySelector("#access-chip")?.getAttribute("data-chip")).toBe("held");
+      expect(one.container.querySelector("#access-chip-stop")).not.toBeNull();
+    });
+  }
+});
+
+/*
  * W3B-43: a confirmation that makes an agent able to drive Yam reached no
  * window, so the request panel's Allow stayed live for ten seconds — until the
  * fifteen-second read — though the broker already refused it. The window folds
