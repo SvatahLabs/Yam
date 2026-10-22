@@ -279,9 +279,9 @@ export const SENSITIVE_APPLICATIONS = [
  * covered only by a grant that names it. A row with `never` is a hard
  * exclusion on Linux: no grant covers it. Anything not in the table is an
  * ordinary application, named by its executable's file name, which `*`
- * covers. The table is matched by file name, so a copy of a terminal renamed
- * to something no row lists is not in the sensitive set: the design's threat
- * model says so (T4), and an addition here is a reviewed change.
+ * covers, unless what it is puts it in the set: its desktop entry's
+ * categories, the interpreter it runs under, or contents that match a row's
+ * (§10.2). The table is the floor, and an addition here is a reviewed change.
  */
 export interface LinuxApplication {
   /** What a person calls it: what a request and a refusal say. */
@@ -436,10 +436,10 @@ export const LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.fil
  * A row's `category` puts it in the sensitive set, and `never` makes it a hard
  * exclusion, as on Linux. Anything not in the table is an ordinary
  * application, named by its executable's file name, its process name or its
- * bundle identifier, which `*` covers. The table is matched by exact name, so
- * a copy of a terminal renamed, with a bundle identifier no row lists, is not
- * in the sensitive set (T4), and an addition here is a reviewed change. Yam is
- * not in it: Yam is excluded by identity, wherever it lies.
+ * bundle identifier, which `*` covers, unless what it is puts it in the set:
+ * its own `Info.plist`, the interpreter it runs under, or contents that match
+ * a row's (§10.2). The table is the floor, and an addition here is a reviewed
+ * change. Yam is not in it: Yam is excluded by identity, wherever it lies.
  */
 export interface MacApplication {
   /** What a person calls it: what a request and a refusal say. */

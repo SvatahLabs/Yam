@@ -30,7 +30,7 @@
  * ancestors.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   LINUX_NEVER_EXECUTABLES,
@@ -46,6 +46,7 @@ import {
   type Principal,
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
+import { categoryByIdentity, type SensitiveCategory } from "./classify.js";
 import { displayName, grantLive, namesDisplay, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
@@ -133,6 +134,7 @@ export class YamIdentity {
   private readonly roots = new Map<string, { readonly pid: number; readonly start?: string }>();
   private readonly path: string;
   private scanned = Number.NEGATIVE_INFINITY;
+  private listed: readonly string[] = [];
 
   constructor(
     stateDir: string,
@@ -177,7 +179,14 @@ export class YamIdentity {
   learnRunning(now: number = Date.now()): void {
     if (now - this.scanned < 2_000) return;
     this.scanned = now;
-    for (const executable of this.running()) if (looksLikeYamApp(executable)) this.learn(executable);
+    this.listed = this.running();
+    for (const executable of this.listed) if (looksLikeYamApp(executable)) this.learn(executable);
+  }
+
+  /** The executables of the processes running now, as the last look at them found (at most two seconds old). */
+  runningNow(now: number = Date.now()): readonly string[] {
+    this.learnRunning(now);
+    return this.listed;
   }
 
   /** A process Yam runs as itself: everything it starts is Yam's, but for what the broker starts for a session. */
@@ -214,12 +223,21 @@ export interface JudgedApplication {
   readonly excluded?: "yam" | "never";
 }
 
-/** How the decision point names and judges each application a batch would touch. */
+/** What an application is by identity, beyond the name lists (W3B-112): its category of the sensitive set, if any. */
+export type ClassifyByIdentity = (owner: { readonly executable?: string }, platform: NodeJS.Platform) => SensitiveCategory | undefined;
+
+/**
+ * How the decision point names and judges each application a batch would
+ * touch. The name lists are the floor of the sensitive set; what an
+ * application is by identity — its desktop entry, its bundle, its interpreter,
+ * its contents (W3B-112) — can only add to it.
+ */
 export function judgeApplications(
   plan: InputPlan,
   yam: YamIdentity,
   except: readonly { pid: number; start?: string }[],
   platform: NodeJS.Platform = process.platform,
+  classify: ClassifyByIdentity = categoryByIdentity,
 ): JudgedApplication[] {
   const { application } = applicationsOn(platform);
   // An application Yam cannot yet place may be a copy of it: what runs as Yam is learnt first.
@@ -230,11 +248,12 @@ export function judgeApplications(
     const owner = { ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }), ...(bundle === undefined ? {} : { bundle }) };
     const known = application(owner);
     const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
+    const category = known.category ?? (app.executable === undefined ? undefined : classify({ executable: app.executable }, platform));
     return {
       name: known.name,
       names: known.names,
       ...(app.executable === undefined ? {} : { executable: app.executable }),
-      ...(known.category === undefined ? {} : { sensitive: known.category }),
+      ...(category === undefined ? {} : { sensitive: category }),
       ...(excluded === undefined ? {} : { excluded }),
     };
   });
@@ -410,6 +429,33 @@ export interface GuardContext {
   readonly off?: readonly Permission[];
   /** Whose applications the scopes name: the broker's own platform unless said (macOS's table on `darwin`, Linux's elsewhere). */
   readonly platform?: NodeJS.Platform;
+  /** What an application is by identity (W3B-112); the broker's own classifier unless said. */
+  readonly classify?: ClassifyByIdentity;
+}
+
+/**
+ * The running executables in the sensitive set by identity alone (W3B-112),
+ * by real path — the floor's names already reach the rest — so that the
+ * driver keeps `*` off a renamed terminal as the decision point does. The
+ * decision point judges each window a batch touches when it is asked; this
+ * is the driver's second check, as of the last look at what runs.
+ */
+function identified(ctx: GuardContext, platform: NodeJS.Platform): { executables?: string[] } {
+  const classify = ctx.classify ?? categoryByIdentity;
+  const { application } = applicationsOn(platform);
+  const out = new Set<string>();
+  for (const executable of ctx.yam.runningNow()) {
+    if (out.size >= 4_096) break;
+    if (application({ executable }).category !== undefined || classify({ executable }, platform) === undefined) continue;
+    out.add(executable);
+    // The driver names an owner by its executable's real path.
+    try {
+      out.add(realpathSync(executable));
+    } catch {
+      // Gone since.
+    }
+  }
+  return out.size === 0 ? {} : { executables: [...out] };
 }
 
 /**
@@ -425,7 +471,8 @@ export interface GuardContext {
  */
 export function guardFor(ctx: GuardContext): DisplayGuardSet {
   const person = ctx.principal.kind === "person";
-  const { namesFor, never, sensitive } = applicationsOn(ctx.platform ?? process.platform);
+  const platform = ctx.platform ?? process.platform;
+  const { namesFor, never, sensitive } = applicationsOn(platform);
   const off = (permission: Permission): boolean => !person && (ctx.off?.includes(permission) ?? false);
   const matcher = (permission: Permission): AppMatcher => {
     if (person) return { all: true };
@@ -475,7 +522,7 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
       names: [...never],
       ...(ctx.pids === undefined || ctx.pids.length === 0 ? {} : { pids: [...ctx.pids] }),
     },
-    ...(person ? {} : { sensitive: { names: [...sensitive] } }),
+    ...(person ? {} : { sensitive: { names: [...sensitive], ...identified(ctx, platform) } }),
     ...(person || (ctx.allowed?.system === true && !off("input.system")) ? { system: true } : {}),
     ...(person || (ctx.allowed?.clipboardRead === true && !off("clipboard.read")) ? { clipboardRead: true } : {}),
     ...(person || (ctx.allowed?.clipboardWrite === true && !off("clipboard.write")) ? { clipboardWrite: true } : {}),

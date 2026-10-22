@@ -9,6 +9,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A terminal, browser or editor is asked about by name even when Yam does
+  not know its name.** What must be named one by one — terminals, programs
+  that run code, browsers, password managers, settings — was a list of names,
+  and each re-check found more missing; a renamed copy of a terminal was an
+  ordinary application that `*` covered. Yam now also tells them by what the
+  system says they are: a Linux desktop entry's categories, a Mac app's own
+  `Info.plist` (a handler for web addresses is a browser), an interpreter a
+  program or script runs under, and a copy's contents. The lists stay: this
+  only adds to them (W3B-112).
 - **You say on Access what Yam may control, and with whom.** Each of the
   screen, the pointer, the keyboard, the clipboard, windows, programs and apps
   has a switch: *Off* refuses every agent and script whatever it was allowed,
