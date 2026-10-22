@@ -50,7 +50,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   host is a configuration to confirm again; a server started inside another
   agent's tree grants nothing that agent lacks. The configuration's
   fingerprint does not cover the environment it was started with, which no
-  process can read reliably: the design says why. `yam access grants` lists
+  process can read reliably, nor the script an interpreter runs: confirming an
+  agent that `node` or `python` runs covers whatever else that interpreter
+  runs with the same flags from the same folder. The design says why. `yam access grants` lists
   such a flag as *ask* until you confirm it, and says how.
 - **You read what an agent would do on the screen before you allow it.** A
   request for a batch of clicks and typing says, line by line, every
