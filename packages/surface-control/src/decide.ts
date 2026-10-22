@@ -784,11 +784,19 @@ export function heldUntilConfirmed(grants: readonly Grant[], confirmed: boolean)
 }
 
 /** A nested server's flags, capped at its parent's: it cannot hand out more than it was given. */
-/** The packaged app's bundle identifier (`forge.config.ts`). */
+/** The packaged app's bundle identifier (`forge.config.ts`); its test build's is this with `.test`. */
 const YAM_BUNDLE_ID = "com.svatah.yam";
 
-/** Names Yam goes by, as an application (design §10.2): what no wildcard covers. */
-export const YAM_NAMES = new RegExp(`^(yam|yam desktop|yam\\.app|yam\\.exe|${YAM_BUNDLE_ID.replace(/\./g, "\\.")})$`, "i");
+/**
+ * Names Yam goes by, as an application (design §10.2): what no wildcard covers.
+ * The test build's too (W3B-70): it calls itself "Yam Test", bundle
+ * `com.svatah.yam.test`, which were none of these, so a connect naming it
+ * with no adapter was not refused as driving Yam and opened an empty session.
+ */
+export const YAM_NAMES = new RegExp(
+  `^(yam|yam desktop|yam[-_ ]test|(?:yam|yam[-_ ]test)\\.(?:app|exe)|${YAM_BUNDLE_ID.replace(/\./g, "\\.")}(?:\\.test)?)$`,
+  "i",
+);
 
 export function capPolicy(child: LaunchPolicy, parent: LaunchPolicy): LaunchPolicy {
   const cap = (mine: readonly string[] | undefined, theirs: readonly string[] | undefined, allowed: (one: string) => boolean): string[] => {

@@ -143,6 +143,28 @@ describe.skipIf(!posix)("Yam is excluded from every agent permission (design §1
   });
 
   /*
+   * W3B-70: the test build calls itself "Yam Test" (`forge.config.ts`, bundle
+   * `com.svatah.yam.test`), and that was none of Yam's names, so a connect
+   * naming it with no adapter was not refused as driving Yam: it opened an
+   * empty Playwright session. It is refused by name, as "Yam" is, and no
+   * session is opened.
+   */
+  it("refuses an agent driving Yam's test build by name, with no adapter named, and opens no session", async () => {
+    const address = await ready(agent({ allowApps: ["*"] }));
+    for (const app of ["Yam Test", "yam-test", "Yam_Test", "Yam Test.app", "com.svatah.yam.test"]) {
+      const before = opened.length;
+      const sessions = broker.sessions.list().length;
+      const answer = (await callBroker(address, "connect", { app })) as Answer;
+      expect(answer.status, app).toBe("refused");
+      expect(answer.error?.details?.kind, app).toBe("excluded");
+      expect(answer.error?.message, app).toContain("may not drive Yam itself");
+      expect(opened.length, app).toBe(before);
+      expect(broker.sessions.list().length, app).toBe(sessions);
+    }
+    await goodbyeBroker(address);
+  });
+
+  /*
    * A name is what an application calls itself. Yam's window can answer to
    * "Electron" on a desktop that runs it from a checkout, and the AT-SPI, AX
    * and UIA adapters address an application by name — so the broker asks the
