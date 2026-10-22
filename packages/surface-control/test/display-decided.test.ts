@@ -1500,21 +1500,24 @@ describe("the person's own screen, asked for as theirs (W3B-47)", () => {
     }
   }, 20_000);
 
-  it("covers the broker's own display with a grant of display:primary, and no other display", async () => {
+  it("covers the broker's own display with a grant of display:primary, and does not open another display on it", async () => {
     await revokeAll();
     const done = await watching();
     try {
       const agent = own("an agent the person let see their screen");
       await grant({ permission: "screen.view", scope: ["display:primary"], agent: "*" });
-      for (const [display, all] of [[":99", true], [":98", undefined]] as const) {
-        const opened = (await callBroker(agent, "connect", { display })) as Answer;
-        expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
-        reset();
-        const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
-        expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
-        expect(reached("screenshotFrame")[0]?.guard?.view.all, display).toBe(all);
-        await callBroker(agent, "close", { session: opened.sessionId });
-      }
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      reset();
+      const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
+      expect(reached("screenshotFrame")[0]?.guard?.view.all).toBe(true);
+      await callBroker(agent, "close", { session: opened.sessionId });
+      // Another display is not opened on the person's screen's grant: it is asked for by its own name (W3B-94).
+      const other = (await callBroker(agent, "connect", { display: ":98" })) as Answer;
+      expect(other.status, JSON.stringify(other)).toBe("refused");
+      const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; asks: Array<{ scope: string[] }> }> }).requests;
+      expect(requests.find((one) => one.id === other.error?.details?.accessRequest?.id)?.asks[0]?.scope).toEqual(["display::98"]);
     } finally {
       done();
       await revokeAll();

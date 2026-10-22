@@ -259,13 +259,15 @@ export function scopeCovers(permission: Permission, entry: string, check: Check)
  * platform identity (`exe:<real path>`); `display:<id>` is the whole of one
  * display — everything on it a wildcard covers. A check whose target is a
  * display itself (`display:<id>`: opening a session on it, a screenshot of it)
- * is covered by any entry: an agent that may see one application on a
- * display may open a session on that display, and its screenshot shows that
- * application alone.
+ * is covered by any application's entry: an agent that may see one
+ * application may open a session on a display, and its screenshot shows that
+ * application alone. A whole display's entry covers that display alone: any
+ * entry covered any display, so the person's screen allowed opened a session
+ * on a second X server as well (W3B-94).
  */
 function applicationCovered(scope: string, check: Check): boolean {
   const target = check.target.trim();
-  if (target.startsWith("display:")) return true;
+  if (target.startsWith("display:")) return !scope.startsWith("display:") || namesDisplay(scope, check.display ?? target.slice("display:".length));
   if (scope.startsWith("display:")) return check.display === undefined || namesDisplay(scope, check.display);
   if (scope.startsWith("exe:")) return check.application?.executable !== undefined && scope.slice(4) === check.application.executable;
   const wanted = scope.toLowerCase();
