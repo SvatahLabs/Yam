@@ -28,7 +28,7 @@
  * And what the window may not do while the state says so (W2U-44): `refusal`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyAccessEvent, type AccessState, type Action, type ScreenStateBase } from "@svatah/yam-screens";
+import { accessLoaded, applyAccessEvent, type AccessState, type Action, type ScreenStateBase } from "@svatah/yam-screens";
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
@@ -73,7 +73,8 @@ export function useAccess(load: () => Promise<AccessState>): {
      */
     if (mine > landed.current && lastEvent.current < mine) {
       landed.current = mine;
-      setAccess(loaded);
+      // A load that could not read the status keeps the requests already shown (W3B-80).
+      setAccess((before) => accessLoaded(before, loaded));
     } else if (lastEvent.current === turn.current) await reload();
   }, [load]);
   const apply = useCallback((event: AccessEvent): void => {

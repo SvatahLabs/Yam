@@ -666,6 +666,78 @@ describe("a load of Access from before a request does not put it out of sight (W
 });
 
 /*
+ * W3B-80, the cockpit's half (the app's window's is 9ca0c2ca): a load of
+ * Access was kept only if no other load set out while it was out, so one
+ * slower than the reads after it never landed; and the event stream, opened
+ * once, was never opened again when it ended — the cockpit folded no event,
+ * a request included, until someone pressed ^r.
+ */
+describe("the cockpit keeps a slow read and opens its stream again (W3B-80)", () => {
+  it("keeps a load slower than the reads after it, until a newer one answers", async () => {
+    const one = broker();
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, one.access);
+    // Two reads set out, one after the other, as each opening of the stream starts one; neither has answered.
+    one.hold();
+    await shown.press("\u0012");
+    one.hold();
+    await shown.press("\u0012");
+    await settle(150);
+    // The older answers first, with a request waiting: nothing newer has answered, and no event came.
+    one.answer(0, { ...QUIET, requests: [THREE_ASKS] });
+    await settle(150);
+    expect(plain(shown.frame()).split("\n")[0], "a load overtaken by the next read never landed").toContain("1 request waiting");
+    one.answer(1, QUIET);
+    await settle(150);
+    expect(plain(shown.frame()).split("\n")[0]).not.toContain("request waiting");
+  });
+
+  it("keeps a request an event brought when a read that follows cannot read the status", async () => {
+    const access = { status: QUIET as unknown, agents: PERSON.agents, os: PERSON.os };
+    const shown = await cockpit("session", undefined, { columns: 80, rows: 24 }, access as FakeResponses["access"]);
+    shown.service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    expect(overlayOf(shown.frame()).join("\n")).toContain("Request from cursor");
+    // The broker stops answering; an agent connecting starts a read, which fails.
+    access.status = new TypeError("fetch failed");
+    shown.service.emit({ kind: "agent.connected", agent: { id: "p_other", label: "other (MCP)" } });
+    await settle(300);
+    expect(overlayOf(shown.frame()).join("\n"), "a failed read took the request away").toContain("Request from cursor");
+    expect(plain(shown.frame()).split("\n")[0]).toContain("1 request waiting");
+  });
+
+  it("opens the stream again when it ends, and folds what comes on it", async () => {
+    const service = fakeService({ ...FIXTURES, access: { status: QUIET, agents: PERSON.agents, os: PERSON.os } });
+    const subscribe = service.subscribe.bind(service);
+    const ends: Array<() => void> = [];
+    let opened = 0;
+    service.subscribe = (listener, options) => {
+      opened += 1;
+      const off = subscribe(listener, options);
+      ends.push(() => (off(), options?.onError?.(new TypeError("terminated"))));
+      return off;
+    };
+    const stdout = new FakeStdout(80, 24);
+    const instance = render(<App service={service} connection={CONNECTION} screen="session" params={{}} />, {
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      stdin: new FakeStdin() as unknown as NodeJS.ReadStream,
+      debug: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    });
+    mounted.push(instance.unmount);
+    await settle(120);
+    expect(opened).toBe(1);
+    // The service ends the stream; nobody presses ^r.
+    ends[0]!();
+    await settle(900);
+    expect(opened, "the stream was opened once and never again").toBe(2);
+    service.emit({ kind: "access.requested", request: THREE_ASKS });
+    await settle(150);
+    expect(overlayOf(stdout.lastFrame()).join("\n")).toContain("Request from cursor");
+  });
+});
+
+/*
  * W3A-48: a broker opens its stream with a snapshot — the requests waiting on
  * that copy, its own alone — and the model folds one by putting them in place
  * of the whole list. The cockpit's own broker's reached it on every subscribe

@@ -1651,3 +1651,28 @@ describe("the chip says what may still be held, and how to let go (W3B-105)", ()
     expect(chipOf(two).words).toBe("Shift and the left mouse button may be held down: press and let go of each");
   });
 });
+
+/*
+ * W3B-80 (the W3B-18 investigator, by reading): a load whose read of the
+ * person's status failed draws no request, and a view put it in place of what
+ * it had — a request an event had brought went out of sight while it waited
+ * still. A failed load keeps what waits; a load that read the status does not.
+ */
+describe("a load that could not read what waits keeps what waits (W3B-80)", () => {
+  const request = { id: "ar_new", principal: "p_cursor", asks: [{ permission: "program.start", scope: ["bash"] }], preview: ["start bash"], risk: "high", status: "pending", expiresAt: "2026-09-09T18:59:00.000Z" };
+
+  it("keeps a request an event brought when the next load's status read fails", async () => {
+    const { accessLoaded } = await import("../src/index.js");
+    const quiet = await load({ status: { ...FIXTURE.status, requests: [] }, agents: FIXTURE.agents, os: FIXTURE.os });
+    const asked = applyAccessEvent(quiet, { kind: "access.requested", request });
+    expect(asked.requests.map((one) => one.id)).toEqual(["ar_new"]);
+    const failed = await load({ status: new TypeError("fetch failed"), agents: FIXTURE.agents, os: FIXTURE.os });
+    const landed = accessLoaded(asked, failed);
+    expect(landed.requests.map((one) => one.id), "a failed load took the request away").toEqual(["ar_new"]);
+    expect(chipOf(landed).kind).toBe("requests");
+    // Still a load that did not read the status: it says so.
+    expect(landed.error).toMatch(/could not check who may use your computer/);
+    // A load that read the status says what waits, an empty list too.
+    expect(accessLoaded(asked, quiet).requests).toEqual([]);
+  });
+});

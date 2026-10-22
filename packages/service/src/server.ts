@@ -83,6 +83,10 @@ function insideProject(root: string, relativePath: string): string | undefined {
   return target;
 }
 
+/** How soon a first subscribe to the broker's access events that failed is tried again, and the longest it waits between tries (W3B-80). */
+const SUBSCRIBE_FIRST_MS = 500;
+const SUBSCRIBE_LAST_MS = 15_000;
+
 export async function createService(options: ServeOptions): Promise<RunningService> {
   const root = resolve(options.project);
   const token = options.token ?? randomBytes(24).toString("base64url");
@@ -1322,19 +1326,44 @@ export async function createService(options: ServeOptions): Promise<RunningServi
   let personListeners = 0;
   let unsubscribeAccess: (() => void) | undefined;
   let subscribing: Promise<void> | undefined;
-  const personListening = (): void => {
-    personListeners += 1;
-    if (api.subscribeAccess === undefined || unsubscribeAccess !== undefined || subscribing !== undefined) return;
+  /*
+   * And a first subscribe that failed is tried again (W3B-80). Once open, the
+   * stream is opened again when it ends (the CLI's `subscribeAccess`); but the
+   * first could fail — the broker not up yet, starting, or replaced as the app
+   * opened — and was dropped: the person's window, listening the whole time,
+   * heard no request, answer or stop until another listener came. Tried after
+   * half a second, then less often, at least every fifteen seconds, while a
+   * person listens.
+   */
+  let subscribeWait = SUBSCRIBE_FIRST_MS;
+  let subscribeAgain: ReturnType<typeof setTimeout> | undefined;
+  let closing = false;
+  const subscribe = (): void => {
+    if (api.subscribeAccess === undefined || unsubscribeAccess !== undefined || subscribing !== undefined || subscribeAgain !== undefined) return;
     subscribing = api
       .subscribeAccess((event) => events.emit(event as ServiceEvent))
       .then((stop) => {
-        if (personListeners === 0) stop();
+        subscribeWait = SUBSCRIBE_FIRST_MS;
+        if (personListeners === 0 || closing) stop();
         else unsubscribeAccess = stop;
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (personListeners === 0 || closing) return;
+        const wait = subscribeWait;
+        subscribeWait = Math.min(wait * 2, SUBSCRIBE_LAST_MS);
+        subscribeAgain = setTimeout(() => {
+          subscribeAgain = undefined;
+          if (personListeners > 0 && !closing) subscribe();
+        }, wait);
+        subscribeAgain.unref();
+      })
       .finally(() => {
         subscribing = undefined;
       });
+  };
+  const personListening = (): void => {
+    personListeners += 1;
+    subscribe();
   };
   const personLeft = (): void => {
     personListeners -= 1;
@@ -1344,6 +1373,9 @@ export async function createService(options: ServeOptions): Promise<RunningServi
     }
   };
   fastify.addHook("onClose", async () => {
+    closing = true;
+    if (subscribeAgain !== undefined) clearTimeout(subscribeAgain);
+    subscribeAgain = undefined;
     unsubscribeAccess?.();
     unsubscribeAccess = undefined;
   });

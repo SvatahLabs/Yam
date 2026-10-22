@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ACTIONS,
   SHOWN_SESSION_MODES,
+  accessLoaded,
   actionById,
   chipOf,
   everythingSentence,
@@ -88,6 +89,10 @@ export interface AppProps {
   /** For tests: exit after this many keystrokes rather than waiting for `q`. */
   readonly onState?: (ui: UiState) => void;
 }
+
+/** The least wait before the event stream is opened again, and the most (W3B-80, as the app's window waits). */
+const STREAM_RETRY_MS = 500;
+const STREAM_RETRY_MAX_MS = 10_000;
 
 /**
  * Live when the stream says it opened, offline when it says it failed or
@@ -211,6 +216,8 @@ export function App(props: AppProps): React.JSX.Element {
    * model rather than the cockpit's connection.
    */
   const [stream, setStream] = useState<"live" | "reconnecting" | "offline">("offline");
+  /** How long before the stream is opened again once it ends (W3B-80): the least while it opens, doubling while it does not. */
+  const streamWait = useRef(STREAM_RETRY_MS);
   /*
    * Access, on every screen (PA-09, PA-10, design §16.3; CA-U05): the chip in
    * the status line and the request overlay are drawn from this, loaded beside
@@ -262,7 +269,8 @@ export function App(props: AppProps): React.JSX.Element {
     if (shown?.screen !== "access") return;
     const state = await loadScreen("access", shown.params).catch(() => undefined);
     if (state === undefined) return;
-    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : { ...before, state }));
+    // One that could not read the status keeps what waits (W3B-80).
+    setUi((before) => (before === undefined || before.screen !== "access" || before.params !== shown.params ? before : { ...before, state: accessLoaded(before.state as AccessState, state as AccessState) }));
   }, [loadAccess, loadScreen]);
   /**
    * The waiting request on show, when it appeared — a key inside the guard is
@@ -445,10 +453,27 @@ export function App(props: AppProps): React.JSX.Element {
    * was on a row is a screen that moved the row. Access is the exception, read
    * again when the stream opens (W3A-48): what was raised while it was not open
    * no event will say.
+   *
+   * And it is opened again whenever it ends (W3B-80, as the app's window
+   * opens its own): opened once, a stream the service ended or that dropped
+   * left the cockpit folding no event — a request, a stop, an agent's input —
+   * until someone pressed ^r. A wait between tries, doubling to ten seconds
+   * while the service cannot be reached, back to the least once one opens.
    */
   useEffect(() => {
     let stopped = false;
     let unsubscribe: (() => void) | undefined;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const openAgain = (): void => {
+      if (stopped || again !== undefined) return;
+      const wait = streamWait.current;
+      streamWait.current = Math.min(wait * 2, STREAM_RETRY_MAX_MS);
+      again = setTimeout(() => {
+        if (stopped) return;
+        setStream("reconnecting");
+        setRetries((was) => was + 1);
+      }, wait);
+    };
     try {
       unsubscribe = props.service.subscribe((event) => {
         if (stopped) return;
@@ -488,13 +513,18 @@ export function App(props: AppProps): React.JSX.Element {
       }, STREAM_STATE((state) => {
         if (stopped) return;
         setStream(state);
-        if (state === "live") void readAccessAgain();
+        if (state === "live") {
+          streamWait.current = STREAM_RETRY_MS;
+          void readAccessAgain();
+        } else openAgain();
       }));
     } catch {
       setStream("offline");
+      openAgain();
     }
     return () => {
       stopped = true;
+      if (again !== undefined) clearTimeout(again);
       unsubscribe?.();
     };
   }, [props.service, retries, loadAccess, applyAccess, readAccessAgain]);

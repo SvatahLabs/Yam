@@ -150,6 +150,7 @@ export {
 export {
   NOT_PAIRED,
   NOT_PAIRED_NAME,
+  accessLoaded,
   applyAccessEvent,
   chipOf,
   pausedUntil,

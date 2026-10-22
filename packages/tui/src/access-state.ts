@@ -16,12 +16,12 @@
  * broker listed the request pending.
  *
  * So every load and every event takes a turn, and a load's answer is kept
- * only if nothing newer — another load, or an event — took one while it was
- * out. What an event did then stands; and when an event was the newest, the
+ * only if nothing newer — a later load's answer, or an event — came while it
+ * was out. What an event did then stands; and when an event was the newest, the
  * cockpit reads again at once, for what the event could not say.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyAccessEvent, type AccessState } from "@svatah/yam-screens";
+import { accessLoaded, applyAccessEvent, type AccessState } from "@svatah/yam-screens";
 
 type AccessEvent = Parameters<typeof applyAccessEvent>[1];
 
@@ -33,6 +33,7 @@ export function useAccess(load: () => Promise<AccessState>): {
   const [access, setAccess] = useState<AccessState | undefined>(undefined);
   const turn = useRef(0);
   const lastEvent = useRef(0);
+  const landed = useRef(0);
   const reload = useCallback(async (): Promise<void> => {
     const mine = ++turn.current;
     let loaded: AccessState;
@@ -42,8 +43,18 @@ export function useAccess(load: () => Promise<AccessState>): {
       // Nothing to show is not a crash: the chip says "no agents".
       return;
     }
-    if (mine === turn.current) setAccess(loaded);
-    else if (lastEvent.current === turn.current) await reload();
+    /*
+     * Kept unless something newer is: a load that answered after setting out
+     * later, or an event since it set out (W3B-80, as the app's window keeps
+     * one). Kept only when no load set out after it, a load slower than the
+     * reads after it — each stream opening and each event that changes more
+     * than it says starts one — was always overtaken and never landed.
+     */
+    if (mine > landed.current && lastEvent.current < mine) {
+      landed.current = mine;
+      // One that could not read the status keeps what waits (W3B-80).
+      setAccess((before) => accessLoaded(before, loaded));
+    } else if (lastEvent.current === turn.current) await reload();
   }, [load]);
   const apply = useCallback((event: AccessEvent): void => {
     lastEvent.current = ++turn.current;

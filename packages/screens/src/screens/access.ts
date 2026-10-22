@@ -1300,6 +1300,19 @@ export function applyAccessEvent(state: AccessState, event: ServiceEventLike): A
     : { ...next, subtitle: countsOf({ agents: next.agents, requests: next.requests, grants: next.grants, stopped: next.stop.global, agentsKnown: next.agentsNote === undefined }) };
 }
 
+/**
+ * A load of Access, put in place of what a view had (W3B-80). A load whose
+ * read of the person's status failed knows nothing of what waits, and drew
+ * no request — so put in place of a view's state, it took away a request an
+ * event had brought, or an earlier load had read: the overlay closed and the
+ * chip said nothing waits while the request waited still. What waits is kept
+ * then, until a load that read the status says otherwise.
+ */
+export function accessLoaded(before: AccessState | undefined, loaded: AccessState): AccessState {
+  if (before === undefined || loaded.you.reason !== UNREACHED || before.requests.length === 0) return loaded;
+  return { ...loaded, requests: before.requests, ...(before.selected === undefined ? {} : { selected: before.selected }) };
+}
+
 /** An event another copy of Yam on the account sent, as the views mark one they follow (W2-15, W2U-10). */
 const fromAnotherCopy = (event: ServiceEventLike): boolean => event["elsewhere"] === true || (typeof event["broker"] === "string" && event["broker"] !== "");
 

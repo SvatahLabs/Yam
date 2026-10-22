@@ -518,6 +518,15 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   choose.** It was the first row of *What agents may do*, the cursor on it as
   on a permission, beside `r take back the permission`; the cursor now passes
   over it and starts on the first permission (W3B-106).
+- **The cockpit and the app's service keep listening to Access.** The
+  cockpit opened its event stream once, and when it ended heard no request,
+  answer or stop until `^r`; it now opens it again, after half a second and
+  then less often, up to ten seconds. A read of Access slower than the reads
+  after it now lands in the cockpit, as in the app; and a read that could not
+  reach the broker no longer takes a waiting request out of sight. The
+  service's first subscribe to the broker's events, when the broker was not
+  up yet, was never tried again; it now is, up to every fifteen seconds
+  (W3B-80).
 - **What may still be held down says "each" only of more than one.** With
   Shift alone left down, Access, the cockpit, Recent and `yam access watch`
   said "Press and let go of each."; they now say "Press and let go of it."
