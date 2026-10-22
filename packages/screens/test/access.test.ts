@@ -1153,11 +1153,30 @@ describe("Access when one of its reads fails (W3A-56)", () => {
     const state = await load({ status: FIXTURE.status, agents: down, os: FIXTURE.os });
     const named = [...state.requests.map((one) => one.agent), ...state.requests.map((one) => one.name), ...state.grants.map((one) => one.agent), ...state.recent.map((one) => `${one.agent} ${one.summary}`)];
     expect(named.filter((one) => one.includes("an agent Yam does not know")), "an agent Yam could not list, said as one it does not know").toEqual([]);
-    expect(state.requests[0]?.name).toBe("an agent Yam could not name just now");
+    expect(state.requests[0]?.name).toBe("an agent Yam could not check");
     for (const said of named) expect(wordsFindings(said), said).toEqual([]);
     // Listed, an agent the broker does not know is still one Yam does not know.
     const listed = await load({ status: { ...FIXTURE.status, requests: [{ ...(FIXTURE.status["requests"] as Array<Record<string, unknown>>)[0], principal: "p_gone", agent: undefined }] }, agents: FIXTURE.agents, os: FIXTURE.os });
     expect(listed.requests[0]?.name).toBe("an agent Yam does not know");
+  });
+
+  /*
+   * W3B-21 and W3B-99, in the owner's words (2026-10-18: one "could not
+   * check", as the watch's "(Yam could not check that you paired it)"): with
+   * the agents unread, the paired Claude Code's own input made the chip say
+   * "Claude Code (not paired) in gedit"; Access said "an agent Yam could not
+   * name just now" five times beside it; and Known programs left out every
+   * connected agent without a word.
+   */
+  it("the agents: what Yam could not check is said so, never as not paired (W3B-21, W3B-99)", async () => {
+    const quiet = await load({ status: { ...FIXTURE.status, holds: [], requests: [] }, agents: down, os: FIXTURE.os });
+    const input = { kind: "input.dispatched", session: "s_display", by: "Claude Code (MCP)", agent: "p_claude", applications: ["gedit"], at: new Date().toISOString() };
+    const chip = chipOf(applyAccessEvent(quiet, input));
+    expect(chip.words, "a paired agent's own input, with the agents unread").not.toContain("(not paired)");
+    expect(chip).toMatchObject({ kind: "controlling", words: "Claude Code (Yam could not check that you paired it) in gedit", agent: "Claude Code", target: "gedit" });
+    const person = await load({ status: { ...FIXTURE.status, controls: { switches: [], known: [], unlisted: "ask" } }, agents: down, os: FIXTURE.os });
+    expect(person.knownNote, "Known programs left out the connected agents without a word").toMatch(/Yam could not check which agents are connected/);
+    for (const said of [chip.words, person.knownNote!]) expect(wordsFindings(said), said).toEqual([]);
   });
 
   it("the person's status itself: nothing about what waits can be said, as before (W2-26)", async () => {

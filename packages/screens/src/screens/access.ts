@@ -369,6 +369,7 @@ const CONTROLS_UNREAD = "Yam could not read your settings, so every switch is re
 function controlsOf(
   raw: unknown,
   agents: AccessState["agents"],
+  agentsUnread = false,
 ): Pick<AccessState, "switches" | "switchStates" | "known" | "unlisted" | "knownNote" | "controlsNote"> {
   const controls = (raw ?? {}) as Raw;
   const states = (controls["states"] ?? {}) as Record<string, Raw>;
@@ -418,7 +419,8 @@ function controlsOf(
     switchStates: (["off", "ask", "allowed"] as const).map((state) => ({ state, ...stateWords(state) })),
     known: rows,
     unlisted: UNLISTED,
-    ...(allowing ? { knownNote: NOTHING_ALLOWED } : {}),
+    // Both, when both are so: neither is the other's to hide.
+    ...(allowing || agentsUnread ? { knownNote: [...(agentsUnread ? [KNOWN_AGENTS_UNREAD] : []), ...(allowing ? [NOTHING_ALLOWED] : [])].join(" ") } : {}),
     ...(typeof controls["problem"] === "string" ? { controlsNote: CONTROLS_UNREAD } : {}),
   };
 }
@@ -586,9 +588,16 @@ const UNKNOWN_AGENT = "an agent Yam does not know";
  * Any agent, while the list of agents could not be read (W3A-56; the wave 3b
  * verification): Yam knows it, and could not list it just now. "An agent Yam
  * does not know" named the paired agent's request, its permissions and Recent
- * so, beside a chip that named it from the status's holds.
+ * so, beside a chip that named it from the status's holds. And what Yam could
+ * not check is said in one way (W3B-21, W3B-99; the owner, 2026-10-18), the
+ * watch's: "could not name just now" here and "(not paired)" on the chip were
+ * two more.
  */
-const UNLISTED_AGENT = "an agent Yam could not name just now";
+const UNLISTED_AGENT = "an agent Yam could not check";
+/** Beside the name an agent gives itself, while Yam could not check whether the person paired it (W3B-21): the watch's words. */
+const PAIRING_UNCHECKED = "(Yam could not check that you paired it)";
+/** Known programs, while the agents could not be read (W3B-21): the connected agents are not in it, and it says so. */
+const KNOWN_AGENTS_UNREAD = "Yam could not check which agents are connected just now, so only what you listed is here.";
 
 /** Who did something, as a person reads it (CA-X07's look at the sheet): the person is "You", whichever of their views acted. */
 const whoDid = (one: string): string => (one.startsWith("You (") ? "You" : agentName(one).name);
@@ -1175,7 +1184,7 @@ const accessScreen: Screen<AccessState> = {
       ...(unreached === undefined ? {} : { unreached }),
       // What Yam may control and with whom (D12): a person's only, from the status a person is given.
       // A broker that sent none (one older than D12) has none to draw.
-      ...(person && !failed && status["controls"] !== undefined ? controlsOf(status["controls"], agents) : { switches: [], switchStates: [], known: [], unlisted: UNLISTED }),
+      ...(person && !failed && status["controls"] !== undefined ? controlsOf(status["controls"], agents, agentsNote !== undefined) : { switches: [], switchStates: [], known: [], unlisted: UNLISTED }),
       ...(selected === undefined ? {} : { selected }),
     };
   },
@@ -1483,7 +1492,8 @@ export function chipOf(
     const who = state.agents.find((one) => one.id === state.input!.agent || one.connections?.some((each) => each.id === state.input!.agent) === true);
     const agent = who?.name ?? agentName(state.input.by).name;
     const target = state.input.applications.length === 0 ? "your screen" : state.input.applications.join(", ");
-    const words = who?.paired === true ? `${agent} is using ${target}` : `${agent} (not paired) in ${target}`;
+    // An agent nobody could list is not one nobody paired (W3B-21): Yam could not check.
+    const words = who?.paired === true ? `${agent} is using ${target}` : `${agent} ${who === undefined && state.agentsNote !== undefined ? PAIRING_UNCHECKED : "(not paired)"} in ${target}`;
     return { kind: "controlling", words, count: connected.length, agent, target, until: sent + INPUT_SHOWN_MS };
   }
   const controlling = state.agents.find((one) => one.connected && one.holds.length > 0);
