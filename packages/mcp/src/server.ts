@@ -1732,9 +1732,25 @@ export async function buildMcpServer(options: McpServerOptions): Promise<{
           ],
         };
       }
+      const image = { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" };
+      /*
+       * A display session's screenshot, with no trajectory to keep it, is
+       * gone once it has been answered (design §11.5, D8; W3B-91). It was left
+       * in the broker's screenshot folder — the masked picture of the screen —
+       * until the broker's ten-minute sweep, while the computer tools already
+       * removed theirs on answering. The image is in the answer, and the
+       * result names no path, since nothing is there any more.
+       */
+      const frame = (result["result"] as { frame?: unknown } | undefined)?.frame;
+      if (frame !== undefined && screenshotDir === undefined) {
+        rmSync(png, { force: true });
+        const { path: _gone, ...rest } = (result["result"] as Record<string, unknown> | undefined) ?? {};
+        const gone = text({ ...result, result: rest });
+        return { ...gone, content: [...gone.content, image] };
+      }
       return {
         ...answered,
-        content: [...answered.content, { type: "image" as const, data: bytes.toString("base64"), mimeType: "image/png" }],
+        content: [...answered.content, image],
       };
     },
   );
