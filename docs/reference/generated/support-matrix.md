@@ -46,9 +46,9 @@ and each row says what ran it.
 
 | Platform | Status | Evidence, or the reason |
 |---|---|---|
-| linux (X11) | **validated** | CI's display-conformance-x11 steps as written, run by wave 3b at cae429a2 in Docker (image yam-v3a-x11, efc38654b114; arm64 under colima, not GitHub's x86_64) — the X11 suite and the seventeen over MCP, no window manager: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); openbox: 97 passed, 0 failed, 1 skipped (1280x800 at 24 bits, arm64); requirements scenarios 1, 3, 4, 9, 10 and 13: 44 of 44 checks passed |
+| linux (X11) | **validated** | CI's display-conformance-x11 steps as written, run by wave 4 at aa9f9db2 in Docker (image yam-v3b-x11, 94576e47c33e; arm64 under colima, not GitHub's x86_64) — the X11 suite and the seventeen over MCP, no window manager: 202 passed, 0 failed, 11 skipped (1280x800 at 24 bits, arm64); openbox: 200 passed, 0 failed, 13 skipped (1280x800 at 24 bits, arm64); requirements scenarios 1, 3, 4, 9, 10 and 13: 45 of 45 checks passed |
 | linux (Wayland) | not available | Yam cannot control the whole screen on this kind of computer yet. On Linux, the whole screen is X11's for now. |
-| macOS | not available | Yam cannot control the whole screen on this kind of computer yet. |
+| macOS | **validated** | wave 4 at aa9f9db2 in a macOS 26.6.2 (25G83) virtual machine under lume on Apple silicon, arm64, one display at scale 2.0, run as Yam Test's descendant, after the guest's load fell to 3.75; not a physical Mac. Two earlier runs started at load 17-19 each lost one event (scroll at 237b193b, move at aa9f9db2; W4-14) — the macOS suite: 115 passed, 0 failed, 0 skipped |
 | Windows | not available | Yam cannot control the whole screen on this kind of computer yet. |
 
 ## Interfaces

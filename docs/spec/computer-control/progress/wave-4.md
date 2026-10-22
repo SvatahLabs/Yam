@@ -90,6 +90,262 @@ The six earlier cases passed. W4-06 was also shown failing in units before its f
 - **The capture prompt.** Answered once and seen gone for one run; how often macOS 26 asks again is wave 5's.
 - **The owner's folder.** Not touched: nothing here started a broker or an app on this Mac.
 
+### CA-D02 — the macOS driver (JXA)
+
+**Status.** Done in the guest: 114 of 114 at `18cbeb80` (`guest-bench9/`), and 115 of 115 at `aa9f9db2` (bench 12, guest load 3.75 at the start). Benches 10 and 11, started at guest load 17–19, each lost one event (W4-14, open). Scenario 8 and the brief's items 7 and 8 are below. The commits:
+
+- `76eb20da` "A macOS driver on a JXA helper, over X11's protocol (CA-D02)".
+- `076d5272`: the broker names applications as macOS does, and runs only under Yam.
+- `b230d04d`: the whole screen is offered on macOS, and Session says why it is not ready there.
+- `5fb50505`: the conformance suite's macOS bench, for a guest.
+- `e300f312`: the support matrix's macOS row comes from the guest's console.
+- The fixes the guest's benches found, listed with the table below.
+
+**What changed.**
+- **The helper.** The helper owner moved out of `x11.ts` into `helper-process.ts`, which both drivers share. `MacDriver` runs `/usr/bin/osascript` with an environment of its own. It uses X11's line protocol, watchdog, pressed notes, release-only replacement and held button.
+- **Units and captures.** Display units are points, and a capture is brought to points. A window over the whole display that paints only part of it (the Dock's) hides only what it paints.
+- **The spike's findings.** The helper carries CA-D01's findings: the rebound Unicode setter, the bound preflights and `usleep`, unsigned values through `Number()`, focus from Accessibility, text one grapheme cluster per event, and keys posted to the focused pid.
+- **Applications.** On macOS, an application is matched by bundle identifier, executable or process name. Terminal and the other shells stay sensitive. SecurityAgent, coreautha, the notification centre and loginwindow are never driven.
+- **Under Yam only.** Input and a screenshot are refused with kind `os` until the broker runs under Yam, because macOS gives a broker a terminal started the terminal's permissions.
+- **The bench.** A Swift oracle runs as the bench's two applications and a windowless person. Every `DRIVER_CASE` runs against the JXA driver only in a macOS guest (`YAM_MACOS_LIVE=1` and `kern.hv_vmm_present` 1). Seven cases macOS cannot arrange skip, each with its reason.
+
+**Where.** This is CA-D01's guest: Lume, macOS 26.6.2 (25G83). Each bench's `steps.txt` reads 8 CPUs and 17179869184 bytes (16 GiB). The machine was created with `display=2560x1600` (`guest-create2.log`), and a whole frame held 1 024 000 points, 1280×800.
+
+`guest-bench.sh <sha> yam-w4-run3 <label>` runs a bench:
+- It makes a clean clone of the commit and a fresh copy of `yam-w4-signed`.
+- The suite runs as Yam Test's descendant, so Yam Test holds the grants.
+- The oracle is compiled on this Mac and runs only in the guest.
+- The VM is stopped at the end.
+
+Each bench runs `npx vitest run` over `test/macos/*` and the macOS unit files with `YAM_MACOS_LIVE=1 YAM_MACOS_GUEST=1` (its `run.sh`). Nothing was injected on this Mac.
+
+**The benches** (`guest-benchN/steps.txt` and `macos-console.txt`; load is `vm.loadavg`, the guest's around vitest, this Mac's at the bench's start and end):
+
+| Bench | Head | Files | Tests | What failed | Fixed by | Guest load | This Mac |
+|---|---|---|---|---|---|---|---|
+| 3 | `10e63a6f` | 5 | 89 of 94 | `buttons` and `drag`: a click and a drag on the in-scope window refused `OUT_OF_SCOPE`. `border-mask` and `shape-mask`: the in-scope window showed 0 pixels. The windows case: the move was refused `NOT_TAKEN` | `5c11d3bb` (the AXValue cast) for the move; the masks and the refusals in later rows | 18.84 → 12.98 | 2.37 → 5.40 |
+| 4 | `fb59cf6a` | 5 | 90 of 94 | `move` refused `OUT_OF_SCOPE`. Both masks again, the failure now listing the table, the Dock bottom-most at 1280x800 with a 22-part shape. The windows case: move sent, resize `NOT_TAKEN` ("Accessibility does not show that window") | `b6489e4f` (the table bottom first), `eb661604` (an AX window by its id, and one just moved) | 17.85 → 10.31 | 3.29 → 6.33 |
+| 5 | `eb661604` | 5 | 93 of 95 | `shape-mask`: 25 600 pixels of the other application's window through the hole. The windows case read back 402 wide on its way to 500 | `acc93c4a`, `791c3b68` | 19.52 → 11.09 | 3.08 → 8.30 |
+| 6 | `791c3b68` | 5 | 94 of 95 | `multi-click` refused `OUT_OF_SCOPE` | `9df726e2` (a click on a window in scope taken for the one under it) | 17.59 → 11.23 | 4.15 → 6.05 |
+| 7 | `7b971ff3` | 5 | 94 of 95 | `release-on-refusal`: its first key was refused, "No application window has the keyboard", just after the oracle came forward | `92445a98` (AX focus answered no value a moment after an application came forward) | 16.69 → 11.25 | 3.43 → 7.00 |
+| 8 | `9cf96375` | 8 | 111 of 112 | CA-D04's typing batch stopped by a person's hand answered `typed` 0 (W4-09) | `18cbeb80` | 24.32 → 13.04 | 4.07 → 5.38 |
+| 9 | `18cbeb80` | 9 | **114 of 114** | — | — | 19.86 → 10.72 | 3.12 → 5.23 |
+| 10 | `237b193b` | 10 | 114 of 115 | `scroll`: three notches up arrived as two wheel events, `[4,4]` (W4-14); bench 9 passed it | — | 19.23 → 11.00 | 2.04 → 5.27 |
+| 11 | `aa9f9db2` | 11 | 114 of 115 | `move`: the window's last motion was at (402,352), not the (317,227) it was sent to (W4-14); `scroll` passed | — | 16.60 → 8.29 | 2.86 → 5.40 |
+| 12 | `aa9f9db2` | 12 | **115 of 115** | — (the bench waited about 120 s for the guest's load to fall after its build) | — | 3.75 → 3.40 | 2.93 → 3.73 |
+
+The guest's load figures are the first number of each triple. The full triples are in `steps.txt`; bench 9's were 19.86 6.88 2.64 before and 10.72 6.27 2.63 after.
+
+**Done items** (bench 9, `macos-report.tsv`):
+- **The conformance suite on macOS.** `test/macos/conformance.test.ts` ran its 53 cases. 46 passed, at 391–2203 ms each (`claims` to `border-mask`). The other 7 pass by saying why macOS cannot arrange them: `unattributed`, `grabs`, `unproducible`, `decorations` and `embedded-click`, `-keys` and `-mask`.
+- **CA-K11's six hold cases** pass on macOS (`hold-idle` 1142 ms). So do the release cases, the exclusions by executable, name, fingerprint and tree, `sensitive`, `stale`, both masks and both shape cases.
+- **The other files** pass too: `driver-macos.test.ts` 19, `macos-focus` 3, `macos-typed` 2, `macos-mark` 4, `macos-physical` 12, `macos-clipboard-window` 18, `test/macos/windows.test.ts` 1 and `test/macos/physical.test.ts` 2.
+- **Brief items 7 and 8 in the guest:** below.
+
+#### Items 7 and 8 — exclusions, never stuck and the stop, on macOS
+
+Run at `237b193b` in a fresh copy of `yam-w4-signed`, 06:30–06:56 PDT: guest load 0.3–2.5, host load 2.5–3.8. The broker ran under Yam Test, opened through LaunchServices, and the grants were written into the policy (no person channel, W4-10). The scripts are `guest-i78.sh` and `items78/in/`, and the evidence is in `items78/out/`. Runs from one window, when a harness mistake left a mutation in the guest's build, are kept as `p7-run2-contaminated` and not used. No SecurityAgent or notification prompt was raised or driven.
+
+| Case | Result |
+|---|---|
+| 7a: a click on Yam Test's window; `connect --app "Yam Test"` and `--app Yam`, with `*` | refused `excluded`. Keys could not be aimed at Yam: Yam Test would not come to the front |
+| 7b: `connect --attach` to Yam's renderer port | **succeeded** (W4-17), fixed in `aa9f9db2` |
+| 7c: copies at other paths, one renamed `Notes Copy.app` | refused `excluded` |
+| 7d: Terminal and Safari with `*` only | refused `grant`, and the audit names them; the agent's sentence names neither (W4-20) |
+| 7e: Secure Event Input on (a scratch oracle turns it on) | typing refused `SECURE_INPUT`, "Typed 0 characters first"; turned on part-way, "Typed 4 characters first", and the oracle got exactly 4. Clicks are still allowed |
+| 7f: the decision point's and the guard's Yam exclusion taken out | 7a still refused, as `grant` instead of `excluded`: the case does not catch it (W4-19) |
+| 8h: the helper hung (SIGSTOP) holding shift, and again button 1 | released at 1897 and 1909 ms (shift) and 2015 and 1977 ms (button 1): the 2 s watchdog |
+| 8h: the fault shown | with only the release-only replacement taken out, still released at about 1.95 s, by the next helper's `releaseNoted`; with that taken out too, shift and button 1 stayed down 9.0 s |
+| 8h: the broker killed holding button 1 | **not released after 8 s, 3 of 3** (W4-16), fixed in `1b128498` |
+| 8h: both killed, then `yam stop` | **nothing released** (W4-16), fixed in `0020f8eb` |
+| 8h: both killed, then the next broker | released 836 and 857 ms after it started |
+| 8i: `yam stop` under a fifty-event batch with the broker's loop blocked 2.5 s, 10 times | last event 9–46 ms after the trigger, nothing left down, next call `ACCESS_STOPPED` |
+| 8i: SIGUSR2 to the broker under the same block, 10 times | **the whole batch ran**, last event 1957–2035 ms after the signal (W4-18); with the loop free it stops at once |
+
+**NOT RUN**:
+- The stopped release-only replacement: it lives a few milliseconds, too short for a script to stop it.
+- The triggers a person fires: the app's chord and Stop, the Access screen's Stop, the cockpit's `^x` and `yam access watch`'s `^x`.
+- Scenario 1 on macOS and W2-03.
+- The helper's own chord: no macOS helper chord was found to try.
+
+**Re-run at `aa9f9db2`**, 07:07–07:12 PDT, in a fresh copy of `yam-w4-signed`, still without the Command Line Tools. The evidence is in `items78/out/`; the `237b193b` run's is now in `items78/out-237b193b/`.
+
+| Case | Result | Guest load |
+|---|---|---|
+| 7b: `connect --attach` to Yam Test's renderer | refused `excluded` | 2.9 |
+| 8h: the broker killed holding button 1, 3 runs | pressed before the kill each time; released 36, 23 and 18 ms after it, and the note gone | 13.9, 8.3, 5.4 |
+| 8h: both killed, then `yam stop`, 3 runs | released 770, 732 and 789 ms after `yam stop` started, which answered `letGo: ["Shift_L", "button 1"]`; the notes gone | 12.1, 7.4, 5.2 |
+| 8h: both killed, then the next broker | released 808 ms after it started | 4.6 |
+| 7a and 8i's `yam stop` again | as before: refused `excluded`; the last event 10 ms after the stop | 1.6 |
+
+Host load was 3.7–5.8 throughout. `yam stop` ran with the leg's own state and stop registry, under Yam Test.
+
+#### Scenario 8 — who holds the OS permission (brief item 6)
+
+Run at `04702df7` in `yam-w4-run3`, a fresh copy of `yam-w4-signed`: guest macOS 26.6.2 (25G83), one display at scale 2.0. Guest load 0.8–1.4, host load 3.1–6.9. The scripts are `guest-s8.sh` and `guest-s8/in/`, and each leg's output is in `guest-s8/out/s8-<leg>/` in the wave's report directory. No system prompt was raised or answered.
+
+**No person channel in the guest.** From Terminal, every call only a person may make was refused "Only a person can do this": `access grant`, `access os`, `access adopt-broker` and the Access screen's data. On macOS the broker tells a person's terminal by the developer tools' python3 (`process-table.ts`, W1A-01, failing closed), and the guest has no Command Line Tools. Installing them in the copy was not allowed in this run. So each leg's grants were written into its own policy, as `display-decided.test.ts` writes them, and the doctor ran as `--adapter display` only: the full doctor asks System Events, which could raise an Automation prompt.
+
+| Leg | Holder named | First input | Oracle |
+|---|---|---|---|
+| Broker started from Terminal | Terminal (doctor's holder row and the refusal) | refused `PERMISSION_REQUIRED`, `kind: "os"`, pointing to `yam access adopt-broker` | nothing, nothing left down |
+| Same state, broker killed by pid, Yam Test opened through LaunchServices | "Yam Test … and it is Yam" | runs | the click at (700,500) and `s8`, nothing left down |
+| Broker started over SSH | "process 4164" (the sshd session), then "osascript" once that login ended (W4-11) | refused, `kind: "os"` | no click and no key; see the note |
+| Yam Test's executable spawned directly (W2-02) | its parent: Terminal from Terminal, osascript or "process 4656" from SSH (W4-12) | refused, `kind: "os"` | nothing |
+
+The SSH leg's first drive logged two pointer motions at (700,500), with `point` and `input` both refused. That is where the previous leg's click left the pointer, and the fresh oracle window `[400,300,600,400]` opened under it. macOS reports a window appearing under a pointer that has not moved. Every later drive put its window elsewhere and logged nothing, and none logged a button or a key. The agent's own summary said this oracle log was empty; the record above is read from `drive-1.json`.
+
+**NOT RUN**, for want of a person in the guest:
+- `yam access os` and the Access screen naming the holder, in any leg.
+- `adopt-broker` as a person: the broker was moved by killing it and opening the app.
+- W2-01 and W3B-01 row for row (only the doctor's display rows were read).
+- W2-03, which needs the owner to answer macOS's own ask.
+
+**Words found wrong** (W4-13):
+- On macOS, `display/reachable`'s fix speaks of X11 and Xvfb.
+- `access os`'s refusal says "it changes what agents may do", though it only reads.
+- `display/capture-confirmed` says "Yam" while Terminal holds the permission.
+
+**Shown failing.** Each fix in the table was shown by the bench before it failing and the one after passing. `5c11d3bb`'s test runs the helper's own code under JXA and fails without the cast (its commit). `18cbeb80`'s `test/macos-typed.test.ts` was shown failing without it (the tracker's W4-09). No mutation of the driver was run in the guest.
+
+**Deviations and known gaps.**
+- **`OUT_OF_SCOPE` refusals.** A click, drag or move on the in-scope window was refused `OUT_OF_SCOPE` in a different case each time: `buttons` and `drag` at bench 3, `move` at bench 4, `multi-click` at bench 6. After `9df726e2` it was seen in none of benches 7–9. That is three runs, not a rate.
+- **The support matrix.** `display.json` and `docs/reference/generated/support-matrix.md` are regenerated in this tree from three consoles. macOS is validated from bench 12 at `aa9f9db2`: 115 of 115 in a virtual machine, not a physical Mac. The row names benches 10 and 11, each started at a guest load of 17–19, which lost one event each (W4-14). linux (X11) is validated from CI's display-conformance-x11 steps at `aa9f9db2`, on arm64 colima (below). Wayland and Windows stay not available.
+- **Where it ran.** One display, a virtual machine at scale 2.0 and an arm64 guest. A real Mac is wave 5's, as in CA-D01. Two displays are CA-D07's.
+- **NOT RUN:** Windows (CA-D03, waiting for a Windows machine or CI).
+
+### CA-D04 — a person's hand
+
+**Status.** Done with a stand-in for the hand, on Xvfb and in the guest. The commits:
+
+- `8623433d`: the contract's `watchPhysical`, and X11.
+- `22043aa5`: macOS.
+- `9cf96375`: the surface, the broker and the views.
+- `18cbeb80`: W4-09.
+
+A real person's input is **NOT RUN** anywhere (below).
+
+**What changed.**
+- **The contract.** `watchPhysical` says whether a person's input can be told apart here, and gives each physical event by kind only.
+- **On X11.** The helper selects XInput 2 raw key, button and motion events on the root. One from a device other than XTEST is a person's. Xvfb answers that it is not watching, and says why.
+- **On macOS.** With Input Monitoring, which is read with its preflight and never requested, a global AppKit monitor listens. An event without Yam's stamp in `kCGEventSourceUserData` is a person's.
+- **The helpers.** Both helpers stop a batch at a person's event and let go of everything. They refuse a batch within 3 s of the last event, with `CONTROL_BUSY`, and let go of a button held across calls. `physicalForTest` stands in for one event without injecting anything, and exists only when the driver is made with `testPhysical` (`YAM_TEST_PHYSICAL=1`).
+- **The surface.** Within the grace period, the surface refuses before the helper is asked, with next `wait-for-release` and when the pause ends.
+- **The broker and the views.** The broker relays `display.person`. The chip, Access, the cockpit and `yam access watch` show "Paused: someone is using this computer" or "Not detectable here".
+
+**Done items.**
+- **The X11 units.** `test/x11-physical.test.ts` has 16 tests: the helper's section under a libX11 stand-in, the driver against a fake helper, and the program's wrapper (`agents/ca-d04-x11.md`).
+- **Live on Xvfb** (`x11-d04/`, at `9cf96375`: `x11-one.sh 9cf96375 d04 test/x11/physical.test.ts test/x11-physical.test.ts`). Both modes passed 20 of 20. `test/x11/physical.test.ts` has 4 cases:
+  - Xvfb is not detectable, and the answer says why.
+  - There is no stand-in unless the helper was started for it.
+  - A batch is stopped within 100 ms of the stand-in key (the bound the case holds; the milliseconds are not written to the report). Everything is let go, at most 4 key presses arrive, a batch 1 s later is refused, and one about 3.2 s later runs.
+  - A button held across calls is let go at its origin at a person's motion.
+
+  Container load: openbox 2.94 2.02 1.49 → 3.26 2.10 1.52; none 3.00 2.06 1.52 → 2.84 2.04 1.51. This Mac: 3.26 3.99 4.13 → 4.15 4.15 4.18.
+- **The macOS units.** `test/macos-physical.test.ts` has 12 tests: the helper's program under a stand-in for the bridge (`agents/ca-d04-macos.md`).
+- **In the guest** (bench 9, the `physical` lines):
+  - `watchPhysical` answered `{"watching":true}` with Input Monitoring true. Yam Test, whose descendant the bench runs as, holds Input Monitoring (CA-D01).
+  - A move, a click and `type` of 3 into the oracle were not heard as a person's (`heard []`).
+  - The stand-in key stopped a long typing batch: `CONTROL_BUSY`, with `typed` 14 and the next key `not-run`. Nothing was left down (`{"keys":[],"buttons":[]}`).
+  - A batch within 3 s was refused, and one after it ran (`typed` 1).
+- **The surface, broker and views** (`agents/ca-d04-surface.md`): `surface-person.test.ts` 6, `access-person.test.ts` 4, `display-person.test.ts` 1, `access-state.test.tsx` +2 and `access-watch-person.test.ts` 1, the last a PTY watch against a fake copy.
+
+**Shown failing.** By mutation, each restored and diff- or cmp-checked:
+- **X11:** M1–M8 in `agents/ca-d04-x11.md`, including the XTEST check, the throttle, the gate on the stand-in and the wrapper.
+- **macOS:** ten in `agents/ca-d04-macos.md`: the stamp ignored, the grace term, the checkpoint's line, the preflight bypassed, and others.
+- **The surface, broker and app:** M1–M6, S1–S2, B1–B2 and D1 in `agents/ca-d04-surface.md`.
+- **In the guest:** bench 8 (`9cf96375`) failed the typing case (`expected 0 to be greater than 0`, W4-09), and bench 9 passed it.
+
+**Known gaps.**
+- **NOT RUN: a real person's hand.** On X11 it needs an Xorg reading a uinput device, which is a privileged X server. On macOS it needs the owner at the guest's keyboard and mouse. The owner's yes for either was not given.
+- **What the stand-in leaves unshown.** The stand-in injects nothing. So a real raw XInput event reaching the helper is not shown, and neither is a global monitor delivering a real HID event inside `osascript`. The guest's `heard []` shows Yam's own events are not taken for a person's. It would pass the same way if the monitor delivered nothing (`agents/ca-d04-macos.md`, *Unverified*).
+- **The rest.** A pause writes no audit entry, so the views show it only live. MCP is unchanged, since the refusal already carries next and details. **NOT RUN:** Windows.
+
+### CA-D05 — the overlay
+
+**Status.** Done on X11 with a compositor. The commits:
+
+- `44b99b19`: the app's mark names the agent and the stop chord.
+- `e20f1b2d`: the mark is not in the macOS window table.
+- `bbdc64ea`: the mark is up as input starts, from `input.starting`.
+- `80db5003`: on X11 with a compositor, the mark is up and in no screenshot.
+- `b15a4590`: a macOS overlay's shape made every capture look changed.
+
+The macOS pixels are not yet shown (below).
+
+**What changed.**
+- **On X11.** The app shows the mark when the compositing-manager selection has an owner.
+- **How the helper knows it.** By its owner's executable, its title and an input shape of at most a pixel. Only where a compositor runs does the helper leave it out of the window table.
+- **For a capture.** The helper sets the mark's opacity to 0, and confirms from the pixels that it is gone before and inside the grab. A frame it cannot clear is refused.
+- **Without a compositor.** No mark, and the words say why.
+- **On macOS.** Only a window of the Yam app the helper answers to, by pid and with sharing state none, is left out. Another program's window that asks the same is listed and masked.
+
+**Done items.**
+- **Live on Xvfb** (`x11-d05/`, at `80db5003`, with `xcompmgr` added to the image for this run, `apt.txt`). Both modes passed 5 files and 61 of 61. The other four files are `borders-children-shapes`, `canaries`, `guard` and `conformance-x11` (53). In `test/x11/overlay.test.ts`:
+  - The stand-in mark is a copy of python3 named `Yam`. It is absent from the frame's pixels, with the application under it whole, and back on the screen after.
+  - A plain-python3 look-alike is listed and masked.
+  - Without the compositor, the driver says why in words. The stand-in is listed and masked: the in-app pixels are the baseline less 300×200.
+
+  Container load: openbox 1.62 0.64 0.83 → 1.08 0.73 0.85; none 1.08 0.73 0.85 → 1.10 0.81 0.86. This Mac: 7.68 5.75 4.84 → 3.09 4.94 4.73.
+- **macOS:** `test/macos-mark.test.ts`, 4 passed in bench 9.
+
+**Shown failing.** Sixteen breaks were applied one at a time, each file restored and sha256-checked (`agents/ca-d05-x11.md`). Each failed its intended test. Among them: the input shape ignored, any owner accepted, the 1 px bound, hiding on the client and not the frame, the in-grab check, and the driver dropping the `why`.
+
+**Open.**
+- Whether Electron's `setIgnoreMouseEvents(true)` leaves a 1×1 input shape is not confirmed. If it is 1×1 at (0, 0), a click there lands on the mark and is refused as Yam's.
+- A helper killed mid-capture leaves the mark at opacity 0 until the app makes it again.
+- The macOS mark kept out of the pixels in the guest is not yet shown.
+- Electron on Wayland with the helper on XWayland is not covered.
+- A reparenting window manager's frame is wave 5's real desktop.
+
+### CA-D06 — the clipboard, windows and points
+
+**Status.** Done on X11 and in the guest. **NOT RUN on Windows.** The commits:
+
+- `b85f7585`: the three operations in the contract, with `clipboard.read`, `clipboard.write`, `window.manage` and `screen.view` for a point.
+- `9bf1d4f0`: the fake, X11 and macOS drivers. Each change is read back, and one that did not take is refused `NOT_TAKEN`.
+- `2c009345`: the broker's switches, stop and audit, `yam surface clipboard|window|point`, MCP and the service.
+- `67311096`: the live macOS windows case.
+
+And the fixes:
+
+- `3d94011e`: an X11 window was sent as the request's own number.
+- `5c11d3bb`: the macOS AXValue cast.
+- `eb661604`: an AX window by its id.
+- `791c3b68`: a resize read back at rest.
+
+**Done items.**
+- **On Xvfb.** These are the runs whose consoles hold `clipboard-window`:
+
+| Run | Head | Files | openbox | none |
+|---|---|---|---|---|
+| `x11-d06/` | `57c3994a` | `clipboard-window`, `monitors` | 5 failed, 5 passed, 8 skipped of 18 | 7 failed, 5 passed, 6 skipped of 18 |
+| `x11-d06b/` | `3d94011e` | `clipboard-window` | 8 passed, 8 skipped of 16 | 10 passed, 6 skipped of 16 |
+| `x11-d06c/` | `07207fd6` | `clipboard-window`, `mask`, `borders-children-shapes` | **33 passed, 5 skipped of 38** | **35 passed, 3 skipped of 38** |
+
+- **The final run, `x11-d06c/`.** `xclip` 0.13 was added to the image for it. All three clipboard cases ran:
+  - Held by the helper after a write, and pasted exactly by another program.
+  - Let go when another program copies, whose text is read and named.
+  - Nothing pastes once the helper ends.
+
+  The skips are the other mode's windows cases: 5 with no window manager under openbox, and 3 through EWMH under none. The windows cases passed in their own mode: with no window manager, bounds and state read back exactly, minimising refused in words, and a close only through `WM_DELETE_WINDOW`; under openbox, moving, resizing, minimising and closing through EWMH, each read back. In both modes, another application's or an excluded window was refused and nothing moved. Container load: openbox 2.49 1.04 0.66 → 2.16 1.04 0.66; none 2.16 1.04 0.66 → 1.91 1.04 0.67. This Mac: 4.25 4.17 4.81 → 4.17 4.26 4.79.
+- **`x11-d06b/`** skipped the clipboard cases, because neither `xclip` nor `xsel` was installed.
+- **In the guest** (bench 9):
+  - `test/macos-clipboard-window.test.ts` passed 18 of 18, including the live case that writes the real pasteboard and reads the same text back.
+  - `test/macos/windows.test.ts` passed: the oracle's window was moved and resized, and read back at `{"x":260,"y":240,"width":500,"height":320}`.
+  - Another application's window was refused `OUT_OF_SCOPE` and stayed at 700, 200, 300×200.
+  - The conformance suite has no clipboard case.
+
+**Shown failing.**
+- `x11-d06/`, before `3d94011e`: every window case failed in both modes, since every window was read as `0x2`.
+- Benches 3–5, before `5c11d3bb`, `eb661604` and `791c3b68`: the windows case failed `NOT_TAKEN`, then read back 402 of 500 wide (CA-D02's table).
+- `5c11d3bb`'s test fails without the cast.
+
+**Known gaps.**
+- **The element at a point.** On X11, these runs show only the answer where the application publishes no accessibility tree. On macOS, it is tested against a fake `osascript` and the helper's own program under a stand-in bridge, not live in the guest.
+- **The clipboard on X11** is shown only with `xclip` added to the image for the run.
+- **NOT RUN:** Windows.
+
 ### CA-D07 — more than one display
 
 **Status.** Done on X11 — `d3d3a8f4` "CA-D07: two displays on X11 are two, each framed and driven by its own origin" and `64770462` (the X11 case's server set up as it must be). **NOT RUN on macOS:** the guest cannot have two displays. Lume 0.6.1 gives a machine one display (`lume set --display WIDTHxHEIGHT`), so negative origins are not shown anywhere. The macOS helper lists every active display (`CGGetActiveDisplayList`, `CGDisplayBounds`); only one has been seen.
@@ -116,6 +372,7 @@ An X root's origin is never negative, so negative origins are the guest's to sho
   - Three frame points on each land on a window of the oracle client there, all six within 1 px, read from the client's own button-press records.
   - Below the right display's bottom edge (768) is still the left one's screen (800 tall). A point there, from the right one's frame, is refused, and so is a display point of `yam-right` past its width. Nothing reaches the window under both.
   - Container load: openbox 1.48 0.91 0.60 → 1.52 0.92 0.61; none 1.52 0.92 0.61 → 1.48 0.93 0.61. This Mac: 3.28 3.93 4.16 → 5.16 4.39 4.32.
+- A frame's time on two monitors (W3A-90, below): `test/x11/walk.test.ts` with two monitors set, at `85ae2b5b` (`x11-w3a90/`). The p95 on two monitors was 44 / 58 / 170 ms with none (1, 50 and 3,500 windows), and 46 / 80 / 774 ms with openbox (1, 50 and 3,500 mapped). Every case was within the 300 ms budget but openbox's 3,500.
 
 **Shown failing.** The fake's capture without the crop: the right frame's pixel test failed, `expected [ 10, 200, 10 ] to deeply equal [ 200, 200, 10 ]`. The first X11 run (`d3d3a8f4`, set up without `-noreset`) failed both cases, because the helper saw one monitor: `expected [ [ 'primary', …(2) ] ] to deeply equal [ [ 'primary', …(2) ], …(1) ]`. That shows the case reads the server's own list, not one it was told.
 
@@ -140,3 +397,81 @@ An X root's origin is never negative, so negative origins are the guest's to sho
 - `apps/desktop/test/approval-link.test.ts`, 3 tests: the parser reads the id and ignores eleven other shapes.
 
 **Known gaps.** Scenario 13's browser half needs the packaged app: a link opened by a browser, with no person view, grants nothing. The parser and the main process are tested; the installed app opening a link is not. Notifying the client that a request was answered (`notifications/elicitation/complete`) needs the broker to tell MCP the request's answer as it happens, and is left.
+
+## W3A-90 and W4-08 — a frame's time with many windows
+
+**Status.** W3A-90 is fixed for up to 50 windows under a window manager, and for 3,500 without one. Its residual is open: openbox with 3,500 clients. W4-08 is fixed. The commits:
+
+- `ea2dc6d9`: the measurement. It is opt-in (`YAM_X11_WALK=1`): one client maps N windows, and twenty frames give p50 and p95 against the 300 ms budget, with the load.
+- `18a789f2`: the window table asks through XCB on Xlib's own connection. Each batch is sent before its replies are read, so a capture's grab still holds.
+- `85ae2b5b`: W4-08.
+
+**W4-08.** It was introduced on this branch by `18a789f2`. The helper's program reached about 148 KB as one `python3 -I -c` argument, past Linux's 128 KiB limit for one argument, so every X11 session failed with `spawn E2BIG`. It now goes as a short bootstrap that inflates the deflated, base64 program, about 54 KB, still with no file. The W3A-90 container run under openbox found it (the tracker). That failing run's console is not in the reports folder. The wrapper's tests were shown failing with no wrapping: 3 failed (`agents/ca-d04-x11.md`, M7).
+
+**Measured** (`x11-walk/` at `ea2dc6d9`, before; `x11-w3a90/` at `85ae2b5b`, after; `x11-one.sh` with `test/x11/walk.test.ts`; the `walk` lines of each mode's `report.tsv`). p95 in ms, on one monitor / two:
+
+| Mode | Windows mapped (on the server) | Before | After |
+|---|---|---|---|
+| none | 1 (1) | 109 / 52 | 92 / 44 |
+| none | 50 (50) | 145 / 104 | 118 / 58 |
+| none | 3,500 (3,500) | 1581 / 1983 | **218 / 170** |
+| openbox | 1 (97) | 101 / 59 | 105 / 46 |
+| openbox | 50 (3,919) | 505 / 435 | **139 / 80** |
+| openbox | 3,500 (93,070 after) | failed: `FrameRefused`, "the windows on the screen kept changing" (4 tries) | 1538 / 774 (p50 805 / 760) |
+
+- **Load before**, in the container: openbox 2.50 1.06 0.68 → 1.60 1.89 1.34 (exit 1, at the 3,500 case); none 1.60 1.89 1.34 → 0.91 1.58 1.28. This Mac: 3.19 3.82 4.09 → 8.96 7.65 6.03.
+- **Load after**, in the container: openbox 2.11 1.20 0.92 → 2.36 1.97 1.42; none 2.17 1.94 1.41 → 1.91 1.89 1.41. This Mac: 2.66 4.14 4.13 → 3.99 4.27 4.23.
+- **The after run.** `walk.test.ts`, `borders-children-shapes.test.ts` and `readiness.test.ts` passed 13, with 1 skipped (readiness, as before), of 14 in both modes.
+- **The tables agree.** The batched table and the one-by-one table (`YAM_X11_ONE_BY_ONE=1`) were the same: 5 and 5 rows on `:99` and `:98` with none, 16 and 16 with openbox (the `table` lines).
+
+**Known gaps.** Openbox's frame subwindows at 3,500 clients are still over budget, on one monitor and on two. That is wave 5's X11 desktop leg. arm64 only.
+
+## The final head's Linux and X11 runs
+
+At `aa9f9db2`, on arm64 under colima. x86_64 is NOT RUN locally.
+
+- **CI's display-conformance-x11 steps, as written** (image `yam-v3b-x11`, `94576e47c33e`; two Xvfb):
+
+  | Window manager | X11 suite | MCP (the seventeen) |
+  |---|---|---|
+  | none | 191 passed, 11 skipped | 11 of 11 |
+  | openbox | 189 passed, 13 skipped | 11 of 11 |
+
+  Requirements scenarios 1, 3, 4, 9, 10 and 13: 45 of 45 checks. The container's load was 0.6–2.2.
+- **The Linux leg** (install, browsers, build, typecheck, test, status). Every step was 0 in both images:
+
+  | Image | Test result | Time |
+  |---|---|---|
+  | `yam-v3b-x11` (`94576e47c33e`) | 7,135 passed, 234 skipped, 0 failed, in 38 packages | 14:36–14:47 UTC |
+  | `yam-verify-linux-full` (`cfd8eee63822`) | 7,135 passed, 234 skipped, 0 failed, in 38 packages | 14:47–14:58 UTC |
+
+  This Mac's load was 4.30 → 7.40 during the first image.
+- **Evidence:** `.local/reports/2026-10-18-computer-control-wave-4/linux-x11img/`, `linux-fullimg/` and `x11-final/`.
+
+## Carried findings fixed this wave
+
+From the tracker's rows (`.local/tracker/computer-control/STATUS.md`) whose state names a wave 4 commit:
+
+- **W3B-02** `b10af757`: `yam access watch` follows a copy of Yam that starts after it.
+- **W3B-07** `51c49614` (CA-K11): a button held across calls, bounded.
+- **W3B-21, W3B-99** `23949eb6`: what Yam could not check is said one way, the watch's.
+- **W3B-24** `4f8c9ddb`: at the reflow sizes the top bar and a docked request stay on screen.
+- **W3B-54** `0d009dd2`: a batch's risk is drawn once, as a warning. Follow-up: carry `risks` as a contract field.
+- **W3B-68** (its residual) `51c49614`: the origin goes in the pressed note, and the replacement lets go there.
+- **W3B-69** `7c1eef8f`: the X11 chord stops every live copy of Yam in the stop registry. macOS has no helper chord.
+- **W3B-80** `6a04f3e9`, `9ca0c2ca`, `e4ed2a38`: the CLI, the app and the cockpit open their event streams again, and a failed read keeps a request shown.
+- **W3B-84** `7c1eef8f`, partly: F5, F6, F8 and F9. Open: F6's view, F7, F10, and the server status reading helpers' `chord`.
+- **W3B-101** `6ce204b7`: a view inside tmux no longer leaves its terminal open to agents. Not run against a real tmux; GNU screen always fails safe.
+- **W3B-102** `851d41a7`: a request no longer asks again for what the person already allowed.
+- **W3B-105** `f010ff92`: the chip says a key or button may still be held, and how to let go.
+- **W3B-112** `c2616cef`: a terminal no name list knew is sensitive by its desktop entry, Info.plist, interpreter or fingerprint.
+- **W3B-113** `67cb0401`: the cockpit's golden test fails on a golden no case draws.
+
+The wave's own findings:
+
+- **W4-01 to W4-06:** under CA-K11's review, above.
+- **W4-07** `db48df0b`: Runs showed a person the runner's own error for a failing step. The screens test was shown failing.
+- **W4-08** `85ae2b5b`: above.
+- **W4-09** `18cbeb80`: a typing batch stopped by a person's hand answered `typed` 0 (guest bench 8). `test/macos-typed.test.ts` was shown failing.
+
+Also committed this wave, with their tracker rows still saying open: W3B-01 (`4aec7f3d`), W3B-32 (`7b971ff3`), W3B-37 (`672d8ecf`), W3B-39 (`dcd0e793`), W3B-64 (`7a35b3b5`), W3B-66 (`62b27d23`), W3B-70 (`175a025c`), W3B-90 (`047f0f33`), W3B-91 (`61a1178c`), W3B-94 (`5e4339ad`), W3B-110 (`dd3c604c`) and W3B-111 (`c77bab14`). They are listed here by their commit subjects only, until the tracker records them.
