@@ -19,7 +19,7 @@ import type { OracleEvent } from "./drivers/fake.js";
 import { countColour } from "./mask.js";
 import { decodePng } from "./png.js";
 import { namesOf, type GuardSet } from "./scope.js";
-import type { Box, DisplayPoint, ProcessIdentity, RawImage } from "./types.js";
+import type { Box, DisplayPoint, ProcessIdentity, RawImage, WindowInfo } from "./types.js";
 
 export type { OracleEvent } from "./drivers/fake.js";
 
@@ -206,8 +206,30 @@ const placed = (part: Box, asked: Box, got: Box): Box => ({ ...part, x: part.x +
 
 /** The whole display at scale 1.0, as `screen.view` reveals it, as pixels: the frame an agent would get. */
 async function frameOf(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Promise<RawImage> {
+  return (await frameWithTable(bench, guard)).image;
+}
+
+/** The frame and the window table it was masked from. */
+async function frameWithTable(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Promise<{ image: RawImage; windows: readonly WindowInfo[] }> {
   await bench.settle();
-  return decodePng((await takeFrame(bench.driver, {}, guard)).png);
+  const taken = await takeFrame(bench.driver, {}, guard);
+  return { image: decodePng(taken.png), windows: taken.record.windows };
+}
+
+/** The table's largest visible windows, top first, with the area each one's shape covers: what can hide the rest. */
+function largestWindows(windows: readonly WindowInfo[], how = 6): string {
+  const area = (boxes: readonly Box[]): number => boxes.reduce((sum, one) => sum + one.width * one.height, 0);
+  return windows
+    .map((one, at) => ({ one, at }))
+    .filter(({ one }) => one.visible)
+    .sort((a, b) => area([b.one.bounds]) - area([a.one.bounds]) || b.at - a.at)
+    .slice(0, how)
+    .map(({ one, at }) => {
+      const { x, y, width, height } = one.bounds;
+      const shape = one.shape === undefined ? "" : ` shape ${String(one.shape.length)} parts ${String(area(one.shape))} px`;
+      return `#${String(at)} ${one.owner?.name ?? "?"} ${String(width)}x${String(height)}+${String(x)}+${String(y)}${shape}`;
+    })
+    .join("; ");
 }
 
 /** The frame's most common colours, for a case that did not find its own: colour management, or a mask, shows here. */
@@ -226,13 +248,13 @@ function commonColours(image: RawImage, how = 5): string {
 
 /** None of these colours is in the frame, and the in-scope window is. */
 async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string, number>>): Promise<void> {
-  const image = await frameOf(bench);
+  const { image, windows } = await frameWithTable(bench);
   for (const [what, colour] of Object.entries(colours)) {
     const seen = countColour(image, rgb(colour));
     check(seen === 0, `${String(seen)} pixels of ${what} are in the frame`);
   }
   const shown = countColour(image, rgb(MINE));
-  check(shown > 20_000, `the in-scope window shows ${String(shown)} pixels in the frame: it was not revealed (the frame's commonest: ${commonColours(image)})`);
+  check(shown > 20_000, `the in-scope window shows ${String(shown)} pixels in the frame: it was not revealed (the frame's commonest: ${commonColours(image)}; the largest windows, bottom first by number: ${largestWindows(windows)})`);
 }
 
 /**

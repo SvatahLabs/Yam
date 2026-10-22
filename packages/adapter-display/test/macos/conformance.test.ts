@@ -26,11 +26,26 @@ describe.skipIf(!here.ready)(`the driver conformance suite on macOS${here.ready 
   it.each(DRIVER_CASES.map((one) => [one.id, one] as const))("%s", async (id, one) => {
     const started = Date.now();
     let outcome = "pass";
+    // The window table as the case ended, for a failing case's line: which window a refusal or a mask found.
+    let table = "";
+    const bench = async (): Promise<Awaited<ReturnType<typeof macBench>>> => {
+      const made = await macBench({ oracle });
+      const dispose = made.dispose.bind(made);
+      return Object.assign(made, {
+        async dispose(): Promise<void> {
+          table = await made.mac.windows().then(
+            (rows) => rows.filter((row) => row.visible).map((row) => `${row.id} ${row.owner?.name ?? "?"} ${String(row.bounds.width)}x${String(row.bounds.height)}+${String(row.bounds.x)}+${String(row.bounds.y)}`).join("; "),
+            (error: unknown) => `unread: ${String(error)}`,
+          );
+          await dispose();
+        },
+      });
+    };
     try {
-      const answer = await runCase(async () => await macBench({ oracle }), one);
+      const answer = await runCase(bench, one);
       if (answer.skipped !== undefined) outcome = `skipped: ${answer.skipped}`;
     } catch (error) {
-      outcome = `FAIL: ${error instanceof Error ? error.message : String(error)}`;
+      outcome = `FAIL: ${error instanceof Error ? error.message : String(error)}\ttable bottom first: ${table}`;
       throw error;
     } finally {
       // `YAM_MACOS_REPORT=<file>` keeps every case's result with its time, for the record.
