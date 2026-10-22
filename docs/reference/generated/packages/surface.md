@@ -53,6 +53,7 @@ The published AgentSurface interface, adapter registry and wire schemas
 | `DisplayAnswer` | typealias | `export type DisplayAnswer<T> = { readonly result: T } \| { readonly refused: DisplayRefusal };` | What a display operation answers the broker: its result, or why not. |
 | `DisplayGuardSet` | interface | `export interface DisplayGuardSet` | What the driver checks every event against (design §12.4), sent with each |
 | `DisplayOpen` | interface | `export interface DisplayOpen` | What a display session is opened with, by the broker (design §6, §8). |
+| `DisplayPresence` | interface | `export interface DisplayPresence` | A person at the computer (CC-16; CA-D04): whether their keyboard and |
 | `DisplayRefusal` | interface | `export interface DisplayRefusal` | A refusal or a failure of a display operation that is not a batch |
 | `ElementDescription` | typealias | `type ElementDescription = z.infer<typeof elementDescriptionSchema>;` |  |
 | `elementDescriptionSchema` | variable | `elementDescriptionSchema: z.ZodObject<` | What `describe(ref)` returns: everything candidate synthesis and fingerprinting |

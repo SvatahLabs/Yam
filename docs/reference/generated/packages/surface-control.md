@@ -54,7 +54,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `AuditInput` | typealias | `export type AuditInput = Omit<AuditEntry, "seq" \| "at" \| "prev" \| "hash">;` |  |
 | `AuditLog` | class | `export class AuditLog` |  |
 | `auditPrincipal` | function | `export function auditPrincipal(connection: Connection): { id: string; kind: string; label: string; verified?: boolean; actingFor?: string }` | Who a connection is, as the audit records it (design §9). |
-| `batchAsks` | function | `export function batchAsks(waiting: readonly Check[]): Array<{ permission: Permission; scope: string[] }>` | The approval bundle a request for a batch asks for (design §4, D7): *Use |
+| `batchAsks` | function | `export function batchAsks(waiting: readonly Check[], settled?: BundleSettled): Array<{ permission: Permission; scope: string[] }>` | The approval bundle a request for a batch asks for (design §4, D7): *Use |
 | `BatchAudit` | interface | `export interface BatchAudit` | What a batch's one entry in the audit holds of how it was decided (design |
 | `batchChecks` | function | `export function batchChecks(plan: InputPlan, apps: readonly JudgedApplication[]): Check[]` | Every check a batch needs (design §4, §12.1): `input.pointer` on each |
 | `batchOf` | function | `export function batchOf(agent: string, operation: string, args: Record<string, unknown>): string` | What one call would do, as a hash: what *allow once* is bound to (§5.1). |
@@ -147,7 +147,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `dispatchTargets` | function | `export async function dispatchTargets(` |  |
 | `DISPLAY_ADAPTER` | variable | `DISPLAY_ADAPTER = "display"` | The display adapter's name (computer-control design §2). |
 | `displayIdOf` | function | `export function displayIdOf(id: string): string` | The display a call names, as the window system names it: `primary` is the broker's own. |
-| `displayTarget` | variable | `displayTarget = (id: string): string => (id === "primary" \|\| id === primaryDisplay() ? "display:primary" : `display:${id}`)` | A display's own target, for opening a session on it, for a screenshot of it |
+| `displayTarget` | variable | `displayTarget = (id: string): string => (namesDisplay("display:primary", id) ? "display:primary" : `display:${displayName(id)}`)` | A display's own target, for opening a session on it, for a screenshot of it |
 | `DRIVEN_RANGES` | variable | `DRIVEN_RANGES: Readonly<Record<string, string>> ` | The version ranges this repository has driven. |
 | `ERROR_CODES` | variable | `ERROR_CODES: readonly ["TARGET_AMBIGUOUS", "SESSION_CLOSED", "SESSION_NOT_FOUND", "PERMISSION_REQUIRED", "UNSUPPORTED_OPERATION", "STALE_REFERENCE", "INVALID_AR` |  |
 | `ErrorCode` | typealias | `type ErrorCode = (typeof ERROR_CODES)[number];` |  |
@@ -194,7 +194,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined, configuration?: string): boolean` | Whether a principal is stopped by this state: everyone, its connection, or |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
-| `judgeApplications` | function | `export function judgeApplications(` | How the decision point names and judges each application a batch would touch. |
+| `judgeApplications` | function | `export function judgeApplications(` | How the decision point names and judges each application a batch would |
 | `JudgedApplication` | interface | `export interface JudgedApplication` | An application a batch would touch, as the decision point names and judges it. |
 | `KNOWN_ALLOWED` | variable | `KNOWN_ALLOWED = "a known program set to Allow"` | Why a grant was made for a known program: what a refusal and the audit can tell it by. |
 | `KNOWN_DENIED` | variable | `KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done."` | What a known program set to *Deny* is told. |
@@ -330,7 +330,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `StopState` | interface | `export interface StopState` |  |
 | `successEnvelope` | function | `export function successEnvelope(` |  |
 | `SURFACE_CLI_SUBCOMMANDS` | variable | `SURFACE_CLI_SUBCOMMANDS: string[]` |  |
-| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` | The `surface` profile's tools: what every MCP server lists. `surface_input` |
+| `SURFACE_TOOL_NAMES` | variable | `SURFACE_TOOL_NAMES: string[]` | The `surface` profile's tools: what every MCP server lists. `surface_input`, |
 | `switchedOff` | function | `export function switchedOff(capability: Capability): string` | What a switch that is *Off* says: which one, and that no grant changes it. |
 | `Switches` | typealias | `export type Switches = Partial<Record<Capability, SwitchState>>;` |  |
 | `switchesSchema` | variable | `switchesSchema = z.record(capabilitySchema, switchStateSchema)` | What a person keeps ahead of time on Access (D12; design §5.4): a switch per |

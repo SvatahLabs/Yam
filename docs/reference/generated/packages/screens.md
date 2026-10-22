@@ -12,6 +12,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 
 | Export | Kind | Signature | |
 |---|---|---|---|
+| `accessLoaded` | function | `export function accessLoaded(before: AccessState \| undefined, loaded: AccessState): AccessState` | A load of Access, put in place of what a view had (W3B-80). A load whose |
 | `AccessRequestRow` | interface | `export interface AccessRequestRow` |  |
 | `AccessState` | interface | `export interface AccessState extends ScreenStateBase` |  |
 | `AccessSwitch` | interface | `export interface AccessSwitch` | One switch on Access (D12). |
@@ -54,7 +55,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `BindingListRow` | interface | `export interface BindingListRow` | `GET /bindings` — the list, which is ids and file paths and nothing else. |
 | `BindingRow` | interface | `export interface BindingRow` |  |
 | `BindingsState` | interface | `export interface BindingsState extends ScreenStateBase` |  |
-| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held";` |  |
+| `ChipKind` | typealias | `export type ChipKind = "none" \| "agents" \| "requests" \| "controlling" \| "stopped" \| "unchecked" \| "held" \| "paused";` |  |
 | `chipOf` | function | `export function chipOf(` | Which state the chip is in. "Controlling" is an agent holding a target: the |
 | `CompileResponse` | interface | `export interface CompileResponse` |  |
 | `CONNECT_KINDS` | variable | `CONNECT_KINDS: readonly ConnectKindWords[] = [` |  |
@@ -118,9 +119,14 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `notReadyWords` | function | `export function notReadyWords(row: { readonly adapter: string; readonly registered: boolean; readonly platform: readonly string[]; readonly reason?: string }, p` | Why an adapter is not ready here, in a person's words (EX-04). The broker's |
 | `outcomeOf` | function | `export function outcomeOf(summary: SummaryResponse): Pill` | How a summary's outcome reads, in one place (T10.4 added `stopped`). |
 | `parseBinding` | function | `export function parseBinding(text: string): BindingFileResponse \| undefined` | One binding file's YAML → the shape a screen reads, or `undefined`. |
+| `pausedUntil` | function | `export function pausedUntil(state: AccessState \| undefined, now: number = Date.now()): number \| undefined` | The latest end of a pause for a person that has not ended by `now` (CC-16), if any. |
 | `PERMISSION_IDS` | variable | `PERMISSION_IDS = [` | The permission identifiers the broker uses (contract `PERMISSIONS`); `repo-checks` keeps the two lists equal. |
 | `PERMISSION_WORDS` | variable | `PERMISSION_WORDS: Readonly<Record<PermissionId, PermissionWords>> ` | Every permission the broker has, in words. `repo-checks` keeps the ids equal to the contract's. |
 | `PermissionId` | typealias | `export type PermissionId = (typeof PERMISSION_IDS)[number];` |  |
+| `PERSON_PAUSED` | variable | `PERSON_PAUSED = "Paused: someone is using this computer"` | A person's hand wins (CC-16; CA-D04): what the chip, Access, the cockpit |
+| `PERSON_PAUSED_SENTENCE` | variable | `PERSON_PAUSED_SENTENCE = `${PERSON_PAUSED}. Agents' clicks and keys wait until 3 seconds after the keyboard and mouse are left alone.`` |  |
+| `PERSON_RESUMED` | variable | `PERSON_RESUMED = "Agents may use the screen again: nobody has used the keyboard or mouse for 3 seconds."` |  |
+| `PERSON_WINS` | variable | `PERSON_WINS = "Your keyboard and mouse win: an agent's clicks and keys wait while you use them."` |  |
 | `Pill` | interface | `export interface Pill` | A pill: a word, and the tone that colours it. The word is never omitted. |
 | `PlanResponse` | interface | `export interface PlanResponse` |  |
 | `PlanStep` | interface | `export interface PlanStep` | One compiled step, as the Plan tab and the editor's gutter read it. |
@@ -131,6 +137,7 @@ The headless screen model: one set of screens, actions and keys behind the app, 
 | `pngInfo` | function | `export function pngInfo(bytes: Uint8Array): PngInfo \| undefined` | The width, height and density of a PNG, read from its chunks — or |
 | `PngInfo` | interface | `export interface PngInfo` | What the PNG's own header says about it. |
 | `policyText` | function | `export function policyText(policy: string \| { compensate?: string } \| undefined): string \| undefined` | An `onFailure` policy as one phrase (REQ-AUTO-4). |
+| `presenceWords` | function | `export function presenceWords(detectable: boolean, reason: string): string` | A screen session's row on whether a person's input can be told apart (CA-D04): said with why where it cannot. |
 | `previewScale` | function | `export function previewScale(input:` | Infer the scale between a snapshot's boxes and a picture of the same surface. |
 | `PreviewScale` | interface | `export interface PreviewScale` | How many picture pixels one box unit is, and why that number. |
 | `problemFor` | function | `export function problemFor(code: string \| undefined, raw: string): SurfaceProblem \| undefined` | A domain error code → the state it puts the inspector in, and the way out. |

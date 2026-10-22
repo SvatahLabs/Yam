@@ -150,6 +150,8 @@ Zod definitions and generated JSON Schemas for the Yam artifact contracts
 | `Origin` | typealias | `export type Origin = z.infer<typeof originSchema>;` |  |
 | `originSchema` | variable | `originSchema = z` |  |
 | `OUTPUT_TYPES` | variable | `OUTPUT_TYPES = ["string", "number", "boolean", "json"] as const` |  |
+| `PAGE_KEYS` | variable | `PAGE_KEYS: Readonly<Record<string, string \| null>> ` | Every name the display's table knows (its keysyms and its aliases, matched |
+| `pageChordOf` | function | `export function pageChordOf(keys: string): string \| undefined` | A key or a chord as a page's keyboard names it (`ctrl+s` → `Control+s`, |
 | `Plan` | typealias | `export type Plan = z.infer<typeof planSchema>;` |  |
 | `planHash` | function | `export function planHash(plan: Record<string, unknown>): string` | Hash of a plan's *content* (REQ-COMP-7, REQ-AUTO-3). |
 | `planSchema` | variable | `planSchema = z` |  |

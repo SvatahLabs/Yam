@@ -18,6 +18,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
+| `CANNOT_TELL` | variable | `CANNOT_TELL = "This screen cannot tell a person's input from Yam's"` | Where a driver has no way to tell a person's input from Yam's (CA-D04): the row then says "not detectable here". |
 | `CAPTURE_CONFIRMED` | variable | `CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json")` | Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). |
 | `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
 | `captureConfirmed` | function | `export function captureConfirmed(stateDir: string \| undefined): boolean` | Whether the broker has taken a screenshot without macOS asking first (design §13.3). |
@@ -46,7 +47,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `DriverBench` | interface | `export interface DriverBench` | What a case is run against. `in` and `out` are two applications the window |
 | `DriverCase` | interface | `export interface DriverCase` |  |
 | `DriverEvent` | typealias | `export type DriverEvent ` | One event as a driver runs it: display units, keysyms. |
-| `DriverFactory` | typealias | `export type DriverFactory = (options: DisplayOpen & { readonly display: string }) => DisplayDriver;` | How a session's driver is made: the X11 driver on Linux; a test hands in a fake. |
+| `DriverFactory` | typealias | `export type DriverFactory = (options: DisplayOpen & { readonly display: string; readonly registry?: string }) => DisplayDriver;` | How a session's driver is made: the X11 driver on Linux; a test hands in a |
 | `DriverOutcome` | typealias | `export type DriverOutcome = InputOutcome;` | What each event came to: the schema's outcome. |
 | `EmbeddedWindow` | interface | `export interface EmbeddedWindow` | A window another process made inside a top-level window (W3A-11). |
 | `encodePng` | function | `export function encodePng(image: RawImage): Buffer` | Encode raw RGBA as a PNG. |
@@ -115,6 +116,10 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `paintedShape` | function | `export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[]` | Where a window captured alone paints, in display units (design §11.4): the |
 | `parseChord` | function | `export function parseChord(text: string): Chord` | `ctrl+shift+t` → `["Control_L", "Shift_L", "t"]`; `+` alone, or a trailing `++`, is the plus key. |
 | `parseKeys` | function | `export function parseKeys(text: string): Chord[]` | `ctrl+a Delete` → two chords. Spaces separate chords; `space` names the space bar. |
+| `PERSON_WORDS` | variable | `PERSON_WORDS = "Someone at this computer is using its keyboard or mouse. Nothing was sent; try again once they have stopped for 3 seconds."` | Why agent input was refused while a person used this computer (CC-16; CA-D04): said to the agent, to pass on. |
+| `PHYSICAL_GRACE_MS` | variable | `PHYSICAL_GRACE_MS = 3_000` | How long agent input stays paused after a person's last physical event (design §8, CC-16). |
+| `PhysicalInput` | interface | `export interface PhysicalInput` | A person's hand on this computer's keyboard or pointer (CC-16; CA-D04): an |
+| `PhysicalWatch` | typealias | `export type PhysicalWatch = { readonly watching: true } \| { readonly watching: false; readonly reason: string };` | Whether a driver can tell a person's input from injected input here, and why not, in a person's words. |
 | `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent (design §12.1), for |
 | `PlanContext` | interface | `export interface PlanContext extends Omit<ResolveContext, "guard">` | Who owns what a batch would touch, as the plan names it: an index into its applications, or nobody. |
 | `planFrame` | function | `export function planFrame(region: Pick<Box, "width" \| "height">, limits: { readonly maxLongEdge?: number; readonly maxPixels?: number } = {}): FramePlan` | The size an image of `region` is scaled to under the limits (design §11.2). |
