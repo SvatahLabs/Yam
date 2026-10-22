@@ -88,14 +88,14 @@ describe("the display surface in the contract (CA-K01)", () => {
     }
   });
 
-  it("puts `input` in the computer profile alone, so no agent lists it before CA-K06", async () => {
+  it("puts `input` and the P1 operations in the computer profile, so no agent of the surface profile lists them (CA-K06, CA-D06)", async () => {
     const { operationByName, operationsInProfile } = await import("../src/index.js");
     const input = operationByName("input");
     expect(input?.mcp.toolName).toBe("surface_input");
     expect(input?.mcp.profile).toBe("computer");
     expect(input?.mutation).toBe(true);
-    expect(operationsInProfile("computer").map((op) => op.name)).toEqual(["input"]);
-    expect(SURFACE_TOOL_NAMES).not.toContain("surface_input");
+    expect(operationsInProfile("computer").map((op) => op.name)).toEqual(["input", "clipboard", "window", "point"]);
+    for (const tool of ["surface_input", "surface_clipboard", "surface_window", "surface_point"]) expect(SURFACE_TOOL_NAMES).not.toContain(tool);
   });
 
   it("takes a batch of one to fifty events, whole coordinates only", async () => {

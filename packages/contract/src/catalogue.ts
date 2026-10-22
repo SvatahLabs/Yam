@@ -15,6 +15,12 @@ import {
   inputOutcomeSchema,
   frameSchema,
   INPUT_EVENTS_MAX,
+  CLIPBOARD_TEXT_MAX,
+  clipboardResultSchema,
+  displayPointSchema,
+  windowActionSchema,
+  windowResultSchema,
+  pointResultSchema,
 } from "@svatah/yam-schema";
 import { SURFACE_ACTIONS, canonicalHash } from "@svatah/yam-schema";
 import { errorNextSchema, type Permission } from "./access.js";
@@ -104,9 +110,10 @@ export interface OperationDescriptor {
     toolName: string;
     /**
      * The MCP profile that lists the tool (computer-control design §14.2):
-     * `surface`, the default, when absent. `surface_input` is the `computer`
-     * profile's, which no MCP server offers until CA-K06 builds it, so no
-     * agent can list it before then.
+     * `surface`, the default, when absent. `surface_input`,
+     * `surface_clipboard`, `surface_window` and `surface_point` are the
+     * `computer` profile's (CA-K06, CA-D06): an MCP server lists them only
+     * when started with that profile.
      */
     profile?: McpProfile;
     annotations: {
@@ -539,6 +546,62 @@ const inputOutputSchema = resultEnvelopeSchema.extend({
   }),
 });
 
+/**
+ * The clipboard of a display session (design §14.1; CC-10, CA-D06): read, or
+ * replaced and read back. `clipboard.read` and `clipboard.write` are asked
+ * for apart, and the Clipboard switch decides both (D12).
+ */
+const clipboardInputSchema = z.object({
+  session: sessionIdSchema,
+  action: z.enum(["read", "write"]),
+  /** A write: the text the clipboard is to hold. */
+  text: z.string().max(CLIPBOARD_TEXT_MAX).optional(),
+  secrets: z.array(z.string().min(1)).optional(),
+  idempotencyKey: z.string().optional(),
+  holder: z.string().optional(),
+  intent: z.string().optional(),
+});
+
+const clipboardOutputSchema = resultEnvelopeSchema.extend({ result: clipboardResultSchema });
+
+/**
+ * A window of a display session (design §14.1; CC-11, CA-D06): focused,
+ * moved, resized, minimised, maximised, restored or closed, and read back.
+ * `window.manage` on the application that owns it; the Windows switch
+ * decides it (D12).
+ */
+const windowInputSchema = z.object({
+  session: sessionIdSchema,
+  action: windowActionSchema,
+  /** The window, by the id the display snapshot gives it. */
+  window: z.string().min(1).max(64).optional(),
+  /** Or the window under this point of the frame. */
+  at: displayPointSchema.optional(),
+  frame: z.string().min(1).optional(),
+  /** A move: the window's new top-left, in the frame's pixels. */
+  to: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
+  /** A resize: its new size, in the frame's pixels. */
+  size: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).optional(),
+  idempotencyKey: z.string().optional(),
+  holder: z.string().optional(),
+  intent: z.string().optional(),
+});
+
+const windowOutputSchema = resultEnvelopeSchema.extend({ result: windowResultSchema });
+
+/**
+ * What is at a point of a display session's frame (design §14.1, §15;
+ * CA-D06): the application, its window and the element there, as far as
+ * `screen.view` shows that window.
+ */
+const pointInputSchema = z.object({
+  session: sessionIdSchema,
+  at: displayPointSchema,
+  frame: z.string().min(1).optional(),
+});
+
+const pointOutputSchema = resultEnvelopeSchema.extend({ result: pointResultSchema });
+
 export const OPERATIONS: readonly OperationDescriptor[] = [
   {
     name: "targets",
@@ -964,6 +1027,107 @@ export const OPERATIONS: readonly OperationDescriptor[] = [
     inputSchema: inputInputSchema,
     outputSchema: inputOutputSchema,
   },
+  {
+    name: "clipboard",
+    description: "Read the clipboard's text on a display session, or replace it",
+    mutation: true,
+    requiresSession: true,
+    cli: {
+      subcommand: "clipboard",
+      flags: [
+        { name: "session", type: "string", required: true, description: "Session ID" },
+        { name: "action", type: "string", required: true, description: "read or write" },
+        { name: "text", type: "string", required: false, description: "A write: the text the clipboard is to hold" },
+        { name: "input", type: "file", required: false, description: "A write: the text as a JSON file or stdin, {\"text\":\"…\"}" },
+        { name: "idempotency-key", type: "string", required: false, description: "Deduplicate this mutation within the retention period" },
+        { name: "holder", type: "string", required: false, description: "Who you are; defaults to a name for this client" },
+        { name: "secret", type: "string", required: false, description: "A value that must never come back in a result, event or trajectory; repeatable" },
+      ],
+      exitCodes: [
+        { code: CLI_EXIT_CODES.OK, meaning: "Read, or written and read back" },
+        { code: CLI_EXIT_CODES.FAILED, meaning: "The clipboard did not take the text" },
+        { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
+        { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
+      ],
+    },
+    mcp: {
+      toolName: "surface_clipboard",
+      profile: "computer",
+      annotations: { title: "Read or replace the clipboard", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    service: { method: "POST", path: "/sessions/:session/clipboard" },
+    permissions: ["session.observe", "clipboard.read", "clipboard.write"],
+    inputSchema: clipboardInputSchema,
+    outputSchema: clipboardOutputSchema,
+  },
+  {
+    name: "window",
+    description: "Focus, move, resize, minimise, maximise, restore or close a window on a display session",
+    mutation: true,
+    requiresSession: true,
+    cli: {
+      subcommand: "window",
+      flags: [
+        { name: "session", type: "string", required: true, description: "Session ID" },
+        { name: "action", type: "string", required: true, description: "focus, move, resize, minimize, maximize, restore or close" },
+        { name: "window", type: "string", required: false, description: "The window, by the id the display snapshot gives it" },
+        { name: "at", type: "string", required: false, description: "Or the window under this point of the frame, as x,y" },
+        { name: "frame", type: "string", required: false, description: "The frame the points and sizes are in" },
+        { name: "to", type: "string", required: false, description: "A move: the new top-left, as x,y" },
+        { name: "size", type: "string", required: false, description: "A resize: the new size, as WIDTHxHEIGHT" },
+        { name: "idempotency-key", type: "string", required: false, description: "Deduplicate this mutation within the retention period" },
+        { name: "holder", type: "string", required: false, description: "Who you are; defaults to a name for this client" },
+      ],
+      exitCodes: [
+        { code: CLI_EXIT_CODES.OK, meaning: "Changed and read back" },
+        { code: CLI_EXIT_CODES.FAILED, meaning: "The window did not take the change" },
+        { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.ACCESS_STOPPED, meaning: "Agents were stopped" },
+        { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
+      ],
+    },
+    mcp: {
+      toolName: "surface_window",
+      profile: "computer",
+      annotations: { title: "Arrange a window", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    service: { method: "POST", path: "/sessions/:session/window" },
+    permissions: ["session.observe", "window.manage"],
+    inputSchema: windowInputSchema,
+    outputSchema: windowOutputSchema,
+  },
+  {
+    name: "point",
+    description: "Say which application, window and element are at a point of a display session's screenshot",
+    mutation: false,
+    requiresSession: true,
+    cli: {
+      subcommand: "point",
+      flags: [
+        { name: "session", type: "string", required: true, description: "Session ID" },
+        { name: "at", type: "string", required: true, description: "The point, as x,y in the frame" },
+        { name: "frame", type: "string", required: false, description: "The frame the point is in (the latest by default)" },
+      ],
+      exitCodes: [
+        { code: CLI_EXIT_CODES.OK, meaning: "Answered" },
+        { code: CLI_EXIT_CODES.SESSION_ERROR, meaning: "Session not found" },
+        { code: CLI_EXIT_CODES.ADAPTER_ERROR, meaning: "A permission it needs is not granted" },
+        { code: CLI_EXIT_CODES.INVALID_INPUT, meaning: "Invalid arguments" },
+      ],
+    },
+    mcp: {
+      toolName: "surface_point",
+      profile: "computer",
+      annotations: { title: "What is at a point", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    service: { method: "POST", path: "/sessions/:session/point" },
+    permissions: ["session.observe", "screen.view"],
+    inputSchema: pointInputSchema,
+    outputSchema: pointOutputSchema,
+  },
 ] as const;
 
 export function operationByName(name: string): OperationDescriptor | undefined {
@@ -1054,8 +1218,9 @@ export function operationsInProfile(profile: McpProfile): OperationDescriptor[] 
 }
 
 /**
- * The `surface` profile's tools: what every MCP server lists. `surface_input`
- * is the `computer` profile's and is not here (CA-K06).
+ * The `surface` profile's tools: what every MCP server lists. `surface_input`,
+ * `surface_clipboard`, `surface_window` and `surface_point` are the
+ * `computer` profile's and are not here (CA-K06, CA-D06).
  */
 export const SURFACE_TOOL_NAMES = operationsInProfile("surface").map((op) => op.mcp.toolName);
 export const SURFACE_CLI_SUBCOMMANDS = OPERATIONS.map((op) => op.cli.subcommand);
@@ -1092,6 +1257,12 @@ export {
   screenshotOutputSchema,
   inputInputSchema,
   inputOutputSchema,
+  clipboardInputSchema,
+  clipboardOutputSchema,
+  windowInputSchema,
+  windowOutputSchema,
+  pointInputSchema,
+  pointOutputSchema,
 };
 
 /* ── the `computer` profile's seventeen tools, as data (design §14.3) ─────── */

@@ -186,3 +186,94 @@ export const frameRequestSchema = z
   })
   .strict();
 export type FrameRequest = z.infer<typeof frameRequestSchema>;
+
+/** The most text one clipboard write carries, and one read answers (CA-D06). */
+export const CLIPBOARD_TEXT_MAX = 100_000;
+
+/**
+ * The clipboard of a display session (design §14.1; CC-10, CA-D06): its text
+ * read, or replaced, and read back. Reading needs `clipboard.read` and writing
+ * `clipboard.write`, granted apart: a person may let an agent copy into the
+ * clipboard without letting it see what they copied.
+ */
+export const clipboardRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("read") }).strict(),
+  z.object({ action: z.literal("write"), text: z.string().max(CLIPBOARD_TEXT_MAX) }).strict(),
+]);
+export type ClipboardRequest = z.infer<typeof clipboardRequestSchema>;
+
+export const clipboardResultSchema = z
+  .object({
+    action: z.enum(["read", "write"]),
+    /** A read: the text on the clipboard, absent when it holds none (`empty`), or something that is not text. */
+    text: z.string().optional(),
+    empty: z.boolean().optional(),
+    /** Characters read, or written. */
+    length: z.number().int().nonnegative(),
+    /** A write: what the clipboard read back afterwards was the text written. */
+    verified: z.boolean(),
+    /** A write: how long the text stays, in a person's words (X11: while Yam's helper holds it). */
+    kept: z.string().optional(),
+  })
+  .strict();
+export type ClipboardResult = z.infer<typeof clipboardResultSchema>;
+
+/** What may be done to a window (design §14.1; CC-11, CA-D06). */
+export const WINDOW_ACTIONS = ["focus", "move", "resize", "minimize", "maximize", "restore", "close"] as const;
+export const windowActionSchema = z.enum(WINDOW_ACTIONS);
+export type WindowAction = z.infer<typeof windowActionSchema>;
+
+/**
+ * One window, changed and read back (CA-D06): named by its id as the display
+ * snapshot gives it, or as the window under a point of a frame. `to` (a move)
+ * and `size` (a resize) are in the frame's pixels, as input's points are —
+ * the frame named, or the latest.
+ */
+export const windowRequestSchema = z
+  .object({
+    action: windowActionSchema,
+    window: z.string().min(1).max(64).optional(),
+    at: displayPointSchema.optional(),
+    frame: z.string().min(1).optional(),
+    to: z.object({ x: z.number().int().min(-1_000_000).max(1_000_000), y: z.number().int().min(-1_000_000).max(1_000_000) }).strict().optional(),
+    size: z.object({ width: z.number().int().positive().max(1_000_000), height: z.number().int().positive().max(1_000_000) }).strict().optional(),
+  })
+  .strict();
+export type WindowRequest = z.infer<typeof windowRequestSchema>;
+
+export const windowStateSchema = z.enum(["normal", "minimized", "maximized", "closed"]);
+export type WindowState = z.infer<typeof windowStateSchema>;
+
+export const windowResultSchema = z
+  .object({
+    action: windowActionSchema,
+    window: z.string().min(1),
+    application: z.string().optional(),
+    /** Where it is after the change, in the frame's pixels; absent once closed or minimised. */
+    bounds: z.object({ x: z.number().int(), y: z.number().int(), width: z.number().int(), height: z.number().int() }).strict().optional(),
+    state: windowStateSchema,
+    /** The change was read back from the window system, and took. */
+    verified: z.literal(true),
+  })
+  .strict();
+export type WindowResult = z.infer<typeof windowResultSchema>;
+
+/**
+ * What is at a point of a frame (design §14.1, §15; CA-D06): the application,
+ * its window and the element there — each only where `screen.view` shows that
+ * window; anything else is `shared: false`, and names nothing.
+ */
+export const pointRequestSchema = z.object({ at: displayPointSchema, frame: z.string().min(1).optional() }).strict();
+export type PointRequest = z.infer<typeof pointRequestSchema>;
+
+export const pointResultSchema = z
+  .object({
+    shared: z.boolean(),
+    application: z.string().optional(),
+    window: z.object({ id: z.string().min(1), title: z.string().optional() }).strict().optional(),
+    element: z.object({ role: z.string().min(1), name: z.string().optional(), description: z.string().optional() }).strict().optional(),
+    /** Why no element is named, where none is: the platform's accessibility was not there to ask, in a person's words. */
+    noElement: z.string().optional(),
+  })
+  .strict();
+export type PointResult = z.infer<typeof pointResultSchema>;

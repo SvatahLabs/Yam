@@ -1,4 +1,4 @@
-import type { InputResult } from "@svatah/yam-schema";
+import type { ClipboardResult, InputResult, PointResult, WindowResult } from "@svatah/yam-schema";
 
 /**
  * What the broker hands a display session, and what it asks of one
@@ -69,6 +69,12 @@ export interface DisplayGuardSet {
   readonly clipboardRead?: boolean;
   /** `clipboard.write`: copy and cut chords. */
   readonly clipboardWrite?: boolean;
+  /**
+   * `window.manage` (CA-D06): whose windows the `window` operation may
+   * change. Absent: none. The exclusions and the sensitive set apply as for
+   * every other matcher.
+   */
+  readonly windows?: AppMatcher;
 }
 
 /** A process that owns something a batch would touch, as the window system and the OS say who it is. */
@@ -172,3 +178,36 @@ export interface DisplayOpen {
   /** Told when what a helper held may still be down, because nothing could let go of it (§8). */
   readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
 }
+
+/**
+ * A refusal or a failure of a display operation that is not a batch
+ * (CA-D06): the contract's code, the words for the person or the agent, and
+ * what would change the answer. `status` is `refused` unless something was
+ * tried and did not take.
+ */
+export interface DisplayRefusal {
+  readonly status?: "refused" | "failed";
+  readonly code: string;
+  readonly message: string;
+  readonly next?: { readonly kind: "screenshot" };
+  readonly details?: Record<string, unknown>;
+}
+
+/** What a display operation answers the broker: its result, or why not. */
+export type DisplayAnswer<T> = { readonly result: T } | { readonly refused: DisplayRefusal };
+
+/**
+ * The window a `window` operation would change, resolved before anything is
+ * changed (CA-D06): its application, for the decision point to decide
+ * `window.manage` on and ask about, as a batch's applications are.
+ */
+export interface WindowPlan {
+  readonly display: string;
+  readonly window?: string;
+  readonly application?: PlannedApplication;
+  readonly refused?: DisplayRefusal;
+}
+
+export type ClipboardAnswer = DisplayAnswer<ClipboardResult>;
+export type WindowAnswer = DisplayAnswer<WindowResult>;
+export type PointAnswer = DisplayAnswer<PointResult>;

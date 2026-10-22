@@ -5,12 +5,14 @@ import type {
   ApiResponse,
   Candidate,
   Capabilities,
+  ClipboardRequest,
   CheckResult,
   CheckSubject,
   ElementDescription,
   Frame,
   FrameRequest,
   InputRequest,
+  PointRequest,
   Predicate,
   ReadKind,
   Ref,
@@ -19,8 +21,9 @@ import type {
   Snapshot,
   SurfaceAction,
   SurfaceKind,
+  WindowRequest,
 } from "@svatah/yam-schema";
-import type { DisplayGuardSet, DisplayOpen, InputPlan, InputRun } from "./display.js";
+import type { ClipboardAnswer, DisplayGuardSet, DisplayOpen, InputPlan, InputRun, PointAnswer, WindowAnswer, WindowPlan } from "./display.js";
 
 /**
  * The agent surface (LLD §2.1, REQ-SURF-1).
@@ -180,6 +183,27 @@ export interface AgentSurface {
    * refusal, for another principal (CA-K11). Nothing held: nothing is sent.
    */
   letGo?(why: string): Promise<void>;
+  /**
+   * Optional: the clipboard of a display session (design §14.1; CC-10,
+   * CA-D06): read, or written and read back. The guard set says whether
+   * `clipboard.read` or `clipboard.write` was allowed; the surface refuses
+   * what it does not.
+   */
+  clipboard?(request: ClipboardRequest, options: { guard: DisplayGuardSet; signal?: AbortSignal }): Promise<ClipboardAnswer>;
+  /** Optional: the window a `window` operation would change, and whose it is, before anything changes (CA-D06). */
+  resolveWindow?(request: WindowRequest): Promise<WindowPlan>;
+  /**
+   * Optional: a window focused, moved, resized, minimised, maximised,
+   * restored or closed (CC-11, CA-D06), only where the guard set's `windows`
+   * covers its application, and read back: refused when it did not take.
+   */
+  manageWindow?(request: WindowRequest, options: { guard: DisplayGuardSet; signal?: AbortSignal }): Promise<WindowAnswer>;
+  /**
+   * Optional: what is at a point of a frame (design §15; CA-D06) — the
+   * application, the window and the element — only where the guard set's
+   * `view` shows that window.
+   */
+  point?(request: PointRequest, options: { guard: DisplayGuardSet }): Promise<PointAnswer>;
   /** Optional: where the pointer is, in display units (`computer_cursor_position`). */
   cursor?(): Promise<{ readonly x: number; readonly y: number } | undefined>;
   /** Optional: the display a display session drives, as the window system names it (X11: `:99`), for attendance (§5.2). */
