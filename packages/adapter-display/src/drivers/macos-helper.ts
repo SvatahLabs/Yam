@@ -87,6 +87,7 @@ bind('CGGetActiveDisplayList', ['int', ['unsigned int', 'void*', 'void*']]);
 bind('CGDisplayPixelsWide', ['unsigned long', ['unsigned int']]);
 // The window server's id of an AX window (CA-D06): private, but what every window manager on macOS uses to tie the two.
 var HAVE_AX_WINDOW_ID = bind('_AXUIElementGetWindow', ['int', ['void*', 'void*']]);
+bind('CFArrayGetValueAtIndex', ['void*', ['void*', 'long']]);
 bind('AXValueCreate', ['void*', ['unsigned int', 'void*']]);
 bind('AXValueGetValue', ['bool', ['void*', 'unsigned int', 'void*']]);
 
@@ -1237,10 +1238,16 @@ function settable(element, attribute) {
   var answer = Ref();
   try { return $.AXUIElementIsAttributeSettable(element, $(attribute), answer) === 0 && !!answer[0]; } catch (e) { return false; }
 }
-function axWindowId(element) {
+/*
+ * The window-server id of an AX window, from its raw reference: a
+ * function bound by hand takes pointers, and an object handed to one is not
+ * passed as its pointer (osascript dies), so no window was ever found by its
+ * id, and one just moved was not found at all (the guest's bench4).
+ */
+function axWindowId(raw) {
   if (!HAVE_AX_WINDOW_ID) return null;
   var data = $.NSMutableData.dataWithLength(4);
-  try { return $._AXUIElementGetWindow(element, data.mutableBytes) === 0 ? u32(bytesOf(data), 0) : null; } catch (e) { return null; }
+  try { return $._AXUIElementGetWindow(raw, data.mutableBytes) === 0 ? u32(bytesOf(data), 0) : null; } catch (e) { return null; }
 }
 // One window by its window-server id, on screen or not (kCGWindowListOptionIncludingWindow), as the table reports it.
 function cgWindow(id) {
@@ -1260,8 +1267,9 @@ function axWindowOf(id, row) {
   if (raw === null) return null;
   var list = ObjC.castRefToObject(raw), n = Number(list.count), box = boundsOf(row), fallback = null;
   for (var i = 0; i < n; i++) {
-    var element = list.objectAtIndex(i);
-    var wid = axWindowId(element);
+    var one = $.CFArrayGetValueAtIndex(raw, i);
+    var element = ObjC.castRefToObject(one);
+    var wid = axWindowId(one);
     if (wid !== null) { if (wid === Number(id)) return element; continue; }
     var at = axPair(element, 'AXPosition', AX_POINT), size = axPair(element, 'AXSize', AX_SIZE);
     if (fallback === null && at !== null && size !== null && Math.floor(at[0]) === box.x && Math.floor(at[1]) === box.y && Math.round(size[0]) === box.width && Math.round(size[1]) === box.height
@@ -1293,7 +1301,7 @@ function windowStatus(request) {
   var focused = false;
   if (element !== null && focusPid() === pid) {
     var front = axRaw($.AXUIElementCreateApplication(pid), 'AXFocusedWindow');
-    focused = front !== null && axWindowId(ObjC.castRefToObject(front)) === Number(id);
+    focused = front !== null && axWindowId(front) === Number(id);
   }
   return { ok: true, window: window, state: minimized ? 'minimized' : full ? 'maximized' : 'normal', focused: focused };
 }
