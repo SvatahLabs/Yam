@@ -1532,6 +1532,8 @@ def chord_pressed():
         x11.XNextEvent(dpy, byref(event))
         if event.type == 2 and event.xkey.keycode == ESCAPE_KC and (event.xkey.state & CHORD_MASK) == CHORD_MASK:
             pressed = True
+        elif event.type in (SELECTION_REQUEST, SELECTION_CLEAR, SELECTION_NOTIFY):
+            on_x_event(ctypes.cast(byref(event), POINTER(XAnyEvent)).contents)  # the clipboard (CA-D06)
     return pressed
 
 def on_chord():
@@ -1638,6 +1640,349 @@ def pause(ms):
         if left <= 0:
             return
         pump(min(0.01, left))
+
+# ── the clipboard and windows (CA-D06) ─────────────────────────────────────
+
+class XSelectionRequestEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("owner", Window),
+                ("requestor", Window), ("selection", Atom), ("target", Atom), ("property", Atom), ("time", c_ulong)]
+class XSelectionEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("requestor", Window),
+                ("selection", Atom), ("target", Atom), ("property", Atom), ("time", c_ulong)]
+class XSelectionClearEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", Window),
+                ("selection", Atom), ("time", c_ulong)]
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", Window),
+                ("message_type", Atom), ("format", c_int), ("l", ctypes.c_long * 5)]
+class XAnyEvent(ctypes.Union):
+    _fields_ = [("type", c_int), ("xselectionrequest", XSelectionRequestEvent), ("xselection", XSelectionEvent),
+                ("xselectionclear", XSelectionClearEvent), ("xclient", XClientMessageEvent), ("pad", ctypes.c_long * 24)]
+
+proto(x11.XCreateWindow, Window, c_void_p, Window, c_int, c_int, c_uint, c_uint, c_uint, c_int, c_uint, c_void_p, c_ulong, c_void_p)
+proto(x11.XSetSelectionOwner, c_int, c_void_p, Atom, Window, c_ulong)
+proto(x11.XGetSelectionOwner, Window, c_void_p, Atom)
+proto(x11.XConvertSelection, c_int, c_void_p, Atom, Atom, Atom, Window, c_ulong)
+proto(x11.XChangeProperty, c_int, c_void_p, Window, Atom, Atom, c_int, c_int, c_void_p, c_int)
+proto(x11.XDeleteProperty, c_int, c_void_p, Window, Atom)
+proto(x11.XSendEvent, c_int, c_void_p, Window, c_int, ctypes.c_long, c_void_p)
+proto(x11.XMoveWindow, c_int, c_void_p, Window, c_int, c_int)
+proto(x11.XResizeWindow, c_int, c_void_p, Window, c_uint, c_uint)
+proto(x11.XRaiseWindow, c_int, c_void_p, Window)
+proto(x11.XMapWindow, c_int, c_void_p, Window)
+proto(x11.XSetInputFocus, c_int, c_void_p, Window, c_int, c_ulong)
+proto(x11.XIconifyWindow, c_int, c_void_p, Window, c_int)
+proto(x11.XMaxRequestSize, ctypes.c_long, c_void_p)
+proto(x11.XExtendedMaxRequestSize, ctypes.c_long, c_void_p)
+
+A_CLIPBOARD = atom("CLIPBOARD")
+A_TARGETS = atom("TARGETS")
+A_TEXT = atom("TEXT")
+A_STRING = 31  # XA_STRING
+A_ATOM = 4  # XA_ATOM
+A_INCR = atom("INCR")
+A_YAM_CLIP = atom("_YAM_CLIPBOARD")
+A_NET_ACTIVE = atom("_NET_ACTIVE_WINDOW")
+A_NET_STATE = atom("_NET_WM_STATE")
+A_MAX_V = atom("_NET_WM_STATE_MAXIMIZED_VERT")
+A_MAX_H = atom("_NET_WM_STATE_MAXIMIZED_HORZ")
+A_HIDDEN = atom("_NET_WM_STATE_HIDDEN")
+A_MOVERESIZE = atom("_NET_MOVERESIZE_WINDOW")
+A_NET_CLOSE = atom("_NET_CLOSE_WINDOW")
+A_PROTOCOLS = atom("WM_PROTOCOLS")
+A_DELETE = atom("WM_DELETE_WINDOW")
+SELECTION_REQUEST, SELECTION_CLEAR, SELECTION_NOTIFY = 30, 29, 31
+CLIENT_MESSAGE = 33
+# SubstructureNotifyMask | SubstructureRedirectMask: how a request reaches the window manager (EWMH).
+TO_WM = (1 << 19) | (1 << 20)
+
+# What the helper holds on the clipboard (design §14.1; CC-10). CLIPBOARD only, never PRIMARY: PRIMARY is what a person
+# last selected with the mouse and pastes with a middle click, and the operation is "the clipboard", the one a person
+# copies to and pastes from with keys. X keeps no copy itself: the text lives in the program that owns the selection,
+# here this helper, and is handed to whoever asks until another client takes the selection or the helper ends.
+CLIP = {"window": None, "text": None, "taken": 0}
+NOTIFIED = []  # SelectionNotify events for the helper's own reads, as the pump meets them
+KEPT = ("Until another program copies something, or this screen session closes: on X11 the text lives in Yam's "
+        "helper, which hands it to any program that pastes, not in the X server.")
+
+def clip_window():
+    """The helper's own window for the clipboard: InputOnly and never mapped, so no window table lists it and no point
+    reaches it; made the first time the clipboard is used, so a helper that never uses it is as it was."""
+    if CLIP["window"] is None:
+        CLIP["window"] = x11.XCreateWindow(dpy, root, -10, -10, 1, 1, 0, 0, 2, None, 0, None)  # InputOnly, CopyFromParent
+        x11.XSelectInput(dpy, CLIP["window"], 1 << 22)  # PropertyChangeMask
+        x11.XSync(dpy, 0)
+    return CLIP["window"]
+
+def owns_clipboard():
+    return CLIP["window"] is not None and CLIP["text"] is not None and x11.XGetSelectionOwner(dpy, A_CLIPBOARD) == CLIP["window"]
+
+def on_x_event(event):
+    """An X event the pump read that is not the stop chord: a paste asking for the helper's text, the clipboard taken by
+    another program, or the answer to the helper's own read."""
+    if event.type == SELECTION_REQUEST:
+        serve_selection(event.xselectionrequest)
+    elif event.type == SELECTION_CLEAR:
+        if event.xselectionclear.selection == A_CLIPBOARD and event.xselectionclear.window == CLIP["window"]:
+            CLIP["text"] = None  # another program copied: what the helper held is no longer on the clipboard
+    elif event.type == SELECTION_NOTIFY:
+        one = event.xselection
+        NOTIFIED.append((one.requestor, one.selection, one.target, one.property))
+
+def serve_selection(request):
+    """Hand the clipboard's text to a program that pastes (ICCCM §2.2): TARGETS, UTF8_STRING, TEXT and STRING; any other
+    target is refused with no property, as the convention says."""
+    reply = XAnyEvent()
+    reply.xselection.type = SELECTION_NOTIFY
+    reply.xselection.requestor = request.requestor
+    reply.xselection.selection = request.selection
+    reply.xselection.target = request.target
+    reply.xselection.time = request.time
+    reply.xselection.property = 0
+    prop_atom = request.property or request.target  # an obsolete client names no property: the target is used
+    text = CLIP["text"]
+    if request.selection == A_CLIPBOARD and request.owner == CLIP["window"] and text is not None:
+        ERRORS.clear()
+        if request.target == A_TARGETS:
+            atoms = (c_ulong * 4)(A_TARGETS, A_UTF8, A_TEXT, A_STRING)
+            x11.XChangeProperty(dpy, request.requestor, prop_atom, A_ATOM, 32, 0, ctypes.cast(atoms, c_void_p), 4)
+            reply.xselection.property = prop_atom
+        elif request.target in (A_UTF8, A_TEXT, A_STRING):
+            data = text.encode("utf-8") if request.target != A_STRING else text.encode("latin-1", "replace")
+            kind = A_STRING if request.target == A_STRING else A_UTF8
+            x11.XChangeProperty(dpy, request.requestor, prop_atom, kind, 8, 0, ctypes.c_char_p(data), len(data))
+            reply.xselection.property = prop_atom
+        x11.XSync(dpy, 0)
+        if ERRORS:
+            reply.xselection.property = 0  # the requestor went away, or would not take it
+    x11.XSendEvent(dpy, request.requestor, 0, 0, ctypes.cast(byref(reply), c_void_p))
+    x11.XFlush(dpy)
+
+def largest_property():
+    """The most bytes one property change may carry, with room for the request's own header."""
+    words = x11.XExtendedMaxRequestSize(dpy) or x11.XMaxRequestSize(dpy)
+    return words * 4 - 64
+
+def clipboard_write(text):
+    if not isinstance(text, str):
+        return {"ok": False, "error": "bad-request", "message": "A write needs the text."}
+    if len(text.encode("utf-8")) > largest_property():
+        return {"ok": False, "error": "too-large", "message": "That text is larger than this X server takes in one piece. Nothing was copied."}
+    window = clip_window()
+    CLIP["text"] = text
+    x11.XSetSelectionOwner(dpy, A_CLIPBOARD, window, 0)
+    x11.XSync(dpy, 0)
+    if x11.XGetSelectionOwner(dpy, A_CLIPBOARD) != window:
+        CLIP["text"] = None
+        return {"ok": False, "error": "not-taken", "message": "The X server did not let Yam's helper hold the clipboard. Nothing was copied."}
+    CLIP["taken"] = time.time()
+    return {"ok": True, "kept": KEPT}
+
+def read_whole(window, prop_atom):
+    """A property in one piece, deleted once read: (type, bytes), or None when there is none."""
+    actual, fmt, nitems, after, data = Atom(), c_int(), c_ulong(), c_ulong(), POINTER(ctypes.c_ubyte)()
+    ERRORS.clear()
+    status = x11.XGetWindowProperty(dpy, window, prop_atom, 0, 1 << 22, 1, AnyPropertyType, byref(actual), byref(fmt), byref(nitems), byref(after), byref(data))
+    if status != 0 or actual.value == 0 or not data:
+        if data:
+            x11.XFree(data)
+        return None
+    try:
+        size = nitems.value * (fmt.value // 8 if fmt.value != 32 else ctypes.sizeof(c_ulong))
+        return actual.value, bytes(ctypes.cast(data, POINTER(ctypes.c_ubyte * size)).contents) if size else b""
+    finally:
+        x11.XFree(data)
+
+def convert(window, target, until):
+    """Ask the clipboard's owner for its text as target, and wait for the answer: the property's type and bytes, None
+    when the owner has no such form, or False when it did not answer in time."""
+    NOTIFIED[:] = []
+    x11.XDeleteProperty(dpy, window, A_YAM_CLIP)
+    x11.XConvertSelection(dpy, A_CLIPBOARD, target, A_YAM_CLIP, window, 0)
+    x11.XFlush(dpy)
+    while time.time() < until:
+        pump(0.01)
+        for (requestor, selection, got, prop_atom) in NOTIFIED:
+            if requestor == window and selection == A_CLIPBOARD and got == target:
+                NOTIFIED[:] = []
+                if not prop_atom:
+                    return None
+                return read_whole(window, prop_atom) or (target, b"")
+    return False
+
+def clipboard_read():
+    owner_window = x11.XGetSelectionOwner(dpy, A_CLIPBOARD)
+    if not owner_window:
+        return {"ok": True}  # nobody holds the clipboard: it is empty
+    if owns_clipboard():
+        return {"ok": True, "text": CLIP["text"], "owner": identity(os.getpid())}
+    owner = Owners().of(owner_window)
+    window = clip_window()
+    until = time.time() + 1.0
+    got = convert(window, A_UTF8, until)
+    if got is None:
+        got = convert(window, A_STRING, until)
+    if got is False:
+        return {"ok": False, "error": "no-answer", "message": "The program that holds the clipboard did not hand over its text within a second."}
+    answer = {"ok": True}
+    if owner is not None:
+        answer["owner"] = owner
+    if got is None:
+        return answer  # it holds something, but nothing that is text
+    kind, data = got
+    if kind == A_INCR:
+        # Sent in pieces (ICCCM's INCR): large text, which this helper does not gather yet.
+        return {"ok": False, "error": "in-pieces", "message": "The program that holds the clipboard sends its text in pieces, because it is large, and Yam does not read it that way yet."}
+    answer["text"] = data.decode("latin-1") if kind == A_STRING else data.decode("utf-8", "replace")
+    return answer
+
+def top_of(window):
+    up = ancestry(window)
+    return up[0] if up else None
+
+def window_row(window, with_titles=False):
+    """The window as the window table has it (WindowInfo), when it is an application's window the table names."""
+    top = top_of(window)
+    attrs = attributes(top) if top is not None else None
+    if attrs is None:
+        return None
+    owners = Owners()
+    row = row_of(top, attrs, wm_client(owners), owners, with_titles)
+    return row if row is not None and row["id"] == hexid(window) else None
+
+def window_status(window):
+    """A window's bounds and state now (CA-D06), what a change is read back from: closed when it is gone; minimised by
+    ICCCM's WM_STATE (Iconic) or EWMH's hidden state; maximised when EWMH says both ways; focused by EWMH's active
+    window where a window manager runs, else by the X server's own input focus."""
+    if attributes(window) is None or top_of(window) is None:
+        return {"ok": True, "state": "closed", "focused": False}
+    row = window_row(window, True)
+    states = prop(window, A_NET_STATE) or []
+    wm_state = prop(window, A_WM_STATE)
+    state = "normal"
+    if (wm_state and wm_state[0] == 3) or A_HIDDEN in states:
+        state = "minimized"
+    elif A_MAX_V in states and A_MAX_H in states:
+        state = "maximized"
+    if wm_client(Owners()) is not None:
+        active = prop(root, A_NET_ACTIVE)
+        focused = bool(active) and active[0] == window
+    else:
+        focus, revert = Window(), c_int()
+        x11.XGetInputFocus(dpy, byref(focus), byref(revert))
+        chain = ancestry(focus.value) if focus.value not in (0, 1) else None
+        focused = bool(chain) and window in chain
+    answer = {"ok": True, "state": state, "focused": focused}
+    if row is not None:
+        answer["window"] = row
+    return answer
+
+def to_wm(window, message, values):
+    """A request to the window manager about a window (EWMH): a client message to the root, with source indication 2,
+    a tool acting for a person, where the message has one."""
+    event = XAnyEvent()
+    event.xclient.type = CLIENT_MESSAGE
+    event.xclient.window = window
+    event.xclient.message_type = message
+    event.xclient.format = 32
+    for i, value in enumerate(values):
+        event.xclient.l[i] = value
+    x11.XSendEvent(dpy, root, 0, TO_WM, ctypes.cast(byref(event), c_void_p))
+
+def politely_closable(window):
+    return A_DELETE in (prop(window, A_PROTOCOLS) or [])
+
+NO_WM = ("There is no window manager on this screen, and minimising, maximising and restoring a window are what a window "
+         "manager does. Nothing was sent.")
+NO_CLOSE = ("That window does not offer to be closed (it does not take WM_DELETE_WINDOW), and Yam does not force a "
+            "program off the screen. Nothing was sent.")
+
+def change_window(request):
+    """One change to a window (CA-D06), its owner checked against the guard set's windows inside one XGrabServer, as an
+    event is (§12.4), and sent: through the window manager where one runs (EWMH), directly where X lets any client do it
+    when none does — a move, a resize, the keyboard, a polite close — and refused in words for what only a window
+    manager does. Whether it took is read back by the caller (window_status); nothing is verified here."""
+    try:
+        window = int(str(request.get("id")), 16)
+    except ValueError:
+        return {"ok": True, "sent": False, "code": "INVALID_ARGUMENT", "reason": "That is not a window id. Nothing was sent."}
+    change = request.get("change") or {}
+    action = change.get("action")
+    guard = request.get("guard") or {}
+    with Grabbed():
+        attrs = attributes(window)
+        if attrs is None or top_of(window) is None:
+            return {"ok": True, "sent": False, "code": "STALE_REFERENCE", "reason": "That window is not there any more. Nothing was sent."}
+        row = window_row(window)
+        if row is None:
+            return {"ok": True, "sent": False, "code": "OUT_OF_SCOPE", "reason": "That id is part of a window, not an application's window as the window list names it. Nothing was sent."}
+        refused = covers(row, guard.get("windows") or {}, guard.get("excluded") or {}, guard.get("sensitive"))
+        if refused is not None:
+            code, reason = WHY[refused]
+            return {"ok": True, "sent": False, "code": code, "reason": reason + " Nothing was changed."}
+        if row.get("overrideRedirect"):
+            return {"ok": True, "sent": False, "code": "OUT_OF_SCOPE", "reason": "That is a menu or a pop-up, which is not moved or closed as a window is. Nothing was sent."}
+        wm = wm_client(Owners()) is not None
+        bw = attrs.border_width
+        ERRORS.clear()
+        if action == "close":
+            if not politely_closable(window):
+                return {"ok": True, "sent": False, "code": "CANNOT_CLOSE", "reason": NO_CLOSE}
+            if wm:
+                to_wm(window, A_NET_CLOSE, [0, 2])
+            else:
+                event = XAnyEvent()
+                event.xclient.type = CLIENT_MESSAGE
+                event.xclient.window = window
+                event.xclient.message_type = A_PROTOCOLS
+                event.xclient.format = 32
+                event.xclient.l[0], event.xclient.l[1] = A_DELETE, 0
+                x11.XSendEvent(dpy, window, 0, 0, ctypes.cast(byref(event), c_void_p))
+        elif action == "focus":
+            if wm:
+                to_wm(window, A_NET_ACTIVE, [2, 0, 0])
+            elif attrs.map_state != 2:
+                return {"ok": True, "sent": False, "code": "NOT_TAKEN", "reason": "That window is not shown, so it cannot have the keyboard. Nothing was sent."}
+            else:
+                x11.XRaiseWindow(dpy, window)
+                x11.XSetInputFocus(dpy, window, 2, 0)  # RevertToParent, CurrentTime
+        elif action == "move":
+            x, y = int(change["to"]["x"]), int(change["to"]["y"])
+            if wm:
+                # StaticGravity: the application's own window lands at x, y, wherever the manager's frame goes.
+                to_wm(window, A_MOVERESIZE, [10 | (1 << 8) | (1 << 9) | (2 << 12), x, y, 0, 0])
+            else:
+                x11.XMoveWindow(dpy, window, x, y)
+        elif action == "resize":
+            # The size asked for is the box the window table reports, its border included (W3A-11).
+            w, h = int(change["size"]["width"]) - 2 * bw, int(change["size"]["height"]) - 2 * bw
+            if w <= 0 or h <= 0:
+                return {"ok": True, "sent": False, "code": "INVALID_ARGUMENT", "reason": "That size leaves nothing inside the window's border. Nothing was sent."}
+            if wm:
+                to_wm(window, A_MOVERESIZE, [10 | (1 << 10) | (1 << 11) | (2 << 12), 0, 0, w, h])
+            else:
+                x11.XResizeWindow(dpy, window, w, h)
+        elif action in ("minimize", "maximize", "restore"):
+            if not wm:
+                return {"ok": True, "sent": False, "code": "NO_WINDOW_MANAGER", "reason": NO_WM}
+            if action == "minimize":
+                x11.XIconifyWindow(dpy, window, 0)
+            elif action == "maximize":
+                to_wm(window, A_NET_STATE, [1, A_MAX_V, A_MAX_H, 2, 0])
+            else:
+                to_wm(window, A_NET_STATE, [0, A_MAX_V, A_MAX_H, 2, 0])
+                wm_state = prop(window, A_WM_STATE)
+                if (wm_state and wm_state[0] == 3) or A_HIDDEN in (prop(window, A_NET_STATE) or []):
+                    # Out of the minimised state: a map request the manager answers by showing it, and activation.
+                    x11.XMapWindow(dpy, window)
+                    to_wm(window, A_NET_ACTIVE, [2, 0, 0])
+        else:
+            return {"ok": True, "sent": False, "code": "INVALID_ARGUMENT", "reason": "There is no window action called %s. Nothing was sent." % plain(action)}
+        x11.XSync(dpy, 0)
+        if ERRORS:
+            return {"ok": True, "sent": False, "code": "DRIVER_FAILED", "reason": "The X server refused the change (error %d). Nothing changed that Yam can tell." % ERRORS[0]}
+    return {"ok": True, "sent": True}
+
 
 # ── running a batch ────────────────────────────────────────────────────────
 
@@ -2177,6 +2522,12 @@ def answer(request):
                 result = {"ok": True, "window": window, "decoration": on_frame}
         elif op == "grabStop":
             result = dict(grab_stop(), ok=True)
+        elif op == "clipboard":
+            result = clipboard_write(request.get("text")) if request.get("action") == "write" else clipboard_read()
+        elif op == "windowStatus":
+            result = window_status(int(str(request.get("id")), 16))
+        elif op == "changeWindow":
+            result = change_window(request)
         else:
             result = {"ok": False, "error": "unknown-op", "message": "There is no operation called %s." % plain(op)}
     except Exception as error:

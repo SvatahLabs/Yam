@@ -29,8 +29,10 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
-import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
-import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
+import type { HitElement } from "@svatah/yam-surface";
+import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
+import type { GuardSet } from "../scope.js";
+import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
 import { Helper, HelperGone } from "./helper-process.js";
 import { X11_HELPER } from "./x11-helper.js";
 
@@ -395,6 +397,57 @@ export class X11Driver implements DisplayDriver {
     return (answer["released"] as Released | undefined) ?? { keys: [], buttons: [] };
   }
 
+  /**
+   * The clipboard's text (CA-D06): CLIPBOARD, never PRIMARY. A write makes
+   * the helper the selection's owner, and it answers every paste from its
+   * own copy of the text until another program copies something or it ends:
+   * X keeps no copy of a selection, so the text lasts as long as the helper
+   * holds it (`kept` says so). A read asks the owner for UTF8_STRING, then
+   * STRING, for a second at most, and says who holds it, by the X Resource
+   * extension, where the server can tell.
+   */
+  async clipboard(op: ClipboardOp): Promise<ClipboardState> {
+    const answer = await this.ask(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read" });
+    return {
+      ...(typeof answer["text"] === "string" ? { text: answer["text"] } : {}),
+      ...(answer["owner"] === undefined || answer["owner"] === null ? {} : { owner: answer["owner"] as ProcessIdentity }),
+      ...(typeof answer["kept"] === "string" ? { kept: answer["kept"] } : {}),
+    };
+  }
+
+  /** A window's bounds and state as the X server and the window manager say now (CA-D06): what a change is read back from. */
+  async windowStatus(id: string): Promise<WindowStatus> {
+    if (!/^0x[0-9a-f]+$/i.test(id)) return { state: "closed", focused: false };
+    const answer = await this.ask({ op: "windowStatus", id });
+    const state = answer["state"];
+    return {
+      ...(answer["window"] === undefined || answer["window"] === null ? {} : { window: answer["window"] as WindowInfo }),
+      state: state === "minimized" || state === "maximized" || state === "closed" ? state : "normal",
+      focused: answer["focused"] === true,
+    };
+  }
+
+  /**
+   * One change to a window (CA-D06), checked against the guard set's
+   * `windows` inside the helper's server grab and sent: through the window
+   * manager (EWMH) where one runs; with none, a move, a resize, the keyboard
+   * and a polite close directly, and minimising, maximising and restoring
+   * refused in words, as only a window manager does those. A close is only
+   * ever the polite one (WM_DELETE_WINDOW): a window that does not take it is
+   * refused, never killed.
+   */
+  async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+    if (!/^0x[0-9a-f]+$/i.test(id)) return { sent: false, code: "INVALID_ARGUMENT", reason: "That is not a window id. Nothing was sent." };
+    const answer = await this.ask({ op: "changeWindow", id, change, guard });
+    if (answer["sent"] === true) return { sent: true };
+    return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.failed), reason: String(answer["reason"] ?? "The change was not sent.") };
+  }
+
+  /** The element at a point (design §15; CA-D06): AT-SPI's accessible there, asked through `gdbus` where the bus is. */
+  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+    return await atspiElementAt(point, window);
+  }
+
   /** Close the helper's standard input: it lets go of everything and ends. */
   async close(): Promise<void> {
     const helper = this.helper;
@@ -618,4 +671,134 @@ export async function x11Readiness(options: { readonly display?: string; readonl
         : row("x-resource", false, "The X Resource client library (libXRes.so.1) is not installed, so Yam cannot tell which app owns a window: every window is refused and hidden.", "Install libXRes (Debian and Ubuntu: libxres1)."),
   );
   return done();
+}
+
+/** Where `gdbus` may be: a program GLib ships, by absolute path, as the AT-SPI adapter reaches the bus. */
+export const GDBUS_CANDIDATES = ["/usr/bin/gdbus", "/bin/gdbus"] as const;
+
+/** The longest one question to the accessibility bus may take, and the whole look at a point. */
+const ATSPI_CALL_MS = 1_000;
+const ATSPI_TOTAL_MS = 2_500;
+const ATSPI_NULL = "/org/a11y/atspi/null";
+
+/** What is said where no element can be named, in a person's words. */
+export const NO_ATSPI = {
+  tool: "There is no gdbus on this computer to ask the accessibility bus, so Yam cannot name the element there.",
+  bus: "There is no accessibility bus on this screen (AT-SPI is not running), so Yam cannot name the element there.",
+  application: "The application there publishes no accessibility tree, so Yam cannot name the element there.",
+  nothing: "The application there names no element at that point.",
+  slow: "The accessibility bus did not answer in time, so Yam cannot name the element there.",
+} as const;
+
+/** One `gdbus` call: its standard output, or nothing when it failed or took too long. */
+function gdbus(program: string, args: readonly string[], until: number): Promise<string | undefined> {
+  const wait = Math.max(1, Math.min(ATSPI_CALL_MS, until - Date.now()));
+  return new Promise((done) => {
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8" };
+    for (const name of ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "DISPLAY", "AT_SPI_BUS_ADDRESS"]) if (process.env[name] !== undefined) env[name] = process.env[name];
+    const child = spawn(program, [...args], { stdio: ["ignore", "pipe", "ignore"], env });
+    let out = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      done(undefined);
+    }, wait);
+    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
+    child.on("error", () => {
+      clearTimeout(timer);
+      done(undefined);
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      done(code === 0 ? out : undefined);
+    });
+  });
+}
+
+/** The first string of a GVariant's text form, its escapes undone: `('push button',)` → `push button`. */
+export function firstGVariantString(text: string): string | undefined {
+  const at = text.search(/['"]/);
+  if (at === -1) return undefined;
+  const quote = text[at]!;
+  let value = "";
+  for (let i = at + 1; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < text.length) {
+      const next = text[i + 1]!;
+      value += next === "n" ? "\n" : next === "t" ? "\t" : next;
+      i += 1;
+    } else if (ch === quote) return value;
+    else value += ch;
+  }
+  return undefined;
+}
+
+/** A reference to an accessible, `(':1.5', objectpath '/org/a11y/…')`, as bus name and path. */
+export function gvariantReferences(text: string): Array<{ readonly bus: string; readonly path: string }> {
+  return [...text.matchAll(/\(\s*'([^']+)'\s*,\s*(?:objectpath\s+)?'([^']+)'\s*\)/g)].map((m) => ({ bus: m[1]!, path: m[2]! }));
+}
+
+/**
+ * AT-SPI's accessible at a point (design §15; CA-D06), through `gdbus` as
+ * the AT-SPI adapter reaches the bus: the accessibility bus's address from
+ * the session bus, the registry's applications, the one whose connection is
+ * the window owner's process (by the bus's own word, not a name it gave
+ * itself), then `Component.GetAccessibleAtPoint` in screen coordinates from
+ * each of its windows down to the deepest. Every step bounded; where any is
+ * missing the answer says which, in words, and never throws.
+ */
+export async function atspiElementAt(point: DisplayPoint, window: WindowInfo, candidates: readonly string[] = GDBUS_CANDIDATES): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+  // The first of the candidates that is there and runs, as for python3: never one PATH would choose.
+  const program = findPython(candidates);
+  if (program === undefined) return { unavailable: NO_ATSPI.tool };
+  const pid = window.owner?.pid;
+  if (pid === undefined) return { unavailable: NO_ATSPI.application };
+  const until = Date.now() + ATSPI_TOTAL_MS;
+  let address = process.env["AT_SPI_BUS_ADDRESS"];
+  if (address === undefined || address === "") {
+    const answer = await gdbus(program, ["call", "--session", "--dest", "org.a11y.Bus", "--object-path", "/org/a11y/bus", "--method", "org.a11y.Bus.GetAddress"], until);
+    address = answer === undefined ? undefined : firstGVariantString(answer);
+  }
+  if (address === undefined || address === "") return { unavailable: NO_ATSPI.bus };
+  const on = ["--address", address];
+  const children = async (bus: string, path: string): Promise<Array<{ bus: string; path: string }> | undefined> => {
+    const answer = await gdbus(program, ["call", ...on, "--dest", bus, "--object-path", path, "--method", "org.a11y.atspi.Accessible.GetChildren"], until);
+    return answer === undefined ? undefined : gvariantReferences(answer);
+  };
+  const apps = await children("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root");
+  if (apps === undefined) return { unavailable: Date.now() >= until ? NO_ATSPI.slow : NO_ATSPI.bus };
+  let app: { bus: string; path: string } | undefined;
+  for (const one of apps) {
+    if (Date.now() >= until) return { unavailable: NO_ATSPI.slow };
+    const answer = await gdbus(program, ["call", ...on, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", one.bus], until);
+    if (answer !== undefined && Number(/(\d+)/.exec(answer)?.[1]) === pid) {
+      app = one;
+      break;
+    }
+  }
+  if (app === undefined) return { unavailable: NO_ATSPI.application };
+  const atPoint = async (from: { bus: string; path: string }): Promise<{ bus: string; path: string } | undefined> => {
+    const answer = await gdbus(program, ["call", ...on, "--dest", from.bus, "--object-path", from.path, "--method", "org.a11y.atspi.Component.GetAccessibleAtPoint", String(point.x), String(point.y), "0"], until);
+    const found = answer === undefined ? undefined : gvariantReferences(answer)[0];
+    return found === undefined || found.path === ATSPI_NULL ? undefined : found;
+  };
+  let current: { bus: string; path: string } | undefined;
+  for (const top of (await children(app.bus, app.path)) ?? []) {
+    current = await atPoint(top);
+    if (current !== undefined) break;
+  }
+  for (let depth = 0; current !== undefined && depth < 32 && Date.now() < until; depth += 1) {
+    const deeper = await atPoint(current);
+    if (deeper === undefined || deeper.path === current.path) break;
+    current = deeper;
+  }
+  if (current === undefined) return { unavailable: Date.now() >= until ? NO_ATSPI.slow : NO_ATSPI.nothing };
+  const ask = async (method: string, args: readonly string[] = []): Promise<string | undefined> => {
+    const answer = await gdbus(program, ["call", ...on, "--dest", current.bus, "--object-path", current.path, "--method", method, ...args], until);
+    return answer === undefined ? undefined : firstGVariantString(answer);
+  };
+  const role = await ask("org.a11y.atspi.Accessible.GetRoleName");
+  if (role === undefined || role === "") return { unavailable: NO_ATSPI.nothing };
+  const name = await ask("org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Name"]);
+  const description = await ask("org.freedesktop.DBus.Properties.Get", ["org.a11y.atspi.Accessible", "Description"]);
+  return { element: { role, ...(name === undefined || name === "" ? {} : { name }), ...(description === undefined || description === "" ? {} : { description }) } };
 }

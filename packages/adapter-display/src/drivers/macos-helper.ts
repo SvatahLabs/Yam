@@ -84,6 +84,10 @@ bind('CC_SHA256_Final', ['int', ['void*', 'void*']]);
 var HAVE_RESPONSIBLE = bind('responsibility_get_pid_responsible_for_pid', ['int', ['int']]);
 bind('CGGetActiveDisplayList', ['int', ['unsigned int', 'void*', 'void*']]);
 bind('CGDisplayPixelsWide', ['unsigned long', ['unsigned int']]);
+// The window server's id of an AX window (CA-D06): private, but what every window manager on macOS uses to tie the two.
+var HAVE_AX_WINDOW_ID = bind('_AXUIElementGetWindow', ['int', ['void*', 'void*']]);
+bind('AXValueCreate', ['void*', ['unsigned int', 'void*']]);
+bind('AXValueGetValue', ['bool', ['void*', 'unsigned int', 'void*']]);
 
 $.signal(31, 1); // SIGUSR2: ignored. A stop writes the stop file first, and that is read.
 
@@ -1105,6 +1109,214 @@ function finish(code) {
   if (RECORD !== null) FM.removeItemAtPathError($(RECORD), null);
   $.exit(code);
 }
+// ── the clipboard, windows and the element at a point (CA-D06; design §14.1) ──
+
+/*
+ * The pasteboard, through AppKit's NSPasteboard. A read answers its text, or
+ * none; text a password manager marked concealed (the nspasteboard.org
+ * convention, org.nspasteboard.ConcealedType) is not read out. macOS does not
+ * say which program put anything on the pasteboard, so a read names no owner.
+ * A write replaces everything on it; the pasteboard keeps the text, not the
+ * helper, so it stays after Yam is gone. The caller reads it back.
+ */
+var CONCEALED = 'org.nspasteboard.ConcealedType';
+function pasteboardType() { return $.NSPasteboardTypeString || $('public.utf8-plain-text'); }
+function clipboard(request) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  if (request.action === 'write') {
+    pb.clearContents;
+    pb.setStringForType($(String(request.text)), pasteboardType());
+    return { ok: true, kept: 'Until something else is copied: the pasteboard keeps it, not Yam.' };
+  }
+  var types = ObjC.deepUnwrap(pb.types) || [];
+  if (types.indexOf(CONCEALED) >= 0) return { ok: true, concealed: true };
+  var text = pb.stringForType(pasteboardType());
+  return text.isNil() ? { ok: true } : { ok: true, text: text.js };
+}
+
+// Two doubles as the bridge hands a CGPoint or a CGSize to AXValueCreate, and back.
+function doublesData(a, b) {
+  var view = new DataView(new ArrayBuffer(16));
+  view.setFloat64(0, a, true);
+  view.setFloat64(8, b, true);
+  var bytes = new Uint8Array(view.buffer), out = '';
+  for (var i = 0; i < 16; i += 3) {
+    var n = (bytes[i] << 16) | ((i + 1 < 16 ? bytes[i + 1] : 0) << 8) | (i + 2 < 16 ? bytes[i + 2] : 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < 16 ? B64[(n >> 6) & 63] : '=') + (i + 2 < 16 ? B64[n & 63] : '=');
+  }
+  return $.NSMutableData.dataWithData($.NSData.alloc.initWithBase64EncodedStringOptions($(out), 0));
+}
+function doublesOf(data) {
+  var bytes = bytesOf(data), view = new DataView(new ArrayBuffer(16));
+  for (var i = 0; i < 16; i++) view.setUint8(i, bytes[i] || 0);
+  return [view.getFloat64(0, true), view.getFloat64(8, true)];
+}
+var AX_POINT = 1, AX_SIZE = 2; // kAXValueCGPointType, kAXValueCGSizeType
+function axRaw(element, attribute) {
+  var value = Ref();
+  try {
+    if ($.AXUIElementCopyAttributeValue(element, $(attribute), value) !== 0 || !value[0]) return null;
+  } catch (e) { return null; }
+  return value[0];
+}
+function axBool(element, attribute) {
+  var raw = axRaw(element, attribute);
+  if (raw === null) return false;
+  try { return !!ObjC.unwrap(ObjC.castRefToObject(raw)); } catch (e) { return false; }
+}
+function axPair(element, attribute, type) {
+  var raw = axRaw(element, attribute);
+  if (raw === null) return null;
+  var data = $.NSMutableData.dataWithLength(16);
+  return $.AXValueGetValue(raw, type, data.mutableBytes) ? doublesOf(data) : null;
+}
+function settable(element, attribute) {
+  var answer = Ref();
+  try { return $.AXUIElementIsAttributeSettable(element, $(attribute), answer) === 0 && !!answer[0]; } catch (e) { return false; }
+}
+function axWindowId(element) {
+  if (!HAVE_AX_WINDOW_ID) return null;
+  var data = $.NSMutableData.dataWithLength(4);
+  try { return $._AXUIElementGetWindow(element, data.mutableBytes) === 0 ? u32(bytesOf(data), 0) : null; } catch (e) { return null; }
+}
+// One window by its window-server id, on screen or not (kCGWindowListOptionIncludingWindow), as the table reports it.
+function cgWindow(id) {
+  var list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(8, Number(id)))) || [];
+  for (var i = 0; i < list.length; i++) if (Number(list[i].kCGWindowNumber) === Number(id)) return list[i];
+  return null;
+}
+/*
+ * The AX window that is a window-server window: by the id the window server
+ * gives it (_AXUIElementGetWindow); where that call is not there, by its title
+ * and its box, which two windows of one application can share, so the first
+ * of them is taken.
+ */
+function axWindowOf(id, row) {
+  var pid = Number(row.kCGWindowOwnerPID);
+  var raw = axRaw($.AXUIElementCreateApplication(pid), 'AXWindows');
+  if (raw === null) return null;
+  var list = ObjC.castRefToObject(raw), n = Number(list.count), box = boundsOf(row), fallback = null;
+  for (var i = 0; i < n; i++) {
+    var element = list.objectAtIndex(i);
+    var wid = axWindowId(element);
+    if (wid !== null) { if (wid === Number(id)) return element; continue; }
+    var at = axPair(element, 'AXPosition', AX_POINT), size = axPair(element, 'AXSize', AX_SIZE);
+    if (fallback === null && at !== null && size !== null && Math.floor(at[0]) === box.x && Math.floor(at[1]) === box.y && Math.round(size[0]) === box.width && Math.round(size[1]) === box.height
+      && (axString(element, 'AXTitle') || '') === String(row.kCGWindowName || '')) fallback = element;
+  }
+  return fallback;
+}
+/*
+ * A window now (CA-D06): its box as the window server reports it — the same
+ * coordinates as the table, so a move reads back exactly where it was sent —
+ * and its state from AX. macOS has no maximised state of its own: its full
+ * screen (AXFullScreen) is what maximise asks for and reads back. A window the
+ * server still lists, off screen, that AX no longer shows is closed: an
+ * application may keep a closed window to show again.
+ */
+function windowStatus(request) {
+  var id = String(request.window);
+  var row = cgWindow(id);
+  if (row === null) return { ok: true, state: 'closed', focused: false };
+  var pid = Number(row.kCGWindowOwnerPID);
+  var element = $.AXIsProcessTrusted() ? axWindowOf(id, row) : null;
+  var onScreen = !!row.kCGWindowIsOnscreen;
+  if (element === null && !onScreen) return { ok: true, state: 'closed', focused: false };
+  var alpha = Number(row.kCGWindowAlpha === undefined ? 1 : row.kCGWindowAlpha), layer = Number(row.kCGWindowLayer || 0);
+  var window = { id: id, owner: identity(pid), bounds: boundsOf(row), overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: onScreen };
+  if (row.kCGWindowName) window.title = String(row.kCGWindowName);
+  var minimized = element !== null && axBool(element, 'AXMinimized');
+  var full = element !== null && axBool(element, 'AXFullScreen');
+  var focused = false;
+  if (element !== null && focusPid() === pid) {
+    var front = axRaw($.AXUIElementCreateApplication(pid), 'AXFocusedWindow');
+    focused = front !== null && axWindowId(ObjC.castRefToObject(front)) === Number(id);
+  }
+  return { ok: true, window: window, state: minimized ? 'minimized' : full ? 'maximized' : 'normal', focused: focused };
+}
+var WINDOW_WHY = {
+  'unattributable': ['UNATTRIBUTABLE', 'Yam cannot tell which application that window belongs to, so it changed nothing.'],
+  'excluded': ['EXCLUDED', 'That window belongs to an application no agent may use. Nothing was changed.'],
+  'out-of-scope': ['OUT_OF_SCOPE', 'That window belongs to an application you were not allowed to arrange. Nothing was changed.']
+};
+function notSent(code, reason) { return { ok: true, sent: false, code: code, reason: reason }; }
+function axSet(element, attribute, value, verb) {
+  if (!settable(element, attribute)) return notSent('NOT_TAKEN', 'That window does not let itself be ' + verb + '. Nothing was changed.');
+  var error = $.AXUIElementSetAttributeValue(element, $(attribute), value);
+  return error === 0 ? null : notSent('NOT_TAKEN', 'macOS did not let Yam ' + verb.replace(/d$/, '') + ' that window (error ' + error + '). Nothing was changed.');
+}
+/*
+ * One change, sent (CA-D06): its owner checked against the guard set's
+ * windows here, where it is sent, as an event is (design §12.4). Whether it
+ * took is the caller's to read back.
+ */
+function changeWindow(request) {
+  if (!$.AXIsProcessTrusted()) return notSent('DRIVER_FAILED', 'macOS has not given Yam Accessibility, so it cannot change windows here. Nothing was changed.');
+  var id = String(request.window), change = request.change || {}, guard = request.guard || {};
+  var row = cgWindow(id);
+  if (row === null) return notSent('STALE_REFERENCE', 'That window is no longer there. Nothing was changed.');
+  var pid = Number(row.kCGWindowOwnerPID);
+  var why = covers(identity(pid), guard.windows || {}, guard.excluded || {}, guard.sensitive);
+  if (why !== null) return notSent(WINDOW_WHY[why][0], WINDOW_WHY[why][1]);
+  var element = axWindowOf(id, row);
+  if (element === null) return notSent('NOT_TAKEN', 'Accessibility does not show that window, so Yam cannot change it. Nothing was changed.');
+  var refused = null, yes = $.NSNumber.numberWithBool(true), no = $.NSNumber.numberWithBool(false);
+  switch (change.action) {
+    case 'focus': {
+      var raised = $.AXUIElementPerformAction(element, $('AXRaise'));
+      if (raised !== 0) return notSent('NOT_TAKEN', 'macOS did not let Yam bring that window forward (error ' + raised + '). Nothing was changed.');
+      var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+      if (!app.isNil()) app.activateWithOptions(2); // NSApplicationActivateIgnoringOtherApps
+      break;
+    }
+    case 'move':
+      refused = axSet(element, 'AXPosition', $.AXValueCreate(AX_POINT, doublesData(Number(change.to.x), Number(change.to.y)).mutableBytes), 'moved');
+      break;
+    case 'resize':
+      refused = axSet(element, 'AXSize', $.AXValueCreate(AX_SIZE, doublesData(Number(change.size.width), Number(change.size.height)).mutableBytes), 'resized');
+      break;
+    case 'minimize':
+      refused = axSet(element, 'AXMinimized', yes, 'minimised');
+      break;
+    case 'maximize':
+      refused = axSet(element, 'AXFullScreen', yes, 'made full screen');
+      break;
+    case 'restore':
+      if (axBool(element, 'AXFullScreen')) refused = axSet(element, 'AXFullScreen', no, 'taken out of full screen');
+      if (refused === null && axBool(element, 'AXMinimized')) refused = axSet(element, 'AXMinimized', no, 'restored');
+      break;
+    case 'close': {
+      var button = axRaw(element, 'AXCloseButton');
+      if (button === null) return notSent('NOT_TAKEN', 'That window has no close button, so Yam cannot close it. Nothing was changed.');
+      var pressed = $.AXUIElementPerformAction(ObjC.castRefToObject(button), $('AXPress'));
+      if (pressed !== 0) return notSent('NOT_TAKEN', 'macOS did not let Yam press that window\'s close button (error ' + pressed + '). Nothing was changed.');
+      break;
+    }
+    default:
+      return { ok: false, error: 'invalid', message: 'There is no window change called ' + plain(change.action) + '.' };
+  }
+  return refused !== null ? refused : { ok: true, sent: true };
+}
+/*
+ * The element at a point (design §15; CA-D06): what
+ * AXUIElementCopyElementAtPosition answers, named only when it belongs to the
+ * window's own application — anything else at that point is not the agent's
+ * to see.
+ */
+function elementAt(request) {
+  if (!$.AXIsProcessTrusted()) return { ok: true, unavailable: 'macOS has not given Yam Accessibility, so it cannot say which element is there.' };
+  var hit = axAt(Number(request.x), Number(request.y));
+  if (hit.pid === undefined) return { ok: true, unavailable: 'Accessibility did not say what is at that point.' };
+  if (hit.pid !== Number(request.pid)) return { ok: true, unavailable: 'What Accessibility found there belongs to another application, so it is not named.' };
+  var role = axString(hit.element, 'AXRole') || axString(hit.element, 'AXRoleDescription');
+  if (!role) return { ok: true, unavailable: 'The element there does not say what it is.' };
+  var title = axString(hit.element, 'AXTitle'), described = axString(hit.element, 'AXDescription'), help = axString(hit.element, 'AXHelp');
+  var element = { role: role };
+  if (title || described) element.name = title || described;
+  if (help || (title && described)) element.description = help || described;
+  return { ok: true, element: element };
+}
+
 function answer(request) {
   var op = request.op, result;
   try {
@@ -1130,7 +1342,11 @@ function answer(request) {
         var element = { role: axString(hit.element, 'AXRole') || '', name: axString(hit.element, 'AXTitle') || axString(hit.element, 'AXDescription') || '' };
         result = { ok: true, window: window, decoration: false, element: element };
       }
-    } else if (op === 'grabStop') {
+    } else if (op === 'clipboard') result = clipboard(request);
+    else if (op === 'windowStatus') result = windowStatus(request);
+    else if (op === 'changeWindow') result = changeWindow(request);
+    else if (op === 'elementAt') result = elementAt(request);
+    else if (op === 'grabStop') {
       result = { ok: true, registered: false, reason: 'On macOS the Yam app holds the stop keys (Ctrl+Option+Shift+Escape): a helper could only watch the keyboard with Input Monitoring, or by holding up every key typed while it is busy.' };
     } else if (op === 'quit') { finish(0); }
     else result = { ok: false, error: 'unknown-op', message: 'There is no operation called ' + plain(op) + '.' };

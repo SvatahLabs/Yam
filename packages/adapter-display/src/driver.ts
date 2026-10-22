@@ -19,8 +19,13 @@
  * - `grabStop(onStop)` takes no chord: the chord is the contract's
  *   (`STOP_CHORD`), the same for every driver and every person.
  * - `close()`: a driver owns a helper process, and its owner ends it.
- * - `clipboard` and `watchPhysical` are left out: they are P1 (CA-D04,
- *   CA-D06), and nothing in this wave would call them.
+ * - `watchPhysical` is left out: it is P1 (CA-D04), and nothing in this
+ *   wave would call it.
+ * - The clipboard, windows and the element at a point (CA-D06) are four
+ *   optional methods rather than §13.1's one `clipboard`: `clipboard`,
+ *   `windowStatus`, `changeWindow` and `elementAt`. Each change is read back
+ *   by the surface through the driver's own reading (`clipboard` read,
+ *   `windowStatus`), so "did it take" is decided once, above every driver.
  * - A button held across calls (CA-K11; W3B-07, the owner's answer of
  *   2026-10-17): a batch that asks to (`hold`) leaves a mouse button its
  *   `down` pressed, and its own `up` did not let go of, down for the next
@@ -42,7 +47,7 @@ import type { InputOutcome } from "@svatah/yam-schema";
 import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import type { FrameSource } from "./capture.js";
 import type { GuardSet } from "./scope.js";
-import type { DisplayPoint, WindowInfo } from "./types.js";
+import type { DisplayPoint, ProcessIdentity, WindowInfo } from "./types.js";
 
 export type PointerButtonName = "left" | "right" | "middle";
 
@@ -135,10 +140,11 @@ export interface HitTest {
   /**
    * The element under the point, where the platform's accessibility found one
    * (design §15: AT-SPI's `getAccessibleAtPoint` on Linux). The X11 driver
-   * answers none in this wave: its helper speaks to the X server only, and
-   * asking AT-SPI is not built yet, so every pixel action on X11 promotes to
-   * a line for a person to write (CC-21). The fake driver answers the
-   * elements a test gives its windows.
+   * answers none here: its helper speaks to the X server only, so a pixel
+   * action on X11 still promotes to a line for a person to write (CC-21).
+   * Asking AT-SPI is `elementAt` (CA-D06), which `point` uses and the hit
+   * test does not yet. The fake driver answers the elements a test gives its
+   * windows.
    */
   readonly element?: HitElement;
 }
@@ -167,10 +173,52 @@ export const OUTCOME_CODES = {
   notHeld: "NOT_HELD",
   cancelled: "CANCELLED",
   offDisplay: "OFF_DISPLAY",
+  /** A window manager's state (minimised, maximised) asked for where no window manager runs (CA-D06). */
+  noWindowManager: "NO_WINDOW_MANAGER",
+  /** A change was sent and the window system read back something else (CA-D06). */
+  notTaken: "NOT_TAKEN",
   /** macOS: a password field has asked that no other program read the keys (Secure Event Input); nothing more is typed (CA-D02). */
   secureInput: "SECURE_INPUT",
   failed: "DRIVER_FAILED",
 } as const;
+
+/** The clipboard's text, read or replaced (CA-D06). */
+export type ClipboardOp = { readonly action: "read" } | { readonly action: "write"; readonly text: string };
+
+/** What the clipboard holds, or what a write made of it. */
+export interface ClipboardState {
+  /** The text it holds; absent when it holds none, or nothing that is text. */
+  readonly text?: string;
+  /**
+   * What holds it — the selection's owner on X11 — where the window system
+   * says, so text a hard exclusion put there (Yam's own) is not read out.
+   */
+  readonly owner?: ProcessIdentity;
+  /**
+   * A password manager marked it as not to be shown (macOS's
+   * `org.nspasteboard.ConcealedType`): it is not read out.
+   */
+  readonly concealed?: boolean;
+  /** A write: how long the text stays there, in a person's words. */
+  readonly kept?: string;
+}
+
+/** One change to a window (CA-D06), in display units. */
+export type WindowChange =
+  | { readonly action: "focus" | "minimize" | "maximize" | "restore" | "close" }
+  | { readonly action: "move"; readonly to: DisplayPoint }
+  | { readonly action: "resize"; readonly size: { readonly width: number; readonly height: number } };
+
+/** A window as the window system reports it now: what a change is read back from. */
+export interface WindowStatus {
+  /** Absent: the window is gone. */
+  readonly window?: WindowInfo;
+  readonly state: "normal" | "minimized" | "maximized" | "closed";
+  readonly focused: boolean;
+}
+
+/** What a driver made of a change: sent, or refused before anything was sent, with why. */
+export type WindowChanged = { readonly sent: true } | { readonly sent: false; readonly code: string; readonly reason: string };
 
 export interface DisplayDriver extends FrameSource {
   readonly name: string;
@@ -194,5 +242,21 @@ export interface DisplayDriver extends FrameSource {
   hitTest(point: DisplayPoint): Promise<HitTest>;
   pointer(): Promise<DisplayPoint>;
   grabStop?(onStop: () => void): Promise<StopChord>;
+  /** The clipboard's text, read or replaced (CA-D06). A write is read back by the caller. */
+  clipboard?(op: ClipboardOp): Promise<ClipboardState>;
+  /** A window's bounds and state now, by id, minimised ones included (CA-D06). */
+  windowStatus?(id: string): Promise<WindowStatus>;
+  /**
+   * Send one change to a window (CA-D06), its owner checked against the
+   * guard set's `windows` again where it is sent, as an event is (§12.4).
+   * Whether it took is read back by the caller through `windowStatus`.
+   */
+  changeWindow?(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged>;
+  /**
+   * The element at a point of a window (design §15; CA-D06), where the
+   * platform's accessibility answers: AT-SPI on Linux, AX on macOS.
+   * `unavailable` says why there is none to ask, in a person's words.
+   */
+  elementAt?(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }>;
   close(): Promise<void>;
 }

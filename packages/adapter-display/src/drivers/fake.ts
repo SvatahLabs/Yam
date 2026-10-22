@@ -20,14 +20,31 @@
  * methods, so a broken fake is this driver with one of them taken away
  * (`test/broken-drivers.ts`).
  */
-import type { AdapterProbeAnswer } from "@svatah/yam-surface";
+import type { AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
 import type { DriverBench } from "../conformance.js";
 import { applicationOf, windowAt } from "../frames.js";
 import { cropImage } from "../scale.js";
 import { modifierOf } from "../keys.js";
 import { covers, type GuardSet, type Refusal } from "../scope.js";
 import type { Box, DisplayPoint, EmbeddedWindow, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
-import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverEvent, type DriverOutcome, type Expectation, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
+import {
+  OUTCOME_CODES,
+  type ClipboardOp,
+  type ClipboardState,
+  type DisplayDriver,
+  type DriverBatch,
+  type DriverEvent,
+  type DriverOutcome,
+  type Expectation,
+  type Held,
+  type HitTest,
+  type PointerButtonName,
+  type Released,
+  type StopChord,
+  type WindowChange,
+  type WindowChanged,
+  type WindowStatus,
+} from "../driver.js";
 
 export interface FakeWindowSpec {
   readonly owner?: ProcessIdentity;
@@ -57,6 +74,13 @@ export interface FakeWindowSpec {
    * (design §15). A window with none is an unlabelled region, as a canvas is.
    */
   readonly elements?: ReadonlyArray<{ readonly box: Box; readonly role: string; readonly name?: string; readonly description?: string }>;
+  /**
+   * Changes the window takes and then undoes, or never takes (CA-D06): a
+   * fixed-size dialog that ignores a resize, a window that asks before it
+   * closes. The window system answers the request and the window stays as
+   * it was, which only reading it back shows.
+   */
+  readonly ignores?: readonly WindowChange["action"][];
 }
 
 /** A window on the fake screen: its spec, its id, and whether it is mapped. */
@@ -116,6 +140,12 @@ export class FakeScreen {
   readonly unproducible = new Set<string>();
   /** A stop has been written or signalled (design §8). */
   stopped = false;
+  /** The clipboard (CA-D06): its text, who put it there, and whether a password manager concealed it. */
+  clipboard: ClipboardState = {};
+  /** Whether a window manager runs (CA-D06): without one, nothing minimises or maximises a window. */
+  windowManager = true;
+  /** Each window a window manager minimised or maximised; every other is as it was opened. */
+  readonly states = new Map<string, "minimized" | "maximized">();
   /** Called after every delivery: a bench moves the focus or raises a window here. */
   onDeliver: ((event: OracleEvent) => void) | undefined;
   private next = 1;
@@ -556,6 +586,79 @@ export class FakeDriver implements DisplayDriver {
   }
 
   protected onStop: (() => void) | undefined;
+
+  /** The clipboard's text, read or replaced (CA-D06). A write is the fake's own until something else copies. */
+  async clipboard(op: ClipboardOp): Promise<ClipboardState> {
+    if (op.action === "read") return { ...this.screen.clipboard };
+    this.screen.clipboard = { text: op.text };
+    return { kept: "Until something else is copied." };
+  }
+
+  /** A window's bounds and state now (CA-D06): as the table reports it, minimised ones included. */
+  async windowStatus(id: string): Promise<WindowStatus> {
+    const window = this.screen.find(id);
+    if (window === undefined) return { state: "closed", focused: false };
+    return { window: this.infoOf(window), state: this.screen.states.get(id) ?? "normal", focused: this.screen.focus === id };
+  }
+
+  /**
+   * One change to a window (CA-D06), its owner checked against the guard
+   * set's `windows` first. What a window ignores is answered as sent and
+   * left undone, as a window manager answers a request the window refuses.
+   */
+  async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+    const window = this.screen.find(id);
+    if (window === undefined) return { sent: false, code: OUTCOME_CODES.stale, reason: "That window is gone." };
+    const refusal = covers(this.infoOf(window), guard.windows ?? {}, guard.excluded, guard.sensitive);
+    if (refusal !== undefined) {
+      const [code, reason] = WHY[refusal];
+      return { sent: false, code, reason };
+    }
+    const wmOnly = change.action === "minimize" || change.action === "maximize" || change.action === "restore";
+    if (wmOnly && !this.screen.windowManager) {
+      return { sent: false, code: OUTCOME_CODES.noWindowManager, reason: "No window manager runs on this screen, so nothing can minimise, maximise or restore a window here. Nothing was changed." };
+    }
+    if (window.ignores?.includes(change.action) === true) return { sent: true };
+    const border = window.border?.width ?? 0;
+    switch (change.action) {
+      case "focus":
+        this.screen.raise(id);
+        this.screen.focus = id;
+        break;
+      case "move":
+        this.screen.move(id, { ...window.bounds, x: change.to.x + border, y: change.to.y + border });
+        break;
+      case "resize":
+        this.screen.move(id, { ...window.bounds, width: change.size.width - 2 * border, height: change.size.height - 2 * border });
+        break;
+      case "minimize":
+        this.screen.states.set(id, "minimized");
+        window.visible = false;
+        break;
+      case "maximize":
+        this.screen.states.set(id, "maximized");
+        window.visible = true;
+        break;
+      case "restore":
+        this.screen.states.delete(id);
+        window.visible = true;
+        break;
+      case "close":
+        this.screen.states.delete(id);
+        this.screen.close(id);
+        break;
+    }
+    return { sent: true };
+  }
+
+  /** The element at a point of a window, from the elements a test gave it (design §15; CA-D06). */
+  async elementAt(point: DisplayPoint, info: WindowInfo): Promise<{ element?: HitElement; unavailable?: string }> {
+    const window = this.screen.find(info.id);
+    if (window?.elements === undefined) return { unavailable: "That window publishes no accessibility elements." };
+    const found = [...window.elements].reverse().find((one) => contains(one.box, point));
+    if (found === undefined) return { unavailable: "That window names no element at that point." };
+    return { element: { role: found.role, ...(found.name === undefined ? {} : { name: found.name }), ...(found.description === undefined ? {} : { description: found.description }) } };
+  }
 
   /** What a stop does to this driver (design §8): abandon, release, and stop; between batches, let go of a held button (CA-K11). */
   stop(): void {

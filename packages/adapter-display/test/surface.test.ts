@@ -56,8 +56,8 @@ describe("the display surface (CA-K05)", () => {
     expect(surface.displayName()).toBe(":98");
   });
 
-  it("says what a display session offers: pointing, keys, a screenshot and hit-testing, and no clipboard yet", () => {
-    expect(DISPLAY_CAPABILITIES).toMatchObject({ pointer: true, keyboard: true, screenshot: true, hitTest: true, clipboard: false, dialogs: false });
+  it("says what a display session offers: pointing, keys, a screenshot, hit-testing and the clipboard (CA-D06)", () => {
+    expect(DISPLAY_CAPABILITIES).toMatchObject({ pointer: true, keyboard: true, screenshot: true, hitTest: true, clipboard: true, dialogs: false });
   });
 
   it("is offered no action form: its operation is input, not act", () => {

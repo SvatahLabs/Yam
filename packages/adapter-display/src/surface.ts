@@ -20,39 +20,89 @@
  */
 import { writeFileSync } from "node:fs";
 import { platform as hostPlatform } from "node:os";
-import type { Capabilities, Frame, FrameRequest, InputRequest, SessionInit, SessionState, Snapshot, SurfaceAction } from "@svatah/yam-schema";
+import type {
+  Capabilities,
+  ClipboardRequest,
+  ClipboardResult,
+  Frame,
+  FrameRequest,
+  InputRequest,
+  PointRequest,
+  PointResult,
+  SessionInit,
+  SessionState,
+  Snapshot,
+  SurfaceAction,
+  WindowRequest,
+  WindowResult,
+} from "@svatah/yam-schema";
 import {
   NO_CAPABILITIES,
   SessionError,
   TimeoutError,
   UnsupportedError,
   type AgentSurface,
+  type ClipboardAnswer,
   type DisplayGuardSet,
+  type DisplayRefusal,
   type DisplayOpen,
   type InputPlan,
   type InputRun,
+  type PointAnswer,
+  type WindowAnswer,
+  type WindowPlan,
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
-import type { DisplayDriver } from "./driver.js";
+import { OUTCOME_CODES, type DisplayDriver, type WindowChange, type WindowStatus } from "./driver.js";
 import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
-import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toFrame, type FrameRecord } from "./frames.js";
-import { EventRate, planBatch, runInput } from "./resolve.js";
-import { NOTHING, revealable } from "./scope.js";
-import type { Monitor, WindowInfo } from "./types.js";
+import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toDisplay, toFrame, windowAt, type FrameRecord } from "./frames.js";
+import { EventRate, placePoint, planBatch, runInput } from "./resolve.js";
+import { NOTHING, covers, revealable, type Refusal } from "./scope.js";
+import type { Box, Monitor, ProcessIdentity, WindowInfo } from "./types.js";
 import { NOT_ON_THIS_COMPUTER } from "./words.js";
 
 /**
- * What a display session offers: pointing and keys, a screenshot, and which
- * window and application are under a point. Clipboard is P1 (CA-D06).
+ * What a display session offers: pointing and keys, a screenshot, which
+ * window and application are under a point, and the clipboard (CA-D06).
  */
 export const DISPLAY_CAPABILITIES: Capabilities = {
   ...NO_CAPABILITIES,
   screenshot: true,
   pointer: true,
   keyboard: true,
+  clipboard: true,
   hitTest: true,
 };
+
+/** How long a window change may take to show in what the window system reads back (CA-D06): macOS animates full screen. */
+export const WINDOW_SETTLE_MS = 2_000;
+const WINDOW_POLL_MS = 50;
+
+/** Why a window may not be changed or named, in the words an input event's refusal uses (design §12.4). */
+const WINDOW_REFUSAL: Readonly<Record<Refusal, [string, string]>> = {
+  unattributable: [OUTCOME_CODES.unattributable, "Yam cannot tell which application that window belongs to, so it changed nothing."],
+  excluded: [OUTCOME_CODES.excluded, "That window belongs to an application no agent may use. Nothing was changed."],
+  "out-of-scope": [OUTCOME_CODES.outOfScope, "That window belongs to an application you were not allowed to arrange windows of. Nothing was changed."],
+  translucent: [OUTCOME_CODES.outOfScope, "That window belongs to an application you were not allowed to arrange windows of. Nothing was changed."],
+};
+
+/** What a person calls each change, for the sentence that says it did not take. */
+const DID_NOT: Readonly<Record<WindowChange["action"], string>> = {
+  focus: "come to the front",
+  move: "move",
+  resize: "change size",
+  minimize: "minimise",
+  maximize: "maximise",
+  restore: "come back to its usual size",
+  close: "close",
+};
+
+/** The application a window counts as, by the name a person reads: the process's name, or its executable's. */
+function applicationName(owner: ProcessIdentity | undefined): string | undefined {
+  if (owner === undefined) return undefined;
+  return owner.name ?? owner.executable?.slice(owner.executable.lastIndexOf("/") + 1);
+}
 
 /** What a display session does instead of an element's action. */
 const POINT_AND_TYPE = "A session on the whole screen has no elements to act on: point, click and type with input, and look with a screenshot.";
@@ -211,7 +261,8 @@ export class DisplaySurface implements AgentSurface {
         const b = window.bounds;
         const title = (window.title ?? "").replace(/[\p{Cc}\p{Cf}"]/gu, "").slice(0, 200);
         const app = window.owner?.name ?? "an application";
-        lines.push(`    window "${title}" app=${app} box=${String(b.x)},${String(b.y)},${String(b.width)},${String(b.height)}${window.focused === true ? " focused" : ""} [ref=${next()}]`);
+        // Its id, which the `window` operation names it by (CA-D06): a window the grants show, and no other.
+        lines.push(`    window "${title}" app=${app} box=${String(b.x)},${String(b.y)},${String(b.width)},${String(b.height)}${window.focused === true ? " focused" : ""} id=${window.id} [ref=${next()}]`);
       } else {
         lines.push(`    window (not shared) [ref=${next()}]`);
       }
@@ -355,6 +406,201 @@ export class DisplaySurface implements AgentSurface {
    */
   async screenshotFrame(path: string, request: FrameRequest, options: { signal?: AbortSignal; guard?: DisplayGuardSet } = {}): Promise<Frame> {
     return await this.frame(path, request, options.guard ?? NOTHING);
+  }
+
+  /**
+   * The clipboard (design §14.1; CC-10, CA-D06): its text read, or replaced
+   * and read back. `clipboard.read` and `clipboard.write` are the guard
+   * set's, allowed apart. What a hard exclusion put there — Yam's own — and
+   * what a password manager concealed are not read out.
+   */
+  async clipboard(request: ClipboardRequest, options: { guard: DisplayGuardSet; signal?: AbortSignal }): Promise<ClipboardAnswer> {
+    const driver = this.ready();
+    if (driver.clipboard === undefined) return { refused: { code: "UNSUPPORTED_OPERATION", message: "The clipboard cannot be reached on this screen. Nothing was read or changed." } };
+    const guard = options.guard;
+    if (request.action === "read") {
+      if (guard.clipboardRead !== true) return { refused: { code: "PERMISSION_REQUIRED", message: "Reading the clipboard was not allowed. Nothing was read.", details: { kind: "grant", permissions: ["clipboard.read"] } } };
+      const now = await driver.clipboard({ action: "read" });
+      if (now.concealed === true) {
+        return { refused: { code: "PERMISSION_REQUIRED", message: "What is on the clipboard was marked by the program that copied it, often a password manager, as not to be shown, so Yam does not read it out.", details: { kind: "excluded" } } };
+      }
+      if (now.owner !== undefined && covers({ id: "clipboard", owner: now.owner, bounds: { x: 0, y: 0, width: 0, height: 0 }, overrideRedirect: false, opaque: true, visible: false }, { all: true }, guard.excluded) === "excluded") {
+        return { refused: { code: "PERMISSION_REQUIRED", message: "What is on the clipboard was put there by a program no agent may use, so Yam does not read it out.", details: { kind: "excluded" } } };
+      }
+      const result: ClipboardResult = now.text === undefined ? { action: "read", empty: true, length: 0, verified: true } : { action: "read", text: now.text, length: [...now.text].length, verified: true };
+      return { result };
+    }
+    if (guard.clipboardWrite !== true) return { refused: { code: "PERMISSION_REQUIRED", message: "Changing the clipboard was not allowed. Nothing was changed.", details: { kind: "grant", permissions: ["clipboard.write"] } } };
+    const wrote = await driver.clipboard({ action: "write", text: request.text });
+    // Read back (CA-D06): the clipboard holds what was written, or the write is said not to have taken.
+    const back = await driver.clipboard({ action: "read" });
+    if (back.text !== request.text && !(request.text === "" && back.text === undefined)) {
+      return { refused: { status: "failed", code: OUTCOME_CODES.notTaken, message: "The clipboard did not take the text: reading it back gave something else, so another program may have copied at the same moment." } };
+    }
+    return { result: { action: "write", length: [...request.text].length, verified: true, ...(wrote.kept === undefined ? {} : { kept: wrote.kept }) } };
+  }
+
+  /**
+   * The window a `window` operation names (CA-D06): by its id, or under a
+   * point of the frame — the frame named, or the latest. Every window the
+   * driver lists may be named, minimised ones included; whether it may be
+   * changed is the decision point's, from its application.
+   */
+  private async windowNamed(request: WindowRequest): Promise<{ readonly window: WindowInfo; readonly record?: FrameRecord } | { readonly refused: DisplayRefusal }> {
+    const driver = this.ready();
+    const monitors = await driver.monitors();
+    const frame = this.frameFor(request.frame, monitors);
+    if ("stale" in frame) return { refused: frame.stale };
+    if (request.window !== undefined) {
+      const status = driver.windowStatus === undefined ? undefined : await driver.windowStatus(request.window);
+      const window = status?.window ?? (await driver.windows()).find((one) => one.id === request.window);
+      if (window === undefined) return { refused: { code: "STALE_REFERENCE", message: "There is no window with that id now: it closed, or the id is from another screen. Look at the screen again.", next: { kind: "screenshot" } } };
+      return { window, ...(frame.record === undefined ? {} : { record: frame.record }) };
+    }
+    if (request.at === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "Name the window: its id from the display snapshot, or a point on it in a screenshot. Nothing was changed." } };
+    const placed = placePoint(request.at, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) });
+    if ("refused" in placed) return { refused: { ...placed.refused, message: placed.refused.message.replace("Nothing was sent.", "Nothing was changed.") } };
+    const window = (await driver.hitTest(placed.at)).window ?? windowAt(await driver.windows(), placed.at);
+    if (window === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "There is no window at that point: it is the desktop. Nothing was changed." } };
+    return { window, ...(frame.record === undefined ? {} : { record: frame.record }) };
+  }
+
+  /** The window a `window` operation would change, and its application, for the decision point (CA-D06). Nothing is changed. */
+  async resolveWindow(request: WindowRequest): Promise<WindowPlan> {
+    const named = await this.windowNamed(request);
+    if ("refused" in named) return { display: this.display!, refused: named.refused };
+    const owner = named.window.owner;
+    return {
+      display: this.display!,
+      window: named.window.id,
+      ...(owner === undefined
+        ? {}
+        : {
+            application: {
+              pid: owner.pid,
+              ...(owner.start === undefined ? {} : { start: owner.start }),
+              ...(owner.executable === undefined ? {} : { executable: owner.executable }),
+              ...(owner.name === undefined ? {} : { name: owner.name }),
+              ...(owner.bundle === undefined ? {} : { bundle: owner.bundle }),
+              ...(owner.fingerprint === undefined ? {} : { fingerprint: owner.fingerprint }),
+              ...(owner.ancestors === undefined ? {} : { ancestors: owner.ancestors }),
+            },
+          }),
+    };
+  }
+
+  /**
+   * One change to a window (design §14.1; CC-11, CA-D06): only one whose
+   * application the guard set's `windows` covers — never Yam's own, an
+   * excluded one, or a sensitive one a wildcard reached — checked here and
+   * again by the driver where it sends it; then read back from the window
+   * system until it shows the change, for at most `WINDOW_SETTLE_MS`, and
+   * refused in words when it never does: a fixed-size window does not
+   * resize, a window that asks first does not close.
+   */
+  async manageWindow(request: WindowRequest, options: { guard: DisplayGuardSet; signal?: AbortSignal }): Promise<WindowAnswer> {
+    const driver = this.ready();
+    if (driver.changeWindow === undefined || driver.windowStatus === undefined) {
+      return { refused: { code: "UNSUPPORTED_OPERATION", message: "Windows cannot be arranged on this screen. Nothing was changed." } };
+    }
+    const named = await this.windowNamed(request);
+    if ("refused" in named) return named;
+    const { window, record } = named;
+    const guard = options.guard;
+    const refusal = covers(window, guard.windows ?? {}, guard.excluded, guard.sensitive);
+    if (refusal !== undefined) {
+      const [code, message] = WINDOW_REFUSAL[refusal];
+      return { refused: { code, message, details: { kind: refusal === "excluded" ? "excluded" : "grant", permissions: ["window.manage"] } } };
+    }
+    const scale = record?.frame.scale ?? 1;
+    let change: WindowChange;
+    if (request.action === "move") {
+      if (request.to === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "A move needs where to: `to`, the window's new top-left. Nothing was changed." } };
+      change = { action: "move", to: record === undefined ? request.to : toDisplay(record.frame, request.to) };
+    } else if (request.action === "resize") {
+      if (request.size === undefined) return { refused: { code: "INVALID_ARGUMENT", message: "A resize needs the size: `size`, its width and height. Nothing was changed." } };
+      change = { action: "resize", size: { width: Math.round(request.size.width * scale), height: Math.round(request.size.height * scale) } };
+    } else {
+      change = { action: request.action };
+    }
+    const sent = await driver.changeWindow(window.id, change, guard);
+    if (!sent.sent) return { refused: { code: sent.code, message: sent.reason } };
+    const took = (status: WindowStatus): boolean => {
+      const b = status.window?.bounds;
+      switch (change.action) {
+        case "focus":
+          return status.focused;
+        case "move":
+          return b !== undefined && b.x === change.to.x && b.y === change.to.y;
+        case "resize":
+          return b !== undefined && b.width === change.size.width && b.height === change.size.height;
+        case "minimize":
+          return status.state === "minimized";
+        case "maximize":
+          return status.state === "maximized";
+        case "restore":
+          return status.state === "normal";
+        case "close":
+          return status.state === "closed";
+      }
+    };
+    const until = Date.now() + WINDOW_SETTLE_MS;
+    let status = await driver.windowStatus(window.id);
+    while (!took(status) && Date.now() < until && options.signal?.aborted !== true) {
+      await new Promise((done) => setTimeout(done, WINDOW_POLL_MS));
+      status = await driver.windowStatus(window.id);
+    }
+    const inFrame = (box: Box): Box => {
+      if (record === undefined) return box;
+      const at = toFrame(record.frame, box);
+      return { x: at.x, y: at.y, width: Math.round(box.width / scale), height: Math.round(box.height / scale) };
+    };
+    const now = status.window?.bounds === undefined || status.state === "minimized" || status.state === "closed" ? undefined : inFrame(status.window.bounds);
+    if (!took(status)) {
+      const seen = status.state === "closed" ? "it is gone" : now === undefined ? `it reads back ${status.state}` : `it reads back at ${String(now.x)},${String(now.y)}, ${String(now.width)}×${String(now.height)}, ${status.state}${status.focused ? ", in front" : ""}`;
+      return {
+        refused: {
+          code: OUTCOME_CODES.notTaken,
+          message: `The window did not ${DID_NOT[change.action]}: ${seen}. The application or the window manager may not allow it${change.action === "close" ? ", or the window may be asking something first" : ""}.`,
+          details: { state: status.state, ...(now === undefined ? {} : { bounds: now }) },
+        },
+      };
+    }
+    const application = applicationName(window.owner);
+    const result: WindowResult = { action: request.action, window: window.id, ...(application === undefined ? {} : { application }), ...(now === undefined ? {} : { bounds: now }), state: status.state, verified: true };
+    return { result };
+  }
+
+  /**
+   * What is at a point of a frame (design §14.1, §15; CA-D06): the
+   * application, its window and the element there, from the platform's
+   * accessibility where it answers — only where the guard set's `view`
+   * shows that window. Any other answers `shared: false`, naming nothing,
+   * as the screenshot masks it.
+   */
+  async point(request: PointRequest, options: { guard: DisplayGuardSet }): Promise<PointAnswer> {
+    const driver = this.ready();
+    const monitors = await driver.monitors();
+    const frame = this.frameFor(request.frame, monitors);
+    if ("stale" in frame) return { refused: frame.stale };
+    const placed = placePoint(request.at, { monitors, ...(frame.record === undefined ? {} : { frame: frame.record }) });
+    if ("refused" in placed) return { refused: { ...placed.refused, message: placed.refused.message.replace(" Nothing was sent.", "") } };
+    const hit = await driver.hitTest(placed.at);
+    const window = hit.window;
+    if (window === undefined) return { result: { shared: false } };
+    if (covers(window, options.guard.view, options.guard.excluded, options.guard.sensitive) !== undefined) return { result: { shared: false } };
+    const application = applicationName(window.owner);
+    const titled = driver instanceof X11Driver || driver instanceof MacDriver ? driver.windowsWithTitles() : driver.windows();
+    const title = (window.title ?? (await titled.catch(() => [] as WindowInfo[])).find((one) => one.id === window.id)?.title)?.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 200);
+    const found = hit.element !== undefined ? { element: hit.element } : driver.elementAt === undefined ? { unavailable: "This screen has no accessibility to ask what element is there." } : await driver.elementAt(placed.at, window);
+    const result: PointResult = {
+      shared: true,
+      ...(application === undefined ? {} : { application }),
+      window: { id: window.id, ...(title === undefined || title === "" ? {} : { title }) },
+      ...(found.element === undefined ? {} : { element: found.element }),
+      ...(found.element === undefined && found.unavailable !== undefined ? { noElement: found.unavailable } : {}),
+    };
+    return { result };
   }
 
   async cursor(): Promise<{ x: number; y: number } | undefined> {

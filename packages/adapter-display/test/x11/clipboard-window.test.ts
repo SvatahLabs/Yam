@@ -1,0 +1,375 @@
+/**
+ * The clipboard, windows and the element at a point on a real X server
+ * (CA-D06; CC-10, CC-11), through the X11 driver alone. The surface above it
+ * reads every change back and refuses what did not take; these cases show
+ * that what the driver reads back is the server's word, and that what it
+ * sends is what the design says:
+ *
+ * - The clipboard: a write makes Yam's helper the CLIPBOARD selection's
+ *   owner, and another program (xclip or xsel, the oracle here, which imports
+ *   nothing of Yam's) pastes exactly the text written; when another program
+ *   copies, the helper lets go and reads that program's text, naming it as
+ *   the X Resource extension does.
+ * - Windows, with no window manager: a move and a resize done directly and
+ *   read back exactly; minimising, maximising and restoring refused in words
+ *   (`NO_WINDOW_MANAGER`), as only a window manager does those; a close only
+ *   ever the polite one (WM_DELETE_WINDOW), refused for a window that does not
+ *   take it. With one (openbox, `--wm openbox`): each through EWMH and read
+ *   back from EWMH's own state.
+ * - The guard: a window whose application `windows` does not cover is
+ *   refused `OUT_OF_SCOPE`, an excluded one `EXCLUDED`, and nothing moves.
+ * - The element at a point: where there is no accessibility bus, or the
+ *   application publishes no tree, it says so in words.
+ */
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createInterface } from "node:readline";
+import { afterEach, describe, expect, it } from "vitest";
+import type { WindowStatus } from "../../src/driver.js";
+import { NO_ATSPI, atspiElementAt, findPython, firstGVariantString, gvariantReferences, type X11Driver } from "../../src/drivers/x11.js";
+import type { GuardSet } from "../../src/scope.js";
+import { x11Bench, x11Here, xEnv } from "./bench.js";
+
+const here = x11Here();
+const display = here.display ?? ":99";
+const skipped = here.ready ? "" : ` — skipped: ${here.why ?? ""}`;
+
+/** Whether a window manager says it runs on the display (EWMH). */
+function windowManager(): boolean {
+  if (!here.ready) return false;
+  return /window id/.test(spawnSync("xprop", ["-root", "_NET_SUPPORTING_WM_CHECK"], { encoding: "utf8", env: xEnv(display) }).stdout ?? "");
+}
+const managed = windowManager();
+
+/** The clipboard tool this machine has, as the oracle: xclip, else xsel. */
+function clipboardTool(): "xclip" | "xsel" | undefined {
+  for (const tool of ["xclip", "xsel"] as const) if (spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).status === 0) return tool;
+  return undefined;
+}
+const tool = here.ready ? clipboardTool() : undefined;
+
+/** What another program pastes from CLIPBOARD, by the oracle tool. */
+function pasted(): string {
+  const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
+  const read = spawnSync(tool!, args, { encoding: "utf8", env: { ...xEnv(display), LANG: "C.UTF-8" }, timeout: 5_000 });
+  if (read.status !== 0) throw new Error(`${tool!} could not paste: ${read.stderr}`);
+  return read.stdout;
+}
+
+const started: ChildProcessWithoutNullStreams[] = [];
+afterEach(() => {
+  // Only what this file started, by its own handle.
+  for (const child of started.splice(0)) child.kill("SIGKILL");
+});
+
+/** Another program copies `text`, and keeps it on the clipboard while it runs (in the foreground). */
+async function copyElsewhere(text: string): Promise<ChildProcessWithoutNullStreams> {
+  const args = tool === "xclip" ? ["-selection", "clipboard", "-i", "-quiet"] : ["--clipboard", "--input", "--nodetach"];
+  const child = spawn(tool!, args, { env: { ...xEnv(display), LANG: "C.UTF-8" }, stdio: ["pipe", "pipe", "pipe"] });
+  started.push(child);
+  child.stdin.end(text);
+  // It owns the selection once another program can paste its text.
+  for (let i = 0; i < 50; i += 1) {
+    await new Promise((done) => setTimeout(done, 100));
+    try {
+      if (pasted() === text) return child;
+    } catch {
+      // Not yet.
+    }
+  }
+  throw new Error(`${tool!} did not take the clipboard`);
+}
+
+/**
+ * A window of a process of its own that takes WM_DELETE_WINDOW, as a polite
+ * application does: it ends when asked. Its pid and window id, as it says.
+ */
+const POLITE = String.raw`
+import ctypes as C, json, os, sys, time
+x = C.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+x.XDefaultRootWindow.restype = C.c_ulong; x.XDefaultRootWindow.argtypes = [C.c_void_p]
+x.XCreateSimpleWindow.restype = C.c_ulong
+x.XCreateSimpleWindow.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_int, C.c_uint, C.c_uint, C.c_uint, C.c_ulong, C.c_ulong]
+x.XInternAtom.restype = C.c_ulong; x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+x.XSetWMProtocols.argtypes = [C.c_void_p, C.c_ulong, C.POINTER(C.c_ulong), C.c_int]
+x.XMapRaised.argtypes = [C.c_void_p, C.c_ulong]; x.XSync.argtypes = [C.c_void_p, C.c_int]
+x.XDestroyWindow.argtypes = [C.c_void_p, C.c_ulong]; x.XNextEvent.argtypes = [C.c_void_p, C.c_void_p]
+class Message(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", C.c_ulong), ("send_event", C.c_int), ("display", C.c_void_p), ("window", C.c_ulong),
+                ("message_type", C.c_ulong), ("format", C.c_int), ("l", C.c_long * 5)]
+class Event(C.Union):
+    _fields_ = [("type", C.c_int), ("xclient", Message), ("pad", C.c_long * 24)]
+d = x.XOpenDisplay(None); root = x.XDefaultRootWindow(d)
+bx, by, bw, bh = [int(v) for v in sys.argv[1:5]]
+w = x.XCreateSimpleWindow(d, root, bx, by, bw, bh, 0, 0, 0x336699)
+delete = (C.c_ulong * 1)(x.XInternAtom(d, b"WM_DELETE_WINDOW", 0))
+x.XSetWMProtocols(d, w, delete, 1)
+x.XMapRaised(d, w); x.XSync(d, 0); time.sleep(0.2)
+print(json.dumps({"pid": os.getpid(), "id": "0x%x" % w}), flush=True)
+e = Event()
+while True:
+    x.XNextEvent(d, C.byref(e))
+    if e.type == 33 and (e.xclient.l[0] & 0xFFFFFFFF) == delete[0]:
+        x.XDestroyWindow(d, w); x.XSync(d, 0)
+        print(json.dumps({"closed": True}), flush=True)
+        sys.exit(0)
+`;
+
+async function politeWindow(box: [number, number, number, number]): Promise<{ pid: number; id: string }> {
+  const child = spawn(findPython() ?? "python3", ["-I", "-c", POLITE, ...box.map(String)], { env: xEnv(display), stdio: ["pipe", "pipe", "pipe"] });
+  started.push(child);
+  const line = await new Promise<string>((done, fail) => {
+    const timer = setTimeout(() => fail(new Error("the polite window did not open")), 10_000);
+    createInterface({ input: child.stdout }).once("line", (one) => {
+      clearTimeout(timer);
+      done(one);
+    });
+  });
+  return JSON.parse(line) as { pid: number; id: string };
+}
+
+/** Read back until `took` says it did, for a second at most, as the surface does: the last reading either way. */
+async function readBack(driver: X11Driver, id: string, took: (status: WindowStatus) => boolean): Promise<WindowStatus> {
+  let status = await driver.windowStatus(id);
+  for (let i = 0; i < 20 && !took(status); i += 1) {
+    await new Promise((done) => setTimeout(done, 50));
+    status = await driver.windowStatus(id);
+  }
+  return status;
+}
+
+const guardFor = (windows: GuardSet["windows"], excluded: GuardSet["excluded"] = {}): GuardSet => ({ view: {}, pointer: {}, keyboard: {}, excluded, ...(windows === undefined ? {} : { windows }) });
+
+describe("reading AT-SPI's answers (CA-D06)", () => {
+  it("takes the first string of a GVariant, its escapes undone", () => {
+    expect(firstGVariantString("('push button',)")).toBe("push button");
+    expect(firstGVariantString(`(<"it's here">,)`)).toBe("it's here");
+    expect(firstGVariantString("(<'a \\'quoted\\' name'>,)")).toBe("a 'quoted' name");
+    expect(firstGVariantString("(uint32 12,)")).toBeUndefined();
+  });
+
+  it("takes references to accessibles, with or without the objectpath word", () => {
+    expect(gvariantReferences("([(':1.5', objectpath '/org/a11y/atspi/accessible/root'), (':1.9', '/org/a11y/atspi/accessible/2')],)")).toEqual([
+      { bus: ":1.5", path: "/org/a11y/atspi/accessible/root" },
+      { bus: ":1.9", path: "/org/a11y/atspi/accessible/2" },
+    ]);
+  });
+
+  it("says in words that there is no gdbus to ask, and never throws", async () => {
+    const window = { id: "0x1", bounds: { x: 0, y: 0, width: 10, height: 10 }, overrideRedirect: false, opaque: true, visible: true, owner: { pid: 1 } };
+    expect(await atspiElementAt({ x: 1, y: 1 }, window, ["/nonexistent/gdbus"])).toEqual({ unavailable: NO_ATSPI.tool });
+  });
+});
+
+describe.skipIf(!here.ready)(`the clipboard on X11 (CA-D06)${skipped}`, () => {
+  it.skipIf(tool === undefined)(`is held by Yam's helper after a write, and another program pastes exactly what was written${tool === undefined ? " — skipped: neither xclip nor xsel is installed to paste with" : ""}`, async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const text = `Yam wrote this ✓ — ünïcode ${String(Date.now())}`;
+      const wrote = await bench.x11.clipboard({ action: "write", text });
+      expect(wrote.kept).toMatch(/another program copies/);
+      expect(pasted()).toBe(text);
+      // Its own read answers from what it holds, and names the helper as the holder.
+      const read = await bench.x11.clipboard({ action: "read" });
+      expect(read.text).toBe(text);
+      expect(read.owner?.pid).toBe(bench.x11.pid);
+      // Still there a while later: the helper keeps answering pastes from its event pump.
+      await new Promise((done) => setTimeout(done, 500));
+      expect(pasted()).toBe(text);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it.skipIf(tool === undefined)(`lets go when another program copies, and reads that program's text, naming it${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
+    const bench = await x11Bench({ display });
+    try {
+      await bench.x11.clipboard({ action: "write", text: "first, from Yam" });
+      const other = await copyElsewhere("then, from another program");
+      const read = await bench.x11.clipboard({ action: "read" });
+      expect(read.text).toBe("then, from another program");
+      // The holder is the other program, by the X server's word (XRes), not the helper any more.
+      expect(read.owner?.pid).toBe(other.pid);
+      expect(read.owner?.pid).not.toBe(bench.x11.pid);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it.skipIf(tool === undefined)(`keeps no copy in the X server: once the helper ends, nothing pastes what it wrote${tool === undefined ? " — skipped: neither xclip nor xsel is installed" : ""}`, async () => {
+    const bench = await x11Bench({ display });
+    try {
+      await bench.x11.clipboard({ action: "write", text: "gone with the helper" });
+      await bench.x11.close();
+      // Nobody holds CLIPBOARD now, so nothing is pasted: what `kept` says.
+      const args = tool === "xclip" ? ["-selection", "clipboard", "-o"] : ["--clipboard", "--output"];
+      const read = spawnSync(tool!, args, { encoding: "utf8", env: xEnv(display), timeout: 5_000 });
+      expect(read.stdout).not.toBe("gone with the helper");
+    } finally {
+      await bench.dispose();
+    }
+  });
+});
+
+describe.skipIf(!here.ready || managed)(`windows with no window manager (CA-D06)${here.ready ? (managed ? " — skipped: a window manager runs here; run with --wm none" : "") : skipped}`, () => {
+  it("reads a window's bounds and state from the X server", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 120, y: 110, width: 300, height: 200 });
+      const status = await bench.x11.windowStatus(mine.id);
+      expect(status.state).toBe("normal");
+      expect(status.window?.bounds).toEqual(mine.box);
+      expect(status.window?.owner?.pid).toBe(bench.apps.in.pid);
+      expect(await bench.x11.windowStatus("0x7fffffff")).toEqual({ state: "closed", focused: false });
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("moves, resizes and gives the keyboard to a window directly, each read back exactly", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
+      const guard = guardFor({ pids: [bench.apps.in.pid] });
+      expect(await bench.x11.changeWindow(mine.id, { action: "move", to: { x: 340, y: 260 } }, guard)).toEqual({ sent: true });
+      let status = await readBack(bench.x11, mine.id, (one) => one.window?.bounds.x === 340);
+      expect(status.window?.bounds).toEqual({ x: 340, y: 260, width: 300, height: 200 });
+      expect(await bench.x11.changeWindow(mine.id, { action: "resize", size: { width: 420, height: 180 } }, guard)).toEqual({ sent: true });
+      status = await readBack(bench.x11, mine.id, (one) => one.window?.bounds.width === 420);
+      expect(status.window?.bounds).toEqual({ x: 340, y: 260, width: 420, height: 180 });
+      expect(await bench.x11.changeWindow(mine.id, { action: "focus" }, guard)).toEqual({ sent: true });
+      status = await readBack(bench.x11, mine.id, (one) => one.focused);
+      expect(status.focused).toBe(true);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("refuses minimising, maximising and restoring in words, as only a window manager does those, and nothing changes", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
+      const guard = guardFor({ pids: [bench.apps.in.pid] });
+      for (const action of ["minimize", "maximize", "restore"] as const) {
+        const changed = await bench.x11.changeWindow(mine.id, { action }, guard);
+        expect(changed).toMatchObject({ sent: false, code: "NO_WINDOW_MANAGER" });
+        expect((changed as { reason: string }).reason).toMatch(/no window manager on this screen/);
+      }
+      const status = await bench.x11.windowStatus(mine.id);
+      expect(status.state).toBe("normal");
+      expect(status.window?.bounds).toEqual(mine.box);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("closes a window that takes WM_DELETE_WINDOW, politely, and reads it gone", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const polite = await politeWindow([200, 200, 240, 160]);
+      const guard = guardFor({ pids: [polite.pid] });
+      expect(await bench.x11.changeWindow(polite.id, { action: "close" }, guard)).toEqual({ sent: true });
+      const status = await readBack(bench.x11, polite.id, (one) => one.state === "closed");
+      expect(status.state).toBe("closed");
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("refuses to close a window that does not take WM_DELETE_WINDOW, rather than force its program off the screen", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
+      const changed = await bench.x11.changeWindow(mine.id, { action: "close" }, guardFor({ pids: [bench.apps.in.pid] }));
+      expect(changed).toMatchObject({ sent: false, code: "CANNOT_CLOSE" });
+      await new Promise((done) => setTimeout(done, 300));
+      expect((await bench.x11.windowStatus(mine.id)).state).toBe("normal");
+    } finally {
+      await bench.dispose();
+    }
+  });
+});
+
+describe.skipIf(!here.ready)(`the guard on windows (CA-D06)${skipped}`, () => {
+  it("refuses another application's window OUT_OF_SCOPE, an excluded one EXCLUDED, and none at all without window.manage; nothing moves", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
+      const theirs = await bench.open("out", { x: 500, y: 100, width: 300, height: 200 });
+      const move = { action: "move" as const, to: { x: 700, y: 500 } };
+      expect(await bench.x11.changeWindow(theirs.id, move, guardFor({ pids: [bench.apps.in.pid] }))).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
+      expect(await bench.x11.changeWindow(mine.id, move, guardFor({ all: true }, { pids: [bench.apps.in.pid] }))).toMatchObject({ sent: false, code: "EXCLUDED" });
+      // No `windows` in the guard set: nothing is covered.
+      expect(await bench.x11.changeWindow(mine.id, move, guardFor(undefined))).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
+      await new Promise((done) => setTimeout(done, 300));
+      expect((await bench.x11.windowStatus(theirs.id)).window?.bounds).toEqual(theirs.box);
+      expect((await bench.x11.windowStatus(mine.id)).window?.bounds).toEqual(mine.box);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("says in words why no element is named at a point where the application publishes no accessibility tree", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 });
+      const window = (await bench.x11.windowStatus(mine.id)).window!;
+      const found = await bench.x11.elementAt({ x: 200, y: 200 }, window);
+      expect(found.element).toBeUndefined();
+      expect(Object.values(NO_ATSPI)).toContain(found.unavailable);
+    } finally {
+      await bench.dispose();
+    }
+  });
+});
+
+describe.skipIf(!here.ready || !managed)(`windows through a window manager (CA-D06, EWMH)${here.ready ? (managed ? "" : " — skipped: no window manager runs here; run with --wm openbox") : skipped}`, () => {
+  it("moves and resizes through _NET_MOVERESIZE_WINDOW, the application's window landing exactly where asked", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 }, { decorated: true });
+      const guard = guardFor({ pids: [bench.apps.in.pid] });
+      expect(await bench.x11.changeWindow(mine.id, { action: "move", to: { x: 360, y: 280 } }, guard)).toEqual({ sent: true });
+      let status = await readBack(bench.x11, mine.id, (one) => one.window?.bounds.x === 360 && one.window.bounds.y === 280);
+      expect(status.window?.bounds).toMatchObject({ x: 360, y: 280 });
+      expect(await bench.x11.changeWindow(mine.id, { action: "resize", size: { width: 400, height: 220 } }, guard)).toEqual({ sent: true });
+      status = await readBack(bench.x11, mine.id, (one) => one.window?.bounds.width === 400 && one.window.bounds.height === 220);
+      expect(status.window?.bounds).toMatchObject({ width: 400, height: 220 });
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("minimises, restores, maximises and gives the keyboard through the window manager, each read back from EWMH", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 }, { decorated: true });
+      const guard = guardFor({ pids: [bench.apps.in.pid] });
+      expect(await bench.x11.changeWindow(mine.id, { action: "minimize" }, guard)).toEqual({ sent: true });
+      expect((await readBack(bench.x11, mine.id, (one) => one.state === "minimized")).state).toBe("minimized");
+      expect(await bench.x11.changeWindow(mine.id, { action: "restore" }, guard)).toEqual({ sent: true });
+      expect((await readBack(bench.x11, mine.id, (one) => one.state === "normal")).state).toBe("normal");
+      expect(await bench.x11.changeWindow(mine.id, { action: "maximize" }, guard)).toEqual({ sent: true });
+      expect((await readBack(bench.x11, mine.id, (one) => one.state === "maximized")).state).toBe("maximized");
+      expect(await bench.x11.changeWindow(mine.id, { action: "restore" }, guard)).toEqual({ sent: true });
+      expect((await readBack(bench.x11, mine.id, (one) => one.state === "normal")).state).toBe("normal");
+      expect(await bench.x11.changeWindow(mine.id, { action: "focus" }, guard)).toEqual({ sent: true });
+      expect((await readBack(bench.x11, mine.id, (one) => one.focused)).focused).toBe(true);
+    } finally {
+      await bench.dispose();
+    }
+  });
+
+  it("closes through _NET_CLOSE_WINDOW only a window that takes WM_DELETE_WINDOW, so the manager never kills a program", async () => {
+    const bench = await x11Bench({ display });
+    try {
+      const polite = await politeWindow([200, 200, 240, 160]);
+      expect(await bench.x11.changeWindow(polite.id, { action: "close" }, guardFor({ pids: [polite.pid] }))).toEqual({ sent: true });
+      expect((await readBack(bench.x11, polite.id, (one) => one.state === "closed")).state).toBe("closed");
+      const mine = await bench.open("in", { x: 100, y: 100, width: 300, height: 200 }, { decorated: true });
+      expect(await bench.x11.changeWindow(mine.id, { action: "close" }, guardFor({ pids: [bench.apps.in.pid] }))).toMatchObject({ sent: false, code: "CANNOT_CLOSE" });
+    } finally {
+      await bench.dispose();
+    }
+  });
+});

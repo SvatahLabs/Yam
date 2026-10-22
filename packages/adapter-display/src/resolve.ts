@@ -121,6 +121,20 @@ function place(point: WirePoint, ctx: ResolveContext): { at: DisplayPoint; expec
   return { at, expect };
 }
 
+/**
+ * One point of a frame, or of the display, in display units (CA-D06): placed
+ * as a batch's points are, for the operations that name a place without
+ * sending anything there — `window` and `point`.
+ */
+export function placePoint(point: WirePoint, ctx: Pick<ResolveContext, "monitors" | "frame">): { readonly at: DisplayPoint } | { readonly refused: Omit<Refusal, "index"> } {
+  try {
+    return { at: place(point, { ...ctx, guard: EVERYTHING }).at };
+  } catch (error) {
+    if (error instanceof Refused) return { refused: error.refusal };
+    throw error;
+  }
+}
+
 function resolveOne(event: InputEvent, ctx: ResolveContext, held: string[]): DriverEvent {
   switch (event.type) {
     case "move": {

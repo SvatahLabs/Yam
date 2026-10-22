@@ -1,0 +1,290 @@
+/**
+ * The macOS driver's clipboard, windows and element at a point (CA-D06).
+ *
+ * On any host: the driver against a fake `osascript` that speaks the helper's
+ * protocol, for what it sends and how it reads the answers; and the helper's
+ * own program run under a stand-in for the Objective-C bridge, for the rule
+ * that a window of an application out of scope, excluded or unattributable
+ * is refused before anything reaches it. What only the real pasteboard and
+ * AX can show runs in a macOS guest only (`YAM_MACOS_GUEST=1` or
+ * `YAM_MACOS_LIVE=1`, and `kern.hv_vmm_present` 1). Nothing here touches the
+ * pasteboard, a window, a key or the pointer of the Mac it runs on.
+ */
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
+import { MacDriver } from "../src/drivers/macos.js";
+import type { GuardSet } from "../src/scope.js";
+
+/*
+ * The fake: answers each CA-D06 request from `fake-answers.json` in the state
+ * folder, by its `op`, and logs every request beside it.
+ */
+const FAKE_HELPER = String.raw`
+const fs = require("node:fs"), path = require("node:path");
+const args = process.argv.slice(2);
+const config = JSON.parse(args[args.length - 1] || "{}");
+const state = config.state;
+const log = (one) => fs.appendFileSync(path.join(state, "fake-helper.log"), JSON.stringify(one) + "\n");
+const say = (one) => process.stdout.write(JSON.stringify(one) + "\n");
+say({ hello: true, ok: true, pid: process.pid, start: "1.000000", accessibility: true, postEvent: true, screenRecording: true, inputMonitoring: true, secureInput: false,
+  responsible: { pid: 1, executable: "/Applications/Yam.app/Contents/MacOS/Yam", name: "Yam" }, screen: { width: 4, height: 2, scaleFactor: 2 } });
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+    const request = JSON.parse(buffer.slice(0, at));
+    buffer = buffer.slice(at + 1);
+    log(request);
+    const answers = JSON.parse(fs.readFileSync(path.join(state, "fake-answers.json"), "utf8"));
+    say({ id: request.id, ok: true, ...(answers[request.op] ?? {}) });
+  }
+});
+process.stdin.on("end", () => process.exit(0));
+`;
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function fake(answers: Record<string, Record<string, unknown>>): { driver: MacDriver; log: () => Array<Record<string, unknown>> } {
+  const dir = mkdtempSync(join(tmpdir(), "yam-macos-d06-"));
+  dirs.push(dir);
+  const osascript = join(dir, "osascript");
+  writeFileSync(osascript, `#!${process.execPath}\n${FAKE_HELPER}`);
+  chmodSync(osascript, 0o755);
+  const state = join(dir, "state");
+  mkdirSync(state);
+  writeFileSync(join(state, "fake-answers.json"), JSON.stringify(answers));
+  const file = join(state, "fake-helper.log");
+  return {
+    driver: new MacDriver({ osascript, stateDir: state }),
+    log: () => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, unknown>) : []),
+  };
+}
+
+const GUARD: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {}, windows: { names: ["notes"] } };
+
+describe("the macOS driver's clipboard (CA-D06)", () => {
+  it("reads the pasteboard's text", async () => {
+    const { driver, log } = fake({ clipboard: { text: "hello" } });
+    try {
+      expect(await driver.clipboard({ action: "read" })).toEqual({ text: "hello" });
+      expect(log().find((one) => one["op"] === "clipboard")).toMatchObject({ action: "read" });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("reads nothing out of what a password manager marked concealed", async () => {
+    const { driver } = fake({ clipboard: { concealed: true } });
+    try {
+      expect(await driver.clipboard({ action: "read" })).toEqual({ concealed: true });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("writes the text, and says the pasteboard keeps it", async () => {
+    const { driver, log } = fake({ clipboard: { kept: "Until something else is copied: the pasteboard keeps it, not Yam." } });
+    try {
+      const wrote = await driver.clipboard({ action: "write", text: "copied by an agent" });
+      expect(wrote.kept).toMatch(/pasteboard keeps it/);
+      expect(wrote.text).toBeUndefined();
+      expect(log().find((one) => one["op"] === "clipboard")).toMatchObject({ action: "write", text: "copied by an agent" });
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
+describe("the macOS driver's windows (CA-D06)", () => {
+  it("reads a window's box and state", async () => {
+    const window = { id: "42", owner: { pid: 7, name: "Notes" }, bounds: { x: 10, y: 20, width: 300, height: 200 }, overrideRedirect: false, opaque: true, visible: true };
+    const { driver, log } = fake({ windowStatus: { window, state: "maximized", focused: true } });
+    try {
+      expect(await driver.windowStatus("42")).toEqual({ window, state: "maximized", focused: true });
+      expect(log().find((one) => one["op"] === "windowStatus")).toMatchObject({ window: "42" });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("reads a window that is gone as closed", async () => {
+    const { driver } = fake({ windowStatus: { state: "closed", focused: false } });
+    try {
+      expect(await driver.windowStatus("42")).toEqual({ state: "closed", focused: false });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("sends a change with the guard set, for the helper to check where it sends it", async () => {
+    const { driver, log } = fake({ changeWindow: { sent: true } });
+    try {
+      expect(await driver.changeWindow("42", { action: "move", to: { x: 5, y: 6 } }, GUARD)).toEqual({ sent: true });
+      expect(log().find((one) => one["op"] === "changeWindow")).toMatchObject({ window: "42", change: { action: "move", to: { x: 5, y: 6 } }, guard: { windows: { names: ["notes"] } } });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("passes on a refusal in the helper's words, with its code", async () => {
+    const { driver } = fake({ changeWindow: { sent: false, code: "NOT_TAKEN", reason: "That window has no close button, so Yam cannot close it. Nothing was changed." } });
+    try {
+      expect(await driver.changeWindow("42", { action: "close" }, GUARD)).toEqual({ sent: false, code: "NOT_TAKEN", reason: "That window has no close button, so Yam cannot close it. Nothing was changed." });
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
+describe("the macOS driver's element at a point (CA-D06)", () => {
+  const window = { id: "42", owner: { pid: 7, name: "Notes" }, bounds: { x: 0, y: 0, width: 300, height: 200 }, overrideRedirect: false, opaque: true, visible: true };
+
+  it("names the element, asking only about the window's own application", async () => {
+    const { driver, log } = fake({ elementAt: { element: { role: "AXButton", name: "Save", description: "" } } });
+    try {
+      expect(await driver.elementAt({ x: 3, y: 4 }, window)).toEqual({ element: { role: "AXButton", name: "Save" } });
+      expect(log().find((one) => one["op"] === "elementAt")).toMatchObject({ x: 3, y: 4, pid: 7 });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("says why it names none", async () => {
+    const { driver } = fake({ elementAt: { unavailable: "macOS has not given Yam Accessibility, so it cannot say which element is there." } });
+    try {
+      expect(await driver.elementAt({ x: 3, y: 4 }, window)).toEqual({ unavailable: "macOS has not given Yam Accessibility, so it cannot say which element is there." });
+    } finally {
+      await driver.close();
+    }
+  });
+
+  it("asks nothing about a window it cannot attribute", async () => {
+    const { driver, log } = fake({});
+    try {
+      const { owner: _owner, ...unowned } = window;
+      expect((await driver.elementAt({ x: 3, y: 4 }, unowned)).unavailable).toMatch(/cannot tell which application/);
+      expect(log().some((one) => one["op"] === "elementAt")).toBe(false);
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
+/*
+ * The helper's program under a stand-in for the bridge: every Objective-C
+ * call answers an inert value, and the window server's and AX's answers are
+ * the test's. It shows the guard sits in the helper, before AX is reached.
+ */
+type HelperFns = {
+  changeWindow: (request: Record<string, unknown>) => Record<string, unknown>;
+  set: (overrides: Record<string, unknown>) => void;
+};
+function helperUnderStandIn(trusted = true): HelperFns {
+  const inert: unknown = new Proxy(function () {}, {
+    get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
+    apply: () => inert,
+    construct: () => inert as object,
+  });
+  const bridge = new Proxy({}, { get: (_target, key) => (key === "AXIsProcessTrusted" ? () => trusted : inert) });
+  const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { changeWindow: changeWindow, set: function (o) { cgWindow = o.cgWindow; identity = o.identity; axWindowOf = o.axWindowOf; } };`) as (
+    bridge: unknown,
+    objc: unknown,
+    ref: () => unknown[],
+  ) => HelperFns;
+  return make(bridge, objc, () => []);
+}
+
+describe("the macOS helper's guard on windows (CA-D06)", () => {
+  const notes = (pid: number): Record<string, unknown> => ({ pid, name: "Notes", executable: "/System/Applications/Notes.app/Contents/MacOS/Notes" });
+  const reachedAx = (): never => {
+    throw new Error("AX was reached");
+  };
+
+  it("refuses a window of an application out of scope, before AX is reached", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { names: ["textedit"] }, excluded: {} } })).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
+  });
+
+  it("refuses with no windows matcher at all: window.manage was not allowed", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "minimize" }, guard: { view: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
+  });
+
+  it("refuses an excluded application's window whatever the scope says", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "focus" }, guard: { windows: { all: true }, excluded: { pids: [7] } } })).toMatchObject({ sent: false, code: "EXCLUDED" });
+  });
+
+  it("refuses a sensitive application's window under a wildcard", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "focus" }, guard: { windows: { all: true }, excluded: {}, sensitive: { names: ["notes"] } } })).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
+  });
+
+  it("refuses a window that is gone, and one AX does not show", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => null, identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "STALE_REFERENCE" });
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: () => null });
+    expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN" });
+  });
+
+  it("refuses everything without Accessibility", () => {
+    const helper = helperUnderStandIn(false);
+    helper.set({ cgWindow: reachedAx, identity: notes, axWindowOf: reachedAx });
+    expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { all: true }, excluded: {} } })).toMatchObject({ sent: false, code: "DRIVER_FAILED" });
+  });
+
+  /*
+   * A guard that let a covered window through but then reached AX shows the
+   * guard is not what stops everything: the stand-in's AX answers no close
+   * button, and the refusal says so.
+   */
+  it("lets a window in scope through to AX", () => {
+    const helper = helperUnderStandIn();
+    helper.set({ cgWindow: () => ({ kCGWindowOwnerPID: 7, kCGWindowNumber: 42 }), identity: notes, axWindowOf: () => ({}) });
+    expect(helper.changeWindow({ window: "42", change: { action: "close" }, guard: { windows: { names: ["notes"] }, excluded: {} } })).toMatchObject({ sent: false, code: "NOT_TAKEN", reason: expect.stringMatching(/close button/) as unknown });
+  });
+});
+
+const GUEST = process.platform === "darwin" && (process.env["YAM_MACOS_GUEST"] === "1" || process.env["YAM_MACOS_LIVE"] === "1") && hostIsGuest();
+
+function hostIsGuest(): boolean {
+  try {
+    return execFileSync("/usr/sbin/sysctl", ["-n", "kern.hv_vmm_present"], { encoding: "utf8" }).trim() === "1";
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * In the guest only: the real pasteboard written and read back. Skipped here
+ * because this is not a virtual machine (or YAM_MACOS_GUEST is not set), and
+ * this Mac's pasteboard is its owner's.
+ */
+describe.skipIf(!GUEST)("the macOS driver's clipboard, live in a guest", () => {
+  it("writes the pasteboard and reads the same text back", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-macos-d06-live-"));
+    dirs.push(state);
+    mkdirSync(join(state, "access"), { recursive: true });
+    const driver = new MacDriver({ stateDir: state });
+    try {
+      const text = `yam ${String(Date.now())}`;
+      await driver.clipboard({ action: "write", text });
+      expect((await driver.clipboard({ action: "read" })).text).toBe(text);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+});

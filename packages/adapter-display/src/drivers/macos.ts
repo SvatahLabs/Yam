@@ -25,8 +25,24 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
-import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
+import type { AdapterCheck, AdapterProbeAnswer, HitElement } from "@svatah/yam-surface";
+import {
+  OUTCOME_CODES,
+  type ClipboardOp,
+  type ClipboardState,
+  type DisplayDriver,
+  type DriverBatch,
+  type DriverOutcome,
+  type Held,
+  type HitTest,
+  type PointerButtonName,
+  type Released,
+  type StopChord,
+  type WindowChange,
+  type WindowChanged,
+  type WindowStatus,
+} from "../driver.js";
+import type { GuardSet } from "../scope.js";
 import { decodePng } from "../png.js";
 import { rectangles } from "../mask.js";
 import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
@@ -334,6 +350,51 @@ export class MacDriver implements DisplayDriver {
   async grabStop(): Promise<StopChord> {
     const answer = await this.ask({ op: "grabStop" });
     return { registered: answer["registered"] === true, ...(typeof answer["reason"] === "string" ? { reason: answer["reason"] } : {}) };
+  }
+
+  /**
+   * The pasteboard's text (CA-D06): read — none where a password manager
+   * marked it concealed — or replaced. macOS does not say which program put
+   * it there, so a read names no owner; the caller reads a write back.
+   */
+  async clipboard(op: ClipboardOp): Promise<ClipboardState> {
+    const answer = await this.ask(op.action === "write" ? { op: "clipboard", action: "write", text: op.text } : { op: "clipboard", action: "read" });
+    return {
+      ...(typeof answer["text"] === "string" ? { text: answer["text"] } : {}),
+      ...(answer["concealed"] === true ? { concealed: true } : {}),
+      ...(typeof answer["kept"] === "string" ? { kept: answer["kept"] } : {}),
+    };
+  }
+
+  /** A window now, from the window server's list and AX (CA-D06): AX's full screen is what reads back as maximised. */
+  async windowStatus(id: string): Promise<WindowStatus> {
+    const answer = await this.ask({ op: "windowStatus", window: id });
+    const state = answer["state"] as WindowStatus["state"];
+    return { ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}), state, focused: answer["focused"] === true };
+  }
+
+  /** One change sent through AX, its owner checked against `windows` in the helper (CA-D06). Not read back here. */
+  async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
+    const answer = await this.ask({ op: "changeWindow", window: id, change, guard });
+    if (answer["sent"] === true) return { sent: true };
+    return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.notTaken), reason: String(answer["reason"] ?? "macOS did not take the change. Nothing was changed.") };
+  }
+
+  /** The element at a point (CA-D06), named only when it belongs to the window's own application. */
+  async elementAt(point: DisplayPoint, window: WindowInfo): Promise<{ readonly element?: HitElement; readonly unavailable?: string }> {
+    if (window.owner === undefined) return { unavailable: "Yam cannot tell which application that window belongs to, so it names nothing there." };
+    const answer = await this.ask({ op: "elementAt", x: point.x, y: point.y, pid: window.owner.pid });
+    const element = answer["element"] as { role?: unknown; name?: unknown; description?: unknown } | undefined;
+    if (element !== undefined && typeof element.role === "string" && element.role !== "") {
+      return {
+        element: {
+          role: element.role,
+          ...(typeof element.name === "string" && element.name !== "" ? { name: element.name } : {}),
+          ...(typeof element.description === "string" && element.description !== "" ? { description: element.description } : {}),
+        },
+      };
+    }
+    return { unavailable: typeof answer["unavailable"] === "string" ? answer["unavailable"] : "Accessibility did not say what is at that point." };
   }
 
   run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
