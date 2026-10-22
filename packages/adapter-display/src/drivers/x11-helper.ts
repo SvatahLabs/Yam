@@ -67,7 +67,7 @@
  * display.
  */
 export const X11_HELPER = String.raw`
-import ctypes, hashlib, json, os, select, signal, stat, sys, time, base64, unicodedata
+import ctypes, hashlib, json, os, re, select, signal, stat, sys, time, base64, unicodedata
 
 CONFIG = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 STATE = CONFIG.get("state")
@@ -96,6 +96,7 @@ x11 = lib("libX11.so.6")
 xtst = lib("libXtst.so.6")
 xres = lib("libXRes.so.1")
 xext = lib("libXext.so.6")
+xrandr = lib("libXrandr.so.2")  # RandR 1.5 monitors: more than one on one screen (CA-D07); optional
 if x11 is None:
     say({"hello": True, "ok": False, "error": "no-libx11", "message": "The X11 client library (libX11.so.6) is not on this computer."})
     sys.exit(2)
@@ -319,6 +320,17 @@ if xres is not None and server_xres:
             RESOURCE_MASK = _clients[0].resource_mask
         if _clients:
             x11.XFree(_clients)
+
+class XRRMonitorInfo(ctypes.Structure):
+    _fields_ = [("name", Atom), ("primary", c_int), ("automatic", c_int), ("noutput", c_int), ("x", c_int), ("y", c_int),
+                ("width", c_int), ("height", c_int), ("mwidth", c_int), ("mheight", c_int), ("outputs", c_void_p)]
+server_randr = bool(x11.XQueryExtension(dpy, b"RANDR", byref(_o), byref(_e), byref(_r)))
+have_monitors = False
+if xrandr is not None and server_randr and hasattr(xrandr, "XRRGetMonitors"):
+    proto(xrandr.XRRGetMonitors, POINTER(XRRMonitorInfo), c_void_p, Window, c_int, POINTER(c_int))
+    proto(xrandr.XRRFreeMonitors, None, POINTER(XRRMonitorInfo))
+    proto(x11.XGetAtomName, c_void_p, c_void_p, Atom)
+    have_monitors = True
 
 class XRectangle(ctypes.Structure):
     _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
@@ -1646,6 +1658,43 @@ class Grabbed:
 def screen_size():
     return x11.XDisplayWidth(dpy, 0), x11.XDisplayHeight(dpy, 0)
 
+def monitors_now():
+    """The monitors on this screen (design §13.1; CA-D07): RandR 1.5's, the primary first as "primary", the rest by
+    their names; one, the whole screen, where RandR lists fewer than two. An X root's origin is never negative."""
+    w, h = screen_size()
+    depth = x11.XDefaultDepth(dpy, 0)
+    whole = [{"id": "primary", "name": "Screen 0", "bounds": {"x": 0, "y": 0, "width": w, "height": h}, "scaleFactor": 1, "depth": depth}]
+    if not have_monitors:
+        return whole
+    n = c_int(0)
+    got = xrandr.XRRGetMonitors(dpy, root, 1, byref(n))
+    if not got:
+        return whole
+    try:
+        rows = []
+        for i in range(n.value):
+            m = got[i]
+            if m.width <= 0 or m.height <= 0:
+                continue
+            raw = x11.XGetAtomName(dpy, m.name) if m.name else None
+            name = ctypes.string_at(raw).decode("utf-8", "replace") if raw else "Monitor %d" % i
+            if raw:
+                x11.XFree(raw)
+            rows.append((not m.primary, m.y, m.x, name, {"x": m.x, "y": m.y, "width": m.width, "height": m.height}))
+    finally:
+        xrandr.XRRFreeMonitors(got)
+    if len(rows) < 2:
+        return whole
+    rows.sort(key=lambda one: one[:3])
+    out, taken = [], set(["primary"])
+    for index, (_, _, _, name, bounds) in enumerate(rows):
+        ident = "primary" if index == 0 else re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-") or "monitor-%d" % index
+        while index > 0 and ident in taken:
+            ident += "-%d" % index
+        taken.add(ident)
+        out.append({"id": ident, "name": name, "bounds": bounds, "scaleFactor": 1, "depth": depth})
+    return out
+
 def on_screen(p):
     w, h = screen_size()
     return isinstance(p.get("x"), int) and isinstance(p.get("y"), int) and 0 <= p["x"] < w and 0 <= p["y"] < h
@@ -2009,10 +2058,20 @@ def run_batch(request):
     return {"ok": True, "outcomes": outcomes, "released": released, "held": held}
 
 def capture(request):
-    w, h = screen_size()
+    # One monitor's rectangle, its top-left at the monitor's origin (CA-D07); the whole screen where it names none.
+    wanted = request.get("monitor")
+    listed = monitors_now()
+    monitor = next((one for one in listed if one["id"] == wanted), None) if isinstance(wanted, str) else listed[0]
+    if monitor is None:
+        return {"ok": False, "error": "no-monitor", "message": "There is no display called %s here." % wanted}
+    if monitor is listed[0] and len(listed) == 1:
+        sx, sy, (w, h) = 0, 0, screen_size()
+    else:
+        b = monitor["bounds"]
+        sx, sy, w, h = b["x"], b["y"], b["width"], b["height"]
     with Grabbed():
         rows = table()
-        image = x11.XGetImage(dpy, root, 0, 0, w, h, 0xFFFFFFFF, 2)
+        image = x11.XGetImage(dpy, root, sx, sy, w, h, 0xFFFFFFFF, 2)
     if not image:
         return {"ok": False, "error": "capture", "message": "The X server did not give an image of the screen."}
     try:
@@ -2094,8 +2153,7 @@ def answer(request):
         elif op == "windows":
             result = {"ok": True, "windows": table(bool(request.get("titles")))}
         elif op == "monitors":
-            w, h = screen_size()
-            result = {"ok": True, "monitors": [{"id": "primary", "name": "Screen 0", "bounds": {"x": 0, "y": 0, "width": w, "height": h}, "scaleFactor": 1, "depth": x11.XDefaultDepth(dpy, 0)}]}
+            result = {"ok": True, "monitors": monitors_now()}
         elif op == "capture":
             result = capture(request)
         elif op == "pointer":

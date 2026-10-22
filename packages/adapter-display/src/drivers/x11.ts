@@ -282,8 +282,9 @@ export class X11Driver implements DisplayDriver {
     return (await this.ask({ op: "windows", titles: true }))["windows"] as WindowInfo[];
   }
 
-  async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    const answer = await this.ask({ op: "capture" });
+  /** One monitor's image, its top-left at the monitor's origin (CA-D07). */
+  async capture(monitor?: string): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const answer = await this.ask({ op: "capture", ...(monitor === undefined ? {} : { monitor }) });
     const data = new Uint8Array(Buffer.from(String(answer["rgba"]), "base64"));
     return { image: { width: Number(answer["width"]), height: Number(answer["height"]), data }, windows: answer["windows"] as WindowInfo[] };
   }

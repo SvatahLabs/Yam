@@ -361,3 +361,56 @@ describe("what a screenshot and a snapshot give away (design §10.1, §11.4)", (
     expect(snapshot.text).not.toMatch(/xterm|secret-host|640,0/);
   });
 });
+
+/*
+ * CC-18 (CA-D07): two displays on one screen, as RandR lists them. Each is
+ * listed with its bounds and scale, a frame names the one it shows, a frame
+ * point lands on that display, and a point off it is refused rather than
+ * carried into the other one.
+ */
+describe("two displays (CC-18; CA-D07)", () => {
+  async function twoDisplays() {
+    const screen = new FakeScreen([
+      { id: "primary", name: "left", bounds: { x: 0, y: 0, width: 1280, height: 800 }, scaleFactor: 1, depth: 24 },
+      { id: "right", name: "right", bounds: { x: 1280, y: 0, width: 1024, height: 768 }, scaleFactor: 1, depth: 24 },
+    ]);
+    screen.focus = screen.open({ owner: EDITOR, bounds: { x: 0, y: 0, width: 2304, height: 800 }, colour: [10, 200, 10], title: "Notes — gedit" });
+    screen.open({ owner: EDITOR, bounds: { x: 1280, y: 0, width: 1024, height: 768 }, colour: [200, 200, 10], title: "Other — gedit" });
+    const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FakeDriver(screen) });
+    const state = mkdtempSync(join(tmpdir(), "yam-display-"));
+    dirs.push(state);
+    await surface.openDisplay({ id: "primary", stateDir: state });
+    return { screen, surface, state };
+  }
+  const presses = (screen: FakeScreen): number[][] => screen.log.filter((one) => one.kind === "button-press").map((one) => [one.x, one.y]);
+
+  it("lists both, and a frame of each names its display, at its own origin and size", async () => {
+    const { surface, state } = await twoDisplays();
+    const listed = await surface.displaySnapshot!(onlyEditor);
+    expect(listed.text).toContain(`monitor "left" 1280x800 origin 0,0`);
+    expect(listed.text).toContain(`monitor "right" 1024x768 origin 1280,0`);
+    const right = await surface.screenshotFrame(join(state, "right.png"), { display: "right" }, { guard: onlyEditor });
+    expect(right).toMatchObject({ display: "right", origin: { x: 1280, y: 0 }, width: 1024, height: 768 });
+    const left = await surface.screenshotFrame(join(state, "left.png"), {}, { guard: onlyEditor });
+    expect(left).toMatchObject({ display: "primary", origin: { x: 0, y: 0 }, width: 1280, height: 800 });
+    // What each shows is its own display's: the right one's window on the right, the left one's on the left.
+    const pixel = (path: string): number[] => [...decodePng(readFileSync(path)).data.slice(0, 3)];
+    expect(pixel(join(state, "right.png"))).toEqual([200, 200, 10]);
+    expect(pixel(join(state, "left.png"))).toEqual([10, 200, 10]);
+  });
+
+  it("lands a frame point on the display the frame shows, and refuses one off it rather than carry it into the other", async () => {
+    const { screen, surface, state } = await twoDisplays();
+    const right = await surface.screenshotFrame(join(state, "right.png"), { display: "right" }, { guard: onlyEditor });
+    const ran = await surface.input({ frame: right.id, events: [{ type: "click", at: { x: 40, y: 30 } }] }, { guard: onlyEditor });
+    expect(ran.outcomes.map((one) => one.status), JSON.stringify(ran)).toEqual(["succeeded"]);
+    expect(presses(screen)).toEqual([[1320, 30]]);
+    // Past the right display's bottom edge, though the left one is taller there.
+    const off = await surface.input({ frame: right.id, events: [{ type: "click", at: { x: 40, y: 790 } }] }, { guard: onlyEditor });
+    expect(off.outcomes[0]?.status, JSON.stringify(off)).toBe("refused");
+    // A display point named for one display and lying on the other.
+    const crossed = await surface.input({ events: [{ type: "click", at: { x: 100, y: 100, space: "display", display: "right" } }] }, { guard: onlyEditor });
+    expect(crossed.outcomes[0]?.status, JSON.stringify(crossed)).toBe("refused");
+    expect(presses(screen), "nothing more was sent").toEqual([[1320, 30]]);
+  });
+});

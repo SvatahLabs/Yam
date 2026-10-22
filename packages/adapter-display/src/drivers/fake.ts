@@ -23,6 +23,7 @@
 import type { AdapterProbeAnswer } from "@svatah/yam-surface";
 import type { DriverBench } from "../conformance.js";
 import { applicationOf, windowAt } from "../frames.js";
+import { cropImage } from "../scale.js";
 import { modifierOf } from "../keys.js";
 import { covers, type GuardSet, type Refusal } from "../scope.js";
 import type { Box, DisplayPoint, EmbeddedWindow, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
@@ -87,7 +88,11 @@ const BUTTON_NAMES: Readonly<Record<number, PointerButtonName>> = { 1: "left", 2
 const NAMED: Readonly<Record<string, string>> = { space: " ", Return: "\n", Tab: "\t", minus: "-", equal: "=", comma: ",", period: ".", slash: "/" };
 
 export class FakeScreen {
-  readonly monitor: Monitor = { id: "primary", name: "Fake screen", bounds: { x: 0, y: 0, width: 1280, height: 800 }, scaleFactor: 1, depth: 24 };
+  /** Its monitors, the first "primary" (CA-D07): one by default; several side by side on one root, as RandR's are. */
+  readonly monitors: readonly Monitor[];
+  readonly monitor: Monitor;
+  /** The root that holds them all: from the origin to the furthest monitor's edge. */
+  readonly root: { readonly width: number; readonly height: number };
   readonly windows: FakeWindow[] = [];
   focus: string = "pointer-root";
   pointer: DisplayPoint = { x: 0, y: 0 };
@@ -98,6 +103,15 @@ export class FakeScreen {
   grabs: { pointer?: string; keyboard?: string } = {};
   private implicit: string | undefined;
   readonly log: OracleEvent[] = [];
+
+  constructor(monitors: readonly Monitor[] = [{ id: "primary", name: "Fake screen", bounds: { x: 0, y: 0, width: 1280, height: 800 }, scaleFactor: 1, depth: 24 }]) {
+    this.monitors = monitors;
+    this.monitor = monitors[0]!;
+    this.root = {
+      width: Math.max(...monitors.map((one) => one.bounds.x + one.bounds.width)),
+      height: Math.max(...monitors.map((one) => one.bounds.y + one.bounds.height)),
+    };
+  }
   /** Characters this keyboard cannot produce, even with a spare key remapped. */
   readonly unproducible = new Set<string>();
   /** A stop has been written or signalled (design §8). */
@@ -315,7 +329,7 @@ export class FakeScreen {
   }
 
   movePointer(to: DisplayPoint): void {
-    this.pointer = { x: Math.max(0, Math.min(this.monitor.bounds.width - 1, to.x)), y: Math.max(0, Math.min(this.monitor.bounds.height - 1, to.y)) };
+    this.pointer = { x: Math.max(0, Math.min(this.root.width - 1, to.x)), y: Math.max(0, Math.min(this.root.height - 1, to.y)) };
     this.deliver(this.pointerTarget(), { kind: "motion" });
   }
 
@@ -361,7 +375,7 @@ export class FakeScreen {
    * own box.
    */
   draw(): RawImage {
-    const { width, height } = this.monitor.bounds;
+    const { width, height } = this.root;
     const data = new Uint8Array(width * height * 4);
     const pixels = new Uint32Array(data.buffer);
     const packed = (rgb: readonly [number, number, number]): number => new Uint32Array(new Uint8Array([...rgb, 255]).buffer)[0]!;
@@ -470,15 +484,21 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async monitors(): Promise<Monitor[]> {
-    return [this.screen.monitor];
+    return [...this.screen.monitors];
   }
 
   async windows(): Promise<WindowInfo[]> {
     return this.rows();
   }
 
-  async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    return { image: this.screen.draw(), windows: this.rows() };
+  /** One monitor's image, its top-left at the monitor's origin (CA-D07). */
+  async capture(monitor?: string): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const image = this.screen.draw();
+    const wanted = monitor === undefined || monitor === "primary" ? this.screen.monitor : this.screen.monitors.find((one) => one.id === monitor);
+    if (wanted === undefined) throw new Error(`There is no display called ${monitor ?? ""} here.`);
+    const { x, y, width, height } = wanted.bounds;
+    const whole = x === 0 && y === 0 && width === image.width && height === image.height;
+    return { image: whole ? image : cropImage(image, x, y, width, height), windows: this.rows() };
   }
 
   /**
