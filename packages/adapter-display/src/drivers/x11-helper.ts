@@ -1819,6 +1819,159 @@ def grab_stop():
         CHORD["registered"], CHORD["reason"] = True, None
     return dict(CHORD)
 
+# ── a person's hand (CC-16; CA-D04) ─────────────────────────────────────────
+# XInput 2 raw events whose source is not an XTEST device are a person's: XTEST is how this helper, and any other
+# client, injects. A raw event reaches the root's selector even while another client holds a grab (XI 2.1). A person's
+# hand stops a batch before its next event, letting go of everything it pressed, and refuses a batch for the grace
+# period after it; idle, it lets go of a button held across calls (CA-K11). All of it here in the helper, so it holds
+# with the broker's loop blocked (design §8). Which key or button is never said, only its kind.
+PERSON_REASON = "Someone is using this computer's keyboard or mouse, so Yam stopped. Nothing more was sent; try again when they have stopped for 3 seconds."
+PHYSICAL_GRACE_S = 3.0  # PHYSICAL_GRACE_MS in driver.ts
+PHYSICAL_EVERY_S = 0.1  # the owner hears of a person's hand at most this often
+XI_RAW_KEY_PRESS, XI_RAW_BUTTON_PRESS, XI_RAW_MOTION = 13, 15, 17
+GENERIC_EVENT = 35
+XI_ALL_DEVICES_ID, XI_ALL_MASTER_DEVICES_ID = 0, 1
+XI_MASTER_POINTER, XI_MASTER_KEYBOARD, XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD = 1, 2, 3, 4
+NOT_DETECTABLE = " so a person's hand on the keyboard or mouse is not detectable here."
+PHYSICAL = {"watching": False, "opcode": None, "xtest": set(), "masters": set(), "last": 0.0, "said": 0.0, "seen": False}
+# The injection-free stand-in for a person's hand (CA-D04): Xvfb has no device a person moves, and anything a test
+# injects goes through XTEST, which is exactly what is not a person. So a test shows the pause path by asking for one
+# physical event of a kind here, which acts as one would. Only with YAM_TEST_PHYSICAL=1 in the helper's own environment,
+# which the broker never sets; without it the op does not exist.
+TEST_PHYSICAL = os.environ.get("YAM_TEST_PHYSICAL") == "1"
+
+class XGenericEventCookie(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("extension", c_int), ("evtype", c_int), ("cookie", c_uint), ("data", c_void_p)]
+class XIValuatorState(ctypes.Structure):
+    _fields_ = [("mask_len", c_int), ("mask", POINTER(ctypes.c_ubyte)), ("values", POINTER(ctypes.c_double))]
+class XIRawEvent(ctypes.Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("extension", c_int), ("evtype", c_int), ("time", c_ulong), ("deviceid", c_int), ("sourceid", c_int),
+                ("detail", c_int), ("flags", c_int), ("valuators", XIValuatorState), ("raw_values", POINTER(ctypes.c_double))]
+class XIDeviceInfo(ctypes.Structure):
+    _fields_ = [("deviceid", c_int), ("name", c_char_p), ("use", c_int), ("attachment", c_int), ("enabled", c_int),
+                ("num_classes", c_int), ("classes", c_void_p)]
+proto(x11.XGetEventData, c_int, c_void_p, POINTER(XGenericEventCookie))
+proto(x11.XFreeEventData, None, c_void_p, POINTER(XGenericEventCookie))
+if xi is not None:
+    proto(xi.XIQueryVersion, c_int, c_void_p, POINTER(c_int), POINTER(c_int))
+    proto(xi.XIQueryDevice, POINTER(XIDeviceInfo), c_void_p, c_int, POINTER(c_int))
+    proto(xi.XIFreeDeviceInfo, None, POINTER(XIDeviceInfo))
+    proto(xi.XISelectEvents, c_int, c_void_p, Window, POINTER(XIEventMask), c_int)
+
+def physical_kind(evtype, detail):
+    """What a person did, by kind only: buttons 4 to 7 are a wheel's (scroll). Never which key or button."""
+    if evtype == XI_RAW_KEY_PRESS:
+        return "key"
+    if evtype == XI_RAW_BUTTON_PRESS:
+        return "scroll" if 4 <= detail <= 7 else "button"
+    if evtype == XI_RAW_MOTION:
+        return "motion"
+    return None
+
+def on_physical(kind, now=None):
+    """One event of a person's hand: the grace period starts again, a running batch stops at its next checkpoint, and
+    the owner hears of it, at most every PHYSICAL_EVERY_S."""
+    now = time.time() if now is None else now
+    PHYSICAL["last"] = now
+    PHYSICAL["seen"] = True
+    if now - PHYSICAL["said"] >= PHYSICAL_EVERY_S:
+        PHYSICAL["said"] = now
+        say({"event": "physical", "kind": kind, "at": int(now * 1000)})
+
+def on_raw(evtype, sourceid, detail, now=None):
+    """A raw event: a person's when its source is neither an XTEST device (injected, ours or another client's) nor a
+    master (no device of its own). Answers its kind, or None when it is not a person's."""
+    if sourceid in PHYSICAL["xtest"] or sourceid in PHYSICAL["masters"]:
+        return None
+    kind = physical_kind(evtype, detail)
+    if kind is not None:
+        on_physical(kind, now)
+    return kind
+
+def person_busy(now=None):
+    """A person's hand since the batch began, or within the grace period: no agent event may be sent."""
+    now = time.time() if now is None else now
+    return PHYSICAL["seen"] or (PHYSICAL["last"] > 0 and now - PHYSICAL["last"] < PHYSICAL_GRACE_S)
+
+def test_hook(request):
+    """The injection-free stand-in (see TEST_PHYSICAL): an answer when the op is allowed here, None when it is not."""
+    if not TEST_PHYSICAL or request.get("op") != "physicalForTest":
+        return None
+    kind = request.get("kind")
+    if kind not in ("key", "button", "motion", "scroll"):
+        return {"id": request.get("id"), "ok": False, "error": "invalid", "message": "A physical event is a key, a button, a motion or a scroll."}
+    on_physical(kind)
+    return {"id": request.get("id"), "ok": True}
+
+def devices_verdict(devices):
+    """Whether a person's hand can be told apart, from the server's devices ((id, name, use) each): (watching, reason,
+    the XTEST devices, the masters). Xvfb's own keyboard and mouse are slaves nothing feeds."""
+    xtest = set(d for d, name, use in devices if "XTEST" in name)
+    masters = set(d for d, name, use in devices if use in (XI_MASTER_POINTER, XI_MASTER_KEYBOARD))
+    slaves = [name for d, name, use in devices if use in (XI_SLAVE_POINTER, XI_SLAVE_KEYBOARD) and "XTEST" not in name]
+    fed = [name for name in slaves if not name.startswith("Xvfb ")]
+    if not fed and slaves:
+        return False, "This X server (Xvfb) has no keyboard or pointer of its own, so a person's hand is not detectable here.", xtest, masters
+    if not fed:
+        return False, "This X server has no keyboard or pointer of its own," + NOT_DETECTABLE, xtest, masters
+    return True, None, xtest, masters
+
+def list_devices():
+    count = c_int()
+    info = xi.XIQueryDevice(dpy, XI_ALL_DEVICES_ID, byref(count))
+    if not info:
+        return []
+    try:
+        return [(info[i].deviceid, (info[i].name or b"").decode("utf-8", "replace"), info[i].use) for i in range(count.value)]
+    finally:
+        xi.XIFreeDeviceInfo(info)
+
+def watch_physical():
+    """Start hearing a person's hand (CA-D04): raw key presses, button presses and motion from every master's devices,
+    selected on the root. Answers whether a person's input can be told from injected input here, and why not."""
+    def no(reason):
+        return {"ok": True, "watching": False, "reason": reason}
+    if PHYSICAL["watching"]:
+        return {"ok": True, "watching": True}
+    if xi is None:
+        return no("The XInput client library (libXi.so.6) is not installed," + NOT_DETECTABLE)
+    opcode, first_event, first_error = c_int(), c_int(), c_int()
+    if not x11.XQueryExtension(dpy, b"XInputExtension", byref(opcode), byref(first_event), byref(first_error)):
+        return no("This X server has no XInput extension," + NOT_DETECTABLE)
+    major, minor = c_int(2), c_int(2)
+    ERRORS.clear()
+    if xi.XIQueryVersion(dpy, byref(major), byref(minor)) != 0 or (major.value, minor.value) < (2, 1):
+        return no("This X server's XInput is older than 2.1, which reports a person's input while another program holds the keyboard or mouse," + NOT_DETECTABLE)
+    watching, reason, xtest, masters = devices_verdict(list_devices())
+    if not watching:
+        return no(reason)
+    bits = (ctypes.c_ubyte * 4)()
+    for evtype in (XI_RAW_KEY_PRESS, XI_RAW_BUTTON_PRESS, XI_RAW_MOTION):
+        bits[evtype >> 3] |= 1 << (evtype & 7)
+    mask = XIEventMask(XI_ALL_MASTER_DEVICES_ID, 4, ctypes.cast(bits, POINTER(ctypes.c_ubyte)))
+    ERRORS.clear()
+    xi.XISelectEvents(dpy, root, byref(mask), 1)
+    x11.XSync(dpy, 0)
+    if ERRORS:
+        return no("The X server refused to report raw input to Yam," + NOT_DETECTABLE)
+    PHYSICAL.update(watching=True, opcode=opcode.value, xtest=xtest, masters=masters)
+    return {"ok": True, "watching": True}
+
+def on_generic(event):
+    """An XInput 2 event the pump read: a raw event's source and kind, its data freed."""
+    cookie = ctypes.cast(byref(event), POINTER(XGenericEventCookie)).contents
+    if cookie.extension != PHYSICAL["opcode"] or not x11.XGetEventData(dpy, byref(cookie)):
+        return
+    try:
+        if cookie.evtype in (XI_RAW_KEY_PRESS, XI_RAW_BUTTON_PRESS, XI_RAW_MOTION) and cookie.data:
+            raw = ctypes.cast(cookie.data, POINTER(XIRawEvent)).contents
+            on_raw(raw.evtype, raw.sourceid, raw.detail)
+    finally:
+        x11.XFreeEventData(dpy, byref(cookie))
+# ── end of a person's hand ──────────────────────────────────────────────────
+
 def chord_pressed():
     pressed = False
     while x11.XPending(dpy) > 0:
@@ -1826,6 +1979,8 @@ def chord_pressed():
         x11.XNextEvent(dpy, byref(event))
         if event.type == 2 and event.xkey.keycode == ESCAPE_KC and (event.xkey.state & CHORD_MASK) == CHORD_MASK:
             pressed = True
+        elif event.type == GENERIC_EVENT and PHYSICAL["opcode"] is not None:
+            on_generic(event)  # a person's hand (CC-16)
         elif event.type in (SELECTION_REQUEST, SELECTION_CLEAR, SELECTION_NOTIFY):
             on_x_event(ctypes.cast(byref(event), POINTER(XAnyEvent)).contents)  # the clipboard (CA-D06)
     return pressed
@@ -1897,7 +2052,13 @@ def pump(timeout=0.0):
                     let_go_of_drag()  # a held button after a move goes back first, and lets go there (design §12.1)
                     say({"id": request.get("id"), "ok": True, "released": release_all()})
                 else:
-                    QUEUE.append(request)
+                    # The injection-free stand-in for a person's hand, there only with YAM_TEST_PHYSICAL=1 (CA-D04): read
+                    # here, as a cancel is, so it lands in a running batch; without the variable it is queued, unknown.
+                    hooked = test_hook(request)
+                    if hooked is not None:
+                        say(hooked)
+                    else:
+                        QUEUE.append(request)
     if x11.XPending(dpy) > 0 and chord_pressed():
         STOP["why"] = "chord"
         on_chord()
@@ -1925,6 +2086,8 @@ def checkpoint():
         raise Abandon("ACCESS_STOPPED", "Agents were stopped by a person. Nothing more was sent.")
     if CONTROL["cancel"] or (RUNNING[0] is not None and RUNNING[0] in CANCELLED):
         raise Abandon("CANCELLED", "Cancelled. Nothing more was sent.")
+    if person_busy():
+        raise Abandon("CONTROL_BUSY", PERSON_REASON)  # a person's hand: before the batch's first event, or its next (CC-16)
 
 def pause(ms):
     until = time.time() + ms / 1000.0
@@ -2646,6 +2809,7 @@ def run_batch(request):
         return {"ok": False, "error": "invalid", "message": "A batch is one to %d events." % MAX_EVENTS}
     CONTROL["cancel"] = False  # an unnamed cancel is for the batch it lands in; a named one waits for its run
     RUNNING[0] = request.get("id")
+    PHYSICAL["seen"] = False  # a person's hand from now on stops this batch; before it, the grace period judges (CC-16)
     if STOP["why"] is not None and not stopped_by_file():
         STOP["why"] = None  # a signal stops the batch it lands in; the file says whether agents are still stopped
     outcomes = []
@@ -2670,7 +2834,7 @@ def run_batch(request):
             failed = dict({"index": index, "type": kind, "status": "refused", "code": refusal.code, "reason": refusal.reason}, **refusal.extra)
             outcomes.append(failed)
         except Abandon as gone:
-            failed = {"index": index, "type": kind, "status": "refused" if gone.code == "ACCESS_STOPPED" else "failed", "code": gone.code, "reason": gone.reason}
+            failed = {"index": index, "type": kind, "status": "refused" if gone.code in ("ACCESS_STOPPED", "CONTROL_BUSY") else "failed", "code": gone.code, "reason": gone.reason}
             outcomes.append(failed)
         except Exception as error:  # an answer for every event, never a dead pipe
             failed = {"index": index, "type": kind, "status": "failed", "code": "DRIVER_FAILED", "reason": "The display helper could not do that (%s)." % type(error).__name__}
@@ -2816,6 +2980,8 @@ def answer(request):
                 result = {"ok": True, "window": window, "decoration": on_frame}
         elif op == "grabStop":
             result = dict(grab_stop(), ok=True)
+        elif op == "watchPhysical":
+            result = watch_physical()
         elif op == "clipboard":
             result = clipboard_write(request.get("text")) if request.get("action") == "write" else clipboard_read()
         elif op == "windowStatus":
@@ -2845,6 +3011,8 @@ while True:
         why = None
         if not PRESSED_BUTTONS:
             HOLD["idle"] = None
+        elif PHYSICAL["seen"]:
+            why = "person"  # a person's hand while a button is held across calls lets go of it (CC-16; CA-K11)
         elif time.time() - LAST_REQUEST[0] >= HOLD["idle"]:
             why = "idle"
         elif stopped_by_file():

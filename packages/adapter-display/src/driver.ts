@@ -19,8 +19,9 @@
  * - `grabStop(onStop)` takes no chord: the chord is the contract's
  *   (`STOP_CHORD`), the same for every driver and every person.
  * - `close()`: a driver owns a helper process, and its owner ends it.
- * - `watchPhysical` is left out: it is P1 (CA-D04), and nothing in this
- *   wave would call it.
+ * - `watchPhysical(onPhysical)` takes no signal: it lasts as long as the
+ *   driver, which `close` ends, and answers whether a person's input can be
+ *   told apart here (CA-D04).
  * - The clipboard, windows and the element at a point (CA-D06) are four
  *   optional methods rather than §13.1's one `clipboard`: `clipboard`,
  *   `windowStatus`, `changeWindow` and `elementAt`. Each change is read back
@@ -156,6 +157,24 @@ export interface StopChord {
   readonly reason?: string;
 }
 
+/**
+ * A person's hand on this computer's keyboard or pointer (CC-16; CA-D04): an
+ * event the platform reports as physical, not injected — X11's XInput 2 raw
+ * events from a device other than XTEST, macOS's events without Yam's stamp.
+ * What was pressed is never said, only its kind.
+ */
+export interface PhysicalInput {
+  readonly kind: "key" | "button" | "motion" | "scroll";
+  /** When, in ms since the epoch, as the helper saw it. */
+  readonly at: number;
+}
+
+/** Whether a driver can tell a person's input from injected input here, and why not, in a person's words. */
+export type PhysicalWatch = { readonly watching: true } | { readonly watching: false; readonly reason: string };
+
+/** How long agent input stays paused after a person's last physical event (design §8, CC-16). */
+export const PHYSICAL_GRACE_MS = 3_000;
+
 /** Why an event was refused or failed, as the outcome's `code`. */
 export const OUTCOME_CODES = {
   outOfScope: "OUT_OF_SCOPE",
@@ -172,6 +191,8 @@ export const OUTCOME_CODES = {
   /** An `up` with that button not down: nothing to let go of (CA-K11). */
   notHeld: "NOT_HELD",
   cancelled: "CANCELLED",
+  /** A person used this computer's keyboard or pointer during the batch or within the grace period (CC-16). */
+  person: "CONTROL_BUSY",
   offDisplay: "OFF_DISPLAY",
   /** A window manager's state (minimised, maximised) asked for where no window manager runs (CA-D06). */
   noWindowManager: "NO_WINDOW_MANAGER",
@@ -242,6 +263,14 @@ export interface DisplayDriver extends FrameSource {
   hitTest(point: DisplayPoint): Promise<HitTest>;
   pointer(): Promise<DisplayPoint>;
   grabStop?(onStop: () => void): Promise<StopChord>;
+  /**
+   * Start reporting a person's physical input (CC-16; CA-D04), until `close`.
+   * The helper itself stops a batch at the first physical event, releasing
+   * what it pressed, and refuses one within PHYSICAL_GRACE_MS of the last,
+   * each with the `person` code; `onPhysical` hears of each, at most every
+   * 100 ms. Answers whether it can tell them apart here, and why not.
+   */
+  watchPhysical?(onPhysical: (input: PhysicalInput) => void): Promise<PhysicalWatch>;
   /** The clipboard's text, read or replaced (CA-D06). A write is read back by the caller. */
   clipboard?(op: ClipboardOp): Promise<ClipboardState>;
   /** A window's bounds and state now, by id, minimised ones included (CA-D06). */

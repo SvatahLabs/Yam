@@ -30,7 +30,7 @@ import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync
 import { join } from "node:path";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
 import type { HitElement } from "@svatah/yam-surface";
-import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
+import { OUTCOME_CODES, type ClipboardOp, type ClipboardState, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PhysicalInput, type PhysicalWatch, type PointerButtonName, type Released, type StopChord, type WindowChange, type WindowChanged, type WindowStatus } from "../driver.js";
 import type { GuardSet } from "../scope.js";
 import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
 import { Helper, HelperGone } from "./helper-process.js";
@@ -82,6 +82,13 @@ export interface X11DriverOptions {
    * letting go, and the person is told, in words, what may be held.
    */
   readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+  /**
+   * Tests only: the helper is started with YAM_TEST_PHYSICAL=1, so its
+   * injection-free stand-in for a person's hand (`physicalForTest`) exists
+   * (CA-D04). Xvfb has no device a person moves, and XTEST is what is not a
+   * person. The broker never sets it.
+   */
+  readonly testPhysical?: boolean;
 }
 
 export interface X11Hello {
@@ -105,12 +112,13 @@ export interface X11Hello {
 }
 
 /** The environment the helper gets: the display, an X authority if there is one, and a plain locale and path. */
-function helperEnvironment(display: string | undefined): NodeJS.ProcessEnv {
+function helperEnvironment(display: string | undefined, testPhysical = false): NodeJS.ProcessEnv {
   return {
     ...(display === undefined ? {} : { DISPLAY: display }),
     ...(process.env["XAUTHORITY"] === undefined ? {} : { XAUTHORITY: process.env["XAUTHORITY"] }),
     LANG: "C.UTF-8",
     PATH: "/usr/bin:/bin",
+    ...(testPhysical ? { YAM_TEST_PHYSICAL: "1" } : {}),
   };
 }
 
@@ -120,6 +128,8 @@ export class X11Driver implements DisplayDriver {
   private starting: Promise<Helper> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
   private stopListener: (() => void) | undefined;
+  /** Told of a person's hand, at most every 100 ms, as the helper says (CC-16). */
+  private physicalListener: ((input: PhysicalInput) => void) | undefined;
   /** A replacement helper letting go of what a hung or dead one held, while it runs. */
   private lettingGo: Promise<unknown> | undefined;
   /** What each replacement let go of, for a test to read. */
@@ -230,7 +240,7 @@ export class X11Driver implements DisplayDriver {
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
       };
       const child = spawn(python, ["-I", "-c", helperProgram(this.options.script ?? X11_HELPER), JSON.stringify(config)], {
-        env: helperEnvironment(this.display),
+        env: helperEnvironment(this.display, this.options.testPhysical === true),
         cwd: "/",
         stdio: ["pipe", "pipe", "pipe"],
       });
@@ -242,6 +252,11 @@ export class X11Driver implements DisplayDriver {
       });
       helper.onEvent = (event) => {
         if (event["event"] === "stop-chord") this.stopListener?.();
+        if (event["event"] === "physical") {
+          // A person's hand (CC-16): its kind and when, never which key; the helper has already stopped any batch.
+          const kind = event["kind"];
+          if (kind === "key" || kind === "button" || kind === "motion" || kind === "scroll") this.physicalListener?.({ kind, at: Number(event["at"]) });
+        }
         // Whatever the helper let go of of its own accord — a bound, a stop — nothing is held any more (CA-K11).
         if (event["event"] === "stop-chord" || event["event"] === "stopped" || event["event"] === "let-go") this.holding = undefined;
       };
@@ -310,6 +325,24 @@ export class X11Driver implements DisplayDriver {
     this.stopListener = onStop;
     const answer = await this.ask({ op: "grabStop" });
     return { registered: answer["registered"] === true, ...(typeof answer["reason"] === "string" ? { reason: answer["reason"] } : {}) };
+  }
+
+  /**
+   * Hear a person's hand (CC-16; CA-D04): XInput 2 raw events whose source is
+   * not an XTEST device. The helper itself stops a batch at one and refuses
+   * batches for PHYSICAL_GRACE_MS after the last, `CONTROL_BUSY`, and lets go
+   * of a button held across calls; this only tells the listener.
+   */
+  async watchPhysical(onPhysical: (input: PhysicalInput) => void): Promise<PhysicalWatch> {
+    this.physicalListener = onPhysical;
+    const answer = await this.ask({ op: "watchPhysical" });
+    if (answer["watching"] === true) return { watching: true };
+    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "Yam cannot tell a person's hand from its own input here." };
+  }
+
+  /** Tests only, with `testPhysical`: one physical event of a kind, as the helper's injection-free stand-in acts on it (CA-D04). */
+  async physicalForTest(kind: PhysicalInput["kind"]): Promise<void> {
+    await this.ask({ op: "physicalForTest", kind });
   }
 
   run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
