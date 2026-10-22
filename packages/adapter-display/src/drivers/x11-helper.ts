@@ -344,6 +344,184 @@ if xext is not None and server_shape:
     _sev, _ser = c_int(), c_int()
     have_shape = bool(xext.XShapeQueryExtension(dpy, byref(_sev), byref(_ser)))
 
+# ── a table's requests sent together (W3A-90) ─────────────────────────────
+# Xlib waits for each reply before it sends the next request, and a table is several requests a window: 3,500 windows,
+# or 50 under openbox (3,900 of the server's windows), took 0.5 to 2 s in round trips. XCB sends a batch and then reads
+# the replies. It runs on Xlib's own connection, so a capture's grab holds for it too; without the XCB libraries each
+# request is asked on its own, as before.
+xcb = lib("libxcb.so.1")
+x11xcb = lib("libX11-xcb.so.1")
+xcbshape = lib("libxcb-shape.so.0")
+u8, u16, u32, i16 = ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_int16
+class Cookie(ctypes.Structure):
+    _fields_ = [("sequence", c_uint)]
+class TreeReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("pad0", u8), ("sequence", u16), ("length", u32), ("root", u32), ("parent", u32),
+                ("children_len", u16), ("pad1", u8 * 14)]
+class AttrsReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("backing_store", u8), ("sequence", u16), ("length", u32), ("visual", u32), ("class_", u16),
+                ("bit_gravity", u8), ("win_gravity", u8), ("backing_planes", u32), ("backing_pixel", u32), ("save_under", u8),
+                ("map_is_installed", u8), ("map_state", u8), ("override_redirect", u8), ("colormap", u32), ("all_event_masks", u32),
+                ("your_event_mask", u32), ("do_not_propagate_mask", u16), ("pad0", u8 * 2)]
+class GeometryReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("depth", u8), ("sequence", u16), ("length", u32), ("root", u32), ("x", i16), ("y", i16),
+                ("width", u16), ("height", u16), ("border_width", u16), ("pad0", u8 * 2)]
+class PropertyReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("format", u8), ("sequence", u16), ("length", u32), ("type", u32), ("bytes_after", u32),
+                ("value_len", u32), ("pad0", u8 * 12)]
+class TranslateReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("same_screen", u8), ("sequence", u16), ("length", u32), ("child", u32), ("dst_x", i16), ("dst_y", i16)]
+class ExtentsReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("pad0", u8), ("sequence", u16), ("length", u32), ("bounding_shaped", u8), ("clip_shaped", u8),
+                ("pad1", u8 * 2), ("bx", i16), ("by", i16), ("bw", u16), ("bh", u16), ("cx", i16), ("cy", i16), ("cw", u16), ("ch", u16)]
+class RectanglesReply(ctypes.Structure):
+    _fields_ = [("response_type", u8), ("ordering", u8), ("sequence", u16), ("length", u32), ("rectangles_len", u32), ("pad0", u8 * 20)]
+XCB = None
+if xcb is not None and x11xcb is not None and os.environ.get("YAM_X11_ONE_BY_ONE") != "1":
+    try:
+        libc = ctypes.CDLL(None)
+        proto(libc.free, None, c_void_p)
+        proto(x11xcb.XGetXCBConnection, c_void_p, c_void_p)
+        for _name, _args in (("query_tree", [u32]), ("get_window_attributes", [u32]), ("get_geometry", [u32]),
+                             ("get_property", [u8, u32, u32, u32, u32, u32]), ("translate_coordinates", [u32, u32, i16, i16])):
+            proto(getattr(xcb, "xcb_" + _name), Cookie, c_void_p, *_args)
+        for _name, _reply in (("query_tree", TreeReply), ("get_window_attributes", AttrsReply), ("get_geometry", GeometryReply),
+                              ("get_property", PropertyReply), ("translate_coordinates", TranslateReply)):
+            proto(getattr(xcb, "xcb_%s_reply" % _name), POINTER(_reply), c_void_p, Cookie, POINTER(c_void_p))
+        proto(xcb.xcb_query_tree_children, POINTER(u32), POINTER(TreeReply))
+        proto(xcb.xcb_get_property_value, c_void_p, POINTER(PropertyReply))
+        if xcbshape is not None:
+            proto(xcbshape.xcb_shape_query_extents, Cookie, c_void_p, u32)
+            proto(xcbshape.xcb_shape_query_extents_reply, POINTER(ExtentsReply), c_void_p, Cookie, POINTER(c_void_p))
+            proto(xcbshape.xcb_shape_get_rectangles, Cookie, c_void_p, u32, u8)
+            proto(xcbshape.xcb_shape_get_rectangles_reply, POINTER(RectanglesReply), c_void_p, Cookie, POINTER(c_void_p))
+            proto(xcbshape.xcb_shape_get_rectangles_rectangles, POINTER(XRectangle), POINTER(RectanglesReply))
+        XCB = x11xcb.XGetXCBConnection(dpy) or None
+    except (AttributeError, OSError):
+        XCB = None
+
+def pipelined(send, read, items):
+    """Each item's request sent, then every reply read in turn: a pointer to it, or None where the server answered with an
+    error (a window gone). The caller frees them (free_all) once it has read them."""
+    x11.XFlush(dpy)
+    cookies = [send(item) for item in items]
+    replies = []
+    for cookie in cookies:
+        error = c_void_p()
+        reply = read(XCB, cookie, byref(error))
+        if error.value:
+            libc.free(error)
+        replies.append(reply if reply else None)
+    return replies
+
+def free_all(replies):
+    for reply in replies:
+        if reply:
+            libc.free(ctypes.cast(reply, c_void_p))
+
+class Attrs:
+    """A window's attributes and geometry, as Xlib's XWindowAttributes gives the walk them."""
+    __slots__ = ("x", "y", "width", "height", "border_width", "depth", "class_", "map_state", "override_redirect")
+
+def many_children(windows):
+    """children() of each window: its children bottom first and its parent, or ([], 0)."""
+    if XCB is None:
+        return [children(window) for window in windows]
+    replies = pipelined(lambda w: xcb.xcb_query_tree(XCB, w), xcb.xcb_query_tree_reply, windows)
+    try:
+        out = []
+        for reply in replies:
+            if reply is None:
+                out.append(([], 0))
+                continue
+            n = reply.contents.children_len
+            kids = xcb.xcb_query_tree_children(reply)
+            out.append(([kids[i] for i in range(n)], reply.contents.parent))
+        return out
+    finally:
+        free_all(replies)
+
+def many_attributes(windows):
+    """attributes() of each window, or None where it is gone."""
+    if XCB is None:
+        return [attributes(window) for window in windows]
+    both = pipelined(lambda w: xcb.xcb_get_window_attributes(XCB, w), xcb.xcb_get_window_attributes_reply, windows)
+    sizes = pipelined(lambda w: xcb.xcb_get_geometry(XCB, w), xcb.xcb_get_geometry_reply, windows)
+    try:
+        out = []
+        for a, g in zip(both, sizes):
+            if a is None or g is None:
+                out.append(None)
+                continue
+            one, a, g = Attrs(), a.contents, g.contents
+            one.x, one.y, one.width, one.height, one.border_width, one.depth = g.x, g.y, g.width, g.height, g.border_width, g.depth
+            one.class_, one.map_state, one.override_redirect = a.class_, a.map_state, a.override_redirect
+            out.append(one)
+        return out
+    finally:
+        free_all(both)
+        free_all(sizes)
+
+def many_props(asks):
+    """prop() for each (window, atom, kind, length)."""
+    if XCB is None:
+        return [prop(window, name_atom, kind, length) for window, name_atom, kind, length in asks]
+    replies = pipelined(lambda ask: xcb.xcb_get_property(XCB, 0, ask[0], ask[1], ask[2], 0, ask[3]), xcb.xcb_get_property_reply, asks)
+    try:
+        out = []
+        for reply in replies:
+            # As Xlib's: nothing for no such property; an empty value for one of another type than asked.
+            if reply is None or reply.contents.type == 0:
+                out.append(None)
+                continue
+            fmt, n = reply.contents.format, reply.contents.value_len
+            data = xcb.xcb_get_property_value(reply)
+            if fmt == 32:
+                values = ctypes.cast(data, POINTER(u32))
+                out.append([values[i] for i in range(n)])
+            elif fmt == 8:
+                out.append(ctypes.string_at(data, n) if n else b"")
+            else:
+                out.append(None)
+        return out
+    finally:
+        free_all(replies)
+
+def many_absolute(windows):
+    """absolute() of each window: its inside corner on the root, (0, 0) where it is gone, as Xlib leaves it."""
+    if XCB is None:
+        return [absolute(window) for window in windows]
+    replies = pipelined(lambda w: xcb.xcb_translate_coordinates(XCB, w, root, 0, 0), xcb.xcb_translate_coordinates_reply, windows)
+    try:
+        return [(r.contents.dst_x, r.contents.dst_y) if r is not None else (0, 0) for r in replies]
+    finally:
+        free_all(replies)
+
+def many_shapes(asks):
+    """bounding_shape() of each (window, ox, oy)."""
+    if XCB is None or xcbshape is None or not server_shape:
+        return [bounding_shape(window, ox, oy) for window, ox, oy in asks]
+    extents = pipelined(lambda ask: xcbshape.xcb_shape_query_extents(XCB, ask[0]), xcbshape.xcb_shape_query_extents_reply, asks)
+    try:
+        shaped = [ask for ask, e in zip(asks, extents) if e is not None and e.contents.bounding_shaped]
+        rects = pipelined(lambda ask: xcbshape.xcb_shape_get_rectangles(XCB, ask[0], 0), xcbshape.xcb_shape_get_rectangles_reply, shaped)  # ShapeBounding
+    finally:
+        free_all(extents)
+    try:
+        parts = {}
+        for (window, ox, oy), reply in zip(shaped, rects):
+            if reply is None:
+                parts[window] = False
+                continue
+            n, r = reply.contents.rectangles_len, xcbshape.xcb_shape_get_rectangles_rectangles(reply)
+            parts[window] = [{"x": ox + r[i].x, "y": oy + r[i].y, "width": r[i].width, "height": r[i].height} for i in range(n)]
+        out = []
+        for (window, _ox, _oy), e in zip(asks, extents):
+            out.append(False if e is None else parts.get(window) if e.contents.bounding_shaped else None)
+        return out
+    finally:
+        free_all(rects)
+
 def atom(name):
     return x11.XInternAtom(dpy, name.encode(), 0)
 A_WM_STATE = atom("WM_STATE")
@@ -505,14 +683,15 @@ def identity(pid):
         one["ancestors"] = chain
     return one
 
-def opaque(window, attrs):
+def opaque(window, attrs, asked=None):
     if attrs.depth == 32:
         return False
-    value = prop(window, A_OPACITY)
+    value = (asked or ONE_BY_ONE).prop(window, A_OPACITY)
     return not (value and value[0] < 0xFFFFFFFF)
 
-def title(window):
-    raw = prop(window, A_NET_NAME, A_UTF8) or prop(window, A_WM_NAME)
+def title(window, asked=None):
+    ask = asked or ONE_BY_ONE
+    raw = ask.prop(window, A_NET_NAME, A_UTF8) or ask.prop(window, A_WM_NAME)
     if isinstance(raw, bytes):
         return raw.decode("utf-8", "replace")
     return None
@@ -555,7 +734,7 @@ def by_wm(window, wm, owners):
     mine, theirs = owners.of(window), wm["owner"]
     return mine is not None and theirs is not None and mine["pid"] == theirs["pid"] and mine.get("start") == theirs.get("start")
 
-def walk(top, wm, visible, owners):
+def walk(top, wm, visible, owners, asked=None):
     """One walk of a top-level's windows (W3A-11): the application's window, and the viewable windows inside the top-level
     that a client made other than the one whose part they are in, outermost first, with their attributes. In a window
     manager's frame — a top-level the manager made — the application's window is the one of another client
@@ -563,6 +742,7 @@ def walk(top, wm, visible, owners):
     application's. Any client may make a child of any window: one another client made is walked in turn, against its own
     client, so a third's inside it is found too. WM_STATE is read only on a window another client made, so a frame's own
     windows cost one request each. For a window not on the screen, only the application's window is looked for."""
+    ask = asked or ONE_BY_ONE
     client = None if by_wm(top, wm, owners) else top
     if client is not None and not visible:
         return client, []
@@ -571,25 +751,25 @@ def walk(top, wm, visible, owners):
     while pending:
         beat()  # a frame is dozens of windows, and each a request: slow while the window manager is busy, not hung
         window, home = pending.pop()
-        for kid in children(window)[0]:
+        for kid in ask.children(window)[0]:
             if base_of(kid) == home:
                 pending.append((kid, home))
-            elif client is None and prop(kid, A_WM_STATE) is not None:
+            elif client is None and ask.prop(kid, A_WM_STATE) is not None:
                 client = kid
                 if not visible:
                     return client, foreign
                 pending.append((kid, base_of(kid)))
             elif visible:
-                attrs = attributes(kid)
+                attrs = ask.attributes(kid)
                 if attrs is None or attrs.map_state != 2 or attrs.class_ == 2:
                     continue  # not on the screen; or InputOnly, which has no pixels and only InputOnly children
                 foreign.append((kid, attrs))
                 pending.append((kid, base_of(kid)))
     return (client or top), foreign
 
-def outer(window, attrs):
+def outer(window, attrs, asked=None):
     """A window's box on the screen, its border included: the border is the window's own, drawn and hit as part of it."""
-    x, y = absolute(window)  # its inside corner
+    x, y = (asked or ONE_BY_ONE).absolute(window)  # its inside corner
     bw = attrs.border_width
     return {"x": x - bw, "y": y - bw, "width": attrs.width + 2 * bw, "height": attrs.height + 2 * bw}
 
@@ -626,12 +806,12 @@ def bounding_shape(window, ox, oy):
         if rects:
             x11.XFree(rects)
 
-def embedded_of(foreign, box, owners):
+def embedded_of(foreign, box, owners, asked=None):
     """The windows another client made inside a top-level, as the design's EmbeddedWindow: each box with its border,
     clipped to the top-level, and its owner. One of depth 32 may blend with what is under it."""
     found = []
     for window, attrs in foreign:
-        part = clip(outer(window, attrs), box)
+        part = clip(outer(window, attrs, asked), box)
         if part is None:
             continue
         one = {"id": hexid(window), "box": part, "opaque": attrs.depth != 32}
@@ -641,20 +821,23 @@ def embedded_of(foreign, box, owners):
         found.append(one)
     return found
 
-def row_of(top, attrs, wm, owners, with_titles=False):
-    """One top-level window as the design's WindowInfo; None when its application's window is gone."""
+def row_of(top, attrs, wm, owners, with_titles=False, asked=None, walked=None, cattrs=None):
+    """One top-level window as the design's WindowInfo; None when its application's window is gone. A batched table
+    passes what it asked beforehand, its walk, and the application's window's attributes."""
+    ask = asked or ONE_BY_ONE
     visible = attrs.map_state == 2
-    client, foreign = walk(top, wm, visible, owners)
-    cattrs = attrs if client == top else attributes(client)
+    client, foreign = walked or walk(top, wm, visible, owners, ask)
+    if cattrs is None:
+        cattrs = attrs if client == top else ask.attributes(client)
     if cattrs is None:
         return None
     box = {"x": attrs.x, "y": attrs.y, "width": attrs.width + 2 * attrs.border_width, "height": attrs.height + 2 * attrs.border_width}
     row = {
         "id": hexid(client),
         # Border included: without a frame, a window's border is outside its inside box and is its own (W3A-11).
-        "bounds": box if client == top else outer(client, cattrs),
+        "bounds": box if client == top else outer(client, cattrs, ask),
         "overrideRedirect": bool(attrs.override_redirect),
-        "opaque": opaque(top, attrs) and (client == top or opaque(client, cattrs)),
+        "opaque": opaque(top, attrs, ask) and (client == top or opaque(client, cattrs, ask)),
         "visible": visible,
     }
     if client != top:
@@ -663,26 +846,26 @@ def row_of(top, attrs, wm, owners, with_titles=False):
     owner = owners.of(client)
     if owner is not None:
         row["owner"] = owner
-    transient = prop(client, A_TRANSIENT)
+    transient = ask.prop(client, A_TRANSIENT)
     if transient:
         row["transientFor"] = hexid(transient[0])
     if with_titles:
-        t = title(client)
+        t = title(client, ask)
         if t is not None:
             row["title"] = t
     if visible:
-        shape = bounding_shape(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width)
+        shape = ask.bounding_shape(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width)
         if shape is False:
             row["opaque"] = False  # shaped, and its shape cannot be read: never revealed
         elif shape is not None:
             row["shape"] = [part for part in (clip(one, box) for one in shape) if part is not None]
-        embedded = embedded_of(foreign, box, owners)
+        embedded = embedded_of(foreign, box, owners, ask)
         if embedded:
             row["embedded"] = embedded
     return row
 
-def table(with_titles=False):
-    """The top-level windows, bottom first, as the design's WindowInfo."""
+def table_one_by_one(with_titles=False):
+    """The top-level windows, bottom first, as the design's WindowInfo: each request asked on its own."""
     owners = Owners()
     wm = wm_client(owners)
     rows = []
@@ -692,6 +875,117 @@ def table(with_titles=False):
         if attrs is None or attrs.class_ == 2 or attrs.width <= 0 or attrs.height <= 0:
             continue
         row = row_of(top, attrs, wm, owners, with_titles)
+        if row is not None:
+            rows.append(row)
+    return rows
+
+class Asked:
+    """What a table asks of the server, asked beforehand in batches (W3A-90): the walk and row_of read it from here, and
+    anything not asked beforehand is asked on its own, so the table is the same either way."""
+    def __init__(self):
+        self.kids, self.attrs, self.props, self.corners, self.shapes = {}, {}, {}, {}, {}
+    def children(self, window):
+        return self.kids[window] if window in self.kids else children(window)
+    def attributes(self, window):
+        return self.attrs[window] if window in self.attrs else attributes(window)
+    def prop(self, window, name_atom, kind=AnyPropertyType):
+        key = (window, name_atom, kind)
+        return self.props[key] if key in self.props else prop(window, name_atom, kind)
+    def absolute(self, window):
+        return self.corners[window] if window in self.corners else absolute(window)
+    def bounding_shape(self, window, ox, oy):
+        key = (window, ox, oy)
+        return self.shapes[key] if key in self.shapes else bounding_shape(window, ox, oy)
+    def ask_children(self, windows):
+        windows = [w for w in dict.fromkeys(windows) if w not in self.kids]
+        self.kids.update(zip(windows, many_children(windows)))
+    def ask_attributes(self, windows):
+        windows = [w for w in dict.fromkeys(windows) if w not in self.attrs]
+        self.attrs.update(zip(windows, many_attributes(windows)))
+    def ask_props(self, asks):
+        asks = [a for a in dict.fromkeys(asks) if a not in self.props]
+        self.props.update(zip(asks, many_props([(w, a, kind, 1024) for w, a, kind in asks])))
+    def ask_absolute(self, windows):
+        windows = [w for w in dict.fromkeys(windows) if w not in self.corners]
+        self.corners.update(zip(windows, many_absolute(windows)))
+    def ask_shapes(self, asks):
+        asks = [a for a in dict.fromkeys(asks) if a not in self.shapes]
+        self.shapes.update(zip(asks, many_shapes(asks)))
+
+class OneByOne:
+    """Each request asked on its own, when it is needed."""
+    children, attributes, absolute, bounding_shape = staticmethod(children), staticmethod(attributes), staticmethod(absolute), staticmethod(bounding_shape)
+    @staticmethod
+    def prop(window, name_atom, kind=AnyPropertyType):
+        return prop(window, name_atom, kind)
+ONE_BY_ONE = OneByOne()
+
+def ask_walks(asked, tops, wm, owners):
+    """Every window the walks of these top-levels ((top, attrs) each) may read, asked level by level across them all:
+    each level's children together, then WM_STATE and the attributes of the windows another client made in it. A
+    superset of what walk() reads, which then reads it from asked."""
+    level = []
+    for top, attrs in tops:
+        visible = attrs.map_state == 2
+        seeking = by_wm(top, wm, owners)
+        if seeking or visible:
+            level.append((top, base_of(top), seeking, visible))
+    while level:
+        beat()
+        asked.ask_children([window for window, _home, _seeking, _visible in level])
+        others = [(kid, seeking, visible) for window, home, seeking, visible in level for kid in asked.kids[window][0] if base_of(kid) != home]
+        asked.ask_props([(kid, A_WM_STATE, AnyPropertyType) for kid, seeking, _visible in others if seeking])
+        asked.ask_attributes([kid for kid, _seeking, visible in others if visible])
+        below = []
+        for window, home, seeking, visible in level:
+            for kid in asked.kids[window][0]:
+                if base_of(kid) == home:
+                    below.append((kid, home, seeking, visible))
+                    continue
+                client = seeking and asked.props[(kid, A_WM_STATE, AnyPropertyType)] is not None
+                if not visible:
+                    continue  # a walk of a window not on the screen ends at its application's window
+                attrs = asked.attrs[kid]
+                if client or (attrs is not None and attrs.map_state == 2 and attrs.class_ != 2):
+                    # Under the application's window, WM_STATE is looked for only while none was found before it in
+                    # the walk's order, which this order is not: asked anyway, it costs one request.
+                    below.append((kid, base_of(kid), seeking, visible))
+        level = below
+
+def table(with_titles=False, one_by_one=False):
+    """The top-level windows, bottom first, as the design's WindowInfo. The server's requests are sent in batches, a
+    level of every walk at a time, then each piece of every row (W3A-90); one_by_one asks each on its own, as before."""
+    if one_by_one or XCB is None:
+        return table_one_by_one(with_titles)
+    owners = Owners()
+    wm = wm_client(owners)
+    asked = Asked()
+    listed = children(root)[0]
+    asked.ask_attributes(listed)
+    tops = [(top, asked.attrs[top]) for top in listed]
+    tops = [(top, attrs) for top, attrs in tops if not (attrs is None or attrs.class_ == 2 or attrs.width <= 0 or attrs.height <= 0)]
+    ask_walks(asked, tops, wm, owners)
+    walked = [(top, attrs, walk(top, wm, attrs.map_state == 2, owners, asked)) for top, attrs in tops]
+    asked.ask_attributes([client for top, _attrs, (client, _foreign) in walked if client != top])
+    clients = [(top, attrs, client, foreign, attrs if client == top else asked.attrs[client]) for top, attrs, (client, foreign) in walked]
+    clients = [one for one in clients if one[4] is not None]
+    asked.ask_absolute([client for top, _a, client, _f, _c in clients if client != top] +
+                       [window for top, attrs, _c, foreign, _ca in clients if attrs.map_state == 2 for window, _wa in foreign])
+    asks = []
+    for top, attrs, client, _f, cattrs in clients:
+        asks.append((client, A_TRANSIENT, AnyPropertyType))
+        if attrs.depth != 32:
+            asks.append((top, A_OPACITY, AnyPropertyType))
+        if client != top and cattrs.depth != 32:
+            asks.append((client, A_OPACITY, AnyPropertyType))
+        if with_titles:
+            asks += [(client, A_NET_NAME, A_UTF8), (client, A_WM_NAME, AnyPropertyType)]
+    asked.ask_props(asks)
+    asked.ask_shapes([(top, attrs.x + attrs.border_width, attrs.y + attrs.border_width) for top, attrs, _c, _f, _ca in clients if attrs.map_state == 2])
+    rows = []
+    for top, attrs, client, foreign, cattrs in clients:
+        beat()
+        row = row_of(top, attrs, wm, owners, with_titles, asked, (client, foreign), cattrs)
         if row is not None:
             rows.append(row)
     return rows
@@ -2496,7 +2790,7 @@ def answer(request):
         elif op == "run":
             result = run_batch(request)
         elif op == "windows":
-            result = {"ok": True, "windows": table(bool(request.get("titles")))}
+            result = {"ok": True, "windows": table(bool(request.get("titles")), bool(request.get("oneByOne")))}
         elif op == "monitors":
             result = {"ok": True, "monitors": monitors_now()}
         elif op == "capture":

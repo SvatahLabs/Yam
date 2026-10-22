@@ -93,8 +93,16 @@ describe.skipIf(!here.ready)(`masking and the guard beyond a window's box on X11
       const veil = await outApp!.ask<{ id: string; box: [number, number, number, number] }>({ op: "open", box: [veilBox.x, veilBox.y, veilBox.width, veilBox.height], inputOnly: true, overrideRedirect: true });
       note(`beyond the box ${where}\tplaced: main ${json(main.box)}, bordered ${json(bordered.box)} (border ${String(edge)}), child ${json(child.box)}, under ${json(under.box)}, shaped ${json(shaped.box)} with its hole at ${json(hole)}, wrapper ${json(wrapper.box)} around ${json(wrapped.box)}, InputOnly ${json(veil.box)}`);
 
-      // ── Masking: none of the canaries' pixels, counted, and the frame unchanged when they change colour ──
+      // ── The table asked in batches is the table asked one request at a time (W3A-90): frames, borders, a child of
+      // another client's, a shape, a wrapper, an InputOnly window, with their titles ──
       await bench.settle();
+      const ask = (request: Record<string, unknown>) => (bench.driver as unknown as { ask(r: Record<string, unknown>): Promise<Record<string, unknown>> }).ask(request);
+      const batched = (await ask({ op: "windows", titles: true }))["windows"];
+      const oneByOne = (await ask({ op: "windows", titles: true, oneByOne: true }))["windows"];
+      note(`table ${where}\tbatched and one by one: ${(batched as unknown[]).length} and ${(oneByOne as unknown[]).length} rows, ${JSON.stringify(batched) === JSON.stringify(oneByOne) ? "the same" : "different"}`);
+      expect(batched).toEqual(oneByOne);
+
+      // ── Masking: none of the canaries' pixels, counted, and the frame unchanged when they change colour ──
       const shoot = async (): Promise<{ png: Buffer; image: RawImage }> => {
         const taken = await takeFrame(bench.driver, limits, guard);
         return { png: taken.png, image: decodePng(taken.png) };
