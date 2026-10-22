@@ -20,12 +20,17 @@
  *   never *Allow*.
  *
  * A connection matches every entry its identity does; *Deny* wins, then
- * *Allow*, then *Ask*. A program no entry names is *Ask*.
+ * *Allow*, then *Ask*. A program no entry names is *Ask*. A paired agent is
+ * matched by its pairing, never by a name entry (W3B-32, the owner's answer
+ * of 2026-10-18): denying an impostor that gives the paired agent's exact
+ * name denied the paired agent too. Names fold as the views fold them
+ * (`foldName`, W3A-83), so a lookalike of a denied name is denied as well.
  */
 import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { NAME_NOT_ALLOWED, RUNS_CODE_NOT_ALLOWED, runsAnyCode, type KnownIdentity, type KnownProgram } from "@svatah/yam-contract";
+import { foldName } from "@svatah/yam-schema";
 
 /** Who a connection is, as a known program would name it. */
 export interface KnownSubject {
@@ -135,7 +140,7 @@ export async function knownFor(known: readonly KnownProgram[], subject: KnownSub
   for (const entry of known.map(asRead)) {
     const identity = entry.identity;
     if (identity.kind === "agent" && subject.paired !== undefined && identity.agent === subject.paired) matching.push(entry);
-    if (identity.kind === "name" && subject.declared !== undefined && identity.name.trim().toLowerCase() === subject.declared.trim().toLowerCase()) matching.push(entry);
+    if (identity.kind === "name" && subject.paired === undefined && subject.declared !== undefined && foldName(identity.name) === foldName(subject.declared)) matching.push(entry);
     if (identity.kind === "executable" && host !== undefined && identity.path === host) {
       /*
        * On macOS the signature is the identity as much as the path: an entry
