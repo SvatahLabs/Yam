@@ -63,6 +63,7 @@ function bind(name, signature) {
 bind('CGEventKeyboardSetUnicodeString', ['void', ['void*', 'unsigned long', 'void*']]);
 bind('CGEventSetIntegerValueField', ['void', ['void*', 'unsigned int', 'long long']]);
 bind('CGEventSetFlags', ['void', ['void*', 'unsigned long long']]);
+bind('CGEventSetType', ['void', ['void*', 'unsigned int']]);
 bind('CGEventPost', ['void', ['unsigned int', 'void*']]);
 bind('CGEventPostToPid', ['void', ['int', 'void*']]);
 bind('CGEventCreateScrollWheelEvent2', ['void*', ['void*', 'unsigned int', 'unsigned int', 'int', 'int', 'int']]);
@@ -506,6 +507,7 @@ function fakeKey(pid, kc, down) {
     if (PRESSED_KEYS.indexOf(kc) < 0) { delete KEY_PIDS[kc]; say({ r: 'k' + kc }); }
     notePressed();
   }
+  settleFlags();
 }
 var BUTTON_TYPES = { 1: [1, 2, 6, 0], 2: [25, 26, 27, 2], 3: [3, 4, 7, 1] }; // down, up, dragged, CGMouseButton
 function pointerNow() {
@@ -516,6 +518,31 @@ function mouseEvent(type, x, y, button) {
   var event = stamp($.CGEventCreateMouseEvent(SOURCE, type, $.CGPointMake(x, y), button));
   $.CGEventSetFlags(event, myFlags());
   return event;
+}
+/*
+ * What macOS keeps as the modifiers held (CGEventSourceFlagsState, which the
+ * helper reads to tell a person's held key) follows the events posted at the
+ * HID tap, and nothing posted to a process: a click with Control set it, and
+ * the key's release, posted to the application, left it set until the next
+ * HID event — so Control stayed held for the person after an agent's
+ * Control-click (wave 4, the guest's keyprobe). Every HID-tap post goes
+ * through hidPost, which keeps the modifiers it carried; settleFlags posts a
+ * bare flags-changed event with what is held now when that is less. Neither
+ * a null event nor anything posted to a process settles it.
+ */
+var MODIFIER_MASK = 0x1e0000; // Shift, Control, Option, Command: not Caps Lock
+var HID_FLAGS = [0];
+function hidPost(event, flags) {
+  HID_FLAGS[0] = flags & MODIFIER_MASK;
+  $.CGEventPost(0, event); // kCGHIDEventTap
+}
+function settleFlags() {
+  var want = myFlags();
+  if ((HID_FLAGS[0] & ~want & MODIFIER_MASK) === 0) return;
+  var event = stamp($.CGEventCreate(SOURCE));
+  $.CGEventSetType(event, 12); // kCGEventFlagsChanged, with no key's code
+  $.CGEventSetFlags(event, want);
+  hidPost(event, want);
 }
 function fakeButton(button, down, x, y) {
   LAST_BUTTON[0] = now();
@@ -534,7 +561,7 @@ function fakeButton(button, down, x, y) {
   }
   var event = mouseEvent(down ? types[0] : types[1], x, y, types[3]);
   $.CGEventSetIntegerValueField(event, 1, CLICK_STATE.count || 1); // kCGMouseEventClickState
-  $.CGEventPost(0, event); // kCGHIDEventTap
+  hidPost(event, myFlags());
   if (!down) {
     DRAGS = DRAGS.filter(function (one) { return one.button !== button; });
     var at = PRESSED_BUTTONS.indexOf(button);
@@ -549,7 +576,7 @@ function moveTo(x, y) {
   DRAGS.forEach(function (one) { if (one.origin[0] !== x || one.origin[1] !== y) one.moved = true; });
   // With a button down, a move is that button's drag, as the application expects it.
   var held = PRESSED_BUTTONS.length > 0 ? BUTTON_TYPES[PRESSED_BUTTONS[0]] : null;
-  $.CGEventPost(0, mouseEvent(held === null ? 5 : held[2], x, y, held === null ? 0 : held[3]));
+  hidPost(mouseEvent(held === null ? 5 : held[2], x, y, held === null ? 0 : held[3]), myFlags());
 }
 function scrollAt(direction) {
   var dy = direction === 'up' ? 1 : direction === 'down' ? -1 : 0;
@@ -557,7 +584,7 @@ function scrollAt(direction) {
   var event = $.CGEventCreateScrollWheelEvent2(SOURCE, 1, 2, dy, dx, 0); // a line per notch
   stamp(event);
   $.CGEventSetFlags(event, myFlags());
-  $.CGEventPost(0, event);
+  hidPost(event, myFlags());
 }
 function releaseAll(keep) {
   keep = keep || [];
@@ -566,14 +593,15 @@ function releaseAll(keep) {
   var letGo = LET_GO.filter(function (b) { return buttons.indexOf(b) < 0; });
   LET_GO = [];
   var at = pointerNow();
-  buttons.slice().reverse().forEach(function (b) { $.CGEventPost(0, mouseEvent(BUTTON_TYPES[b][1], at[0], at[1], BUTTON_TYPES[b][3])); });
+  buttons.slice().reverse().forEach(function (b) { hidPost(mouseEvent(BUTTON_TYPES[b][1], at[0], at[1], BUTTON_TYPES[b][3]), myFlags()); });
   keys.slice().reverse().forEach(function (kc) {
     var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
     $.CGEventSetFlags(event, 0);
-    if (KEY_PIDS[kc] !== undefined) $.CGEventPostToPid(KEY_PIDS[kc], event); else $.CGEventPost(0, event);
+    if (KEY_PIDS[kc] !== undefined) $.CGEventPostToPid(KEY_PIDS[kc], event); else hidPost(event, 0);
   });
   PRESSED_KEYS = [];
   KEY_PIDS = {};
+  settleFlags();
   PRESSED_BUTTONS = PRESSED_BUTTONS.filter(function (b) { return keep.indexOf(b) >= 0; });
   DRAGS = DRAGS.filter(function (one) { return keep.indexOf(one.button) >= 0; });
   if (PRESSED_BUTTONS.length === 0) HOLD.idle = null;
@@ -767,7 +795,7 @@ function letGoOfDrag(escape) {
       LET_GO.push(held.button);
       return;
     }
-    $.CGEventPost(0, mouseEvent(BUTTON_TYPES[held.button][2], held.origin[0], held.origin[1], BUTTON_TYPES[held.button][3]));
+    hidPost(mouseEvent(BUTTON_TYPES[held.button][2], held.origin[0], held.origin[1], BUTTON_TYPES[held.button][3]), myFlags());
     sleepMs(15);
     if (escape && !escaped) {
       escaped = true;
@@ -1097,21 +1125,26 @@ function letGoFor(note) {
   (note.drags || []).forEach(function (one) {
     var t = BUTTON_TYPES[one.button];
     if (!t || !one.origin) return;
-    $.CGEventPost(0, mouseEvent(t[2], one.origin[0], one.origin[1], t[3]));
+    hidPost(mouseEvent(t[2], one.origin[0], one.origin[1], t[3]), myFlags());
     sleepMs(15);
-    $.CGEventPost(0, mouseEvent(t[1], one.origin[0], one.origin[1], t[3]));
+    hidPost(mouseEvent(t[1], one.origin[0], one.origin[1], t[3]), myFlags());
   });
   var here = pointerNow();
   (note.buttons || []).forEach(function (b) {
     if ((note.drags || []).some(function (one) { return one.button === b; }) || !BUTTON_TYPES[b]) return;
-    $.CGEventPost(0, mouseEvent(BUTTON_TYPES[b][1], here[0], here[1], BUTTON_TYPES[b][3]));
+    hidPost(mouseEvent(BUTTON_TYPES[b][1], here[0], here[1], BUTTON_TYPES[b][3]), myFlags());
   });
   (note.keys || []).forEach(function (kc) {
     var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
     $.CGEventSetFlags(event, 0);
     var to = note.keyPids && note.keyPids[kc] !== undefined ? note.keyPids[kc] : null;
-    if (to) $.CGEventPostToPid(to, event); else $.CGEventPost(0, event);
+    if (to) $.CGEventPostToPid(to, event); else hidPost(event, 0);
   });
+  // What the other helper's clicks left as held, settled as its own release would have.
+  if ((note.keys || []).some(function (kc) { return FLAG[kc] !== undefined; })) {
+    HID_FLAGS[0] = MODIFIER_MASK;
+    settleFlags();
+  }
 }
 
 function register() {

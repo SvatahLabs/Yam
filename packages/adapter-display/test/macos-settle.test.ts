@@ -1,0 +1,81 @@
+/**
+ * After an agent's Control-click, macOS kept Control held (wave 4, the
+ * guest's keyprobe): what it keeps as held follows the events posted at the
+ * HID tap, and the key's release goes to the application. The helper posts a
+ * bare flags-changed event with what is held now when the last HID event
+ * carried more. Here the helper's program runs under a stand-in for the
+ * bridge that records what it posts at the HID tap: nothing reaches the Mac
+ * it runs on.
+ */
+import { describe, expect, it } from "vitest";
+import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
+
+type Posted = { type?: number; flags?: number };
+type HelperFns = { fakeKey: (pid: number, kc: number, down: boolean) => void; fakeButton: (button: number, down: boolean, x: number, y: number) => void; releaseAll: (keep?: number[]) => void };
+
+function helperRecording(): { helper: HelperFns; posted: Posted[] } {
+  const posted: Posted[] = [];
+  const inert: unknown = new Proxy(function () {}, {
+    get: (_target, key) => (key === Symbol.toPrimitive ? () => 0 : key === "isNil" ? () => true : inert),
+    apply: () => inert,
+    construct: () => inert as object,
+  });
+  const events = new Map<object, Posted>();
+  const event = (): object => {
+    const one = {};
+    events.set(one, {});
+    return one;
+  };
+  const calls: Record<string, (...args: unknown[]) => unknown> = {
+    CGEventCreate: event,
+    CGEventCreateKeyboardEvent: event,
+    CGEventCreateMouseEvent: event,
+    CGEventSetType: (e, type) => void (events.get(e as object)!.type = type as number),
+    CGEventSetFlags: (e, flags) => void (events.get(e as object)!.flags = flags as number),
+    CGEventPost: (_tap, e) => void posted.push({ ...events.get(e as object)! }),
+    CGEventPostToPid: () => undefined,
+  };
+  const bridge = new Proxy(function () {}, { get: (_target, key) => calls[key as string] ?? inert, apply: () => inert });
+  const objc = { import() {}, bindFunction() {}, registerSubclass() {}, deepUnwrap: () => [], unwrap: () => undefined, castRefToObject: () => inert };
+  const make = new Function("$", "ObjC", "Ref", `${MACOS_HELPER}\nreturn { fakeKey: fakeKey, fakeButton: fakeButton, releaseAll: releaseAll };`) as (bridge: unknown, objc: unknown, ref: () => unknown[]) => HelperFns;
+  return { helper: make(bridge, objc, () => []), posted };
+}
+
+const CONTROL = 59;
+const SHIFT = 56;
+const FLAGS_CHANGED = 12;
+
+describe("macOS's held modifiers are settled after a click that carried them (wave 4)", () => {
+  it("posts a bare flags-changed with nothing held once Control is let go after a Control-click", () => {
+    const { helper, posted } = helperRecording();
+    helper.fakeKey(7, CONTROL, true);
+    helper.fakeButton(1, true, 100, 100);
+    helper.fakeButton(1, false, 100, 100);
+    posted.length = 0;
+    helper.fakeKey(7, CONTROL, false);
+    expect(posted).toEqual([{ type: FLAGS_CHANGED, flags: 0 }]);
+  });
+
+  it("keeps what is still held: Shift, when Control goes first", () => {
+    const { helper, posted } = helperRecording();
+    helper.fakeKey(7, SHIFT, true);
+    helper.fakeKey(7, CONTROL, true);
+    helper.fakeButton(1, true, 100, 100);
+    helper.fakeButton(1, false, 100, 100);
+    posted.length = 0;
+    helper.fakeKey(7, CONTROL, false);
+    expect(posted).toEqual([{ type: FLAGS_CHANGED, flags: 0x20002 }]);
+  });
+
+  it("settles on releaseAll too, and posts nothing extra for keys that never met a HID event", () => {
+    const { helper, posted } = helperRecording();
+    helper.fakeKey(7, SHIFT, true);
+    helper.fakeKey(7, SHIFT, false);
+    expect(posted).toEqual([]);
+    helper.fakeKey(7, SHIFT, true);
+    helper.fakeButton(1, true, 100, 100);
+    posted.length = 0;
+    helper.releaseAll();
+    expect(posted.at(-1)).toEqual({ type: FLAGS_CHANGED, flags: 0 });
+  });
+});
