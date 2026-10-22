@@ -53,6 +53,21 @@ Recorded before this session and not asked again: macOS first and Windows later,
 
 **The gate at `51c49614`** (`gate-51c49614/`, `gate.sh` as wave 3b's verification ran it): every step exited 0 — install 4 s, browsers 1 s, build 22 s, typecheck 15 s, test 536 s (apps/desktop 440 passed and 1 skipped; tools/repo-checks 1401 passed), lint 8 s, docs 2 s, licenses 1 s, clients 0 s, status clean; load 3.16 2.72 4.54 at the start, 3.98 6.07 5.68 after the tests.
 
+#### CA-K11's review: W4-01 to W4-06
+
+W4-01 to W4-05 were fixed one commit each (`4e4e445e`, `4b30973a`, `0639a4ca`, `d0ac73bb`, `eb6429a8`) and merged at `69627b38`. W4-06's first fix (`c4fe453b`, only input restarts the idle time) was reverted (`b3f30b34`): it let a holder that only looked lose its drag. Its fix is `a285fa0c`: the helpers restart the idle time only on a `touch` control line and at the end of a batch, the surface's `ready()` no longer restarts it, and the broker sends the touch (`touchHeld`) for a call of the holder's own that succeeded. A person or another agent reading the session does not keep the button down.
+
+**Shown failing on Xvfb** (`x11-w4a/old77-openbox/`): `77ef30d1`'s `x11-helper.ts` put into a clean tree of `a285fa0c` and built in the container, then `test/x11/drop.test.ts -t "a drag held across calls"` with openbox (start load 2.99 0.76 0.25, end 2.38 0.85 0.30). It failed 4 of 10 cases, the review's four:
+
+- W4-03: "held, moved by another client, then idle: the page received no drop". The page received a drop.
+- W4-04: "held then a batch without hold". A drop again.
+- W4-05: two buttons down, and `held()` still named the left one.
+- W4-06: "let go though read meanwhile": the reads kept it down.
+
+The six earlier cases passed. W4-06 was also shown failing in units before its fix (`w4-06/surface-before.txt`, `w4-06/broker-before.txt`).
+
+**At `a285fa0c`, unchanged** (`x11-w4a/openbox`, `x11-w4a/none`): the X11 driver's files passed 128 and skipped 1 (readiness, as before) of 129, and MCP passed 11 of 11, in both modes. Container load: openbox 2.38 0.85 0.30 → 0.94 0.81 0.41; none 0.94 0.81 0.41 → 1.11 0.84 0.49. This Mac's load: 3.37 3.82 4.56 at the start, 4.03 3.75 4.15 at the end.
+
 ### CA-D01 — the macOS helper spike
 
 **Status.** Done — the commit "CA-D01: the macOS helper spike, measured in a macOS 26 guest" on `computer-control-wave-4`. The record is [spikes/macos-helper.md](../spikes/macos-helper.md); D9 is written into design §19 (*JXA now, a signed Swift helper later*, the owner, 2026-10-18), and §13.3 names what the driver absorbs.
