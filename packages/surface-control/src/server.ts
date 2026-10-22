@@ -54,7 +54,7 @@ import { createPromotionStore } from "./promotion.js";
 import { brokerStateDir, isProcessAlive } from "./broker.js";
 import { createScreenshotStore } from "./screenshots.js";
 import { AGENT_KEY_VARIABLE, AGENT_SUFFIX, Principals, cleanName, type Connection, type HelloDeclaration } from "./principals.js";
-import { ancestry, processTableFor, type ProcessTable } from "./process-table.js";
+import { processTableFor, type ProcessTable } from "./process-table.js";
 import { gate } from "./gate.js";
 import {
   PERSON_ONLY,
@@ -85,6 +85,7 @@ import { ASK_WAIT_MS, AccessRequests, parseUntil } from "./requests.js";
 import { PersonViews, presenceRow } from "./views.js";
 import { AuditBudget, AuditLog, auditArgs, inputAuditEvents } from "./audit.js";
 import { YamIdentity } from "./display-access.js";
+import { ViewHosts } from "./view-hosts.js";
 import { registerBroker, registeredBrokers, registryDir } from "./registry.js";
 import { isStopped, NOT_STOPPED, readStop, signalHelpers, stopPath, writeResume, writeStop, type StopState } from "./stop.js";
 import { randomBytes } from "node:crypto";
@@ -567,21 +568,15 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     }
     return out;
   };
-  /** The processes a live person view runs under, up to the first the account did not start: its terminal among them (§10.2). */
-  const viewHosts = async (): Promise<number[]> => {
-    const pids = new Set<number>();
-    for (const view of views.list()) {
-      if (view.pid === undefined || view.kind === "app") continue;
-      /*
-       * Read a process at a time where the table cannot answer the whole chain
-       * at once: Linux's cannot, and taking that as no chain left the terminal
-       * of every live view on Linux open to an agent's keys (`ancestry`).
-       */
-      const chain = await ancestry(table, view.pid, 16).catch(() => []);
-      for (const one of chain) if (one.pid > 1) pids.add(one.pid);
-    }
-    return [...pids];
-  };
+  /*
+   * The processes a live person view runs under, up to the first the account
+   * did not start: its terminal among them (§10.2) — and inside tmux, the
+   * terminals of the clients attached to it, which the multiplexer is asked
+   * for; where it cannot be asked, every terminal (W3B-101).
+   */
+  const viewHostsOf = new ViewHosts({ table });
+  const viewHosts = async (): Promise<number[]> =>
+    await viewHostsOf.hosts(views.list().flatMap((view) => (view.pid === undefined || view.kind === "app" ? [] : [view.pid])));
   const access: AccessPointContext = {
     principals,
     yam,

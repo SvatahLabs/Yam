@@ -9,6 +9,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **A cockpit or `yam access watch` inside tmux is kept from agents in the
+  terminal that shows it.** Yam excluded the terminal a view runs in by
+  following its processes upward, which inside tmux or GNU screen stops at the
+  multiplexer, so the terminal you read it in was not excluded: an agent
+  allowed that terminal could click and type into the view. Yam now asks tmux
+  which terminals are attached to the view's session and excludes exactly
+  those; where it cannot ask — GNU screen, a tmux it cannot trust or that does
+  not answer — it excludes every terminal while the view runs (W3B-101).
 - **A terminal, browser or editor is asked about by name even when Yam does
   not know its name.** What must be named one by one — terminals, programs
   that run code, browsers, password managers, settings — was a list of names,

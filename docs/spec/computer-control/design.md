@@ -474,7 +474,7 @@ Hard exclusions, resolved by process identity in **every** adapter, not only the
 
 | Platform | Never driven |
 |---|---|
-| all | Yam's own windows and processes; a `web.attach` endpoint owned by a Yam process (its renderer's debugging port); the terminal that hosts a live cockpit or `yam access watch`, where ancestry identifies it |
+| all | Yam's own windows and processes; a `web.attach` endpoint owned by a Yam process (its renderer's debugging port); the terminal that hosts a live cockpit or `yam access watch`, where ancestry identifies it; inside tmux, the terminals of the clients tmux says are attached to the view's session, and where a multiplexer cannot be asked (GNU screen, an untrusted socket, no answer), every terminal while the view runs (W3B-101) |
 | macOS | `SecurityAgent`, `coreautha`, `UserNotificationCenter` permission prompts, `loginwindow`, any window while Secure Event Input is on |
 | Windows | `consent.exe` and the secure desktop (unreachable anyway), `CredentialUIBroker.exe`, `LogonUI.exe` |
 | Linux | polkit authentication agents, `gcr-prompter`, screen lockers |
