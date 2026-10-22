@@ -1198,6 +1198,15 @@ function doublesData(a, b) {
   }
   return $.NSMutableData.dataWithData($.NSData.alloc.initWithBase64EncodedStringOptions($(out), 0));
 }
+/*
+ * An AXValue of two doubles, as the object it is (CA-D06): AXValueCreate is
+ * bound as returning a pointer, and a pointer handed to a CoreFoundation call
+ * the bridge knows is passed as another object (CFGetTypeID 18, not an
+ * AXValue's), so a window's AX refused every move (-25200) and resize (-25201).
+ */
+function axValue(type, a, b) {
+  return ObjC.castRefToObject($.AXValueCreate(type, doublesData(a, b).mutableBytes));
+}
 function doublesOf(data) {
   var bytes = bytesOf(data), view = new DataView(new ArrayBuffer(16));
   for (var i = 0; i < 16; i++) view.setUint8(i, bytes[i] || 0);
@@ -1322,10 +1331,10 @@ function changeWindow(request) {
       break;
     }
     case 'move':
-      refused = axSet(element, 'AXPosition', $.AXValueCreate(AX_POINT, doublesData(Number(change.to.x), Number(change.to.y)).mutableBytes), 'moved');
+      refused = axSet(element, 'AXPosition', axValue(AX_POINT, Number(change.to.x), Number(change.to.y)), 'moved');
       break;
     case 'resize':
-      refused = axSet(element, 'AXSize', $.AXValueCreate(AX_SIZE, doublesData(Number(change.size.width), Number(change.size.height)).mutableBytes), 'resized');
+      refused = axSet(element, 'AXSize', axValue(AX_SIZE, Number(change.size.width), Number(change.size.height)), 'resized');
       break;
     case 'minimize':
       refused = axSet(element, 'AXMinimized', yes, 'minimised');
