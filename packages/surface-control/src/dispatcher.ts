@@ -555,9 +555,26 @@ export async function dispatchSnapshot(
   if (isDisplay(entry)) {
     try {
       const snap = entry.surface.displaySnapshot === undefined || input.guard === undefined ? await entry.surface.snapshot() : await entry.surface.displaySnapshot(input.guard);
+      /*
+       * Its references, recorded as every other adapter's are (W3B-90). This
+       * branch answered before anything was recorded, so every reference from
+       * it — the latest snapshot's too — was refused "No snapshots exist for
+       * this session. Take a snapshot first.", which an agent that had just
+       * done so could only loop on. A display's references are numbered by
+       * place (`s0`, `s1`, … in the text; it has no nodes), so the same one
+       * names another window once the screen has changed: each snapshot is a
+       * new generation, and one from an older snapshot is refused as stale.
+       */
+      let recorded: { snapshotId: string; generation: number } | undefined;
+      if (ctx.references) {
+        const refs = [...snap.text.matchAll(/\[ref=([^\]\s]+)\]/g)].map((match) => match[1]!);
+        ctx.references.incrementGeneration(input.session);
+        const record = ctx.references.recordSnapshot(input.session, refs, { totalNodes: refs.length, returnedNodes: refs.length });
+        recorded = { snapshotId: record.snapshotId, generation: record.generation };
+      }
       // Where the pointer is, in display units: what `computer_cursor_position` answers in a screenshot's space (§14.3).
       const cursor = await entry.surface.cursor?.().catch(() => undefined);
-      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, truncated: false, ...(cursor === undefined ? {} : { cursor }) }, Date.now() - start), input.session);
+      return maybeRedact(ctx, successEnvelope(requestId, input.session, { ...snap, ...(recorded ?? {}), truncated: false, ...(cursor === undefined ? {} : { cursor }) }, Date.now() - start), input.session);
     } catch (err) {
       return handleError(ctx, requestId, input.session, err, Date.now() - start);
     }

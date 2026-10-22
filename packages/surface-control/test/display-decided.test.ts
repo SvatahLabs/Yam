@@ -61,6 +61,8 @@ let right: InputPlan["applications"][number] = TERMINAL;
 
 /** The program the operating system holds to its permissions, set per test: none, as on X11, unless a test says (design §13.3). */
 let holder: { program: string; isYam: boolean } | undefined;
+/** What a snapshot of the display lists, set per test: its references are the `[ref=…]` in it (W3B-90). */
+let screenText = "display";
 
 function displaySurface(): AgentSurface {
   let display = "primary";
@@ -87,7 +89,7 @@ function displaySurface(): AgentSurface {
     snapshot: async () => ({ ref: "s0", nodes: [], text: "", tokensEstimate: 0, hash: "h" }),
     displaySnapshot: async (guard: DisplayGuardSet) => {
       note("displaySnapshot", { guard });
-      return { ref: "s0", nodes: [], text: "display", tokensEstimate: 1, hash: "h" };
+      return { ref: "s0", nodes: [], text: screenText, tokensEstimate: 1, hash: "h" };
     },
     act: async () => note("act"),
     read: async () => note("read"),
@@ -1657,4 +1659,49 @@ describe("the screen asked for, said one way (W3B-55, L22)", () => {
       clock += 6 * 60_000;
     }
   }, 20_000);
+});
+
+/*
+ * The references a display snapshot hands out, kept as every other adapter's
+ * are (W3B-90). The display branch of the snapshot answered before it recorded
+ * anything, so every reference an agent took from it — the latest snapshot's as
+ * much as an older one's — was refused "No snapshots exist for this session.
+ * Take a snapshot first.": a loop for an agent that did just that, and CC-01's
+ * "an older reference is refused as stale" held only because nothing resolved.
+ */
+describe("the references a display snapshot hands out (W3B-90)", () => {
+  it("resolves one from the latest snapshot, and refuses one from an older snapshot, or no snapshot's, as stale", async () => {
+    reset();
+    const who = PRINCIPALS["the person's terminal"]();
+    const opened = (await callBroker(who, "connect", { display: ":99" })) as Answer;
+    expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+    const session = opened.sessionId!;
+    screenText = 'display "Primary display" [ref=s0]\n    window "notes" app=gedit box=0,0,640,800 id=1 [ref=s1]';
+    try {
+      const first = (await callBroker(who, "snapshot", { session })) as Answer;
+      expect(first.status, JSON.stringify(first)).toBe("succeeded");
+      const current = (await callBroker(who, "describe", { session, ref: "s1" })) as Answer;
+      expect(current.status, JSON.stringify(current)).toBe("succeeded");
+      const older = first.result?.["snapshotId"] as string;
+      expect(older).toMatch(/^snap_/);
+
+      // The frame changed: a second window, and a second snapshot of it.
+      screenText += '\n    window (not shared) [ref=s2]';
+      const second = (await callBroker(who, "snapshot", { session })) as Answer;
+      expect(second.status, JSON.stringify(second)).toBe("succeeded");
+      const latest = second.result?.["snapshotId"] as string;
+      expect(latest).not.toBe(older);
+      expect(((await callBroker(who, "describe", { session, ref: "s2", snapshot: latest })) as Answer).status).toBe("succeeded");
+
+      const stale = (await callBroker(who, "describe", { session, ref: "s1", snapshot: older })) as Answer;
+      expect(stale.status).toBe("refused");
+      expect(stale.error?.code).toBe("STALE_REFERENCE");
+      expect(stale.error?.message).toMatch(/^Reference is from generation \d+; current is \d+\./);
+      const never = (await callBroker(who, "describe", { session, ref: "s9" })) as Answer;
+      expect(never.error?.code).toBe("STALE_REFERENCE");
+      expect(never.error?.message).toBe('Reference "s9" not found in any current-generation snapshot. Take a new snapshot.');
+    } finally {
+      screenText = "display";
+    }
+  });
 });
