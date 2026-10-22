@@ -388,6 +388,12 @@ export class MacDriver implements DisplayDriver {
     return this.helper === undefined || this.helper.exited ? undefined : this.holding;
   }
 
+  /** The holder called: the helper's idle bound for the held button starts again (CA-K11, W4-06). */
+  touchHeld(): void {
+    if (this.helper === undefined || this.helper.exited || this.holding === undefined) return;
+    this.helper.control("touch").catch(() => undefined);
+  }
+
   async release(): Promise<Released> {
     this.holding = undefined;
     if (this.helper === undefined || this.helper.exited) return { keys: [], buttons: [] };

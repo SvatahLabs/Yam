@@ -188,6 +188,8 @@ export interface DisplayDriver extends FrameSource {
   held(): Held | undefined;
   /** Release everything in the pressed set; a held button after a move, at its origin (design §12.1). */
   release(): Promise<Released>;
+  /** The holder called: a held button's idle bound starts again (CA-K11). Reads alone do not (W4-06). */
+  touchHeld?(): void;
   focused(): Promise<WindowInfo | undefined>;
   hitTest(point: DisplayPoint): Promise<HitTest>;
   pointer(): Promise<DisplayPoint>;

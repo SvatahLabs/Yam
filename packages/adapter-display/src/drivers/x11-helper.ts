@@ -1576,8 +1576,10 @@ def pump(timeout=0.0):
                 if not isinstance(request, dict):
                     say({"ok": False, "error": "not-a-request", "message": "A request is a JSON object."})
                     continue
-                LAST_REQUEST[0] = time.time()  # a call: what the held button's idle bound counts (CA-K11)
-                if request.get("op") == "cancel":
+                if request.get("op") == "touch":
+                    LAST_REQUEST[0] = time.time()  # the holder's call: what the held button's idle bound counts (CA-K11, W4-06)
+                    say({"id": request.get("id"), "ok": True})
+                elif request.get("op") == "cancel":
                     if isinstance(request.get("run"), int):
                         CANCELLED.add(request["run"])
                     else:

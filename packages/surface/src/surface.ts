@@ -168,6 +168,13 @@ export interface AgentSurface {
    */
   osHolder?(): { readonly program: string; readonly isYam: boolean } | undefined;
   /**
+   * Optional: the holder of a button held across calls called again, so its
+   * idle time starts again (CA-K11). The broker says so for the holder's own
+   * calls only: a person or another agent reading the session does not keep
+   * the button down (W4-06).
+   */
+  touchHeld?(): void;
+  /**
    * Optional: let go of a button held across calls, where it went down, as a
    * refused drag lets go (design §12.1): before a person is asked, after a
    * refusal, for another principal (CA-K11). Nothing held: nothing is sent.

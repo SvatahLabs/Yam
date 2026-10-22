@@ -78,6 +78,7 @@ function displaySurface(): AgentSurface {
     displayName: () => display,
     heldButton: () => (down ? { button: "left" } : undefined),
     osHolder: () => holder,
+    touchHeld: () => note("touchHeld"),
     letGo: async (why: string) => {
       note("letGo", { why });
       down = false;
@@ -922,6 +923,35 @@ describe("what a display call needs, and nothing reaches the display without it 
       await callBroker(other, "close", { session: theirs.sessionId });
     } finally {
       // Closed, so a button left down by a failure here holds no other test's display.
+      if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * W4-06: a held session has readers besides its holder. A person's call
+   * on an agent's session reaches the surface as the agent's own does; only
+   * the holder's starts the held button's idle time again.
+   */
+  it("starts a held button's idle time again on the holder's calls, not on a person reading the session (W4-06)", async () => {
+    await revokeAll();
+    const done = await watching();
+    const agent = PRINCIPALS["an agent"]();
+    let opened: Answer | undefined;
+    try {
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "down", at: { x: 100, y: 100 } }] });
+      reset();
+      const read = (await callBroker(me(), "screenshot", { session: opened.sessionId })) as Answer;
+      expect(read.status, JSON.stringify(read)).toBe("succeeded");
+      expect(reached("screenshotFrame")).toHaveLength(1);
+      expect(reached("touchHeld")).toEqual([]);
+      const own = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer;
+      expect(own.status, JSON.stringify(own)).toBe("succeeded");
+      expect(reached("touchHeld")).toHaveLength(1);
+    } finally {
       if (opened !== undefined) await callBroker(agent, "close", { session: opened.sessionId });
       done();
       await revokeAll();

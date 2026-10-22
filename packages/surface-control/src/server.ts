@@ -385,13 +385,16 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * Refusals inside a batch the driver lets go of itself; this is the rest —
    * the decision point, the gate, a stale frame. Only the owner's: another
    * caller's refusal on someone else's session says nothing about its drag.
+   * One that succeeded starts the held button's idle time again; a person or
+   * another agent reading the session does not keep it down (W4-06).
    */
   const letGoOnRefusal = (connection: Connection, args: Record<string, unknown>, answer: unknown): void => {
     const status = (answer as { status?: string } | undefined)?.status;
-    if (status === "succeeded" || typeof args["session"] !== "string") return;
+    if (typeof args["session"] !== "string") return;
     const entry = sessions.get(args["session"]);
     if (entry?.surface.heldButton?.() === undefined || entry.owner?.id !== ownerOf(connection).id) return;
-    void entry.surface.letGo?.("refused");
+    if (status === "succeeded") entry.surface.touchHeld?.();
+    else void entry.surface.letGo?.("refused");
   };
   const recordOperation = (connection: Connection, operation: string, args: Record<string, unknown>, answer: unknown, decided?: BatchAudit): void => {
     letGoOnRefusal(connection, args, answer);

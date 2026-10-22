@@ -592,8 +592,10 @@ function heard(line) {
   var request;
   try { request = JSON.parse(line); } catch (e) { say({ ok: false, error: 'not-json', message: 'That line is not JSON.' }); return; }
   if (!request || typeof request !== 'object') { say({ ok: false, error: 'not-a-request', message: 'A request is a JSON object.' }); return; }
-  LAST_REQUEST[0] = now();
-  if (request.op === 'cancel') {
+  if (request.op === 'touch') {
+    LAST_REQUEST[0] = now(); // the holder's call: what the held button's idle bound counts (CA-K11, W4-06)
+    say({ id: request.id, ok: true });
+  } else if (request.op === 'cancel') {
     if (typeof request.run === 'number') CANCELLED[request.run] = true; else CONTROL.cancel = true;
     say({ id: request.id, ok: true });
   } else if (request.op === 'release') {

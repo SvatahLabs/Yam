@@ -587,6 +587,37 @@ describe.skipIf(!chromiumHere())(`drags on a headed Chromium${here.ready ? "" : 
       }
       expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
     }, 60_000);
+
+    /*
+     * W4-06. The helper's idle bound counted every request, and a held
+     * session has readers besides its holder: read less than the idle time
+     * apart, the button stayed down for good. Only a batch and the holder's
+     * `touch` count now.
+     */
+    it("read again and again while held, its idle time still lets go at the origin; the holder's touch keeps it down (W4-06)", async () => {
+      const driver = await fresh();
+      try {
+        await heldAcross(driver, 1_500);
+        const touched = Date.now();
+        while (Date.now() - touched < 2_500) {
+          driver.touchHeld();
+          await sleep(400);
+        }
+        expect(serverPressed(display).buttons, "the holder's touches kept it down").toEqual([1]);
+        const quiet = Date.now();
+        while (serverPressed(display).buttons.length > 0 && Date.now() - quiet < 8_000) {
+          await driver.pointer();
+          await driver.windows();
+          await sleep(300);
+        }
+        expect(serverPressed(display).buttons, "let go though read meanwhile").toEqual([]);
+        expect(Date.now() - quiet).toBeLessThan(4_000);
+        expect(pointerNow(), "back at the origin").toEqual(src);
+      } finally {
+        await driver.close();
+      }
+      expect((await seen()).filter((one) => one.type === "drop"), "no drop").toEqual([]);
+    }, 60_000);
   });
 
   describe("a pointer event right after a drag (W3B-65)", () => {

@@ -217,13 +217,13 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
     expect(screen.log.filter((one) => one.kind === "button-release").map((one) => [one.x, one.y])).toEqual([[100, 100]]);
   });
 
-  it("is let go by the broker's own clock when the driver keeps none, and a call on the session starts it again", async () => {
+  it("is let go by the broker's own clock when the driver keeps none, and the holder's call on the session starts it again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const { screen, surface, frame } = await holding((one) => new NoClock(one));
       await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
       await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
-      await surface.cursor();
+      surface.touchHeld();
       await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
       expect(screen.pressed().buttons).toEqual([1]);
       await vi.advanceTimersByTimeAsync(3_000);
@@ -233,6 +233,42 @@ describe("a button held across calls (CA-K11; design §12.1)", () => {
       vi.useRealTimers();
     }
   });
+
+  /*
+   * W4-06. Any call on the session started the idle time again, and a
+   * session has readers besides its holder: a person's screenshot, or an
+   * agent with a share or `session.observe`. Read less than ten seconds
+   * apart, the button stayed down for good while its holder sat idle. Only
+   * the holder's own calls count, and the surface cannot tell callers apart:
+   * the broker says so with `touchHeld`.
+   */
+  for (const [clock, make] of [
+    ["the driver's own clock", undefined],
+    ["the broker's clock, the driver keeping none", (one: FakeScreen) => new NoClock(one)],
+  ] as const) {
+    it(`is let go by ${clock} though another reads the session meanwhile, and the holder's own call starts it again (W4-06)`, async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { screen, surface, frame } = await holding(make);
+        await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+        for (let read = 0; read < 4; read++) {
+          await vi.advanceTimersByTimeAsync(4_000);
+          await surface.cursor();
+        }
+        expect(screen.pressed().buttons).toEqual([]);
+        expect(surface.heldButton()).toBeUndefined();
+        await surface.input({ frame: frame.id, events: [{ type: "down", at: { x: 100, y: 100 } }] }, { guard: onlyEditor });
+        await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
+        surface.touchHeld();
+        await vi.advanceTimersByTimeAsync(HELD_IDLE_MS - 1_000);
+        expect(screen.pressed().buttons).toEqual([1]);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(screen.pressed().buttons).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
 
   /*
    * W4-02. A refusal before the driver ran — a stale frame, the rate, a point

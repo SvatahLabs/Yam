@@ -470,17 +470,14 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async monitors(): Promise<Monitor[]> {
-    this.touch();
     return [this.screen.monitor];
   }
 
   async windows(): Promise<WindowInfo[]> {
-    this.touch();
     return this.rows();
   }
 
   async capture(): Promise<{ image: RawImage; windows: WindowInfo[] }> {
-    this.touch();
     return { image: this.screen.draw(), windows: this.rows() };
   }
 
@@ -509,7 +506,6 @@ export class FakeDriver implements DisplayDriver {
   }
 
   async pointer(): Promise<DisplayPoint> {
-    this.touch();
     return this.screen.pointer;
   }
 
@@ -554,8 +550,8 @@ export class FakeDriver implements DisplayDriver {
     return holding === undefined || down === undefined || !this.buttons.includes(holding.button) ? undefined : { button: BUTTON_NAMES[holding.button] ?? "left", origin: down.origin };
   }
 
-  /** A call reached the driver: the held button's idle bound starts again (CA-K11). */
-  protected touch(): void {
+  /** The holder called: the held button's idle bound starts again (CA-K11). A read alone does not (W4-06). */
+  touchHeld(): void {
     if (this.holding !== undefined && !this.running) this.armIdle(this.holding.idleMs);
   }
 

@@ -184,7 +184,7 @@ export class Helper {
   }
 
   /** A line that is answered at once, between events of a running batch. */
-  control(op: "release"): Promise<Record<string, unknown>> {
+  control(op: "release" | "touch"): Promise<Record<string, unknown>> {
     return this.send({ op });
   }
 }
