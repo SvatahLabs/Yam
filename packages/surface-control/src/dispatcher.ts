@@ -1238,6 +1238,27 @@ function isDisplay(entry: { adapter: string; targetId?: string }): boolean {
 }
 
 /**
+ * Computer control runs only while the program the operating system holds to
+ * its permissions is Yam (design §13.3; scenario 8): another holder's grants
+ * would let every program it starts point, type and see the screen. Every
+ * input and screenshot is refused `kind: "os"` until the broker runs under
+ * the app, and the refusal says how to get there.
+ */
+function osRefusal(requestId: string, sessionId: string, entry: { surface: AgentSurface }, permissions: readonly string[], nothing: string): Record<string, unknown> | undefined {
+  const holder = entry.surface.osHolder?.();
+  if (holder === undefined || holder.isYam) return undefined;
+  const sentence = `macOS holds ${holder.program} to the permissions for the screen, not Yam, so I cannot point, type or look. Open Yam, or run yam access adopt-broker with no session open, then I can try again.`;
+  const envelope = refusedEnvelope(
+    requestId,
+    sessionId,
+    "PERMISSION_REQUIRED",
+    `macOS holds ${holder.program} to Accessibility and Screen Recording here, not Yam: its permissions would reach every program it starts. ${nothing} Move the broker under Yam (yam access adopt-broker), then try again.`,
+    { kind: "os", permissions: [...permissions], holder: holder.program },
+  );
+  return { ...envelope, error: { ...envelope.error, next: { kind: "tell-person", sentence } } };
+}
+
+/**
  * Whether a session takes points inside a page (computer-control CC-12,
  * CA-K09): a web session whose adapter runs input through the page's own
  * mouse and keyboard, in its viewport's frame. It was opened under `web.open`,
@@ -1308,6 +1329,8 @@ export async function dispatchInput(
   if (!inPage && input.guard === undefined) {
     return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "Input on the whole screen goes only through Yam's decision point. Nothing was sent.", { kind: "grant", permissions: ["input.pointer", "input.keyboard"] });
   }
+  const notYam = inPage ? undefined : osRefusal(requestId, input.session, entry, ["input.pointer", "input.keyboard"], "Nothing was sent.");
+  if (notYam !== undefined) return notYam;
   const begun = await beginMutation(ctx, input, requestId, "input");
   if ("refusal" in begun) return begun.refusal;
   const { mutation } = begun;
@@ -1493,6 +1516,8 @@ export async function dispatchScreenshot(
       if (entry.surface.screenshotFrame === undefined || input.guard === undefined) {
         return refusedEnvelope(requestId, input.session, "PERMISSION_REQUIRED", "A screenshot of the whole screen goes only through Yam's decision point. Nothing was captured.", { kind: "grant", permissions: ["screen.view"] });
       }
+      const notYam = osRefusal(requestId, input.session, entry, ["screen.view"], "Nothing was captured.");
+      if (notYam !== undefined) return notYam;
       const frame = await entry.surface.screenshotFrame(
         outPath,
         {

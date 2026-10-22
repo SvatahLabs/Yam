@@ -418,6 +418,168 @@ export const LINUX_SENSITIVE_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS
 /** The executable names never driven on Linux, lower case (§10.2's hard exclusions). */
 export const LINUX_NEVER_EXECUTABLES: readonly string[] = LINUX_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => one.executables);
 
+/* ── applications on macOS, by what the kernel and LaunchServices say a process is ── */
+
+/**
+ * How an application is known on macOS (design §4, §10.2; CA-D02).
+ *
+ * The window server gives a window's owner as a process, and the operating
+ * system gives that process's executable (its real path), the name the kernel
+ * keeps for it, and the bundle identifier of the outermost `.app` it lies in
+ * (`com.apple.TextEdit`), as the bundle's own `Info.plist` and LaunchServices
+ * say it — never a window's title, which the application writes itself. So an
+ * application is named on macOS by its executable's file name, its process
+ * name or its bundle identifier, and a person's name for it ("Chrome",
+ * "System Settings") is this table's row. `exe:<path>` names one executable
+ * by its real path.
+ *
+ * A row's `category` puts it in the sensitive set, and `never` makes it a hard
+ * exclusion, as on Linux. Anything not in the table is an ordinary
+ * application, named by its executable's file name, its process name or its
+ * bundle identifier, which `*` covers. The table is matched by exact name, so
+ * a copy of a terminal renamed, with a bundle identifier no row lists, is not
+ * in the sensitive set (T4), and an addition here is a reviewed change. Yam is
+ * not in it: Yam is excluded by identity, wherever it lies.
+ */
+export interface MacApplication {
+  /** What a person calls it: what a request and a refusal say. */
+  readonly name: string;
+  /** The bundle identifiers it runs under, lower case. */
+  readonly bundles: readonly string[];
+  /** The executable file names and process names it runs as, lower case. */
+  readonly executables: readonly string[];
+  readonly category?: (typeof SENSITIVE_APPLICATIONS)[number]["category"];
+  /** A hard exclusion: never driven, whatever is granted. */
+  readonly never?: true;
+}
+
+export const MACOS_APPLICATIONS: readonly MacApplication[] = [
+  // Terminals.
+  { name: "Terminal", bundles: ["com.apple.terminal"], executables: ["terminal"], category: "terminals" },
+  { name: "iTerm2", bundles: ["com.googlecode.iterm2"], executables: ["iterm2"], category: "terminals" },
+  { name: "Warp", bundles: ["dev.warp.warp-stable"], executables: ["warp"], category: "terminals" },
+  { name: "Ghostty", bundles: ["com.mitchellh.ghostty"], executables: ["ghostty"], category: "terminals" },
+  { name: "kitty", bundles: ["net.kovidgoyal.kitty"], executables: ["kitty"], category: "terminals" },
+  { name: "Alacritty", bundles: ["org.alacritty"], executables: ["alacritty"], category: "terminals" },
+  { name: "WezTerm", bundles: ["com.github.wez.wezterm"], executables: ["wezterm", "wezterm-gui"], category: "terminals" },
+  // Programs that run code: editors with terminals, IDEs, script runners, and the file manager that opens programs.
+  { name: "Visual Studio Code", bundles: ["com.microsoft.vscode", "com.microsoft.vscodeinsiders"], executables: ["code", "code - insiders"], category: "runs code" },
+  { name: "Cursor", bundles: ["com.todesktop.230313mzl4w4u92"], executables: ["cursor"], category: "runs code" },
+  {
+    name: "JetBrains IDEs",
+    bundles: [
+      "com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.pycharm", "com.jetbrains.pycharm.ce", "com.jetbrains.webstorm",
+      "com.jetbrains.goland", "com.jetbrains.clion", "com.jetbrains.rider", "com.jetbrains.phpstorm", "com.jetbrains.rubymine", "com.jetbrains.datagrip",
+      "com.google.android.studio",
+    ],
+    executables: ["idea", "pycharm", "webstorm", "goland", "clion", "rider", "phpstorm", "rubymine", "datagrip", "studio"],
+    category: "runs code",
+  },
+  { name: "Xcode", bundles: ["com.apple.dt.xcode"], executables: ["xcode"], category: "runs code" },
+  { name: "Zed", bundles: ["dev.zed.zed"], executables: ["zed"], category: "runs code" },
+  { name: "Script Editor", bundles: ["com.apple.scripteditor2"], executables: ["script editor"], category: "runs code" },
+  { name: "Automator", bundles: ["com.apple.automator"], executables: ["automator"], category: "runs code" },
+  { name: "Shortcuts", bundles: ["com.apple.shortcuts"], executables: ["shortcuts"], category: "runs code" },
+  { name: "Finder", bundles: ["com.apple.finder"], executables: ["finder"], category: "runs code" },
+  // Browsers, each by the name macOS gives it: an address bar opens local files and script addresses.
+  { name: "Safari", bundles: ["com.apple.safari", "com.apple.safaritechnologypreview"], executables: ["safari", "safari technology preview"], category: "browsers" },
+  {
+    name: "Chrome",
+    bundles: ["com.google.chrome", "com.google.chrome.canary", "com.google.chrome.beta", "com.google.chrome.dev"],
+    executables: ["google chrome", "google chrome canary", "google chrome beta", "google chrome dev"],
+    category: "browsers",
+  },
+  { name: "Chromium", bundles: ["org.chromium.chromium"], executables: ["chromium"], category: "browsers" },
+  {
+    name: "Edge",
+    bundles: ["com.microsoft.edgemac", "com.microsoft.edgemac.beta", "com.microsoft.edgemac.dev", "com.microsoft.edgemac.canary"],
+    executables: ["microsoft edge", "microsoft edge beta", "microsoft edge dev", "microsoft edge canary"],
+    category: "browsers",
+  },
+  {
+    name: "Brave",
+    bundles: ["com.brave.browser", "com.brave.browser.beta", "com.brave.browser.nightly"],
+    executables: ["brave browser", "brave browser beta", "brave browser nightly"],
+    category: "browsers",
+  },
+  {
+    name: "Firefox",
+    bundles: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"],
+    executables: ["firefox"],
+    category: "browsers",
+  },
+  { name: "Arc", bundles: ["company.thebrowser.browser"], executables: ["arc"], category: "browsers" },
+  { name: "Opera", bundles: ["com.operasoftware.opera"], executables: ["opera", "opera gx"], category: "browsers" },
+  { name: "Vivaldi", bundles: ["com.vivaldi.vivaldi"], executables: ["vivaldi"], category: "browsers" },
+  { name: "DuckDuckGo", bundles: ["com.duckduckgo.macos.browser"], executables: ["duckduckgo"], category: "browsers" },
+  // Named by process only where the bundle identifier is not one this table is sure of.
+  { name: "Zen", bundles: [], executables: ["zen", "zen browser"], category: "browsers" },
+  ...["Orion", "Dia", "Comet", "ChatGPT Atlas", "LibreWolf", "Waterfox", "Tor Browser", "Floorp", "Thorium", "SigmaOS"].map(
+    (name): MacApplication => ({ name, bundles: [], executables: [name.toLowerCase()], category: "browsers" }),
+  ),
+  // Credentials.
+  { name: "1Password", bundles: ["com.1password.1password", "com.agilebits.onepassword7"], executables: ["1password", "1password 7"], category: "credentials" },
+  { name: "Bitwarden", bundles: ["com.bitwarden.desktop"], executables: ["bitwarden"], category: "credentials" },
+  { name: "KeePassXC", bundles: ["org.keepassxc.keepassxc"], executables: ["keepassxc"], category: "credentials" },
+  { name: "Dashlane", bundles: [], executables: ["dashlane"], category: "credentials" },
+  { name: "LastPass", bundles: [], executables: ["lastpass"], category: "credentials" },
+  { name: "Keychain Access", bundles: ["com.apple.keychainaccess"], executables: ["keychain access"], category: "credentials" },
+  { name: "Passwords", bundles: ["com.apple.passwords"], executables: ["passwords"], category: "credentials" },
+  // System settings.
+  { name: "System Settings", bundles: ["com.apple.systempreferences"], executables: ["system settings", "system preferences"], category: "system settings" },
+  // The operating system's shell.
+  { name: "Spotlight", bundles: ["com.apple.spotlight"], executables: ["spotlight"], category: "operating system shell" },
+  { name: "Alfred", bundles: ["com.runningwithcrayons.alfred"], executables: ["alfred"], category: "operating system shell" },
+  { name: "Raycast", bundles: ["com.raycast.macos"], executables: ["raycast"], category: "operating system shell" },
+  { name: "Dock", bundles: ["com.apple.dock"], executables: ["dock"], category: "operating system shell" },
+  // Never driven (§10.2): what asks for a password, authenticates, or stands at the login.
+  { name: "an authentication prompt", bundles: ["com.apple.securityagent"], executables: ["securityagent"], never: true },
+  { name: "a password prompt", bundles: [], executables: ["coreautha"], never: true },
+  { name: "a system alert", bundles: ["com.apple.usernotificationcenter"], executables: ["usernotificationcenter"], never: true },
+  { name: "the login window", bundles: ["com.apple.loginwindow"], executables: ["loginwindow"], never: true },
+];
+
+/**
+ * What a process is as an application on macOS: the names a scope may name it
+ * by (its executable's file name, the system's name for the process, its
+ * bundle identifier, and a person's name for it), the name a person reads,
+ * and whether it is in the sensitive set or never driven. By what the
+ * operating system gives — never by what a window calls itself.
+ */
+export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }): {
+  readonly name: string;
+  readonly names: readonly string[];
+  readonly category?: MacApplication["category"];
+  readonly never?: true;
+} {
+  const file = owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase();
+  const comm = (owner.name ?? "").toLowerCase();
+  const bundle = (owner.bundle ?? "").toLowerCase();
+  const row = MACOS_APPLICATIONS.find(
+    (one) => (bundle !== "" && one.bundles.includes(bundle)) || (file !== "" && one.executables.includes(file)) || (comm !== "" && one.executables.includes(comm)),
+  );
+  const names = [...new Set([file, comm, bundle, ...(row === undefined ? [] : [row.name.toLowerCase()])].filter((one) => one !== ""))];
+  return {
+    name: row?.name ?? (owner.name !== undefined && owner.name !== "" ? owner.name : file !== "" ? fileName(owner.executable!) : owner.bundle ?? "an application"),
+    names,
+    ...(row?.category === undefined ? {} : { category: row.category }),
+    ...(row?.never === true ? { never: true as const } : {}),
+  };
+}
+
+/** Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. */
+export function macNamesFor(entry: string): string[] {
+  const wanted = entry.trim().toLowerCase();
+  const row = MACOS_APPLICATIONS.find((one) => one.name.toLowerCase() === wanted || one.bundles.includes(wanted) || one.executables.includes(wanted));
+  return [...new Set([wanted, ...(row === undefined ? [] : [...row.bundles, ...row.executables])])];
+}
+
+/** The bundle identifiers and executable names of the sensitive set on macOS, lower case: what `*` does not cover there. */
+export const MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => [...one.bundles, ...one.executables]);
+
+/** The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). */
+export const MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables]);
+
 /** Chords the operating system or window manager consumes; they need `input.system`. */
 export const OS_RESERVED_CHORDS = ["super", "super+r", "ctrl+alt+t", "cmd+space", "alt+F2"] as const;
 

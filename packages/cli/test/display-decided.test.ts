@@ -138,12 +138,12 @@ describe("the command line and the service, through the decision point (CA-K05)"
     try {
       const { answer } = run(CONNECTS[0]!.map((one) => (one === "primary" ? id : one)), process.env);
       expect(answer.error?.message ?? "").not.toMatch(NOT_YET);
-      if (process.platform !== "linux") {
+      if (process.platform === "win32") {
         expect(answer.status, JSON.stringify(answer)).toBe("refused");
         expect(answer.error?.code).toBe("UNSUPPORTED_OPERATION");
         expect(answer.error?.message).toMatch(/cannot control the whole screen on this kind of computer yet/);
       } else {
-        // On Linux the decision point lets it through to the adapter; whether a screen answers is this computer's.
+        // On Linux and macOS the decision point lets it through to the adapter; whether a screen answers is this computer's.
         expect(answer.error?.code ?? "", JSON.stringify(answer)).not.toBe("PERMISSION_REQUIRED");
       }
     } finally {

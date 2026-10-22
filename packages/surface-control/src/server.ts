@@ -227,6 +227,8 @@ export interface BrokerOptions {
   readonly register?: boolean | { readonly dir: string; readonly account?: boolean };
   /** How an executable's code signature is read on macOS (D12): the system's `codesign`, unless a test hands in its own. */
   readonly signerOf?: (path: string) => Promise<string | undefined>;
+  /** Whose applications the guard names (`MACOS_APPLICATIONS` or Linux's); this computer's by default. A test pins it. */
+  readonly platform?: NodeJS.Platform;
 }
 
 export interface RunningBroker {
@@ -560,6 +562,7 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
     launchedForSessions,
     viewHosts,
     ...(options.signerOf === undefined ? {} : { signerOf: options.signerOf }),
+    ...(options.platform === undefined ? {} : { platform: options.platform }),
     stateDir: options.stateDir ?? brokerStateDir(),
     sessions,
     coordination,

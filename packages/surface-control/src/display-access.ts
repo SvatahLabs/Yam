@@ -29,13 +29,18 @@
  * broker started for a session is not Yam's, though Yam is among its
  * ancestors.
  */
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   LINUX_NEVER_EXECUTABLES,
   LINUX_SENSITIVE_EXECUTABLES,
+  MACOS_NEVER_NAMES,
+  MACOS_SENSITIVE_NAMES,
   linuxApplication,
   linuxNamesFor,
+  macApplication,
+  macNamesFor,
   type Grant,
   type Permission,
   type Principal,
@@ -70,6 +75,18 @@ export const displayTarget = (id: string): string => (id === "primary" || id ===
 const tag = (one: { readonly pid: number; readonly start?: string }): string => `${String(one.pid)}@${one.start ?? "?"}`;
 
 /**
+ * How applications are named where the display is (design §4, §10.2): on
+ * macOS by bundle identifier, executable and process name (CA-D02), elsewhere
+ * by Linux X11's executable and process name (CA-K05). The platform is the
+ * broker's own unless a caller says otherwise.
+ */
+function applicationsOn(platform: NodeJS.Platform) {
+  return platform === "darwin"
+    ? { application: macApplication, namesFor: macNamesFor, never: MACOS_NEVER_NAMES, sensitive: MACOS_SENSITIVE_NAMES }
+    : { application: linuxApplication, namesFor: linuxNamesFor, never: LINUX_NEVER_EXECUTABLES, sensitive: LINUX_SENSITIVE_EXECUTABLES };
+}
+
+/**
  * Yam, by identity (W3A-10): the fingerprints of Yam's executables, and the
  * processes Yam runs as itself — its app, its broker — whose descendants are
  * Yam's unless the broker started them for a session.
@@ -82,8 +99,22 @@ const tag = (one: { readonly pid: number; readonly start?: string }): string => 
  * caught by its contents. Keeping too many only keeps agents off more; the
  * file is the user's, as the policy is (§17 T1).
  */
-/** The executables of the processes running now: Linux's /proc; elsewhere none (no display driver runs there yet). */
+/**
+ * The executables of the processes running now: Linux's /proc; macOS's
+ * process table, as `/bin/ps` gives it (each process's executable path), run
+ * by its absolute path with a clean environment; elsewhere none (no display
+ * driver runs there yet).
+ */
 function runningExecutables(): string[] {
+  if (process.platform === "darwin") {
+    try {
+      const listed = spawnSync("/bin/ps", ["-axo", "comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024 });
+      if (listed.status !== 0 || typeof listed.stdout !== "string") return [];
+      return [...new Set(listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("/")))].slice(0, 20_000);
+    } catch {
+      return [];
+    }
+  }
   if (process.platform !== "linux") return [];
   const out: string[] = [];
   for (const entry of readdirSync("/proc")) {
@@ -184,11 +215,20 @@ export interface JudgedApplication {
 }
 
 /** How the decision point names and judges each application a batch would touch. */
-export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[] {
+export function judgeApplications(
+  plan: InputPlan,
+  yam: YamIdentity,
+  except: readonly { pid: number; start?: string }[],
+  platform: NodeJS.Platform = process.platform,
+): JudgedApplication[] {
+  const { application } = applicationsOn(platform);
   // An application Yam cannot yet place may be a copy of it: what runs as Yam is learnt first.
   if (plan.applications.some((app) => app.fingerprint !== undefined && !yam.isYam(app, except))) yam.learnRunning();
   return plan.applications.map((app) => {
-    const known = linuxApplication({ ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }) });
+    // macOS gives a process's outermost bundle identifier too, one more name it is known by.
+    const bundle = app.bundle;
+    const owner = { ...(app.executable === undefined ? {} : { executable: app.executable }), ...(app.name === undefined ? {} : { name: app.name }), ...(bundle === undefined ? {} : { bundle }) };
+    const known = application(owner);
     const excluded = yam.isYam(app, except) ? "yam" : known.never === true ? "never" : undefined;
     return {
       name: known.name,
@@ -368,6 +408,8 @@ export interface GuardContext {
   readonly pids?: readonly number[];
   /** The permissions a switch the person turned *Off* covers (D12): none of them, whatever the grants say. */
   readonly off?: readonly Permission[];
+  /** Whose applications the scopes name: the broker's own platform unless said (macOS's table on `darwin`, Linux's elsewhere). */
+  readonly platform?: NodeJS.Platform;
 }
 
 /**
@@ -383,6 +425,7 @@ export interface GuardContext {
  */
 export function guardFor(ctx: GuardContext): DisplayGuardSet {
   const person = ctx.principal.kind === "person";
+  const { namesFor, never, sensitive } = applicationsOn(ctx.platform ?? process.platform);
   const off = (permission: Permission): boolean => !person && (ctx.off?.includes(permission) ?? false);
   const matcher = (permission: Permission): AppMatcher => {
     if (person) return { all: true };
@@ -406,12 +449,12 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
         if (grant.effect === "deny") {
           if (wildcardEntry(entry)) return {};
           if (entry.startsWith("exe:")) exceptExecutables.add(entry.slice(4));
-          else for (const one of linuxNamesFor(entry)) exceptNames.add(one);
+          else for (const one of namesFor(entry)) exceptNames.add(one);
           continue;
         }
         if (entry === "*" || namesDisplay(entry, ctx.display)) all = true;
         else if (entry.startsWith("exe:")) executables.add(entry.slice(4));
-        else if (!wildcardEntry(entry)) for (const one of linuxNamesFor(entry)) names.add(one);
+        else if (!wildcardEntry(entry)) for (const one of namesFor(entry)) names.add(one);
       }
     }
     return {
@@ -427,10 +470,10 @@ export function guardFor(ctx: GuardContext): DisplayGuardSet {
     keyboard: matcher("input.keyboard"),
     excluded: {
       ...ctx.yam.exclusions(ctx.except),
-      names: [...LINUX_NEVER_EXECUTABLES],
+      names: [...never],
       ...(ctx.pids === undefined || ctx.pids.length === 0 ? {} : { pids: [...ctx.pids] }),
     },
-    ...(person ? {} : { sensitive: { names: [...LINUX_SENSITIVE_EXECUTABLES] } }),
+    ...(person ? {} : { sensitive: { names: [...sensitive] } }),
     ...(person || (ctx.allowed?.system === true && !off("input.system")) ? { system: true } : {}),
     ...(person || (ctx.allowed?.clipboardRead === true && !off("clipboard.read")) ? { clipboardRead: true } : {}),
     ...(person || (ctx.allowed?.clipboardWrite === true && !off("clipboard.write")) ? { clipboardWrite: true } : {}),

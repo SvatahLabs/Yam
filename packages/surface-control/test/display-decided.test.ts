@@ -59,6 +59,9 @@ const cancelledInput: boolean[] = [];
 /** A third application, set per test: what is on the right of the screen when a test puts it there. */
 let right: InputPlan["applications"][number] = TERMINAL;
 
+/** The program the operating system holds to its permissions, set per test: none, as on X11, unless a test says (design §13.3). */
+let holder: { program: string; isYam: boolean } | undefined;
+
 function displaySurface(): AgentSurface {
   let display = "primary";
   /** A button the last batch left down (CA-K11): a batch ending with `down` keeps it, an `up` lets go. */
@@ -74,6 +77,7 @@ function displaySurface(): AgentSurface {
     },
     displayName: () => display,
     heldButton: () => (down ? { button: "left" } : undefined),
+    osHolder: () => holder,
     letGo: async (why: string) => {
       note("letGo", { why });
       down = false;
@@ -201,6 +205,8 @@ beforeAll(async () => {
     processTable: table,
     now: () => clock,
     askWaitMs: 1_500,
+    // The applications these batches touch are an X11 desktop's: xterm and the rest are Linux's names.
+    platform: "linux",
     registeredAdapters: ["playwright", "display"],
     factory: createAdapterFactory(
       async (name: string) => {
@@ -326,6 +332,43 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(shot.status, JSON.stringify(shot)).toBe("succeeded");
       expect(reached("screenshotFrame")[0]?.guard?.view.names).toContain("gedit");
     } finally {
+      done();
+      await revokeAll();
+    }
+  });
+
+  /*
+   * Scenario 8 (design §13.3; CA-D02): on macOS a broker a terminal started
+   * runs on the terminal's permissions, which reach every program the
+   * terminal starts. However the grants read, nothing is sent and nothing
+   * captured until the broker runs under Yam, and the refusal says how.
+   */
+  it("refuses input and a screenshot kind os while macOS holds another program to the permissions, and runs them under Yam", async () => {
+    await revokeAll();
+    const done = await watching();
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer", "input.keyboard"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      holder = { program: "Terminal", isYam: false };
+      reset();
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer & { error?: { details?: Record<string, unknown> } };
+      expect(answer.status, JSON.stringify(answer)).toBe("refused");
+      expect(answer.error?.code).toBe("PERMISSION_REQUIRED");
+      expect(answer.error?.details).toMatchObject({ kind: "os", holder: "Terminal" });
+      expect(answer.error?.message).toMatch(/adopt-broker/);
+      expect(answer.error?.next).toMatchObject({ kind: "tell-person" });
+      expect(reached("input")).toEqual([]);
+      const shot = (await callBroker(agent, "screenshot", { session: opened.sessionId })) as Answer & { error?: { details?: Record<string, unknown> } };
+      expect(shot.status, JSON.stringify(shot)).toBe("refused");
+      expect(shot.error?.details).toMatchObject({ kind: "os" });
+      expect(reached("screenshotFrame")).toEqual([]);
+      holder = { program: "Yam", isYam: true };
+      const under = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(under.status, JSON.stringify(under)).toBe("succeeded");
+    } finally {
+      holder = undefined;
       done();
       await revokeAll();
     }

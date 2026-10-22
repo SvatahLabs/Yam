@@ -81,6 +81,8 @@ export interface AccessPointContext {
   readonly viewHosts?: () => Promise<number[]>;
   /** How an executable's code signature is read on macOS (D12): the system's own, or a test's. */
   readonly signerOf?: SignerOf;
+  /** Whose applications the guard names; this computer's by default. */
+  readonly platform?: NodeJS.Platform;
 }
 
 /** What the person keeps ahead of time that applies to one connection (D12): the switches, and the known program it is. */
@@ -1033,6 +1035,7 @@ async function guardOf(
     ...(extra.allowed === undefined ? {} : { allowed: extra.allowed }),
     yam: ctx.yam ?? new YamIdentity(ctx.stateDir),
     except: (await ctx.launchedForSessions?.()) ?? [],
+    ...(ctx.platform === undefined ? {} : { platform: ctx.platform }),
     pids: (await ctx.viewHosts?.()) ?? [],
   });
 }
@@ -1321,7 +1324,7 @@ async function admitDisplay(
   // An executable whose path is Yam's shape is Yam's: its fingerprint is kept, so a copy of it is Yam too (W3A-10).
   for (const app of plan.applications) if (app.executable !== undefined && looksLikeYamApp(app.executable)) yam.learn(app.executable);
   const except = (await ctx.launchedForSessions?.()) ?? [];
-  const apps = judgeApplications(plan, yam, except);
+  const apps = judgeApplications(plan, yam, except, ctx.platform);
   const secrets = Array.isArray(args["secrets"]) ? (args["secrets"] as unknown[]).filter((one): one is string => typeof one === "string" && one !== "") : [];
   const checks = batchChecks(plan, apps);
   /*

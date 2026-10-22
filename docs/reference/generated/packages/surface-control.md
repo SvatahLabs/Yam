@@ -194,7 +194,7 @@ Shared surface operation dispatcher, session lifecycle and operation catalogue
 | `isStopped` | function | `export function isStopped(state: StopState, agent: string \| undefined, configuration?: string): boolean` | Whether a principal is stopped by this state: everyone, its connection, or |
 | `isYamAppExecutable` | function | `export async function isYamAppExecutable(executable: string): Promise<boolean>` | Whether a real executable path is the app: a packaged build, with its |
 | `isYamProcess` | function | `export function isYamProcess(facts: ProcessFacts): boolean` | Whether a process is Yam's own app (design §10.2): the packaged executable, |
-| `judgeApplications` | function | `export function judgeApplications(plan: InputPlan, yam: YamIdentity, except: readonly { pid: number; start?: string }[]): JudgedApplication[]` | How the decision point names and judges each application a batch would touch. |
+| `judgeApplications` | function | `export function judgeApplications(` | How the decision point names and judges each application a batch would touch. |
 | `JudgedApplication` | interface | `export interface JudgedApplication` | An application a batch would touch, as the decision point names and judges it. |
 | `KNOWN_ALLOWED` | variable | `KNOWN_ALLOWED = "a known program set to Allow"` | Why a grant was made for a known program: what a refusal and the audit can tell it by. |
 | `KNOWN_DENIED` | variable | `KNOWN_DENIED = "A person set this agent to Deny on Access, so it may not use this computer. Nothing was done."` | What a known program set to *Deny* is told. |

@@ -79,6 +79,8 @@ export interface PlannedApplication {
   readonly executable?: string;
   /** Its name, as the OS keeps it (`comm`). */
   readonly name?: string;
+  /** Its bundle identifier, on macOS. */
+  readonly bundle?: string;
   /** Its executable's fingerprint (`executableFingerprint`). */
   readonly fingerprint?: string;
   /** Every process it descends from, as `pid@start`, itself first. */

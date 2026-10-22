@@ -537,6 +537,12 @@ export function forgetCaptureConfirmed(stateDir: string): void {
 
 const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
 
+/** The program macOS holds to the permissions, and whether it is Yam (design §13.3); unknown before the helper has said. */
+export function holderOf(hello: MacHello | undefined): { readonly program: string; readonly isYam: boolean } | undefined {
+  if (hello === undefined) return undefined;
+  return { program: holderWords(hello), isYam: isYamAppPath(hello.responsible?.executable) };
+}
+
 /** The words for the program macOS holds to the permissions. */
 function holderWords(hello: MacHello): string {
   const one = hello.responsible;

@@ -43,10 +43,13 @@ describe("the display surface (CA-K05)", () => {
     const surface = createDisplaySurface({ platform: "linux", env: { DISPLAY: ":99" }, driver: () => new FakeDriver(new FakeScreen()) });
     expect(surface.kind).toBe("display");
     await expect(surface.open({})).rejects.toBeInstanceOf(UnsupportedError);
-    for (const platform of ["darwin", "win32"] as const) {
-      const elsewhere = createDisplaySurface({ platform });
-      await expect(elsewhere.openDisplay({ id: "primary", stateDir: "/nowhere" })).rejects.toThrow(NOT_ON_THIS_COMPUTER);
-    }
+    const windows = createDisplaySurface({ platform: "win32" });
+    await expect(windows.openDisplay({ id: "primary", stateDir: "/nowhere" })).rejects.toThrow(NOT_ON_THIS_COMPUTER);
+    // macOS has one window server: its main display is "primary", whatever DISPLAY says (CA-D02).
+    const mac = createDisplaySurface({ platform: "darwin", env: {}, driver: (options) => (expect(options.display).toBe("primary"), new FakeDriver(new FakeScreen())) });
+    await mac.openDisplay({ id: "primary", stateDir: "/nowhere" });
+    expect(mac.displayName()).toBe("primary");
+    await mac.close();
     const nowhere = createDisplaySurface({ platform: "linux", env: {} });
     await expect(nowhere.openDisplay({ id: "primary", stateDir: "/nowhere" })).rejects.toBeInstanceOf(SessionError);
     await surface.openDisplay({ id: ":98", stateDir: "/nowhere" });
@@ -61,10 +64,8 @@ describe("the display surface (CA-K05)", () => {
     expect(offeredActions("display", DISPLAY_CAPABILITIES)).toEqual([]);
   });
 
-  it("says it cannot control the screen on macOS and Windows, and on Linux says what this computer lacks", async () => {
-    for (const platform of ["darwin", "win32"] as const) {
-      expect(await displayReadiness({ platform })).toMatchObject({ present: false, reason: NOT_ON_THIS_COMPUTER });
-    }
+  it("says it cannot control the screen on Windows, and on Linux says what this computer lacks", async () => {
+    expect(await displayReadiness({ platform: "win32" })).toMatchObject({ present: false, reason: NOT_ON_THIS_COMPUTER });
     // No display here: the reason is the row's, never "not in this version".
     const linux = await displayReadiness({ platform: "linux", display: "" });
     expect(linux.present).toBe(false);

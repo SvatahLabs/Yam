@@ -18,7 +18,9 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `BenchWindow` | interface | `export interface BenchWindow` |  |
 | `BenchWindowOptions` | interface | `export interface BenchWindowOptions` | What a window a case opens is like, beyond its box (W3A-11): what an X |
 | `Box` | interface | `export interface Box` | A rectangle in display units: its top-left corner, width and height. |
+| `CAPTURE_CONFIRMED` | variable | `CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json")` | Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). |
 | `CAPTURE_RETRIES` | variable | `CAPTURE_RETRIES = 3` | How many more times a capture is taken when the table changed (design §11.4). |
+| `captureConfirmed` | function | `export function captureConfirmed(stateDir: string \| undefined): boolean` | Whether the broker has taken a screenshot without macOS asking first (design §13.3). |
 | `charOf` | function | `export function charOf(keysym: string): string \| undefined` | The character a typed key produces, for the oracle. |
 | `Chord` | typealias | `export type Chord = readonly string[];` | A chord: the keysyms pressed together, modifiers first, in the order given. |
 | `chordKey` | function | `export function chordKey(chord: Chord): string` | A chord as a comparable string: modifiers in a fixed order, then the key, lower case. |
@@ -60,6 +62,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `FakeWindow` | interface | `export interface FakeWindow extends FakeWindowSpec` | A window on the fake screen: its spec, its id, and whether it is mapped. |
 | `FakeWindowSpec` | interface | `export interface FakeWindowSpec` |  |
 | `findPython` | function | `export function findPython(candidates: readonly string[] = PYTHON_CANDIDATES): string \| undefined` |  |
+| `forgetCaptureConfirmed` | function | `export function forgetCaptureConfirmed(stateDir: string): void` | Forget that a screenshot was confirmed: after macOS asked again. |
 | `FRAME_TTL_MS` | variable | `FRAME_TTL_MS = 10 * 60_000` | How long a frame is kept (design §11.1). |
 | `frameId` | function | `export function frameId(): string` | A frame's id: unguessable, so a frame from one session cannot be named by another. |
 | `frameMasked` | function | `export function frameMasked(masked: Pick<Masked, "withheld"> & { readonly image: Pick<RawImage, "width" \| "height"> }, origin: { readonly x: number; readonly y:` | The masked area of a frame of `region` (display units) at `plan`, as |
@@ -73,11 +76,22 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `HELD_IDLE_MS` | variable | `HELD_IDLE_MS = 10_000` | A button held across calls is let go after this long with no call (CA-K11; the owner, 2026-10-17). |
 | `HelperGone` | class | `export class HelperGone extends Error` | The helper stopped answering, or ended, with a call waiting. |
 | `HitTest` | interface | `export interface HitTest` | What is under a display point (design §12.4). |
+| `holderOf` | function | `export function holderOf(hello: MacHello \| undefined): { readonly program: string; readonly isYam: boolean } \| undefined` | The program macOS holds to the permissions, and whether it is Yam (design §13.3); unknown before the helper has said. |
 | `inFrame` | function | `export function inFrame(frame: Pick<Frame, "width" \| "height">, point: DisplayPoint): boolean` | Whether a frame point is inside the frame. |
 | `isExcluded` | function | `export function isExcluded(owner: ProcessIdentity \| undefined, excluded: Exclusions): boolean` |  |
+| `isYamAppPath` | function | `export function isYamAppPath(path: string \| undefined): boolean` | Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). |
 | `KEY_ALIASES` | variable | `KEY_ALIASES: Readonly<Record<string, string>> ` | The aliases agents send, and the key each is (CC-04's "published table"). |
 | `KEYSYM_NAMES` | variable | `KEYSYM_NAMES: readonly string[] = [` | Keysym names the table knows, beyond single characters. |
 | `keysymOf` | function | `export function keysymOf(name: string): string` | One key name to its keysym, or `UnknownKey` with suggestions. |
+| `MacDriver` | class | `export class MacDriver implements DisplayDriver` |  |
+| `MacDriverOptions` | interface | `export interface MacDriverOptions` |  |
+| `macEndHelpersStillHolding` | function | `export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string } = {}): Promise<{ ended: numbe` | What `yam stop` does on macOS for a helper the broker cannot reach (design |
+| `MacHello` | interface | `export interface MacHello extends HelperHello` | What the macOS helper says as it starts (design §13.6). |
+| `MACOS_HELPER` | variable | `MACOS_HELPER = String.raw`` | The macOS display helper (computer-control design §13.3, D9; CA-D02): one |
+| `MACOS_PRESSED` | variable | `MACOS_PRESSED = "macos-pressed"` | Where a broker keeps the helpers' notes of what they pressed (W3A-30), beside X11's. |
+| `MACOS_WATCHDOG_MS` | variable | `MACOS_WATCHDOG_MS = 2_000` | How long a helper may say nothing while a call waits before it is killed (design §8). |
+| `macReadiness` | function | `export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } = {}): Promise<AdapterProbeAnswer>` | Readiness on macOS (design §13.6): Accessibility, which macOS keeps event |
+| `macReleaseLeftPressed` | function | `export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string }): Promise<Array<{ pid:` | Let go of what macOS helpers that died with their owner noted pressed |
 | `makeFrame` | function | `export function makeFrame(input:` | A frame, as the schema has it, from a capture's region, plan and masked regions — those already in frame pixels (`frameMasked`). |
 | `MASK_COLOUR` | variable | `MASK_COLOUR = [40, 40, 40, 255] as const` | What a masked pixel is: one flat colour, so nothing of what was there is left. |
 | `Masked` | interface | `export interface Masked` |  |
@@ -89,14 +103,16 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `MODIFIER_KEYSYMS` | variable | `MODIFIER_KEYSYMS ` | The four modifiers a chord may hold, as keysyms. |
 | `ModifierName` | typealias | `export type ModifierName = keyof typeof MODIFIER_KEYSYMS;` |  |
 | `modifierOf` | function | `export function modifierOf(keysym: string): ModifierName \| undefined` | Which modifier a keysym is, when it is one. |
-| `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1). One per X screen in this version. |
-| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name and its process name, lower case. |
+| `Monitor` | interface | `export interface Monitor` | A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". |
+| `namesOf` | function | `export function namesOf(owner: ProcessIdentity): string[]` | The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. |
 | `NOT_ON_THIS_COMPUTER` | variable | `NOT_ON_THIS_COMPUTER = "Yam cannot control the whole screen on this kind of computer yet."` | On a computer this version has no driver for: macOS and Windows are a later wave (CA-D01–CA-D03). |
 | `NOTHING` | variable | `NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded: {} }` | A guard set that covers nothing: every event is refused and every window masked. |
 | `onlyIn` | function | `export function onlyIn(bench: DriverBench, extra: Partial<GuardSet> = {}): GuardSet` | A guard set that lets the batch use `in` and nothing else. |
 | `onMonitor` | function | `export function onMonitor(monitor: Pick<Monitor, "bounds">, point: DisplayPoint): boolean` | Whether a display point is on a monitor. An X server confines the pointer to the screen, so one off it would land on the edge. |
 | `OracleEvent` | interface | `export interface OracleEvent` | One thing a window received, as the window system delivered it. |
+| `OSASCRIPT` | variable | `OSASCRIPT = "/usr/bin/osascript"` | The one `osascript` the helper runs on. Nothing else is tried. |
 | `OUTCOME_CODES` | variable | `OUTCOME_CODES ` | Why an event was refused or failed, as the outcome's `code`. |
+| `paintedShape` | function | `export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[]` | Where a window captured alone paints, in display units (design §11.4): the |
 | `parseChord` | function | `export function parseChord(text: string): Chord` | `ctrl+shift+t` → `["Control_L", "Shift_L", "t"]`; `+` alone, or a trailing `++`, is the plus key. |
 | `parseKeys` | function | `export function parseKeys(text: string): Chord[]` | `ctrl+a Delete` → two chords. Spaces separate chords; `space` names the space bar. |
 | `planBatch` | function | `export async function planBatch(events: readonly InputEvent[], ctx: PlanContext): Promise<Omit<InputPlan, "display">>` | What a batch would do, resolved before anything is sent (design §12.1), for |
@@ -132,6 +148,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `TakenFrame` | interface | `export interface TakenFrame` |  |
 | `toDisplay` | function | `export function toDisplay(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A frame point in display units (design §11.1): `origin + p × scale`, rounded. |
 | `toFrame` | function | `export function toFrame(frame: Pick<Frame, "origin" \| "scale">, point: DisplayPoint): DisplayPoint` | A display point in frame pixels: the inverse of `toDisplay`, rounded. |
+| `toPoints` | function | `export function toPoints(image: RawImage, width: number, height: number, scale: number): RawImage` | A capture in pixels brought to display units (points): each point the mean |
 | `TYPING_DELAY_MS` | variable | `TYPING_DELAY_MS = 8` | Typing is paced (design §12.1). |
 | `UnknownKey` | class | `export class UnknownKey extends Error` |  |
 | `UnsupportedPng` | class | `export class UnsupportedPng extends Error` |  |

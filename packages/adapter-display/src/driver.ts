@@ -167,6 +167,8 @@ export const OUTCOME_CODES = {
   notHeld: "NOT_HELD",
   cancelled: "CANCELLED",
   offDisplay: "OFF_DISPLAY",
+  /** macOS: a password field has asked that no other program read the keys (Secure Event Input); nothing more is typed (CA-D02). */
+  secureInput: "SECURE_INPUT",
   failed: "DRIVER_FAILED",
 } as const;
 

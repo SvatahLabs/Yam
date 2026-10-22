@@ -38,6 +38,8 @@ export interface ProcessIdentity {
   readonly name?: string;
   /** Its executable's fingerprint, by contents (`executableFingerprint`): how a copy of Yam at another path is still Yam (W3A-10). */
   readonly fingerprint?: string;
+  /** macOS: the bundle identifier of the outermost application it is inside (`com.apple.TextEdit`), one more name a scope may name it by. */
+  readonly bundle?: string;
   /** Every process it descends from, as `pid@start`, itself first: how what Yam started is Yam's (CA-K05). */
   readonly ancestors?: readonly string[];
 }
@@ -103,12 +105,12 @@ export interface EmbeddedWindow {
   readonly opaque: boolean;
 }
 
-/** A monitor (design §13.1). One per X screen in this version. */
+/** A monitor (design §13.1): one per X screen; on macOS, one per active display, the main one "primary". */
 export interface Monitor {
   readonly id: string;
   readonly name: string;
   readonly bounds: Box;
-  /** Display units per physical pixel; 1 on X11. */
+  /** Physical pixels per display unit: 1 on X11, 2 on a Retina display in macOS's points. */
   readonly scaleFactor: number;
   /** Bits per pixel of the root window, as the server reports it. */
   readonly depth?: number;

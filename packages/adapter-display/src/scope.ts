@@ -30,9 +30,9 @@ export const NOTHING: GuardSet = { view: {}, pointer: {}, keyboard: {}, excluded
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-/** The names a scope may name a process by: its executable's file name and its process name, lower case. */
+/** The names a scope may name a process by: its executable's file name, its process name and, on macOS, its bundle identifier, lower case. */
 export function namesOf(owner: ProcessIdentity): string[] {
-  return [owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase(), (owner.name ?? "").toLowerCase()].filter((one) => one !== "");
+  return [owner.executable === undefined ? "" : fileName(owner.executable).toLowerCase(), (owner.name ?? "").toLowerCase(), (owner.bundle ?? "").toLowerCase()].filter((one) => one !== "");
 }
 
 const within = (ancestors: readonly string[] | undefined, roots: Exclusions["trees"]): boolean =>

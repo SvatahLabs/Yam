@@ -35,5 +35,5 @@ export { FakeDriver, FakeScreen, charOf, fakeBench, type FakeDriverOptions, type
 export { BenchCannot, DRIVER_CASES, Mismatch, onlyIn, runCase, type BenchWindow, type BenchWindowOptions, type DriverBench, type DriverCase } from "./conformance.js";
 export { HelperGone, PYTHON_CANDIDATES, WATCHDOG_MS, X11Driver, endHelpersStillHolding, findPython, releaseLeftPressed, x11Readiness, type X11DriverOptions, type X11Hello } from "./drivers/x11.js";
 export { X11_HELPER } from "./drivers/x11-helper.js";
-export { CAPTURE_CONFIRMED, MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, OSASCRIPT, captureConfirmed, forgetCaptureConfirmed, isYamAppPath, macEndHelpersStillHolding, macReadiness, macReleaseLeftPressed, paintedShape, toPoints, type MacDriverOptions, type MacHello } from "./drivers/macos.js";
+export { CAPTURE_CONFIRMED, MACOS_PRESSED, MACOS_WATCHDOG_MS, MacDriver, OSASCRIPT, captureConfirmed, forgetCaptureConfirmed, holderOf, isYamAppPath, macEndHelpersStillHolding, macReadiness, macReleaseLeftPressed, paintedShape, toPoints, type MacDriverOptions, type MacHello } from "./drivers/macos.js";
 export { MACOS_HELPER } from "./drivers/macos-helper.js";

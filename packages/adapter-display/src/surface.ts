@@ -34,6 +34,7 @@ import {
 } from "@svatah/yam-surface";
 import { FrameRefused, takeFrame } from "./capture.js";
 import type { DisplayDriver } from "./driver.js";
+import { MacDriver, holderOf } from "./drivers/macos.js";
 import { X11Driver } from "./drivers/x11.js";
 import { DEFAULT_MAX_LONG_EDGE, DEFAULT_MAX_PIXELS, FrameStore, displayConfiguration, toFrame, type FrameRecord } from "./frames.js";
 import { EventRate, planBatch, runInput } from "./resolve.js";
@@ -83,6 +84,13 @@ const x11Driver: DriverFactory = (options) =>
     ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
   });
 
+const macDriver: DriverFactory = (options) =>
+  new MacDriver({
+    stateDir: options.stateDir,
+    ...(options.principals === undefined ? {} : { principals: options.principals }),
+    ...(options.onStillHeld === undefined ? {} : { onStillHeld: options.onStillHeld }),
+  });
+
 type Stale = { readonly code: string; readonly message: string; readonly next: { readonly kind: "screenshot" }; readonly details: Record<string, unknown> };
 
 export class DisplaySurface implements AgentSurface {
@@ -106,11 +114,18 @@ export class DisplaySurface implements AgentSurface {
   }
 
   async openDisplay(options: DisplayOpen): Promise<void> {
-    if ((this.options.platform ?? hostPlatform()) !== "linux") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
-    const env = this.options.env ?? process.env;
-    const display = options.id === "primary" ? env["DISPLAY"] : options.id;
-    if (display === undefined || display === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
-    const driver = (this.options.driver ?? x11Driver)({ ...options, display });
+    const platform = this.options.platform ?? hostPlatform();
+    if (platform !== "linux" && platform !== "darwin") throw new UnsupportedError(NOT_ON_THIS_COMPUTER);
+    let display: string | undefined;
+    if (platform === "darwin") {
+      // One window server, its displays named by the driver: the main one is "primary".
+      display = "primary";
+    } else {
+      const env = this.options.env ?? process.env;
+      display = options.id === "primary" ? env["DISPLAY"] : options.id;
+      if (display === undefined || display === "") throw new SessionError("There is no screen to reach here: no display is set for Yam.");
+    }
+    const driver = (this.options.driver ?? (platform === "darwin" ? macDriver : x11Driver))({ ...options, display });
     try {
       // Started now, so a screen that cannot be reached is said as the session opens, not at its first call.
       await driver.monitors();
@@ -129,6 +144,10 @@ export class DisplaySurface implements AgentSurface {
     // A call on the session: a held button's idle time starts again (CA-K11).
     if (this.heldClock !== undefined) this.armHeld();
     return this.driver;
+  }
+
+  osHolder(): { readonly program: string; readonly isYam: boolean } | undefined {
+    return this.driver instanceof MacDriver ? holderOf(this.driver.hello) : undefined;
   }
 
   heldButton(): { readonly button: "left" | "middle" | "right" } | undefined {
@@ -170,7 +189,7 @@ export class DisplaySurface implements AgentSurface {
   async displaySnapshot(guard: DisplayGuardSet): Promise<Snapshot> {
     const driver = this.ready();
     const monitors = await driver.monitors();
-    const windows = driver instanceof X11Driver ? await driver.windowsWithTitles() : await driver.windows();
+    const windows = driver instanceof X11Driver || driver instanceof MacDriver ? await driver.windowsWithTitles() : await driver.windows();
     let ref = 0;
     const next = (): string => `s${String(ref++)}`;
     const lines = [`display "Primary display" [ref=${next()}]`];

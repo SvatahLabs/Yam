@@ -72,6 +72,12 @@ The surface operation catalogue and the contract fingerprint every client agrees
 | `linuxApplication` | function | `export function linuxApplication(owner: { readonly executable?: string; readonly name?: string }):` | What a process is as an application on Linux X11: the names a scope may name |
 | `LinuxApplication` | interface | `export interface LinuxApplication` | How an application is known on Linux X11 (design §4, §10.2; CA-K05). |
 | `linuxNamesFor` | function | `export function linuxNamesFor(entry: string): string[]` | Every executable name a person's name for an application stands for on Linux, lower case: what a scope entry matches. |
+| `macApplication` | function | `export function macApplication(owner: { readonly executable?: string; readonly name?: string; readonly bundle?: string }):` | What a process is as an application on macOS: the names a scope may name it |
+| `MacApplication` | interface | `export interface MacApplication` | How an application is known on macOS (design §4, §10.2; CA-D02). |
+| `macNamesFor` | function | `export function macNamesFor(entry: string): string[]` | Every name a person's name, a bundle identifier or an executable name stands for on macOS, lower case: what a scope entry matches. |
+| `MACOS_APPLICATIONS` | variable | `MACOS_APPLICATIONS: readonly MacApplication[] = [` |  |
+| `MACOS_NEVER_NAMES` | variable | `MACOS_NEVER_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.never === true).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names never driven on macOS, lower case (§10.2's hard exclusions). |
+| `MACOS_SENSITIVE_NAMES` | variable | `MACOS_SENSITIVE_NAMES: readonly string[] = MACOS_APPLICATIONS.filter((one) => one.category !== undefined).flatMap((one) => [...one.bundles, ...one.executables])` | The bundle identifiers and executable names of the sensitive set on macOS, lower case: what `*` does not cover there. |
 | `McpProfile` | typealias | `export type McpProfile = "surface" \| "computer";` | The MCP tool profiles (computer-control design §14.2). |
 | `NAME_NOT_ALLOWED` | variable | `NAME_NOT_ALLOWED ` | Why a name an agent gives itself is never *Allow* (D12): the sentence Access and the command line say. |
 | `NEXT_KINDS` | variable | `NEXT_KINDS = ["screenshot", "wait-for-person", "tell-person", "wait-for-release", "do-not-retry"] as const` |  |

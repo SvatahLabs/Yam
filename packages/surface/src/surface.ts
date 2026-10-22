@@ -161,6 +161,13 @@ export interface AgentSurface {
    */
   heldButton?(): { readonly button: "left" | "middle" | "right" } | undefined;
   /**
+   * Optional: the program the operating system holds to its per-program
+   * permissions for a display session, and whether it is Yam (design §13.3).
+   * Computer control runs only while it is; absent where no such permission
+   * exists (X11).
+   */
+  osHolder?(): { readonly program: string; readonly isYam: boolean } | undefined;
+  /**
    * Optional: let go of a button held across calls, where it went down, as a
    * refused drag lets go (design §12.1): before a person is asked, after a
    * refusal, for another principal (CA-K11). Nothing held: nothing is sent.
