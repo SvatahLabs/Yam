@@ -418,7 +418,7 @@ export class X11Driver implements DisplayDriver {
   /** A window's bounds and state as the X server and the window manager say now (CA-D06): what a change is read back from. */
   async windowStatus(id: string): Promise<WindowStatus> {
     if (!/^0x[0-9a-f]+$/i.test(id)) return { state: "closed", focused: false };
-    const answer = await this.ask({ op: "windowStatus", id });
+    const answer = await this.ask({ op: "windowStatus", window: id });
     const state = answer["state"];
     return {
       ...(answer["window"] === undefined || answer["window"] === null ? {} : { window: answer["window"] as WindowInfo }),
@@ -438,7 +438,7 @@ export class X11Driver implements DisplayDriver {
    */
   async changeWindow(id: string, change: WindowChange, guard: GuardSet): Promise<WindowChanged> {
     if (!/^0x[0-9a-f]+$/i.test(id)) return { sent: false, code: "INVALID_ARGUMENT", reason: "That is not a window id. Nothing was sent." };
-    const answer = await this.ask({ op: "changeWindow", id, change, guard });
+    const answer = await this.ask({ op: "changeWindow", window: id, change, guard });
     if (answer["sent"] === true) return { sent: true };
     return { sent: false, code: String(answer["code"] ?? OUTCOME_CODES.failed), reason: String(answer["reason"] ?? "The change was not sent.") };
   }

@@ -1903,7 +1903,7 @@ def change_window(request):
     when none does — a move, a resize, the keyboard, a polite close — and refused in words for what only a window
     manager does. Whether it took is read back by the caller (window_status); nothing is verified here."""
     try:
-        window = int(str(request.get("id")), 16)
+        window = int(str(request.get("window")), 16)
     except ValueError:
         return {"ok": True, "sent": False, "code": "INVALID_ARGUMENT", "reason": "That is not a window id. Nothing was sent."}
     change = request.get("change") or {}
@@ -2525,7 +2525,7 @@ def answer(request):
         elif op == "clipboard":
             result = clipboard_write(request.get("text")) if request.get("action") == "write" else clipboard_read()
         elif op == "windowStatus":
-            result = window_status(int(str(request.get("id")), 16))
+            result = window_status(int(str(request.get("window")), 16))
         elif op == "changeWindow":
             result = change_window(request)
         else:
