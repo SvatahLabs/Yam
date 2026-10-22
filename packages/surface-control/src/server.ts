@@ -2193,6 +2193,20 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
             ),
           ),
         );
+        /*
+         * Input about to be sent (CA-D05): the mark on the screen is up before
+         * the first event lands, not after the batch, which may take seconds.
+         * Only the mark is drawn from it; the chip's "controlling" is what was
+         * dispatched (below).
+         */
+        if (operation === "input") {
+          views.broadcast("input.starting", {
+            session: String(args["session"]),
+            by: connection.principal.label,
+            ...(owner === undefined ? {} : { agent: owner }),
+            at: new Date((options.now ?? Date.now)()).toISOString(),
+          });
+        }
         let answer: unknown;
         try {
           answer = await Promise.race([

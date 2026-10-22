@@ -13,7 +13,8 @@ const main = readFileSync(join(import.meta.dirname, "..", "src", "main", "index.
 const findings = (said: string): string[] => wordsFindings(said).map((found) => `${found.rule} "${found.match}"`);
 
 describe("the mark on the screen (CA-D05)", () => {
-  it("names the agent from a batch of input, and nothing else starts it", () => {
+  it("names the agent from a batch of input, as it starts and once it is sent, and nothing else starts it", () => {
+    expect(overlayAgent({ kind: "input.starting", by: "Claude (MCP) · ag_1" })).toBe("Claude");
     expect(overlayAgent({ kind: "input.dispatched", by: "Claude (MCP) · ag_1" })).toBe("Claude");
     expect(overlayAgent({ kind: "input.dispatched" })).toBe("An agent");
     expect(overlayAgent({ kind: "screenshot.taken", by: "Claude" })).toBeUndefined();

@@ -94,6 +94,8 @@ export const ACCESS_EVENT_KINDS = [
   "agent.connected",
   "agent.left",
   "control.changed",
+  /** Input admitted and about to be sent (CA-D05): what the mark on the screen is shown from. */
+  "input.starting",
   "input.dispatched",
   "screenshot.taken",
   /** What a screen helper held may still be down: nothing could let go of it (computer-control design §8). */

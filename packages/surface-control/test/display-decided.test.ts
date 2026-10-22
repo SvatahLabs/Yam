@@ -339,6 +339,58 @@ describe("what a display call needs, and nothing reaches the display without it 
   });
 
   /*
+   * The mark on the screen (CA-D05) is shown from the event the broker sends
+   * once a batch is admitted, before the display gets it: up as the input
+   * starts, not seconds later when a long batch ends. A refused batch sends
+   * neither event.
+   */
+  it("tells a person view that input is starting before it is sent, and says nothing of a refused batch", async () => {
+    await revokeAll();
+    const stop = new AbortController();
+    const response = await openAccessEvents(me(), stop.signal, "watch");
+    expect(response.status).toBe(200);
+    const kinds: string[] = [];
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffered = "";
+    const reading = (async () => {
+      for (;;) {
+        const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
+        if (done) return;
+        buffered += decoder.decode(value, { stream: true });
+        for (let end = buffered.indexOf("\n\n"); end >= 0; end = buffered.indexOf("\n\n")) {
+          const data = buffered.slice(0, end).split("\n").find((line) => line.startsWith("data: "));
+          buffered = buffered.slice(end + 2);
+          if (data !== undefined) kinds.push((JSON.parse(data.slice(6)) as { kind: string }).kind);
+        }
+      }
+    })();
+    const settle = (): Promise<void> => new Promise((done) => setTimeout(done, 300));
+    try {
+      const agent = PRINCIPALS["an agent"]();
+      for (const permission of ["screen.view", "input.pointer"]) await grant({ permission, scope: ["gedit"], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      await settle();
+      kinds.length = 0;
+      const answer = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(answer.status, JSON.stringify(answer)).toBe("succeeded");
+      await settle();
+      const input = kinds.filter((kind) => kind.startsWith("input."));
+      expect(input).toEqual(["input.starting", "input.dispatched"]);
+      await revokeAll();
+      kinds.length = 0;
+      const refused = (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer;
+      expect(refused.status, JSON.stringify(refused)).toBe("refused");
+      await settle();
+      expect(kinds.filter((kind) => kind.startsWith("input."))).toEqual([]);
+    } finally {
+      stop.abort();
+      await reading;
+      await revokeAll();
+    }
+  });
+
+  /*
    * Scenario 8 (design §13.3; CA-D02): on macOS a broker a terminal started
    * runs on the terminal's permissions, which reach every program the
    * terminal starts. However the grants read, nothing is sent and nothing

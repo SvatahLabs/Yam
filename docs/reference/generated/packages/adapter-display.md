@@ -135,7 +135,7 @@ The display surface: frames, masking, input and the platform drivers that inject
 | `revealable` | function | `export function revealable(window: WindowInfo, guard: Pick<GuardSet, "view" \| "excluded" \| "sensitive">): Refusal \| undefined` | Whether a screenshot reveals a window (design §11.4): covered by `screen.view`, and opaque. |
 | `runCase` | function | `export async function runCase(make: () => Promise<DriverBench>, one: DriverCase): Promise<{ skipped?: string }>` | Run one case on a fresh bench; answers what was skipped and why, or throws the mismatch. |
 | `runInput` | function | `export async function runInput(` | Resolve and run one batch on a driver (design §12.1): what a display |
-| `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[]): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
+| `sameTable` | function | `export function sameTable(a: readonly WindowInfo[], b: readonly WindowInfo[], options: { readonly withoutShapes?: boolean } = {}): boolean` | Whether two window tables are the same: the same windows, owners, places, shapes, windows inside them and order. |
 | `scaleImage` | function | `export function scaleImage(image: RawImage, scale: number, width: number, height: number): RawImage` | Scale `image` by `scale` (display units per output pixel, at least 1) to |
 | `SETTLE_GAP_MS` | variable | `SETTLE_GAP_MS = 100` |  |
 | `SETTLE_MAX_MS` | variable | `SETTLE_MAX_MS = 1_000` |  |

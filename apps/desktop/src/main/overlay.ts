@@ -28,9 +28,13 @@ export function overlayHow(platform: NodeJS.Platform): OverlayHow {
   };
 }
 
-/** The agent a batch of input came from, by the name it is shown by, from the event the broker sends after it. */
+/**
+ * The agent a batch of input comes from, by the name it is shown by: from the
+ * event the broker sends before it runs, so the mark is up as it starts, and
+ * the one after it, which keeps it up.
+ */
 export function overlayAgent(event: { readonly kind: string; readonly [key: string]: unknown }): string | undefined {
-  if (event.kind !== "input.dispatched") return undefined;
+  if (event.kind !== "input.starting" && event.kind !== "input.dispatched") return undefined;
   const label = typeof event["by"] === "string" && event["by"] !== "" ? event["by"] : "An agent";
   return (label.split(" · ")[0] ?? label).replace(/\s*\((MCP|mcp)\)$/, "").trim() || "An agent";
 }

@@ -144,6 +144,7 @@ public class GeneratedClient {
       "agent.connected",
       "agent.left",
       "control.changed",
+      "input.starting",
       "input.dispatched",
       "screenshot.taken",
       "display.held"
