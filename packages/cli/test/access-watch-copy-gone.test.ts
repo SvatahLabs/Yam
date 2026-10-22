@@ -174,6 +174,27 @@ describe("yam access watch and a copy of Yam that goes away (W3A-55)", () => {
     }
   }, 120_000);
 
+  /*
+   * W3B-02: the watch followed only the copies running when it started. A
+   * copy started after it — the app opened after the terminal's watch, a
+   * broker an agent's terminal started — was never watched, and what waited
+   * on it was never offered. It now reads the registry again while it runs.
+   */
+  it.runIf(process.platform !== "win32")("watches a copy of Yam that starts after it did, and offers what waits there (W3B-02)", async () => {
+    const view = await watching();
+    const copy = await anotherCopy("ok");
+    const mark = view.output().length;
+    const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-later-copy", stateDir: join(root, "a-later-copy"), startedAt: new Date().toISOString() }, registry);
+    try {
+      await view.seen("Now also watching", mark);
+      await view.seen("ar_on_the_copy", mark);
+      expect(view.output().slice(mark)).toContain("Now also watching another copy of Yam on this computer.");
+    } finally {
+      unregister();
+      await copy.close().catch(() => undefined);
+    }
+  }, 120_000);
+
   it.runIf(process.platform !== "win32")("says in words when an answer cannot reach the copy a request waits on", async () => {
     const copy = await anotherCopy("drop");
     const unregister = registerBroker({ pid: process.pid, url: `http://127.0.0.1:${copy.port}`, token: "the-dropping-copy", stateDir: join(root, "a-dropping-copy"), startedAt: new Date().toISOString() }, registry);

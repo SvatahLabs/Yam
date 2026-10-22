@@ -1068,15 +1068,57 @@ async function watch(own: BrokerAddress, io: CommandIo, json = false): Promise<E
     say(`  ${one.canonical ? "The one in Yam's usual place on this account" : `The one that keeps its state in ${one.stateDir}`}: ${silent.has(one.address.url) ? WHY_SILENT : WHY_GONE}.`);
     show();
   };
-  const readers = Promise.all(
-    watched.map((one) =>
-      listen(one.address, one.response)
-        .catch(() => undefined)
-        .then(() => lost(one)),
-    ),
-  );
+  /*
+   * Every stream, the first ones and those opened since: the watch ends when
+   * the last of them has (or the person ends it).
+   */
+  let live = 0;
+  let allEnded: () => void = () => undefined;
+  const readers = new Promise<void>((done) => (allEnded = done));
+  const follow = (one: Opened): void => {
+    live += 1;
+    void listen(one.address, one.response)
+      .catch(() => undefined)
+      .then(() => lost(one))
+      .finally(() => {
+        live -= 1;
+        if (live === 0) allEnded();
+      });
+  };
+  for (const one of watched) follow(one);
+  /*
+   * A copy of Yam that starts after the watch did (W3B-02): the registry is
+   * read again while it runs, and a copy it has not seen is watched from then
+   * on, said in words. It followed only the copies running when it started,
+   * so a request on the app opened later, or on a broker an agent's terminal
+   * started, was never offered. One it has seen once, gone or not, is not
+   * opened again.
+   */
+  const seen = new Set(brokers.map((one) => one.address.url));
+  const rescanMs = Number(process.env["YAM_WATCH_RESCAN_MS"]) > 0 ? Number(process.env["YAM_WATCH_RESCAN_MS"]) : 2_000;
+  let scanning = false;
+  const rescan = setInterval(() => {
+    if (scanning || abort.signal.aborted) return;
+    scanning = true;
+    const fresh = everyBroker().filter((one) => !seen.has(one.address.url));
+    for (const one of fresh) seen.add(one.address.url);
+    void Promise.all(
+      fresh.map(async (one) => {
+        const read = await openedWithin((signal) => openAccessEvents(one.address, signal), abort.signal, STREAM_WAIT_MS);
+        if (abort.signal.aborted || !("response" in read) || read.response?.ok !== true) return;
+        brokers.push(one);
+        stateOf.set(one.address.url, one.stateDir);
+        const say = json ? io.err : io.out;
+        say("Now also watching another copy of Yam on this computer.");
+        if (!one.canonical) say(`  It keeps its state in ${one.stateDir}, not the usual place: an agent's configuration may have moved it.`);
+        follow({ ...one, response: read.response });
+      }),
+    ).finally(() => (scanning = false));
+  }, rescanMs);
+  rescan.unref();
 
   await Promise.race([finished, readers]);
+  clearInterval(rescan);
   abort.abort();
   stdin.off("data", onKey);
   if (stdin.isTTY) stdin.setRawMode(false);
