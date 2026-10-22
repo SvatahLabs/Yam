@@ -39,6 +39,14 @@
  * Every event carries Yam's stamp in `kCGEventSourceUserData`, so a person's
  * input can be told from Yam's (CA-D04).
  *
+ * A person's hand wins (CC-16; CA-D04): with Input Monitoring, `watchPhysical`
+ * adds a listen-only global monitor of AppKit's events (JXA passes a function
+ * where a block is asked for, but cannot make the C function an event tap
+ * calls back). An event without Yam's stamp is a person's: a batch stops at
+ * the next check between its events, letting go of what it pressed, a batch
+ * within 3 s of one is refused before anything is sent, and a button held
+ * across calls is let go of. Only an event's kind is kept, never its key.
+ *
  * The protocol is the X11 helper's: requests by id, `beat`, `e`, `p`, `r`,
  * `d` and `event` lines, a pressed note in `<state>/macos-pressed/<pid>.json`,
  * a record in `<state>/helpers/`, and the stop file read between events and
@@ -62,6 +70,7 @@ function bind(name, signature) {
 }
 bind('CGEventKeyboardSetUnicodeString', ['void', ['void*', 'unsigned long', 'void*']]);
 bind('CGEventSetIntegerValueField', ['void', ['void*', 'unsigned int', 'long long']]);
+bind('CGEventGetIntegerValueField', ['long long', ['void*', 'unsigned int']]);
 bind('CGEventSetFlags', ['void', ['void*', 'unsigned long long']]);
 bind('CGEventSetType', ['void', ['void*', 'unsigned int']]);
 bind('CGEventPost', ['void', ['unsigned int', 'void*']]);
@@ -470,7 +479,7 @@ var STAMP = 0x59414d; // "YAM", in kCGEventSourceUserData (field 42)
 var SOURCE = $.CGEventSourceCreate(1); // kCGEventSourceStateHIDSystemState
 var PRESSED_KEYS = [], PRESSED_BUTTONS = [], DRAGS = [], LET_GO = [];
 var LAST_BUTTON = [0];
-var HOLD = { idle: null };
+var HOLD = { idle: null, since: null };
 var LAST_REQUEST = [now()];
 var CLICK_STATE = { button: 0, at: null, count: 0, time: 0 };
 function myFlags() {
@@ -650,6 +659,91 @@ function stoppedByFile() {
   return (state.agents || []).some(function (one) { return (CONFIG.principals || [CONFIG.principal]).indexOf(one) >= 0; });
 }
 
+// ── a person's hand (CC-16; CA-D04) ───────────────────────────────────────
+
+// AppKit's event types the monitor asks for: a key or a modifier, a button going down, the pointer moving (a drag
+// too), the wheel. What is pressed is never kept, only which of the four kinds it was.
+var PHYSICAL_KINDS = { 10: 'key', 12: 'key', 1: 'button', 3: 'button', 25: 'button', 5: 'motion', 6: 'motion', 7: 'motion', 27: 'motion', 22: 'scroll' };
+var PHYSICAL_MASK = Object.keys(PHYSICAL_KINDS).reduce(function (mask, type) { return mask + Math.pow(2, Number(type)); }, 0);
+var PHYSICAL_GRACE_S = 3, PHYSICAL_SAY_S = 0.1;
+var PERSON_WHY = "Someone is using this computer's keyboard or mouse, so Yam stopped. Nothing more was sent; try again when they have stopped for 3 seconds.";
+var PHYSICAL = { watching: false, monitor: null, app: null, last: null, said: null };
+var BATCH = { since: null };
+var TEST_PHYSICAL = [null];
+// The program macOS holds to Input Monitoring, named as the readiness row names it (macos.ts, holderWords).
+function holderName() {
+  var one = responsible();
+  if (one === null) return 'a program macOS did not name';
+  var app = one.executable ? /\/([^\/]+)\.app\//.exec(one.executable) : null;
+  return app ? app[1] : (one.name || 'process ' + one.pid);
+}
+// Yam's own events carry its stamp in kCGEventSourceUserData; a person's do not.
+function stampOf(event) {
+  return Number($.CGEventGetIntegerValueField(event.CGEvent, 42));
+}
+// What the monitor saw. A stamp that cannot be read counts as a person's: the person's hand wins.
+function sensed(event) {
+  try {
+    var kind = PHYSICAL_KINDS[Number(event.type)];
+    if (kind === undefined) return;
+    var stamped = false;
+    try { stamped = stampOf(event) === STAMP; } catch (e) { stamped = false; }
+    if (!stamped) physical(kind);
+  } catch (e) {
+    // A monitor's handler that throws would end the helper: an event it cannot read is let pass.
+  }
+}
+function physical(kind) {
+  var t = now();
+  PHYSICAL.last = t;
+  if (PHYSICAL.said === null || t - PHYSICAL.said >= PHYSICAL_SAY_S) {
+    PHYSICAL.said = t;
+    say({ event: 'physical', kind: kind, at: Math.round(t * 1000) });
+  }
+}
+// A person's hand since the running batch began, or within the grace period: the batch goes no further.
+function personHere() {
+  if (PHYSICAL.last === null) return false;
+  return now() - PHYSICAL.last < PHYSICAL_GRACE_S || (BATCH.since !== null && PHYSICAL.last >= BATCH.since);
+}
+function watchPhysical() {
+  if (PHYSICAL.watching) return { ok: true, watching: true };
+  var holder = holderName();
+  // The preflight only: asking for the permission would put macOS's prompt in front of the person.
+  if (!$.CGPreflightListenEventAccess()) {
+    return { ok: true, watching: false, reason: holder + " does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Turn on " + holder + ' in System Settings \u2192 Privacy & Security \u2192 Input Monitoring.' };
+  }
+  // A monitor's events come through the application's event queue, which pump() drains: an application of no Dock
+  // icon and no menu bar, with no windows, so the monitor sees every event the window server delivers.
+  PHYSICAL.app = $.NSApplication.sharedApplication;
+  PHYSICAL.app.setActivationPolicy(2); // NSApplicationActivationPolicyProhibited
+  PHYSICAL.app.finishLaunching;
+  var monitor = $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler(PHYSICAL_MASK, function (event) { sensed(event); });
+  if (!monitor || monitor.isNil()) {
+    return { ok: true, watching: false, reason: 'macOS did not let ' + holder + " watch the keyboard and mouse, so a person's hand is not detectable here, and does not pause an agent." };
+  }
+  PHYSICAL.monitor = monitor;
+  PHYSICAL.watching = true;
+  return { ok: true, watching: true };
+}
+// The stand-in for a person's hand in tests, answered only with YAM_TEST_PHYSICAL=1 in the helper's environment:
+// one event as the monitor would see it without Yam's stamp. It injects nothing, and reaches no other program.
+function testPhysical() {
+  if (TEST_PHYSICAL[0] === null) {
+    var value = $.NSProcessInfo.processInfo.environment.objectForKey('YAM_TEST_PHYSICAL');
+    TEST_PHYSICAL[0] = !value.isNil() && value.js === '1';
+  }
+  return TEST_PHYSICAL[0];
+}
+function drainEvents() {
+  for (var n = 0; n < 64; n++) {
+    var event = PHYSICAL.app.nextEventMatchingMaskUntilDateInModeDequeue(PHYSICAL_ANY, $.NSDate.distantPast, $.NSDefaultRunLoopMode, true);
+    if (!event || event.isNil()) return;
+    PHYSICAL.app.sendEvent(event);
+  }
+}
+var PHYSICAL_ANY = Number.MAX_SAFE_INTEGER; // every event type there is: NSEventMaskAny is past what a number carries exactly
+
 // ── standard input, read between events, with the run loop ──────────────────
 
 var INPUT = { buffer: '', closed: false, queue: [] };
@@ -669,6 +763,10 @@ function heard(line) {
   } else if (request.op === 'release') {
     letGoOfDrag(true);
     say({ id: request.id, ok: true, released: releaseAll() });
+  } else if (request.op === 'physicalForTest' && testPhysical()) {
+    // Answered at once, as a person's hand comes between the events of a running batch. It injects nothing.
+    physical(PHYSICAL_KINDS[{ key: 10, button: 1, motion: 5, scroll: 22 }[request.kind]] || 'key');
+    say({ id: request.id, ok: true });
   } else {
     INPUT.queue.push(request);
   }
@@ -701,6 +799,7 @@ function listen() {
 }
 function pump(seconds) {
   $.NSRunLoop.currentRunLoop.runModeBeforeDate($.NSDefaultRunLoopMode, $.NSDate.dateWithTimeIntervalSinceNow(seconds));
+  if (PHYSICAL.app !== null) drainEvents();
 }
 var LAST_BEAT = [0];
 function beat() {
@@ -716,6 +815,7 @@ function checkpoint() {
     throw new Abandon('ACCESS_STOPPED', 'Agents were stopped by a person. Nothing more was sent.');
   }
   if (CONTROL.cancel || (RUNNING[0] !== null && CANCELLED[RUNNING[0]])) throw new Abandon('CANCELLED', 'Cancelled. Nothing more was sent.');
+  if (BATCH.since !== null && personHere()) throw new Refused('CONTROL_BUSY', PERSON_WHY);
 }
 function pause(ms) {
   var until = now() + ms / 1000;
@@ -874,7 +974,7 @@ function typeText(text, guard, delayMs) {
   if (PRESSED_KEYS.some(function (kc) { return FLAG[kc] !== undefined; })) throw new Refused('KEY_HELD', 'A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.', { typed: 0 });
   var typed = 0;
   for (var n = 0; n < pieces.length; n++) {
-    checkpoint();
+    try { checkpoint(); } catch (e) { if (e instanceof Refused) e.extra.typed = typed; throw e; }
     var pid = checkKeys(guard, typed);
     postText(pid, pieces[n]);
     typed += Array.from(pieces[n]).length;
@@ -990,6 +1090,7 @@ function runBatch(request) {
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) return { ok: false, error: 'invalid', message: 'A batch is one to ' + MAX_EVENTS + ' events.' };
   CONTROL.cancel = false;
   RUNNING[0] = request.id;
+  BATCH.since = now();
   if (STOP.why !== null && !stoppedByFile()) STOP.why = null;
   var outcomes = [], failed = null;
   var carried = HOLD.idle !== null ? DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return one.button; }) : [];
@@ -1021,13 +1122,18 @@ function runBatch(request) {
   var done = RUNNING[0];
   if (typeof done === 'number') Object.keys(CANCELLED).forEach(function (one) { if (Number(one) <= done) delete CANCELLED[one]; });
   RUNNING[0] = null;
+  var began = BATCH.since;
+  BATCH.since = null;
   if (failed !== null) letGoOfDrag(true);
   var hold = request.hold && typeof request.hold === 'object' ? request.hold : null;
   var keep = failed === null && hold !== null ? DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return one.button; }) : [];
   if (keep.length > 1) keep = []; // one button is held across calls; with more down, none is (W4-05)
   if (keep.length === 0) letGoOfDrag(true);
   var released = releaseAll(keep);
-  if (keep.length) HOLD.idle = Math.max(0.05, Number(hold.idleMs || 10000) / 1000);
+  if (keep.length) {
+    HOLD.idle = Math.max(0.05, Number(hold.idleMs || 10000) / 1000);
+    HOLD.since = began; // a person's hand from here on lets go of it (CC-16)
+  }
   LAST_REQUEST[0] = now();
   var held = DRAGS.filter(function (one) { return keep.indexOf(one.button) >= 0; }).map(function (one) { return { button: NAMES[one.button], origin: { x: one.origin[0], y: one.origin[1] } }; });
   return { ok: true, outcomes: outcomes, released: released, held: held };
@@ -1434,6 +1540,7 @@ function answer(request) {
     else if (op === 'windowStatus') result = windowStatus(request);
     else if (op === 'changeWindow') result = changeWindow(request);
     else if (op === 'elementAt') result = elementAt(request);
+    else if (op === 'watchPhysical') result = watchPhysical();
     else if (op === 'grabStop') {
       result = { ok: true, registered: false, reason: 'On macOS the Yam app holds the stop keys (Ctrl+Option+Shift+Escape): a helper could only watch the keyboard with Input Monitoring, or by holding up every key typed while it is busy.' };
     } else if (op === 'quit') { finish(0); }
@@ -1443,6 +1550,16 @@ function answer(request) {
   }
   result.id = request.id;
   say(result);
+}
+
+// Why a button held across calls is let go of now, if it is: the helper keeps these bounds itself (CA-K11), so they
+// hold with its owner's loop blocked. A person's hand lets go of it too (CC-16).
+function heldWhy() {
+  if (PRESSED_BUTTONS.length === 0) { HOLD.idle = null; return null; }
+  if (now() - LAST_REQUEST[0] >= HOLD.idle) return 'idle';
+  if (PHYSICAL.last !== null && HOLD.since !== null && PHYSICAL.last >= HOLD.since) return 'person';
+  if (stoppedByFile()) return 'stop';
+  return null;
 }
 
 function main() {
@@ -1463,11 +1580,7 @@ function main() {
   for (;;) {
     pump(INPUT.queue.length ? 0 : (HOLD.idle !== null ? 0.05 : 0.25));
     if (HOLD.idle !== null && INPUT.queue.length === 0) {
-      // The held button's bounds the helper keeps itself (CA-K11), so they hold with its owner's loop blocked.
-      var why = null;
-      if (PRESSED_BUTTONS.length === 0) HOLD.idle = null;
-      else if (now() - LAST_REQUEST[0] >= HOLD.idle) why = 'idle';
-      else if (stoppedByFile()) why = 'stop';
+      var why = heldWhy();
       if (why !== null) {
         letGoOfDrag(true);
         say({ event: 'let-go', why: why, released: releaseAll(), at: now() });

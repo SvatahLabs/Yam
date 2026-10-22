@@ -35,6 +35,8 @@ import {
   type DriverOutcome,
   type Held,
   type HitTest,
+  type PhysicalInput,
+  type PhysicalWatch,
   type PointerButtonName,
   type Released,
   type StopChord,
@@ -89,10 +91,15 @@ export interface MacHello extends HelperHello {
   readonly screen?: { readonly width: number; readonly height: number; readonly scaleFactor: number } | null;
 }
 
-/** The environment the helper gets: a locale and the system's own path, nothing of the caller's. */
+/**
+ * The environment the helper gets: a locale and the system's own path, nothing of the caller's — but
+ * `YAM_TEST_PHYSICAL=1`, which a test sets to reach the helper's stand-in for a person's hand (CA-D04).
+ */
 function helperEnvironment(): NodeJS.ProcessEnv {
-  return { LANG: "en_US.UTF-8", PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+  return { LANG: "en_US.UTF-8", PATH: "/usr/bin:/bin:/usr/sbin:/sbin", ...(process.env["YAM_TEST_PHYSICAL"] === "1" ? { YAM_TEST_PHYSICAL: "1" } : {}) };
 }
+
+const PHYSICAL_KINDS: ReadonlySet<string> = new Set(["key", "button", "motion", "scroll"]);
 
 /** Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). */
 export function isYamAppPath(path: string | undefined): boolean {
@@ -162,6 +169,10 @@ export class MacDriver implements DisplayDriver {
   private lettingGo: Promise<unknown> | undefined;
   readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
   private holding: Held | undefined;
+  /** Who hears of a person's hand (CC-16), asked again of a helper started after the first. */
+  private onPhysical: ((input: PhysicalInput) => void) | undefined;
+  /** A helper has been asked to watch: one started after it is asked again, as it starts. */
+  private watchAsked = false;
   /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
   releaseOnlyMs = 5_000;
 
@@ -261,7 +272,15 @@ export class MacDriver implements DisplayDriver {
         if (gone.mirror.size > 0) this.lettingGo = gone.letGo = this.releaseFor(gone);
       });
       helper.onEvent = (event) => {
+        // A let-go is the helper's own: idle, the stop, or a person's hand (why "person"), each leaving nothing held.
         if (event["event"] === "stopped" || event["event"] === "let-go") this.holding = undefined;
+        if (event["event"] === "physical") {
+          // Up to ten a second for as long as a person works: heard, not kept with the helper's other events.
+          const kept = helper.events.lastIndexOf(event);
+          if (kept >= 0) helper.events.splice(kept, 1);
+          const kind = String(event["kind"]);
+          if (PHYSICAL_KINDS.has(kind) && typeof event["at"] === "number") this.onPhysical?.({ kind: kind as PhysicalInput["kind"], at: event["at"] });
+        }
       };
       const hello = (await helper.waitHello()) as unknown as MacHello;
       if (hello.ok !== true) {
@@ -269,6 +288,8 @@ export class MacDriver implements DisplayDriver {
         throw new HelperGone(hello.message ?? "The screen helper could not start.");
       }
       this.helper = helper;
+      // A helper started after the first watches as the one before it did.
+      if (this.watchAsked) helper.send({ op: "watchPhysical" }).catch(() => undefined);
       return helper;
     })();
     const started = this.starting;
@@ -348,6 +369,18 @@ export class MacDriver implements DisplayDriver {
       decoration: false,
       ...(element !== undefined && element.role !== "" ? { element: { role: element.role, ...(element.name === "" ? {} : { name: element.name }) } } : {}),
     };
+  }
+
+  /**
+   * Hear of a person's hand on this Mac's keyboard or pointer (CC-16; CA-D04): the helper's listen-only monitor,
+   * under Input Monitoring, which it only reads, never asks for. Without it, why not, as the readiness row says.
+   */
+  async watchPhysical(onPhysical: (input: PhysicalInput) => void): Promise<PhysicalWatch> {
+    this.onPhysical = onPhysical;
+    const answer = await this.ask({ op: "watchPhysical" });
+    this.watchAsked = true;
+    if (answer["watching"] === true) return { watching: true };
+    return { watching: false, reason: typeof answer["reason"] === "string" ? answer["reason"] : "The screen helper cannot tell a person's hand from Yam's here." };
   }
 
   async grabStop(): Promise<StopChord> {
