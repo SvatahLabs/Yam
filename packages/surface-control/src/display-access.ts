@@ -389,20 +389,41 @@ function batchLines(plan: InputPlan, apps: readonly JudgedApplication[]): BatchL
   return lines;
 }
 
+/** *Use application*'s permissions (D7): seeing an application, pointing in it and typing into it. */
+export const USE_APPLICATION = ["screen.view", "input.pointer", "input.keyboard"] as const satisfies readonly Permission[];
+
+/**
+ * Whether one of *Use application*'s permissions on a waiting check's
+ * application needs no asking (D7; W3B-102): already allowed — by a grant
+ * naming the application or the whole display — or refused in a way no answer
+ * changes, a switch the person turned *Off* (D12) among them.
+ */
+export type BundleSettled = (permission: Permission, check: Check) => boolean;
+
+/** What `BundleSettled` keys an application check by: its application and display, not the words a request shows for it. */
+export const bundleKey = (permission: Permission, check: Check): string =>
+  JSON.stringify([permission, check.display ?? "", check.application?.names ?? [check.target], check.application?.executable ?? ""]);
+
 /**
  * The approval bundle a request for a batch asks for (design §4, D7): *Use
  * application* — `screen.view`, `input.pointer` and `input.keyboard` scoped to
  * it — for every application the batch needs and was not allowed, and each
  * chord or clipboard permission it needs on the display.
+ *
+ * Only what is missing (the owner's answer to W3B-102): a member of the bundle
+ * the batch does not itself wait on is asked, and granted, only when it is not
+ * `settled`. A person who allowed "see everything on the screen named :99"
+ * was asked again to "see the windows of gedit", and one who turned typing
+ * *Off* was asked to allow typing into it.
  */
-export function batchAsks(waiting: readonly Check[]): Array<{ permission: Permission; scope: string[] }> {
+export function batchAsks(waiting: readonly Check[], settled?: BundleSettled): Array<{ permission: Permission; scope: string[] }> {
   const asks: Array<{ permission: Permission; scope: string[] }> = [];
   const add = (permission: Permission, scope: string): void => {
     if (!asks.some((one) => one.permission === permission && one.scope[0] === scope)) asks.push({ permission, scope: [scope] });
   };
   for (const check of waiting) {
-    if (check.permission === "input.pointer" || check.permission === "input.keyboard" || check.permission === "screen.view") {
-      for (const permission of ["screen.view", "input.pointer", "input.keyboard"] as const) add(permission, check.target);
+    if ((USE_APPLICATION as readonly Permission[]).includes(check.permission)) {
+      for (const permission of USE_APPLICATION) if (permission === check.permission || settled?.(permission, check) !== true) add(permission, check.target);
     } else add(check.permission, check.target);
   }
   return asks;

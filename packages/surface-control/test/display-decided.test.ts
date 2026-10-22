@@ -35,6 +35,7 @@ import {
   CONNECTION_HEADER,
   callBroker,
   createAdapterFactory,
+  displayTarget,
   generateToken,
   helloBroker,
   openAccessEvents,
@@ -561,7 +562,8 @@ describe("what a display call needs, and nothing reaches the display without it 
       expect(pending).toHaveLength(1);
       expect(pending[0]!.preview).toContain("type into gedit: “secret plan”");
       expect(pending[0]!.preview).toContain(`type into gedit: “${tail}”`);
-      expect(pending[0]!.asks.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer", "screen.view"]);
+      // Seeing gedit is allowed already: only what is missing is asked for (D7; W3B-102).
+      expect(pending[0]!.asks.map((one) => one.permission).sort()).toEqual(["input.keyboard", "input.pointer"]);
       await accessBroker(me(), "POST", `/access/requests/${pending[0]!.id}/approve`, { until: "once" });
       expect((await first).status).toBe("succeeded");
       expect(reached("input")).toHaveLength(1);
@@ -589,6 +591,72 @@ describe("what a display call needs, and nothing reaches the display without it 
       await revokeAll();
     }
   });
+
+  /*
+   * Only what is missing (D7; W3B-102 and W3B-55's L23, the owner's answer): a
+   * person who allowed "see everything on the screen named :99" was asked
+   * again, as part of *Use application*, to "see the windows of gedit", and
+   * one who turned typing *Off* was asked to allow typing into it. What is
+   * asked, and granted, is what the batch needs and nothing allows yet.
+   */
+  it("asks for, and grants, only what of Use application is missing: not what the whole screen allows, nor what a switch turned off (W3B-102)", async () => {
+    clock += 5 * 60_000;
+    await revokeAll();
+    const done = await watching();
+    const address = PRINCIPALS["an agent"]();
+    const agent = { ...address, hello: { ...address.hello, client: { name: "an agent that may see the whole screen" } } };
+    const turn = async (state_: "off" | "ask"): Promise<void> =>
+      expect((await accessBroker(me(), "POST", "/access/controls/switches", { capability: "keyboard", state: state_ })).status).toBe(200);
+    try {
+      await grant({ permission: "screen.view", scope: [displayTarget(":99")], agent: "*" });
+      const opened = (await callBroker(agent, "connect", { display: ":99" })) as Answer;
+      expect(opened.status, JSON.stringify(opened)).toBe("succeeded");
+      const click = { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] };
+      const asked = async (): Promise<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> => {
+        reset();
+        const answer = (await callBroker(agent, "input", click)) as Answer;
+        expect(answer.status).toBe("refused");
+        expect(reached("input")).toEqual([]);
+        const id = answer.error?.details?.accessRequest?.id;
+        const requests = ((await accessBroker(me(), "GET", "/access/requests")).body as { requests: Array<{ id: string; asks: Array<{ permission: string; scope: string[] }> }> }).requests;
+        const request = requests.find((one) => one.id === id);
+        expect(request, JSON.stringify(answer)).toBeDefined();
+        return request!;
+      };
+
+      // Typing switched off: not asked for, as it could not be allowed.
+      await turn("off");
+      const typingOff = await asked();
+      expect(typingOff.asks).toEqual([{ permission: "input.pointer", scope: ["gedit"] }]);
+      await accessBroker(me(), "POST", `/access/requests/${typingOff.id}/deny`, {});
+      await turn("ask");
+
+      // Seeing gedit is the whole screen's already: pointing and typing are asked for, and only they are granted.
+      const missing = await asked();
+      expect(missing.asks).toEqual([
+        { permission: "input.pointer", scope: ["gedit"] },
+        { permission: "input.keyboard", scope: ["gedit"] },
+      ]);
+      const grantsNow = async () => ((await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; permission: string; scope: string[] }> }).grants;
+      const before = new Set((await grantsNow()).map((one) => one.id));
+      expect((await accessBroker(me(), "POST", `/access/requests/${missing.id}/approve`, { until: "1h" })).status).toBe(200);
+      const made_ = (await grantsNow()).filter((one) => !before.has(one.id));
+      expect(made_.map((one) => [one.permission, one.scope]).sort()).toEqual([
+        ["input.keyboard", ["gedit"]],
+        ["input.pointer", ["gedit"]],
+      ]);
+      reset();
+      expect(((await callBroker(agent, "input", click)) as Answer).status).toBe("succeeded");
+      expect(reached("input")).toHaveLength(1);
+    } finally {
+      await accessBroker(me(), "POST", "/access/controls/switches", { capability: "keyboard", state: "ask" });
+      done();
+      await revokeAll();
+      // And what the answer granted, which is not the policy's.
+      const left = ((await accessBroker(me(), "GET", "/access/grants")).body as { grants: Array<{ id: string; scope: string[] }> }).grants;
+      for (const one of left.filter((g) => g.scope.includes("gedit"))) expect((await accessBroker(me(), "DELETE", `/access/grants/${one.id}`)).status).toBe(200);
+    }
+  }, 20_000);
 
   /*
    * Allow once is once, even for two batches the agent sends together (W3B-45's
@@ -1268,7 +1336,7 @@ describe("what an agent reads of its own request", () => {
       expect(mine?.expiresAt).toBe(theirs?.expiresAt);
       expect(mine?.preview).toEqual(["click in gedit", "click in a window not shared with you", "type into a window not shared with you: “ls”"]);
       expect(mine?.asks).toEqual([
-        { permission: "screen.view", scope: ["gedit"] },
+        // Seeing gedit is allowed already: not asked again (W3B-102).
         { permission: "input.pointer", scope: ["gedit"] },
         { permission: "input.keyboard", scope: ["gedit"] },
         { permission: "screen.view", scope: ["a window not shared with you"] },

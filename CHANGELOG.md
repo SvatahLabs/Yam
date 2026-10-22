@@ -485,6 +485,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A request asks only for what you have not already allowed.** Asked to
+  let an agent use an application, you were asked again for what you had
+  allowed — "see the windows of gedit" after "see everything on the screen" —
+  and for typing you had switched off. A request now asks for, and grants,
+  only what is missing; what will be granted is still listed (W3B-102).
 - **A flow's line in Flows wraps between words, never inside one.** A line
   such as `scenario (onFailure=compensate:cancel booking)` has no space from
   its `(` to `booking`, and where the Read view's edge fell in that run the

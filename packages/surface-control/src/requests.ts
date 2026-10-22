@@ -102,6 +102,13 @@ export interface AskInput {
    * agent may not see is "a window not shared with you" here.
    */
   readonly forAsker?: AskerView;
+  /**
+   * Its asks are *Use application* as the decision point formed it for a
+   * batch (D7; W3B-102): only what is missing, so approving it grants exactly
+   * them, and does not fill the bundle in again with what was already allowed
+   * or switched off.
+   */
+  readonly bundled?: true;
 }
 
 /** A request as the agent that asked it reads it (design §7.3): its asks and what it would do, with what it may not see unnamed. */
@@ -167,6 +174,7 @@ interface Kept {
   readonly waiters: Set<(request: AccessRequest) => void>;
   readonly secrets?: readonly string[];
   readonly forAsker?: AskerView;
+  readonly bundled?: true;
 }
 
 export class AccessRequests {
@@ -196,13 +204,19 @@ export class AccessRequests {
     for (const name of readdirSync(this.dir)) {
       if (!name.endsWith(".json")) continue;
       try {
-        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker; forAsker?: AskerView };
+        const saved = JSON.parse(readFileSync(join(this.dir, name), "utf8")) as { request: unknown; asker: Asker; forAsker?: AskerView; bundled?: unknown };
         const request = accessRequestSchema.parse(saved.request);
         if (request.status !== "pending" || Date.parse(request.expiresAt) <= this.now()) {
           rmSync(join(this.dir, name), { force: true });
           continue;
         }
-        this.kept.set(request.id, { request, asker: saved.asker, waiters: new Set(), ...(saved.forAsker === undefined ? {} : { forAsker: saved.forAsker }) });
+        this.kept.set(request.id, {
+          request,
+          asker: saved.asker,
+          waiters: new Set(),
+          ...(saved.forAsker === undefined ? {} : { forAsker: saved.forAsker }),
+          ...(saved.bundled === true ? { bundled: true as const } : {}),
+        });
       } catch {
         // A file this build cannot read is no request; it is left for a person to look at.
       }
@@ -218,7 +232,7 @@ export class AccessRequests {
       return;
     }
     const temporary = `${path}.${String(process.pid)}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify({ request: kept.request, asker: kept.asker, ...(kept.forAsker === undefined ? {} : { forAsker: kept.forAsker }) })}\n`, { mode: 0o600 });
+    writeFileSync(temporary, `${JSON.stringify({ request: kept.request, asker: kept.asker, ...(kept.forAsker === undefined ? {} : { forAsker: kept.forAsker }), ...(kept.bundled === true ? { bundled: true } : {}) })}\n`, { mode: 0o600 });
     if (process.platform !== "win32") chmodSync(temporary, 0o600);
     renameSync(temporary, path);
   }
@@ -384,6 +398,7 @@ export class AccessRequests {
       waiters: new Set(),
       ...(input.secrets === undefined || input.secrets.length === 0 ? {} : { secrets: input.secrets }),
       ...(input.forAsker === undefined ? {} : { forAsker: input.forAsker }),
+      ...(input.bundled === true ? { bundled: true as const } : {}),
     };
     this.kept.set(request.id, kept);
     this.save(kept);
@@ -441,10 +456,12 @@ export class AccessRequests {
        * pointing and typing in it. A whole display is no application — its
        * scope covers every one on it — so seeing it is all that is allowed:
        * "see everything on the screen" became pointing and typing in every
-       * application there (W3B-05, wave 3b's scenario 1).
+       * application there (W3B-05, wave 3b's scenario 1). A batch's request
+       * is the bundle already, less what was allowed or switched off
+       * (W3B-102): it grants what it asks.
        */
       const whole = one.scope.some((entry) => entry.trim().startsWith("display:"));
-      const bundle = USE_APPLICATION.includes(one.permission) && !whole ? USE_APPLICATION : [one.permission];
+      const bundle = USE_APPLICATION.includes(one.permission) && !whole && kept.bundled !== true ? USE_APPLICATION : [one.permission];
       for (const permission of bundle) asks.set(`${permission}\u0000${one.scope.join("\u0000")}`, { permission, scope: [...one.scope] });
     }
     const grants: Grant[] = [...asks.values()].map((one) => ({

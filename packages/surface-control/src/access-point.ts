@@ -27,15 +27,18 @@ import { inputRequestSchema, windowRequestSchema } from "@svatah/yam-schema";
 import type { DisplayGuardSet, InputPlan } from "@svatah/yam-surface";
 import {
   NOT_SHARED_WINDOW,
+  USE_APPLICATION,
   YamIdentity,
   applicationCheck,
   batchAsks,
   batchChecks,
   batchHides,
   batchPreview,
+  bundleKey,
   displayTarget,
   guardFor,
   judgeApplications,
+  type BundleSettled,
   type JudgedApplication,
 } from "./display-access.js";
 import { CONFIRMED_ONLY, UNCONFIRMED, decide, displayWords, heldUntilConfirmed, knownGrants, normalizeScope, primaryDisplay, YAM_NAMES, type Check, type Decision } from "./decide.js";
@@ -1055,6 +1058,27 @@ async function guardOf(
   });
 }
 
+/**
+ * Which of *Use application*'s permissions on each waiting application need no
+ * asking (D7; W3B-102, the owner's answer "only what is missing"): those a
+ * standing grant already allows — the whole display's `screen.view` covers
+ * the application's — and those refused in a way no answer changes, a switch
+ * turned *Off* (D12) among them. Decided quietly: nothing the batch does
+ * rests on them, so the audit keeps only the batch's own decisions.
+ */
+async function bundleSettled(ctx: AccessPointContext, connection: Connection, waiting: readonly Check[]): Promise<BundleSettled> {
+  const settled = new Set<string>();
+  for (const check of waiting) {
+    if (check.application === undefined || !(USE_APPLICATION as readonly string[]).includes(check.permission)) continue;
+    for (const permission of USE_APPLICATION) {
+      if (permission === check.permission || waiting.some((one) => bundleKey(one.permission, one) === bundleKey(permission, check))) continue;
+      const decision = await decideCheck(ctx, connection, { ...check, permission }, true);
+      if (decision.effect === "allow" || (decision.effect === "deny" && decision.asked !== true)) settled.add(bundleKey(permission, check));
+    }
+  }
+  return (permission, check) => settled.has(bundleKey(permission, check));
+}
+
 /** A refusal of a whole batch before anything was sent: the envelope, and every event's outcome. */
 function batchRefusal(
   session: string | undefined,
@@ -1098,7 +1122,7 @@ async function decideBatch(
   preview: readonly string[],
   secrets: readonly string[],
   reason: string | undefined,
-  forAsker?: (waiting: readonly Check[]) => Promise<AskerView | undefined>,
+  forAsker?: (waiting: readonly Check[], settled: BundleSettled) => Promise<AskerView | undefined>,
 ): Promise<
   | { readonly allowed: Set<Permission>; readonly batch?: string; readonly access?: { request: AccessRequest; decision: "approved" }; readonly spent: readonly Grant[]; readonly decisions: ReadonlyArray<Record<string, unknown>> }
   | { readonly refused: Record<string, unknown>; readonly decisions: ReadonlyArray<Record<string, unknown>> }
@@ -1170,7 +1194,8 @@ async function decideBatch(
   if (agent === undefined || ctx.requests === undefined) return { ...refuse(asDeny(decisions[first]!), checks[first]!), decisions: kept() };
   const waitingAt = (at: number): boolean => decisions[at]!.effect !== "allow";
   const waiting = checks.filter((_, at) => waitingAt(at));
-  const seen = await forAsker?.(waiting);
+  const settled = await bundleSettled(ctx, connection, waiting);
+  const seen = await forAsker?.(waiting, settled);
   await letGoBeforeAsking(ctx, batchArgs.session);
   const made = ctx.requests.ask(
     {
@@ -1181,7 +1206,8 @@ async function decideBatch(
       ...(agent.server === undefined ? {} : { server: agent.server }),
     },
     {
-      asks: batchAsks(waiting),
+      asks: batchAsks(waiting, settled),
+      bundled: true,
       ...(batch === undefined ? {} : { batch }),
       preview: [...preview],
       ...(secrets.length === 0 ? {} : { secrets: [...secrets] }),
@@ -1243,6 +1269,7 @@ async function askerView(
   apps: readonly JudgedApplication[],
   secrets: readonly string[],
   waiting: readonly Check[],
+  settled: BundleSettled,
 ): Promise<AskerView | undefined> {
   const hosts = new Set((await ctx.viewHosts?.()) ?? []);
   const unseen = new Set<string>();
@@ -1258,7 +1285,10 @@ async function askerView(
   if (unseen.size === 0) return undefined;
   const shown = (app: JudgedApplication): JudgedApplication => (unseen.has(app.name) ? { name: NOT_SHARED_WINDOW, names: [] } : app);
   return {
-    asks: batchAsks(waiting.map((check) => (check.application !== undefined && unseen.has(check.target) ? { ...check, target: NOT_SHARED_WINDOW } : check))),
+    asks: batchAsks(
+      waiting.map((check) => (check.application !== undefined && unseen.has(check.target) ? { ...check, target: NOT_SHARED_WINDOW } : check)),
+      settled,
+    ),
     preview: batchPreview(plan, apps.map(shown), secrets),
   };
 }
@@ -1433,7 +1463,7 @@ async function admitDisplay(
     batchPreview(plan, apps, secrets),
     secrets,
     typeof args["reason"] === "string" ? args["reason"] : typeof args["intent"] === "string" ? args["intent"] : undefined,
-    async (waiting) => await askerView(ctx, connection, plan, apps, secrets, waiting),
+    async (waiting, settled) => await askerView(ctx, connection, plan, apps, secrets, waiting, settled),
   );
   // What the batch's entry keeps of how it was decided (§9; W3B-38): the frame it was judged against, and every decision.
   const audit: BatchAudit = { ...(plan.frame === undefined ? {} : { frame: plan.frame }), decisions: decided.decisions };
