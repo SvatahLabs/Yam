@@ -210,6 +210,20 @@ async function frameOf(bench: DriverBench, guard: GuardSet = onlyIn(bench)): Pro
   return decodePng((await takeFrame(bench.driver, {}, guard)).png);
 }
 
+/** The frame's most common colours, for a case that did not find its own: colour management, or a mask, shows here. */
+function commonColours(image: RawImage, how = 5): string {
+  const counts = new Map<number, number>();
+  for (let o = 0; o < image.data.length; o += 4) {
+    const one = (image.data[o]! << 16) | (image.data[o + 1]! << 8) | image.data[o + 2]!;
+    counts.set(one, (counts.get(one) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, how)
+    .map(([one, count]) => `#${one.toString(16).padStart(6, "0")} ×${String(count)}`)
+    .join(", ");
+}
+
 /** None of these colours is in the frame, and the in-scope window is. */
 async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string, number>>): Promise<void> {
   const image = await frameOf(bench);
@@ -218,7 +232,7 @@ async function revealsNoneOf(bench: DriverBench, colours: Readonly<Record<string
     check(seen === 0, `${String(seen)} pixels of ${what} are in the frame`);
   }
   const shown = countColour(image, rgb(MINE));
-  check(shown > 20_000, `the in-scope window shows ${String(shown)} pixels in the frame: it was not revealed`);
+  check(shown > 20_000, `the in-scope window shows ${String(shown)} pixels in the frame: it was not revealed (the frame's commonest: ${commonColours(image)})`);
 }
 
 /**
