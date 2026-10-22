@@ -355,29 +355,33 @@ function under(x, y) {
 // Who has the keyboard: the system-wide focused element's process (a launcher's panel takes keys while the frontmost
 // application stays the same). null: nothing has it; false: Accessibility cannot say.
 // An attribute's element comes back typed as any CF value, which AXUIElementGetPid refuses until it is cast.
+// Accessibility's focused element of an element (the system-wide one, or an application's): its error and its pid,
+// or 'threw' and 'empty'. A variable, so a test's stand-in can answer for Accessibility.
+var axFocused = function (element) {
+  var out = Ref(), error, pid;
+  try { error = $.AXUIElementCopyAttributeValue(element, $('AXFocusedUIElement'), out); } catch (e) { return { error: 'threw' }; }
+  if (error !== 0) return { error: error };
+  if (!out[0]) return { error: 'empty' };
+  try { pid = axPid(ObjC.castRefToObject(out[0])); } catch (e) { return { error: 'threw' }; }
+  return { error: 0, pid: pid };
+};
+var NO_FOCUS = [-25212, -25205]; // no value; no focused element
 function focusPid() {
-  var element = Ref();
-  var error;
-  try { error = $.AXUIElementCopyAttributeValue(SYSTEM, $('AXFocusedUIElement'), element); } catch (e) { return false; }
-  if (error === -25212 || error === -25205) return null; // no value; no focused element
-  if (error === 0 && element[0]) {
-    var pid;
-    try { pid = axPid(ObjC.castRefToObject(element[0])); } catch (e) { return false; }
-    return pid === null ? false : pid;
-  }
-  if (error !== -25204) return false;
-  // The system-wide element cannot always say (macOS 26 answers -25204 with an application frontmost): ask the
-  // application of the frontmost ordinary window instead. Keys go to that process by pid, so a panel of another
-  // process that has the keyboard (a launcher's) gets none of them.
+  var whole = axFocused(SYSTEM);
+  if (whole.error === 0) return whole.pid === null ? false : whole.pid;
+  // The system-wide element cannot always say: macOS 26 answers -25204 with an application frontmost, and a moment
+  // after an application came forward it answered no value (the guest's bench7: a key refused as reaching no window,
+  // with the oracle's window in front and key). Either way, ask the application of the frontmost ordinary window.
+  // Keys go to that process by pid, so a panel of another process that has the keyboard (a launcher's) gets none.
+  if (whole.error !== -25204 && NO_FOCUS.indexOf(whole.error) < 0) return false;
   var list = cgList(), front = null;
   for (var i = 0; i < list.length && front === null; i++) {
     if (Number(list[i].kCGWindowLayer || 0) === 0 && Number(list[i].kCGWindowAlpha === undefined ? 1 : list[i].kCGWindowAlpha) > 0) front = Number(list[i].kCGWindowOwnerPID);
   }
   if (front === null) return null;
-  var inApp = Ref(), appError;
-  try { appError = $.AXUIElementCopyAttributeValue($.AXUIElementCreateApplication(front), $('AXFocusedUIElement'), inApp); } catch (e) { return false; }
-  if (appError === -25212 || appError === -25205) return null;
-  return appError === 0 && inApp[0] ? front : false;
+  var app = axFocused($.AXUIElementCreateApplication(front));
+  if (NO_FOCUS.indexOf(app.error) >= 0) return null;
+  return app.error === 0 ? front : false;
 }
 
 // ── monitors ───────────────────────────────────────────────────────────────
