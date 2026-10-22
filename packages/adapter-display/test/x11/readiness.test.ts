@@ -19,6 +19,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { takeFrame } from "../../src/capture.js";
 import { X11Driver, findPython, x11Readiness } from "../../src/drivers/x11.js";
 import { X11_HELPER } from "../../src/drivers/x11-helper.js";
+import { helperProgram } from "../../src/drivers/x11-program.js";
 import { countColour } from "../../src/mask.js";
 import { decodePng } from "../../src/png.js";
 import { EventRate, runInput } from "../../src/resolve.js";
@@ -202,7 +203,7 @@ describe.skipIf(!linux)(`X11 readiness and the helper's start${linux ? "" : " â€
   }, 60_000);
 
   it("refuses malformed lines, unknown operations and a batch of fifty-one, and answers every line", async () => {
-    const child = spawn(findPython()!, ["-I", "-c", X11_HELPER, JSON.stringify({ display })], { env: xEnv(display!), stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(findPython()!, ["-I", "-c", helperProgram(X11_HELPER), JSON.stringify({ display })], { env: xEnv(display!), stdio: ["pipe", "pipe", "ignore"] });
     const answers: Array<Record<string, unknown>> = [];
     createInterface({ input: child.stdout }).on("line", (line) => {
       const one = JSON.parse(line) as Record<string, unknown>;

@@ -35,6 +35,7 @@ import type { GuardSet } from "../scope.js";
 import type { DisplayPoint, Monitor, ProcessIdentity, RawImage, WindowInfo } from "../types.js";
 import { Helper, HelperGone } from "./helper-process.js";
 import { X11_HELPER } from "./x11-helper.js";
+import { helperProgram } from "./x11-program.js";
 
 export { HelperGone } from "./helper-process.js";
 
@@ -147,7 +148,7 @@ export class X11Driver implements DisplayDriver {
     }));
     const config = { ...(this.display === undefined ? {} : { display: this.display }), releaseOnly: { keys, buttons, origins }, ...(note === undefined ? {} : { note }) };
     return new Promise<boolean>((done) => {
-      const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
+      const child = spawn(python, ["-I", "-c", helperProgram(this.options.script ?? X11_HELPER), JSON.stringify(config)], { env: helperEnvironment(this.display), cwd: "/", stdio: ["ignore", "ignore", "ignore"] });
       let killed = false;
       const timer = setTimeout(() => {
         killed = true;
@@ -228,7 +229,7 @@ export class X11Driver implements DisplayDriver {
         ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
         ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
       };
-      const child = spawn(python, ["-I", "-c", this.options.script ?? X11_HELPER, JSON.stringify(config)], {
+      const child = spawn(python, ["-I", "-c", helperProgram(this.options.script ?? X11_HELPER), JSON.stringify(config)], {
         env: helperEnvironment(this.display),
         cwd: "/",
         stdio: ["pipe", "pipe", "pipe"],
@@ -541,7 +542,7 @@ export async function releaseLeftPressed(options: { readonly stateDir: string; r
   const released: Array<{ pid: number; names: string[] }> = [];
   for (const display of displays) {
     const answer = await new Promise<string>((done) => {
-      const child = spawn(python, ["-I", "-c", options.script ?? X11_HELPER, JSON.stringify({ display, state: options.stateDir, releaseLeft: true })], {
+      const child = spawn(python, ["-I", "-c", helperProgram(options.script ?? X11_HELPER), JSON.stringify({ display, state: options.stateDir, releaseLeft: true })], {
         env: helperEnvironment(display),
         cwd: "/",
         stdio: ["ignore", "pipe", "ignore"],
