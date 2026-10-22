@@ -31,6 +31,10 @@ export interface StreamedEvent {
   readonly [key: string]: unknown;
 }
 
+/** The least wait before the event stream is opened again, and the most (W3B-80). */
+const STREAM_RETRY_MS = 500;
+const STREAM_RETRY_MAX_MS = 10_000;
+
 export class ServiceClient extends GeneratedServiceClient {
   /**
    * Subscribe to the run and record stream (LLD §13.5's `GET /events/sse`).
@@ -44,52 +48,76 @@ export class ServiceClient extends GeneratedServiceClient {
   subscribe(onEvent: (event: StreamedEvent) => void): () => void {
     const controller = new AbortController();
 
+    /*
+     * Opened again whenever it ends, until the window lets go of it (W3B-80):
+     * read once, a stream the service ended or that dropped left the window
+     * folding no event at all — a request, a stop, an agent's input — with
+     * only the fifteen-second reads. A wait between tries, doubling to ten
+     * seconds while the service cannot be reached, back to the least once a
+     * stream opens.
+     */
     void (async () => {
-      try {
-        const response = await fetch(`${this.connection.url}/events/sse`, {
-          headers: { authorization: `Bearer ${this.connection.token}` },
-          signal: controller.signal,
+      let wait = STREAM_RETRY_MS;
+      while (!controller.signal.aborted) {
+        if (await this.readStream(onEvent, controller.signal)) wait = STREAM_RETRY_MS;
+        else wait = Math.min(wait * 2, STREAM_RETRY_MAX_MS);
+        await new Promise<void>((done) => {
+          const timer = setTimeout(done, wait);
+          controller.signal.addEventListener("abort", () => (clearTimeout(timer), done()), { once: true });
         });
-        const body = response.body;
-        if (body === null) return;
-
-        const reader = body.pipeThrough(new TextDecoderStream()).getReader();
-        let buffer = "";
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += value;
-
-          // SSE frames are separated by a blank line; a frame's `data:` lines are
-          // the payload. Anything else — the `event:` name, the opening comment —
-          // is redundant here, since every payload names its own `kind`.
-          let at = buffer.indexOf("\n\n");
-          while (at !== -1) {
-            const frame = buffer.slice(0, at);
-            buffer = buffer.slice(at + 2);
-            const data = frame
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trim())
-              .join("");
-            if (data !== "") {
-              try {
-                onEvent(JSON.parse(data) as StreamedEvent);
-              } catch {
-                // A frame that will not parse is one event lost, not a dead
-                // stream. The run's files are the record; this is the live view.
-              }
-            }
-            at = buffer.indexOf("\n\n");
-          }
-        }
-      } catch {
-        // An aborted or dropped stream is not an error a screen should show: the
-        // run continues and `GET /runs/:id` has the answer either way.
       }
     })();
 
     return () => controller.abort();
+  }
+
+  /** One read of the event stream, to its end; whether it opened. */
+  private async readStream(onEvent: (event: StreamedEvent) => void, signal: AbortSignal): Promise<boolean> {
+    let opened = false;
+    try {
+      const response = await fetch(`${this.connection.url}/events/sse`, {
+        headers: { authorization: `Bearer ${this.connection.token}` },
+        signal,
+      });
+      const body = response.body;
+      if (!response.ok || body === null) return false;
+      opened = true;
+
+      const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+
+        // SSE frames are separated by a blank line; a frame's `data:` lines are
+        // the payload. Anything else — the `event:` name, the opening comment —
+        // is redundant here, since every payload names its own `kind`.
+        let at = buffer.indexOf("\n\n");
+        while (at !== -1) {
+          const frame = buffer.slice(0, at);
+          buffer = buffer.slice(at + 2);
+          const data = frame
+            .split("\n")
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trim())
+            .join("");
+          if (data !== "") {
+            try {
+              onEvent(JSON.parse(data) as StreamedEvent);
+            } catch {
+              // A frame that will not parse is one event lost, not a dead
+              // stream. The run's files are the record; this is the live view.
+            }
+          }
+          at = buffer.indexOf("\n\n");
+        }
+      }
+    } catch {
+      // An aborted or dropped stream is not an error a screen should show: the
+      // run continues and `GET /runs/:id` has the answer either way.
+    }
+    return opened;
   }
 
   /**

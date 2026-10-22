@@ -113,6 +113,31 @@ describe("the window's Access keeps what is newest (W2-51)", () => {
     await act(async () => loads[1]!.answer(none));
     expect(result.current.access?.requests.map((row) => row.id), "the older load's answer replaced the newer one's").toEqual(["ar_one"]);
   });
+
+  /*
+   * W3B-80: a load kept only if no other load set out while it was out never
+   * landed when the broker took longer than the fifteen seconds between reads
+   * — each was overtaken by the next, and the window stayed "still checking"
+   * with every answer thrown away. A load is kept unless a newer one has
+   * answered, or an event came, while it was out.
+   */
+  it("keeps a load slower than the reads after it, until a newer one answers", async () => {
+    const none = await loaded([]);
+    const one = await loaded([{ ...pending, id: "ar_one", principal: "p_one" }]);
+    const loads: Array<ReturnType<typeof deferred>> = [];
+    const load = (): Promise<AccessState> => {
+      const next = deferred();
+      loads.push(next);
+      return next.promise;
+    };
+    const { result } = renderHook(() => useAccess(load));
+    // The next read sets out, as the timer's does, while the first is still out.
+    act(() => void result.current.reload());
+    await act(async () => loads[0]!.answer(none));
+    expect(result.current.access, "a load overtaken by the next read never landed").toBeDefined();
+    await act(async () => loads[1]!.answer(one));
+    expect(result.current.access?.requests.map((row) => row.id)).toEqual(["ar_one"]);
+  });
 });
 
 /** The broker's `GET /access` held until the test answers it: each read waits in `held`, in the order it set out. */

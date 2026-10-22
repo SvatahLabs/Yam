@@ -10,7 +10,7 @@
  * back: the request was gone from the window until the next load, up to
  * fifteen seconds later — a request's arrival starts none. So every load and
  * every event takes a turn, and a load's answer is kept only if nothing newer
- * — another load, or an event — took one while it was out. What an event did
+ * — a later load's answer, or an event — came while it was out. What an event did
  * then stands; and when an event was the newest, the window reads again at
  * once, for what the event could not say (a grant an approval made, which the
  * just-allowed receipt is drawn from).
@@ -61,11 +61,20 @@ export function useAccess(load: () => Promise<AccessState>): {
   const [access, setAccess] = useState<AccessState | undefined>(undefined);
   const turn = useRef(0);
   const lastEvent = useRef(0);
+  const landed = useRef(0);
   const reload = useCallback(async (): Promise<void> => {
     const mine = ++turn.current;
     const loaded = await load();
-    if (mine === turn.current) setAccess(loaded);
-    else if (lastEvent.current === turn.current) await reload();
+    /*
+     * Kept unless something newer is: a load that answered after setting out
+     * later, or an event since it set out. Kept only when no load set out after
+     * it, a load slower than the fifteen seconds between reads was always
+     * overtaken and never landed (W3B-80).
+     */
+    if (mine > landed.current && lastEvent.current < mine) {
+      landed.current = mine;
+      setAccess(loaded);
+    } else if (lastEvent.current === turn.current) await reload();
   }, [load]);
   const apply = useCallback((event: AccessEvent): void => {
     lastEvent.current = ++turn.current;
