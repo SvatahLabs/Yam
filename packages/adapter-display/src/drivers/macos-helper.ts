@@ -330,17 +330,27 @@ function axAt(x, y) {
   return { pid: pid, element: element[0] };
 }
 // What is at a point (design §12.4): the process Accessibility answers, and its frontmost window there, if any.
+// Accessibility answers by an order of the windows that can lag the window server's: a moment after a window came to the
+// front, it named the application whose window was under it (the guest's bench: a click on a window in scope refused as
+// Terminal's, now and then, on a case's first event). When an application's window lies above the one it names at the
+// point, it is asked again, a few times; then its answer stands (a window may let a point through where it is clear).
+var UNDER_TRIES = 5, UNDER_WAIT_MS = 30;
 function under(x, y) {
-  var hit = axAt(x, y);
-  if (hit.pid === undefined) return null;
-  var list = cgList();
-  for (var i = 0; i < list.length; i++) {
-    var w = list[i];
-    if (Number(w.kCGWindowOwnerPID) !== hit.pid || Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha) <= 0) continue;
-    var box = boundsOf(w);
-    if (contains(box, x, y)) return { pid: hit.pid, element: hit.element, window: { id: String(Number(w.kCGWindowNumber)), bounds: box, layer: Number(w.kCGWindowLayer || 0) } };
+  for (var tries = 1; ; tries++) {
+    var hit = axAt(x, y);
+    if (hit.pid === undefined) return null;
+    var list = cgList(), found = null, covered = false;
+    for (var i = 0; i < list.length && found === null; i++) {
+      var w = list[i];
+      if (Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha) <= 0) continue;
+      var box = boundsOf(w);
+      if (!contains(box, x, y)) continue;
+      if (Number(w.kCGWindowOwnerPID) === hit.pid) found = { id: String(Number(w.kCGWindowNumber)), bounds: box, layer: Number(w.kCGWindowLayer || 0) };
+      else if (Number(w.kCGWindowLayer || 0) === 0) covered = true;
+    }
+    if (covered && tries < UNDER_TRIES) { sleepMs(UNDER_WAIT_MS); continue; }
+    return { pid: hit.pid, element: hit.element, window: found };
   }
-  return { pid: hit.pid, element: hit.element, window: null };
 }
 // Who has the keyboard: the system-wide focused element's process (a launcher's panel takes keys while the frontmost
 // application stays the same). null: nothing has it; false: Accessibility cannot say.
