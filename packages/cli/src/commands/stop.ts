@@ -14,7 +14,7 @@
 import type { CommandIo, ExitCode } from "@svatah/yam-bindings-cli";
 import { heldWords } from "@svatah/yam-screens";
 import { accessBroker, brokerStateDir, discoverBroker, registeredBrokers, registryDir, signalHelpers, writeStop, type BrokerAddress } from "@svatah/yam-surface-control";
-import { endHelpersStillHolding } from "@svatah/yam-adapter-display";
+import { endHelpersStillHolding, macEndHelpersStillHolding } from "@svatah/yam-adapter-display";
 
 /** `EXIT.ok` and `EXIT.failed` (LLD §15), here so this module needs nothing of the bindings' command line. */
 const OK = 0 as ExitCode;
@@ -167,7 +167,8 @@ export async function triggerStop(
    * one that died with it is not there to. Alongside telling the brokers,
    * and done before this answers.
    */
-  const ending = Promise.all([...wroteAt.keys()].map((dir) => endHelpersStillHolding(dir).catch(() => ({ ended: [], released: [] }))));
+  const endHelpers = process.platform === "darwin" ? macEndHelpersStillHolding : endHelpersStillHolding;
+  const ending = Promise.all([...wroteAt.keys()].map((dir) => endHelpers(dir).catch(() => ({ ended: [], released: [] }))));
   const brokers = withOwnBroker(registered);
   /*
    * Each broker is told when its stop was written, where it was (W2-48): a

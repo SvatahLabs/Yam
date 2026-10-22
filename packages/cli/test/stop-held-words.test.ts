@@ -16,11 +16,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "@svatah/yam-bindings-cli";
 
-// What a helper's note names, let go of by a helper started for nothing else: as endHelpersStillHolding answers on Linux.
-vi.mock("@svatah/yam-adapter-display", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  endHelpersStillHolding: async () => ({ ended: [4242], released: [{ pid: 4242, names: ["Shift_L", "Control_R", "button 1"] }] }),
-}));
+// What a helper's note names, let go of by a helper started for nothing else: as endHelpersStillHolding answers on Linux, and macOS's twin where `yam stop` calls it (W4-16).
+vi.mock("@svatah/yam-adapter-display", async (importOriginal) => {
+  const held = async () => ({ ended: [4242], released: [{ pid: 4242, names: ["Shift_L", "Control_R", "button 1"] }] });
+  return { ...(await importOriginal<Record<string, unknown>>()), endHelpersStillHolding: held, macEndHelpersStillHolding: held };
+});
 
 const posix = process.platform === "linux" || process.platform === "darwin";
 let root: string;
