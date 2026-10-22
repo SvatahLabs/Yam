@@ -89,3 +89,54 @@ The six earlier cases passed. W4-06 was also shown failing in units before its f
 - **TextEdit.** `CGEventPostToPid` to TextEdit is not shown either way (the AX readback threw, and its autosaved file did not show the background text in time).
 - **The capture prompt.** Answered once and seen gone for one run; how often macOS 26 asks again is wave 5's.
 - **The owner's folder.** Not touched: nothing here started a broker or an app on this Mac.
+
+### CA-D07 — more than one display
+
+**Status.** X11 done — `d3d3a8f4` "CA-D07: two displays on X11 are two, each framed and driven by its own origin" and `64770462` (the X11 case's server set up as it must be). The guest's two displays, and with them negative origins, are still to do.
+
+**What changed.**
+- **The X11 helper lists RandR 1.5 monitors** (`XRRGetMonitors`): the primary first, as `primary`, then the others by their RandR name in lower case, each with its bounds. With fewer than two, the whole screen is one monitor, as before.
+- **A capture of one monitor is that monitor's rectangle** (`XGetImage` on its bounds), with its top-left at the monitor's origin, as the capture contract says. `capture.ts` crops and masks relative to that origin.
+- **The fake takes a list of monitors**, so the surface's two-display cases run everywhere.
+
+**Which X11 arrangement, and why.** RandR monitors set on one screen (`xrandr --setmonitor`), not Xinerama over two screens. A desktop with two monitors today is one X screen with RandR monitors: the window table, the pointer and XTEST are the screen's. Xvfb can be given monitors at run time without a configuration file. Xvfb with `+xinerama` placed both screens' heads at (0, 0) here. Two things the first run found:
+- Xvfb starts its server again when its last client disconnects, and loses the monitors with it, so it runs with `-noreset`.
+- A monitor with no output leaves the output's own automatic monitor listed beside it, so the left monitor takes the screen's output (`screen`) and the right one has none.
+
+An X root's origin is never negative, so negative origins are the guest's to show.
+
+**Done items.**
+- `packages/adapter-display/test/surface.test.ts`, "two displays (CC-18; CA-D07)", 2 cases on the fake:
+  - Both monitors are listed with their bounds. A frame of each, taken by name, has the right pixels: the right one's window colour at (200, 200, 10), the left one's at (10, 200, 10).
+  - A frame point of the right display lands at its origin plus the point: (1320, 30).
+  - A frame point off the display its frame shows is refused, and so is a display point named `right` at (100, 100) beyond its edge.
+- On Xvfb (`x11-d07/`, at `64770462`: `x11-one.sh 64770462 d07 test/x11/monitors.test.ts`), with openbox and with none: 2 of 2 passed in each mode. The monitors were `yam-left` 1280×800+0+0 on `screen` and `yam-right` 1024×768+1280+0, on one Xvfb screen of 2304×800×24.
+  - Both are listed: `primary` (yam-left) and `yam-right`, each with its bounds and scale 1.
+  - Each frame names its display, origin and size.
+  - Three frame points on each land on a window of the oracle client there, all six within 1 px, read from the client's own button-press records.
+  - Below the right display's bottom edge (768) is still the left one's screen (800 tall). A point there, from the right one's frame, is refused, and so is a display point of `yam-right` past its width. Nothing reaches the window under both.
+  - Container load: openbox 1.48 0.91 0.60 → 1.52 0.92 0.61; none 1.52 0.92 0.61 → 1.48 0.93 0.61. This Mac: 3.28 3.93 4.16 → 5.16 4.39 4.32.
+
+**Shown failing.** The fake's capture without the crop: the right frame's pixel test failed, `expected [ 10, 200, 10 ] to deeply equal [ 200, 200, 10 ]`. The first X11 run (`d3d3a8f4`, set up without `-noreset`) failed both cases, because the helper saw one monitor: `expected [ [ 'primary', …(2) ] ] to deeply equal [ [ 'primary', …(2) ], …(1) ]`. That shows the case reads the server's own list, not one it was told.
+
+**Known gaps.** The guest's two displays (Lume's display options), negative origins, and a monitor at another scale are not done yet.
+
+### CA-D08 — consent the protocol can carry
+
+**Status.** Done for MCP and the app — `16e49d0a` "CA-D08: an MCP client that can show a link is shown Yam's approval, and its answer grants nothing" and `034072a0` "CA-D08: Yam's approval link opens the app, and reads nothing but a request id".
+
+**What changed.**
+- **When a link is sent.** A tool's answer can leave an access request waiting on the person: a refusal naming it, a `wait-for-person` next step, or `access_request`. If the client declared URL-mode elicitation (protocol 2025-11-25), it then gets one elicitation per request, linking to `yam://access/requests/<id>`.
+- **What the link holds.** It is built only from an `ar_<hex>` id, so it has no token, query or fragment.
+- **What the client's answer does: nothing.** The elicitation is not awaited and its answer is not read. Form mode is never used for consent. A client without URL mode gets today's refusal, word for word.
+- **Opening the link.** The packaged app declares `yam://` (Info.plist's URL types on macOS, `x-scheme-handler/yam` on Linux; not the test build). Opening `yam://access/requests/<id>` brings Yam forward, where Access shows the request. Any other path, a user, a port, a query or a fragment, and the link is ignored. Nothing registers the scheme at run time, so no test changes this Mac's handlers.
+- **The pin's move to 2026-07-28** is written in docs/mcp.md, not built.
+
+**Done items.**
+- `packages/mcp/test/consent-link.test.ts`, 5 tests; failing before the change: 4 failed, 1 passed.
+  - A client that accepts every elicitation gets a link, never a form. Its request stays pending and its call is still refused, and a refusal repeated sends no second link.
+  - The link carries no authority: its id, used by a script running `yam access approve`, is refused "Only a person can do this", and the request stays pending.
+  - `access_request` is offered the link too, and a client without URL mode is sent nothing.
+- `apps/desktop/test/approval-link.test.ts`, 3 tests: the parser reads the id and ignores eleven other shapes.
+
+**Known gaps.** Scenario 13's browser half needs the packaged app: a link opened by a browser, with no person view, grants nothing. The parser and the main process are tested; the installed app opening a link is not. Notifying the client that a request was answered (`notifications/elicitation/complete`) needs the broker to tell MCP the request's answer as it happens, and is left.
