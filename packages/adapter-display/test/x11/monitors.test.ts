@@ -4,7 +4,10 @@
  * RandR 1.5 monitors set on one screen (`xrandr --setmonitor`), not Xinerama
  * over two screens: one screen is what a desktop with two monitors is today,
  * the window table and the pointer are the screen's, and Xvfb can be given
- * monitors at run time without a configuration file. An X server of this
+ * monitors at run time without a configuration file. `-noreset`, as Xvfb
+ * otherwise starts again when its last client goes, and the monitors with
+ * it. The left one takes the screen's output, as a monitor with none leaves
+ * the output's own monitor listed beside it. An X server of this
  * file's own, so the suite's displays keep one monitor each; with openbox on
  * it when the suite runs with one.
  *
@@ -45,15 +48,16 @@ describe.skipIf(!here.ready)(`two displays on one X server (CC-18)${here.ready ?
 
   beforeAll(async () => {
     if (display === undefined) return void (why = "no free display number from :97 down");
-    started.push(spawn("Xvfb", [display, "-screen", "0", "2304x800x24", "-ac"], { stdio: "ignore" }));
+    started.push(spawn("Xvfb", [display, "-screen", "0", "2304x800x24", "-ac", "-noreset"], { stdio: "ignore" }));
     const env = { ...process.env, DISPLAY: display };
     for (let i = 0; i < 100 && spawnSync("xdpyinfo", [], { env }).status !== 0; i += 1) await new Promise((done) => setTimeout(done, 100));
-    for (const [name, box] of [["yam-left", LEFT], ["yam-right", RIGHT]] as const) {
-      // Width/mm × height/mm + x + y, with no output behind it ("none"), as a virtual server has none.
-      const set = spawnSync("xrandr", ["--setmonitor", name, `${String(box.width)}/300x${String(box.height)}/200+${String(box.x)}+${String(box.y)}`, "none"], { env, encoding: "utf8" });
+    for (const [name, box, output] of [["yam-left", LEFT, "screen"], ["yam-right", RIGHT, "none"]] as const) {
+      // Width/mm × height/mm + x + y, and the output behind it.
+      const set = spawnSync("xrandr", ["--setmonitor", name, `${String(box.width)}/300x${String(box.height)}/200+${String(box.x)}+${String(box.y)}`, output], { env, encoding: "utf8" });
       if (set.status !== 0) return void (why = `xrandr --setmonitor failed: ${set.stderr.trim()}`);
     }
     const listed = spawnSync("xrandr", ["--listmonitors"], { env, encoding: "utf8" }).stdout;
+    if (!/Monitors: 2/.test(listed)) return void (why = `two monitors were set, and xrandr lists: ${listed.trim()}`);
     note(`two monitors on ${display}\t${listed.replace(/\s+/g, " ").trim()}`);
     if (process.env["YAM_X11_WM"] === "openbox") {
       started.push(spawn("openbox", ["--sm-disable"], { env, stdio: "ignore" }));
