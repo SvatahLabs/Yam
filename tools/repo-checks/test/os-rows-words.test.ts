@@ -27,6 +27,10 @@ const ROWS = [...BLOCK.matchAll(/"([a-z]+\/[a-z-]+)":\s*\{\s*permission:\s*"([^"
   enables: [...one[3]!.matchAll(/"([^"]+)"/g)].map((said) => said[1]!),
 }));
 
+/** The display rows only macOS's doctor gives (CA-D02): its block's section after "The whole screen on macOS". */
+const MACOS_SECTION = BLOCK.indexOf("The whole screen on macOS");
+const MACOS_ONLY = new Set(MACOS_SECTION < 0 ? [] : [...BLOCK.slice(MACOS_SECTION).matchAll(/"(display\/[a-z-]+)":/g)].map((one) => one[1]!));
+
 const LINUX = JSON.parse(readFileSync(fromRoot("packages/screens/test/fixtures/access-os-linux.json"), "utf8")) as {
   platform: string;
   rows: Array<{ permission: string; check: string; enables: string[] }>;
@@ -44,8 +48,10 @@ describe("this computer's permissions, in words (W2U-65)", () => {
 
   it("draws Linux's row in the fixtures as the doctor names it", () => {
     expect(LINUX.platform).toBe("linux");
+    // macOS's screen rows are found, or Linux's would be every display row.
+    expect([...MACOS_ONLY]).toEqual(expect.arrayContaining(["display/holder", "display/input-monitoring"]));
     expect(LINUX.rows.map((one) => [one.check, one.permission, one.enables])).toEqual(
-      ROWS.filter((one) => one.check.startsWith("atspi/") || one.check.startsWith("display/")).map((one) => [one.check, one.permission, one.enables]),
+      ROWS.filter((one) => one.check.startsWith("atspi/") || (one.check.startsWith("display/") && !MACOS_ONLY.has(one.check))).map((one) => [one.check, one.permission, one.enables]),
     );
   });
 });
