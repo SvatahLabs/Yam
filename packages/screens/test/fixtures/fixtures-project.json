@@ -3496,6 +3496,7 @@
       },
       "stopped": false,
       "watched": false,
+      "presence": [],
       "grants": [],
       "requests": []
     }
