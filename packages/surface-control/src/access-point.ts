@@ -949,9 +949,7 @@ export async function decideAsking(
     return { refused: askRefusal(session, decision.message, check, decision.next, request, true) };
   }
   if ("refused" in made) {
-    const next: ErrorNext =
-      made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" };
-    return { refused: askRefusal(session, made.refused, check, next, undefined, made.why === "quota") };
+    return { refused: askRefusal(session, made.refused, check, quotaNext(made), undefined, made.why === "quota") };
   }
   const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
   if (answered.status === "approved") {
@@ -976,6 +974,15 @@ export async function decideAsking(
       true,
     ),
   };
+}
+
+/**
+ * What an agent past its waiting requests does next: wait for the person,
+ * naming none of them (W3B-111). Each is another call's, for another
+ * permission, and `next.request` named the oldest as this call's to wait on.
+ */
+function quotaNext(made: { readonly waiting?: AccessRequest }): ErrorNext {
+  return made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", checkWith: "access_status" };
 }
 
 /** An `ask` with nobody asked, as the refusal it is. */
@@ -1198,7 +1205,7 @@ async function decideBatch(
   // Nobody to ask: a sentence to pass on, and the request stays for a person to answer.
   if (nobody !== undefined) return waitRefusal(nobody.message, nobody.next, true, request);
   if ("refused" in made) {
-    return waitRefusal(made.refused, made.waiting === undefined ? { kind: "do-not-retry" } : { kind: "wait-for-person", request: made.waiting.id, checkWith: "access_status" }, made.why === "quota");
+    return waitRefusal(made.refused, quotaNext(made), made.why === "quota");
   }
   const answered = (await ctx.requests.wait(made.request.id, ctx.askWaitMs ?? ASK_WAIT_MS)) ?? made.request;
   if (answered.status === "approved") {

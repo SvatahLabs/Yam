@@ -1586,9 +1586,11 @@ describe("a call past an agent's three waiting requests (W3B-60)", () => {
           (await callBroker(agent, "connect", { display: ":92" })) as Answer,
           (await callBroker(agent, "input", { session: opened.sessionId, events: [{ type: "click", at: { x: 100, y: 100 } }] })) as Answer,
         ];
-        expect(watched.map((answer) => [answer.status, answer.error?.message, answer.error?.details?.accessRequest?.id])).toEqual([
-          ["refused", quota, undefined],
-          ["refused", quota, undefined],
+        // To wait for the person, and for none of the three by name: each is another call's (W3B-111).
+        const wait = { kind: "wait-for-person", checkWith: "access_status" };
+        expect(watched.map((answer) => [answer.status, answer.error?.message, answer.error?.details?.accessRequest?.id, answer.error?.next])).toEqual([
+          ["refused", quota, undefined, wait],
+          ["refused", quota, undefined, wait],
         ]);
       } finally {
         view();
