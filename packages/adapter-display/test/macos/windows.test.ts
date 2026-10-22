@@ -30,13 +30,19 @@ describe.skipIf(!here.ready)(`windows through AX on macOS (CA-D06)${here.ready ?
       await bench.settle();
       const moved = await bench.mac.changeWindow(mine.id, { action: "move", to: { x: 260, y: 240 } }, guard(bench.apps.in.pid));
       const resized = await bench.mac.changeWindow(mine.id, { action: "resize", size: { width: 500, height: 320 } }, guard(bench.apps.in.pid));
-      const now = await bench.mac.windowStatus(mine.id);
+      // macOS animates a change AX asks for: read back until the window comes to rest where it was sent, or 2 s.
+      const want = { x: 260, y: 240, width: 500, height: 320 };
+      let now = await bench.mac.windowStatus(mine.id);
+      for (const until = Date.now() + 2000; Date.now() < until && JSON.stringify(now.window?.bounds) !== JSON.stringify(want); ) {
+        await new Promise((settled) => setTimeout(settled, 100));
+        now = await bench.mac.windowStatus(mine.id);
+      }
       const refused = await bench.mac.changeWindow(theirs.id, { action: "move", to: { x: 0, y: 40 } }, guard(bench.apps.in.pid));
       const still = await bench.mac.windowStatus(theirs.id);
       note(`windows\tmove ${JSON.stringify(moved)}\tresize ${JSON.stringify(resized)}\tread back ${JSON.stringify(now.window?.bounds)}\tanother's ${JSON.stringify(refused)} at ${JSON.stringify(still.window?.bounds)}`);
       expect(moved).toEqual({ sent: true });
       expect(resized).toEqual({ sent: true });
-      expect(now.window?.bounds).toEqual({ x: 260, y: 240, width: 500, height: 320 });
+      expect(now.window?.bounds).toEqual(want);
       expect(refused).toMatchObject({ sent: false, code: "OUT_OF_SCOPE" });
       expect(still.window?.bounds).toEqual(theirs.box);
     } finally {
