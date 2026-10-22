@@ -25,8 +25,7 @@
  * (REQ-ADP-6, 7), and an Electron app that has not been told to expose its
  * accessibility tree exposes almost nothing to either.
  */
-import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, shell } from "electron";
-import { linkInArguments, requestOfLink } from "./links.js";
+import { app, nativeTheme, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } from "electron";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -37,6 +36,8 @@ import { DEBUGGING_SWITCHES, debuggingAllowed, debuggingRefusal, developerSettin
 import { APP_SECRET, startOrAdopt, type RunningService, type ServiceConnection } from "./service.js";
 import { SMALL_WINDOW_TITLE, initFailure, trustQuestion } from "./words.js";
 import { initArguments, needsInit, pickOptions } from "./pick.js";
+import { linkInArguments, requestOfLink } from "./links.js";
+import { OVERLAY_SHOWN_MS, overlayAgent, overlayHow, overlayPage, overlayWords } from "./overlay.js";
 import {
   STOP_CHORD,
   callService,
@@ -368,6 +369,55 @@ function openSmallWindow(): void {
   }
 }
 
+/*
+ * The mark on the screen while an agent drives it (PA-19; CA-D05): over the
+ * primary display, never focused, never clicked, kept out of capture, and
+ * gone ten seconds after the last batch. Shown inactive, so the window the
+ * agent is typing into keeps the keyboard. Where it cannot be kept out of
+ * the agent's screenshots, none is shown (`overlayHow`).
+ */
+let overlay: BrowserWindow | undefined;
+let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+let overlaySays: string | undefined;
+function markScreen(agent: string): void {
+  if (!overlayHow(process.platform).shown) return;
+  const words = overlayWords(agent);
+  if (overlay === undefined || overlay.isDestroyed()) {
+    const { bounds } = screen.getPrimaryDisplay();
+    overlay = new BrowserWindow({
+      ...bounds,
+      transparent: true,
+      frame: false,
+      focusable: false,
+      resizable: false,
+      movable: false,
+      hasShadow: false,
+      skipTaskbar: true,
+      show: false,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, javascript: false },
+    });
+    overlay.setContentProtection(true);
+    overlay.setIgnoreMouseEvents(true);
+    overlay.setAlwaysOnTop(true, "screen-saver");
+    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    overlay.on("closed", () => {
+      overlay = undefined;
+      overlaySays = undefined;
+    });
+  }
+  const shown = overlay;
+  // Loaded again only when the words change, so a batch every second does not redraw it.
+  const loaded = overlaySays === words ? Promise.resolve() : shown.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(overlayPage(words))}`);
+  overlaySays = words;
+  void loaded.then(() => {
+    if (shown.isDestroyed() || shown.isVisible()) return;
+    shown.showInactive();
+    debug("overlay.shown", { agent });
+  });
+  if (overlayTimer !== undefined) clearTimeout(overlayTimer);
+  overlayTimer = setTimeout(() => overlay?.hide(), OVERLAY_SHOWN_MS);
+}
+
 /** Once a service is open: the chord, the tray, and the stream that drives notifications (CA-U04). */
 function startAccess(): void {
   const reached = door();
@@ -393,6 +443,9 @@ function startAccess(): void {
     reached,
     (event) => {
       if (event.kind.startsWith("access.") || event.kind.startsWith("agent.")) void refreshTray();
+      const driving = overlayAgent(event);
+      if (driving !== undefined) markScreen(driving);
+      if (event.kind === "access.stopped") overlay?.hide();
       // A request, when no Yam window has focus (design §7.1): the person may be anywhere.
       const said = notificationFor(event);
       if (said !== undefined && BrowserWindow.getFocusedWindow() === null && Notification.isSupported()) {
