@@ -92,7 +92,7 @@ The six earlier cases passed. W4-06 was also shown failing in units before its f
 
 ### CA-D07 — more than one display
 
-**Status.** X11 done — `d3d3a8f4` "CA-D07: two displays on X11 are two, each framed and driven by its own origin" and `64770462` (the X11 case's server set up as it must be). The guest's two displays, and with them negative origins, are still to do.
+**Status.** Done on X11 — `d3d3a8f4` "CA-D07: two displays on X11 are two, each framed and driven by its own origin" and `64770462` (the X11 case's server set up as it must be). **NOT RUN on macOS:** the guest cannot have two displays. Lume 0.6.1 gives a machine one display (`lume set --display WIDTHxHEIGHT`), so negative origins are not shown anywhere. The macOS helper lists every active display (`CGGetActiveDisplayList`, `CGDisplayBounds`); only one has been seen.
 
 **What changed.**
 - **The X11 helper lists RandR 1.5 monitors** (`XRRGetMonitors`): the primary first, as `primary`, then the others by their RandR name in lower case, each with its bounds. With fewer than two, the whole screen is one monitor, as before.
@@ -119,7 +119,7 @@ An X root's origin is never negative, so negative origins are the guest's to sho
 
 **Shown failing.** The fake's capture without the crop: the right frame's pixel test failed, `expected [ 10, 200, 10 ] to deeply equal [ 200, 200, 10 ]`. The first X11 run (`d3d3a8f4`, set up without `-noreset`) failed both cases, because the helper saw one monitor: `expected [ [ 'primary', …(2) ] ] to deeply equal [ [ 'primary', …(2) ], …(1) ]`. That shows the case reads the server's own list, not one it was told.
 
-**Known gaps.** The guest's two displays (Lume's display options), negative origins, and a monitor at another scale are not done yet.
+**Known gaps.** Two displays on macOS and negative origins: NOT RUN, as above; a real Mac's, wave 5. A second monitor at another scale: NOT RUN (Xvfb's monitors share one screen's depth and DPI).
 
 ### CA-D08 — consent the protocol can carry
 
