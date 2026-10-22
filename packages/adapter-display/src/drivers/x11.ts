@@ -25,14 +25,16 @@
  * the guard set its grants make with every batch, and closes it when the
  * session closes or its agent goes.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
 import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
 import type { DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
+import { Helper, HelperGone } from "./helper-process.js";
 import { X11_HELPER } from "./x11-helper.js";
+
+export { HelperGone } from "./helper-process.js";
 
 /** Where a system's python3 lives. Nothing else is tried: not `PATH`, not the user's. */
 export const PYTHON_CANDIDATES = ["/usr/bin/python3", "/usr/local/bin/python3", "/bin/python3"] as const;
@@ -97,172 +99,6 @@ export interface X11Hello {
   readonly screen?: { readonly width: number; readonly height: number; readonly depth: number };
   readonly error?: string;
   readonly message?: string;
-}
-
-/** The helper stopped answering, or ended, with a call waiting. */
-export class HelperGone extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "HelperGone";
-  }
-}
-
-interface Pending {
-  readonly resolve: (answer: Record<string, unknown>) => void;
-  readonly reject: (error: Error) => void;
-}
-
-class Helper {
-  readonly pending = new Map<number, Pending>();
-  /** What the helper has said it pressed and not yet released: "k<keycode>", "b<button>" (design §8). */
-  readonly mirror = new Set<string>();
-  /** What each of those is called, as the helper named it: "Shift_L", "button 1". */
-  readonly names = new Map<string, string>();
-  /** Where each button in the mirror went down, "b1" → [x, y]: where whoever lets go for it does (W3B-68's residual). */
-  readonly origins = new Map<string, readonly [number, number]>();
-  /** The event of the running batch the helper last said it started. */
-  current = 0;
-  /** Once it is gone holding something: whether the replacement let go of it (design §8), when that is known. */
-  letGo: Promise<boolean> | undefined;
-  private next = 1;
-  lastHeard = Date.now();
-  hello: X11Hello | undefined;
-  exited = false;
-  readonly events: Array<Record<string, unknown>> = [];
-  onEvent: ((event: Record<string, unknown>) => void) | undefined;
-  private readonly watch: NodeJS.Timeout;
-
-  constructor(
-    readonly child: ChildProcessWithoutNullStreams,
-    private readonly watchdogMs: number,
-    private readonly onGone: (helper: Helper) => void,
-  ) {
-    const lines = createInterface({ input: child.stdout });
-    lines.on("line", (line) => this.heard(line));
-    child.stderr.on("data", () => {
-      this.lastHeard = Date.now();
-    });
-    child.on("exit", () => this.gone("The display helper ended."));
-    child.stdin.on("error", () => undefined);
-    const judge = (): void => {
-      if (this.exited || this.pending.size === 0 || Date.now() - this.lastHeard <= this.watchdogMs) return;
-      // Hung: ended, and a replacement lets go of what it held (design §8; W3A-01).
-      child.kill("SIGKILL");
-      // What became of what it held is said once the replacement has tried (W3B-55, L12).
-      this.gone(`The display helper said nothing for ${String(this.watchdogMs)} ms and was ended.`);
-    };
-    let lastTick = Date.now();
-    this.watch = setInterval(() => {
-      const now = Date.now();
-      const away = now - lastTick > 500;
-      lastTick = now;
-      /*
-       * The owner itself was not running — a broker blocked in a synchronous
-       * call — so what the helper said meanwhile waits unread in the pipe,
-       * behind this timer. Judged now, a healthy helper was killed the moment
-       * its owner came back (found by the stop chord's blocked-owner case).
-       * So after such a gap the silence is judged once the pipe has been
-       * read: `setImmediate` runs after the event loop's poll phase. The
-       * owner's absence buys nothing more — forgiven outright, an owner that
-       * stalled 600 ms every second kept a stopped helper's keys down for
-       * good (W3A-31).
-       */
-      if (away) setImmediate(judge);
-      else judge();
-    }, 100);
-    this.watch.unref?.();
-  }
-
-  get pid(): number | undefined {
-    return this.child.pid;
-  }
-
-  private heard(line: string): void {
-    this.lastHeard = Date.now();
-    let message: Record<string, unknown>;
-    try {
-      message = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    if (message["hello"] === true) {
-      this.hello = message as unknown as X11Hello;
-      this.pending.get(0)?.resolve(message);
-      this.pending.delete(0);
-      return;
-    }
-    if (message["beat"] !== undefined) return;
-    if (typeof message["e"] === "number") {
-      this.current = message["e"];
-      return;
-    }
-    if (typeof message["p"] === "string") {
-      this.mirror.add(message["p"]);
-      if (typeof message["n"] === "string") this.names.set(message["p"], message["n"]);
-      return;
-    }
-    if (typeof message["d"] === "string" && Array.isArray(message["o"])) {
-      const [x, y] = message["o"] as number[];
-      if (typeof x === "number" && typeof y === "number") this.origins.set(message["d"], [x, y]);
-      return;
-    }
-    if (typeof message["r"] === "string") {
-      if (message["r"] === "*") {
-        this.mirror.clear();
-        this.names.clear();
-        this.origins.clear();
-      } else {
-        this.mirror.delete(message["r"]);
-        this.names.delete(message["r"]);
-        this.origins.delete(message["r"]);
-      }
-      return;
-    }
-    if (message["event"] !== undefined) {
-      this.events.push(message);
-      this.onEvent?.(message);
-      return;
-    }
-    const id = typeof message["id"] === "number" ? message["id"] : undefined;
-    const waiting = id === undefined ? undefined : this.pending.get(id);
-    if (waiting !== undefined && id !== undefined) {
-      this.pending.delete(id);
-      waiting.resolve(message);
-    }
-  }
-
-  private gone(reason: string): void {
-    if (this.exited) return;
-    this.exited = true;
-    clearInterval(this.watch);
-    for (const [, waiting] of this.pending) waiting.reject(new HelperGone(reason));
-    this.pending.clear();
-    this.onGone(this);
-  }
-
-  waitHello(): Promise<Record<string, unknown>> {
-    if (this.hello !== undefined) return Promise.resolve(this.hello as unknown as Record<string, unknown>);
-    return new Promise((resolve, reject) => this.pending.set(0, { resolve, reject }));
-  }
-
-  /** The id the next request will carry, kept for one: a batch's cancellation names its run by it (W3A-86). */
-  reserve(): number {
-    return this.next++;
-  }
-
-  send(request: Record<string, unknown>, id: number = this.next++): Promise<Record<string, unknown>> {
-    if (this.exited) return Promise.reject(new HelperGone("The display helper has ended."));
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.lastHeard = Date.now();
-      this.child.stdin.write(`${JSON.stringify({ ...request, id })}\n`);
-    });
-  }
-
-  /** A line that is answered at once, between events of a running batch. */
-  control(op: "release"): Promise<Record<string, unknown>> {
-    return this.send({ op });
-  }
 }
 
 /** The environment the helper gets: the display, an X authority if there is one, and a plain locale and path. */
@@ -349,7 +185,7 @@ export class X11Driver implements DisplayDriver {
 
   /** What the helper said about the display when it started. */
   get hello(): X11Hello | undefined {
-    return this.helper?.hello;
+    return this.helper?.hello as X11Hello | undefined;
   }
 
   /** Lines the helper sent of its own accord: the stop chord, a stop by signal, a release on closing. */

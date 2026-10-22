@@ -1,0 +1,1179 @@
+/**
+ * The macOS display helper (computer-control design §13.3, D9; CA-D02): one
+ * long-lived `osascript -l JavaScript` process, calling CoreGraphics and
+ * Accessibility through the Objective-C bridge, that speaks the X11 helper's
+ * line protocol (`helper-process.ts`) so its driver is the X11 driver's twin.
+ *
+ * What it carries from the spike (spikes/macos-helper.md):
+ *
+ * - `CGEventKeyboardSetUnicodeString` is rebound with `ObjC.bindFunction`
+ *   (the bridge's own drops the text without an error), as are the preflight
+ *   calls and `usleep`, which the bridge's metadata lacks.
+ * - Every unsigned value from the bridge is wrapped in `Number()`: an
+ *   `NSUInteger` crosses as a string.
+ * - Focus comes from the system-wide accessibility element, never from
+ *   `NSWorkspace`, and an accessibility read that throws is a refusal, not a
+ *   crash.
+ * - Text is posted one grapheme cluster per event.
+ * - Input Monitoring is read from its preflight, never from a tap's creation.
+ *
+ * And what this driver measured in its own guest (progress/wave-4.md, CA-D02):
+ *
+ * - The window server's list (`CGWindowListCopyWindowInfo`) cannot say where
+ *   a window lets events through: the Dock owns a window over the whole
+ *   display, at layer 20, above every application, and draws only the Dock.
+ *   So a point is hit-tested by Accessibility (`AXUIElementCopyElementAtPosition`),
+ *   which answers the application under the Dock's window, and a point it
+ *   cannot answer for is refused. For a screenshot, a window above the
+ *   applications' layer that covers most of a display is captured alone
+ *   (`screencapture -l`) and its shape is where it paints.
+ * - No helper of a script can register the stop chord without another
+ *   permission: a listen-only tap needs Input Monitoring, and an active tap,
+ *   which needs only Accessibility, holds up every key the person types for
+ *   as long as the helper is busy. The app's own chord (a Carbon hot key)
+ *   stops agents without Input Monitoring (measured: CA-D04).
+ *
+ * Keys go to the process that has the keyboard (`CGEventPostToPid`), so a
+ * change of focus between the check and the post cannot redirect them;
+ * pointer events go through the HID tap after the hit-test (design §12.4).
+ * Every event carries Yam's stamp in `kCGEventSourceUserData`, so a person's
+ * input can be told from Yam's (CA-D04).
+ *
+ * The protocol is the X11 helper's: requests by id, `beat`, `e`, `p`, `r`,
+ * `d` and `event` lines, a pressed note in `<state>/macos-pressed/<pid>.json`,
+ * a record in `<state>/helpers/`, and the stop file read between events and
+ * every 50 ms while a button is held across calls. `SIGUSR2` is ignored: a
+ * script cannot take a signal, and every stop writes the file first.
+ *
+ * Run by absolute path, `/usr/bin/osascript`, with an environment of its own
+ * (no `PATH`, `DYLD_*` or `OSA_LIBRARY_PATH` of the caller's) and `/` as its
+ * directory (CC-15). Its one argument is its configuration, as JSON.
+ */
+export const MACOS_HELPER = String.raw`
+'use strict';
+ObjC.import('Foundation');
+ObjC.import('AppKit');
+ObjC.import('CoreGraphics');
+ObjC.import('ApplicationServices');
+ObjC.import('stdlib'); // exit
+
+function bind(name, signature) {
+  try { ObjC.bindFunction(name, signature); return true; } catch (e) { return false; }
+}
+bind('CGEventKeyboardSetUnicodeString', ['void', ['void*', 'unsigned long', 'void*']]);
+bind('CGEventSetIntegerValueField', ['void', ['void*', 'unsigned int', 'long long']]);
+bind('CGEventSetFlags', ['void', ['void*', 'unsigned long long']]);
+bind('CGEventPost', ['void', ['unsigned int', 'void*']]);
+bind('CGEventPostToPid', ['void', ['int', 'void*']]);
+bind('CGEventCreateScrollWheelEvent2', ['void*', ['void*', 'unsigned int', 'unsigned int', 'int', 'int', 'int']]);
+bind('CGEventSourceFlagsState', ['unsigned long long', ['int']]);
+bind('CGEventSourceButtonState', ['bool', ['int', 'unsigned int']]);
+bind('CGEventSourceKeyState', ['bool', ['int', 'unsigned short']]);
+bind('CGPreflightPostEventAccess', ['bool', []]);
+bind('CGPreflightScreenCaptureAccess', ['bool', []]);
+bind('CGPreflightListenEventAccess', ['bool', []]);
+bind('IsSecureEventInputEnabled', ['bool', []]);
+bind('AXIsProcessTrusted', ['bool', []]);
+bind('usleep', ['int', ['unsigned int']]);
+bind('signal', ['long', ['int', 'long']]);
+bind('proc_pidinfo', ['int', ['int', 'int', 'unsigned long long', 'void*', 'int']]);
+bind('proc_pidpath', ['int', ['int', 'void*', 'unsigned int']]);
+bind('CC_SHA256_Init', ['int', ['void*']]);
+bind('CC_SHA256_Update', ['int', ['void*', 'void*', 'unsigned int']]);
+bind('CC_SHA256_Final', ['int', ['void*', 'void*']]);
+var HAVE_RESPONSIBLE = bind('responsibility_get_pid_responsible_for_pid', ['int', ['int']]);
+bind('CGGetActiveDisplayList', ['int', ['unsigned int', 'void*', 'void*']]);
+bind('CGDisplayPixelsWide', ['unsigned long', ['unsigned int']]);
+
+$.signal(31, 1); // SIGUSR2: ignored. A stop writes the stop file first, and that is read.
+
+var CONFIG = {};
+var OUT = $.NSFileHandle.fileHandleWithStandardOutput;
+function say(object) {
+  try { OUT.writeData($(JSON.stringify(object) + '\n').dataUsingEncoding($.NSUTF8StringEncoding)); } catch (e) { $.exit(0); }
+}
+function now() { return Date.now() / 1000; }
+function sleepMs(ms) { if (ms > 0) $.usleep(Math.round(ms * 1000)); }
+var FM = $.NSFileManager.defaultManager;
+var ME = Number($.NSProcessInfo.processInfo.processIdentifier);
+
+// ── bytes ────────────────────────────────────────────────────────────────
+
+var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function bytesOf(data) {
+  var s = data.base64EncodedStringWithOptions(0).js, out = [], acc = 0, bits = 0;
+  for (var i = 0; i < s.length; i++) {
+    var v = B64.indexOf(s[i]);
+    if (v < 0) continue;
+    acc = ((acc << 6) | v) & 0xffffff; bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); }
+  }
+  return out;
+}
+function u32(a, o) { return (a[o] | (a[o + 1] << 8) | (a[o + 2] << 16)) + a[o + 3] * 16777216; }
+function hex(a) { return a.map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+
+// ── who a process is (design §10.2, W3A-10): the kernel's word, never a window's ──
+
+function bsd(pid) {
+  var buf = $.NSMutableData.dataWithLength(136);
+  if ($.proc_pidinfo(pid, 3, 0, buf.mutableBytes, 136) !== 136) return null;
+  var a = bytesOf(buf);
+  if (u32(a, 12) !== pid) return null;
+  var sec = u32(a, 120) + u32(a, 124) * 4294967296;
+  var name = String.fromCharCode.apply(null, a.slice(64, 96));
+  var comm = String.fromCharCode.apply(null, a.slice(48, 64));
+  return { ppid: u32(a, 16), start: sec + '.' + ('000000' + u32(a, 128)).slice(-6), name: (name.split('\0')[0] || comm.split('\0')[0]) };
+}
+function pidPath(pid) {
+  var buf = $.NSMutableData.dataWithLength(4096);
+  var n = $.proc_pidpath(pid, buf.mutableBytes, 4096);
+  if (n <= 0) return null;
+  var text = $.NSString.alloc.initWithDataEncoding(buf.subdataWithRange($.NSMakeRange(0, n)), $.NSUTF8StringEncoding);
+  return text.isNil() ? null : text.js;
+}
+var PRINTS = {};
+var SPAN = 1048576;
+function fingerprint(path) {
+  // As executableFingerprint in @svatah/yam-surface: SHA-256 of a label, the size, the first and the last mebibyte.
+  var attrs = FM.attributesOfItemAtPathError($(path), null);
+  if (attrs.isNil()) return null;
+  var size = Number(attrs.fileSize);
+  var key = path + '|' + size + '|' + Number(attrs.fileModificationDate.timeIntervalSince1970);
+  if (PRINTS[key] !== undefined) return PRINTS[key];
+  var handle = $.NSFileHandle.fileHandleForReadingAtPath($(path));
+  if (handle.isNil()) return null;
+  var ctx = $.NSMutableData.dataWithLength(128);
+  $.CC_SHA256_Init(ctx.mutableBytes);
+  var label = $('yam-executable-v1\n' + size + '\n').dataUsingEncoding($.NSUTF8StringEncoding);
+  $.CC_SHA256_Update(ctx.mutableBytes, label.bytes, Number(label.length));
+  var head = handle.readDataOfLength(Math.min(SPAN, size));
+  $.CC_SHA256_Update(ctx.mutableBytes, head.bytes, Number(head.length));
+  if (size > SPAN) {
+    var begin = Math.max(SPAN, size - SPAN);
+    handle.seekToFileOffset(begin);
+    var tail = handle.readDataOfLength(size - begin);
+    $.CC_SHA256_Update(ctx.mutableBytes, tail.bytes, Number(tail.length));
+  }
+  handle.closeFile;
+  var digest = $.NSMutableData.dataWithLength(32);
+  $.CC_SHA256_Final(digest.mutableBytes, ctx.mutableBytes);
+  var value = hex(bytesOf(digest)).slice(0, 32);
+  if (Object.keys(PRINTS).length > 512) PRINTS = {};
+  PRINTS[key] = value;
+  return value;
+}
+// The application a process belongs to: the outermost bundle around its executable, and that bundle's identifier.
+function bundleOf(path) {
+  var at = path.indexOf('.app/');
+  if (at < 0) return null;
+  var bundle = $.NSBundle.bundleWithPath($(path.slice(0, at + 4)));
+  if (bundle.isNil() || bundle.bundleIdentifier.isNil()) return null;
+  return bundle.bundleIdentifier.js;
+}
+var IDENTITIES = {};
+function identity(pid) {
+  if (!(pid > 0)) return undefined;
+  var facts = bsd(pid);
+  if (facts === null) return { pid: pid };
+  var key = pid + '@' + facts.start;
+  if (IDENTITIES[key] !== undefined) return IDENTITIES[key];
+  var one = { pid: pid, start: facts.start, name: facts.name };
+  var path = pidPath(pid);
+  if (path !== null) {
+    one.executable = path;
+    var print = fingerprint(path);
+    if (print !== null) one.fingerprint = print;
+    var bundle = bundleOf(path);
+    if (bundle !== null) one.bundle = bundle;
+  }
+  var chain = [key], at = facts.ppid;
+  while (at > 0 && chain.length < 64) {
+    var up = bsd(at);
+    if (up === null) break;
+    chain.push(at + '@' + up.start);
+    at = up.ppid;
+  }
+  one.ancestors = chain;
+  if (Object.keys(IDENTITIES).length > 256) IDENTITIES = {};
+  IDENTITIES[key] = one;
+  return one;
+}
+
+// ── the guard (design §12.4): the same rules as scope.ts and the X11 helper ──
+
+function namesOf(owner) {
+  var out = [];
+  if (owner.executable) out.push(owner.executable.slice(owner.executable.lastIndexOf('/') + 1).toLowerCase());
+  if (owner.name) out.push(owner.name.toLowerCase());
+  if (owner.bundle) out.push(owner.bundle.toLowerCase());
+  return out;
+}
+function has(list, value) { return (list || []).indexOf(value) >= 0; }
+function named(owner, matcher) {
+  if (!matcher) return false;
+  if (owner.executable && has(matcher.executables, owner.executable)) return true;
+  return namesOf(owner).some(function (one) { return has(matcher.names, one); });
+}
+function matches(owner, matcher, sensitive) {
+  if (!owner) return false;
+  if (named(owner, matcher.except)) return false;
+  if (has(matcher.pids, owner.pid) || named(owner, matcher)) return true;
+  return !!matcher.all && !named(owner, sensitive);
+}
+function within(chain, roots) {
+  return (roots || []).some(function (root) {
+    return (chain || []).some(function (one) { return root.start === undefined ? one.indexOf(root.pid + '@') === 0 : one === root.pid + '@' + root.start; });
+  });
+}
+function excluded(owner, rule) {
+  if (!owner) return false;
+  if (has(rule.pids, owner.pid)) return true;
+  if (owner.executable && has(rule.executables, owner.executable)) return true;
+  if (namesOf(owner).some(function (one) { return has(rule.names, one); })) return true;
+  if (owner.fingerprint && has(rule.fingerprints, owner.fingerprint)) return true;
+  return within(owner.ancestors, rule.trees) && !within(owner.ancestors, rule.treeExcept);
+}
+function covers(owner, matcher, rule, sensitive) {
+  if (!owner) return 'unattributable';
+  if (excluded(owner, rule)) return 'excluded';
+  if (!matches(owner, matcher, sensitive)) return 'out-of-scope';
+  return null;
+}
+var WHY = {
+  'unattributable': ['UNATTRIBUTABLE', 'Yam cannot tell which application that window belongs to, so it sent nothing to it.'],
+  'excluded': ['EXCLUDED', 'That window belongs to an application no agent may use.'],
+  'out-of-scope': ['OUT_OF_SCOPE', 'That window belongs to an application you were not allowed to use.']
+};
+var HELD_FOR = {
+  'unattributable': 'The keys held for that %s would go to the window that has the keyboard, and Yam cannot tell which application it belongs to. Nothing was sent.',
+  'excluded': 'The keys held for that %s would go to the window that has the keyboard, which belongs to an application no agent may use. Nothing was sent.',
+  'out-of-scope': 'The keys held for that %s would go to the window that has the keyboard, which belongs to an application you were not allowed to use. Nothing was sent.'
+};
+function Refused(code, reason, extra) { this.code = code; this.reason = reason; this.extra = extra || {}; }
+function Abandon(code, reason) { this.code = code; this.reason = reason; }
+
+// ── the window server's table, and Accessibility's word on a point ──────────
+
+function cgList() {
+  var ref = $.CGWindowListCopyWindowInfo(1 | 16, 0); // on screen only, without the desktop
+  return ObjC.deepUnwrap(ObjC.castRefToObject(ref)) || [];
+}
+function boundsOf(w) {
+  var b = w.kCGWindowBounds || {};
+  var x = Math.floor(Number(b.X || 0)), y = Math.floor(Number(b.Y || 0));
+  return { x: x, y: y, width: Math.ceil(Number(b.X || 0) + Number(b.Width || 0)) - x, height: Math.ceil(Number(b.Y || 0) + Number(b.Height || 0)) - y };
+}
+function table(withTitles) {
+  var rows = [];
+  cgList().forEach(function (w) {
+    var alpha = Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha);
+    var box = boundsOf(w);
+    if (alpha <= 0 || box.width <= 0 || box.height <= 0) return;
+    var layer = Number(w.kCGWindowLayer || 0);
+    var row = { id: String(Number(w.kCGWindowNumber)), owner: identity(Number(w.kCGWindowOwnerPID)), bounds: box, overrideRedirect: layer !== 0, opaque: alpha >= 1, visible: true, layer: layer };
+    if (withTitles && w.kCGWindowName) row.title = String(w.kCGWindowName);
+    rows.push(row);
+  });
+  return rows;
+}
+function contains(box, x, y) { return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height; }
+var SYSTEM = $.AXUIElementCreateSystemWide();
+function axPid(element) {
+  var pid = Ref();
+  if ($.AXUIElementGetPid(element, pid) !== 0) return null;
+  return Number(pid[0]);
+}
+function axString(element, attribute) {
+  var value = Ref();
+  try {
+    if ($.AXUIElementCopyAttributeValue(element, $(attribute), value) !== 0 || !value[0]) return undefined;
+    var unwrapped = ObjC.unwrap(ObjC.castRefToObject(value[0]));
+    return typeof unwrapped === 'string' ? unwrapped : undefined;
+  } catch (e) { return undefined; }
+}
+// What Accessibility says is at a point: the element and its process, or why it cannot say.
+function axAt(x, y) {
+  var element = Ref();
+  var error;
+  try { error = $.AXUIElementCopyElementAtPosition(SYSTEM, x, y, element); } catch (e) { return { error: 'threw' }; }
+  if (error !== 0 || !element[0]) return { error: error };
+  var pid = axPid(element[0]);
+  if (pid === null) return { error: 'no-pid' };
+  return { pid: pid, element: element[0] };
+}
+// What is at a point (design §12.4): the process Accessibility answers, and its frontmost window there, if any.
+function under(x, y) {
+  var hit = axAt(x, y);
+  if (hit.pid === undefined) return null;
+  var list = cgList();
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i];
+    if (Number(w.kCGWindowOwnerPID) !== hit.pid || Number(w.kCGWindowAlpha === undefined ? 1 : w.kCGWindowAlpha) <= 0) continue;
+    var box = boundsOf(w);
+    if (contains(box, x, y)) return { pid: hit.pid, element: hit.element, window: { id: String(Number(w.kCGWindowNumber)), bounds: box, layer: Number(w.kCGWindowLayer || 0) } };
+  }
+  return { pid: hit.pid, element: hit.element, window: null };
+}
+// Who has the keyboard: the system-wide focused element's process (a launcher's panel takes keys while the frontmost
+// application stays the same). null: nothing has it; false: Accessibility cannot say.
+// An attribute's element comes back typed as any CF value, which AXUIElementGetPid refuses until it is cast.
+function focusPid() {
+  var element = Ref();
+  var error;
+  try { error = $.AXUIElementCopyAttributeValue(SYSTEM, $('AXFocusedUIElement'), element); } catch (e) { return false; }
+  if (error === -25212 || error === -25205) return null; // no value; no focused element
+  if (error === 0 && element[0]) {
+    var pid;
+    try { pid = axPid(ObjC.castRefToObject(element[0])); } catch (e) { return false; }
+    return pid === null ? false : pid;
+  }
+  if (error !== -25204) return false;
+  // The system-wide element cannot always say (macOS 26 answers -25204 with an application frontmost): ask the
+  // application of the frontmost ordinary window instead. Keys go to that process by pid, so a panel of another
+  // process that has the keyboard (a launcher's) gets none of them.
+  var list = cgList(), front = null;
+  for (var i = 0; i < list.length && front === null; i++) {
+    if (Number(list[i].kCGWindowLayer || 0) === 0 && Number(list[i].kCGWindowAlpha === undefined ? 1 : list[i].kCGWindowAlpha) > 0) front = Number(list[i].kCGWindowOwnerPID);
+  }
+  if (front === null) return null;
+  var inApp = Ref(), appError;
+  try { appError = $.AXUIElementCopyAttributeValue($.AXUIElementCreateApplication(front), $('AXFocusedUIElement'), inApp); } catch (e) { return false; }
+  if (appError === -25212 || appError === -25205) return null;
+  return appError === 0 && inApp[0] ? front : false;
+}
+
+// ── monitors ───────────────────────────────────────────────────────────────
+
+function displays() {
+  var ids = $.NSMutableData.dataWithLength(4 * 16), count = $.NSMutableData.dataWithLength(4);
+  if ($.CGGetActiveDisplayList(16, ids.mutableBytes, count.mutableBytes) !== 0) return [];
+  var n = u32(bytesOf(count), 0), all = bytesOf(ids), out = [];
+  var main = Number($.CGMainDisplayID());
+  for (var i = 0; i < n; i++) {
+    var id = u32(all, i * 4);
+    var b = $.CGDisplayBounds(id);
+    var width = Number(b.size.width);
+    var pixels = Number($.CGDisplayPixelsWide(id));
+    var mode = $.CGDisplayCopyDisplayMode(id);
+    var scale = width > 0 && mode ? Number($.CGDisplayModeGetPixelWidth(mode)) / width : 1;
+    out.push({ id: id === main ? 'primary' : String(id), cg: id, index: i + 1, name: id === main ? 'Main display' : 'Display ' + (i + 1),
+      bounds: { x: Number(b.origin.x), y: Number(b.origin.y), width: width, height: Number(b.size.height) }, scaleFactor: scale > 0 ? scale : (pixels / width) || 1 });
+  }
+  // The main display first: screencapture's -D1.
+  out.sort(function (a, b) { return a.id === 'primary' ? -1 : b.id === 'primary' ? 1 : 0; });
+  return out;
+}
+function onDisplay(x, y) { return displays().some(function (d) { return contains(d.bounds, x, y); }); }
+
+// ── keys (design §12.2): X keysym names to macOS virtual key codes, US ANSI ──
+
+var KEYCODES = {
+  a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17,
+  '1': 18, '2': 19, '3': 20, '4': 21, '6': 22, '5': 23, '=': 24, '9': 25, '7': 26, '-': 27, '8': 28, '0': 29, ']': 30,
+  o: 31, u: 32, '[': 33, i: 34, p: 35, l: 37, j: 38, "'": 39, k: 40, ';': 41, '\\': 42, ',': 43, '/': 44, n: 45, m: 46, '.': 47, '\x60': 50,
+  Return: 36, Tab: 48, space: 49, BackSpace: 51, Escape: 53, Super_R: 54, Super_L: 55, Shift_L: 56, Caps_Lock: 57, Alt_L: 58,
+  Control_L: 59, Shift_R: 60, Alt_R: 61, Control_R: 62, Meta_L: 58, Meta_R: 61, KP_Decimal: 65, KP_Multiply: 67, KP_Add: 69,
+  Num_Lock: 71, KP_Divide: 75, KP_Enter: 76, KP_Subtract: 78, KP_Equal: 81, KP_0: 82, KP_1: 83, KP_2: 84, KP_3: 85,
+  KP_4: 86, KP_5: 87, KP_6: 88, KP_7: 89, KP_8: 91, KP_9: 92, F5: 96, F6: 97, F7: 98, F3: 99, F8: 100, F9: 101, F11: 103,
+  F13: 105, F16: 106, F14: 107, F10: 109, F12: 111, F15: 113, Insert: 114, Home: 115, Page_Up: 116, Delete: 117, F4: 118,
+  End: 119, F2: 120, Page_Down: 121, F1: 122, Left: 123, Right: 124, Down: 125, Up: 126, F17: 64, F18: 79, F19: 80, F20: 90
+};
+var PUNCTUATION = { minus: '-', equal: '=', bracketleft: '[', bracketright: ']', backslash: '\\', semicolon: ';', apostrophe: "'", grave: '\x60', comma: ',', period: '.', slash: '/' };
+var SHIFTED = { exclam: '1', at: '2', numbersign: '3', dollar: '4', percent: '5', asciicircum: '6', ampersand: '7', asterisk: '8', parenleft: '9', parenright: '0',
+  underscore: '-', plus: '=', braceleft: '[', braceright: ']', bar: '\\', colon: ';', quotedbl: "'", less: ',', greater: '.', question: '/', asciitilde: '\x60' };
+var SHIFTED_CHARS = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', '_': '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '\x60' };
+// The device-independent flag and the side's own bit, as a person's keyboard sets them.
+var FLAG = { 56: 0x20002, 60: 0x20004, 59: 0x40001, 62: 0x42000, 58: 0x80020, 61: 0x80040, 55: 0x100008, 54: 0x100010 };
+var MODIFIER_NAMES = { 56: 'Shift_L', 60: 'Shift_R', 59: 'Control_L', 62: 'Control_R', 58: 'Alt_L', 61: 'Alt_R', 55: 'Super_L', 54: 'Super_R' };
+var ALL_MODIFIERS = 0x20000 | 0x40000 | 0x80000 | 0x100000;
+var SHIFT_KC = 56, ESCAPE_KC = 53;
+
+function plain(value) { return String(value).replace(/[^\x20-\x7e]/g, '?').slice(0, 40); }
+function describeChar(ch) {
+  var code = ch.codePointAt(0);
+  var hexed = 'U+' + ('0000' + code.toString(16).toUpperCase()).slice(-4);
+  return code >= 0x20 && code !== 0x7f ? '"' + ch + '" (' + hexed + ')' : hexed;
+}
+// The key codes a name presses, Shift first where the character needs it.
+function keycodesFor(name) {
+  if (KEYCODES[name] !== undefined && name.length > 1) return [KEYCODES[name]];
+  if (PUNCTUATION[name] !== undefined) return [KEYCODES[PUNCTUATION[name]]];
+  if (SHIFTED[name] !== undefined) return [SHIFT_KC, KEYCODES[SHIFTED[name]]];
+  if (name.length === 1) {
+    if (KEYCODES[name] !== undefined) return [KEYCODES[name]];
+    var lower = name.toLowerCase();
+    if (lower !== name && lower.length === 1 && KEYCODES[lower] !== undefined) return [SHIFT_KC, KEYCODES[lower]];
+    if (SHIFTED_CHARS[name] !== undefined) return [SHIFT_KC, KEYCODES[SHIFTED_CHARS[name]]];
+  }
+  return null;
+}
+function pressNamed(names) {
+  var codes = [];
+  names.forEach(function (name) {
+    var found = keycodesFor(name);
+    if (found === null) throw new Refused('CANNOT_TYPE', 'This keyboard has no key for ' + (name.length === 1 ? describeChar(name) : plain(name)) + '. Nothing was sent.');
+    found.forEach(function (kc) { if (codes.indexOf(kc) < 0) codes.push(kc); });
+  });
+  return codes;
+}
+function keyName(kc) {
+  if (MODIFIER_NAMES[kc]) return MODIFIER_NAMES[kc];
+  for (var name in KEYCODES) if (KEYCODES[name] === kc) return name;
+  return 'key ' + kc;
+}
+
+// ── posting (every event stamped) ─────────────────────────────────────────
+
+var STAMP = 0x59414d; // "YAM", in kCGEventSourceUserData (field 42)
+var SOURCE = $.CGEventSourceCreate(1); // kCGEventSourceStateHIDSystemState
+var PRESSED_KEYS = [], PRESSED_BUTTONS = [], DRAGS = [], LET_GO = [];
+var LAST_BUTTON = [0];
+var HOLD = { idle: null };
+var LAST_REQUEST = [now()];
+var CLICK_STATE = { button: 0, at: null, count: 0, time: 0 };
+function myFlags() {
+  var flags = 0;
+  PRESSED_KEYS.forEach(function (kc) { if (FLAG[kc]) flags |= FLAG[kc]; });
+  return flags;
+}
+function stamp(event) {
+  $.CGEventSetIntegerValueField(event, 42, STAMP);
+  return event;
+}
+function postKey(pid, kc, down) {
+  var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, down));
+  $.CGEventSetFlags(event, myFlags());
+  $.CGEventPostToPid(pid, event);
+}
+function pressedNote() { return CONFIG.state ? CONFIG.state + '/macos-pressed/' + ME + '.json' : null; }
+var MY_START = (bsd(ME) || {}).start;
+function writePrivate(path, text) {
+  var folder = path.slice(0, path.lastIndexOf('/'));
+  FM.createDirectoryAtPathWithIntermediateDirectoriesAttributesError($(folder), true, $({ NSFilePosixPermissions: 448 }), null);
+  var temporary = path + '.' + ME + '.tmp';
+  if (!FM.createFileAtPathContentsAttributes($(temporary), $(text).dataUsingEncoding($.NSUTF8StringEncoding), $({ NSFilePosixPermissions: 384 }))) return false;
+  FM.removeItemAtPathError($(path), null);
+  return FM.moveItemAtPathToPathError($(temporary), $(path), null);
+}
+function notePressed() {
+  var note = pressedNote();
+  if (note === null) return;
+  if (PRESSED_KEYS.length === 0 && PRESSED_BUTTONS.length === 0) { FM.removeItemAtPathError($(note), null); return; }
+  writePrivate(note, JSON.stringify({ pid: ME, start: MY_START, keys: PRESSED_KEYS.slice().sort(), keyPids: KEY_PIDS, buttons: PRESSED_BUTTONS.slice().sort(),
+    names: PRESSED_KEYS.map(keyName).concat(PRESSED_BUTTONS.map(function (b) { return 'button ' + b; })),
+    drags: DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return { button: one.button, origin: one.origin }; }) }));
+}
+// Each key down went to one process, and its release goes there too: a key up sent elsewhere leaves the key down where it went.
+var KEY_PIDS = {};
+function fakeKey(pid, kc, down) {
+  if (down) {
+    say({ p: 'k' + kc, n: keyName(kc) });
+    PRESSED_KEYS.push(kc);
+    KEY_PIDS[kc] = pid;
+    notePressed();
+    postKey(pid, kc, true);
+    return;
+  }
+  var to = KEY_PIDS[kc] !== undefined ? KEY_PIDS[kc] : pid;
+  var at = PRESSED_KEYS.indexOf(kc);
+  if (at >= 0) PRESSED_KEYS.splice(at, 1);
+  postKey(to, kc, false);
+  if (at >= 0) {
+    if (PRESSED_KEYS.indexOf(kc) < 0) { delete KEY_PIDS[kc]; say({ r: 'k' + kc }); }
+    notePressed();
+  }
+}
+var BUTTON_TYPES = { 1: [1, 2, 6, 0], 2: [25, 26, 27, 2], 3: [3, 4, 7, 1] }; // down, up, dragged, CGMouseButton
+function pointerNow() {
+  var p = $.CGEventGetLocation($.CGEventCreate(null));
+  return [Math.round(Number(p.x)), Math.round(Number(p.y))];
+}
+function mouseEvent(type, x, y, button) {
+  var event = stamp($.CGEventCreateMouseEvent(SOURCE, type, $.CGPointMake(x, y), button));
+  $.CGEventSetFlags(event, myFlags());
+  return event;
+}
+function fakeButton(button, down, x, y) {
+  LAST_BUTTON[0] = now();
+  var types = BUTTON_TYPES[button];
+  if (down) {
+    say({ p: 'b' + button, n: 'button ' + button });
+    PRESSED_BUTTONS.push(button);
+    notePressed();
+  }
+  // Clicks in quick succession at one point count up, as a person's do: the application reads the count from the event.
+  var t = now();
+  if (down) {
+    if (CLICK_STATE.button === button && CLICK_STATE.at !== null && CLICK_STATE.at[0] === x && CLICK_STATE.at[1] === y && t - CLICK_STATE.time < 0.5) CLICK_STATE.count += 1;
+    else CLICK_STATE.count = 1;
+    CLICK_STATE.button = button; CLICK_STATE.at = [x, y]; CLICK_STATE.time = t;
+  }
+  var event = mouseEvent(down ? types[0] : types[1], x, y, types[3]);
+  $.CGEventSetIntegerValueField(event, 1, CLICK_STATE.count || 1); // kCGMouseEventClickState
+  $.CGEventPost(0, event); // kCGHIDEventTap
+  if (!down) {
+    DRAGS = DRAGS.filter(function (one) { return one.button !== button; });
+    var at = PRESSED_BUTTONS.indexOf(button);
+    if (at >= 0) {
+      PRESSED_BUTTONS.splice(at, 1);
+      if (PRESSED_BUTTONS.indexOf(button) < 0) say({ r: 'b' + button });
+      notePressed();
+    }
+  }
+}
+function moveTo(x, y) {
+  DRAGS.forEach(function (one) { if (one.origin[0] !== x || one.origin[1] !== y) one.moved = true; });
+  // With a button down, a move is that button's drag, as the application expects it.
+  var held = PRESSED_BUTTONS.length > 0 ? BUTTON_TYPES[PRESSED_BUTTONS[0]] : null;
+  $.CGEventPost(0, mouseEvent(held === null ? 5 : held[2], x, y, held === null ? 0 : held[3]));
+}
+function scrollAt(direction) {
+  var dy = direction === 'up' ? 1 : direction === 'down' ? -1 : 0;
+  var dx = direction === 'left' ? 1 : direction === 'right' ? -1 : 0;
+  var event = $.CGEventCreateScrollWheelEvent2(SOURCE, 1, 2, dy, dx, 0); // a line per notch
+  stamp(event);
+  $.CGEventSetFlags(event, myFlags());
+  $.CGEventPost(0, event);
+}
+function releaseAll(keep) {
+  keep = keep || [];
+  var keys = PRESSED_KEYS.slice();
+  var buttons = PRESSED_BUTTONS.filter(function (b) { return keep.indexOf(b) < 0; });
+  var letGo = LET_GO.filter(function (b) { return buttons.indexOf(b) < 0; });
+  LET_GO = [];
+  var at = pointerNow();
+  buttons.slice().reverse().forEach(function (b) { $.CGEventPost(0, mouseEvent(BUTTON_TYPES[b][1], at[0], at[1], BUTTON_TYPES[b][3])); });
+  keys.slice().reverse().forEach(function (kc) {
+    var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
+    $.CGEventSetFlags(event, 0);
+    if (KEY_PIDS[kc] !== undefined) $.CGEventPostToPid(KEY_PIDS[kc], event); else $.CGEventPost(0, event);
+  });
+  PRESSED_KEYS = [];
+  KEY_PIDS = {};
+  PRESSED_BUTTONS = PRESSED_BUTTONS.filter(function (b) { return keep.indexOf(b) >= 0; });
+  DRAGS = DRAGS.filter(function (one) { return keep.indexOf(one.button) >= 0; });
+  if (PRESSED_BUTTONS.length === 0) HOLD.idle = null;
+  notePressed();
+  if ((keys.length || buttons.length) && keep.length === 0) say({ r: '*' });
+  else {
+    keys.forEach(function (kc) { say({ r: 'k' + kc }); });
+    buttons.forEach(function (b) { say({ r: 'b' + b }); });
+  }
+  return { keys: keys.map(String), buttons: letGo.concat(buttons).map(String) };
+}
+
+// ── the stop (design §8) ─────────────────────────────────────────────────
+
+var STOP = { why: null };
+function stopPath() { return CONFIG.state ? CONFIG.state + '/access/stop.json' : null; }
+function stoppedByFile() {
+  var path = stopPath();
+  if (path === null) return false;
+  var attrs = FM.attributesOfItemAtPathError($(path), null);
+  if (attrs.isNil()) return false;
+  if (attrs.fileType.js !== 'NSFileTypeRegular') return true;
+  var data = $.NSData.dataWithContentsOfFile($(path));
+  if (data.isNil()) return true;
+  var state;
+  try { state = JSON.parse($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js); } catch (e) { return true; }
+  if (!state || state.schemaVersion !== 1) return true;
+  if (state.global) return true;
+  return (state.agents || []).some(function (one) { return (CONFIG.principals || [CONFIG.principal]).indexOf(one) >= 0; });
+}
+
+// ── standard input, read between events, with the run loop ──────────────────
+
+var INPUT = { buffer: '', closed: false, queue: [] };
+var CONTROL = { cancel: false };
+var CANCELLED = {};
+var RUNNING = [null];
+function heard(line) {
+  var request;
+  try { request = JSON.parse(line); } catch (e) { say({ ok: false, error: 'not-json', message: 'That line is not JSON.' }); return; }
+  if (!request || typeof request !== 'object') { say({ ok: false, error: 'not-a-request', message: 'A request is a JSON object.' }); return; }
+  LAST_REQUEST[0] = now();
+  if (request.op === 'cancel') {
+    if (typeof request.run === 'number') CANCELLED[request.run] = true; else CONTROL.cancel = true;
+    say({ id: request.id, ok: true });
+  } else if (request.op === 'release') {
+    letGoOfDrag(true);
+    say({ id: request.id, ok: true, released: releaseAll() });
+  } else {
+    INPUT.queue.push(request);
+  }
+}
+ObjC.registerSubclass({
+  name: 'YamHelperReader',
+  methods: {
+    'read:': {
+      types: ['void', ['id']],
+      implementation: function (note) {
+        var data = note.userInfo.objectForKey($.NSFileHandleNotificationDataItem);
+        if (Number(data.length) === 0) { INPUT.closed = true; return; }
+        INPUT.buffer += $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
+        var lines = INPUT.buffer.split('\n');
+        INPUT.buffer = lines.pop();
+        lines.forEach(function (line) { if (line.trim()) heard(line); });
+        note.object.readInBackgroundAndNotify;
+      }
+    }
+  }
+});
+// Kept for the helper's life: the notification centre holds its observer weakly, so a reader only a local held
+// would be collected, and with it every request after.
+var READER = null, STDIN = null;
+function listen() {
+  READER = $.YamHelperReader.alloc.init;
+  STDIN = $.NSFileHandle.fileHandleWithStandardInput;
+  $.NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(READER, 'read:', $.NSFileHandleReadCompletionNotification, STDIN);
+  STDIN.readInBackgroundAndNotify;
+}
+function pump(seconds) {
+  $.NSRunLoop.currentRunLoop.runModeBeforeDate($.NSDefaultRunLoopMode, $.NSDate.dateWithTimeIntervalSinceNow(seconds));
+}
+var LAST_BEAT = [0];
+function beat() {
+  var t = now();
+  if (t - LAST_BEAT[0] >= 0.25) { LAST_BEAT[0] = t; say({ beat: t }); }
+}
+function checkpoint() {
+  pump(0);
+  beat();
+  if (INPUT.closed) throw new Abandon('DRIVER_FAILED', 'Its owner went away. Everything it held was released.');
+  if (STOP.why !== null || stoppedByFile()) {
+    STOP.why = STOP.why || 'file';
+    throw new Abandon('ACCESS_STOPPED', 'Agents were stopped by a person. Nothing more was sent.');
+  }
+  if (CONTROL.cancel || (RUNNING[0] !== null && CANCELLED[RUNNING[0]])) throw new Abandon('CANCELLED', 'Cancelled. Nothing more was sent.');
+}
+function pause(ms) {
+  var until = now() + ms / 1000;
+  for (;;) {
+    checkpoint();
+    var left = until - now();
+    if (left <= 0) return;
+    sleepMs(Math.min(10, left * 1000));
+  }
+}
+
+// ── the checks, next to the injection ─────────────────────────────────────
+
+function judge(owner, matcher, rule, sensitive, typed, carrying) {
+  var why = covers(owner, matcher, rule, sensitive);
+  if (why === null) return;
+  if (carrying) throw new Refused(WHY[why][0], HELD_FOR[why].replace('%s', carrying));
+  var extra = typed === undefined ? {} : { typed: typed };
+  throw new Refused(WHY[why][0], typed === undefined ? WHY[why][1] : WHY[why][1] + ' Typed ' + typed + ' characters first.', extra);
+}
+function secureInput(typed, carrying) {
+  if (!$.IsSecureEventInputEnabled()) return;
+  var extra = typed === undefined ? {} : { typed: typed };
+  var reason = carrying
+    ? 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam pressed nothing for that ' + carrying + '. Nothing was sent.'
+    : 'A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam typed nothing.' + (typed === undefined ? '' : ' Typed ' + typed + ' characters first.');
+  throw new Refused('SECURE_INPUT', reason, extra);
+}
+function checkPointer(x, y, guard, expect) {
+  var hit = under(x, y);
+  if (hit === null) throw new Refused('UNATTRIBUTABLE', 'Yam cannot tell which window is at that point, so it sent nothing there.');
+  var owner = identity(hit.pid);
+  if (expect) {
+    var differs;
+    if (expect.window !== undefined) differs = (hit.window === null ? 'root' : hit.window.id) !== expect.window;
+    else {
+      var was = expect.owner;
+      differs = !was || was.pid !== owner.pid || (was.start !== undefined && was.start !== owner.start);
+    }
+    if (differs) throw new Refused('STALE_REFERENCE', 'Something else is at that point than in the screenshot. Take a new screenshot and point into it. Nothing was sent.', { next: { kind: 'screenshot' }, details: { kind: 'frame' } });
+  }
+  judge(owner, guard.pointer || {}, guard.excluded || {}, guard.sensitive);
+  return hit;
+}
+function checkKeys(guard, typed, carrying) {
+  secureInput(typed, carrying);
+  var pid = focusPid();
+  var extra = typed === undefined ? {} : { typed: typed };
+  if (pid === null || pid === false) {
+    if (carrying) {
+      throw new Refused(pid === null ? 'OUT_OF_SCOPE' : 'UNATTRIBUTABLE', pid === null
+        ? 'No application window has the keyboard, so the keys held for that ' + carrying + ' would reach none Yam can check. Nothing was sent.'
+        : 'Yam cannot tell which window has the keyboard, so it pressed nothing for that ' + carrying + '. Nothing was sent.');
+    }
+    var reason = pid === null ? 'No application window has the keyboard.' : 'Yam cannot tell which window has the keyboard.';
+    if (typed !== undefined) reason += ' Typed ' + typed + ' characters first.';
+    throw new Refused(pid === null ? 'OUT_OF_SCOPE' : 'UNATTRIBUTABLE', reason, extra);
+  }
+  judge(identity(pid), guard.keyboard || {}, guard.excluded || {}, guard.sensitive, typed, carrying);
+  return pid;
+}
+// A modifier a person (or another program) holds changes what a key does.
+function heldByOthers() {
+  return Number($.CGEventSourceFlagsState(1)) & ALL_MODIFIERS;
+}
+
+// ── running a batch ────────────────────────────────────────────────────────
+
+var BUTTONS = { left: 1, middle: 2, right: 3 };
+var NAMES = { 1: 'left', 2: 'middle', 3: 'right' };
+var MAX_EVENTS = 100, MAX_HOLD_MS = 10000;
+function pointOrCurrent(p) {
+  if (p === undefined || p === null) { var at = pointerNow(); return [at[0], at[1], false]; }
+  if (typeof p.x !== 'number' || typeof p.y !== 'number' || !onDisplay(p.x, p.y)) throw new Refused('OFF_DISPLAY', '(' + p.x + ', ' + p.y + ') is not on the display. Nothing was sent.');
+  return [p.x, p.y, true];
+}
+function dragBegan(button, x, y, guard, moved) {
+  if (!DRAGS.some(function (one) { return one.button === button; })) {
+    DRAGS.push({ button: button, origin: [x, y], moved: !!moved, guard: guard });
+    say({ d: 'b' + button, o: [x, y] });
+  }
+}
+// A drag stopped or refused after its button went down drops nothing (design §12.1): back to where the button went
+// down, Escape where the keys would reach an application in scope, and the release there; a press that never moved is
+// let go of where it is. With more than one button down, each at its own origin, in the order it went down.
+function letGoOfDrag(escape) {
+  var drags = DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; });
+  DRAGS = [];
+  var escaped = false;
+  drags.forEach(function (held) {
+    var here = pointerNow();
+    if (!held.moved && here[0] === held.origin[0] && here[1] === held.origin[1]) {
+      fakeButton(held.button, false, here[0], here[1]);
+      LET_GO.push(held.button);
+      return;
+    }
+    $.CGEventPost(0, mouseEvent(BUTTON_TYPES[held.button][2], held.origin[0], held.origin[1], BUTTON_TYPES[held.button][3]));
+    sleepMs(15);
+    if (escape && !escaped) {
+      escaped = true;
+      try {
+        var pid = checkKeys(held.guard);
+        fakeKey(pid, ESCAPE_KC, true);
+        fakeKey(pid, ESCAPE_KC, false);
+      } catch (e) {
+        if (!(e instanceof Refused)) throw e; // out of scope or unknown: no Escape, only the release at the origin
+      }
+    }
+    fakeButton(held.button, false, held.origin[0], held.origin[1]);
+    LET_GO.push(held.button);
+  });
+}
+function holdModifiers(codes, guard, carrying) {
+  if (codes.length === 0) return null;
+  var pid = checkKeys(guard, undefined, carrying);
+  codes.forEach(function (kc) { fakeKey(pid, kc, true); });
+  return pid;
+}
+function letGoOfModifiers(codes) {
+  codes.slice().reverse().forEach(function (kc) { if (PRESSED_KEYS.indexOf(kc) >= 0) fakeKey(null, kc, false); });
+}
+function click(button, count, x, y, guard, expect) {
+  for (var n = 0; n < count; n++) {
+    if (n > 0) pause(30);
+    checkPointer(x, y, guard, n === 0 ? expect : null);
+    fakeButton(button, true, x, y);
+    sleepMs(8);
+    fakeButton(button, false, x, y);
+  }
+}
+function graphemes(text) {
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), function (one) { return one.segment; });
+  }
+  var s = $(text), out = [], i = 0, n = Number(s.length);
+  while (i < n) {
+    var range = s.rangeOfComposedCharacterSequenceAtIndex(i);
+    out.push(s.substringWithRange(range).js);
+    i = Number(range.location) + Number(range.length);
+  }
+  return out;
+}
+function postText(pid, piece) {
+  var units = $(piece).dataUsingEncoding($.NSUTF16LittleEndianStringEncoding);
+  var length = Number(units.length) / 2;
+  [true, false].forEach(function (down) {
+    var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, 0, down));
+    $.CGEventSetFlags(event, 0);
+    $.CGEventKeyboardSetUnicodeString(event, length, units.bytes);
+    $.CGEventPostToPid(pid, event);
+  });
+}
+function typeText(text, guard, delayMs) {
+  var pieces = graphemes(text);
+  if (heldByOthers()) throw new Refused('KEY_HELD', 'Someone is holding a modifier key, which would change what is typed. Nothing was typed.', { typed: 0 });
+  if (PRESSED_KEYS.some(function (kc) { return FLAG[kc] !== undefined; })) throw new Refused('KEY_HELD', 'A modifier key this agent pressed is still down, which would change what is typed. Nothing was typed.', { typed: 0 });
+  var typed = 0;
+  for (var n = 0; n < pieces.length; n++) {
+    checkpoint();
+    var pid = checkKeys(guard, typed);
+    postText(pid, pieces[n]);
+    typed += Array.from(pieces[n]).length;
+    if (delayMs) pause(delayMs);
+  }
+  return typed;
+}
+function drag(event, guard) {
+  var from = pointOrCurrent(event.from), to = pointOrCurrent(event.to);
+  var mods = event.modifiers && event.modifiers.length ? pressNamed(event.modifiers) : [];
+  checkPointer(from[0], from[1], guard, event.expect);
+  if (mods.length) checkKeys(guard, undefined, 'drag');
+  moveTo(from[0], from[1]);
+  holdModifiers(mods, guard, 'drag');
+  checkPointer(from[0], from[1], guard, null);
+  dragBegan(1, from[0], from[1], guard, true);
+  fakeButton(1, true, from[0], from[1]);
+  var steps = 8;
+  try {
+    for (var step = 1; step <= steps; step++) {
+      pause(15);
+      moveTo(Math.round(from[0] + (to[0] - from[0]) * step / steps), Math.round(from[1] + (to[1] - from[1]) * step / steps));
+    }
+    pause(15);
+    checkPointer(to[0], to[1], guard, event.expectEnd);
+    fakeButton(1, false, to[0], to[1]);
+  } catch (e) {
+    letGoOfDrag(true); // a refusal never becomes a drop (design §12.1)
+    throw e;
+  }
+  letGoOfModifiers(mods);
+}
+function runEvent(index, event, guard, delayMs) {
+  var kind = event.type;
+  var ok = { index: index, type: kind, status: 'succeeded' };
+  if (kind === 'move') {
+    var p = pointOrCurrent(event.at);
+    checkPointer(p[0], p[1], guard, event.expect);
+    moveTo(p[0], p[1]);
+    return ok;
+  }
+  if (kind === 'up' && PRESSED_BUTTONS.indexOf(BUTTONS[event.button]) < 0) {
+    throw new Refused('NOT_HELD', 'The ' + plain(event.button) + ' mouse button is not down, so there was nothing to let go of. Nothing was sent.');
+  }
+  if (kind === 'click' || kind === 'down' || kind === 'up' || kind === 'scroll') {
+    var at = pointOrCurrent(event.at);
+    var x = at[0], y = at[1], moved = at[2];
+    var mods = event.modifiers && event.modifiers.length ? pressNamed(event.modifiers) : [];
+    var word = { click: 'click', scroll: 'scroll', down: 'press', up: 'release' }[kind];
+    if (moved) checkPointer(x, y, guard, event.expect);
+    if (mods.length) checkKeys(guard, undefined, word);
+    if (moved) moveTo(x, y);
+    holdModifiers(mods, guard, word);
+    if (kind === 'click') click(BUTTONS[event.button], Number(event.count || 1), x, y, guard, moved ? null : event.expect);
+    else if (kind === 'down') {
+      checkPointer(x, y, guard, null);
+      dragBegan(BUTTONS[event.button], x, y, guard);
+      fakeButton(BUTTONS[event.button], true, x, y);
+    } else if (kind === 'up') {
+      checkPointer(x, y, guard, null);
+      fakeButton(BUTTONS[event.button], false, x, y);
+    } else {
+      for (var n = 0; n < Number(event.amount); n++) {
+        if (n) pause(15);
+        checkPointer(x, y, guard, null);
+        scrollAt(event.direction);
+      }
+    }
+    letGoOfModifiers(mods);
+    var owner = identity((axAt(x, y) || {}).pid);
+    ok.application = owner && owner.name ? owner.name : '';
+    return ok;
+  }
+  if (kind === 'drag') { drag(event, guard); return ok; }
+  if (kind === 'type') { ok.typed = typeText(String(event.text), guard, delayMs); return ok; }
+  if (kind === 'key') {
+    for (var r = 0; r < Number(event.repeat || 1); r++) {
+      for (var c = 0; c < event.chords.length; c++) {
+        var codes = pressNamed(event.chords[c]);
+        checkpoint();
+        var pid = checkKeys(guard);
+        codes.forEach(function (kc) { fakeKey(pid, kc, true); });
+        codes.slice().reverse().forEach(function (kc) { fakeKey(pid, kc, false); });
+      }
+    }
+    return ok;
+  }
+  if (kind === 'keyDown') {
+    var down = pressNamed([event.keysym]);
+    var to = checkKeys(guard);
+    down.forEach(function (kc) { fakeKey(to, kc, true); });
+    return ok;
+  }
+  if (kind === 'keyUp') {
+    pressNamed([event.keysym]).slice().reverse().forEach(function (kc) { if (PRESSED_KEYS.indexOf(kc) >= 0) fakeKey(null, kc, false); });
+    return ok;
+  }
+  if (kind === 'hold') {
+    var held = pressNamed(event.keysyms);
+    var into = checkKeys(guard);
+    held.forEach(function (kc) { fakeKey(into, kc, true); });
+    pause(Math.min(Number(event.durationMs), MAX_HOLD_MS));
+    held.slice().reverse().forEach(function (kc) { fakeKey(into, kc, false); });
+    return ok;
+  }
+  if (kind === 'wait') { pause(Math.min(Number(event.durationMs), MAX_HOLD_MS)); return ok; }
+  throw new Refused('INVALID_ARGUMENT', kind !== undefined ? 'There is no event called ' + plain(kind) + '. Nothing was sent.' : 'That event has no type. Nothing was sent.');
+}
+function runBatch(request) {
+  var events = request.events;
+  var guard = request.guard || {};
+  var delay = Number(request.typingDelayMs || 8);
+  if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) return { ok: false, error: 'invalid', message: 'A batch is one to ' + MAX_EVENTS + ' events.' };
+  CONTROL.cancel = false;
+  RUNNING[0] = request.id;
+  if (STOP.why !== null && !stoppedByFile()) STOP.why = null;
+  var outcomes = [], failed = null;
+  var carried = HOLD.idle !== null ? DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return one.button; }) : [];
+  for (var index = 0; index < events.length; index++) {
+    var event = events[index];
+    var kind = event && typeof event === 'object' ? event.type : undefined;
+    if (failed !== null) { outcomes.push({ index: index, type: kind || '?', status: 'not-run' }); continue; }
+    try {
+      say({ e: index });
+      checkpoint();
+      if (!$.AXIsProcessTrusted()) throw new Refused('DRIVER_FAILED', 'macOS has not given Yam Accessibility, so it cannot point or type here. Nothing was sent.');
+      var still = carried.filter(function (b) { return PRESSED_BUTTONS.indexOf(b) >= 0; });
+      if (still.length && kind !== 'move' && kind !== 'up' && kind !== 'wait') {
+        throw new Refused('BUTTON_HELD', 'The ' + NAMES[still[0]] + ' mouse button is held down from your last call, so only moving the pointer, waiting or letting go of the button can come next. Yam let go of it where it was pressed, so nothing was dropped.');
+      }
+      outcomes.push(runEvent(index, event, guard, delay));
+    } catch (e) {
+      if (e instanceof Refused) {
+        failed = { index: index, type: kind, status: 'refused', code: e.code, reason: e.reason };
+        for (var k in e.extra) failed[k] = e.extra[k];
+      } else if (e instanceof Abandon) {
+        failed = { index: index, type: kind, status: e.code === 'ACCESS_STOPPED' ? 'refused' : 'failed', code: e.code, reason: e.reason };
+      } else {
+        failed = { index: index, type: kind, status: 'failed', code: 'DRIVER_FAILED', reason: 'The display helper could not do that (' + plain(e && e.message ? e.message : e) + ').' };
+      }
+      outcomes.push(failed);
+    }
+  }
+  var done = RUNNING[0];
+  if (typeof done === 'number') Object.keys(CANCELLED).forEach(function (one) { if (Number(one) <= done) delete CANCELLED[one]; });
+  RUNNING[0] = null;
+  if (failed !== null) letGoOfDrag(true);
+  var hold = request.hold && typeof request.hold === 'object' ? request.hold : null;
+  var keep = failed === null && hold !== null ? DRAGS.filter(function (one) { return PRESSED_BUTTONS.indexOf(one.button) >= 0; }).map(function (one) { return one.button; }) : [];
+  if (keep.length > 1) keep = []; // one button is held across calls; with more down, none is (W4-05)
+  if (keep.length === 0) letGoOfDrag(true);
+  var released = releaseAll(keep);
+  if (keep.length) HOLD.idle = Math.max(0.05, Number(hold.idleMs || 10000) / 1000);
+  LAST_REQUEST[0] = now();
+  var held = DRAGS.filter(function (one) { return keep.indexOf(one.button) >= 0; }).map(function (one) { return { button: NAMES[one.button], origin: { x: one.origin[0], y: one.origin[1] } }; });
+  return { ok: true, outcomes: outcomes, released: released, held: held };
+}
+
+// ── capture (design §11.4, D8): into an owner-only directory, read, deleted at once ──
+
+function spawnTool(path, args) {
+  var task = $.NSTask.alloc.init;
+  task.launchPath = $(path);
+  task.arguments = $(args);
+  task.environment = $({ PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+  task.currentDirectoryPath = $('/');
+  task.standardOutput = $.NSFileHandle.fileHandleWithNullDevice;
+  task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  try { task.launch; } catch (e) { return -1; }
+  task.waitUntilExit;
+  return Number(task.terminationStatus);
+}
+function privateFolder() {
+  var base = $.NSTemporaryDirectory().js;
+  var folder = base + (base.slice(-1) === '/' ? '' : '/') + 'yam-capture-' + ME + '-' + Math.floor(Math.random() * 1e9);
+  if (!FM.createDirectoryAtPathWithIntermediateDirectoriesAttributesError($(folder), false, $({ NSFilePosixPermissions: 448 }), null)) return null;
+  return folder;
+}
+function captureTo(folder, name, args) {
+  var file = folder + '/' + name + '.png';
+  var code = spawnTool('/usr/sbin/screencapture', ['-x', '-t', 'png'].concat(args).concat([file]));
+  var data = code === 0 ? $.NSData.dataWithContentsOfFile($(file)) : $();
+  FM.removeItemAtPathError($(file), null);
+  return code === 0 && !data.isNil() && Number(data.length) > 0 ? data.base64EncodedStringWithOptions(0).js : null;
+}
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function capture(request) {
+  var monitor = displays().filter(function (d) { return d.id === (request.monitor || 'primary'); })[0];
+  if (!monitor) return { ok: false, error: 'no-display', message: 'There is no display called ' + plain(request.monitor) + ' here.' };
+  if (!$.CGPreflightScreenCaptureAccess()) return { ok: false, error: 'screen-recording', message: 'macOS has not given Yam Screen Recording, so it cannot take a screenshot.' };
+  var folder = privateFolder();
+  if (folder === null) return { ok: false, error: 'capture', message: 'Yam could not make a private folder for the screenshot, so it took none.' };
+  try {
+    // No grab of the window server on macOS: the table is read before and after the capture, and a capture the table
+    // changed around is taken again, up to three times.
+    var before, after, png, overlays;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      before = table(false);
+      png = captureTo(folder, 'display', ['-D' + monitor.index]);
+      if (png === null) return { ok: false, error: 'capture', message: 'macOS did not give an image of the screen.' };
+      // A window above the applications that covers most of the display paints only part of it (the Dock's): its shape
+      // is where it paints, from a capture of it alone.
+      overlays = {};
+      before.forEach(function (row) {
+        if (row.layer <= 0 || !row.owner) return;
+        var area = row.bounds.width * row.bounds.height, display = monitor.bounds.width * monitor.bounds.height;
+        if (area < display / 4) return;
+        var alone = captureTo(folder, 'window-' + row.id, ['-o', '-l' + row.id]);
+        if (alone !== null) overlays[row.id] = alone;
+      });
+      after = table(false);
+      if (same(before, after)) break;
+    }
+    return { ok: true, png: png, scaleFactor: monitor.scaleFactor, bounds: monitor.bounds, windows: after, overlays: overlays };
+  } finally {
+    FM.removeItemAtPathError($(folder), null);
+  }
+}
+
+// ── what the readiness rows read (design §13.6) ───────────────────────────
+
+function responsible() {
+  if (!HAVE_RESPONSIBLE) return null;
+  var pid = $.responsibility_get_pid_responsible_for_pid(ME);
+  if (!(pid > 0)) return null;
+  var one = identity(pid);
+  return { pid: pid, executable: one.executable, bundle: one.bundle, name: one.name, fingerprint: one.fingerprint };
+}
+function hello() {
+  var main = displays()[0];
+  return {
+    hello: true, ok: true, pid: ME, start: MY_START, platform: 'darwin',
+    os: $.NSProcessInfo.processInfo.operatingSystemVersionString.js,
+    accessibility: $.AXIsProcessTrusted(), postEvent: $.CGPreflightPostEventAccess(), screenRecording: $.CGPreflightScreenCaptureAccess(),
+    inputMonitoring: $.CGPreflightListenEventAccess(), secureInput: $.IsSecureEventInputEnabled(), responsible: responsible(),
+    screen: main ? { width: main.bounds.width, height: main.bounds.height, scaleFactor: main.scaleFactor } : null,
+    pressedLeftBehind: PRESSED_LEFT
+  };
+}
+
+// ── what helpers that died left down (W3A-30): their notes, let go of ──────
+
+function stillRunning(pid, start) { var facts = bsd(pid); return facts !== null && facts.start === start; }
+function releaseNoted() {
+  if (!CONFIG.state) return [];
+  var folder = CONFIG.state + '/macos-pressed';
+  var names = FM.contentsOfDirectoryAtPathError($(folder), null);
+  if (names.isNil()) return [];
+  var released = [];
+  ObjC.deepUnwrap(names).forEach(function (name) {
+    if (!/^\d+\.json$/.test(name)) return;
+    var path = folder + '/' + name;
+    var data = $.NSData.dataWithContentsOfFile($(path));
+    var note;
+    try { note = JSON.parse($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js); } catch (e) { FM.removeItemAtPathError($(path), null); return; }
+    if (!note || note.pid === ME || (typeof note.start === 'string' && stillRunning(note.pid, note.start))) return;
+    letGoFor(note);
+    FM.removeItemAtPathError($(path), null);
+    released.push({ pid: note.pid, names: note.names || [] });
+  });
+  return released;
+}
+// Let go of what another helper noted: a dragged button back at its origin first, then keys to where each went.
+function letGoFor(note) {
+  (note.drags || []).forEach(function (one) {
+    var t = BUTTON_TYPES[one.button];
+    if (!t || !one.origin) return;
+    $.CGEventPost(0, mouseEvent(t[2], one.origin[0], one.origin[1], t[3]));
+    sleepMs(15);
+    $.CGEventPost(0, mouseEvent(t[1], one.origin[0], one.origin[1], t[3]));
+  });
+  var here = pointerNow();
+  (note.buttons || []).forEach(function (b) {
+    if ((note.drags || []).some(function (one) { return one.button === b; }) || !BUTTON_TYPES[b]) return;
+    $.CGEventPost(0, mouseEvent(BUTTON_TYPES[b][1], here[0], here[1], BUTTON_TYPES[b][3]));
+  });
+  (note.keys || []).forEach(function (kc) {
+    var event = stamp($.CGEventCreateKeyboardEvent(SOURCE, kc, false));
+    $.CGEventSetFlags(event, 0);
+    var to = note.keyPids && note.keyPids[kc] !== undefined ? note.keyPids[kc] : null;
+    if (to) $.CGEventPostToPid(to, event); else $.CGEventPost(0, event);
+  });
+}
+
+function register() {
+  if (!CONFIG.state) return null;
+  var path = CONFIG.state + '/helpers/' + ME + '.json';
+  writePrivate(path, JSON.stringify({ pid: ME, kind: 'macos', startedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), start: MY_START }) + '\n');
+  return path;
+}
+var RECORD = null, PRESSED_LEFT = [];
+function finish(code) {
+  letGoOfDrag(true);
+  releaseAll();
+  if (CONFIG.lingerMs > 0) { say({ event: 'released-on-close', at: now() }); sleepMs(CONFIG.lingerMs); }
+  if (RECORD !== null) FM.removeItemAtPathError($(RECORD), null);
+  $.exit(code);
+}
+function answer(request) {
+  var op = request.op, result;
+  try {
+    if (op === 'hello') result = hello();
+    else if (op === 'run') result = runBatch(request);
+    else if (op === 'windows') result = { ok: true, windows: table(!!request.titles) };
+    else if (op === 'monitors') result = { ok: true, monitors: displays().map(function (d) { return { id: d.id, name: d.name, bounds: d.bounds, scaleFactor: d.scaleFactor }; }) };
+    else if (op === 'capture') result = capture(request);
+    else if (op === 'pointer') { var p = pointerNow(); result = { ok: true, x: p[0], y: p[1] }; }
+    else if (op === 'focused') {
+      var pid = focusPid();
+      if (!pid) result = { ok: true, window: null };
+      else {
+        var rows = table(false).filter(function (row) { return row.owner && row.owner.pid === pid && row.layer === 0; });
+        result = { ok: true, window: rows.length ? rows[0] : { id: 'pid:' + pid, owner: identity(pid), bounds: { x: 0, y: 0, width: 0, height: 0 }, overrideRedirect: false, opaque: true, visible: false } };
+      }
+    } else if (op === 'hitTest') {
+      var hit = under(Number(request.x), Number(request.y));
+      if (hit === null) result = { ok: true, window: null };
+      else {
+        var window = hit.window === null ? { id: 'pid:' + hit.pid, owner: identity(hit.pid), bounds: { x: Number(request.x), y: Number(request.y), width: 1, height: 1 }, overrideRedirect: false, opaque: true, visible: true }
+          : { id: hit.window.id, owner: identity(hit.pid), bounds: hit.window.bounds, overrideRedirect: hit.window.layer !== 0, opaque: true, visible: true };
+        var element = { role: axString(hit.element, 'AXRole') || '', name: axString(hit.element, 'AXTitle') || axString(hit.element, 'AXDescription') || '' };
+        result = { ok: true, window: window, decoration: false, element: element };
+      }
+    } else if (op === 'grabStop') {
+      result = { ok: true, registered: false, reason: 'On macOS the Yam app holds the stop keys (Ctrl+Option+Shift+Escape): a helper could only watch the keyboard with Input Monitoring, or by holding up every key typed while it is busy.' };
+    } else if (op === 'quit') { finish(0); }
+    else result = { ok: false, error: 'unknown-op', message: 'There is no operation called ' + plain(op) + '.' };
+  } catch (e) {
+    result = { ok: false, error: 'failed', message: plain(e && e.message ? e.message : e) };
+  }
+  result.id = request.id;
+  say(result);
+}
+
+function main() {
+  // A replacement started only to let go of what a hung or dead helper held (design §8).
+  if (CONFIG.releaseOnly) {
+    letGoFor(CONFIG.releaseOnly);
+    if (CONFIG.note) FM.removeItemAtPathError($(CONFIG.note), null);
+    $.exit(0);
+  }
+  if (CONFIG.releaseLeft) {
+    say({ hello: true, ok: true, pid: ME, releasedLeft: releaseNoted() });
+    $.exit(0);
+  }
+  RECORD = register();
+  PRESSED_LEFT = releaseNoted();
+  listen();
+  say(hello());
+  for (;;) {
+    pump(INPUT.queue.length ? 0 : (HOLD.idle !== null ? 0.05 : 0.25));
+    if (HOLD.idle !== null && INPUT.queue.length === 0) {
+      // The held button's bounds the helper keeps itself (CA-K11), so they hold with its owner's loop blocked.
+      var why = null;
+      if (PRESSED_BUTTONS.length === 0) HOLD.idle = null;
+      else if (now() - LAST_REQUEST[0] >= HOLD.idle) why = 'idle';
+      else if (stoppedByFile()) why = 'stop';
+      if (why !== null) {
+        letGoOfDrag(true);
+        say({ event: 'let-go', why: why, released: releaseAll(), at: now() });
+      }
+    }
+    if (INPUT.queue.length) { answer(INPUT.queue.shift()); continue; }
+    if (INPUT.closed) finish(0);
+  }
+}
+
+function run(argv) {
+  try { CONFIG = JSON.parse(argv[0] || '{}') || {}; } catch (e) { CONFIG = {}; }
+  main();
+}
+`;

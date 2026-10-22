@@ -1,0 +1,607 @@
+/**
+ * The macOS driver (computer-control design §13.3, D9; CA-D02): the owner of
+ * one JXA helper process (`macos-helper.ts`) and the only thing that talks to
+ * it. The X11 driver's twin: the same protocol, queue, watchdog, mirror,
+ * release-only replacement and held button (CA-K11).
+ *
+ * - **How the helper starts.** `/usr/bin/osascript -l JavaScript` by absolute
+ *   path, with an environment of its own — no `PATH`, `DYLD_*`,
+ *   `OSA_LIBRARY_PATH` or `HOME` of the caller's — and `/` as its directory,
+ *   so another `osascript` first on `PATH`, or a script library an agent put
+ *   where `osascript` looks, changes nothing (CC-15).
+ * - **Display units are points**, as macOS posts events and lists windows in
+ *   them. A capture comes in pixels, `scaleFactor` to a point (2 on a Retina
+ *   display), and is brought to points, each point the mean of its pixels,
+ *   before it is masked: a window's edge lies on a whole point, so no pixel
+ *   of one window is blended into another's point.
+ * - **Who owns a window, and who has the keyboard**, is the helper's to find:
+ *   Accessibility for the point and the focus, the kernel for the process.
+ *
+ * Whose permission it runs on (design §13.3, D6): the helper is the broker's
+ * child, so macOS holds the broker's responsible process to Accessibility and
+ * Screen Recording. The readiness says which program that is, and whether it
+ * is Yam; the broker refuses computer control unless it is.
+ */
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import type { AdapterCheck, AdapterProbeAnswer } from "@svatah/yam-surface";
+import { OUTCOME_CODES, type DisplayDriver, type DriverBatch, type DriverOutcome, type Held, type HitTest, type PointerButtonName, type Released, type StopChord } from "../driver.js";
+import { decodePng } from "../png.js";
+import { rectangles } from "../mask.js";
+import type { Box, DisplayPoint, Monitor, RawImage, WindowInfo } from "../types.js";
+import { Helper, HelperGone, type HelperHello } from "./helper-process.js";
+import { MACOS_HELPER } from "./macos-helper.js";
+
+/** The one `osascript` the helper runs on. Nothing else is tried. */
+export const OSASCRIPT = "/usr/bin/osascript";
+
+/** How long a helper may say nothing while a call waits before it is killed (design §8). */
+export const MACOS_WATCHDOG_MS = 2_000;
+
+/** Where a broker keeps the helpers' notes of what they pressed (W3A-30), beside X11's. */
+export const MACOS_PRESSED = "macos-pressed";
+
+/** Where the broker notes that a screenshot has been taken without macOS asking (design §13.3: a readiness row). */
+export const CAPTURE_CONFIRMED = join("access", "macos-capture-confirmed.json");
+
+export interface MacDriverOptions {
+  /** The broker state the helper registers in and reads the stop from (design §8). */
+  readonly stateDir?: string;
+  readonly principal?: string;
+  readonly principals?: readonly string[];
+  readonly watchdogMs?: number;
+  /** Tests: how long the helper waits after letting go on its standard input closing. */
+  readonly lingerMs?: number;
+  /** Tests: the helper's program, changed to show a rule failing without it. */
+  readonly script?: string;
+  /** Tests: another interpreter than /usr/bin/osascript, to show a missing one refused. */
+  readonly osascript?: string;
+  readonly onStillHeld?: (held: { readonly keys: readonly string[]; readonly buttons: readonly string[] }) => void;
+}
+
+/** What the macOS helper says as it starts (design §13.6). */
+export interface MacHello extends HelperHello {
+  readonly os?: string;
+  readonly accessibility?: boolean;
+  readonly postEvent?: boolean;
+  readonly screenRecording?: boolean;
+  readonly inputMonitoring?: boolean;
+  readonly secureInput?: boolean;
+  /** The process macOS holds to the permissions: the broker's responsible process. */
+  readonly responsible?: { readonly pid: number; readonly executable?: string; readonly bundle?: string; readonly name?: string; readonly fingerprint?: string } | null;
+  readonly screen?: { readonly width: number; readonly height: number; readonly scaleFactor: number } | null;
+}
+
+/** The environment the helper gets: a locale and the system's own path, nothing of the caller's. */
+function helperEnvironment(): NodeJS.ProcessEnv {
+  return { LANG: "en_US.UTF-8", PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+}
+
+/** Whether a path is Yam's app by its shape (as `looksLikeYamApp` in surface-control, which this package cannot import). */
+export function isYamAppPath(path: string | undefined): boolean {
+  return path !== undefined && /\/(?:Yam|Yam[-_ ]Test)\.app\//i.test(path);
+}
+
+/**
+ * A capture in pixels brought to display units (points): each point the mean
+ * of the `scale`×`scale` pixels it covers. A window's edge lies on a whole
+ * point, so a point's pixels are one window's.
+ */
+export function toPoints(image: RawImage, width: number, height: number, scale: number): RawImage {
+  const s = Math.max(1, Math.round(scale));
+  if (s === 1 && image.width === width && image.height === height) return image;
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const sums = [0, 0, 0, 0];
+      let n = 0;
+      for (let dy = 0; dy < s; dy += 1) {
+        const py = y * s + dy;
+        if (py >= image.height) break;
+        for (let dx = 0; dx < s; dx += 1) {
+          const px = x * s + dx;
+          if (px >= image.width) break;
+          const at = (py * image.width + px) * 4;
+          sums[0]! += image.data[at]!;
+          sums[1]! += image.data[at + 1]!;
+          sums[2]! += image.data[at + 2]!;
+          sums[3]! += image.data[at + 3]!;
+          n += 1;
+        }
+      }
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 4; c += 1) out[o + c] = n === 0 ? 0 : Math.round(sums[c]! / n);
+      out[o + 3] = 255;
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * Where a window captured alone paints, in display units (design §11.4): the
+ * points any of whose pixels is not transparent, as rectangles. What a
+ * window over the whole display shows — the Dock's — and so the only part of
+ * it that hides what is below.
+ */
+export function paintedShape(png: Buffer, bounds: Box, scale: number): Box[] {
+  const image = decodePng(png);
+  const s = Math.max(1, Math.round(scale));
+  const width = Math.max(1, Math.ceil(image.width / s));
+  const height = Math.max(1, Math.ceil(image.height / s));
+  const bitmap = new Uint8Array(width * height);
+  for (let py = 0; py < image.height; py += 1) {
+    for (let px = 0; px < image.width; px += 1) {
+      if (image.data[(py * image.width + px) * 4 + 3]! > 0) bitmap[Math.floor(py / s) * width + Math.floor(px / s)] = 1;
+    }
+  }
+  return rectangles(bitmap, width, height).map((one) => ({ x: bounds.x + one.x, y: bounds.y + one.y, width: one.width, height: one.height }));
+}
+
+export class MacDriver implements DisplayDriver {
+  readonly name = "macos";
+  private helper: Helper | undefined;
+  private starting: Promise<Helper> | undefined;
+  private queue: Promise<unknown> = Promise.resolve();
+  private lettingGo: Promise<unknown> | undefined;
+  readonly releasedForTheDead: Array<{ keys: number[]; buttons: number[]; at: number }> = [];
+  private holding: Held | undefined;
+  /** How long a release-only replacement has before it is killed (design §8: five seconds); a test shortens it. */
+  releaseOnlyMs = 5_000;
+
+  constructor(private readonly options: MacDriverOptions = {}) {}
+
+  get pid(): number | undefined {
+    return this.helper?.pid;
+  }
+
+  get hello(): MacHello | undefined {
+    return this.helper?.hello as MacHello | undefined;
+  }
+
+  get events(): ReadonlyArray<Record<string, unknown>> {
+    return this.helper?.events ?? [];
+  }
+
+  private spawnHelper(config: Record<string, unknown>, stdio: "pipe" | "ignore"): ReturnType<typeof spawn> {
+    return spawn(this.options.osascript ?? OSASCRIPT, ["-l", "JavaScript", "-e", this.options.script ?? MACOS_HELPER, JSON.stringify(config)], {
+      env: helperEnvironment(),
+      cwd: "/",
+      stdio: stdio === "pipe" ? ["pipe", "pipe", "pipe"] : ["ignore", "ignore", "ignore"],
+    });
+  }
+
+  /** A helper started only to let go of what a hung or dead one held (design §8). */
+  private releaseFor(gone: Helper): Promise<boolean> {
+    const mirror = gone.mirror;
+    const keys = [...mirror].filter((one) => one.startsWith("k")).map((one) => Number(one.slice(1)));
+    const buttons = [...mirror].filter((one) => one.startsWith("b")).map((one) => Number(one.slice(1)));
+    const named = (prefix: string): string[] => [...mirror].filter((one) => one.startsWith(prefix)).map((one) => gone.names.get(one) ?? one);
+    const note = this.options.stateDir === undefined || gone.pid === undefined ? undefined : join(this.options.stateDir, MACOS_PRESSED, `${String(gone.pid)}.json`);
+    // Where each key went, from the dead helper's own note: a key is let go of in the process it went down in.
+    let keyPids: Record<string, number> = {};
+    try {
+      if (note !== undefined && lstatSync(note).isFile()) keyPids = (JSON.parse(readFileSync(note, "utf8")) as { keyPids?: Record<string, number> }).keyPids ?? {};
+    } catch {
+      // No note: keys are let go of where the keyboard is.
+    }
+    const drags = buttons.flatMap((button) => {
+      const at = gone.origins.get(`b${String(button)}`);
+      return at === undefined ? [] : [{ button, origin: [at[0], at[1]] }];
+    });
+    const config = { releaseOnly: { keys, keyPids, buttons, drags }, ...(note === undefined ? {} : { note }) };
+    return new Promise<boolean>((done) => {
+      const child = this.spawnHelper(config, "ignore");
+      let killed = false;
+      const timer = setTimeout(() => {
+        killed = true;
+        child.kill("SIGKILL");
+      }, this.releaseOnlyMs);
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        if (killed || code !== 0) {
+          this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
+          done(false);
+        } else {
+          this.releasedForTheDead.push({ keys, buttons, at: Date.now() });
+          done(true);
+        }
+      });
+      child.once("error", () => {
+        clearTimeout(timer);
+        this.options.onStillHeld?.({ keys: named("k"), buttons: named("b") });
+        done(false);
+      });
+    });
+  }
+
+  async start(): Promise<MacHello> {
+    const helper = await this.ensure();
+    return helper.hello as MacHello;
+  }
+
+  private async ensure(): Promise<Helper> {
+    if (this.helper !== undefined && !this.helper.exited) return this.helper;
+    if (this.lettingGo !== undefined) await this.lettingGo;
+    return await this.startHelper();
+  }
+
+  private startHelper(): Promise<Helper> {
+    if (this.helper !== undefined && !this.helper.exited) return Promise.resolve(this.helper);
+    if (this.starting !== undefined) return this.starting;
+    this.starting = (async () => {
+      const interpreter = this.options.osascript ?? OSASCRIPT;
+      if (!existsSync(interpreter)) throw new HelperGone(`There is no ${interpreter} to run the screen helper with.`);
+      const config = {
+        ...(this.options.stateDir === undefined ? {} : { state: this.options.stateDir }),
+        ...(this.options.principal === undefined ? {} : { principal: this.options.principal }),
+        ...(this.options.principals === undefined ? {} : { principals: this.options.principals }),
+        ...(this.options.lingerMs === undefined ? {} : { lingerMs: this.options.lingerMs }),
+      };
+      const child = this.spawnHelper(config, "pipe") as ChildProcessWithoutNullStreams;
+      const helper = new Helper(child, this.options.watchdogMs ?? MACOS_WATCHDOG_MS, (gone) => {
+        if (this.helper === gone) this.helper = undefined;
+        this.holding = undefined;
+        if (gone.mirror.size > 0) this.lettingGo = gone.letGo = this.releaseFor(gone);
+      });
+      helper.onEvent = (event) => {
+        if (event["event"] === "stopped" || event["event"] === "let-go") this.holding = undefined;
+      };
+      const hello = (await helper.waitHello()) as unknown as MacHello;
+      if (hello.ok !== true) {
+        child.kill("SIGKILL");
+        throw new HelperGone(hello.message ?? "The screen helper could not start.");
+      }
+      this.helper = helper;
+      return helper;
+    })();
+    const started = this.starting;
+    started.then(
+      () => (this.starting = undefined),
+      () => (this.starting = undefined),
+    );
+    return started;
+  }
+
+  private async ask(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const helper = await this.ensure();
+    const answer = await helper.send(request);
+    if (answer["ok"] !== true) throw new Error(String(answer["message"] ?? answer["error"] ?? "The screen helper refused."));
+    return answer;
+  }
+
+  async readiness(): Promise<AdapterProbeAnswer> {
+    return await macReadiness({ ...(this.options.stateDir === undefined ? {} : { stateDir: this.options.stateDir }), ...(this.options.osascript === undefined ? {} : { osascript: this.options.osascript }) });
+  }
+
+  async monitors(): Promise<Monitor[]> {
+    return (await this.ask({ op: "monitors" }))["monitors"] as Monitor[];
+  }
+
+  async windows(): Promise<WindowInfo[]> {
+    return (await this.ask({ op: "windows" }))["windows"] as WindowInfo[];
+  }
+
+  async windowsWithTitles(): Promise<WindowInfo[]> {
+    return (await this.ask({ op: "windows", titles: true }))["windows"] as WindowInfo[];
+  }
+
+  /**
+   * The whole monitor in points, and the window table read around it. A
+   * window over most of the display that paints only part of it — the Dock's
+   * — answers the shape it paints, so it hides only that (design §11.4).
+   * Nothing of the display is kept: the helper reads each file and deletes it
+   * at once, from a folder only this account can open (D8).
+   */
+  async capture(monitor = "primary"): Promise<{ image: RawImage; windows: WindowInfo[] }> {
+    const answer = await this.ask({ op: "capture", monitor });
+    const bounds = answer["bounds"] as Box;
+    const scale = Number(answer["scaleFactor"] ?? 1);
+    const image = toPoints(decodePng(Buffer.from(String(answer["png"]), "base64")), bounds.width, bounds.height, scale);
+    const overlays = (answer["overlays"] ?? {}) as Record<string, string>;
+    const windows = (answer["windows"] as WindowInfo[]).map((row) => {
+      const alone = overlays[row.id];
+      if (alone === undefined) return row;
+      try {
+        const shape = paintedShape(Buffer.from(alone, "base64"), row.bounds, scale);
+        return { ...row, shape };
+      } catch {
+        return row; // unreadable: the whole box hides what is below, as before
+      }
+    });
+    return { image, windows };
+  }
+
+  async pointer(): Promise<DisplayPoint> {
+    const answer = await this.ask({ op: "pointer" });
+    return { x: Number(answer["x"]), y: Number(answer["y"]) };
+  }
+
+  async focused(): Promise<WindowInfo | undefined> {
+    return ((await this.ask({ op: "focused" }))["window"] ?? undefined) as WindowInfo | undefined;
+  }
+
+  async hitTest(point: DisplayPoint): Promise<HitTest> {
+    const answer = await this.ask({ op: "hitTest", x: point.x, y: point.y });
+    const element = answer["element"] as { role: string; name: string } | undefined;
+    return {
+      ...(answer["window"] ? { window: answer["window"] as WindowInfo } : {}),
+      decoration: false,
+      ...(element !== undefined && element.role !== "" ? { element: { role: element.role, ...(element.name === "" ? {} : { name: element.name }) } } : {}),
+    };
+  }
+
+  async grabStop(): Promise<StopChord> {
+    const answer = await this.ask({ op: "grabStop" });
+    return { registered: answer["registered"] === true, ...(typeof answer["reason"] === "string" ? { reason: answer["reason"] } : {}) };
+  }
+
+  run(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    const turn = this.queue.then(() => this.runNow(batch, signal));
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async runNow(batch: DriverBatch, signal?: AbortSignal): Promise<DriverOutcome[]> {
+    let reached = 0;
+    const gone = (reason: string): DriverOutcome[] =>
+      batch.events.map((event, index) =>
+        index < reached
+          ? { index, type: event.type, status: "succeeded" }
+          : index === reached
+            ? { index, type: event.type, status: "failed", code: "DRIVER_FAILED", reason }
+            : { index, type: event.type, status: "not-run" },
+      );
+    const aborted = (): boolean => signal?.aborted === true;
+    const cancelled = (): DriverOutcome[] =>
+      batch.events.map((event, index) => (index === 0 ? { index, type: event.type, status: "failed", code: OUTCOME_CODES.cancelled, reason: "Cancelled. Nothing more was sent." } : { index, type: event.type, status: "not-run" }));
+    if (aborted()) return cancelled();
+    let helper: Helper;
+    try {
+      helper = await this.ensure();
+    } catch (error) {
+      return gone(error instanceof Error ? error.message : String(error));
+    }
+    if (aborted()) return cancelled();
+    const run = helper.reserve();
+    const cancel = (): void => void helper.send({ op: "cancel", run }).catch(() => undefined);
+    signal?.addEventListener("abort", cancel, { once: true });
+    helper.current = 0;
+    try {
+      const answer = await helper.send({ op: "run", events: batch.events, guard: batch.guard, typingDelayMs: batch.typingDelayMs ?? 8, ...(batch.hold === undefined ? {} : { hold: batch.hold }) }, run);
+      if (answer["ok"] !== true) return gone(String(answer["message"] ?? "The screen helper refused the batch."));
+      const held = Array.isArray(answer["held"]) ? (answer["held"] as Array<{ button: PointerButtonName; origin: { x: number; y: number } }>)[0] : undefined;
+      this.holding = held === undefined || helper.exited ? undefined : { button: held.button, origin: { x: held.origin.x, y: held.origin.y } };
+      return answer["outcomes"] as DriverOutcome[];
+    } catch (error) {
+      reached = helper.current;
+      const letGo = helper.letGo === undefined ? undefined : await helper.letGo;
+      if (this.lettingGo !== undefined) await this.lettingGo;
+      const why = error instanceof Error ? error.message : String(error);
+      return gone(letGo === undefined ? why : `${why} ${letGo ? "What it held was let go of." : "What it held may still be down; the person has been told."}`);
+    } finally {
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  held(): Held | undefined {
+    return this.helper === undefined || this.helper.exited ? undefined : this.holding;
+  }
+
+  async release(): Promise<Released> {
+    this.holding = undefined;
+    if (this.helper === undefined || this.helper.exited) return { keys: [], buttons: [] };
+    const answer = await this.helper.control("release");
+    return (answer["released"] as Released | undefined) ?? { keys: [], buttons: [] };
+  }
+
+  async close(): Promise<void> {
+    const helper = this.helper;
+    if (helper === undefined || helper.exited) return;
+    await new Promise<void>((done) => {
+      const timer = setTimeout(() => {
+        helper.child.kill("SIGKILL");
+        done();
+      }, 2_000 + (this.options.lingerMs ?? 0));
+      helper.child.once("exit", () => {
+        clearTimeout(timer);
+        done();
+      });
+      helper.child.stdin.end();
+    });
+  }
+
+  kill(signal: NodeJS.Signals = "SIGKILL"): void {
+    this.helper?.child.kill(signal);
+  }
+}
+
+/** A pressed-set note a macOS helper left (W3A-30). */
+interface MacNote {
+  readonly path: string;
+  readonly pid: number;
+  readonly keys: readonly number[];
+  readonly buttons: readonly number[];
+  readonly names: readonly string[];
+}
+
+function macNotes(stateDir: string): MacNote[] {
+  const folder = join(stateDir, MACOS_PRESSED);
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return [];
+  }
+  const notes: MacNote[] = [];
+  for (const name of names.filter((one) => /^\d+\.json$/.test(one))) {
+    const path = join(folder, name);
+    try {
+      if (!lstatSync(path).isFile()) continue;
+      const note = JSON.parse(readFileSync(path, "utf8")) as Partial<MacNote>;
+      if (typeof note.pid !== "number") continue;
+      notes.push({ path, pid: note.pid, keys: Array.isArray(note.keys) ? note.keys : [], buttons: Array.isArray(note.buttons) ? note.buttons : [], names: Array.isArray(note.names) ? note.names : [] });
+    } catch {
+      // Unreadable: a later reading may manage.
+    }
+  }
+  return notes;
+}
+
+/** A process's state and command, from ps: whether it is still a stopped or running osascript. */
+async function psOf(pid: number): Promise<{ state: string; command: string } | undefined> {
+  const out = await new Promise<string>((done) => {
+    const child = spawn("/bin/ps", ["-o", "stat=,comm=", "-p", String(pid)], { stdio: ["ignore", "pipe", "ignore"] });
+    let text = "";
+    child.stdout.on("data", (chunk: Buffer) => (text += chunk.toString()));
+    child.once("exit", () => done(text));
+    child.once("error", () => done(""));
+  });
+  const match = /^\s*(\S+)\s+(.+?)\s*$/.exec(out);
+  return match === null ? undefined : { state: match[1]!, command: match[2]! };
+}
+
+/**
+ * Let go of what macOS helpers that died with their owner noted pressed
+ * (W3A-30): a helper started only for that, which reads every note of a
+ * helper no longer running and lets go of it. Run by the broker as it starts
+ * and by `yam stop`. Answers what was let go of, by name.
+ */
+export async function macReleaseLeftPressed(options: { readonly stateDir: string; readonly script?: string; readonly osascript?: string }): Promise<Array<{ pid: number; names: string[] }>> {
+  if (macNotes(options.stateDir).length === 0) return [];
+  const interpreter = options.osascript ?? OSASCRIPT;
+  if (!existsSync(interpreter)) return [];
+  const answer = await new Promise<string>((done) => {
+    const child = spawn(interpreter, ["-l", "JavaScript", "-e", options.script ?? MACOS_HELPER, JSON.stringify({ state: options.stateDir, releaseLeft: true })], { env: helperEnvironment(), cwd: "/", stdio: ["ignore", "pipe", "ignore"] });
+    let out = "";
+    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      done(out);
+    });
+    child.once("error", () => {
+      clearTimeout(timer);
+      done("");
+    });
+  });
+  try {
+    const hello = JSON.parse(answer.split("\n")[0] ?? "{}") as { releasedLeft?: Array<{ pid: number; names?: string[] }> };
+    return (hello.releasedLeft ?? []).map((one) => ({ pid: one.pid, names: one.names ?? [] }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What `yam stop` does on macOS for a helper the broker cannot reach (design
+ * §8): a helper still holding something after `graceMs` — hung, or stopped
+ * with SIGSTOP — is ended, if its pid is still an `osascript`, and what it
+ * noted is let go of.
+ */
+export async function macEndHelpersStillHolding(stateDir: string, options: { readonly graceMs?: number; readonly script?: string } = {}): Promise<{ ended: number[]; released: Array<{ pid: number; names: string[] }> }> {
+  const holding = macNotes(stateDir).filter((one) => one.keys.length > 0 || one.buttons.length > 0);
+  if (holding.length === 0) return { ended: [], released: [] };
+  const states = await Promise.all(holding.map(async (one) => await psOf(one.pid)));
+  if (!states.every((one) => one?.state.startsWith("T") === true)) await new Promise((done) => setTimeout(done, options.graceMs ?? 500));
+  const ended: number[] = [];
+  for (const note of macNotes(stateDir)) {
+    if (note.keys.length === 0 && note.buttons.length === 0) continue;
+    const now = await psOf(note.pid);
+    if (now === undefined || now.state.startsWith("Z") || !/(^|\/)osascript$/.test(now.command)) continue;
+    try {
+      process.kill(note.pid, "SIGKILL");
+      ended.push(note.pid);
+    } catch {
+      // Gone meanwhile.
+    }
+  }
+  if (ended.length > 0) await new Promise((done) => setTimeout(done, 50));
+  return { ended, released: await macReleaseLeftPressed({ stateDir, ...(options.script === undefined ? {} : { script: options.script }) }) };
+}
+
+/** Whether the broker has taken a screenshot without macOS asking first (design §13.3). */
+export function captureConfirmed(stateDir: string | undefined): boolean {
+  if (stateDir === undefined) return false;
+  try {
+    return lstatSync(join(stateDir, CAPTURE_CONFIRMED)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Forget that a screenshot was confirmed: after macOS asked again. */
+export function forgetCaptureConfirmed(stateDir: string): void {
+  rmSync(join(stateDir, CAPTURE_CONFIRMED), { force: true });
+}
+
+const row = (name: string, ok: boolean, detail: string, fix?: string, state?: string): AdapterCheck => ({ name, ok, detail, ...(fix === undefined ? {} : { fix }), ...(state === undefined ? {} : { state }) });
+
+/** The words for the program macOS holds to the permissions. */
+function holderWords(hello: MacHello): string {
+  const one = hello.responsible;
+  if (one === null || one === undefined) return "a program macOS did not name";
+  const app = one.executable === undefined ? undefined : /\/([^/]+)\.app\//.exec(one.executable)?.[1];
+  return app ?? one.name ?? `process ${String(one.pid)}`;
+}
+
+/**
+ * Readiness on macOS (design §13.6): Accessibility, which macOS keeps event
+ * posting under; Screen Recording; Input Monitoring, optional, for telling a
+ * person's hand from Yam's (CC-16); the program macOS holds to them and
+ * whether it is Yam; Secure Event Input; and whether a screenshot has been
+ * taken without macOS asking. Asked of the helper itself, started once and
+ * closed, so the rows are what the helper would find under the same
+ * responsible process.
+ */
+export async function macReadiness(options: { readonly stateDir?: string; readonly osascript?: string } = {}): Promise<AdapterProbeAnswer> {
+  const driver = new MacDriver({ ...(options.osascript === undefined ? {} : { osascript: options.osascript }) });
+  let hello: MacHello | undefined;
+  let failure: string | undefined;
+  try {
+    hello = await driver.start();
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  } finally {
+    await driver.close().catch(() => undefined);
+  }
+  if (hello === undefined) {
+    const checks = [row("helper", false, failure ?? "The screen helper did not start.", "Yam runs its screen helper with /usr/bin/osascript, which every Mac has; reinstall macOS's command-line parts if it is missing.")];
+    return { present: false, reason: checks[0]!.detail, checks };
+  }
+  const holder = holderWords(hello);
+  const yam = isYamAppPath(hello.responsible?.executable);
+  const checks: AdapterCheck[] = [
+    yam
+      ? row("holder", true, `macOS holds ${holder} to the permissions below, and it is Yam`)
+      : row(
+          "holder",
+          false,
+          `macOS holds ${holder} to the permissions below, not Yam: its permissions would let every program it starts point, type and see the screen, so Yam refuses computer control here.`,
+          "Open the Yam app and use computer control from it; with no session open, Access offers to move the broker under the app (yam access adopt-broker).",
+        ),
+    hello.accessibility === true
+      ? row("accessibility", true, `${holder} may post events (Accessibility)`)
+      : row("accessibility", false, `${holder} does not have Accessibility, so Yam cannot point or type here.`, `Turn on ${holder} in System Settings → Privacy & Security → Accessibility.`),
+    hello.screenRecording === true
+      ? row("screen-recording", true, `${holder} may record the screen`)
+      : row("screen-recording", false, `${holder} does not have Screen Recording, so Yam cannot take a screenshot here.`, `Turn on ${holder} in System Settings → Privacy & Security → Screen & System Audio Recording.`),
+    hello.inputMonitoring === true
+      ? row("input-monitoring", true, `${holder} may watch the keyboard and mouse, so a person's hand can pause an agent`)
+      : row("input-monitoring", true, `${holder} does not have Input Monitoring: a person's hand is not detectable here, and does not pause an agent. Optional.`, `Turn on ${holder} in System Settings → Privacy & Security → Input Monitoring.`, "off"),
+    hello.secureInput === true
+      ? row("secure-input", false, "A password field has asked macOS to keep every key from other programs (Secure Event Input), so Yam types nothing until it is closed.", "Close the password field, or the program holding it; in Terminal, turn off Secure Keyboard Entry.", "on")
+      : row("secure-input", true, "Secure Event Input is off"),
+    captureConfirmed(options.stateDir)
+      ? row("capture-confirmed", true, "A screenshot has been taken without macOS asking")
+      : row(
+          "capture-confirmed",
+          true,
+          "macOS may ask once whether Yam may capture the screen, the first time it does; the question takes the keys and clicks under it until it is answered.",
+          "Answer it when it appears; Yam does not answer it for you.",
+          "not yet",
+        ),
+  ];
+  const missing = checks.find((one) => !one.ok);
+  return missing === undefined ? { present: true, checks } : { present: false, reason: missing.detail, checks };
+}

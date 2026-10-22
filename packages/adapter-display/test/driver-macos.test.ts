@@ -1,0 +1,276 @@
+/**
+ * The macOS driver (CA-D02). Its owner, against a fake `osascript` that speaks
+ * the helper's protocol, on any host: the readiness rows, a dead helper's keys
+ * let go of in the process they went down in, a capture brought to points
+ * with the Dock's painted shape. What only the real helper can show — posting
+ * by pid, AX focus, a capture — runs in a macOS guest only
+ * (`YAM_MACOS_LIVE=1` and `kern.hv_vmm_present` 1); nothing here sends a key
+ * or a click to the Mac it runs on.
+ */
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { MACOS_HELPER } from "../src/drivers/macos-helper.js";
+import { MACOS_PRESSED, MacDriver, isYamAppPath, macReadiness, paintedShape, toPoints } from "../src/drivers/macos.js";
+import { encodePng } from "../src/png.js";
+import type { RawImage } from "../src/types.js";
+
+/*
+ * The fake: the last argument is the helper's configuration, `-e`'s value
+ * names what the fake does. Every request and every release-only start is
+ * logged beside the state folder.
+ */
+const FAKE_HELPER = String.raw`
+const fs = require("node:fs"), path = require("node:path");
+const args = process.argv.slice(2);
+const program = args[args.indexOf("-e") + 1];
+const mode = program.length < 200 ? program.split(" ") : []; // the real program: no mode
+const config = JSON.parse(args[args.length - 1] || "{}");
+const state = config.state ?? (config.note ? path.dirname(path.dirname(config.note)) : undefined);
+const log = (one) => state && fs.appendFileSync(path.join(state, "fake-helper.log"), JSON.stringify(one) + "\n");
+const say = (one) => process.stdout.write(JSON.stringify(one) + "\n");
+if (config.releaseOnly) { log({ releaseOnly: config.releaseOnly }); process.exit(0); }
+const yam = mode.includes("yam");
+say({ hello: true, ok: true, pid: process.pid, start: "1.000000", accessibility: !mode.includes("no-ax"), postEvent: true,
+  screenRecording: true, inputMonitoring: !mode.includes("no-im"), secureInput: mode.includes("secure"),
+  responsible: { pid: 1, executable: yam ? "/Applications/Yam.app/Contents/MacOS/Yam" : "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", name: yam ? "Yam" : "Terminal" },
+  screen: { width: 4, height: 2, scaleFactor: 2 } });
+if (mode.includes("silent-after-press")) {
+  fs.mkdirSync(path.join(state, "${MACOS_PRESSED}"), { recursive: true });
+}
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+    const request = JSON.parse(buffer.slice(0, at));
+    buffer = buffer.slice(at + 1);
+    log(request);
+    if (request.op === "run" && mode.includes("silent-after-press")) {
+      fs.writeFileSync(path.join(state, "${MACOS_PRESSED}", process.pid + ".json"), JSON.stringify({ pid: process.pid, keys: [56], buttons: [], names: ["Shift_L"], keyPids: { "56": 4242 } }));
+      say({ e: 0 });
+      say({ p: "k56", n: "Shift_L" });
+      continue; // and says nothing more
+    }
+    if (request.op === "capture") say({ id: request.id, ...JSON.parse(fs.readFileSync(path.join(state, "fake-capture.json"), "utf8")) });
+    else say({ id: request.id, ok: true });
+  }
+});
+process.stdin.on("end", () => process.exit(0));
+`;
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function fake(): { osascript: string; state: string; log: () => Array<Record<string, unknown>> } {
+  const dir = mkdtempSync(join(tmpdir(), "yam-macos-fake-"));
+  dirs.push(dir);
+  const osascript = join(dir, "osascript");
+  writeFileSync(osascript, `#!${process.execPath}\n${FAKE_HELPER}`);
+  chmodSync(osascript, 0o755);
+  const state = mkdtempSync(join(tmpdir(), "yam-macos-fake-state-"));
+  dirs.push(state);
+  const file = join(state, "fake-helper.log");
+  return {
+    osascript,
+    state,
+    log: () => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, unknown>) : []),
+  };
+}
+
+function solid(width: number, height: number, paint: (x: number, y: number) => [number, number, number, number]): RawImage {
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) data.set(paint(x, y), (y * width + x) * 4);
+  return { width, height, data };
+}
+
+describe("bringing a capture to points", () => {
+  it("makes each point the mean of its pixels at 2.0, opaque", () => {
+    const pixels = solid(4, 2, (x) => (x < 2 ? [0, 100, 200, 255] : [x === 2 ? 10 : 30, 0, 0, 0]));
+    const points = toPoints(pixels, 2, 1, 2);
+    expect(points.width).toBe(2);
+    expect(points.height).toBe(1);
+    expect([...points.data]).toEqual([0, 100, 200, 255, 20, 0, 0, 255]);
+  });
+
+  it("leaves an image already in points as it is", () => {
+    const image = solid(3, 3, () => [1, 2, 3, 255]);
+    expect(toPoints(image, 3, 3, 1)).toBe(image);
+  });
+
+  it("answers where a window over the whole display paints, in points: the Dock's strip, not its box", () => {
+    // 8×6 pixels at 2.0: a 4×3-point window, painted only in its bottom row of points.
+    const png = encodePng(solid(8, 6, (_x, y) => (y >= 4 ? [200, 200, 200, 255] : [0, 0, 0, 0])));
+    expect(paintedShape(png, { x: 10, y: 20, width: 4, height: 3 }, 2)).toEqual([{ x: 10, y: 22, width: 4, height: 1 }]);
+  });
+
+  it("counts a point painted by any one of its pixels", () => {
+    const png = encodePng(solid(4, 2, (x, y) => (x === 3 && y === 1 ? [1, 1, 1, 1] : [0, 0, 0, 0])));
+    expect(paintedShape(png, { x: 0, y: 0, width: 2, height: 1 }, 2)).toEqual([{ x: 1, y: 0, width: 1, height: 1 }]);
+  });
+});
+
+describe("Yam's app by its path", () => {
+  it.each([
+    ["/Applications/Yam.app/Contents/MacOS/Yam", true],
+    ["/Users/me/Applications/Yam Test.app/Contents/MacOS/Yam Test", true],
+    ["/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", false],
+    ["/usr/local/bin/yam", false],
+    [undefined, false],
+  ])("%s → %s", (path, yam) => {
+    expect(isYamAppPath(path)).toBe(yam);
+  });
+});
+
+describe("the helper's program", () => {
+  it("is JavaScript JavaScriptCore can read", () => {
+    expect(() => new Function(MACOS_HELPER)).not.toThrow();
+  });
+
+  /*
+   * Found in the guest (2026-10-22): `$.exit` is libc's, and only there once
+   * `stdlib` is imported; without it the helper threw on its way out and
+   * outlived its owner.
+   */
+  it("imports stdlib before it calls exit", () => {
+    expect(MACOS_HELPER.indexOf("ObjC.import('stdlib')")).toBeGreaterThan(-1);
+    expect(MACOS_HELPER.indexOf("ObjC.import('stdlib')")).toBeLessThan(MACOS_HELPER.indexOf("$.exit("));
+  });
+
+  /*
+   * Found in the guest (2026-10-22): the notification centre holds an
+   * observer weakly, so a reader only `listen` held was collected after a
+   * batch that typed, and the helper never read another request.
+   */
+  it("keeps its standard-input reader for its life", () => {
+    expect(MACOS_HELPER).toMatch(/\n\s*READER = \$\.YamHelperReader\.alloc\.init;/);
+    expect(MACOS_HELPER).toMatch(/\nvar READER = null/);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the macOS driver's owner, against a fake osascript", () => {
+  it("says Yam is ready only when macOS holds Yam to the permissions", async () => {
+    const helper = fake();
+    const terminal = await macReadiness({ osascript: helper.osascript, stateDir: helper.state });
+    expect(terminal.present).toBe(false);
+    expect(terminal.checks!.find((one) => one.name === "holder")).toMatchObject({ ok: false });
+    expect(terminal.reason).toMatch(/Terminal/);
+  });
+
+  it("names every row the design asks for, with Input Monitoring optional and the capture not yet confirmed", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "yam no-im", stateDir: helper.state });
+    try {
+      const hello = await driver.start();
+      expect(hello.responsible?.name).toBe("Yam");
+    } finally {
+      await driver.close();
+    }
+    const rows = await macReadinessWith(helper.osascript, "yam no-im", helper.state);
+    expect(rows.checks!.map((one) => one.name)).toEqual(["holder", "accessibility", "screen-recording", "input-monitoring", "secure-input", "capture-confirmed"]);
+    expect(rows.present).toBe(true);
+    expect(rows.checks!.find((one) => one.name === "input-monitoring")).toMatchObject({ ok: true, state: "off" });
+    expect(rows.checks!.find((one) => one.name === "capture-confirmed")).toMatchObject({ ok: true, state: "not yet" });
+  });
+
+  it("is not ready without Accessibility, nor while Secure Event Input is on", async () => {
+    const helper = fake();
+    const noAx = await macReadinessWith(helper.osascript, "yam no-ax", helper.state);
+    expect(noAx.present).toBe(false);
+    expect(noAx.checks!.find((one) => one.name === "accessibility")).toMatchObject({ ok: false });
+    const secure = await macReadinessWith(helper.osascript, "yam secure", helper.state);
+    expect(secure.present).toBe(false);
+    expect(secure.checks!.find((one) => one.name === "secure-input")).toMatchObject({ ok: false, state: "on" });
+  });
+
+  it("refuses with no osascript at all", async () => {
+    const answer = await macReadiness({ osascript: "/nonexistent/osascript" });
+    expect(answer.present).toBe(false);
+    expect(answer.checks![0]).toMatchObject({ name: "helper", ok: false });
+  });
+
+  it("lets go of a silent helper's key in the process it went down in (design §8)", async () => {
+    const helper = fake();
+    const driver = new MacDriver({ osascript: helper.osascript, script: "silent-after-press", stateDir: helper.state, watchdogMs: 300 });
+    try {
+      await driver.start();
+      const outcomes = await driver.run({ events: [{ type: "keyDown", keysym: "Shift_L" }, { type: "wait", durationMs: 10_000 }], guard: { view: { all: true }, pointer: { all: true }, keyboard: { all: true }, excluded: {} } });
+      expect(outcomes[0]).toMatchObject({ status: "failed", code: "DRIVER_FAILED" });
+      expect(outcomes[0]!.reason).toMatch(/let go of/);
+      const release = helper.log().find((one) => one["releaseOnly"] !== undefined)?.["releaseOnly"] as Record<string, unknown> | undefined;
+      expect(release).toEqual({ keys: [56], keyPids: { "56": 4242 }, buttons: [], drags: [] });
+      expect(driver.releasedForTheDead).toHaveLength(1);
+    } finally {
+      await driver.close();
+    }
+  }, 15_000);
+
+  it("brings a capture to points and hides only what the Dock paints", async () => {
+    const helper = fake();
+    const screen = encodePng(solid(8, 4, (x) => [x * 10, 0, 0, 255]));
+    const dock = encodePng(solid(8, 4, (_x, y) => (y >= 2 ? [9, 9, 9, 255] : [0, 0, 0, 0])));
+    const capture = {
+      ok: true,
+      png: screen.toString("base64"),
+      scaleFactor: 2,
+      bounds: { x: 0, y: 0, width: 4, height: 2 },
+      windows: [{ id: "6", owner: { pid: 374, name: "Dock" }, bounds: { x: 0, y: 0, width: 4, height: 2 }, overrideRedirect: true, opaque: true, visible: true }],
+      overlays: { "6": dock.toString("base64") },
+    };
+    writeFileSync(join(helper.state, "fake-capture.json"), JSON.stringify(capture));
+    const driver = new MacDriver({ osascript: helper.osascript, script: "yam", stateDir: helper.state });
+    try {
+      const { image, windows } = await driver.capture();
+      expect([image.width, image.height]).toEqual([4, 2]);
+      // Each point the mean of its two-by-two pixels: red 5, 25, 45, 65 along a row.
+      expect([0, 1, 2, 3].map((x) => image.data[x * 4])).toEqual([5, 25, 45, 65]);
+      expect(windows[0]!.shape).toEqual([{ x: 0, y: 1, width: 4, height: 1 }]);
+    } finally {
+      await driver.close();
+    }
+  });
+});
+
+async function macReadinessWith(osascript: string, script: string, stateDir: string): ReturnType<typeof macReadiness> {
+  // macReadiness starts its own driver; the fake reads its mode from the script it is given, so wrap it.
+  const dir = mkdtempSync(join(tmpdir(), "yam-macos-mode-"));
+  dirs.push(dir);
+  const wrapper = join(dir, "osascript");
+  writeFileSync(wrapper, `#!/bin/sh\nexec "${osascript}" -l JavaScript -e "${script}" "$5"\n`);
+  chmodSync(wrapper, 0o755);
+  return await macReadiness({ osascript: wrapper, stateDir });
+}
+
+const LIVE = process.platform === "darwin" && process.env["YAM_MACOS_LIVE"] === "1" && hostIsGuest();
+
+function hostIsGuest(): boolean {
+  try {
+    return execFileSync("/usr/sbin/sysctl", ["-n", "kern.hv_vmm_present"], { encoding: "utf8" }).trim() === "1";
+  } catch {
+    return false;
+  }
+}
+
+describe.skipIf(!LIVE)("the macOS driver, live in a guest", () => {
+  it("answers the display, the windows and what is under a point", async () => {
+    const state = mkdtempSync(join(tmpdir(), "yam-macos-live-"));
+    dirs.push(state);
+    mkdirSync(join(state, "access"), { recursive: true });
+    const driver = new MacDriver({ stateDir: state });
+    try {
+      const hello = await driver.start();
+      expect(hello.ok).toBe(true);
+      const monitors = await driver.monitors();
+      expect(monitors[0]!.id).toBe("primary");
+      expect((await driver.windows()).length).toBeGreaterThan(0);
+      const box = monitors[0]!.bounds;
+      const hit = await driver.hitTest({ x: box.x + Math.floor(box.width / 2), y: box.y + Math.floor(box.height / 2) });
+      expect(hit.decoration).toBe(false);
+    } finally {
+      await driver.close();
+    }
+  }, 30_000);
+});
