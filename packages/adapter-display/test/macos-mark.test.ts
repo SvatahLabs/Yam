@@ -59,3 +59,12 @@ describe("Yam's mark is left out of the macOS window table (CA-D05)", () => {
     expect(helper.table(false).map((row) => row["id"])).toEqual(["1"]);
   });
 });
+
+describe("the macOS window table, bottom first as every table is read", () => {
+  it("lists the window server's front window last", () => {
+    const helper = helperUnderStandIn();
+    // The window server's order: front first.
+    helper.set({ cgList: () => [window(7, 600, 1), window(8, 600, 1), window(9, 600, 1)], identity, responsible: () => null });
+    expect(helper.table(false).map((row) => row["id"])).toEqual(["9", "8", "7"]);
+  });
+});

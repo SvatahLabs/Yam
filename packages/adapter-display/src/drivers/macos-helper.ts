@@ -299,7 +299,9 @@ function table(withTitles) {
     if (withTitles && w.kCGWindowName) row.title = String(w.kCGWindowName);
     rows.push(row);
   });
-  return rows;
+  // Bottom first, as every table is read (the mask, a frame's window at a point): the window server lists front first,
+  // and read the other way round the lowest window took each pixel and point, Terminal's over the window in scope.
+  return rows.reverse();
 }
 function contains(box, x, y) { return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height; }
 var SYSTEM = $.AXUIElementCreateSystemWide();
