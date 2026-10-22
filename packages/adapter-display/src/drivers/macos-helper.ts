@@ -101,11 +101,16 @@ bind('AXValueCreate', ['void*', ['unsigned int', 'void*']]);
 bind('AXValueGetValue', ['bool', ['void*', 'unsigned int', 'void*']]);
 
 $.signal(31, 1); // SIGUSR2: ignored. A stop writes the stop file first, and that is read.
+// SIGPIPE: ignored. A helper whose broker was killed died writing to it, before it let go of what it held (W4-16).
+$.signal(13, 1);
 
 var CONFIG = {};
 var OUT = $.NSFileHandle.fileHandleWithStandardOutput;
+var OUT_GONE = [false];
+// Nobody to tell is not a reason to stop: the owner's going is read from standard input, and what is held let go of then.
 function say(object) {
-  try { OUT.writeData($(JSON.stringify(object) + '\n').dataUsingEncoding($.NSUTF8StringEncoding)); } catch (e) { $.exit(0); }
+  if (OUT_GONE[0]) return;
+  try { OUT.writeData($(JSON.stringify(object) + '\n').dataUsingEncoding($.NSUTF8StringEncoding)); } catch (e) { OUT_GONE[0] = true; }
 }
 function now() { return Date.now() / 1000; }
 function sleepMs(ms) { if (ms > 0) $.usleep(Math.round(ms * 1000)); }
