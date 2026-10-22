@@ -29,7 +29,7 @@
  * broker started for a session is not Yam's, though Yam is among its
  * ancestors.
  */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
@@ -103,18 +103,16 @@ function applicationsOn(platform: NodeJS.Platform) {
 /**
  * The executables of the processes running now: Linux's /proc; macOS's
  * process table, as `/bin/ps` gives it (each process's executable path), run
- * by its absolute path with a clean environment; elsewhere none (no display
- * driver runs there yet).
+ * by its absolute path with a clean environment and never waited on (PA-08);
+ * elsewhere none (no display driver runs there yet).
  */
-function runningExecutables(): string[] {
+function runningExecutables(): readonly string[] | Promise<readonly string[]> {
   if (process.platform === "darwin") {
-    try {
-      const listed = spawnSync("/bin/ps", ["-axo", "comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024 });
-      if (listed.status !== 0 || typeof listed.stdout !== "string") return [];
-      return [...new Set(listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("/")))].slice(0, 20_000);
-    } catch {
-      return [];
-    }
+    return new Promise((done) => {
+      execFile("/bin/ps", ["-axo", "comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
+        done(error ? [] : [...new Set(stdout.split("\n").map((line) => line.trim()).filter((line) => line.startsWith("/")))].slice(0, 20_000)),
+      );
+    });
   }
   if (process.platform !== "linux") return [];
   const out: string[] = [];
@@ -135,10 +133,11 @@ export class YamIdentity {
   private readonly path: string;
   private scanned = Number.NEGATIVE_INFINITY;
   private listed: readonly string[] = [];
+  private looking = false;
 
   constructor(
     stateDir: string,
-    private readonly running: () => readonly string[] = runningExecutables,
+    private readonly running: () => readonly string[] | Promise<readonly string[]> = runningExecutables,
   ) {
     this.path = join(stateDir, "access", "yam-executables.json");
     try {
@@ -175,15 +174,33 @@ export class YamIdentity {
    * one run of four. Such a process is already Yam by its path (`isYam`), so
    * learning its contents only keeps agents off more. At most every two
    * seconds; called before an application is judged or a guard set is made.
+   * Where the list is a child's answer (macOS's `/bin/ps`), it is not waited
+   * for (PA-08): what it finds is learnt when it answers, and until then the
+   * last look stands; the server looks once as it starts.
    */
   learnRunning(now: number = Date.now()): void {
-    if (now - this.scanned < 2_000) return;
+    if (now - this.scanned < 2_000 || this.looking) return;
     this.scanned = now;
-    this.listed = this.running();
-    for (const executable of this.listed) if (looksLikeYamApp(executable)) this.learn(executable);
+    const found = this.running();
+    if (!(found instanceof Promise)) return this.take(found);
+    this.looking = true;
+    void found.then(
+      (listed) => {
+        this.looking = false;
+        this.take(listed);
+      },
+      () => {
+        this.looking = false;
+      },
+    );
   }
 
-  /** The executables of the processes running now, as the last look at them found (at most two seconds old). */
+  private take(listed: readonly string[]): void {
+    this.listed = listed;
+    for (const executable of listed) if (looksLikeYamApp(executable)) this.learn(executable);
+  }
+
+  /** The executables of the processes running now, as the last look at them found (at most two seconds old, or a child's answer still on its way). */
   runningNow(now: number = Date.now()): readonly string[] {
     this.learnRunning(now);
     return this.listed;

@@ -28,6 +28,11 @@ function notAFile(stat: Stats): string | undefined {
 
 /** A plain file's text; for anything else, an error that says what it is, and nothing opened that could wait. */
 export function readPlainFile(path: string): string {
+  return readPlainBytes(path).toString("utf8");
+}
+
+/** A plain file's bytes, read as `readPlainFile` reads its text. */
+export function readPlainBytes(path: string): Buffer {
   const before = notAFile(lstatSync(path));
   if (before !== undefined) throw new Error(before);
   // Windows defines none of these flags — `|` reads each as 0 — and has none of what they guard against.
@@ -35,7 +40,7 @@ export function readPlainFile(path: string): string {
   try {
     const opened = notAFile(fstatSync(fd));
     if (opened !== undefined) throw new Error(opened);
-    return readFileSync(fd, "utf8");
+    return readFileSync(fd);
   } finally {
     closeSync(fd);
   }

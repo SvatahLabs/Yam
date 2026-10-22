@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxApplication, macApplication, type Grant, type Principal } from "@svatah/yam-contract";
 import type { InputPlan } from "@svatah/yam-surface";
-import { IdentityClassifier, bundlesOf, execWords, parsePlistXml } from "../src/classify.js";
+import { IdentityClassifier, bundlesOf, execWords, parseBinaryPlist, parsePlistXml } from "../src/classify.js";
 import { YamIdentity, batchPreview, guardFor, judgeApplications, type GuardContext } from "../src/index.js";
 
 const root = mkdtempSync(join(tmpdir(), "yam-classify-"));
@@ -125,6 +125,32 @@ describe("the sensitive set by identity on macOS (W3B-112)", () => {
   it("leaves an ordinary bundle ordinary", () => {
     expect(mac().categoryOf({ executable: notes }, "darwin")).toBeUndefined();
     expect(parsePlistXml("<plist><dict><key>A &amp; B</key><array><integer>3</integer><false/></array></dict></plist>")).toEqual({ "A & B": [3, false] });
+  });
+
+  // Python's plistlib wrote it, as Xcode writes a bundle's: a UTF-16 name, an 8-byte integer, a negative one and a nested array.
+  const BINARY =
+    "YnBsaXN0MDDYAQIDBAUGBwgJCgsMERITFFNCaWdfEBJDRkJ1bmRsZUlkZW50aWZpZXJcQ0ZCdW5kbGVOYW1lVERvY3NfEBlMU0FwcGxpY2F0aW9uQ2F0ZWdvcnlUeXBlU05lZ1NPZmZST24TAAABAAAAAABfEBBjb20uZXhhbXBsZS50ZXJtagBUAOkAcgBtAGkAbgBhAGwAICcTog0Q0Q4PXxAQQ0ZCdW5kbGVUeXBlUm9sZVVTaGVsbF8QFHh4eHh4eHh4eHh4eHh4eHh4eHh4XxAjcHVibGljLmFwcC1jYXRlZ29yeS5kZXZlbG9wZXItdG9vbHMT//////////0ICQAIABkAHQAyAD8ARABgAGQAaABrAHQAhwCcAJ8AogC1ALsA0gD4AQEBAgAAAAAAAAIBAAAAAAAAABUAAAAAAAAAAAAAAAAAAAED";
+
+  it("reads a binary Info.plist itself, with no child to wait on (PA-08)", () => {
+    expect(parseBinaryPlist(Buffer.from(BINARY, "base64"))).toEqual({
+      Big: 2 ** 40,
+      CFBundleIdentifier: "com.example.term",
+      CFBundleName: "Términal ✓",
+      Docs: [{ CFBundleTypeRole: "Shell" }, "x".repeat(20)],
+      LSApplicationCategoryType: "public.app-category.developer-tools",
+      Neg: -3,
+      Off: false,
+      On: true,
+    });
+    const binary = bundle("Binary Tools", "");
+    writeFileSync(join(binary, "..", "..", "Info.plist"), Buffer.from(BINARY, "base64"));
+    expect(mac().categoryOf({ executable: binary }, "darwin")).toBe("runs code");
+    // Cut short, or pointing past its end: thrown, so the bundle is read as saying nothing.
+    const whole = Buffer.from(BINARY, "base64");
+    expect(() => parseBinaryPlist(whole.subarray(0, whole.length - 40))).toThrow();
+    const wild = Buffer.from(whole);
+    wild.writeBigUInt64BE(BigInt(wild.length), wild.length - 8);
+    expect(() => parseBinaryPlist(wild)).toThrow();
   });
 
   it("walks every bundle an executable lies in, innermost first", () => {

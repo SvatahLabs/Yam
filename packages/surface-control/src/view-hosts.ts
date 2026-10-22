@@ -26,7 +26,7 @@
  * view's chain. The answer is kept for two seconds, as the look at what runs
  * is (`YamIdentity.learnRunning`).
  */
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { lstatSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { linuxApplication, macApplication } from "@svatah/yam-contract";
@@ -181,17 +181,19 @@ function isTerminal(executable: string, platform: NodeJS.Platform): boolean {
 }
 
 /** Every running terminal's pid, by its executable: what is excluded where no multiplexer can say which shows a view. */
-export function runningTerminals(platform: NodeJS.Platform = process.platform): number[] {
+export async function runningTerminals(platform: NodeJS.Platform = process.platform): Promise<number[]> {
   const rows: Array<{ pid: number; executable: string }> = [];
   if (platform === "darwin") {
-    try {
-      const listed = spawnSync("/bin/ps", ["-axo", "pid=,comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024 });
-      for (const line of listed.status === 0 && typeof listed.stdout === "string" ? listed.stdout.split("\n") : []) {
-        const match = /^\s*(\d+)\s+(\/.*)$/.exec(line);
-        if (match !== null) rows.push({ pid: Number(match[1]), executable: match[2]!.trim() });
-      }
-    } catch {
-      // Nothing listed: nothing more is known to exclude.
+    // `/bin/ps` by its absolute path, with a clean environment, and not waited on (PA-08).
+    const listed = await new Promise<string>((done) => {
+      execFile("/bin/ps", ["-axo", "pid=,comm="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) =>
+        // Nothing listed: nothing more is known to exclude.
+        done(error ? "" : stdout),
+      );
+    });
+    for (const line of listed.split("\n")) {
+      const match = /^\s*(\d+)\s+(\/.*)$/.exec(line);
+      if (match !== null) rows.push({ pid: Number(match[1]), executable: match[2]!.trim() });
     }
   } else if (platform === "linux") {
     try {

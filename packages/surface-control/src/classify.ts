@@ -40,13 +40,12 @@
  * entries and the floor's copies are looked over at most once a minute, each
  * file and each listing bounded.
  */
-import { spawnSync } from "node:child_process";
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { LINUX_SENSITIVE_EXECUTABLES, MACOS_SENSITIVE_NAMES, linuxApplication, macApplication, runsAnyCode, type SENSITIVE_APPLICATIONS } from "@svatah/yam-contract";
 import { executableFingerprint } from "@svatah/yam-surface";
-import { readPlainFile } from "./plain-file.js";
+import { readPlainBytes, readPlainFile } from "./plain-file.js";
 
 /** A category of the sensitive set (design §10.2). */
 export type SensitiveCategory = (typeof SENSITIVE_APPLICATIONS)[number]["category"];
@@ -59,7 +58,7 @@ export interface IdentityOptions {
   readonly pathDirs?: readonly string[];
   /** macOS: where the floor's bundles are looked for, so that a copy of one is known by its contents. */
   readonly appDirs?: readonly string[];
-  /** How a bundle's `Info.plist` is read; by default its XML, or `/usr/bin/plutil` for a binary one. */
+  /** How a bundle's `Info.plist` is read; by default its XML or its binary form, read here. */
   readonly readPlist?: (path: string) => unknown;
   readonly now?: () => number;
 }
@@ -346,22 +345,121 @@ function smallPlainFile(path: string, limit: number): string | undefined {
   }
 }
 
-/** A bundle's `Info.plist`: its XML read here, a binary one through `/usr/bin/plutil`, run by its absolute path with a clean environment. */
+/** A plain file's bytes, as `smallPlainFile` reads its text. */
+function smallPlainBytes(path: string, limit: number): Buffer | undefined {
+  try {
+    const real = realpathSync(path);
+    const stat = lstatSync(real);
+    if (!stat.isFile() || stat.size > limit) return undefined;
+    return readPlainBytes(real);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A binary property list (`bplist00`), read here: the broker never waits on a
+ * child (PA-08), and `/usr/bin/plutil` was one, run for every bundle whose
+ * `Info.plist` is binary. Objects are read by reference from the offset
+ * table, at most 32 deep, at most `limit` of them; a date is its seconds, data
+ * its length. Throws on anything malformed.
+ */
+export function parseBinaryPlist(bytes: Buffer, limit = 65_536): unknown {
+  if (bytes.length < 40 || bytes.toString("latin1", 0, 8) !== "bplist00") throw new Error("not a binary plist");
+  const trailer = bytes.length - 32;
+  const offsetSize = bytes[trailer + 6]!;
+  const refSize = bytes[trailer + 7]!;
+  const count = Number(bytes.readBigUInt64BE(trailer + 8));
+  const top = Number(bytes.readBigUInt64BE(trailer + 16));
+  const table = Number(bytes.readBigUInt64BE(trailer + 24));
+  if (offsetSize < 1 || offsetSize > 8 || refSize < 1 || refSize > 8 || count > limit || top >= count || table + count * offsetSize > trailer) throw new Error("bad trailer");
+  const uint = (at: number, size: number): number => {
+    if (at + size > trailer) throw new Error("past the end");
+    let out = 0;
+    for (let n = 0; n < size; n++) out = out * 256 + bytes[at + n]!;
+    return out;
+  };
+  // A count in a marker's low nibble, or, at 0xF, an integer object after it.
+  const length = (at: number): [number, number] => {
+    const nibble = bytes[at]! & 0x0f;
+    if (nibble !== 0x0f) return [nibble, at + 1];
+    const marker = bytes[at + 1]!;
+    if (marker >> 4 !== 0x1) throw new Error("bad length");
+    const size = 1 << (marker & 0x0f);
+    return [uint(at + 2, size), at + 2 + size];
+  };
+  const object = (ref: number, depth: number): unknown => {
+    if (ref >= count || depth > 32) throw new Error("bad reference");
+    const at = uint(table + ref * offsetSize, offsetSize);
+    if (at < 8 || at >= table) throw new Error("bad offset");
+    const marker = bytes[at]!;
+    switch (marker >> 4) {
+      case 0x0:
+        if (marker === 0x08) return false;
+        if (marker === 0x09) return true;
+        return null;
+      case 0x1: {
+        const size = 1 << (marker & 0x0f);
+        if (size > 8) throw new Error("bad integer");
+        if (at + 1 + size > trailer) throw new Error("past the end");
+        return size === 8 ? Number(bytes.readBigInt64BE(at + 1)) : uint(at + 1, size);
+      }
+      case 0x2: {
+        const size = 1 << (marker & 0x0f);
+        if (at + 1 + size > trailer) throw new Error("past the end");
+        if (size === 4) return bytes.readFloatBE(at + 1);
+        if (size === 8) return bytes.readDoubleBE(at + 1);
+        throw new Error("bad real");
+      }
+      case 0x3:
+        if (at + 9 > trailer) throw new Error("past the end");
+        return bytes.readDoubleBE(at + 1);
+      case 0x4:
+        return length(at)[0];
+      case 0x5: {
+        const [n, from] = length(at);
+        if (from + n > trailer) throw new Error("past the end");
+        return bytes.toString("latin1", from, from + n);
+      }
+      case 0x6: {
+        const [n, from] = length(at);
+        if (from + 2 * n > trailer) throw new Error("past the end");
+        return Buffer.from(bytes.subarray(from, from + 2 * n)).swap16().toString("utf16le");
+      }
+      case 0x8:
+        return uint(at + 1, (marker & 0x0f) + 1);
+      case 0xa: {
+        const [n, from] = length(at);
+        if (n > count) throw new Error("bad array");
+        return Array.from({ length: n }, (_, i) => object(uint(from + i * refSize, refSize), depth + 1));
+      }
+      case 0xd: {
+        const [n, from] = length(at);
+        if (n > count) throw new Error("bad dict");
+        const out: Record<string, unknown> = {};
+        for (let i = 0; i < n; i++) {
+          const key = object(uint(from + i * refSize, refSize), depth + 1);
+          if (typeof key !== "string") throw new Error("bad key");
+          out[key] = object(uint(from + (n + i) * refSize, refSize), depth + 1);
+        }
+        return out;
+      }
+      default:
+        throw new Error("bad marker");
+    }
+  };
+  return object(top, 0);
+}
+
+/** A bundle's `Info.plist`: XML or binary, read here (PA-08). */
 function readPlistFile(path: string): unknown {
-  const text = smallPlainFile(path, 1024 * 1024);
-  if (text === undefined) return undefined;
-  const start = text.trimStart();
+  const bytes = smallPlainBytes(path, 1024 * 1024);
+  if (bytes === undefined) return undefined;
+  if (bytes.toString("latin1", 0, 8) === "bplist00") return parseBinaryPlist(bytes);
+  const start = bytes.toString("utf8").trimStart();
   if (start.startsWith("<")) return parsePlistXml(start);
   if (start.startsWith("{")) return JSON.parse(start) as unknown;
-  if (!existsSync("/usr/bin/plutil")) return undefined;
-  const converted = spawnSync("/usr/bin/plutil", ["-convert", "xml1", "-o", "-", realpathSync(path)], {
-    encoding: "utf8",
-    env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
-    timeout: 2_000,
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  if (converted.status !== 0 || typeof converted.stdout !== "string") return undefined;
-  return parsePlistXml(converted.stdout);
+  return undefined;
 }
 
 interface Known {

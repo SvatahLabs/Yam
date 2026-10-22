@@ -527,6 +527,8 @@ export async function startBroker(options: BrokerOptions): Promise<RunningBroker
    * itself — this broker among them (CA-K05).
    */
   const yam = new YamIdentity(stateDir);
+  // A first look at what runs, so macOS's answer is in before an application is judged.
+  yam.learnRunning();
   /*
    * What a helper held and nothing could let go of (design §8): a release-only
    * replacement that was itself stopped is killed after five seconds, and the
