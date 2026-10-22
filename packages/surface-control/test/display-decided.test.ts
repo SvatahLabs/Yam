@@ -1478,6 +1478,8 @@ describe("the person's own screen, asked for as theirs (W3B-47)", () => {
     try {
       // An agent each, its request answered once read, so no three waiting requests are reached.
       const scopeOf = async (args: Record<string, unknown>): Promise<string[]> => {
+        // Each in a minute of its own: the spellings are more requests than a minute allows.
+        clock += 61_000;
         const agent = own(`an agent that opens the screen ${String(asked.length)}`);
         const answer = (await callBroker(agent, "connect", args)) as Answer;
         expect(answer.status, JSON.stringify(answer)).toBe("refused");
@@ -1493,6 +1495,11 @@ describe("the person's own screen, asked for as theirs (W3B-47)", () => {
       expect(await scopeOf({ adapter: "display" })).toEqual(["display:primary"]);
       expect(await scopeOf({ display: ":99" })).toEqual(["display:primary"]);
       expect(await scopeOf({ display: ":98" })).toEqual(["display::98"]);
+      // The person's screen however it is spelled, and another display's screen number dropped (W3B-110).
+      expect(await scopeOf({ display: ":99.0" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: "unix:99" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: "PRIMARY" })).toEqual(["display:primary"]);
+      expect(await scopeOf({ display: ":98.0" })).toEqual(["display::98"]);
     } finally {
       done();
       await revokeAll();

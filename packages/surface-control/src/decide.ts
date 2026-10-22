@@ -285,8 +285,24 @@ export const primaryDisplay = (): string => process.env["DISPLAY"] || "primary";
  * became a second X server an agent opened a session on as well.
  */
 export function namesDisplay(entry: string, display: string): boolean {
-  if (entry === `display:${display}`) return true;
-  return entry === "display:primary" && (display === "primary" || display === primaryDisplay());
+  if (!entry.startsWith("display:")) return false;
+  const named = displayName(entry.slice("display:".length));
+  const one = displayName(display);
+  if (named === one) return true;
+  return named === "primary" && one === displayName(primaryDisplay());
+}
+
+/**
+ * A display's name as one name (W3B-110): `primary` in any case, and an X
+ * display on this machine, `:99`, `:99.0` and `unix:99`, as `:99`. The other
+ * spellings of the person's screen were asked as "the screen named :99.0", and
+ * a grant of it covered none of them. A display on another host keeps its name.
+ */
+export function displayName(id: string): string {
+  const name = id.trim();
+  if (name.toLowerCase() === "primary") return "primary";
+  const local = /^(?:unix)?:(\d+)(?:\.\d+)?$/.exec(name);
+  return local ? `:${local[1] ?? ""}` : name;
 }
 
 /**

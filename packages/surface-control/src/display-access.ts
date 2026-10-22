@@ -46,7 +46,7 @@ import {
   type Principal,
 } from "@svatah/yam-contract";
 import { executableFingerprint, type AppMatcher, type DisplayGuardSet, type Exclusions, type InputPlan, type PlannedApplication } from "@svatah/yam-surface";
-import { grantLive, namesDisplay, namesPrincipal, primaryDisplay, wildcardEntry, type Check } from "./decide.js";
+import { displayName, grantLive, namesDisplay, namesPrincipal, wildcardEntry, type Check } from "./decide.js";
 import { readPlainFile } from "./plain-file.js";
 import { withheldAt, withoutSecrets } from "./redaction.js";
 import { looksLikeYamApp } from "./yam-app.js";
@@ -69,7 +69,7 @@ export const NOT_SHARED_WINDOW = "a window not shared with you";
  * X name, `display::99`, so a person read "see everything on the screen named
  * :99" (":0" on a desktop) for their own screen.
  */
-export const displayTarget = (id: string): string => (id === "primary" || id === primaryDisplay() ? "display:primary" : `display:${id}`);
+export const displayTarget = (id: string): string => (namesDisplay("display:primary", id) ? "display:primary" : `display:${displayName(id)}`);
 
 /** A process as `pid@start`, as the guard compares descent. */
 const tag = (one: { readonly pid: number; readonly start?: string }): string => `${String(one.pid)}@${one.start ?? "?"}`;
