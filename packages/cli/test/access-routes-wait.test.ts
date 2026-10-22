@@ -64,3 +64,23 @@ describe("the service's reads of Access, of a broker that never answers (W3A-45)
     expect(ACCESS_READ_WAIT_MS).toBeLessThanOrEqual(15_000);
   });
 });
+
+/*
+ * W3B-80 (the wave 3b verification's W3B-18 investigation): the read's time
+ * began only once the service had its broker. Finding it is
+ * `connectToBroker`, which waits up to 60 s for a busy broker or one that is
+ * starting, so a read could take a minute and more — past the app's 15 s, after
+ * which its load never lands. Finding the broker is in the read's time too.
+ */
+describe("the service's reads of Access, while its broker is not found (W3B-80)", () => {
+  it("end in the time each is given, finding the broker included", async () => {
+    const never = new Promise<{ url: string; token: string }>(() => undefined);
+    const routes = accessRoutes(async () => await never, { others: async () => [], within: 300 });
+    const route = (name: string) => routes.find((one) => one.name === name)!;
+    for (const name of ["status", "agents", "os"]) {
+      expect(await within(route(name).run({}, { person: true }), 3_000), `${name}: the read waited for the broker to be found`).toBe(
+        "failed: Yam's broker did not answer within 1 second.",
+      );
+    }
+  });
+});

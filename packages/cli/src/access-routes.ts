@@ -60,6 +60,21 @@ async function briefly<T>(work: Promise<T>, ms = 2_000): Promise<T | undefined> 
  */
 export const ACCESS_READ_WAIT_MS = 10_000;
 
+/** `work`, or a failure in the words a read past its time fails with (`accessBroker`'s, W3A-45) once `ms` have gone. */
+async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error(`Yam's broker did not answer within ${String(seconds)} ${seconds === 1 ? "second" : "seconds"}.`)), ms);
+    timer.unref();
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface AccessRoute {
   readonly name: string;
   readonly method: "GET" | "POST" | "PATCH" | "DELETE";
@@ -120,7 +135,14 @@ export function accessRoutes(
         const whole = done.failed.length === 0;
         return { status: whole ? 200 : 500, body: { ok: whole, stopped: agent ?? "every agent", at: done.written, brokers: done.brokers, told: done.told, ...(whole ? {} : { failed: done.failed }) } };
       }
-      const broker = await start();
+      /*
+       * Finding the broker is in a read's time too (W3B-80): `start` is
+       * `connectToBroker`, which waits up to a minute for a broker that is
+       * busy or starting, and the read's time began only after it — past the
+       * app's fifteen seconds, whose load then never landed.
+       */
+      const reads = operation.service.method === "GET" && operation.name !== "log";
+      const broker = reads ? await inTime(start(), within) : await start();
       let path = operation.service.path;
       const rest: Record<string, unknown> = { ...args };
       for (const name of path.match(/:([a-zA-Z]+)/g) ?? []) {
@@ -200,7 +222,7 @@ export function accessRoutes(
       if (operation.service.method === "GET" || operation.service.method === "DELETE") {
         const query = new URLSearchParams(Object.entries(rest).map(([name, value]): [string, string] => [name, String(value)]));
         // A read in the time a read is given (W3A-45), but the record's export, which a person asked for and watches.
-        const limited = operation.service.method === "GET" && operation.name !== "log" ? { within } : {};
+        const limited = reads ? { within } : {};
         return await call(address, operation.service.method, `${path}${query.size === 0 ? "" : `?${query.toString()}`}`, undefined, limited);
       }
       return await call(address, operation.service.method, path, rest);
@@ -220,7 +242,7 @@ export function subscribeAccess(
   startedByTheApp: boolean,
 ): (onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void) => Promise<() => void> {
   return async (onEvent) => {
-    const broker = await start();
+    let broker = await start();
     const as = startedByTheApp ? AS_APP : ({ kind: "person", channel: "terminal", transport: "service" } as const);
     /*
      * Every other broker on the account too (W2-15), each a person view there
@@ -261,7 +283,7 @@ export function subscribeAccess(
     const rescan = setInterval(() => void follow().catch(() => undefined), 15_000);
     rescan.unref();
     stops.push(() => clearInterval(rescan));
-    const abort = new AbortController();
+    let abort = new AbortController();
     const response = await openAccessEvents(
       { ...broker, instance: "service-events", hello: as },
       abort.signal,
@@ -271,13 +293,55 @@ export function subscribeAccess(
       for (const stop of stops) stop();
       throw new Error(`The broker would not open its event stream to this service (${String(response.status)}).`);
     }
-    void forward(response.body as unknown as AsyncIterable<Uint8Array>, onEvent).catch(() => undefined);
+    /*
+     * And opened again when it ends (W3B-80). A person watching holds the
+     * broker up, so the stream ends only when the broker does — stopped,
+     * gone, or replaced by one of another build — and nothing opened it
+     * again: the app heard no request, answer or stop for as long as it
+     * stayed open. The broker is found again, which starts one if none is
+     * there, as subscribing did; one that ends each stream at once is tried
+     * less and less often, and at least every fifteen seconds.
+     */
+    let ended = false;
+    let wait = REOPEN_FIRST_MS;
+    const listen = (body: ReadableStream<Uint8Array>): void => {
+      const since = Date.now();
+      void forward(body as unknown as AsyncIterable<Uint8Array>, onEvent)
+        .catch(() => undefined)
+        .finally(() => {
+          wait = Date.now() - since >= REOPEN_LAST_MS ? REOPEN_FIRST_MS : wait;
+          if (!ended) void reopen();
+        });
+    };
+    const reopen = async (): Promise<void> => {
+      while (!ended) {
+        await new Promise((done) => setTimeout(done, wait).unref());
+        wait = Math.min(wait * 2, REOPEN_LAST_MS);
+        if (ended) return;
+        const again = new AbortController();
+        abort = again;
+        try {
+          broker = await start();
+          const opened = await openAccessEvents({ ...broker, instance: "service-events", hello: as }, again.signal);
+          if (opened.ok && opened.body !== null && !ended) return listen(opened.body);
+          again.abort();
+        } catch {
+          // Not there yet, or not answering: tried again after the wait.
+        }
+      }
+    };
+    listen(response.body);
     return () => {
+      ended = true;
       abort.abort();
       for (const stop of stops) stop();
     };
   };
 }
+
+/** How soon the service's own event stream is opened again once it ends, and the longest it waits between tries (W3B-80). */
+const REOPEN_FIRST_MS = 500;
+const REOPEN_LAST_MS = 15_000;
 
 /** A broker's event stream, event by event; the opening snapshot is the stream's own and is not passed on. */
 async function forward(body: AsyncIterable<Uint8Array>, onEvent: (event: { readonly kind: string; readonly [key: string]: unknown }) => void): Promise<void> {
