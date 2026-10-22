@@ -202,6 +202,43 @@ describe("a secret pressed key by key by its X keysym names (PA-13)", () => {
 });
 
 /*
+ * W3B-39's open part: `act press` kept a key that types a character unless
+ * the call declared secrets, so an undeclared secret pressed key by key was
+ * kept whole, in order, where the same secret typed as a string into a field
+ * nothing described was withheld. A printable key is withheld as typed text
+ * is: unless the field it was pressed in is described, and is not a password.
+ */
+describe("a secret pressed key by key with nothing declared (W3B-39)", () => {
+  const field = (attrs: Record<string, string>) => ({
+    ref: "e1",
+    role: "textbox",
+    name: "Field",
+    tag: "input",
+    attrs,
+    text: "",
+    neighbours: { before: [], after: [] },
+    rolePath: [],
+    box: { x: 0, y: 0, width: 1, height: 1 },
+    index: 0,
+    states: [],
+  });
+
+  it("withholds a printable key pressed where nothing describes the field, or in a password field", () => {
+    for (const key of ["h", "Shift+H", "KeyU", "KP_4", "minus", "adiaeresis"]) {
+      expect(withholdSecrets({ key }, {})?.["key"], key).toBe("[REDACTED]");
+      expect(withholdSecrets({ key }, { describe: field({ type: "password" }) })?.["key"], key).toBe("[REDACTED]");
+    }
+  });
+
+  it("keeps a printable key pressed in a field described as an ordinary one, and every named key or shortcut", () => {
+    expect(withholdSecrets({ key: "h" }, { describe: field({ type: "text" }) })?.["key"]).toBe("h");
+    for (const key of ["Enter", "Return", "ctrl+s", "Control+a", "F5", "KP_Enter"]) {
+      expect(withholdSecrets({ key }, {})?.["key"], key).toBe(key);
+    }
+  });
+});
+
+/*
  * W1B-22, from the independent re-check of its fix (2026-10-10): an address
  * carries a secret encoded more ways than `encodeURIComponent` writes it — a
  * space as `+` in a query, hexadecimal in lower case, or encoded twice — and

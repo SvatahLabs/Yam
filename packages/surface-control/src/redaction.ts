@@ -163,8 +163,18 @@ export function withholdSecrets(
    * declared secret on its own, so each would be kept, one call at a time,
    * and the secret could be read back in order. A call that declares secrets
    * keeps no printable key it presses; a named one (`Enter`, `ctrl+s`) stays.
+   *
+   * Nor does a call that declares none (W3B-39): a printable key was kept
+   * unless secrets were declared, so an undeclared secret pressed key by key
+   * was kept whole, in order, where the same secret typed as a string was
+   * withheld. A key is withheld as typed text is, fail-closed whatever the
+   * caller asked: kept only when the field it was pressed in is described and
+   * is not a password, as `inputStep` keeps none on a display, which describes
+   * no field.
    */
-  if ((evidence.secrets ?? []).length > 0 && isPrintableKey(out["key"])) out["key"] = REDACTED;
+  const keyWithheld =
+    (evidence.secrets ?? []).length > 0 || describesSecretField(evidence.describe) || evidence.describe === undefined;
+  if (keyWithheld && isPrintableKey(out["key"])) out["key"] = REDACTED;
   return out;
 }
 
