@@ -221,7 +221,7 @@ final class Paint: NSView {
   // A pointer moving over it is delivered whether or not its application is active, as X delivers motion to any window.
   override func updateTrackingAreas() {
     if let area { removeTrackingArea(area) }
-    let next = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+    let next = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
     addTrackingArea(next)
     area = next
     super.updateTrackingAreas()
@@ -232,6 +232,8 @@ final class Paint: NSView {
   override func keyUp(with event: NSEvent) {}
   override func flagsChanged(with event: NSEvent) {}
   override func mouseMoved(with event: NSEvent) {}
+  override func mouseEntered(with event: NSEvent) {}
+  override func mouseExited(with event: NSEvent) {}
   override func mouseDown(with event: NSEvent) {}
   override func rightMouseDown(with event: NSEvent) {}
   override func otherMouseDown(with event: NSEvent) {}
@@ -274,7 +276,11 @@ func xButton(_ event: NSEvent) -> Int {
 
 func delivered(_ event: NSEvent, to window: OracleWindow) {
   let id = String(window.windowNumber)
-  let point = event.cgEvent?.location ?? NSEvent.mouseLocation
+  // In the window server's top-left points; an event AppKit made itself (an entry) has no CGEvent, and NSEvent's place is bottom-left.
+  let point = event.cgEvent?.location ?? {
+    let m = NSEvent.mouseLocation
+    return CGPoint(x: m.x, y: (NSScreen.screens.first?.frame.height ?? 0) - m.y)
+  }()
   let at = (event.timestamp * 1000).rounded()
   func entry(_ kind: String, _ extra: [String: Any] = [:], modifiers: NSEvent.ModifierFlags? = nil) -> [String: Any] {
     var one: [String: Any] = ["window": id, "kind": kind, "x": Int(point.x.rounded()), "y": Int(point.y.rounded()),
@@ -284,7 +290,8 @@ func delivered(_ event: NSEvent, to window: OracleWindow) {
   }
   var got: [[String: Any]] = []
   switch event.type {
-  case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+  // A move that enters the window from outside it is an entry on macOS, not a move (the guest's keyprobe): the pointer arriving, as X's EnterNotify.
+  case .mouseMoved, .mouseEntered, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
     got.append(entry("motion"))
   case .leftMouseDown, .rightMouseDown, .otherMouseDown:
     got.append(entry("button-press", ["button": xButton(event)]))
